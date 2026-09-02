@@ -74,8 +74,26 @@ not reclaim dropped allocations. This is acceptable for the initial demo and
 matches the current append-first persistence direction. Reclamation and durable
 free-list recovery remain future work tied to GC/recovery design.
 
-The persistent heap region must not overlap fixed roots used by existing demos.
-The first heap uses a high fixed base offset in `tmemory`.
+Persistent root and allocator placement is linker-driven. Guests declare roots
+as zero-initialized statics:
+
+```rust
+static PROFILE: wasmtime_transaction_sdk::StaticRoot<Profile> =
+    wasmtime_transaction_sdk::StaticRoot::new();
+```
+
+`StaticRoot<T>` reserves `T`-aligned linker storage, and the rewrite maps its
+linked ordinary-memory address to the same offset in transactional memory. The
+persistent allocator cursor is another linker symbol, and the persistent heap
+starts at the linked `__heap_base`. This prevents roots, allocator metadata, and
+heap allocations from overlapping without requiring guest authors to coordinate
+numeric offsets. `Root::tmemory_offset` remains available when a guest must
+preserve an existing explicit layout ABI.
+
+The linked layout is part of a Wasm artifact's persistence ABI. Replacing an
+artifact with one whose static layout changed still requires a data migration or
+an explicit compatible root layout; automatic placement removes coordination
+within a build, not schema migration across arbitrary rebuilds.
 
 ## Transaction Semantics
 

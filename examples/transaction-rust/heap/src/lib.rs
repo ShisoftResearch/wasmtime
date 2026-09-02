@@ -5,7 +5,7 @@ extern crate alloc;
 use alloc::boxed::Box;
 use alloc::string::String;
 use alloc::vec::Vec;
-use wasmtime_transaction_sdk::{Persist, Root};
+use wasmtime_transaction_sdk::{Persist, StaticRoot};
 
 #[derive(Persist)]
 #[repr(C)]
@@ -15,7 +15,7 @@ pub struct Profile {
     pub bonus: Box<i64>,
 }
 
-const PROFILE_ROOT: Root<Profile> = Root::tmemory_offset(16 * 1024);
+static PROFILE_ROOT: StaticRoot<Profile> = StaticRoot::new();
 
 #[unsafe(no_mangle)]
 pub extern "C" fn init_profile() {

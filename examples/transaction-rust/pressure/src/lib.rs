@@ -1,6 +1,6 @@
 #![no_std]
 
-use wasmtime_transaction_sdk::{Persist, Root, txn_func};
+use wasmtime_transaction_sdk::{Persist, StaticRoot, txn_func};
 
 #[derive(Clone, Copy, Persist)]
 #[repr(C)]
@@ -18,7 +18,7 @@ pub struct Region {
     pub f64_slot: f64,
 }
 
-const REGION_ROOT: Root<Region> = Root::tmemory_offset(4096);
+static REGION_ROOT: StaticRoot<Region> = StaticRoot::new();
 
 #[txn_func]
 #[unsafe(no_mangle)]

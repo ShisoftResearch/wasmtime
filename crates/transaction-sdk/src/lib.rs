@@ -24,7 +24,7 @@ static TX_GLOBAL_ALLOCATOR: crate::alloc::TxAllocator = crate::alloc::TxAllocato
 
 pub use id::{PersistentId, PersistentIdKind};
 pub use persist::{Persist, PersistField};
-pub use root::{PMut, PRef, Root};
+pub use root::{PMut, PRef, PersistentRoot, Root, StaticRoot};
 pub use tx::Tx;
 
 #[macro_export]

@@ -1,6 +1,6 @@
 use core::marker::PhantomData;
 
-use crate::{PMut, PRef, Persist, Root};
+use crate::{PMut, PRef, Persist, PersistentRoot};
 
 pub struct Tx<'tx> {
     _marker: PhantomData<&'tx mut ()>,
@@ -13,12 +13,16 @@ impl<'tx> Tx<'tx> {
         }
     }
 
-    pub fn root_ref<'borrow, T: Persist>(&'borrow self, root: &Root<T>) -> PRef<'borrow, T> {
-        PRef::from_id(root.id())
+    #[inline(always)]
+    pub fn root_ref<'borrow, T: Persist>(
+        &'borrow self,
+        root: &(impl PersistentRoot<T> + ?Sized),
+    ) -> PRef<'borrow, T> {
+        PRef::from_id(root.persistent_id())
     }
 
     /// ```compile_fail
-    /// use wasmtime_transaction_sdk::{PMut, Persist, Root, transaction};
+    /// use wasmtime_transaction_sdk::{PMut, Persist, StaticRoot, transaction};
     ///
     /// #[repr(C)]
     /// struct Counter {
@@ -29,18 +33,22 @@ impl<'tx> Tx<'tx> {
     ///     const TYPE_NAME: &'static str = "Counter";
     /// }
     ///
-    /// let root = Root::<Counter>::tmemory_offset(0);
-    /// let leaked: PMut<'static, Counter> = transaction!(tx, { tx.root_mut(&root) });
+    /// static ROOT: StaticRoot<Counter> = StaticRoot::new();
+    /// let leaked: PMut<'static, Counter> = transaction!(tx, { tx.root_mut(&ROOT) });
     /// let _ = leaked;
     /// ```
-    pub fn root_mut<'borrow, T: Persist>(&'borrow mut self, root: &Root<T>) -> PMut<'borrow, T> {
-        PMut::from_id(root.id())
+    #[inline(always)]
+    pub fn root_mut<'borrow, T: Persist>(
+        &'borrow mut self,
+        root: &(impl PersistentRoot<T> + ?Sized),
+    ) -> PMut<'borrow, T> {
+        PMut::from_id(root.persistent_id())
     }
 
-    pub fn write_root<T: Persist>(&mut self, root: &Root<T>, value: T) {
+    pub fn write_root<T: Persist>(&mut self, root: &(impl PersistentRoot<T> + ?Sized), value: T) {
         crate::marker::mark_transaction_func();
 
-        let dst = unsafe { crate::marker::persistent_addr_mut(root.id()) }
+        let dst = unsafe { crate::marker::persistent_addr_mut(root.persistent_id()) }
             .cast::<core::mem::MaybeUninit<u8>>();
         let src = core::ptr::addr_of!(value).cast::<core::mem::MaybeUninit<u8>>();
         for offset in 0..core::mem::size_of::<T>() {

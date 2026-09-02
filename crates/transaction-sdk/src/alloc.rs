@@ -6,8 +6,13 @@ use crate::{PersistentId, marker};
 
 #[cfg(target_arch = "wasm32")]
 const WASM_PAGE_SIZE: u32 = 64 * 1024;
-const PERSISTENT_HEAP_CURSOR_OFFSET: u32 = 12 * 1024;
-const PERSISTENT_HEAP_BASE: u32 = 128 * 1024;
+
+// This zero-initialized symbol lives below `__heap_base`. Its linked address is
+// used as the transactional-memory location of the persistent bump cursor.
+// Making it mutable gives the cursor unique linker storage even though SDK code
+// accesses the corresponding transactional-memory address after rewriting.
+#[cfg(target_arch = "wasm32")]
+static mut PERSISTENT_HEAP_CURSOR: u32 = 0;
 
 static TRANSACTION_DEPTH: AtomicU32 = AtomicU32::new(0);
 
@@ -196,12 +201,12 @@ unsafe fn persistent_alloc(layout: Layout) -> *mut u8 {
 
     let size = layout.size().max(1);
     let align = layout.align().max(1);
-    let cursor_ptr = unsafe {
-        marker::persistent_addr_mut(PersistentId::tmemory_offset(PERSISTENT_HEAP_CURSOR_OFFSET))
-    } as *mut u32;
+    let cursor_ptr =
+        unsafe { marker::persistent_addr_mut(persistent_heap_cursor_id()) } as *mut u32;
     let cursor = unsafe { cursor_ptr.read() };
-    let cursor = if cursor < PERSISTENT_HEAP_BASE {
-        PERSISTENT_HEAP_BASE
+    let heap_base = persistent_heap_base();
+    let cursor = if cursor < heap_base {
+        heap_base
     } else {
         cursor
     };
@@ -275,6 +280,39 @@ fn align_up_u32(value: u32, align: usize) -> Option<u32> {
     value
         .checked_add(align - 1)
         .map(|value| value & !(align - 1))
+}
+
+#[cfg(target_arch = "wasm32")]
+fn persistent_heap_cursor_id() -> PersistentId {
+    PersistentId::tmemory_offset(core::ptr::addr_of!(PERSISTENT_HEAP_CURSOR) as usize as u32)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn persistent_heap_cursor_id() -> PersistentId {
+    // Host calls trap in `persistent_addr_mut` before this identity can be
+    // materialized. Keep a value here so the SDK remains host-testable.
+    PersistentId::tmemory_offset(0)
+}
+
+#[cfg(target_arch = "wasm32")]
+fn persistent_heap_base() -> u32 {
+    // Keep this as call-free arithmetic. The transaction rewriter tracks the
+    // linked address as persistent, so routing it through generic `Option`
+    // helpers would look like a persistent pointer escaping to ordinary code.
+    let heap_base = core::ptr::addr_of!(__heap_base) as usize as u32;
+    let aligned = heap_base.wrapping_add(15) & !15;
+    if aligned < heap_base {
+        // Force the subsequent checked allocation arithmetic to fail rather
+        // than wrapping the persistent heap into static storage.
+        u32::MAX
+    } else {
+        aligned
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn persistent_heap_base() -> u32 {
+    0
 }
 
 #[cfg(test)]

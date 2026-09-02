@@ -1,6 +1,6 @@
 #![no_std]
 
-use wasmtime_transaction_sdk::{Persist, Root, txn_func};
+use wasmtime_transaction_sdk::{Persist, StaticRoot, txn_func};
 
 #[derive(Clone, Copy, Persist)]
 #[repr(C)]
@@ -23,7 +23,7 @@ pub struct Request {
     pub amount: i64,
 }
 
-const BANK_ROOT: Root<Bank> = Root::tmemory_offset(0);
+static BANK_ROOT: StaticRoot<Bank> = StaticRoot::new();
 
 #[unsafe(no_mangle)]
 pub extern "C" fn init_bank(a: i64, b: i64) {
