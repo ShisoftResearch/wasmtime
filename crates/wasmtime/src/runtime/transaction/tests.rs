@@ -1125,7 +1125,7 @@ fn mvcc_backend_assert_snapshot_history(
         .transaction_attach_region_runtime_for_test(runtime.clone(), config.clone())
         .unwrap();
     let instance = crate::Instance::new(&mut store, &module, &[]).unwrap();
-    let memory_index = wasmtime_environ::MemoryIndex::from_u32(0);
+    let memory_index = wasmtime_environ::TMemoryIndex::from_u32(0);
     assert_eq!(
         store
             .as_context_mut()
