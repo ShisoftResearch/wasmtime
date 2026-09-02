@@ -5,16 +5,16 @@ use crate::alias_region::AliasRegions;
 use crate::compiler::Compiler;
 use crate::translate::{
     FuncTranslationStacks, Heap, HeapData, MemoryKind, StructFieldsVec, TableData, TableSize,
-    TargetEnvironment,
+    TargetEnvironment, VmctxLoadChain,
 };
 use crate::trap::TranslateTrap;
 use crate::{
-    BuiltinFunctionSignatures, TRAP_ARRAY_OUT_OF_BOUNDS, TRAP_GC_HEAP_CORRUPT,
+    BuiltinFunctionSignatures, Reachability, TRAP_ARRAY_OUT_OF_BOUNDS, TRAP_GC_HEAP_CORRUPT,
     TRAP_TABLE_OUT_OF_BOUNDS,
 };
 use cranelift_codegen::cursor::FuncCursor;
 use cranelift_codegen::ir::condcodes::{FloatCC, IntCC};
-use cranelift_codegen::ir::immediates::{Ieee32, Ieee64, Imm64, Offset32, V128Imm};
+use cranelift_codegen::ir::immediates::{Ieee32, Ieee64, Imm64, V128Imm};
 use cranelift_codegen::ir::{
     self, BlockArg, Endianness, ExceptionTableData, ExceptionTableItem, types,
 };
@@ -37,14 +37,14 @@ use wasmtime_core::math::f64_cvt_to_int_bounds;
 use wasmtime_environ::{
     BuiltinFunctionIndex, ComponentPC, ConstExpr, ConstOp, DataIndex, DefinedFuncIndex,
     DefinedGlobalIndex, DefinedTGlobalIndex, DefinedTTableIndex, DefinedTableIndex, ElemIndex,
-    EngineOrModuleTypeIndex, FrameStateSlotBuilder, FrameValType, FuncIndex, FuncKey,
-    GlobalConstValue, GlobalIndex, IndexType, Memory, MemoryIndex, MemoryInit, MemorySegmentOffset,
-    MemoryTunables, Module, ModuleInternedTypeIndex, ModuleTranslation, ModuleTypesBuilder,
-    PassiveElemIndex, PtrSize, RuntimeDataIndex, RuntimeTDataIndex, TDataIndex, TElemIndex,
-    TGlobalIndex, TMemoryIndex, TMemoryInit, TTableIndex, TTableSegment, Table, TableIndex,
-    TableInitialValue, TableSegment, TableSegmentElements, TagIndex, Tunables, TypeConvert,
-    TypeIndex, VMOffsets, WasmCompositeInnerType, WasmFuncType, WasmHeapTopType, WasmHeapType,
-    WasmRefType, WasmResult, WasmStorageType, WasmValType,
+    EngineOrModuleTypeIndex, FactInlineIntrinsic, FrameStateSlotBuilder, FrameValType, FuncIndex,
+    FuncKey, GlobalConstValue, GlobalIndex, IndexType, KnownFunc, KnownGlobal, Memory, MemoryIndex,
+    MemoryInit, MemorySegmentOffset, MemoryTunables, Module, ModuleInternedTypeIndex,
+    ModuleTranslation, ModuleTypesBuilder, PassiveElemIndex, RuntimeDataIndex, RuntimeTDataIndex,
+    TDataIndex, TElemIndex, TGlobalIndex, TMemoryIndex, TMemoryInit, TTableIndex, TTableSegment,
+    Table, TableIndex, TableInitialValue, TableSegment, TableSegmentElements, TagIndex, Tunables,
+    TypeConvert, TypeIndex, VMOffsets, WasmCompositeInnerType, WasmFuncType, WasmHeapTopType,
+    WasmHeapType, WasmRefType, WasmResult, WasmStorageType, WasmValType,
 };
 use wasmtime_environ::{FUNCREF_INIT_BIT, FUNCREF_MASK};
 
@@ -90,7 +90,6 @@ pub(crate) enum TransactionControlKind {
 pub(crate) struct TransactionTryFrame {
     pub(crate) kind: TransactionControlKind,
     pub(crate) handler: Block,
-    pub(crate) handler_params: SmallVec<[ir::Value; 4]>,
     pub(crate) handler_enabled: ir::Value,
     pub(crate) started_here: ir::Value,
     pub(crate) result_types: SmallVec<[WasmValType; 4]>,
@@ -216,22 +215,16 @@ pub struct FuncEnvironment<'module_environment> {
 
     gc_heap: Option<Heap>,
 
-    /// The Cranelift global holding the GC heap's base address.
-    gc_heap_base: Option<ir::GlobalValue>,
-
-    /// The Cranelift global holding the GC heap's base address.
-    gc_heap_bound: Option<ir::GlobalValue>,
-
     translation: &'module_environment ModuleTranslation<'module_environment>,
 
     /// Heaps implementing WebAssembly linear memories.
     heaps: PrimaryMap<Heap, HeapData>,
 
-    /// The Cranelift global holding the vmctx address.
-    vmctx: Option<ir::GlobalValue>,
-
-    /// The Cranelift global for our vmctx's `*mut VMStoreContext`.
-    vm_store_context: Option<ir::GlobalValue>,
+    /// When translating a fused sync-to-sync adapter, the explicit stack slot
+    /// holding the `VMDeferredThread` pushed by the inline `enter-sync-call`
+    /// lowering, shared with the matching inline `exit-sync-call`. `None`
+    /// outside that window.
+    fact_sync_call_slot: Option<ir::StackSlot>,
 
     /// Caches of signatures for builtin functions.
     builtin_functions: BuiltinFunctions,
@@ -262,14 +255,14 @@ pub struct FuncEnvironment<'module_environment> {
 
     fuel_consumed: i64,
 
-    /// A `GlobalValue` in CLIF which represents the stack limit.
+    /// A stack limit for when signals-based traps are disabled.
     ///
     /// Typically this resides in the `stack_limit` value of `ir::Function` but
     /// that requires signal handlers on the host and when that's disabled this
     /// is here with an explicit check instead. Note that the explicit check is
     /// always present even if this is a "leaf" function, as we have to call
     /// into the host to trap when signal handlers are disabled.
-    pub(crate) stack_limit_at_function_entry: Option<ir::GlobalValue>,
+    pub(crate) stack_limit_at_function_entry: Option<VmctxLoadChain>,
 
     /// Used by the stack switching feature. If set, we have a allocated a
     /// slot on this function's stack to be used for the
@@ -296,7 +289,7 @@ pub struct FuncEnvironment<'module_environment> {
     /// carries no hints.
     branch_hints: Option<Peekable<SectionLimitedIntoIter<'module_environment, BranchHint>>>,
     /// Module-relative byte offset of the current function body's start.
-    func_body_offset: usize,
+    func_body_offset: u64,
 
     /// Cached alias regions for alias analysis.
     pub(crate) alias_regions: AliasRegions<VMOffsets<u8>>,
@@ -329,7 +322,7 @@ impl<'module_environment> FuncEnvironment<'module_environment> {
         wasm_func_ty: &'module_environment WasmFuncType,
         key: FuncKey,
         func_index: Option<FuncIndex>,
-        func_body_offset: usize,
+        func_body_offset: u64,
     ) -> Self {
         let tunables = compiler.tunables();
         let builtin_functions = BuiltinFunctions::new(compiler);
@@ -363,12 +356,9 @@ impl<'module_environment> FuncEnvironment<'module_environment> {
 
             ty_to_gc_layout: std::collections::HashMap::new(),
             gc_heap: None,
-            gc_heap_base: None,
-            gc_heap_bound: None,
 
             heaps: PrimaryMap::default(),
-            vmctx: None,
-            vm_store_context: None,
+            fact_sync_call_slot: None,
             builtin_functions,
             offsets,
             tunables,
@@ -407,7 +397,7 @@ impl<'module_environment> FuncEnvironment<'module_environment> {
     /// Consume the branch hint for the instruction at module-relative `offset`
     /// (i.e. `builder.srcloc().bits()`), if any. The lazy decoder only moves
     /// forward, making this O(n) over a function body.
-    pub(crate) fn take_branch_hint(&mut self, offset: usize) -> Option<BranchHint> {
+    pub(crate) fn take_branch_hint(&mut self, offset: u64) -> Option<BranchHint> {
         // Fast path: no hints (always so when the proposal is off), and this
         // runs for every `if`/`br_if`.
         let hints = self.branch_hints.as_mut()?;
@@ -466,78 +456,121 @@ impl<'module_environment> FuncEnvironment<'module_environment> {
         self.isa.pointer_type()
     }
 
-    pub(crate) fn vmctx(&mut self, func: &mut Function) -> ir::GlobalValue {
-        self.vmctx.unwrap_or_else(|| {
-            let vmctx = func.create_global_value(ir::GlobalValueData::VMContext);
-            self.vmctx = Some(vmctx);
-            vmctx
-        })
-    }
-
+    /// Get the alias region to use for accesses of the given memory.
+    ///
+    /// XXX: Keep the `{memory,global,table}_alias_region` methods in sync with
+    /// each other.
     pub(crate) fn memory_alias_region(
         &mut self,
         func: &mut Function,
         memory: MemoryIndex,
     ) -> ir::AliasRegion {
-        if self.module.is_exported_memory(memory) {
-            // A function that operates on an exported defined memory can be
-            // inlined into a different module caller, where that that caller's
-            // module also imports that exported memory. That caller will access
-            // the memory with `AliasRegionKey::PublicMemory`, so we must also
-            // conservatively do the same here, even though we potentially know
-            // the precise static module index and defined memory index, because
-            // memory accessed with two different alias regions must not
-            // actually alias, or else we will get miscompiles.
-            self.alias_regions.public_memory_region(func)
-        } else {
-            match self.module.defined_memory_index(memory) {
-                Some(def) => self.alias_regions.defined_memory_region(
-                    func,
-                    self.translation.module_index(),
-                    def,
-                ),
-                None => self.alias_regions.public_memory_region(func),
+        match self.module.defined_memory_index(memory) {
+            // A memory defined by this module. When it is exported, a function
+            // that operates on it can be inlined into a caller in a different
+            // module that imports that memory, and vice versa. That other module
+            // accesses the memory with `AliasRegionKey::PublicMemory` unless it
+            // statically knows that its import is always this memory, so we can
+            // only use this memory's precise region when every module that may
+            // import it does know that. Memory accessed with two different alias
+            // regions must not actually alias, or else we will get miscompiles.
+            Some(def) => {
+                if self.module.is_exported_memory(memory)
+                    && !self.translation.memories_known_to_importers.contains(def)
+                {
+                    self.alias_regions.public_memory_region(func)
+                } else {
+                    self.alias_regions.defined_memory_region(
+                        func,
+                        self.translation.module_index(),
+                        def,
+                    )
+                }
             }
+
+            // A memory imported by this module: use the precise region when we
+            // statically know which defined memory always satisfies the import
+            // and everything else that imports it knows the same.
+            None => match self.translation.known_imported_memories[memory] {
+                Some(known) => {
+                    self.alias_regions
+                        .defined_memory_region(func, known.module, known.index)
+                }
+                None => self.alias_regions.public_memory_region(func),
+            },
         }
     }
 
+    /// Get the alias region to use for accesses of the given table.
+    ///
+    /// XXX: Keep the `{memory,global,table}_alias_region` methods in sync with
+    /// each other.
     pub(crate) fn table_alias_region(
         &mut self,
         func: &mut Function,
         table: TableIndex,
     ) -> ir::AliasRegion {
-        if self.module.is_exported_table(table) {
-            // See the comment in `memory_alias_region` for details.
-            self.alias_regions.public_table_region(func)
-        } else {
-            match self.module.defined_table_index(table) {
-                Some(def) => self.alias_regions.defined_table_region(
-                    func,
-                    self.translation.module_index(),
-                    def,
-                ),
-                None => self.alias_regions.public_table_region(func),
+        // See the comments in `memory_alias_region` for details.
+        match self.module.defined_table_index(table) {
+            Some(def) => {
+                if self.module.is_exported_table(table)
+                    && !self.translation.tables_known_to_importers.contains(def)
+                {
+                    self.alias_regions.public_table_region(func)
+                } else {
+                    self.alias_regions.defined_table_region(
+                        func,
+                        self.translation.module_index(),
+                        def,
+                    )
+                }
             }
+            None => match self.translation.known_imported_tables[table] {
+                Some(known) => {
+                    self.alias_regions
+                        .defined_table_region(func, known.module, known.index)
+                }
+                None => self.alias_regions.public_table_region(func),
+            },
         }
     }
 
+    /// Get the alias region to use for accesses of the given global.
+    ///
+    /// XXX: Keep the `{memory,global,table}_alias_region` methods in sync with
+    /// each other.
     pub(crate) fn global_alias_region(
         &mut self,
         func: &mut Function,
         global: GlobalIndex,
     ) -> ir::AliasRegion {
-        if self.module.is_exported_global(global) {
-            // See the comment in `memory_alias_region` for details.
-            self.alias_regions.public_global_region(func)
-        } else {
-            match self.module.defined_global_index(global) {
-                Some(def) => self.alias_regions.defined_global_region(
-                    func,
-                    self.translation.module_index(),
-                    def,
-                ),
-                None => self.alias_regions.public_global_region(func),
+        // See the comments in `memory_alias_region` for details.
+        match self.module.defined_global_index(global) {
+            Some(def) => {
+                if self.module.is_exported_global(global)
+                    && !self.translation.globals_known_to_importers.contains(def)
+                {
+                    self.alias_regions.public_global_region(func)
+                } else {
+                    self.alias_regions.defined_global_region(
+                        func,
+                        self.translation.module_index(),
+                        def,
+                    )
+                }
             }
+            None => match self.translation.known_imported_globals[global] {
+                Some(KnownGlobal::Defined(known)) => {
+                    self.alias_regions
+                        .defined_global_region(func, known.module, known.index)
+                }
+                Some(KnownGlobal::ComponentInstanceFlags(instance)) => self
+                    .alias_regions
+                    .vmcomponent()
+                    .may_leave(instance)
+                    .region(func),
+                None => self.alias_regions.public_global_region(func),
+            },
         }
     }
 
@@ -546,15 +579,25 @@ impl<'module_environment> FuncEnvironment<'module_environment> {
         &mut self,
         func: &mut Function,
         entity: CheckedEntity,
-    ) -> Option<ir::AliasRegion> {
+    ) -> ir::AliasRegion {
         match entity {
-            CheckedEntity::Memory(index) => Some(self.memory_alias_region(func, index)),
-            CheckedEntity::Table { table, .. } => Some(self.table_alias_region(func, table)),
-            CheckedEntity::Array { .. } => Some(self.alias_regions.gc_heap_region(func)),
-            CheckedEntity::Data { .. } | CheckedEntity::RuntimeData(_) | CheckedEntity::Elem(_) => {
-                None
+            CheckedEntity::Memory(index) => self.memory_alias_region(func, index),
+            CheckedEntity::Table { table, .. } => self.table_alias_region(func, table),
+            CheckedEntity::Array { .. } => self.alias_regions.gc_heap_region(func),
+            CheckedEntity::Elem(_) => self.alias_regions.element_segment_region(func),
+            CheckedEntity::Data { .. } | CheckedEntity::RuntimeData(_) => {
+                self.alias_regions.data_segment_region(func)
             }
         }
+    }
+
+    /// Build the `MemFlags` for accessing a passive element segment's runtime
+    /// `ValRaw` storage: little-endian, tagged with the `ElementSegment` region.
+    fn element_segment_memflags(&mut self, func: &mut Function) -> ir::MemFlagsData {
+        let region = self.alias_regions.element_segment_region(func);
+        ir::MemFlagsData::trusted()
+            .with_endianness(Endianness::Little)
+            .with_alias_region(Some(region))
     }
 
     fn get_memory_atomic_wait(&mut self, func: &mut Function, ty: ir::Type) -> ir::FuncRef {
@@ -572,60 +615,27 @@ impl<'module_environment> FuncEnvironment<'module_environment> {
     ) -> (ir::Value, i32) {
         let vmctx = self.vmctx_val(pos);
         if let Some(def_index) = self.module.defined_global_index(index) {
-            let offset = i32::try_from(self.offsets.vmctx_vmglobal_definition(def_index)).unwrap();
+            let offset = i32::try_from(self.offsets.globals().at(def_index)).unwrap();
             (vmctx, offset)
         } else {
+            let import_off = self.offsets.imported_globals().at(index);
             let addr = self
                 .alias_regions
-                .vmctx_vmglobal_import_from(pos, vmctx, index);
+                .vm_global_import()
+                .from()
+                .relative_to(import_off)
+                .load(pos, vmctx);
             (addr, 0)
         }
-    }
-
-    /// Get or create the `ir::Global` for the `*mut VMStoreContext` in our
-    /// `VMContext`.
-    #[cfg_attr(
-        not(feature = "gc"),
-        expect(
-            dead_code,
-            reason = "only used to derive the GC heap base/bound globals"
-        )
-    )]
-    fn get_vmstore_context_ptr_global(&mut self, func: &mut ir::Function) -> ir::GlobalValue {
-        if let Some(ptr) = self.vm_store_context {
-            return ptr;
-        }
-
-        let offset = self.offsets.ptr.vmctx_store_context();
-        let base = self.vmctx(func);
-        let region = self
-            .alias_regions
-            .vmctx_region_for_use_in_ir_global(func, offset.into());
-        let ptr_flags = func
-            .dfg
-            .mem_flags
-            .insert(
-                ir::MemFlagsData::trusted()
-                    .with_readonly()
-                    .with_can_move()
-                    .with_alias_region(Some(region)),
-            )
-            .unwrap();
-        let ptr = func.create_global_value(ir::GlobalValueData::Load {
-            base,
-            offset: Offset32::new(offset.into()),
-            global_type: self.pointer_type(),
-            flags: ptr_flags,
-        });
-        self.vm_store_context = Some(ptr);
-        ptr
     }
 
     /// Get the `*mut VMStoreContext` value for our `VMContext`.
     fn get_vmstore_context_ptr(&mut self, builder: &mut FunctionBuilder) -> ir::Value {
         let vmctx = self.vmctx_val(&mut builder.cursor());
         self.alias_regions
-            .vmctx_store_context(&mut builder.cursor(), vmctx)
+            .vmctx()
+            .store_context()
+            .load(&mut builder.cursor(), vmctx)
     }
 
     fn fuel_function_entry(&mut self, builder: &mut FunctionBuilder<'_>) {
@@ -765,34 +775,25 @@ impl<'module_environment> FuncEnvironment<'module_environment> {
 
     /// Loads the fuel consumption value from `VMStoreContext` into `self.fuel_var`
     fn fuel_load_into_var(&mut self, builder: &mut FunctionBuilder<'_>) {
-        let (addr, offset) = self.fuel_addr_offset(builder);
-        let fuel = builder
-            .ins()
-            .load(ir::types::I64, ir::MemFlagsData::trusted(), addr, offset);
+        let vmstore_ctx = self.get_vmstore_context_ptr(builder);
+        let fuel = self
+            .alias_regions
+            .vm_store_context()
+            .fuel_consumed()
+            .load(&mut builder.cursor(), vmstore_ctx);
         builder.def_var(self.fuel_var, fuel);
     }
 
     /// Stores the fuel consumption value from `self.fuel_var` into
     /// `VMStoreContext`.
     fn fuel_save_from_var(&mut self, builder: &mut FunctionBuilder<'_>) {
-        let (addr, offset) = self.fuel_addr_offset(builder);
-        let fuel_consumed = builder.use_var(self.fuel_var);
-        builder
-            .ins()
-            .store(ir::MemFlagsData::trusted(), fuel_consumed, addr, offset);
-    }
-
-    /// Returns the `(address, offset)` of the fuel consumption within
-    /// `VMStoreContext`, used to perform loads/stores later.
-    fn fuel_addr_offset(
-        &mut self,
-        builder: &mut FunctionBuilder<'_>,
-    ) -> (ir::Value, ir::immediates::Offset32) {
         let vmstore_ctx = self.get_vmstore_context_ptr(builder);
-        (
+        let fuel_consumed = builder.use_var(self.fuel_var);
+        self.alias_regions.vm_store_context().fuel_consumed().store(
+            &mut builder.cursor(),
             vmstore_ctx,
-            i32::from(self.offsets.ptr.vmstore_context_fuel_consumed()).into(),
-        )
+            fuel_consumed,
+        );
     }
 
     /// Checks the amount of remaining, and if we've run out of fuel we call
@@ -835,21 +836,6 @@ impl<'module_environment> FuncEnvironment<'module_environment> {
         builder.seal_block(continuation_block);
 
         builder.switch_to_block(continuation_block);
-    }
-
-    /// Manually insert a fuel check, as opposed to what already happens around
-    /// normal loops headers and function entries.
-    ///
-    /// This can be used for expensive opcodes, such as `array.copy`, where the
-    /// operation's runtime is a function of the runtime state.
-    fn manual_fuel_check(&mut self, builder: &mut FunctionBuilder<'_>, fuel_to_consume: ir::Value) {
-        self.fuel_increment_var(builder);
-
-        let fuel = builder.use_var(self.fuel_var);
-        let fuel = builder.ins().iadd(fuel, fuel_to_consume);
-        builder.def_var(self.fuel_var, fuel);
-
-        self.fuel_check(builder);
     }
 
     fn epoch_function_entry(&mut self, builder: &mut FunctionBuilder<'_>) {
@@ -926,17 +912,15 @@ impl<'module_environment> FuncEnvironment<'module_environment> {
     fn epoch_ptr(&mut self, builder: &mut FunctionBuilder<'_>) -> ir::Value {
         let vmctx = self.vmctx_val(&mut builder.cursor());
         self.alias_regions
-            .vmctx_epoch_ptr(&mut builder.cursor(), vmctx)
+            .vmctx()
+            .epoch_ptr()
+            .load(&mut builder.cursor(), vmctx)
     }
 
     fn epoch_load_current(&mut self, builder: &mut FunctionBuilder<'_>) -> ir::Value {
         let addr = builder.use_var(self.epoch_ptr_var);
-        builder.ins().load(
-            ir::types::I64,
-            ir::MemFlagsData::trusted(),
-            addr,
-            ir::immediates::Offset32::new(0),
-        )
+        self.alias_regions
+            .epoch_counter(&mut builder.cursor(), addr)
     }
 
     fn epoch_check(&mut self, builder: &mut FunctionBuilder<'_>) {
@@ -986,12 +970,11 @@ impl<'module_environment> FuncEnvironment<'module_environment> {
         // in the common case (between epoch ticks) but we want to do a
         // precise check here by reloading the cache first.
         let vmstore_ctx = self.get_vmstore_context_ptr(builder);
-        let deadline = builder.ins().load(
-            ir::types::I64,
-            ir::MemFlagsData::trusted(),
-            vmstore_ctx,
-            ir::immediates::Offset32::new(self.offsets.ptr.vmstore_context_epoch_deadline() as i32),
-        );
+        let deadline = self
+            .alias_regions
+            .vm_store_context()
+            .epoch_deadline()
+            .load(&mut builder.cursor(), vmstore_ctx);
         builder.def_var(self.epoch_deadline_var, deadline);
         self.epoch_check_cached(builder, cur_epoch_value, continuation_block);
 
@@ -1209,39 +1192,6 @@ impl<'module_environment> FuncEnvironment<'module_environment> {
             .copied()
     }
 
-    /// Create an `ir::Global` that does `load(ptr + offset)`.
-    pub(crate) fn global_load(
-        &mut self,
-        func: &mut ir::Function,
-        ptr: ir::GlobalValue,
-        offset: u32,
-        flags: ir::MemFlagsData,
-    ) -> ir::GlobalValue {
-        let flags = func.dfg.mem_flags.insert(flags).unwrap();
-        func.create_global_value(ir::GlobalValueData::Load {
-            base: ptr,
-            offset: Offset32::new(i32::try_from(offset).unwrap()),
-            global_type: self.pointer_type(),
-            flags,
-        })
-    }
-
-    /// Like `global_load` but specialized for loads out of the
-    /// `vmctx`.
-    pub(crate) fn global_load_from_vmctx(
-        &mut self,
-        func: &mut ir::Function,
-        offset: u32,
-        flags: ir::MemFlagsData,
-    ) -> ir::GlobalValue {
-        let vmctx = self.vmctx(func);
-        let region = self
-            .alias_regions
-            .vmctx_region_for_use_in_ir_global(func, offset);
-        let flags = flags.with_alias_region(Some(region));
-        self.global_load(func, vmctx, offset, flags)
-    }
-
     /// Helper used when `!self.clif_instruction_traps_enabled()` is enabled to
     /// test whether the divisor is zero.
     fn guard_zero_divisor(&mut self, builder: &mut FunctionBuilder, rhs: ir::Value) {
@@ -1326,39 +1276,14 @@ impl<'module_environment> FuncEnvironment<'module_environment> {
     ) -> ir::Value {
         let vmctx = self.vmctx_val(pos);
         // Load the base pointer of the array of `VMSharedTypeIndex`es.
-        let shared_indices = self.alias_regions.vmctx_shared_type_ids_array(pos, vmctx);
+        let shared_indices = self.alias_regions.vmctx().type_ids().load(pos, vmctx);
 
         // Calculate the offset in that array for this type's entry.
-        let ty = self.vmshared_type_index_ty();
-        let offset = i32::try_from(interned_ty.as_u32().checked_mul(ty.bytes()).unwrap()).unwrap();
 
         // Load the`VMSharedTypeIndex` that this `ModuleInternedTypeIndex` is
         // associated with at runtime from the array.
-        pos.ins().load(
-            ty,
-            ir::MemFlagsData::trusted().with_readonly().with_can_move(),
-            shared_indices,
-            offset,
-        )
-    }
-
-    /// Load the associated `VMSharedTypeIndex` from inside a `*const VMFuncRef`.
-    ///
-    /// Does not check for null; just assumes that the `funcref` is a valid
-    /// pointer.
-    pub(crate) fn load_funcref_type_index(
-        &mut self,
-        pos: &mut FuncCursor,
-        mem_flags: ir::MemFlagsData,
-        funcref: ir::Value,
-    ) -> ir::Value {
-        let ty = self.vmshared_type_index_ty();
-        pos.ins().load(
-            ty,
-            mem_flags,
-            funcref,
-            i32::from(self.offsets.ptr.vm_func_ref_type_index()),
-        )
+        self.alias_regions
+            .type_ids_array_element(pos, shared_indices, interned_ty)
     }
 
     /// Does this function need a GC heap?
@@ -1407,7 +1332,7 @@ impl<'module_environment> FuncEnvironment<'module_environment> {
         // universally supported, while native or
         // big-endian formats may not be in all cases
         // (e.g. Pulley on s390x).
-        let mut flags = MemFlagsData::trusted();
+        let mut flags = MemFlagsData::new().with_notrap();
         if ty == WasmValType::V128 {
             flags.set_endianness(Endianness::Little);
         }
@@ -1415,7 +1340,7 @@ impl<'module_environment> FuncEnvironment<'module_environment> {
     }
 
     fn memflags_for_debug_slot_value_clif_ty(&self, ty: ir::Type) -> MemFlagsData {
-        let mut flags = MemFlagsData::trusted();
+        let mut flags = MemFlagsData::new().with_notrap();
         if ty.is_vector() {
             flags.set_endianness(Endianness::Little);
         }
@@ -1433,15 +1358,14 @@ impl<'module_environment> FuncEnvironment<'module_environment> {
             let offset = b.add_local(FrameValType::from(ty));
             if let Some(init) = init {
                 let slot = *slot;
+                let region = self.alias_regions.stack_slot_region(builder.func, slot);
                 let address = builder
                     .ins()
                     .stack_addr(self.pointer_type(), slot, offset.offset());
-                builder.ins().store(
-                    self.memflags_for_debug_slot_value_wasm_ty(ty),
-                    init,
-                    address,
-                    0,
-                );
+                let flags = self
+                    .memflags_for_debug_slot_value_wasm_ty(ty)
+                    .with_alias_region(Some(region));
+                builder.ins().store(flags, init, address, 0);
             }
         }
     }
@@ -1459,18 +1383,10 @@ impl<'module_environment> FuncEnvironment<'module_environment> {
             // values were pushed; hence, these operand-stack values
             // are "dirty" and need to be flushed to the stackslot.
             //
-            // N.B.: note that we don't re-sync GC-rooted values, and
-            // we don't root the instrumentation slots
-            // explicitly. This is safe as long as we don't have a
-            // moving GC, because the value that we're observing in
-            // the main program dataflow is already rooted in the main
-            // program (we are only storing an extra copy of it). But
-            // if/when we do build a moving GC, we will need to handle
-            // this, probably by invalidating the "freshness" of all
-            // ref-typed values after a safepoint and re-writing them
-            // to the instrumentation slot; or alternately, extending
-            // the debug instrumentation mechanism to be able to
-            // directly refer to the user stack-slot.
+            // N.B.: note that we explicitly GC-root instrumentation
+            // slots, so we do not need to synchronize the canonical GC
+            // refs across may-GC points; the values will be separately
+            // updated by a GC pass in these slots.
             for i in self.stacks.stack_shape.len()..self.stacks.stack.len() {
                 let parent_shape = i
                     .checked_sub(1)
@@ -1485,16 +1401,15 @@ impl<'module_environment> FuncEnvironment<'module_environment> {
                     self.stacks.stack_shape.push(this_shape);
 
                     let value = self.stacks.stack[i];
+                    let region = self.alias_regions.stack_slot_region(builder.func, slot);
                     let address =
                         builder
                             .ins()
                             .stack_addr(self.pointer_type(), slot, offset.offset());
-                    builder.ins().store(
-                        self.memflags_for_debug_slot_value_wasm_ty(wasm_ty),
-                        value,
-                        address,
-                        0,
-                    );
+                    let flags = self
+                        .memflags_for_debug_slot_value_wasm_ty(wasm_ty)
+                        .with_alias_region(Some(region));
+                    builder.ins().store(flags, value, address, 0);
                 } else {
                     // Unreachable code with unknown type -- no
                     // flushes for this or later-pushed values.
@@ -1544,40 +1459,45 @@ impl<'module_environment> FuncEnvironment<'module_environment> {
 
     /// Store a new value for a local in the state slot, if present.
     pub(crate) fn state_slot_local_set(
-        &self,
+        &mut self,
         builder: &mut FunctionBuilder,
         local: u32,
         value: ir::Value,
     ) {
-        if let Some((slot, b)) = &self.state_slot {
-            let offset = b.local_offset(local);
-            let address = builder
-                .ins()
-                .stack_addr(self.pointer_type(), *slot, offset.offset());
-            let ty = builder.func.dfg.value_type(value);
-            builder.ins().store(
-                self.memflags_for_debug_slot_value_clif_ty(ty),
-                value,
-                address,
-                0,
-            );
-        }
+        let Some((slot, offset)) = self
+            .state_slot
+            .as_ref()
+            .map(|(slot, b)| (*slot, b.local_offset(local)))
+        else {
+            return;
+        };
+        let region = self.alias_regions.stack_slot_region(builder.func, slot);
+        let address = builder
+            .ins()
+            .stack_addr(self.pointer_type(), slot, offset.offset());
+        let ty = builder.func.dfg.value_type(value);
+        let flags = self
+            .memflags_for_debug_slot_value_clif_ty(ty)
+            .with_alias_region(Some(region));
+        builder.ins().store(flags, value, address, 0);
     }
 
     fn update_state_slot_vmctx(&mut self, builder: &mut FunctionBuilder) {
         if let &Some((slot, _)) = &self.state_slot {
             let vmctx = self.vmctx_val(&mut builder.cursor());
-            // N.B.: we always store vmctx at offset 0 in the
-            // slot. This is relied upon in
-            // crates/wasmtime/src/runtime/debug.rs in
-            // `raw_instance()`. See also the slot layout computation in crates/environ/src/
+            // N.B.: we always store vmctx at offset 0 in the slot. This is
+            // relied upon in `crates/wasmtime/src/runtime/debug.rs` in
+            // `raw_instance()`. See also the slot layout computation in
+            // `crates/environ/src/`.
             //
-            // This is a native-endian store (the only mode for
-            // `stack_store`) because it is read by host code directly
-            // as a pointer.
-            builder
-                .ins()
-                .stack_store(self.pointer_type(), vmctx, slot, 0);
+            // This is a native-endian store because it is read by host code
+            // directly as a pointer.
+            let region = self.alias_regions.stack_slot_region(builder.func, slot);
+            let address = builder.ins().stack_addr(self.pointer_type(), slot, 0);
+            let flags = ir::MemFlagsData::new()
+                .with_notrap()
+                .with_alias_region(Some(region));
+            builder.ins().store(flags, vmctx, address, 0);
         }
     }
 
@@ -1766,12 +1686,12 @@ impl FuncEnvironment<'_> {
         let signature = self.get_or_create_interned_sig_ref(func, ty);
 
         let key = match self.translation.known_imported_functions[func_index] {
-            Some(key @ FuncKey::DefinedWasmFunction(..)) => key,
+            Some(KnownFunc::FuncKey(key @ FuncKey::DefinedWasmFunction(..))) => key,
 
-            Some(key @ FuncKey::UnsafeIntrinsic(..)) => key,
+            Some(KnownFunc::FuncKey(key @ FuncKey::UnsafeIntrinsic(..))) => key,
 
-            Some(key) => {
-                panic!("unexpected kind of known-import function: {key:?}")
+            Some(ref f) => {
+                panic!("unexpected kind of known-import function: {f:?}")
             }
 
             None => panic!(
@@ -1793,63 +1713,8 @@ impl FuncEnvironment<'_> {
     }
 
     fn make_heap(&mut self, func: &mut ir::Function, index: MemoryIndex) -> Heap {
-        let pointer_type = self.pointer_type();
         let memory = self.module.memories[index];
-        let is_shared = memory.shared;
-
-        let (base_ptr, base_offset, current_length_offset) = {
-            let vmctx = self.vmctx(func);
-            if let Some(def_index) = self.module.defined_memory_index(index) {
-                if is_shared {
-                    // As with imported memory, the `VMMemoryDefinition` for a
-                    // shared memory is stored elsewhere. We store a `*mut
-                    // VMMemoryDefinition` to it and dereference that when
-                    // atomically growing it.
-                    let from_offset = self.offsets.vmctx_vmmemory_pointer(def_index);
-                    let memory = self.global_load_from_vmctx(
-                        func,
-                        from_offset,
-                        ir::MemFlagsData::trusted().with_readonly().with_can_move(),
-                    );
-                    let base_offset = i32::from(self.offsets.ptr.vmmemory_definition_base());
-                    let current_length_offset =
-                        i32::from(self.offsets.ptr.vmmemory_definition_current_length());
-                    (memory, base_offset, current_length_offset)
-                } else {
-                    let owned_index = self.module.owned_memory_index(def_index);
-                    let owned_base_offset =
-                        self.offsets.vmctx_vmmemory_definition_base(owned_index);
-                    let owned_length_offset = self
-                        .offsets
-                        .vmctx_vmmemory_definition_current_length(owned_index);
-                    let current_base_offset = i32::try_from(owned_base_offset).unwrap();
-                    let current_length_offset = i32::try_from(owned_length_offset).unwrap();
-                    (vmctx, current_base_offset, current_length_offset)
-                }
-            } else {
-                let from_offset = self.offsets.vmctx_vmmemory_import_from(index);
-                let memory = self.global_load_from_vmctx(
-                    func,
-                    from_offset,
-                    ir::MemFlagsData::trusted().with_readonly().with_can_move(),
-                );
-                let base_offset = i32::from(self.offsets.ptr.vmmemory_definition_base());
-                let current_length_offset =
-                    i32::from(self.offsets.ptr.vmmemory_definition_current_length());
-                (memory, base_offset, current_length_offset)
-            }
-        };
-
-        let bound_flags = func.dfg.mem_flags.insert(MemFlagsData::trusted()).unwrap();
-        let bound = func.create_global_value(ir::GlobalValueData::Load {
-            base: base_ptr,
-            offset: Offset32::new(current_length_offset),
-            global_type: pointer_type,
-            flags: bound_flags,
-        });
-
-        let base = self.make_heap_base(func, memory, base_ptr, base_offset);
-
+        let (base, bound) = self.make_heap_base_bound(func, index);
         self.heaps.push(HeapData {
             base,
             bound,
@@ -1858,120 +1723,196 @@ impl FuncEnvironment<'_> {
         })
     }
 
-    pub(crate) fn make_heap_base(
-        &self,
-        func: &mut Function,
-        memory: Memory,
-        ptr: ir::GlobalValue,
-        offset: i32,
-    ) -> ir::GlobalValue {
-        let pointer_type = self.pointer_type();
+    fn make_heap_base_bound(
+        &mut self,
+        func: &mut ir::Function,
+        index: MemoryIndex,
+    ) -> (VmctxLoadChain, VmctxLoadChain) {
+        let memory = self.module.memories[index];
+        let is_shared = memory.shared;
+
+        // The base pointer load is `can_move`, and additionally `readonly` when
+        // this memory's base can never move.
         let memory_tunables = MemoryTunables::new(self.tunables, MemoryKind::LinearMemory);
+        let base_readonly = !memory.memory_may_move(&memory_tunables);
 
-        let mut flags = ir::MemFlagsData::trusted().with_can_move();
-        if !memory.memory_may_move(&memory_tunables) {
-            flags.set_readonly();
+        if let Some(def_index) = self.module.defined_memory_index(index) {
+            if is_shared {
+                // As with imported memory, the `VMMemoryDefinition` for a
+                // shared memory is stored elsewhere. We store a `*mut
+                // VMMemoryDefinition` to it and dereference that when
+                // atomically growing it.
+                let mem = self
+                    .alias_regions
+                    .vmctx()
+                    .memories(def_index)
+                    .to_deferred_load(func);
+                let base = self
+                    .alias_regions
+                    .vm_memory_definition()
+                    .base()
+                    .can_move()
+                    .readonly_if(base_readonly)
+                    .to_deferred_load(func);
+                let len = self
+                    .alias_regions
+                    .vm_memory_definition()
+                    .current_length()
+                    .to_deferred_load(func);
+                (
+                    VmctxLoadChain::new(smallvec![mem, base]),
+                    VmctxLoadChain::new(smallvec![mem, len]),
+                )
+            } else {
+                // A defined, owned memory's `VMMemoryDefinition` is inlined into
+                // the `vmctx` at an absolute offset, so its fields are loaded
+                // relative to the `vmctx` itself: fold that offset into each
+                // field's offset.
+                let owned_index = self.module.owned_memory_index(def_index);
+                let vmctx_off = self.offsets.owned_memories().at(owned_index);
+                let base = self
+                    .alias_regions
+                    .vm_memory_definition()
+                    .base()
+                    .can_move()
+                    .readonly_if(base_readonly)
+                    .relative_to(vmctx_off)
+                    .to_deferred_load(func);
+                let len = self
+                    .alias_regions
+                    .vm_memory_definition()
+                    .current_length()
+                    .relative_to(vmctx_off)
+                    .to_deferred_load(func);
+                (
+                    VmctxLoadChain::new(smallvec![base]),
+                    VmctxLoadChain::new(smallvec![len]),
+                )
+            }
+        } else {
+            let import_off = self.offsets.imported_memories().at(index);
+            let mem = self
+                .alias_regions
+                .vm_memory_import()
+                .from()
+                .relative_to(import_off)
+                .to_deferred_load(func);
+            let base = self
+                .alias_regions
+                .vm_memory_definition()
+                .base()
+                .can_move()
+                .readonly_if(base_readonly)
+                .to_deferred_load(func);
+            let len = self
+                .alias_regions
+                .vm_memory_definition()
+                .current_length()
+                .to_deferred_load(func);
+            (
+                VmctxLoadChain::new(smallvec![mem, base]),
+                VmctxLoadChain::new(smallvec![mem, len]),
+            )
         }
-
-        let heap_base_flags = func.dfg.mem_flags.insert(flags).unwrap();
-        let heap_base = func.create_global_value(ir::GlobalValueData::Load {
-            base: ptr,
-            offset: Offset32::new(offset),
-            global_type: pointer_type,
-            flags: heap_base_flags,
-        });
-        heap_base
     }
 
     fn make_table(&mut self, func: &mut ir::Function, index: TableIndex) -> TableData {
-        let pointer_type = self.pointer_type();
-
-        let (ptr, base_offset, current_elements_offset) = {
-            let vmctx = self.vmctx(func);
-            if let Some(def_index) = self.module.defined_table_index(index) {
-                let base_offset =
-                    i32::try_from(self.offsets.vmctx_vmtable_definition_base(def_index)).unwrap();
-                let current_elements_offset = i32::try_from(
-                    self.offsets
-                        .vmctx_vmtable_definition_current_elements(def_index),
-                )
-                .unwrap();
-                (vmctx, base_offset, current_elements_offset)
-            } else {
-                let from_offset = self.offsets.vmctx_vmtable_from(index);
-                let region = self
-                    .alias_regions
-                    .vmctx_region_for_use_in_ir_global(func, from_offset);
-                let table_flags = func
-                    .dfg
-                    .mem_flags
-                    .insert(
-                        MemFlagsData::trusted()
-                            .with_readonly()
-                            .with_can_move()
-                            .with_alias_region(Some(region)),
-                    )
-                    .unwrap();
-                let table = func.create_global_value(ir::GlobalValueData::Load {
-                    base: vmctx,
-                    offset: Offset32::new(i32::try_from(from_offset).unwrap()),
-                    global_type: pointer_type,
-                    flags: table_flags,
-                });
-                let base_offset = i32::from(self.offsets.vmtable_definition_base());
-                let current_elements_offset =
-                    i32::from(self.offsets.vmtable_definition_current_elements());
-                (table, base_offset, current_elements_offset)
-            }
-        };
-
-        let table = &self.module.tables[index];
+        let table = self.module.tables[index];
         let element_size = if table.ref_type.is_vmgcref_type() {
             // For GC-managed references, tables store `Option<VMGcRef>`s.
             ir::types::I32.bytes()
         } else {
             self.reference_type(table.ref_type.heap_type).0.bytes()
         };
-
-        let base_flags = if Some(table.limits.min) == table.limits.max {
-            func.dfg
-                .mem_flags
-                .insert(MemFlagsData::trusted().with_readonly().with_can_move())
-                .unwrap()
-        } else {
-            func.dfg.mem_flags.insert(MemFlagsData::trusted()).unwrap()
-        };
-        let base_gv = func.create_global_value(ir::GlobalValueData::Load {
-            base: ptr,
-            offset: Offset32::new(base_offset),
-            global_type: pointer_type,
-            // A fixed-size table can't be resized so its base address won't change.
-            flags: base_flags,
-        });
-
-        let bound = if Some(table.limits.min) == table.limits.max {
-            TableSize::Static {
-                bound: table.limits.min,
-            }
-        } else {
-            let bound_flags = func.dfg.mem_flags.insert(MemFlagsData::trusted()).unwrap();
-            TableSize::Dynamic {
-                bound_gv: func.create_global_value(ir::GlobalValueData::Load {
-                    base: ptr,
-                    offset: Offset32::new(current_elements_offset),
-                    global_type: ir::Type::int(
-                        u16::from(self.offsets.size_of_vmtable_definition_current_elements()) * 8,
-                    )
-                    .unwrap(),
-                    flags: bound_flags,
-                }),
-            }
-        };
-
+        let (base, bound) = self.make_table_base_bound(func, index);
         TableData {
-            base_gv,
+            base,
             bound,
             element_size,
+        }
+    }
+
+    fn make_table_base_bound(
+        &mut self,
+        func: &mut ir::Function,
+        index: TableIndex,
+    ) -> (VmctxLoadChain, TableSize) {
+        let table = self.module.tables[index];
+        let bound_ty = ir::Type::int(
+            u16::from(self.offsets.size_of_vmtable_definition_current_elements()) * 8,
+        )
+        .unwrap();
+
+        // A fixed-size table can't be resized, so its base address won't change
+        // and its base load is `readonly` and `can_move`.
+        let is_static = Some(table.limits.min) == table.limits.max;
+
+        if let Some(def_index) = self.module.defined_table_index(index) {
+            // A defined table's `VMTableDefinition` is inlined into the vmctx,
+            // reached at an absolute `vmctx` offset.
+            let vmctx_off = self.offsets.tables().at(def_index);
+            let base = VmctxLoadChain::new(smallvec![
+                self.alias_regions
+                    .vm_table_definition()
+                    .base()
+                    .readonly_if(is_static)
+                    .can_move_if(is_static)
+                    .relative_to(vmctx_off)
+                    .to_deferred_load(func)
+            ]);
+            let bound = if is_static {
+                TableSize::Static {
+                    bound: table.limits.min,
+                }
+            } else {
+                TableSize::Dynamic {
+                    bound: VmctxLoadChain::new(smallvec![
+                        self.alias_regions
+                            .vm_table_definition()
+                            .current_elements()
+                            .cast(bound_ty)
+                            .relative_to(vmctx_off)
+                            .to_deferred_load(func)
+                    ]),
+                }
+            };
+            (base, bound)
+        } else {
+            // An imported table is reached through a `*mut VMTableDefinition`
+            // loaded from the `vmctx`.
+            let import_off = self.offsets.imported_tables().at(index);
+            let from = self
+                .alias_regions
+                .vm_table_import()
+                .from()
+                .relative_to(import_off)
+                .to_deferred_load(func);
+            let base = VmctxLoadChain::new(smallvec![
+                from,
+                self.alias_regions
+                    .vm_table_definition()
+                    .base()
+                    .readonly_if(is_static)
+                    .can_move_if(is_static)
+                    .to_deferred_load(func),
+            ]);
+            let bound = if is_static {
+                TableSize::Static {
+                    bound: table.limits.min,
+                }
+            } else {
+                TableSize::Dynamic {
+                    bound: VmctxLoadChain::new(smallvec![
+                        from,
+                        self.alias_regions
+                            .vm_table_definition()
+                            .current_elements()
+                            .cast(bound_ty)
+                            .to_deferred_load(func),
+                    ]),
+                }
+            };
+            (base, bound)
         }
     }
 
@@ -2010,16 +1951,19 @@ impl FuncEnvironment<'_> {
         } else {
             // An imported tag -- we need to load the VMTagImport struct.
             let vmctx = self.vmctx_val(&mut builder.cursor());
-            let from_vmctx = self.alias_regions.vmctx_vmtag_import_vmctx(
-                &mut builder.cursor(),
-                vmctx,
-                tag_index,
-            );
-            let index = self.alias_regions.vmctx_vmtag_import_index(
-                &mut builder.cursor(),
-                vmctx,
-                tag_index,
-            );
+            let import_off = self.offsets.imported_tags().at(tag_index);
+            let from_vmctx = self
+                .alias_regions
+                .vm_tag_import()
+                .vmctx()
+                .relative_to(import_off)
+                .load(&mut builder.cursor(), vmctx);
+            let index = self
+                .alias_regions
+                .vm_tag_import()
+                .index()
+                .relative_to(import_off)
+                .load(&mut builder.cursor(), vmctx);
             let builtin = self.builtin_functions.get_instance_id(builder.func);
             let call = builder.ins().call(builtin, &[from_vmctx]);
             let from_instance_id = builder.func.dfg.inst_results(call)[0];
@@ -2092,7 +2036,7 @@ impl<'a, 'func, 'module_env> Call<'a, 'func, 'module_env> {
         callee_index: FuncIndex,
         sig_ref: ir::SigRef,
         wasm_call_args: &[ir::Value],
-    ) -> WasmResult<CallRets> {
+    ) -> WasmResult<Reachability<CallRets>> {
         let mut real_call_args = Vec::with_capacity(wasm_call_args.len() + 2);
         let caller_vmctx = self
             .builder
@@ -2116,7 +2060,9 @@ impl<'a, 'func, 'module_env> Call<'a, 'func, 'module_env> {
             let callee = self
                 .env
                 .get_or_create_defined_func_ref(self.builder.func, def_func_index);
-            return Ok(self.direct_call_inst(callee, &real_call_args));
+            return Ok(Reachability::Reachable(
+                self.direct_call_inst(callee, &real_call_args),
+            ));
         }
 
         // Handle direct calls to imported functions. We use an indirect call
@@ -2124,11 +2070,14 @@ impl<'a, 'func, 'module_env> Call<'a, 'func, 'module_env> {
 
         // First append the callee vmctx address.
         let vmctx = self.env.vmctx_val(&mut self.builder.cursor());
-        let callee_vmctx = self.env.alias_regions.vmctx_vmfunction_import_vmctx(
-            &mut self.builder.cursor(),
-            vmctx,
-            callee_index,
-        );
+        let import_off = self.env.offsets.imported_functions().at(callee_index);
+        let callee_vmctx = self
+            .env
+            .alias_regions
+            .vm_function_import()
+            .vmctx()
+            .relative_to(import_off)
+            .load(&mut self.builder.cursor(), vmctx);
         real_call_args.push(callee_vmctx);
         real_call_args.push(caller_vmctx);
 
@@ -2142,27 +2091,27 @@ impl<'a, 'func, 'module_env> Call<'a, 'func, 'module_env> {
             // The import is always a compile-time builtin intrinsic. Make a
             // direct call to that function (presumably it will eventually be
             // inlined).
-            Some(FuncKey::UnsafeIntrinsic(abi, intrinsic)) => {
+            Some(KnownFunc::FuncKey(FuncKey::UnsafeIntrinsic(abi, intrinsic))) => {
                 let callee = self
                     .env
                     .get_or_create_imported_func_ref(self.builder.func, callee_index);
                 if self.can_directly_inline_unsafe_intrinsic(*abi) {
                     let isa = self.env.compiler.isa();
-                    let ptr = self.env.offsets.ptr;
                     let mut intrinsic_compiler =
                         super::compiler::component::UnsafeIntrinsicCompiler {
                             builder: self.builder,
                             isa,
-                            ptr,
                             traps: self.env,
                             phantom: PhantomData,
                         };
                     let result = intrinsic_compiler
                         .translate(*intrinsic, &real_call_args)
                         .unwrap();
-                    Ok(result.into_iter().collect())
+                    Ok(Reachability::Reachable(result.into_iter().collect()))
                 } else {
-                    Ok(self.direct_call_inst(callee, &real_call_args))
+                    Ok(Reachability::Reachable(
+                        self.direct_call_inst(callee, &real_call_args),
+                    ))
                 }
             }
 
@@ -2170,11 +2119,61 @@ impl<'a, 'func, 'module_env> Call<'a, 'func, 'module_env> {
             // function, so do a direct call to that function! (Although we take
             // care to still pass its `funcref`'s `vmctx` as the callee `vmctx`
             // in `real_call_args` and not the caller's.)
-            Some(FuncKey::DefinedWasmFunction(..)) => {
+            Some(KnownFunc::FuncKey(FuncKey::DefinedWasmFunction(..))) => {
                 let callee = self
                     .env
                     .get_or_create_imported_func_ref(self.builder.func, callee_index);
-                Ok(self.direct_call_inst(callee, &real_call_args))
+                Ok(Reachability::Reachable(
+                    self.direct_call_inst(callee, &real_call_args),
+                ))
+            }
+
+            // Fused adapter intrinsics that are lowered inline rather than
+            // called.
+            Some(KnownFunc::FactIntrinsic(intrinsic)) => {
+                match intrinsic {
+                    FactInlineIntrinsic::Trap(trap) => {
+                        self.env
+                            .trap(self.builder, crate::env_trap_to_clif_trap(*trap));
+                        return Ok(Reachability::Unreachable);
+                    }
+
+                    // The guest-to-guest sync fast path: these adapter
+                    // intrinsics are lowered inline rather than called, but
+                    // only when concurrency support is enabled (the deferred
+                    // thread state only exists then) and this isn't a tail call
+                    // (the deferred frame must outlive the call). Otherwise
+                    // fall back to the indirect call, which is also the
+                    // out-of-line slow path the inline `exit` branches to.
+                    FactInlineIntrinsic::EnterSyncCall if self.env.tunables.concurrency_support => {
+                        debug_assert!(!self.tail);
+                        return Ok(Reachability::Reachable(
+                            self.lower_fact_enter_sync_call(&real_call_args),
+                        ));
+                    }
+                    FactInlineIntrinsic::ExitSyncCall if self.env.tunables.concurrency_support => {
+                        debug_assert!(!self.tail);
+                        return Ok(Reachability::Reachable(self.lower_fact_exit_sync_call(
+                            callee_index,
+                            sig_ref,
+                            &real_call_args,
+                        )));
+                    }
+                    FactInlineIntrinsic::EnterSyncCall | FactInlineIntrinsic::ExitSyncCall => {}
+                }
+                let import_off = self.env.offsets.imported_functions().at(callee_index);
+                let func_addr = self
+                    .env
+                    .alias_regions
+                    .vm_function_import()
+                    .wasm_call()
+                    .relative_to(import_off)
+                    .load(&mut self.builder.cursor(), vmctx);
+                Ok(Reachability::Reachable(self.indirect_call_inst(
+                    sig_ref,
+                    func_addr,
+                    &real_call_args,
+                )))
             }
 
             Some(key) => panic!("unexpected kind of known-import function: {key:?}"),
@@ -2183,12 +2182,19 @@ impl<'a, 'func, 'module_env> Call<'a, 'func, 'module_env> {
             // and with different functions. Either way, we have to do the
             // indirect call.
             None => {
-                let func_addr = self.env.alias_regions.vmctx_vmfunction_import_wasm_call(
-                    &mut self.builder.cursor(),
-                    vmctx,
-                    callee_index,
-                );
-                Ok(self.indirect_call_inst(sig_ref, func_addr, &real_call_args))
+                let import_off = self.env.offsets.imported_functions().at(callee_index);
+                let func_addr = self
+                    .env
+                    .alias_regions
+                    .vm_function_import()
+                    .wasm_call()
+                    .relative_to(import_off)
+                    .load(&mut self.builder.cursor(), vmctx);
+                Ok(Reachability::Reachable(self.indirect_call_inst(
+                    sig_ref,
+                    func_addr,
+                    &real_call_args,
+                )))
             }
         }
     }
@@ -2205,6 +2211,65 @@ impl<'a, 'func, 'module_env> Call<'a, 'func, 'module_env> {
     /// have extra context.
     fn can_directly_inline_unsafe_intrinsic(&self, abi: wasmtime_environ::Abi) -> bool {
         abi == wasmtime_environ::Abi::Wasm && !self.tail && !self.env.tunables.debug_guest
+    }
+
+    /// Inline lowering of a FACT adapter's `enter-sync-call` intrinsic, which
+    /// defers the heavyweight task bookkeeping the `enter_sync_call` libcall
+    /// would otherwise do eagerly.
+    ///
+    /// `real_call_args` is `[callee_vmctx, caller_vmctx, caller_instance,
+    /// callee_async, callee_instance]`.
+    fn lower_fact_enter_sync_call(&mut self, real_call_args: &[ir::Value]) -> CallRets {
+        let vmctx = self.env.vmctx_val(&mut self.builder.cursor());
+        let slot = crate::component_sync_call::enter(
+            self.builder,
+            &mut self.env.alias_regions,
+            vmctx,
+            crate::component_sync_call::EnterArgs {
+                caller_instance: real_call_args[2],
+                callee_async: real_call_args[3],
+                callee_instance: real_call_args[4],
+            },
+        );
+
+        debug_assert!(self.env.fact_sync_call_slot.is_none());
+        self.env.fact_sync_call_slot = Some(slot);
+        CallRets::new()
+    }
+
+    /// Inline lowering of a FACT adapter's `exit-sync-call` intrinsic, the
+    /// counterpart to `lower_fact_enter_sync_call`.
+    fn lower_fact_exit_sync_call(
+        &mut self,
+        callee_index: FuncIndex,
+        sig_ref: ir::SigRef,
+        real_call_args: &[ir::Value],
+    ) -> CallRets {
+        let slot = self
+            .env
+            .fact_sync_call_slot
+            .take()
+            .expect("inline exit-sync-call without a matching enter-sync-call");
+        let vmctx = self.env.vmctx_val(&mut self.builder.cursor());
+        let slow = crate::component_sync_call::exit(
+            self.builder,
+            &mut self.env.alias_regions,
+            vmctx,
+            slot,
+        );
+
+        let import_off = self.env.offsets.imported_functions().at(callee_index);
+        let func_addr = self
+            .env
+            .alias_regions
+            .vm_function_import()
+            .wasm_call()
+            .relative_to(import_off)
+            .load(&mut self.builder.cursor(), vmctx);
+        self.indirect_call_inst(sig_ref, func_addr, real_call_args);
+
+        slow.finish(self.builder);
+        CallRets::new()
     }
 
     /// Do a Wasm-level indirect call through the given funcref table.
@@ -2391,16 +2456,20 @@ impl<'a, 'func, 'module_env> Call<'a, 'func, 'module_env> {
         //
         // Note that the callee may be null in which case this load may
         // trap. If so use the `TRAP_INDIRECT_CALL_TO_NULL` trap code.
-        let mut mem_flags = ir::MemFlagsData::trusted().with_readonly();
-        if self.env.clif_memory_traps_enabled() {
-            mem_flags = mem_flags.with_trap_code(Some(crate::TRAP_INDIRECT_CALL_TO_NULL));
+        let trap_code = if self.env.clif_memory_traps_enabled() {
+            Some(crate::TRAP_INDIRECT_CALL_TO_NULL)
         } else {
             self.env
                 .trapz(self.builder, funcref_ptr, crate::TRAP_INDIRECT_CALL_TO_NULL);
-        }
-        let callee_sig_id =
-            self.env
-                .load_funcref_type_index(&mut self.builder.cursor(), mem_flags, funcref_ptr);
+            None
+        };
+        let callee_sig_id = self
+            .env
+            .alias_regions
+            .vm_func_ref()
+            .type_index()
+            .trap_code(trap_code)
+            .load(&mut self.builder.cursor(), funcref_ptr);
 
         // Check that they match: in the case of Wasm GC, this means doing a
         // full subtype check. Otherwise, we do a simple equality check.
@@ -2451,8 +2520,6 @@ impl<'a, 'func, 'module_env> Call<'a, 'func, 'module_env> {
         callee: ir::Value,
         callee_load_trap_code: Option<ir::TrapCode>,
     ) -> (ir::Value, ir::Value) {
-        let pointer_type = self.env.pointer_type();
-
         // Dereference callee pointer to get the function address.
         //
         // Note that this may trap if `callee` hasn't previously been verified
@@ -2460,27 +2527,27 @@ impl<'a, 'func, 'module_env> Call<'a, 'func, 'module_env> {
         // optional trap code provided by the caller of `unchecked_call` which
         // will handle the case where this is either already known to be
         // non-null or may trap.
-        let mem_flags = ir::MemFlagsData::trusted().with_readonly();
-        let mut callee_flags = mem_flags;
-        if self.env.clif_memory_traps_enabled() {
-            callee_flags = callee_flags.with_trap_code(callee_load_trap_code);
+        let callee_load_trap_code = if self.env.clif_memory_traps_enabled() {
+            callee_load_trap_code
         } else {
             if let Some(trap) = callee_load_trap_code {
                 self.env.trapz(self.builder, callee, trap);
             }
-        }
-        let func_addr = self.builder.ins().load(
-            pointer_type,
-            callee_flags,
-            callee,
-            i32::from(self.env.offsets.ptr.vm_func_ref_wasm_call()),
-        );
-        let callee_vmctx = self.builder.ins().load(
-            pointer_type,
-            mem_flags,
-            callee,
-            i32::from(self.env.offsets.ptr.vm_func_ref_vmctx()),
-        );
+            None
+        };
+        let func_addr = self
+            .env
+            .alias_regions
+            .vm_func_ref()
+            .wasm_call()
+            .trap_code(callee_load_trap_code)
+            .load(&mut self.builder.cursor(), callee);
+        let callee_vmctx = self
+            .env
+            .alias_regions
+            .vm_func_ref()
+            .vmctx()
+            .load(&mut self.builder.cursor(), callee);
 
         (func_addr, callee_vmctx)
     }
@@ -2716,6 +2783,13 @@ impl FuncEnvironment<'_> {
         delta: ir::Value,
         init_value: ir::Value,
     ) -> WasmResult<ir::Value> {
+        let cost = self
+            .tunables
+            .operator_cost
+            .variable()
+            .table_grow_per_element;
+        let fuel = self.pre_translate_bulk_op(builder, delta, cost);
+
         let mut pos = builder.cursor();
         let table = self.table(table_index);
         let (table_vmctx, defined_table_index) =
@@ -2751,12 +2825,28 @@ impl FuncEnvironment<'_> {
         builder.insert_block_after(fill_block, current_block);
         builder.insert_block_after(done_block, fill_block);
 
+        // Commit the operator's flat cost before branching so translating the
+        // failed path cannot consume fuel that also belongs to the success path.
+        if self.tunables.consume_fuel {
+            self.fuel_increment_var(builder);
+        }
         let failure = builder.ins().iconst(index_type_to_ir_type(index_type), -1);
         let failed = builder.ins().icmp(IntCC::Equal, result_idx, failure);
         builder.ins().brif(failed, done_block, &[], fill_block, &[]);
 
         builder.switch_to_block(fill_block);
-        self.translate_table_fill(builder, table_index, result_idx, init_value, delta)?;
+        self.translate_entity_fill(
+            builder,
+            CheckedEntity::Table {
+                table: table_index,
+                initialized: false,
+            },
+            result_idx,
+            init_value,
+            delta,
+        )?;
+        self.post_translate_bulk_op(builder, fuel)?;
+
         builder.ins().jump(done_block, &[]);
 
         builder.switch_to_block(done_block);
@@ -2903,6 +2993,12 @@ impl FuncEnvironment<'_> {
         val: ir::Value,
         len: ir::Value,
     ) -> WasmResult<()> {
+        let cost = self
+            .tunables
+            .operator_cost
+            .variable()
+            .table_fill_per_element;
+        let fuel = self.pre_translate_bulk_op(builder, len, cost);
         self.translate_entity_fill(
             builder,
             CheckedEntity::Table {
@@ -2912,7 +3008,8 @@ impl FuncEnvironment<'_> {
             dst,
             val,
             len,
-        )
+        )?;
+        self.post_translate_bulk_op(builder, fuel)
     }
 
     pub fn translate_ref_i31(
@@ -3333,6 +3430,7 @@ impl FuncEnvironment<'_> {
             8,
         ));
         let ptr = builder.ins().stack_addr(self.pointer_type(), slot, 0);
+        let region = self.alias_regions.stack_slot_region(builder.func, slot);
         for (i, (ty, value)) in field_types.iter().zip(fields).enumerate() {
             let index = u32::try_from(i).map_err(|_| {
                 wasmtime_environ::WasmError::Unsupported(
@@ -3347,7 +3445,7 @@ impl FuncEnvironment<'_> {
                         "transactional struct field ABI offset is too large".into(),
                     )
                 })?;
-            self.store_transaction_object_value_abi(builder, ptr, offset, *ty, *value)?;
+            self.store_transaction_object_value_abi(builder, ptr, region, offset, *ty, *value)?;
         }
         Ok(ptr)
     }
@@ -3378,7 +3476,8 @@ impl FuncEnvironment<'_> {
             4,
         ));
         let ptr = builder.ins().stack_addr(self.pointer_type(), slot, 0);
-        let flags = MemFlagsData::trusted();
+        let region = self.alias_regions.stack_slot_region(builder.func, slot);
+        let flags = MemFlagsData::trusted().with_alias_region(Some(region));
         for (i, ty) in field_types.iter().enumerate() {
             let index = u32::try_from(i).map_err(|_| {
                 wasmtime_environ::WasmError::Unsupported(
@@ -3439,13 +3538,14 @@ impl FuncEnvironment<'_> {
         &mut self,
         builder: &mut FunctionBuilder,
         ptr: ir::Value,
+        region: ir::AliasRegion,
         offset: i32,
         ty: WasmStorageType,
         value: ir::Value,
     ) -> WasmResult<()> {
         let (tag, low, high) =
             self.translate_transaction_object_value_to_abi_values(builder, ty, value)?;
-        let flags = MemFlagsData::trusted();
+        let flags = MemFlagsData::trusted().with_alias_region(Some(region));
         builder.ins().store(
             flags,
             tag,
@@ -3573,7 +3673,8 @@ impl FuncEnvironment<'_> {
         ptr: ir::Value,
         extension: Option<Extension>,
     ) -> WasmResult<ir::Value> {
-        let flags = MemFlagsData::trusted();
+        let region = self.alias_regions.transaction_memory_region(builder.func);
+        let flags = MemFlagsData::trusted().with_alias_region(Some(region));
         let tag = builder
             .ins()
             .load(I32, flags, ptr, TRANSACTION_OBJECT_VALUE_ABI_TAG_OFFSET);
@@ -3681,7 +3782,7 @@ impl FuncEnvironment<'_> {
     }
 
     fn translate_v128_to_i64_pair(
-        &self,
+        &mut self,
         builder: &mut FunctionBuilder,
         value: ir::Value,
     ) -> (ir::Value, ir::Value) {
@@ -3691,7 +3792,8 @@ impl FuncEnvironment<'_> {
             8,
         ));
         let ptr = builder.ins().stack_addr(self.pointer_type(), slot, 0);
-        let flags = MemFlagsData::trusted();
+        let region = self.alias_regions.stack_slot_region(builder.func, slot);
+        let flags = MemFlagsData::trusted().with_alias_region(Some(region));
         builder.ins().store(flags, value, ptr, 0);
         let low = builder.ins().load(I64, flags, ptr, 0);
         let high = builder.ins().load(I64, flags, ptr, 8);
@@ -3699,7 +3801,7 @@ impl FuncEnvironment<'_> {
     }
 
     fn translate_i64_pair_to_v128(
-        &self,
+        &mut self,
         builder: &mut FunctionBuilder,
         low: ir::Value,
         high: ir::Value,
@@ -3710,7 +3812,8 @@ impl FuncEnvironment<'_> {
             8,
         ));
         let ptr = builder.ins().stack_addr(self.pointer_type(), slot, 0);
-        let flags = MemFlagsData::trusted();
+        let region = self.alias_regions.stack_slot_region(builder.func, slot);
+        let flags = MemFlagsData::trusted().with_alias_region(Some(region));
         builder.ins().store(flags, low, ptr, 0);
         builder.ins().store(flags, high, ptr, 8);
         builder.ins().load(I8X16, flags, ptr, 0)
@@ -3780,6 +3883,11 @@ impl FuncEnvironment<'_> {
     ) -> WasmResult<ir::Value> {
         let interned_type_index = self.module.types[array_type_index].unwrap_module_type_index();
         let array_layout = self.array_layout(interned_type_index)?.clone();
+        let cost = self
+            .tunables
+            .operator_cost
+            .variable()
+            .array_new_data_per_element;
         gc::translate_array_new_entity(
             self,
             builder,
@@ -3790,6 +3898,7 @@ impl FuncEnvironment<'_> {
             },
             data_offset,
             len,
+            cost,
         )
     }
 
@@ -3801,6 +3910,11 @@ impl FuncEnvironment<'_> {
         elem_offset: ir::Value,
         len: ir::Value,
     ) -> WasmResult<ir::Value> {
+        let cost = self
+            .tunables
+            .operator_cost
+            .variable()
+            .array_new_elem_per_element;
         gc::translate_array_new_entity(
             self,
             builder,
@@ -3808,6 +3922,7 @@ impl FuncEnvironment<'_> {
             CheckedEntity::Elem(elem_index),
             elem_offset,
             len,
+            cost,
         )
     }
 
@@ -3824,6 +3939,12 @@ impl FuncEnvironment<'_> {
     ) -> WasmResult<()> {
         let dst_ty = self.module.types[dst_array_type_index].unwrap_module_type_index();
         let src_ty = self.module.types[src_array_type_index].unwrap_module_type_index();
+        let cost = self
+            .tunables
+            .operator_cost
+            .variable()
+            .array_copy_per_element;
+        let fuel = self.pre_translate_bulk_op(builder, len, cost);
         self.translate_entity_copy(
             builder,
             CheckedEntity::Array {
@@ -3839,7 +3960,8 @@ impl FuncEnvironment<'_> {
             dst_index,
             src_index,
             len,
-        )
+        )?;
+        self.post_translate_bulk_op(builder, fuel)
     }
 
     pub fn translate_array_fill(
@@ -3852,6 +3974,12 @@ impl FuncEnvironment<'_> {
         len: ir::Value,
     ) -> WasmResult<()> {
         let ty = self.module.types[array_type_index].unwrap_module_type_index();
+        let cost = self
+            .tunables
+            .operator_cost
+            .variable()
+            .array_fill_per_element;
+        let fuel = self.pre_translate_bulk_op(builder, len, cost);
         self.translate_entity_fill(
             builder,
             CheckedEntity::Array {
@@ -3862,7 +3990,8 @@ impl FuncEnvironment<'_> {
             index,
             value,
             len,
-        )
+        )?;
+        self.post_translate_bulk_op(builder, fuel)
     }
 
     pub fn translate_array_init_data(
@@ -3877,6 +4006,12 @@ impl FuncEnvironment<'_> {
     ) -> WasmResult<()> {
         let ty = self.module.types[array_type_index].unwrap_module_type_index();
         let array_layout = self.array_layout(ty)?.clone();
+        let cost = self
+            .tunables
+            .operator_cost
+            .variable()
+            .array_init_data_per_element;
+        let fuel = self.pre_translate_bulk_op(builder, len, cost);
         self.translate_entity_copy(
             builder,
             CheckedEntity::Array {
@@ -3891,7 +4026,8 @@ impl FuncEnvironment<'_> {
             dst_index,
             data_offset,
             len,
-        )
+        )?;
+        self.post_translate_bulk_op(builder, fuel)
     }
 
     pub fn translate_array_init_elem(
@@ -3905,6 +4041,12 @@ impl FuncEnvironment<'_> {
         len: ir::Value,
     ) -> WasmResult<()> {
         let ty = self.module.types[array_type_index].unwrap_module_type_index();
+        let cost = self
+            .tunables
+            .operator_cost
+            .variable()
+            .array_init_elem_per_element;
+        let fuel = self.pre_translate_bulk_op(builder, len, cost);
         self.translate_entity_copy(
             builder,
             CheckedEntity::Array {
@@ -3916,7 +4058,8 @@ impl FuncEnvironment<'_> {
             dst_index,
             elem_offset,
             len,
-        )
+        )?;
+        self.post_translate_bulk_op(builder, fuel)
     }
 
     pub fn translate_array_len(
@@ -4667,9 +4810,11 @@ impl FuncEnvironment<'_> {
             let expected_interned_ty = ty.unwrap_module_type_index();
             let expected_shared_ty =
                 self.module_interned_to_shared_ty(&mut builder.cursor(), expected_interned_ty);
-            let flags = ir::MemFlagsData::trusted().with_readonly();
-            let actual_shared_ty =
-                self.load_funcref_type_index(&mut builder.cursor(), flags, gc_ref);
+            let actual_shared_ty = self
+                .alias_regions
+                .vm_func_ref()
+                .type_index()
+                .load(&mut builder.cursor(), gc_ref);
             let result = self.is_subtype(
                 builder,
                 actual_shared_ty,
@@ -4816,12 +4961,14 @@ impl FuncEnvironment<'_> {
                         unreachable!()
                     };
                     let src = builder.ins().iadd_imm_s(base, i64::from(offset));
-                    let flags =
+                    let region = self.global_alias_region(builder.func, global_index);
+                    let mut flags =
                         if global_ty.mutability || gc::gc_compiler(self)?.is_moving_collector() {
                             ir::MemFlagsData::trusted()
                         } else {
                             ir::MemFlagsData::trusted().with_readonly().with_can_move()
                         };
+                    flags.set_alias_region(Some(region));
                     gc::gc_compiler(self)?
                         .translate_read_gc_reference(self, builder, ref_ty, src, flags)
                 } else {
@@ -4876,25 +5023,13 @@ impl FuncEnvironment<'_> {
             };
             let offset = builder.ins().iconst(self.pointer_type(), i64::from(offset));
             let src = builder.ins().iadd(base, offset);
+            let region = self.global_alias_region(builder.func, global_index);
+            let flags = ir::MemFlagsData::trusted().with_alias_region(Some(region));
             let mut gc = gc::gc_compiler(self)?;
             if initialized {
-                gc.translate_write_gc_reference(
-                    self,
-                    builder,
-                    ty,
-                    src,
-                    val,
-                    ir::MemFlagsData::trusted(),
-                )?;
+                gc.translate_write_gc_reference(self, builder, ty, src, val, flags)?;
             } else {
-                gc.translate_init_gc_reference(
-                    self,
-                    builder,
-                    ty,
-                    src,
-                    val,
-                    ir::MemFlagsData::trusted(),
-                )?;
+                gc.translate_init_gc_reference(self, builder, ty, src, val, flags)?;
             }
         } else {
             let ty = super::value_type(self.isa, wasm_ty);
@@ -4983,6 +5118,8 @@ impl FuncEnvironment<'_> {
         Ok(())
     }
 
+    /// Returns `None` when the call was lowered to an unconditional trap and so
+    /// everything after it is unreachable. See `Call::direct_call`.
     pub fn translate_call<'a>(
         &mut self,
         builder: &'a mut FunctionBuilder,
@@ -4990,7 +5127,7 @@ impl FuncEnvironment<'_> {
         callee_index: FuncIndex,
         sig_ref: ir::SigRef,
         call_args: &[ir::Value],
-    ) -> WasmResult<CallRets> {
+    ) -> WasmResult<Reachability<CallRets>> {
         Call::new(builder, self, srcloc).direct_call(callee_index, sig_ref, call_args)
     }
 
@@ -5001,7 +5138,7 @@ impl FuncEnvironment<'_> {
         callee_index: FuncIndex,
         sig_ref: ir::SigRef,
         call_args: &[ir::Value],
-    ) -> WasmResult<CallRets> {
+    ) -> WasmResult<Reachability<CallRets>> {
         Call::new(builder, self, srcloc).direct_call(callee_index, sig_ref, call_args)
     }
 
@@ -5014,7 +5151,8 @@ impl FuncEnvironment<'_> {
         call_args: &[ir::Value],
     ) -> WasmResult<()> {
         self.translate_transaction_transfer_tail_ownership(builder)?;
-        Call::new_tail(builder, self, srcloc).direct_call(callee_index, sig_ref, call_args)?;
+        let _ =
+            Call::new_tail(builder, self, srcloc).direct_call(callee_index, sig_ref, call_args)?;
         Ok(())
     }
 
@@ -5112,7 +5250,8 @@ impl FuncEnvironment<'_> {
         sig_ref: ir::SigRef,
         call_args: &[ir::Value],
     ) -> WasmResult<()> {
-        Call::new_tail(builder, self, srcloc).direct_call(callee_index, sig_ref, call_args)?;
+        let _ =
+            Call::new_tail(builder, self, srcloc).direct_call(callee_index, sig_ref, call_args)?;
         Ok(())
     }
 
@@ -5166,12 +5305,19 @@ impl FuncEnvironment<'_> {
             // This is an imported memory, so load the vmctx/defined index from
             // the import definition itself.
             None => {
+                let import_off = self.offsets.imported_memories().at(index);
                 let vmctx = self
                     .alias_regions
-                    .vmctx_vmmemory_import_vmctx(pos, cur_vmctx, index);
+                    .vm_memory_import()
+                    .vmctx()
+                    .relative_to(import_off)
+                    .load(pos, cur_vmctx);
                 let index = self
                     .alias_regions
-                    .vmctx_vmmemory_import_index(pos, cur_vmctx, index);
+                    .vm_memory_import()
+                    .index()
+                    .relative_to(import_off)
+                    .load(pos, cur_vmctx);
                 (vmctx, index)
             }
         }
@@ -5192,12 +5338,19 @@ impl FuncEnvironment<'_> {
             }
             None => {
                 let index = self.module.runtime_imported_tmemory_index(index);
+                let import_off = self.offsets.imported_memories().at(index);
                 let vmctx = self
                     .alias_regions
-                    .vmctx_vmmemory_import_vmctx(pos, cur_vmctx, index);
+                    .vm_memory_import()
+                    .vmctx()
+                    .relative_to(import_off)
+                    .load(pos, cur_vmctx);
                 let index = self
                     .alias_regions
-                    .vmctx_vmmemory_import_index(pos, cur_vmctx, index);
+                    .vm_memory_import()
+                    .index()
+                    .relative_to(import_off)
+                    .load(pos, cur_vmctx);
                 (vmctx, index)
             }
         }
@@ -5218,12 +5371,19 @@ impl FuncEnvironment<'_> {
         match self.module.defined_table_index(index) {
             Some(index) => (cur_vmctx, pos.ins().iconst(I32, i64::from(index.as_u32()))),
             None => {
+                let import_off = self.offsets.imported_tables().at(index);
                 let vmctx = self
                     .alias_regions
-                    .vmctx_vmtable_import_vmctx(pos, cur_vmctx, index);
+                    .vm_table_import()
+                    .vmctx()
+                    .relative_to(import_off)
+                    .load(pos, cur_vmctx);
                 let index = self
                     .alias_regions
-                    .vmctx_vmtable_import_index(pos, cur_vmctx, index);
+                    .vm_table_import()
+                    .index()
+                    .relative_to(import_off)
+                    .load(pos, cur_vmctx);
                 (vmctx, index)
             }
         }
@@ -5244,12 +5404,19 @@ impl FuncEnvironment<'_> {
             }
             None => {
                 let index = self.module.runtime_imported_ttable_index(index);
+                let import_off = self.offsets.imported_tables().at(index);
                 let vmctx = self
                     .alias_regions
-                    .vmctx_vmtable_import_vmctx(pos, cur_vmctx, index);
+                    .vm_table_import()
+                    .vmctx()
+                    .relative_to(import_off)
+                    .load(pos, cur_vmctx);
                 let index = self
                     .alias_regions
-                    .vmctx_vmtable_import_index(pos, cur_vmctx, index);
+                    .vm_table_import()
+                    .index()
+                    .relative_to(import_off)
+                    .load(pos, cur_vmctx);
                 (vmctx, index)
             }
         }
@@ -5268,6 +5435,9 @@ impl FuncEnvironment<'_> {
             self.memory_vmctx_and_defined_index(&mut pos, index);
 
         let index_type = self.memory(index).idx_type;
+        let cost = self.tunables.operator_cost.variable().memory_grow_per_page;
+        let fuel = self.pre_translate_bulk_op(builder, val, cost);
+        let mut pos = builder.cursor();
         let val = self.cast_index_to_i64(&mut pos, val, index_type);
         let call_inst = pos
             .ins()
@@ -5278,12 +5448,42 @@ impl FuncEnvironment<'_> {
             0 => true,
             _ => unreachable!("only page sizes 2**0 and 2**16 are currently valid"),
         };
-        Ok(self.convert_pointer_to_index_type(
+        let grow_result = self.convert_pointer_to_index_type(
             builder.cursor(),
             result,
             index_type,
             single_byte_pages,
-        ))
+        );
+
+        // Consume fuel and do a fuel/epoch check only when the grow actually
+        // succeeded.
+        if fuel.is_some() {
+            let current_block = builder.current_block().unwrap();
+            let success_block = builder.create_block();
+            let done_block = builder.create_block();
+            builder.insert_block_after(success_block, current_block);
+            builder.insert_block_after(done_block, success_block);
+
+            // Flush outstanding fuel before branching.
+            if self.tunables.consume_fuel {
+                self.fuel_increment_var(builder);
+            }
+            let failure = builder.ins().iconst(index_type_to_ir_type(index_type), -1);
+            let failed = builder.ins().icmp(IntCC::Equal, grow_result, failure);
+            builder
+                .ins()
+                .brif(failed, done_block, &[], success_block, &[]);
+
+            builder.switch_to_block(success_block);
+            self.post_translate_bulk_op(builder, fuel)?;
+            builder.ins().jump(done_block, &[]);
+
+            builder.switch_to_block(done_block);
+            builder.seal_block(success_block);
+            builder.seal_block(done_block);
+        }
+
+        Ok(grow_result)
     }
 
     pub(crate) fn translate_transaction_structured_start(
@@ -5291,7 +5491,6 @@ impl FuncEnvironment<'_> {
         builder: &mut FunctionBuilder<'_>,
         kind: TransactionControlKind,
         handler: Block,
-        handler_params: SmallVec<[ir::Value; 4]>,
         result_types: SmallVec<[WasmValType; 4]>,
         control_stack_depth: usize,
     ) -> WasmResult<()> {
@@ -5342,7 +5541,6 @@ impl FuncEnvironment<'_> {
         self.transaction_try_stack.push(TransactionTryFrame {
             kind,
             handler,
-            handler_params,
             handler_enabled,
             started_here,
             result_types,
@@ -5365,7 +5563,6 @@ impl FuncEnvironment<'_> {
         self.transaction_try_stack.push(TransactionTryFrame {
             kind,
             handler: Block::reserved_value(),
-            handler_params: SmallVec::new(),
             handler_enabled: ir::Value::reserved_value(),
             started_here: ir::Value::reserved_value(),
             result_types: SmallVec::new(),
@@ -5674,20 +5871,12 @@ impl FuncEnvironment<'_> {
             .iter()
             .rev()
             .filter(|frame| !frame.in_handler && frame.head_is_reachable)
-            .map(|frame| {
-                (
-                    frame.handler,
-                    frame.handler_enabled,
-                    frame.handler_params.clone(),
-                )
-            })
+            .map(|frame| (frame.handler, frame.handler_enabled))
             .collect::<Vec<_>>();
 
-        for (handler, enabled, mut params) in targets {
+        for (handler, enabled) in targets {
             let next = builder.create_block();
-            let mut args = SmallVec::<[BlockArg; 8]>::new();
-            args.extend(params.drain(..).map(BlockArg::from));
-            args.push(code.into());
+            let args = [BlockArg::from(code)];
             builder.ins().brif(enabled, handler, &args, next, &[]);
             builder.switch_to_block(next);
             builder.seal_block(next);
@@ -5908,8 +6097,9 @@ impl FuncEnvironment<'_> {
         let call = pos.ins().call(callee, &[vmctx, global]);
         let ptr = pos.func.dfg.inst_results(call)[0];
 
-        let flags = MemFlagsData::trusted();
-        let result = builder.ins().load(result_ty, flags, ptr, Offset32::new(0));
+        let region = self.alias_regions.transaction_memory_region(builder.func);
+        let flags = MemFlagsData::trusted().with_alias_region(Some(region));
+        let result = builder.ins().load(result_ty, flags, ptr, 0);
         Ok(self.transaction_produced_value(builder, result, wasm_ty))
     }
 
@@ -5969,7 +6159,9 @@ impl FuncEnvironment<'_> {
                 4,
             ));
             let ptr = builder.ins().stack_addr(self.pointer_type(), slot, 0);
-            builder.ins().store(MemFlagsData::trusted(), val, ptr, 0);
+            let region = self.alias_regions.stack_slot_region(builder.func, slot);
+            let flags = MemFlagsData::trusted().with_alias_region(Some(region));
+            builder.ins().store(flags, val, ptr, 0);
 
             let mut pos = builder.cursor();
             let vmctx = self.vmctx_val(&mut pos);
@@ -6579,7 +6771,7 @@ impl FuncEnvironment<'_> {
         if self.tunables.consume_fuel {
             self.fuel_consumed += 1;
         }
-        self.translate_loop_header(builder)?;
+        self.translate_loop_header(builder);
         self.translate_transaction_ttable_startup_set(builder, table_index, value, current)?;
         let next = builder.ins().iadd_imm_s(current, 1);
         let remaining = builder.ins().iadd_imm_s(remaining, -1);
@@ -6825,66 +7017,48 @@ impl FuncEnvironment<'_> {
     /// Returns the `ir::Value`, typed as a pointer-width integer, that is the
     /// size in bytes.
     fn memory_size_in_bytes(&mut self, pos: &mut FuncCursor<'_>, index: MemoryIndex) -> ir::Value {
-        let pointer_type = self.pointer_type();
-        let vmctx = self.vmctx(&mut pos.func);
+        let vmctx = self.vmctx_val(pos);
         let is_shared = self.module.memories[index].shared;
-        let base = pos.ins().global_value(pointer_type, vmctx);
-        match self.module.defined_memory_index(index) {
-            Some(def_index) => {
-                if is_shared {
-                    let vmmemory_ptr = self
-                        .alias_regions
-                        .vmctx_vmmemory_pointer(pos, base, def_index);
-                    let vmmemory_definition_offset =
-                        i64::from(self.offsets.ptr.vmmemory_definition_current_length());
-                    let vmmemory_definition_ptr = pos
-                        .ins()
-                        .iadd_imm_s(vmmemory_ptr, vmmemory_definition_offset);
-                    // This atomic access of the
-                    // `VMMemoryDefinition::current_length` is direct; no bounds
-                    // check is needed. This is possible because shared memory
-                    // has a static size (the maximum is always known). Shared
-                    // memory is thus built with a static memory plan and no
-                    // bounds-checked version of this is implemented.
-                    pos.ins().atomic_load(
-                        pointer_type,
-                        ir::MemFlagsData::trusted(),
-                        vmmemory_definition_ptr,
-                    )
-                } else {
-                    let owned_index = self.module.owned_memory_index(def_index);
-                    let offset = i32::try_from(
-                        self.offsets
-                            .vmctx_vmmemory_definition_current_length(owned_index),
-                    )
-                    .unwrap();
-                    pos.ins()
-                        .load(pointer_type, ir::MemFlagsData::trusted(), base, offset)
-                }
-            }
-            None => {
-                let vmmemory_ptr = self
+        if let Some(def_index) = self.module.defined_memory_index(index) {
+            if is_shared {
+                let mem_ptr = self
                     .alias_regions
-                    .vmctx_vmmemory_import_from(pos, base, index);
-                if is_shared {
-                    let vmmemory_definition_offset =
-                        i64::from(self.offsets.ptr.vmmemory_definition_current_length());
-                    let vmmemory_definition_ptr = pos
-                        .ins()
-                        .iadd_imm_s(vmmemory_ptr, vmmemory_definition_offset);
-                    pos.ins().atomic_load(
-                        pointer_type,
-                        ir::MemFlagsData::trusted(),
-                        vmmemory_definition_ptr,
-                    )
-                } else {
-                    pos.ins().load(
-                        pointer_type,
-                        ir::MemFlagsData::trusted(),
-                        vmmemory_ptr,
-                        i32::from(self.offsets.ptr.vmmemory_definition_current_length()),
-                    )
-                }
+                    .vmctx()
+                    .memories(def_index)
+                    .load(pos, vmctx);
+                self.alias_regions
+                    .vm_memory_definition()
+                    .current_length()
+                    .load_atomic(pos, mem_ptr)
+            } else {
+                // A defined, owned memory's `VMMemoryDefinition` is inlined into
+                // the `vmctx` at an absolute offset.
+                let owned_index = self.module.owned_memory_index(def_index);
+                let vmctx_off = self.offsets.owned_memories().at(owned_index);
+                self.alias_regions
+                    .vm_memory_definition()
+                    .current_length()
+                    .relative_to(vmctx_off)
+                    .load(pos, vmctx)
+            }
+        } else {
+            let import_off = self.offsets.imported_memories().at(index);
+            let mem_ptr = self
+                .alias_regions
+                .vm_memory_import()
+                .from()
+                .relative_to(import_off)
+                .load(pos, vmctx);
+            if is_shared {
+                self.alias_regions
+                    .vm_memory_definition()
+                    .current_length()
+                    .load_atomic(pos, mem_ptr)
+            } else {
+                self.alias_regions
+                    .vm_memory_definition()
+                    .current_length()
+                    .load(pos, mem_ptr)
             }
         }
     }
@@ -6922,7 +7096,10 @@ impl FuncEnvironment<'_> {
         src: ir::Value,
         len: ir::Value,
     ) -> WasmResult<()> {
-        self.translate_entity_copy(builder, dst_index, src_index, dst, src, len)
+        let cost = self.tunables.operator_cost.variable().memory_copy_per_byte;
+        let fuel = self.pre_translate_bulk_op(builder, len, cost);
+        self.translate_entity_copy(builder, dst_index, src_index, dst, src, len)?;
+        self.post_translate_bulk_op(builder, fuel)
     }
 
     /// Perform a raw bulk-memory-like libcall.
@@ -6930,7 +7107,11 @@ impl FuncEnvironment<'_> {
     /// The main purpose of this helper is to handle situations when fuel and
     /// epochs are enabled to break up the copy into a loop of chunks with
     /// preemption checks between them.
-    fn raw_bulk_memory_operation(&mut self, builder: &mut FunctionBuilder<'_>, mut op: BulkOp) {
+    fn raw_bulk_memory_operation(
+        &mut self,
+        builder: &mut FunctionBuilder<'_>,
+        op: BulkOp,
+    ) -> WasmResult<()> {
         // Fast path: a copy whose byte length is a small compile-time constant is
         // expanded inline (see `emit_inline_memcpy`), skipping the libcall's fixed
         // per-call cost (a wasm/host transition and an indirect call) that
@@ -6951,253 +7132,29 @@ impl FuncEnvironment<'_> {
         } = op
         {
             if bytes <= INLINE_COPY_MAX_BYTES {
-                if self.tunables.consume_fuel {
-                    self.fuel_consumed += bytes as i64;
-                }
                 let src_region = self.bulk_copy_alias_region(builder.func, src_entity);
                 let dst_region = self.bulk_copy_alias_region(builder.func, dst_entity);
                 self.emit_inline_memcpy(builder, dst, src, bytes, src_region, dst_region);
-                return;
+                return Ok(());
             }
         }
-
-        // Very scientifically chosen. Or, more seriously, this is just an
-        // arbitrary number for now. 100k copies of this size locally takes half
-        // a second, so seems like a reasonably large chunk size to not hit perf
-        // too much by chunking but also enable time slicing.
-        const UNINTERRUPTABLE_CHUNK_SIZE: i64 = 128 << 20;
 
         let mut pos = builder.cursor();
         let vmctx = self.vmctx_val(&mut pos);
-        let pointer_type = self.pointer_type();
 
         // Performs a raw call to the actual libcall, as dictated by the
-        // provided `op`. This unconditionally inserts epoch/fuel checks for all
-        // calls.
-        let raw_call =
-            |env: &mut FuncEnvironment<'_>, builder: &mut FunctionBuilder<'_>, op: &_| {
-                if env.tunables.epoch_interruption {
-                    env.epoch_check(builder);
-                }
-                match *op {
-                    BulkOp::MemoryCopy { dst, src, len, .. } => {
-                        if env.tunables.consume_fuel {
-                            // Note that fuel is always a 64-bit counter.
-                            let fuel_consumed = match env.pointer_type() {
-                                ir::types::I32 => builder.ins().uextend(ir::types::I64, len),
-                                ir::types::I64 => len,
-                                _ => unreachable!(),
-                            };
-                            env.manual_fuel_check(builder, fuel_consumed);
-                        }
-                        let memory_copy = env.builtin_functions.memory_copy(&mut builder.func);
-                        builder.ins().call(memory_copy, &[vmctx, dst, src, len]);
-                    }
-                    BulkOp::MemoryFill { dst, val, len } => {
-                        if env.tunables.consume_fuel {
-                            let fuel_consumed = match env.pointer_type() {
-                                ir::types::I32 => builder.ins().uextend(ir::types::I64, len),
-                                ir::types::I64 => len,
-                                _ => unreachable!(),
-                            };
-                            env.manual_fuel_check(builder, fuel_consumed);
-                        }
-                        let memory_fill = env.builtin_functions.memory_fill(&mut builder.func);
-                        builder.ins().call(memory_fill, &[vmctx, dst, val, len]);
-                    }
-                }
-            };
-
-        // If epochs and fuel are disabled, then just call the libcall and
-        // return. No need for the loops below.
-        if !self.tunables.epoch_interruption && !self.tunables.consume_fuel {
-            raw_call(self, builder, &op);
-            return;
-        }
-
-        // If fuel is enabled, first take all the pending fuel and flush it to
-        // our internal variable. This is necessary to avoid picking up all
-        // pending fuel on each turn of the loop below.
-        if self.tunables.consume_fuel {
-            self.fuel_increment_var(builder);
-        }
-
-        let current_block = builder.current_block().unwrap();
-        let chunk_block = builder.create_block();
-        let last_chunk_block = builder.create_block();
-
-        builder.ensure_inserted_block();
-        builder.insert_block_after(chunk_block, current_block);
-        builder.insert_block_after(last_chunk_block, chunk_block);
-
-        let chunk = builder
-            .ins()
-            .iconst(pointer_type, UNINTERRUPTABLE_CHUNK_SIZE);
-
-        // For `memcpy` when chunking this up we might need to do a backwards
-        // copy or a forwards copy. Determine that here and jump to the
-        // backwards copy if needed.
-        let backwards_block = if let BulkOp::MemoryCopy { dst, src, .. } = op {
-            let forwards = builder.ins().icmp(IntCC::UnsignedGreaterThan, src, dst);
-            let forwards_block = builder.create_block();
-            let backwards_block = builder.create_block();
-            builder
-                .ins()
-                .brif(forwards, forwards_block, &[], backwards_block, &[]);
-            builder.switch_to_block(forwards_block);
-            builder.seal_block(forwards_block);
-            Some((backwards_block, op.clone()))
-        } else {
-            None
-        };
-
-        // Helper closure to test if the length in `op` is larger than `chunk`,
-        // and if so do a single chunk. Else this goes to the final block with
-        // the final operation.
-        let has_chunk_branch =
-            |builder: &mut FunctionBuilder<'_>, op: &_, chunk_block, last_chunk_block| {
-                let len = match *op {
-                    BulkOp::MemoryCopy { len, .. } | BulkOp::MemoryFill { len, .. } => len,
-                };
-                let has_chunk = builder.ins().icmp(IntCC::UnsignedGreaterThan, len, chunk);
-                match *op {
-                    BulkOp::MemoryCopy { dst, src, len, .. } => {
-                        builder.ins().brif(
-                            has_chunk,
-                            chunk_block,
-                            &[dst.into(), src.into(), len.into()],
-                            last_chunk_block,
-                            &[dst.into(), src.into(), len.into()],
-                        );
-                    }
-                    BulkOp::MemoryFill { dst, len, .. } => {
-                        builder.ins().brif(
-                            has_chunk,
-                            chunk_block,
-                            &[dst.into(), len.into()],
-                            last_chunk_block,
-                            &[dst.into(), len.into()],
-                        );
-                    }
-                }
-            };
-
-        let append_block_params = |builder: &mut FunctionBuilder<'_>, block, op: &mut _| match op {
+        // provided `op`.
+        match op {
             BulkOp::MemoryCopy { dst, src, len, .. } => {
-                *dst = builder.append_block_param(block, pointer_type);
-                *src = builder.append_block_param(block, pointer_type);
-                *len = builder.append_block_param(block, pointer_type);
+                let memory_copy = self.builtin_functions.memory_copy(&mut builder.func);
+                builder.ins().call(memory_copy, &[vmctx, dst, src, len]);
             }
-            BulkOp::MemoryFill { dst, len, .. } => {
-                *dst = builder.append_block_param(block, pointer_type);
-                *len = builder.append_block_param(block, pointer_type);
+            BulkOp::MemoryFill { dst, val, len } => {
+                let memory_fill = self.builtin_functions.memory_fill(&mut builder.func);
+                builder.ins().call(memory_fill, &[vmctx, dst, val, len]);
             }
-        };
-
-        // Forwards copy: dispatch to the per-chunk loop or the final iteration
-        // if there's no chunks.
-        has_chunk_branch(builder, &op, chunk_block, last_chunk_block);
-
-        // Forwards copy: In the block with per-chunk copies, each operation
-        // performs `chunk` length of bytes and then decrements the current
-        // length by `chunk`. Afterwards a condition tests if we do another
-        // chunk or break out for the final chunk.
-        builder.switch_to_block(chunk_block);
-        append_block_params(builder, chunk_block, &mut op);
-        let op_len = match &mut op {
-            BulkOp::MemoryCopy { len, .. } | BulkOp::MemoryFill { len, .. } => len,
-        };
-        let remaining_len = *op_len;
-        *op_len = chunk;
-        raw_call(self, builder, &op);
-        match &mut op {
-            BulkOp::MemoryCopy { dst, src, len, .. } => {
-                *dst = builder.ins().iadd(*dst, chunk);
-                *src = builder.ins().iadd(*src, chunk);
-                *len = builder.ins().isub(remaining_len, chunk);
-            }
-            BulkOp::MemoryFill { len, dst, .. } => {
-                *dst = builder.ins().iadd(*dst, chunk);
-                *len = builder.ins().isub(remaining_len, chunk);
-            }
-        };
-        has_chunk_branch(builder, &op, chunk_block, last_chunk_block);
-        builder.seal_block(chunk_block);
-
-        // Backwards copy: similar to the above but with adjustments on where
-        // increments/decrements happen. Notably:
-        //
-        // * Initial src/end are the final byte address
-        // * Each chunk starts out by decrementing src/end as opposed to above
-        //   where the increment happens at the end.
-        // * The final block performs the final decrement before jumping to the
-        //   shared `last_chunk_block` between the forwards/backwards paths.
-        if let Some((backwards_block, mut op)) = backwards_block {
-            // Setup `dst=dst+len` and `src=src+len`, then see if we have a
-            // chunk.
-            builder.switch_to_block(backwards_block);
-            builder.seal_block(backwards_block);
-            let backwards_chunk_block = builder.create_block();
-            let backwards_last_chunk_block = builder.create_block();
-            let BulkOp::MemoryCopy { dst, src, len, .. } = &mut op else {
-                unreachable!()
-            };
-            *dst = builder.ins().iadd(*dst, *len);
-            *src = builder.ins().iadd(*src, *len);
-            has_chunk_branch(
-                builder,
-                &op,
-                backwards_chunk_block,
-                backwards_last_chunk_block,
-            );
-
-            // Execute the per-chunk backwards copy, adjusting pointers before
-            // the copy itself.
-            builder.switch_to_block(backwards_chunk_block);
-            append_block_params(builder, backwards_chunk_block, &mut op);
-            let BulkOp::MemoryCopy { dst, src, len, .. } = &mut op else {
-                unreachable!()
-            };
-            let remaining_len = *len;
-            *len = chunk;
-            *dst = builder.ins().isub(*dst, chunk);
-            *src = builder.ins().isub(*src, chunk);
-            raw_call(self, builder, &op);
-            let BulkOp::MemoryCopy { len, .. } = &mut op else {
-                unreachable!()
-            };
-            *len = builder.ins().isub(remaining_len, chunk);
-            has_chunk_branch(
-                builder,
-                &op,
-                backwards_chunk_block,
-                backwards_last_chunk_block,
-            );
-            builder.seal_block(backwards_chunk_block);
-
-            // Final backwards chunk: adjust the dst/src to be their true base
-            // pointers and then delegate to `last_chunk_block` for the actual
-            // memcpy.
-            builder.switch_to_block(backwards_last_chunk_block);
-            builder.seal_block(backwards_last_chunk_block);
-            append_block_params(builder, backwards_last_chunk_block, &mut op);
-            let BulkOp::MemoryCopy { dst, src, len, .. } = &mut op else {
-                unreachable!()
-            };
-            *dst = builder.ins().isub(*dst, *len);
-            *src = builder.ins().isub(*src, *len);
-            builder.ins().jump(
-                last_chunk_block,
-                &[(*dst).into(), (*src).into(), (*len).into()],
-            );
         }
-
-        // In the final block we know that the length of the operation is less
-        // than `chunk`.
-        builder.switch_to_block(last_chunk_block);
-        builder.seal_block(last_chunk_block);
-        append_block_params(builder, last_chunk_block, &mut op);
-        raw_call(self, builder, &op);
+        Ok(())
     }
 
     /// Emits a generic "fill" of `entity` from `dst` for `len` elements,
@@ -7208,6 +7165,9 @@ impl FuncEnvironment<'_> {
     /// `dst` and `len` values must be typed appropriately for `entity`. This
     /// will perform a bounds-check before actually executing the operation and
     /// then afterwards will perform the operation.
+    ///
+    /// Callers must invoke `pre_translate_bulk_op` before calling this method
+    /// to properly account for fuel/epoch checks for this bulk operation.
     fn translate_entity_fill(
         &mut self,
         builder: &mut FunctionBuilder<'_>,
@@ -7228,26 +7188,22 @@ impl FuncEnvironment<'_> {
             self.unchecked_cast_wasm_addr_to_native_addr(&mut builder.cursor(), len, idx_type);
 
         match entity {
-            CheckedEntity::Memory(_) => {
-                self.raw_bulk_memory_operation(
-                    builder,
-                    BulkOp::MemoryFill {
-                        dst: raw_dst_addr,
-                        val,
-                        len: len_ptr,
-                    },
-                );
-            }
+            CheckedEntity::Memory(_) => self.raw_bulk_memory_operation(
+                builder,
+                BulkOp::MemoryFill {
+                    dst: raw_dst_addr,
+                    val,
+                    len: len_ptr,
+                },
+            ),
             CheckedEntity::Table { .. } | CheckedEntity::Array { .. } => {
-                self.emit_raw_array_or_table_fill(builder, entity, raw_dst_addr, val, len_ptr)?;
+                self.emit_raw_array_or_table_fill(builder, entity, raw_dst_addr, val, len_ptr)
             }
             // Not allowed to be written to in wasm.
             CheckedEntity::Data { .. } | CheckedEntity::Elem(_) | CheckedEntity::RuntimeData(_) => {
                 unreachable!()
             }
         }
-
-        Ok(())
     }
 
     /// Performs a manual element-by-element fill of `entity`, starting at
@@ -7290,7 +7246,7 @@ impl FuncEnvironment<'_> {
         if entity.allows_memset(self)
             && let Some(value) = self.fill_value_as_memset(builder, elem_ty, value)
         {
-            self.raw_bulk_memory_operation(
+            return self.raw_bulk_memory_operation(
                 builder,
                 BulkOp::MemoryFill {
                     dst: dst_elem_addr,
@@ -7298,7 +7254,6 @@ impl FuncEnvironment<'_> {
                     len: copy_byte_len,
                 },
             );
-            return Ok(());
         }
 
         // Funcref values are intern'd when stored on the GC heap, and the
@@ -7339,12 +7294,6 @@ impl FuncEnvironment<'_> {
         builder.insert_block_after(loop_block, current_block);
         builder.insert_block_after(continue_block, loop_block);
 
-        // Before entering the loop below flush our fuel counters to ensure
-        // that previous instructions' fuel isn't counted once-per-iteration.
-        if self.tunables.consume_fuel {
-            self.fuel_increment_var(builder);
-        }
-
         // Current block: test to see if this is actually an empty copy. If it
         // is then skip over the entire loop, otherwise enter the loop and
         // perform the first ieration.
@@ -7362,27 +7311,26 @@ impl FuncEnvironment<'_> {
         // by the element size, then see if we turn again or exit.
         builder.switch_to_block(loop_block);
         let elem_addr = builder.append_block_param(loop_block, pointer_ty);
-        // Consume one unit of fuel per loop iteration.
-        if self.tunables.consume_fuel {
-            self.fuel_consumed += 1;
-        }
-        self.translate_loop_header(builder)?;
         match entity {
             CheckedEntity::Table { table, initialized } => {
                 assert!(!is_pre_interned_funcref);
+                let region = self.table_alias_region(builder.func, table);
                 self.emit_table_set(
                     builder,
                     table,
                     elem_addr,
-                    ir::MemFlagsData::trusted(),
+                    ir::MemFlagsData::trusted().with_alias_region(Some(region)),
                     value,
                     initialized,
                 )?
             }
             CheckedEntity::Array { initialized, .. } => {
                 if is_pre_interned_funcref {
+                    let region = self.alias_regions.gc_heap_region(builder.func);
                     builder.ins().store(
-                        ir::MemFlagsData::trusted().with_endianness(Endianness::Little),
+                        ir::MemFlagsData::trusted()
+                            .with_endianness(Endianness::Little)
+                            .with_alias_region(Some(region)),
                         value,
                         elem_addr,
                         0,
@@ -7477,7 +7425,10 @@ impl FuncEnvironment<'_> {
         val: ir::Value,
         len: ir::Value,
     ) -> WasmResult<()> {
-        self.translate_entity_fill(builder, memory_index, dst, val, len)
+        let cost = self.tunables.operator_cost.variable().memory_fill_per_byte;
+        let fuel = self.pre_translate_bulk_op(builder, len, cost);
+        self.translate_entity_fill(builder, memory_index, dst, val, len)?;
+        self.post_translate_bulk_op(builder, fuel)
     }
 
     pub fn translate_memory_init(
@@ -7490,6 +7441,8 @@ impl FuncEnvironment<'_> {
         len: ir::Value,
     ) -> WasmResult<()> {
         let seg_index = DataIndex::from_u32(seg_index);
+        let cost = self.tunables.operator_cost.variable().memory_init_per_byte;
+        let fuel = self.pre_translate_bulk_op(builder, len, cost);
         self.translate_entity_copy(
             builder,
             memory_index,
@@ -7500,7 +7453,8 @@ impl FuncEnvironment<'_> {
             dst,
             src,
             len,
-        )
+        )?;
+        self.post_translate_bulk_op(builder, fuel)
     }
 
     pub fn translate_data_drop(&mut self, mut pos: FuncCursor, seg_index: u32) -> WasmResult<()> {
@@ -7518,12 +7472,10 @@ impl FuncEnvironment<'_> {
         // the value 0 to the `VMContext`'s slot for this passive data segment.
         let vmctx = self.vmctx_val(&mut pos);
         let new_length = pos.ins().iconst(I32, 0);
-        self.alias_regions.store_vmctx_runtime_data_length(
-            &mut pos,
-            vmctx,
-            runtime_index,
-            new_length,
-        );
+        self.alias_regions
+            .vmctx()
+            .runtime_data_lengths(runtime_index)
+            .store(&mut pos, vmctx, new_length);
 
         Ok(())
     }
@@ -7531,7 +7483,7 @@ impl FuncEnvironment<'_> {
     pub fn translate_table_size(&mut self, pos: FuncCursor, table_index: TableIndex) -> ir::Value {
         let table_data = self.get_or_create_table(pos.func, table_index);
         let index_type = index_type_to_ir_type(self.table(table_index).idx_type);
-        table_data.bound.bound(&*self.isa, pos, index_type)
+        table_data.bound.bound(pos, index_type)
     }
 
     /// Copies elements from `src_entity` to `dst_entity`.
@@ -7542,6 +7494,9 @@ impl FuncEnvironment<'_> {
     /// of the copy. Both `dst` and `src` have types appropriate to index their
     /// respective entities, and `len` has a type that's the smaller of the two
     /// index types.
+    ///
+    /// Callers must invoke `pre_translate_bulk_op` before calling this method
+    /// to properly account for fuel/epoch checks for this bulk operation.
     fn translate_entity_copy(
         &mut self,
         builder: &mut FunctionBuilder<'_>,
@@ -7612,8 +7567,7 @@ impl FuncEnvironment<'_> {
                         src_entity,
                         dst_entity,
                     },
-                );
-                Ok(())
+                )
             }
 
             // Tables/arrays are sometimes a memcpy, sometimes a per-element
@@ -7734,12 +7688,15 @@ impl FuncEnvironment<'_> {
         let base = match entity {
             CheckedEntity::Memory(i) => {
                 let heap = self.get_or_create_heap(builder.func, i);
+                // Obtain the vmctx value before borrowing `self.heaps()`.
+                let vmctx = self.vmctx_val(&mut builder.cursor());
                 let heap = &self.heaps()[heap];
-                builder.ins().global_value(pointer_type, heap.base)
+                heap.base.emit(&mut builder.cursor(), vmctx)
             }
             CheckedEntity::Table { table, .. } => {
                 let table = self.get_or_create_table(builder.func, table);
-                builder.ins().global_value(pointer_type, table.base_gv)
+                let vmctx = self.vmctx_val(&mut builder.cursor());
+                table.base.emit(&mut builder.cursor(), vmctx)
             }
             CheckedEntity::Data { segment, .. } => match self.translation.runtime_data_map[segment]
             {
@@ -7804,7 +7761,9 @@ impl FuncEnvironment<'_> {
     ) -> ir::Value {
         let vmctx = self.vmctx_val(&mut builder.cursor());
         self.alias_regions
-            .vmctx_runtime_data_length(&mut builder.cursor(), vmctx, runtime_index)
+            .vmctx()
+            .runtime_data_lengths(runtime_index)
+            .load(&mut builder.cursor(), vmctx)
     }
 
     fn load_runtime_data_length_as_pointer(
@@ -7823,7 +7782,9 @@ impl FuncEnvironment<'_> {
     ) -> ir::Value {
         let vmctx = self.vmctx_val(&mut builder.cursor());
         self.alias_regions
-            .vmctx_runtime_data_base(&mut builder.cursor(), vmctx, runtime_index)
+            .vmctx()
+            .runtime_data_bases(runtime_index)
+            .load(&mut builder.cursor(), vmctx)
     }
 
     pub fn translate_table_copy(
@@ -7835,6 +7796,12 @@ impl FuncEnvironment<'_> {
         src: ir::Value,
         len: ir::Value,
     ) -> WasmResult<()> {
+        let cost = self
+            .tunables
+            .operator_cost
+            .variable()
+            .table_copy_per_element;
+        let fuel = self.pre_translate_bulk_op(builder, len, cost);
         self.translate_entity_copy(
             builder,
             CheckedEntity::Table {
@@ -7848,7 +7815,8 @@ impl FuncEnvironment<'_> {
             dst,
             src,
             len,
-        )
+        )?;
+        self.post_translate_bulk_op(builder, fuel)
     }
 
     /// Emits a copy between two WebAssembly table or array entities.
@@ -7955,7 +7923,7 @@ impl FuncEnvironment<'_> {
         // parameters (or expand it inline; see `raw_bulk_memory_operation`).
         if !type_forbids_memcpy && dst_element_size == src_element_size {
             let const_len = const_count.and_then(|c| c.checked_mul(u64::from(dst_element_size)));
-            self.raw_bulk_memory_operation(
+            return self.raw_bulk_memory_operation(
                 builder,
                 BulkOp::MemoryCopy {
                     dst: dst_elem_addr,
@@ -7966,7 +7934,6 @@ impl FuncEnvironment<'_> {
                     dst_entity,
                 },
             );
-            return Ok(());
         }
 
         // For other copies, this is a per-element loop. Use the helper to
@@ -8000,9 +7967,7 @@ impl FuncEnvironment<'_> {
                         let WasmStorageType::Val(WasmValType::Ref(ty)) = write_ty else {
                             unreachable!();
                         };
-                        // `ValRaw` is always stored as little-endian
-                        let mut flags = ir::MemFlagsData::trusted();
-                        flags.set_endianness(Endianness::Little);
+                        let flags = this.element_segment_memflags(builder.func);
 
                         match ty.heap_type.top() {
                             WasmHeapTopType::Func => {
@@ -8025,11 +7990,12 @@ impl FuncEnvironment<'_> {
                 };
                 match dst_entity {
                     CheckedEntity::Table { table, initialized } => {
+                        let region = this.table_alias_region(builder.func, table);
                         this.emit_table_set(
                             builder,
                             table,
                             dst,
-                            ir::MemFlagsData::trusted(),
+                            ir::MemFlagsData::trusted().with_alias_region(Some(region)),
                             val,
                             initialized,
                         )?;
@@ -8083,8 +8049,8 @@ impl FuncEnvironment<'_> {
         dst_addr: ir::Value,
         src_addr: ir::Value,
         bytes: u64,
-        src_region: Option<ir::AliasRegion>,
-        dst_region: Option<ir::AliasRegion>,
+        src_region: ir::AliasRegion,
+        dst_region: ir::AliasRegion,
     ) {
         // `trusted()` (notrap + aligned) is sound: the range is already
         // bounds-checked, and each load feeds only its paired store, so the
@@ -8100,10 +8066,10 @@ impl FuncEnvironment<'_> {
         // region-tagged store to the same address.
         let load_flags = ir::MemFlagsData::trusted()
             .with_endianness(Endianness::Little)
-            .with_alias_region(src_region);
+            .with_alias_region(Some(src_region));
         let store_flags = ir::MemFlagsData::trusted()
             .with_endianness(Endianness::Little)
-            .with_alias_region(dst_region);
+            .with_alias_region(Some(dst_region));
         const WIDTHS: &[(u64, ir::Type)] = &[
             (16, ir::types::I8X16),
             (8, ir::types::I64),
@@ -8238,13 +8204,6 @@ impl FuncEnvironment<'_> {
         builder.insert_block_after(backwards_block, forward_block);
         builder.insert_block_after(done_block, backwards_block);
 
-        // Update our local fuel counter, if enabled, before entering the loops
-        // below. This zeros out `self.fuel_consumed` so we don't consume
-        // previous fuel on each iteration of the loop.
-        if self.tunables.consume_fuel {
-            self.fuel_increment_var(builder);
-        }
-
         // Terminate `current_block` by testing to see if we're copying any
         // elements at all.
         builder
@@ -8334,11 +8293,6 @@ impl FuncEnvironment<'_> {
         let src_cur = builder.append_block_param(forward_block, self.pointer_type());
         let src_index = builder.append_block_param(forward_block, src_index_ty);
         let forward_keepalives = append_keepalive_params(builder, forward_block);
-        // Consume a single unit of fuel on each iteration of the loop.
-        if self.tunables.consume_fuel {
-            self.fuel_consumed += 1;
-        }
-        self.translate_loop_header(builder)?;
         copy_one(self, builder, dst_cur, src_cur, src_index)?;
         let dst_next = builder
             .ins()
@@ -8364,10 +8318,6 @@ impl FuncEnvironment<'_> {
         let src_cur = builder.append_block_param(backwards_block, self.pointer_type());
         let src_index = builder.append_block_param(backwards_block, src_index_ty);
         let backward_keepalives = append_keepalive_params(builder, backwards_block);
-        if self.tunables.consume_fuel {
-            self.fuel_consumed += 1;
-        }
-        self.translate_loop_header(builder)?;
         let dst_cur = {
             let size = builder
                 .ins()
@@ -8418,6 +8368,12 @@ impl FuncEnvironment<'_> {
         src: ir::Value,
         len: ir::Value,
     ) -> WasmResult<()> {
+        let cost = self
+            .tunables
+            .operator_cost
+            .variable()
+            .table_init_per_element;
+        let fuel = self.pre_translate_bulk_op(builder, len, cost);
         self.translate_entity_copy(
             builder,
             CheckedEntity::Table {
@@ -8428,7 +8384,8 @@ impl FuncEnvironment<'_> {
             dst,
             src,
             len,
-        )
+        )?;
+        self.post_translate_bulk_op(builder, fuel)
     }
 
     pub fn translate_elem_drop(&mut self, mut pos: FuncCursor, elem_index: u32) -> WasmResult<()> {
@@ -8501,7 +8458,131 @@ impl FuncEnvironment<'_> {
         Ok(builder.ins().ireduce(ir::types::I32, ret))
     }
 
-    pub fn translate_loop_header(&mut self, builder: &mut FunctionBuilder) -> WasmResult<()> {
+    /// Translation prefix before bulk operations such as `memory.copy`.
+    ///
+    /// Takes a dynamic value `units` for the size of the operation as well as a
+    /// `cost_per_unit` configured for this operation.
+    ///
+    /// If fuel or epochs are enabled, a return value of `Some` indicates that a
+    /// fuel/epoch check should be performed if the operation succeeded.  If
+    /// fuel is enabled, the return value also indicates how much fuel should be
+    /// consumed if the operation succeeds. The return value should be used by
+    /// `post_translate_bulk_op` to consume the fuel _after_ the operation has
+    /// succeeded to prevent turning OOB traps or grow failures into out-of-fuel
+    /// traps.
+    ///
+    /// For constant small operations the fuel is consumed here (if needed), and
+    /// the returned value is `None`.
+    ///
+    /// If neither fuel nor epochs are enabled this is a noop.
+    fn pre_translate_bulk_op(
+        &mut self,
+        builder: &mut FunctionBuilder,
+        units: ir::Value,
+        cost_per_unit: u8,
+    ) -> Option<DeferredBulkOp> {
+        let const_units =
+            Self::value_as_const_int(builder, units).map(|c| i64::try_from(c).unwrap_or(i64::MAX));
+
+        // Skip explicit fuel/epoch checks for operations which are
+        // subjectively, and statically, considered cheap and consume the fuel
+        // now instead of waiting to see if the operation succeeds.
+        const SMALL_BULK_OP_COST: i64 = 128;
+        if let Some(units) = const_units
+            && let Some(cost) = units.checked_mul(i64::from(cost_per_unit))
+            && cost <= SMALL_BULK_OP_COST
+        {
+            if self.tunables.consume_fuel && cost_per_unit > 0 {
+                self.fuel_consumed = self.fuel_consumed.saturating_add(cost);
+            }
+            return None;
+        }
+
+        if (self.tunables.consume_fuel || self.tunables.epoch_interruption) && cost_per_unit > 0 {
+            Some(DeferredBulkOp {
+                units: match const_units {
+                    Some(const_units) => DeferredBulkUnits::Const(const_units),
+                    None => DeferredBulkUnits::Runtime(units),
+                },
+                cost_per_unit,
+            })
+        } else {
+            None
+        }
+    }
+
+    /// Emitted after a bulk operation has completed successfully.
+    ///
+    /// First consumes the size-proportional fuel deferred by
+    /// [`Self::pre_translate_bulk_op`] and then performs the fuel/epoch check
+    /// that was likewise deferred from before the operation, retroactively
+    /// discovering whether the operation exhausted the fuel budget.
+    ///
+    /// Note: the fuel charge is emitted as runtime code if the units are
+    /// dynamic, but for constant units only `self.fuel_consumed` is updated.
+    /// The trailing fuel/epoch check flushes `self.fuel_consumed` before it
+    /// runs, so on return `self.fuel_consumed` is zero.
+    fn post_translate_bulk_op(
+        &mut self,
+        builder: &mut FunctionBuilder,
+        deferred: Option<DeferredBulkOp>,
+    ) -> WasmResult<()> {
+        // Charge the deferred size-proportional fuel now that the operation is
+        // known to have succeeded.
+        let Some(DeferredBulkOp {
+            units,
+            cost_per_unit,
+        }) = deferred
+        else {
+            return Ok(());
+        };
+        debug_assert!(
+            (self.tunables.consume_fuel || self.tunables.epoch_interruption) && cost_per_unit > 0
+        );
+        if self.tunables.consume_fuel {
+            match units {
+                DeferredBulkUnits::Const(units) => {
+                    self.fuel_consumed = self
+                        .fuel_consumed
+                        .saturating_add(units.saturating_mul(i64::from(cost_per_unit)))
+                }
+                DeferredBulkUnits::Runtime(units) => {
+                    self.fuel_increment_var(builder);
+                    let fuel_var = builder.use_var(self.fuel_var);
+                    let variable = match builder.func.dfg.value_type(units) {
+                        ir::types::I32 => {
+                            let units64 = builder.ins().uextend(ir::types::I64, units);
+                            builder.ins().imul_imm_u(units64, i64::from(cost_per_unit))
+                        }
+                        ir::types::I64 => {
+                            let product = builder.ins().imul_imm_u(units, i64::from(cost_per_unit));
+                            let max = builder.ins().iconst(ir::types::I64, i64::MAX);
+                            let max_units = builder
+                                .ins()
+                                .iconst(I64, i64::MAX / i64::from(cost_per_unit));
+                            let saturate =
+                                builder
+                                    .ins()
+                                    .icmp(IntCC::UnsignedGreaterThan, units, max_units);
+                            builder.ins().select(saturate, max, product)
+                        }
+                        _ => unreachable!(),
+                    };
+                    let updated = builder.ins().iadd(fuel_var, variable);
+                    builder.def_var(self.fuel_var, updated);
+                }
+            }
+        }
+
+        // Perform the fuel/epoch check that was deferred from before the
+        // operation. This isn't a loop header but for fuel/epoch purposes it's
+        // the same thing.
+        self.translate_loop_header(builder);
+
+        Ok(())
+    }
+
+    pub fn translate_loop_header(&mut self, builder: &mut FunctionBuilder) {
         // Additionally if enabled check how much fuel we have remaining to see
         // if we've run out by this point.
         if self.tunables.consume_fuel {
@@ -8513,8 +8594,6 @@ impl FuncEnvironment<'_> {
         if self.tunables.epoch_interruption {
             self.epoch_check(builder);
         }
-
-        Ok(())
     }
 
     pub fn before_translate_operator(
@@ -8566,8 +8645,9 @@ impl FuncEnvironment<'_> {
 
         // If an explicit stack limit is requested, emit one here at the start
         // of the function.
-        if let Some(gv) = self.stack_limit_at_function_entry {
-            let limit = builder.ins().global_value(self.pointer_type(), gv);
+        if let Some(limit) = self.stack_limit_at_function_entry.take() {
+            let vmctx = self.vmctx_val(&mut builder.cursor());
+            let limit = limit.emit(&mut builder.cursor(), vmctx);
             let sp = builder.ins().get_stack_pointer(self.pointer_type());
             let overflow = builder.ins().icmp(IntCC::UnsignedLessThan, sp, limit);
             self.conditionally_trap(builder, overflow, ir::TrapCode::STACK_OVERFLOW);
@@ -8660,13 +8740,51 @@ impl FuncEnvironment<'_> {
         )
     }
 
+    pub fn translate_resume_throw_ref(
+        &mut self,
+        builder: &mut FunctionBuilder<'_>,
+        type_index: u32,
+        exnref: ir::Value,
+        contobj: ir::Value,
+        resumetable: &[(u32, Option<ir::Block>)],
+    ) -> WasmResult<Vec<ir::Value>> {
+        stack_switching::instructions::translate_resume_throw_ref(
+            self,
+            builder,
+            type_index,
+            exnref,
+            contobj,
+            resumetable,
+        )
+    }
+
+    pub fn translate_resume_throw(
+        &mut self,
+        builder: &mut FunctionBuilder<'_>,
+        type_index: u32,
+        tag_index: TagIndex,
+        exception_args: &[ir::Value],
+        contobj: ir::Value,
+        resumetable: &[(u32, Option<ir::Block>)],
+    ) -> WasmResult<Vec<ir::Value>> {
+        stack_switching::instructions::translate_resume_throw(
+            self,
+            builder,
+            type_index,
+            tag_index,
+            exception_args,
+            contobj,
+            resumetable,
+        )
+    }
+
     pub fn translate_suspend(
         &mut self,
         builder: &mut FunctionBuilder<'_>,
         tag_index: u32,
         suspend_args: &[ir::Value],
         tag_return_types: &[ir::Type],
-    ) -> Vec<ir::Value> {
+    ) -> WasmResult<Vec<ir::Value>> {
         stack_switching::instructions::translate_suspend(
             self,
             builder,
@@ -8693,6 +8811,15 @@ impl FuncEnvironment<'_> {
             switch_args,
             return_types,
         )
+    }
+
+    pub fn continuation_arguments_from_interned(
+        &self,
+        index: ModuleInternedTypeIndex,
+    ) -> &[WasmValType] {
+        self.types[self.types[index].unwrap_cont().unwrap_module_type_index()]
+            .unwrap_func()
+            .params()
     }
 
     pub fn continuation_arguments(&self, index: TypeIndex) -> &[WasmValType] {
@@ -9373,13 +9500,11 @@ impl FuncEnvironment<'_> {
         let call = builder.ins().call(libcall, &[vmctx, idx]);
         let base = builder.func.dfg.first_result(call);
 
-        // Values in `ValRaw` are always stored in little-endian.
-        let flags = ir::MemFlagsData::trusted().with_endianness(Endianness::Little);
-
         match exprs {
             TableSegmentElements::Functions(indices) => {
                 for (i, func) in indices.iter().enumerate() {
                     let func = self.translate_ref_func(builder.cursor(), *func)?;
+                    let flags = self.element_segment_memflags(builder.func);
                     builder.ins().store(
                         flags,
                         func,
@@ -9395,10 +9520,11 @@ impl FuncEnvironment<'_> {
                     let dst = builder
                         .ins()
                         .iadd_imm_s(base, i64::try_from(i.checked_mul(16).unwrap()).unwrap());
+                    let flags = self.element_segment_memflags(builder.func);
                     match ty.heap_type.top() {
                         WasmHeapTopType::Extern | WasmHeapTopType::Any | WasmHeapTopType::Exn => {
-                            let ty = WasmStorageType::Val(WasmValType::Ref(*ty));
-                            gc::init_field_at_addr(self, builder, ty, dst, val)?;
+                            gc::gc_compiler(self)?
+                                .translate_init_gc_reference(self, builder, *ty, dst, val, flags)?;
                         }
                         WasmHeapTopType::Func | WasmHeapTopType::Cont => {
                             builder.ins().store(
@@ -9428,7 +9554,7 @@ impl FuncEnvironment<'_> {
         let idx = builder.ins().iconst(I32, i64::from(elem.as_u32()));
         let call = builder.ins().call(libcall, &[vmctx, idx]);
         let base = builder.func.dfg.first_result(call);
-        let flags = ir::MemFlagsData::trusted().with_endianness(Endianness::Little);
+        let flags = self.element_segment_memflags(builder.func);
 
         match exprs {
             TableSegmentElements::Functions(indices) => {
@@ -9488,6 +9614,12 @@ impl FuncEnvironment<'_> {
             index_type_to_ir_type(ty.idx_type),
             ty.limits.min.cast_signed(),
         );
+        let cost = self
+            .tunables
+            .operator_cost
+            .variable()
+            .table_fill_per_element;
+        let fuel = self.pre_translate_bulk_op(builder, len, cost);
         self.translate_entity_fill(
             builder,
             CheckedEntity::Table {
@@ -9497,7 +9629,8 @@ impl FuncEnvironment<'_> {
             dst,
             val,
             len,
-        )
+        )?;
+        self.post_translate_bulk_op(builder, fuel)
     }
 
     /// Executes initialization for an active element segment in a module.
@@ -9526,6 +9659,12 @@ impl FuncEnvironment<'_> {
             offset,
             segment_len,
         )?;
+        let cost = self
+            .tunables
+            .operator_cost
+            .variable()
+            .table_init_per_element;
+        let fuel = self.pre_translate_bulk_op(builder, segment_len, cost);
 
         // Re-use the `table.set` translation for making this a simple function
         // to define. That re-executes the bounds check which is a bit
@@ -9546,7 +9685,7 @@ impl FuncEnvironment<'_> {
                 }
             }
         }
-        Ok(())
+        self.post_translate_bulk_op(builder, fuel)
     }
 
     fn module_initialize_ttable_with_fill(
@@ -9659,7 +9798,10 @@ impl FuncEnvironment<'_> {
         let len = self.load_runtime_data_length(builder, data);
         // Model the initialization here as a `memory.init`.
         let start = builder.ins().iconst(I32, 0);
+        let cost = self.tunables.operator_cost.variable().memory_init_per_byte;
+        let fuel = self.pre_translate_bulk_op(builder, len, cost);
         self.translate_entity_copy(builder, memory, data, offset, start, len)?;
+        self.post_translate_bulk_op(builder, fuel)?;
 
         // Finalize control-flow for the `MemorySegmentOffset::Static` case
         // above.
@@ -9696,7 +9838,9 @@ impl FuncEnvironment<'_> {
         // Manuall manage fuel around the call as the `Call` opcode does for
         // normal wasm to ensure that it's correctly accounted for.
         if self.tunables.consume_fuel {
-            self.fuel_consumed += 1;
+            self.fuel_consumed += self.tunables.operator_cost.cost(&Operator::Call {
+                function_index: func.as_u32(),
+            });
             self.fuel_increment_var(builder);
             self.fuel_save_from_var(builder);
         }
@@ -9704,7 +9848,10 @@ impl FuncEnvironment<'_> {
             .signature
             .unwrap_module_type_index();
         let sig_ref = self.get_or_create_interned_sig_ref(builder.func, ty);
-        self.translate_call(builder, Default::default(), func, sig_ref, &[])?;
+        match self.translate_call(builder, Default::default(), func, sig_ref, &[])? {
+            Reachability::Reachable(_) => {}
+            Reachability::Unreachable => return Ok(()),
+        }
         if self.tunables.consume_fuel {
             self.fuel_load_into_var(builder);
         }
@@ -9723,7 +9870,7 @@ impl FuncEnvironment<'_> {
         let mut stack = Vec::new();
         for op in expr.ops() {
             if self.tunables.consume_fuel {
-                self.fuel_consumed += 1;
+                self.fuel_consumed += self.tunables.operator_cost.cost(&op.to_operator());
             }
             match op {
                 ConstOp::I32Const(i) => {
@@ -9898,6 +10045,32 @@ fn cast_index_value_to_i64(pos: &mut FuncCursor<'_>, value: ir::Value) -> ir::Va
         I64 => value,
         ty => unreachable!("wasm table index value has unexpected type {ty}"),
     }
+}
+
+/// Deferred bookkeeping for a "large" bulk operation, produced by
+/// [`FuncEnvironment::pre_translate_bulk_op`] and consumed by
+/// [`FuncEnvironment::post_translate_bulk_op`] once the operation has completed
+/// successfully.
+///
+/// Its presence means a fuel/epoch check must be emitted _after_ the operation
+/// rather than before it. Deferring the check means a bulk op that traps or
+/// fails is not retroactively billed as running out of fuel; instead a
+/// successful op that exhausts the budget is discovered by the check that
+/// immediately follows it. The [`DeferredBulkOpCheck::Fuel`] variant
+/// additionally carries the size-proportional fuel to charge on success.
+#[must_use = "DeferredBulkOpCheck must be passed to post_translate_bulk_op"]
+struct DeferredBulkOp {
+    /// The number of units (bytes/elements/pages) operated on.
+    units: DeferredBulkUnits,
+    /// The per-unit fuel cost.
+    cost_per_unit: u8,
+}
+
+enum DeferredBulkUnits {
+    /// A statically-known unit count, already clamped to `i64`.
+    Const(i64),
+    /// A runtime unit count held in an `ir::Value`.
+    Runtime(ir::Value),
 }
 
 /// Operations to [`FuncEnvironment::raw_bulk_memory_operation`].

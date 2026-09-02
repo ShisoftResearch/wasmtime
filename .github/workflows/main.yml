@@ -124,12 +124,22 @@ jobs:
         crate: cargo-vet
         version: 0.10.2
     - id: vet
-      run: cargo vet --locked
+      run: |
+        for attempt in 1 2 3 4 5; do
+          [ "$attempt" = "5" ] && exit 1
+          cargo vet --locked && break
+          sleep 5
+        done
       continue-on-error: ${{ github.event_name == 'pull_request' }}
 
     # Double-check that if versions are bumped that `cargo vet` still works.
     # This is intended to weed out mistakes such as #9115 from happening again.
-    - run: rustc scripts/publish.rs && ./publish bump-patch && cargo vet
+    - run: |
+        for attempt in 1 2 3 4 5; do
+          [ "$attempt" = "5" ] && exit 1
+          cargo run -p wasmtime-publish bump-patch && cargo vet && break
+          sleep 5
+        done
       name: Ensure `cargo vet` works if versions are bumped
 
   cargo_vet_failure_for_prs:
@@ -179,6 +189,7 @@ jobs:
       run-dwarf: ${{ steps.calculate.outputs.run-dwarf }}
       platform-checks: ${{ steps.calculate.outputs.platform-checks }}
       test-gc-zeal: ${{ steps.calculate.outputs.test-gc-zeal }}
+      run-isle-veri: ${{ steps.calculate.outputs.run-isle-veri }}
     steps:
     - uses: actions/checkout@v6
     - id: calculate
@@ -235,6 +246,15 @@ jobs:
           if grep -q gc names.log; then
             echo test-gc-zeal=true >> $GITHUB_OUTPUT
           fi
+          # Run the ISLE verifier for PRs that touch the ISLE toolchain
+          # (cranelift/isle) or any ISLE source file (*.isle); `prtest:full`
+          # is handled by run_full below.
+          if grep -q cranelift/isle names.log; then
+            echo run-isle-veri=true >> $GITHUB_OUTPUT
+          fi
+          if grep -qE '\.isle$' names.log; then
+            echo run-isle-veri=true >> $GITHUB_OUTPUT
+          fi
         fi
         matrix="$(node ./ci/build-test-matrix.js ./commits.log ./names.log $run_full)"
         echo "test-matrix={\"include\":$(echo $matrix)}" >> $GITHUB_OUTPUT
@@ -253,6 +273,7 @@ jobs:
             echo preview1-adapter=true >> $GITHUB_OUTPUT
             echo run-dwarf=true >> $GITHUB_OUTPUT
             echo platform-checks=true >> $GITHUB_OUTPUT
+            echo run-isle-veri=true >> $GITHUB_OUTPUT
         fi
 
   # Build all documentation of Wasmtime, including the C API documentation,
@@ -407,6 +428,10 @@ jobs:
               -p cranelift-entity --no-default-features
               -p cranelift-entity --no-default-features --features enable-serde
 
+          - name: cranelift-module
+            checks: |
+              -p cranelift-module --no-default-features
+
           - name: wasmtime-bench-api
             checks: |
               -p wasmtime-bench-api
@@ -417,6 +442,7 @@ jobs:
               -p wasmtime-c-api --no-default-features --features wat
               -p wasmtime-c-api --no-default-features --features wasi
               -p wasmtime-c-api --no-default-features --features gc
+              -p wasmtime-c-api --no-default-features --features component-model
 
           - name: wasmtime-wasi-http
             checks: |
@@ -452,6 +478,14 @@ jobs:
               -p wasmtime-wizer --no-default-features --features component-model
               -p wasmtime-wizer --no-default-features --features rayon
               -p wasmtime-wizer --no-default-features --all-features
+
+          - name: wasmtime-cli-flags
+            checks: |
+              -p wasmtime-cli-flags --no-default-features
+              -p wasmtime-cli-flags --no-default-features --features serde
+              -p wasmtime-cli-flags --no-default-features --features clap
+              -p wasmtime-cli-flags --no-default-features --features toml
+              -p wasmtime-cli-flags --no-default-features --all-features
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v6
@@ -523,7 +557,7 @@ jobs:
           --exclude wasmtime-wasi-tls \
           --exclude wasmtime-fuzzing \
           --exclude wasm-spec-interpreter \
-          --exclude veri_engine \
+          --exclude cranelift-isle-veri \
           --exclude calculator \
           --exclude wasi-preview1-component-adapter
 
@@ -640,6 +674,13 @@ jobs:
         - target: riscv32imac-unknown-none-elf
           os: ubuntu-latest
           test: cargo check -p wasmtime --no-default-features --features runtime,gc,component-model,async
+        - target: loongarch64-unknown-linux-gnu
+          os: ubuntu-latest
+          test: cargo build
+          apt_packages: gcc-14-loongarch64-linux-gnu
+          env:
+            CC_loongarch64_unknown_linux_gnu: loongarch64-linux-gnu-gcc-14
+            CARGO_TARGET_LOONGARCH64_UNKNOWN_LINUX_GNU_LINKER: loongarch64-linux-gnu-gcc-14
     env: ${{ matrix.env || fromJSON('{}') }}
     steps:
     - uses: actions/checkout@v6
@@ -692,6 +733,12 @@ jobs:
       env:
         RUSTFLAGS: "--cfg arc_try_new"
 
+    # Check the x64 assembler against the Intel XED disassembler, which knows
+    # about newer encodings that the bundled Capstone cannot decode. This is
+    # opt-in via `fuzz-xed` because XED is built from source; the C compiler and
+    # Python that requires are already present on this runner.
+    - run: cargo test -p cranelift-assembler-x64 --features fuzz-xed
+
     # Smoke test the coverage script.
     - run: rustup target add wasm32-unknown-unknown
     - run: rustup component add llvm-tools
@@ -710,7 +757,7 @@ jobs:
     - uses: ./.github/actions/apt-get-install
       with:
         packages: ocaml-nox ocamlbuild ocaml-findlib libzarith-ocaml-dev
-    - run: cargo fuzz check --dev
+    - run: cargo fuzz check --dev --features fuzz-xed
     - run: cargo fuzz check --dev --fuzz-dir ./cranelift/isle/fuzz
     - run: cargo fuzz check --dev --fuzz-dir ./crates/environ/fuzz --features component-model
     - run: cargo fuzz check --dev --fuzz-dir ./cranelift/assembler-x64/fuzz
@@ -835,7 +882,12 @@ jobs:
       if: matrix.target == 'x86_64-pc-windows-gnu'
 
     # Update binutils if MinGW due to https://github.com/rust-lang/rust/issues/112368
-    - run: C:/msys64/usr/bin/pacman.exe -S --needed mingw-w64-x86_64-gcc --noconfirm
+    - run: |
+        for attempt in 1 2 3 4 5; do
+          [ "$attempt" = "5" ] && exit 1
+          C:/msys64/usr/bin/pacman.exe -S --needed mingw-w64-x86_64-gcc --noconfirm && break
+          sleep 5
+        done
       if: matrix.target == 'x86_64-pc-windows-gnu'
     - shell: pwsh
       run: echo "C:\msys64\mingw64\bin" >> $Env:GITHUB_PATH
@@ -1010,7 +1062,7 @@ jobs:
     - uses: ./.github/actions/install-rust
 
     # Install OpenVINO
-    - uses: abrown/install-openvino-action@v10
+    - uses: abrown/install-openvino-action@v12
       if: runner.arch == 'X64'
 
     # Install WinML for testing wasi-nn WinML backend. WinML is only available
@@ -1027,6 +1079,9 @@ jobs:
 
     # Run the tests!
     - run: cargo test -p wasmtime-wasi-nn --features ${{ matrix.feature }}
+      env:
+        # Avoid AMX instructions. Details at https://github.com/uxlfoundation/oneDNN/issues/5689
+        ONEDNN_MAX_CPU_ISA: AVX10_1_512
 
   # Test `wasmtime-wasi-tls` in its own job, as not all of its providers are
   # compatible with all targets. The primary culprit is the OpenSSL dependency,
@@ -1266,11 +1321,10 @@ jobs:
         rm sccache.tar.gz
         echo "`pwd`/sccache-0.2.13-x86_64-unknown-linux-musl" >> $GITHUB_PATH
         echo RUSTC_WRAPPER=sccache >> $GITHUB_ENV
-    - run: rustc scripts/publish.rs
     # Make sure the tree is publish-able as-is
-    - run: ./publish verify
+    - run: cargo run -p wasmtime-publish verify
     # Make sure we can bump version numbers for the next release
-    - run: ./publish bump
+    - run: cargo run -p wasmtime-publish bump-major
 
   # Run a subset of tests under MIRI on CI to help check the `unsafe` code in
   # Wasmtime to make sure it's at least not obviously incorrect for basic usage.
@@ -1319,6 +1373,75 @@ jobs:
       if: ${{ matrix.crate }}
     - run: ${{ matrix.script }}
       if: ${{ matrix.script }}
+
+  # Run the full ISLE verifier (see cranelift/isle/veri/) incrementally on top
+  # of a shared SMT query cache. Cache misses are solved with cvc5/z3, so this
+  # is fast when the cache is warm and can take a long time when it is cold.
+  #
+  # The cache is a named entry in the actions cache, keyed by a hash of the
+  # ISLE sources and the ISLE toolchain (see `hashFiles` in the cache key).
+  # Caches saved by merge-queue runs are stored in the default branch's
+  # cache scope and are visible to every PR and future merge-queue run, so
+  # each distinct ISLE state gets exactly one immutable entry on `main`, and
+  # no branch ever needs to "update" an existing entry: a new ISLE state is
+  # a new key. PR runs read those entries and, when their ISLE state is new,
+  # save an entry scoped to their own merge ref, so repeated runs of the
+  # same PR verify incrementally on top of their previous run's cache.
+  #
+  # The rebuilt cache is also uploaded as the `isle-veri-cache` run
+  # artifact; the `publish-artifacts.yml` workflow publishes it as the
+  # `isle-veri-cache.tar.gz` asset on the rolling `dev` release so local
+  # users can download it with `cranelift/isle/veri/setup/download-cache.sh`.
+  # That asset is a convenience snapshot for humans; CI itself only uses the
+  # named cache above.
+  isle_veri_full_check:
+    needs: determine
+    if: needs.determine.outputs.run-isle-veri
+    name: ISLE verifier full check
+    runs-on: ubuntu-latest
+    # Runs can be cold and take a long time; most will not take this long.
+    timeout-minutes: 360
+    steps:
+    - uses: actions/checkout@v6
+      with:
+        submodules: true
+    - uses: ./.github/actions/install-rust
+    - uses: ./.github/actions/apt-get-install
+      with:
+        packages: wget unzip
+    - name: Install SMT solvers (cvc5, z3)
+      run: |
+        solver_dir="$HOME/.cache/smt-solvers"
+        mkdir -p "${solver_dir}/bin"
+        ./cranelift/isle/veri/setup/install-cvc5.sh -i "${solver_dir}"
+        ./cranelift/isle/veri/setup/install-z3.sh -b "${solver_dir}/bin"
+    - name: Add solvers to PATH
+      run: echo "$HOME/.cache/smt-solvers/bin" >> "${GITHUB_PATH}"
+    - name: Restore and save verifier cache
+      uses: actions/cache@v5
+      with:
+        path: cranelift/isle/veri/cache
+        # Bump `v1` if the cache format changes. `hashFiles` covers the ISLE
+        # sources and the ISLE toolchain itself by hashing the paths and
+        # contents of all matching files.
+        key: isle-veri-cache-v1-${{ hashFiles('cranelift/isle/**/*.rs', 'cranelift/codegen/**/*.isle') }}
+        restore-keys: |
+          isle-veri-cache-v1-
+    - name: Verify and rebuild cache
+      env:
+        # Per-SMT-query timeout, in seconds (see the `--timeout` option in
+        # cranelift/isle/veri/veri/src/bin/veri.rs).
+        ISLE_VERI_TIMEOUT: "90"
+      run: |
+        mkdir -p cranelift/isle/veri/cache
+        ./cranelift/isle/veri/verify.sh rebuild-cache aarch64 opt x64-iadd-base-case
+    - name: Package rebuilt cache
+      run: tar czf isle-veri-cache.tar.gz -C cranelift/isle/veri cache
+    - name: Upload cache tarball as run artifact
+      uses: actions/upload-artifact@v6
+      with:
+        name: isle-veri-cache
+        path: isle-veri-cache.tar.gz
 
   # Perform release builds of `wasmtime` and `libwasmtime.so`. Builds a variety
   # of platforms and architectures and then uploads the release artifacts to
@@ -1429,6 +1552,7 @@ jobs:
       - verify-publish
       - determine
       - miri
+      - isle_veri_full_check
       - build-preview1-component-adapter
       - build-preview1-component-adapter-provider
       - test-min-platform-example

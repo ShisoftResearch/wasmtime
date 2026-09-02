@@ -9,7 +9,7 @@ pub use crate::ir::immediates::{Ieee16, Ieee32, Ieee64, Ieee128, Imm64, Offset32
 use crate::ir::instructions::InstructionFormat;
 pub use crate::ir::types::*;
 pub use crate::ir::{
-    AtomicRmwOp, BlockCall, Constant, DynamicStackSlot, FuncRef, GlobalValue, Immediate,
+    AtomicRmwOp, Block, BlockCall, Constant, DynamicStackSlot, FuncRef, GlobalValue, Immediate,
     InstructionData, JumpTable, MemFlagsData, Opcode, StackSlot, TrapCode, Type, Value,
 };
 use crate::isle_common_prelude_methods;
@@ -201,6 +201,11 @@ where
 impl<'a, 'b, 'c> generated_code::Context for IsleContext<'a, 'b, 'c> {
     isle_common_prelude_methods!();
 
+    fn zero_constant(&mut self, ty: Type) -> Constant {
+        let data = vec![0; ty.bytes() as usize];
+        self.ctx.func.dfg.constants.insert(data.into())
+    }
+
     type inst_data_value_etor_returns = InstDataEtorIter<'a, 'b, 'c>;
 
     fn inst_data_value_etor(&mut self, eclass: Value, returns: &mut InstDataEtorIter<'a, 'b, 'c>) {
@@ -263,6 +268,16 @@ impl<'a, 'b, 'c> generated_code::Context for IsleContext<'a, 'b, 'c> {
         }
     }
 
+    fn block_call_block(&mut self, block_call: BlockCall) -> Block {
+        block_call.block(&self.ctx.func.dfg.value_lists)
+    }
+
+    fn just_trap_block(&mut self, block: &Block) -> Option<TrapCode> {
+        self.ctx
+            .branch_to_trap_analysis
+            .analyze_block(self.ctx.func, *block)
+    }
+
     fn iconst_sextend_etor(
         &mut self,
         (ty, inst_data): (Type, InstructionData),
@@ -296,6 +311,11 @@ impl<'a, 'b, 'c> generated_code::Context for IsleContext<'a, 'b, 'c> {
         let val = u128::from(val);
         let val = val | (val << 64);
         let imm = V128Imm(val.to_le_bytes());
+        self.ctx.func.dfg.constants.insert(imm.into())
+    }
+
+    fn scalar_to_vector_const64(&mut self, val: u64) -> Constant {
+        let imm = V128Imm(u128::from(val).to_le_bytes());
         self.ctx.func.dfg.constants.insert(imm.into())
     }
 

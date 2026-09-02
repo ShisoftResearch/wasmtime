@@ -1,8 +1,6 @@
 use crate::common::{HttpHooks, Profile, RunCommon, RunTarget};
-use bytes::Bytes;
 use clap::Parser;
 use http::{HeaderMap, HeaderName, HeaderValue, Response, StatusCode};
-use http_body_util::combinators::UnsyncBoxBody;
 use http_body_util::{BodyExt as _, Full};
 use hyper::server::conn::http1;
 use pin_project_lite::pin_project;
@@ -31,7 +29,7 @@ use wasmtime_wasi::p2::{StreamError, StreamResult};
 use wasmtime_wasi::{WasiCtx, WasiCtxBuilder, WasiCtxView, WasiView};
 use wasmtime_wasi_http::WasiHttpCtx;
 use wasmtime_wasi_http::handler::{
-    self, HandlerState, Instance, Prepared, Proxy, ProxyHandler, ProxyPre, ShouldAccept, ViewFn,
+    HandlerState, Instance, Prepared, Proxy, ProxyHandler, ProxyPre, ShouldAccept,
     WorkerExpiration, WorkerState, WorkerStatus,
 };
 use wasmtime_wasi_http::io::TokioIo;
@@ -82,22 +80,11 @@ impl WasiView for Host {
     }
 }
 
-impl wasmtime_wasi_http::p2::WasiHttpView for Host {
-    fn http(&mut self) -> wasmtime_wasi_http::p2::WasiHttpCtxView<'_> {
-        wasmtime_wasi_http::p2::WasiHttpCtxView {
+impl wasmtime_wasi_http::WasiHttpView for Host {
+    fn http(&mut self) -> wasmtime_wasi_http::WasiHttpCtxView<'_> {
+        wasmtime_wasi_http::WasiHttpCtxView {
             ctx: &mut self.http,
             table: &mut self.table,
-            hooks: &mut self.hooks,
-        }
-    }
-}
-
-#[cfg(feature = "component-model-async")]
-impl wasmtime_wasi_http::p3::WasiHttpView for Host {
-    fn http(&mut self) -> wasmtime_wasi_http::p3::WasiHttpCtxView<'_> {
-        wasmtime_wasi_http::p3::WasiHttpCtxView {
-            table: &mut self.table,
-            ctx: &mut self.http,
             hooks: &mut self.hooks,
         }
     }
@@ -458,20 +445,7 @@ impl ServeCommand {
         }
 
         let mut store = Store::new(engine, host);
-
-        if let Some(fuel) = self.run.common.wasi.hostcall_fuel {
-            store.set_hostcall_fuel(fuel);
-        }
-
-        store.data_mut().limits = self.run.store_limits();
-        store.limiter(|t| &mut t.limits);
-
-        // If fuel has been configured, we want to add the configured
-        // fuel amount to this store.
-        if let Some(fuel) = self.run.common.wasm.fuel {
-            store.set_fuel(fuel)?;
-        }
-
+        self.run.configure_store(&mut store, |t| &mut t.limits)?;
         Ok(store)
     }
 
@@ -746,9 +720,7 @@ impl ServeCommand {
             // concurrent requests can't be served. Otherwise though spawn a
             // task to handle this client.
             match &mut debuggee_store {
-                Some(store) => {
-                    handle_client(stream, &handler, Some(store)).await;
-                }
+                Some(store) => handle_client(stream, &handler, Some(store)).await,
                 None => {
                     let handler = handler.clone();
                     tokio::task::spawn(async move {
@@ -830,7 +802,7 @@ struct HostWorkerState {
 
 impl WorkerState for HostWorkerState {
     type StoreData = Host;
-    type RequestId = u64;
+    type RequestData = u64;
 
     fn should_accept_request(&self, concurrent_count: usize, total_count: usize) -> ShouldAccept {
         if total_count >= self.max_instance_reuse_count {
@@ -888,13 +860,6 @@ impl HostHandlerState {
         store.data_mut().write_profile = Some(write_profile);
         self.instance.instantiate_async(&mut *store).await
     }
-
-    fn view(&self) -> ViewFn<Host> {
-        match &self.instance {
-            ProxyPre::P2(_) => ViewFn::P2(wasmtime_wasi_http::p2::WasiHttpView::http),
-            ProxyPre::P3(_) => ViewFn::P3(wasmtime_wasi_http::p3::WasiHttpView::http),
-        }
-    }
 }
 
 impl HandlerState for HostHandlerState {
@@ -914,7 +879,7 @@ impl HandlerState for HostHandlerState {
         Ok(Instance {
             store,
             proxy,
-            view: self.view(),
+            view: wasmtime_wasi_http::WasiHttpView::http,
             expiration: HostWorkerExpiration {
                 idle_timeout: self.cmd.idle_instance_timeout,
                 request_timeout: self.cmd.run.common.wasm.timeout.unwrap_or(Duration::MAX),
@@ -1038,6 +1003,7 @@ fn setup_epoch_handler(
     // Profiling disabled but there's a global request timeout
     if cmd.run.common.wasm.timeout.is_some() || cmd.run.common.debug.debugger.is_some() {
         store.epoch_deadline_async_yield_and_update(1);
+        store.set_epoch_deadline(1);
     }
 
     Ok(Box::new(|_store| {}))
@@ -1172,9 +1138,7 @@ async fn handle_request(
     handler: &ProxyHandler<HostHandlerState>,
     debuggee_store: Option<&mut Store<Host>>,
     mut req: Request,
-) -> Result<hyper::Response<UnsyncBoxBody<Bytes, wasmtime::Error>>> {
-    use wasmtime_wasi_http::p3::bindings::http::types::ErrorCode;
-
+) -> Result<hyper::Response<wasmtime_wasi_http::WasiBody>> {
     // This is used to throttle the maximum number of concurrent requests that
     // can be processed at any one point in time before delegating to
     // `handler.handle(...)` below.
@@ -1192,11 +1156,7 @@ async fn handle_request(
         req.uri()
     );
 
-    let req = req.map(|body| {
-        body.map_err(ErrorCode::from_hyper_request_error)
-            .map_err(handler::ErrorCode::from)
-            .boxed_unsync()
-    });
+    let req = req.map(|body| body.map_err(|e| e.into()).boxed_unsync());
 
     match debuggee_store {
         // For debugging go ahead and synchronously execute the instance here
@@ -1209,7 +1169,7 @@ async fn handle_request(
                 store.as_context_mut(),
                 &instance,
                 req,
-                handler.state().view(),
+                wasmtime_wasi_http::WasiHttpView::http,
                 tx,
             )?;
             store

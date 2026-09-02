@@ -6,8 +6,8 @@ use crate::{
     EntityRef, FilePos, FuncIndex, FuncKey, FuncKeyIndex, FuncKeyKind, FuncKeyNamespace, Module,
     PanicOnOom as _,
 };
+use core::fmt;
 use core::ops::Range;
-use core::{fmt, u32};
 use core::{iter, str};
 use serde_derive::{Deserialize, Serialize};
 #[cfg(feature = "rr")]
@@ -555,6 +555,8 @@ impl CompiledFunctionsTable {
             | FuncKeyKind::PatchableToBuiltinTrampoline
             | FuncKeyKind::ModuleStartup => false,
 
+            // `FactInlineIntrinsic` never names a compiled function, so it is
+            // never classified here; group it with the other intrinsics.
             #[cfg(feature = "component-model")]
             FuncKeyKind::ComponentTrampoline
             | FuncKeyKind::ResourceDropTrampoline

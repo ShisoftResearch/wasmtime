@@ -1,13 +1,13 @@
 use super::table::{TableDebug, TableId};
 use super::{Event, GlobalErrorContextRefCount, Waitable, WaitableCommon};
-use crate::component::concurrent::{ConcurrentState, QualifiedThreadId, WorkItem, tls};
+use crate::component::concurrent::{ConcurrentState, QualifiedThreadId, WaitReason, WorkItem, tls};
 use crate::component::func::{self, LiftContext, LowerContext};
 use crate::component::matching::InstanceType;
 use crate::component::types;
 use crate::component::values::ErrorContextAny;
 use crate::component::{
-    AsAccessor, ComponentInstanceId, ComponentType, FutureAny, Instance, Lift, Lower, StreamAny,
-    Val, WasmList,
+    AsAccessor, ComponentInstanceId, ComponentType, FutureAny, Instance, Lift, Lower,
+    RuntimeInstance, StreamAny, Val, WasmList,
 };
 use crate::prelude::*;
 use crate::store::{StoreOpaque, StoreToken};
@@ -417,7 +417,7 @@ impl<'a, T, B> Destination<'a, T, B> {
     }
 
     fn remaining_(&self, store: &mut StoreOpaque) -> Result<Option<usize>> {
-        let transmit = store.concurrent_state_mut().get_mut(self.id)?;
+        let transmit = store.concurrent_state_mut()?.get_mut(self.id)?;
 
         if let &ReadState::GuestReady { count, .. } = &transmit.read {
             let &WriteState::HostReady { guest_offset, .. } = &transmit.write else {
@@ -500,7 +500,7 @@ impl<D: 'static> DirectDestination<'_, D> {
             .store
             .as_context_mut()
             .0
-            .concurrent_state_mut()
+            .concurrent_state_mut()?
             .get_mut(self.id)?;
 
         let &ReadState::GuestReady {
@@ -551,7 +551,7 @@ impl<D: 'static> DirectDestination<'_, D> {
                 .store
                 .as_context_mut()
                 .0
-                .concurrent_state_mut()
+                .concurrent_state_mut()?
                 .get_mut(self.id)?;
 
             let ReadState::GuestReady {
@@ -890,7 +890,7 @@ impl<'a, T> Source<'a, T> {
             buffer.move_from(*input, count);
         } else {
             let store = store.as_context_mut();
-            let transmit = store.0.concurrent_state_mut().get_mut(self.id)?;
+            let transmit = store.0.concurrent_state_mut()?.get_mut(self.id)?;
 
             let &ReadState::HostReady { guest_offset, .. } = &transmit.read else {
                 bail_bug!("expected ReadState::HostReady");
@@ -908,7 +908,7 @@ impl<'a, T> Source<'a, T> {
                 bail_bug!("expected WriteState::GuestReady");
             };
 
-            let cx = &mut LiftContext::new(store.0.store_opaque_mut(), options, instance);
+            let cx = &mut LiftContext::new(store.0.store_opaque_mut(), options, instance)?;
             let ty = ty.payload(cx.types);
             let old_remaining = buffer.remaining_capacity();
             lift::<T, B>(
@@ -919,7 +919,7 @@ impl<'a, T> Source<'a, T> {
                 count.as_usize() - guest_offset.as_usize(),
             )?;
 
-            let transmit = store.0.concurrent_state_mut().get_mut(self.id)?;
+            let transmit = store.0.concurrent_state_mut()?.get_mut(self.id)?;
 
             let ReadState::HostReady { guest_offset, .. } = &mut transmit.read else {
                 bail_bug!("expected ReadState::HostReady");
@@ -947,7 +947,7 @@ impl<'a, T> Source<'a, T> {
     where
         T: 'static,
     {
-        let transmit = store.concurrent_state_mut().get_mut(self.id)?;
+        let transmit = store.concurrent_state_mut()?.get_mut(self.id)?;
 
         if let &WriteState::GuestReady { count, .. } = &transmit.write {
             let &ReadState::HostReady { guest_offset, .. } = &transmit.read else {
@@ -1010,7 +1010,7 @@ impl<D: 'static> DirectSource<'_, D> {
             .store
             .as_context_mut()
             .0
-            .concurrent_state_mut()
+            .concurrent_state_mut()?
             .get_mut(self.id)?;
 
         let &WriteState::GuestReady {
@@ -1061,7 +1061,7 @@ impl<D: 'static> DirectSource<'_, D> {
             .store
             .as_context_mut()
             .0
-            .concurrent_state_mut()
+            .concurrent_state_mut()?
             .get_mut(self.id)?;
 
         let WriteState::GuestReady {
@@ -1492,24 +1492,8 @@ pub(super) fn lift_index_to_future(
 ) -> Result<TableId<TransmitHandle>> {
     match ty {
         InterfaceType::Future(src) => {
-            let handle_table = cx
-                .instance_mut()
-                .table_for_transmit(TransmitIndex::Future(src));
-            let (rep, is_done) = handle_table.future_remove_readable(src, index)?;
-            if is_done {
-                bail!("cannot lift future after being notified that the writable end dropped");
-            }
-            let id = TableId::<TransmitHandle>::new(rep);
-            let concurrent_state = cx.concurrent_state_mut();
-            let future = concurrent_state.get_mut(id)?;
-            future.common.handle = None;
-            let state = future.state;
-
-            if concurrent_state.get_mut(state)?.done {
-                bail!("cannot lift future after previous read succeeded");
-            }
-
-            Ok(id)
+            let (state, instance) = cx.concurrent_state_and_instance_mut();
+            lift_index_to_transmit(instance, state, TransmitIndex::Future(src), index)
         }
         _ => func::bad_type_info(),
     }
@@ -1523,18 +1507,8 @@ pub(super) fn lower_future_to_index<U>(
 ) -> Result<u32> {
     match ty {
         InterfaceType::Future(dst) => {
-            let concurrent_state = cx.store.0.concurrent_state_mut();
-            let state = concurrent_state.get_mut(id)?.state;
-            let rep = concurrent_state.get_mut(state)?.read_handle.rep();
-
-            let handle = cx
-                .instance_mut()
-                .table_for_transmit(TransmitIndex::Future(dst))
-                .future_insert_read(dst, rep)?;
-
-            cx.store.0.concurrent_state_mut().get_mut(id)?.common.handle = Some(handle);
-
-            Ok(handle)
+            cx.instance_handle()
+                .lower_transmit_to_index(cx.store.0, TransmitIndex::Future(dst), id)
         }
         _ => func::bad_type_info(),
     }
@@ -1747,7 +1721,7 @@ impl<T> StreamReader<T> {
     /// belong to the specified `store`.
     pub fn try_into<V: 'static>(mut self, mut store: impl AsContextMut) -> Result<V, Self> {
         let store = store.as_context_mut();
-        let state = store.0.concurrent_state_mut();
+        let state = store.0.concurrent_state_mut_already_forced_current_thread();
         let id = state.get_mut(self.id).unwrap().state;
         if let WriteState::HostReady { try_into, .. } = &state.get_mut(id).unwrap().write {
             match try_into(TypeId::of::<V>()) {
@@ -1877,16 +1851,8 @@ pub(super) fn lift_index_to_stream(
 ) -> Result<TableId<TransmitHandle>> {
     match ty {
         InterfaceType::Stream(src) => {
-            let handle_table = cx
-                .instance_mut()
-                .table_for_transmit(TransmitIndex::Stream(src));
-            let (rep, is_done) = handle_table.stream_remove_readable(src, index)?;
-            if is_done {
-                bail!("cannot lift stream after being notified that the writable end dropped");
-            }
-            let id = TableId::<TransmitHandle>::new(rep);
-            cx.concurrent_state_mut().get_mut(id)?.common.handle = None;
-            Ok(id)
+            let (state, instance) = cx.concurrent_state_and_instance_mut();
+            lift_index_to_transmit(instance, state, TransmitIndex::Stream(src), index)
         }
         _ => func::bad_type_info(),
     }
@@ -1900,18 +1866,8 @@ pub(super) fn lower_stream_to_index<U>(
 ) -> Result<u32> {
     match ty {
         InterfaceType::Stream(dst) => {
-            let concurrent_state = cx.store.0.concurrent_state_mut();
-            let state = concurrent_state.get_mut(id)?.state;
-            let rep = concurrent_state.get_mut(state)?.read_handle.rep();
-
-            let handle = cx
-                .instance_mut()
-                .table_for_transmit(TransmitIndex::Stream(dst))
-                .stream_insert_read(dst, rep)?;
-
-            cx.store.0.concurrent_state_mut().get_mut(id)?.common.handle = Some(handle);
-
-            Ok(handle)
+            cx.instance_handle()
+                .lower_transmit_to_index(cx.store.0, TransmitIndex::Stream(dst), id)
         }
         _ => func::bad_type_info(),
     }
@@ -2347,6 +2303,60 @@ fn return_code(kind: TransmitKind, state: StreamResult, count: ItemCount) -> Res
     })
 }
 
+fn settle_host_read(
+    transmit: &mut TransmitState,
+    kind: TransmitKind,
+    state: StreamResult,
+) -> Result<ReturnCode> {
+    let ReadState::HostReady {
+        consume,
+        guest_offset,
+        ..
+    } = mem::replace(&mut transmit.read, ReadState::Open)
+    else {
+        bail_bug!("expected ReadState::HostReady")
+    };
+    let code = return_code(kind, state, guest_offset)?;
+    transmit.read = match state {
+        StreamResult::Dropped => ReadState::Dropped,
+        StreamResult::Completed | StreamResult::Cancelled => ReadState::HostReady {
+            consume,
+            guest_offset: ItemCount::ZERO,
+            cancel: false,
+            cancel_waker: None,
+        },
+    };
+    Ok(code)
+}
+
+fn settle_host_write(
+    transmit: &mut TransmitState,
+    kind: TransmitKind,
+    state: StreamResult,
+) -> Result<ReturnCode> {
+    let WriteState::HostReady {
+        produce,
+        try_into,
+        guest_offset,
+        ..
+    } = mem::replace(&mut transmit.write, WriteState::Open)
+    else {
+        bail_bug!("expected WriteState::HostReady")
+    };
+    let code = return_code(kind, state, guest_offset)?;
+    transmit.write = match state {
+        StreamResult::Dropped => WriteState::Dropped,
+        StreamResult::Completed | StreamResult::Cancelled => WriteState::HostReady {
+            produce,
+            try_into,
+            guest_offset: ItemCount::ZERO,
+            cancel: false,
+            cancel_waker: None,
+        },
+    };
+    Ok(code)
+}
+
 impl StoreOpaque {
     fn pipe_from_guest(
         &mut self,
@@ -2357,26 +2367,9 @@ impl StoreOpaque {
         let future = async move {
             let stream_state = future.await?;
             tls::get(|store| {
-                let state = store.concurrent_state_mut();
+                let state = store.concurrent_state_mut()?;
                 let transmit = state.get_mut(id)?;
-                let ReadState::HostReady {
-                    consume,
-                    guest_offset,
-                    ..
-                } = mem::replace(&mut transmit.read, ReadState::Open)
-                else {
-                    bail_bug!("expected ReadState::HostReady")
-                };
-                let code = return_code(kind, stream_state, guest_offset)?;
-                transmit.read = match stream_state {
-                    StreamResult::Dropped => ReadState::Dropped,
-                    StreamResult::Completed | StreamResult::Cancelled => ReadState::HostReady {
-                        consume,
-                        guest_offset: ItemCount::ZERO,
-                        cancel: false,
-                        cancel_waker: None,
-                    },
-                };
+                let code = settle_host_read(transmit, kind, stream_state)?;
                 let WriteState::GuestReady { ty, handle, .. } =
                     mem::replace(&mut transmit.write, WriteState::Open)
                 else {
@@ -2387,7 +2380,8 @@ impl StoreOpaque {
             })
         };
 
-        self.concurrent_state_mut().push_future(future.boxed());
+        self.concurrent_state_mut_already_forced_current_thread()
+            .push_future(future.boxed());
     }
 
     fn pipe_to_guest(
@@ -2399,28 +2393,9 @@ impl StoreOpaque {
         let future = async move {
             let stream_state = future.await?;
             tls::get(|store| {
-                let state = store.concurrent_state_mut();
+                let state = store.concurrent_state_mut()?;
                 let transmit = state.get_mut(id)?;
-                let WriteState::HostReady {
-                    produce,
-                    try_into,
-                    guest_offset,
-                    ..
-                } = mem::replace(&mut transmit.write, WriteState::Open)
-                else {
-                    bail_bug!("expected WriteState::HostReady")
-                };
-                let code = return_code(kind, stream_state, guest_offset)?;
-                transmit.write = match stream_state {
-                    StreamResult::Dropped => WriteState::Dropped,
-                    StreamResult::Completed | StreamResult::Cancelled => WriteState::HostReady {
-                        produce,
-                        try_into,
-                        guest_offset: ItemCount::ZERO,
-                        cancel: false,
-                        cancel_waker: None,
-                    },
-                };
+                let code = settle_host_write(transmit, kind, stream_state)?;
                 let ReadState::GuestReady { ty, handle, .. } =
                     mem::replace(&mut transmit.read, ReadState::Open)
                 else {
@@ -2431,12 +2406,14 @@ impl StoreOpaque {
             })
         };
 
-        self.concurrent_state_mut().push_future(future.boxed());
+        self.concurrent_state_mut_already_forced_current_thread()
+            .push_future(future.boxed());
     }
 
     /// Drop the read end of a stream or future read from the host.
     fn host_drop_reader(&mut self, id: TableId<TransmitHandle>, kind: TransmitKind) -> Result<()> {
-        let state = self.concurrent_state_mut();
+        let state = self.concurrent_state_mut()?;
+        Waitable::Transmit(id).join(state, None)?;
         let transmit_id = state.get_mut(id)?.state;
         let transmit = state
             .get_mut(transmit_id)
@@ -2512,13 +2489,14 @@ impl StoreOpaque {
         id: TableId<TransmitHandle>,
         on_drop_open: Option<fn() -> Result<()>>,
     ) -> Result<()> {
-        let state = self.concurrent_state_mut();
+        let state = self.concurrent_state_mut()?;
+        Waitable::Transmit(id).join(state, None)?;
         let transmit_id = state.get_mut(id)?.state;
         let transmit = state
             .get_mut(transmit_id)
             .with_context(|| format!("error closing writer {transmit_id:?}"))?;
         log::trace!(
-            "host_drop_writer state {transmit_id:?}; write state {:?} read state {:?}",
+            "host_drop_writer state {transmit_id:?}; read state {:?} writer state {:?}",
             transmit.read,
             transmit.write
         );
@@ -2530,10 +2508,7 @@ impl StoreOpaque {
             }
             WriteState::HostReady { .. } => {}
             v @ WriteState::Open => {
-                if let (Some(on_drop_open), false) = (
-                    on_drop_open,
-                    transmit.done || matches!(transmit.read, ReadState::Dropped),
-                ) {
+                if let (Some(on_drop_open), false) = (on_drop_open, transmit.done) {
                     on_drop_open()?;
                 } else {
                     *v = WriteState::Dropped;
@@ -2542,7 +2517,7 @@ impl StoreOpaque {
             WriteState::Dropped => bail_bug!("write state is already dropped"),
         }
 
-        let transmit = self.concurrent_state_mut().get_mut(transmit_id)?;
+        let transmit = self.concurrent_state_mut()?.get_mut(transmit_id)?;
 
         // If the existing read state is dropped, then there's nothing to read
         // and we can keep it that way.
@@ -2564,7 +2539,7 @@ impl StoreOpaque {
             // represent that a read must be performed
             ReadState::GuestReady { ty, handle, .. } => {
                 // Ensure the final read of the guest is queued, with appropriate closure indicator
-                self.concurrent_state_mut().update_event(
+                self.concurrent_state_mut()?.update_event(
                     read_handle.rep(),
                     match ty {
                         TransmitIndex::Future(ty) => Event::FutureRead {
@@ -2581,7 +2556,7 @@ impl StoreOpaque {
 
             // If the read state is open, then there are no registered readers of the stream/future
             ReadState::Open => {
-                self.concurrent_state_mut().update_event(
+                self.concurrent_state_mut()?.update_event(
                     read_handle.rep(),
                     match on_drop_open {
                         Some(_) => Event::FutureRead {
@@ -2604,7 +2579,7 @@ impl StoreOpaque {
             // this event.
             ReadState::Dropped | ReadState::HostReady { .. } | ReadState::HostToHost { .. } => {
                 log::trace!("host_drop_writer delete {transmit_id:?}");
-                self.concurrent_state_mut().delete_transmit(transmit_id)?;
+                self.concurrent_state_mut()?.delete_transmit(transmit_id)?;
             }
         }
         Ok(())
@@ -2614,7 +2589,7 @@ impl StoreOpaque {
         &mut self,
         id: TableId<TransmitHandle>,
     ) -> Result<TransmitOrigin> {
-        let state = self.concurrent_state_mut();
+        let state = self.concurrent_state_mut()?;
         let state_id = state.get_mut(id)?.state;
         Ok(state.get_mut(state_id)?.origin)
     }
@@ -2630,7 +2605,7 @@ impl<T> StoreContextMut<'_, T> {
         P::Item: func::Lower,
     {
         let token = StoreToken::new(self.as_context_mut());
-        let state = self.0.concurrent_state_mut();
+        let state = self.0.concurrent_state_mut()?;
         let (_, read) = state.new_transmit(TransmitOrigin::Host)?;
         let producer = Arc::new(LockedState::new((Box::pin(producer), P::Buffer::default())));
         let id = state.get_mut(read)?.state;
@@ -2646,7 +2621,7 @@ impl<T> StoreContextMut<'_, T> {
                     let (result, cancelled) = if buffer.remaining().is_empty() {
                         future::poll_fn(|cx| {
                             tls::get(|store| {
-                                let transmit = store.concurrent_state_mut().get_mut(id)?;
+                                let transmit = store.concurrent_state_mut()?.get_mut(id)?;
 
                                 let &WriteState::HostReady { cancel, .. } = &transmit.write else {
                                     bail_bug!("expected WriteState::HostReady")
@@ -2677,7 +2652,7 @@ impl<T> StoreContextMut<'_, T> {
                                     cancel,
                                 );
 
-                                let transmit = store.concurrent_state_mut().get_mut(id)?;
+                                let transmit = store.concurrent_state_mut()?.get_mut(id)?;
 
                                 let host_offset = if let (
                                     Some(host_buffer),
@@ -2728,7 +2703,7 @@ impl<T> StoreContextMut<'_, T> {
                     };
 
                     let (guest_offset, host_offset, count) = tls::get(|store| {
-                        let transmit = store.concurrent_state_mut().get_mut(id)?;
+                        let transmit = store.concurrent_state_mut()?.get_mut(id)?;
                         let (count, host_offset) = match &transmit.read {
                             &ReadState::GuestReady { count, .. } => (count.as_u32(), 0),
                             &ReadState::HostToHost { limit, .. } => (1, limit),
@@ -2815,7 +2790,7 @@ impl<T> StoreContextMut<'_, T> {
         consumer: C,
     ) -> Result<()> {
         let token = StoreToken::new(self.as_context_mut());
-        let state = self.0.concurrent_state_mut();
+        let state = self.0.concurrent_state_mut()?;
         let id = state.get_mut(id)?.state;
         let transmit = state.get_mut(id)?;
         let consumer = Arc::new(LockedState::new(Box::pin(consumer)));
@@ -2829,7 +2804,7 @@ impl<T> StoreContextMut<'_, T> {
 
                 let (result, cancelled) = future::poll_fn(|cx| {
                     tls::get(|store| {
-                        let cancel = match &store.concurrent_state_mut().get_mut(id)?.read {
+                        let cancel = match &store.concurrent_state_mut()?.get_mut(id)?.read {
                             &ReadState::HostReady { cancel, .. } => cancel,
                             ReadState::Open => false,
                             _ => bail_bug!("unexpected read state"),
@@ -2849,7 +2824,7 @@ impl<T> StoreContextMut<'_, T> {
                             cancel_waker,
                             cancel,
                             ..
-                        } = &mut store.concurrent_state_mut().get_mut(id)?.read
+                        } = &mut store.concurrent_state_mut()?.get_mut(id)?.read
                         {
                             if poll.is_pending() {
                                 *cancel_waker = Some(cx.waker().clone());
@@ -2865,7 +2840,7 @@ impl<T> StoreContextMut<'_, T> {
                 .await?;
 
                 let (guest_offset, count) = tls::get(|store| {
-                    let transmit = store.concurrent_state_mut().get_mut(id)?;
+                    let transmit = store.concurrent_state_mut()?.get_mut(id)?;
                     Ok((
                         match &transmit.read {
                             &ReadState::HostReady { guest_offset, .. } => guest_offset,
@@ -2900,7 +2875,7 @@ impl<T> StoreContextMut<'_, T> {
 
                         if let TransmitKind::Future = kind {
                             tls::get(|store| {
-                                store.concurrent_state_mut().get_mut(id)?.done = true;
+                                store.concurrent_state_mut()?.get_mut(id)?.done = true;
                                 crate::error::Ok(())
                             })?;
                         }
@@ -2975,7 +2950,7 @@ impl<T> StoreContextMut<'_, T> {
                     loop {
                         if tls::get(|store| {
                             crate::error::Ok(matches!(
-                                store.concurrent_state_mut().get_mut(id)?.read,
+                                store.concurrent_state_mut()?.get_mut(id)?.read,
                                 ReadState::Dropped
                             ))
                         })? {
@@ -2993,7 +2968,7 @@ impl<T> StoreContextMut<'_, T> {
                     }
                 }
                 .map(move |result| {
-                    tls::get(|store| store.concurrent_state_mut().delete_transmit(id))?;
+                    tls::get(|store| store.concurrent_state_mut()?.delete_transmit(id))?;
                     result
                 });
 
@@ -3015,7 +2990,7 @@ async fn write<D: 'static, P: Send + 'static, T: func::Lower + 'static, B: Write
     kind: TransmitKind,
 ) -> Result<()> {
     let (read, guest_offset) = tls::get(|store| {
-        let transmit = store.concurrent_state_mut().get_mut(id)?;
+        let transmit = store.concurrent_state_mut()?.get_mut(id)?;
 
         let guest_offset = if let &WriteState::HostReady { guest_offset, .. } = &transmit.write {
             Some(guest_offset)
@@ -3048,7 +3023,7 @@ async fn write<D: 'static, P: Send + 'static, T: func::Lower + 'static, B: Write
 
             if let TransmitKind::Future = kind {
                 tls::get(|store| {
-                    store.concurrent_state_mut().get_mut(id)?.done = true;
+                    store.concurrent_state_mut()?.get_mut(id)?.done = true;
                     crate::error::Ok(())
                 })?;
             }
@@ -3081,14 +3056,15 @@ async fn write<D: 'static, P: Send + 'static, T: func::Lower + 'static, B: Write
                     let (tx, rx) = oneshot::channel();
                     tls::get(move |store| {
                         store
-                            .concurrent_state_mut()
-                            .push_high_priority(WorkItem::WorkerFunction(AlwaysMut::new(Box::new(
-                                move |store| {
+                            .concurrent_state_mut()?
+                            .push_high_priority(WorkItem::WorkerFunction(AlwaysMut::new(
+                                Box::new(move |store| {
                                     _ = tx.send(accept(token.as_context_mut(store))?);
                                     Ok(())
-                                },
-                            ))))
-                    });
+                                }),
+                            )));
+                        crate::error::Ok(())
+                    })?;
                     match rx.await {
                         Ok(r) => r,
                         Err(oneshot::Canceled) => bail_bug!("work cancelled"),
@@ -3105,7 +3081,7 @@ async fn write<D: 'static, P: Send + 'static, T: func::Lower + 'static, B: Write
             tls::get(|store| {
                 let count = old_remaining - pair.with(|p| p.1.remaining().len())?;
 
-                let transmit = store.concurrent_state_mut().get_mut(id)?;
+                let transmit = store.concurrent_state_mut()?.get_mut(id)?;
 
                 let WriteState::HostReady { guest_offset, .. } = &mut transmit.write else {
                     bail_bug!("expected WriteState::HostReady")
@@ -3155,7 +3131,7 @@ async fn write<D: 'static, P: Send + 'static, T: func::Lower + 'static, B: Write
             }
 
             tls::get(|store| {
-                store.concurrent_state_mut().get_mut(id)?.read = match state {
+                store.concurrent_state_mut()?.get_mut(id)?.read = match state {
                     StreamResult::Dropped => ReadState::Dropped,
                     StreamResult::Completed | StreamResult::Cancelled => ReadState::HostToHost {
                         accept,
@@ -3186,7 +3162,7 @@ impl Instance {
         cancel: bool,
     ) -> Result<ReturnCode> {
         let mut future = consume();
-        store.concurrent_state_mut().get_mut(transmit_id)?.read = ReadState::HostReady {
+        store.concurrent_state_mut()?.get_mut(transmit_id)?.read = ReadState::HostReady {
             consume,
             guest_offset,
             cancel,
@@ -3200,11 +3176,8 @@ impl Instance {
 
         Ok(match poll {
             Poll::Ready(state) => {
-                let transmit = store.concurrent_state_mut().get_mut(transmit_id)?;
-                let ReadState::HostReady { guest_offset, .. } = &mut transmit.read else {
-                    bail_bug!("expected ReadState::HostReady")
-                };
-                let code = return_code(kind, state?, mem::replace(guest_offset, ItemCount::ZERO))?;
+                let transmit = store.concurrent_state_mut()?.get_mut(transmit_id)?;
+                let code = settle_host_read(transmit, kind, state?)?;
                 transmit.write = WriteState::Open;
                 code
             }
@@ -3228,7 +3201,7 @@ impl Instance {
         cancel: bool,
     ) -> Result<ReturnCode> {
         let mut future = produce();
-        store.concurrent_state_mut().get_mut(transmit_id)?.write = WriteState::HostReady {
+        store.concurrent_state_mut()?.get_mut(transmit_id)?.write = WriteState::HostReady {
             produce,
             try_into,
             guest_offset,
@@ -3243,11 +3216,8 @@ impl Instance {
 
         Ok(match poll {
             Poll::Ready(state) => {
-                let transmit = store.concurrent_state_mut().get_mut(transmit_id)?;
-                let WriteState::HostReady { guest_offset, .. } = &mut transmit.write else {
-                    bail_bug!("expected WriteState::HostReady")
-                };
-                let code = return_code(kind, state?, mem::replace(guest_offset, ItemCount::ZERO))?;
+                let transmit = store.concurrent_state_mut()?.get_mut(transmit_id)?;
+                let code = settle_host_write(transmit, kind, state?)?;
                 transmit.read = ReadState::Open;
                 code
             }
@@ -3266,9 +3236,9 @@ impl Instance {
         writer: u32,
     ) -> Result<()> {
         let table = self.id().get_mut(store).table_for_transmit(ty);
-        let transmit_rep = match ty {
+        let (transmit_rep, is_done) = match ty {
             TransmitIndex::Future(ty) => table.future_remove_writable(ty, writer)?,
-            TransmitIndex::Stream(ty) => table.stream_remove_writable(ty, writer)?,
+            TransmitIndex::Stream(ty) => (table.stream_remove_writable(ty, writer)?, false),
         };
 
         let id = TableId::<TransmitHandle>::new(transmit_rep);
@@ -3277,11 +3247,15 @@ impl Instance {
             TransmitIndex::Stream(_) => store.host_drop_writer(id, None),
             TransmitIndex::Future(_) => store.host_drop_writer(
                 id,
-                Some(|| {
-                    Err(format_err!(
-                        "cannot drop future write end without first writing a value"
-                    ))
-                }),
+                if is_done {
+                    None
+                } else {
+                    Some(|| {
+                        Err(format_err!(
+                            "cannot drop future write end without first writing a value"
+                        ))
+                    })
+                },
             ),
         }
     }
@@ -3291,13 +3265,11 @@ impl Instance {
     fn copy<T: 'static>(
         store: StoreContextMut<T>,
         flat_abi: Option<FlatAbi>,
-        write_instance: Instance,
-        write_caller_instance: RuntimeComponentInstanceIndex,
+        write_runtime_instance: RuntimeInstance,
         write_ty: TransmitIndex,
         write_options: OptionsIndex,
         write_address: usize,
-        read_instance: Instance,
-        read_caller_instance: RuntimeComponentInstanceIndex,
+        read_runtime_instance: RuntimeInstance,
         read_caller_thread: QualifiedThreadId,
         read_ty: TransmitIndex,
         read_options: OptionsIndex,
@@ -3305,6 +3277,8 @@ impl Instance {
         count: ItemCount,
         rep: u32,
     ) -> Result<()> {
+        let write_instance = Instance::from_runtime_instance(store.0, write_runtime_instance);
+        let read_instance = Instance::from_runtime_instance(store.0, read_runtime_instance);
         let (write_component, store) = write_instance.component_and_store_mut(store.0);
         let (read_component, mut store) = read_instance.component_and_store_mut(store);
         let write_types = write_component.types();
@@ -3353,7 +3327,7 @@ impl Instance {
                 .ok_or_else(|| crate::format_err!("read pointer out of bounds"))?;
         }
 
-        if write_caller_instance == read_caller_instance
+        if write_runtime_instance == read_runtime_instance
             && !allow_intra_component_read_write(write_payload_ty)
         {
             bail!(
@@ -3369,7 +3343,7 @@ impl Instance {
 
                 let val = write_payload_ty
                     .map(|ty| {
-                        let lift = &mut LiftContext::new(store, write_options, write_instance);
+                        let lift = &mut LiftContext::new(store, write_options, write_instance)?;
                         let bytes = &lift.memory()[write_address..][..write_length_in_bytes];
                         Val::load(lift, *ty, bytes)
                     })
@@ -3448,7 +3422,7 @@ impl Instance {
                     }
                 } else {
                     let store_opaque = store.store_opaque_mut();
-                    let lift = &mut LiftContext::new(store_opaque, write_options, write_instance);
+                    let lift = &mut LiftContext::new(store_opaque, write_options, write_instance)?;
                     let bytes = &lift.memory()[write_address..][..write_length_in_bytes];
                     lift.consume_fuel_array(count, size_of::<Val>())?;
 
@@ -3528,13 +3502,6 @@ impl Instance {
     ) -> Result<ReturnCode> {
         let count = ItemCount::new(count)?;
 
-        if !self.options(store.0, options).async_ {
-            // The caller may only sync call `{stream,future}.write` from an
-            // async task (i.e. a task created via a call to an async export).
-            // Otherwise, we'll trap.
-            store.0.check_blocking()?;
-        }
-
         let address = usize::try_from(address)?;
         self.check_bounds(store.0, options, ty, address, count.as_usize())?;
         let (rep, state) = self.id().get_mut(store.0).get_mut_by_index(ty, handle)?;
@@ -3548,7 +3515,7 @@ impl Instance {
 
         *state = TransmitLocalState::Busy;
         let transmit_handle = TableId::<TransmitHandle>::new(rep);
-        let concurrent_state = store.0.concurrent_state_mut();
+        let concurrent_state = store.0.concurrent_state_mut()?;
         let transmit_id = concurrent_state.get_mut(transmit_handle)?.state;
         let transmit = concurrent_state.get_mut(transmit_id)?;
         log::trace!(
@@ -3636,13 +3603,11 @@ impl Instance {
                 Instance::copy(
                     store.as_context_mut(),
                     flat_abi,
-                    self,
-                    caller,
+                    self.runtime_instance(caller),
                     ty,
                     options,
                     address,
-                    read_instance,
-                    read_caller_instance,
+                    read_instance.runtime_instance(read_caller_instance),
                     read_caller_thread,
                     read_ty,
                     read_options,
@@ -3657,7 +3622,7 @@ impl Instance {
                     Some(ty) => usize::try_from(types.canonical_abi(ty).size32)?,
                     None => 0,
                 };
-                let concurrent_state = store.0.concurrent_state_mut();
+                let concurrent_state = store.0.concurrent_state_mut()?;
                 if read_complete {
                     let total = if let Some(Event::StreamRead {
                         code: ReturnCode::Completed(old_total),
@@ -3751,7 +3716,7 @@ impl Instance {
         };
 
         if result == ReturnCode::Blocked && !self.options(store.0, options).async_ {
-            result = self.wait_for_write(store.0, transmit_handle)?;
+            result = self.wait_for_write(store.0, caller, transmit_handle)?;
         }
 
         if result != ReturnCode::Blocked {
@@ -3782,13 +3747,6 @@ impl Instance {
     ) -> Result<ReturnCode> {
         let count = ItemCount::new(count)?;
 
-        if !self.options(store.0, options).async_ {
-            // The caller may only sync call `{stream,future}.read` from an
-            // async task (i.e. a task created via a call to an async export).
-            // Otherwise, we'll trap.
-            store.0.check_blocking()?;
-        }
-
         let address = usize::try_from(address)?;
         self.check_bounds(store.0, options, ty, address, count.as_usize())?;
         let (rep, state) = self.id().get_mut(store.0).get_mut_by_index(ty, handle)?;
@@ -3802,8 +3760,8 @@ impl Instance {
 
         *state = TransmitLocalState::Busy;
         let transmit_handle = TableId::<TransmitHandle>::new(rep);
-        let concurrent_state = store.0.concurrent_state_mut();
-        let caller_thread = concurrent_state.current_guest_thread()?;
+        let caller_thread = store.0.current_guest_thread()?;
+        let concurrent_state = store.0.concurrent_state_mut()?;
         let transmit_id = concurrent_state.get_mut(transmit_handle)?.state;
         let transmit = concurrent_state.get_mut(transmit_id)?;
         log::trace!(
@@ -3874,13 +3832,11 @@ impl Instance {
                 Instance::copy(
                     store.as_context_mut(),
                     flat_abi,
-                    write_instance,
-                    write_caller,
+                    write_instance.runtime_instance(write_caller),
                     write_ty,
                     write_options,
                     write_address,
-                    self,
-                    caller_instance,
+                    self.runtime_instance(caller_instance),
                     caller_thread,
                     ty,
                     options,
@@ -3895,7 +3851,7 @@ impl Instance {
                     Some(ty) => usize::try_from(types.canonical_abi(ty).size32)?,
                     None => 0,
                 };
-                let concurrent_state = store.0.concurrent_state_mut();
+                let concurrent_state = store.0.concurrent_state_mut()?;
 
                 if write_complete {
                     let total = if let Some(Event::StreamWrite {
@@ -3970,7 +3926,7 @@ impl Instance {
                 )?;
 
                 if let (TransmitIndex::Future(_), ReturnCode::Completed(_)) = (ty, code) {
-                    store.0.concurrent_state_mut().get_mut(transmit_id)?.done = true;
+                    store.0.concurrent_state_mut()?.get_mut(transmit_id)?.done = true;
                 }
 
                 code
@@ -3985,7 +3941,7 @@ impl Instance {
         };
 
         if result == ReturnCode::Blocked && !self.options(store.0, options).async_ {
-            result = self.wait_for_read(store.0, transmit_handle)?;
+            result = self.wait_for_read(store.0, caller_instance, transmit_handle)?;
         }
 
         if result != ReturnCode::Blocked {
@@ -4008,11 +3964,12 @@ impl Instance {
     fn wait_for_write(
         self,
         store: &mut StoreOpaque,
+        caller: RuntimeComponentInstanceIndex,
         handle: TableId<TransmitHandle>,
     ) -> Result<ReturnCode> {
         let waitable = Waitable::Transmit(handle);
-        store.wait_for_event(waitable)?;
-        let event = waitable.take_event(store.concurrent_state_mut())?;
+        store.wait_for_event(self.runtime_instance(caller), waitable, WaitReason::Other)?;
+        let event = waitable.take_event(store.concurrent_state_mut()?)?;
         if let Some(event @ (Event::StreamWrite { code, .. } | Event::FutureWrite { code, .. })) =
             event
         {
@@ -4027,10 +3984,11 @@ impl Instance {
     fn cancel_write(
         self,
         store: &mut StoreOpaque,
+        caller: RuntimeComponentInstanceIndex,
         transmit_id: TableId<TransmitState>,
         async_: bool,
     ) -> Result<ReturnCode> {
-        let state = store.concurrent_state_mut();
+        let state = store.concurrent_state_mut()?;
         let transmit = state.get_mut(transmit_id)?;
         log::trace!(
             "host_cancel_write state {transmit_id:?}; write state {:?} read state {:?}",
@@ -4038,6 +3996,10 @@ impl Instance {
             transmit.write
         );
         let waitable = Waitable::Transmit(transmit.write_handle);
+
+        if !async_ {
+            waitable.trap_if_in_waitable_set(state)?;
+        }
 
         let code = if let Some(event) = waitable.take_event(state)? {
             let (Event::FutureWrite { code, .. } | Event::StreamWrite { code, .. }) = event else {
@@ -4066,17 +4028,17 @@ impl Instance {
                 ReturnCode::Blocked
             } else {
                 let handle = store
-                    .concurrent_state_mut()
+                    .concurrent_state_mut()?
                     .get_mut(transmit_id)?
                     .write_handle;
-                self.wait_for_write(store, handle)?
+                self.wait_for_write(store, caller, handle)?
             }
         } else {
             ReturnCode::Cancelled(ItemCount::ZERO)
         };
 
         if !matches!(code, ReturnCode::Blocked) {
-            let transmit = store.concurrent_state_mut().get_mut(transmit_id)?;
+            let transmit = store.concurrent_state_mut()?.get_mut(transmit_id)?;
 
             match &transmit.write {
                 WriteState::GuestReady { .. } => {
@@ -4095,11 +4057,12 @@ impl Instance {
     fn wait_for_read(
         self,
         store: &mut StoreOpaque,
+        caller: RuntimeComponentInstanceIndex,
         handle: TableId<TransmitHandle>,
     ) -> Result<ReturnCode> {
         let waitable = Waitable::Transmit(handle);
-        store.wait_for_event(waitable)?;
-        let event = waitable.take_event(store.concurrent_state_mut())?;
+        store.wait_for_event(self.runtime_instance(caller), waitable, WaitReason::Other)?;
+        let event = waitable.take_event(store.concurrent_state_mut()?)?;
         if let Some(event @ (Event::StreamRead { code, .. } | Event::FutureRead { code, .. })) =
             event
         {
@@ -4114,10 +4077,11 @@ impl Instance {
     fn cancel_read(
         self,
         store: &mut StoreOpaque,
+        caller: RuntimeComponentInstanceIndex,
         transmit_id: TableId<TransmitState>,
         async_: bool,
     ) -> Result<ReturnCode> {
-        let state = store.concurrent_state_mut();
+        let state = store.concurrent_state_mut()?;
         let transmit = state.get_mut(transmit_id)?;
         log::trace!(
             "host_cancel_read state {transmit_id:?}; read state {:?} write state {:?}",
@@ -4126,6 +4090,11 @@ impl Instance {
         );
 
         let waitable = Waitable::Transmit(transmit.read_handle);
+
+        if !async_ {
+            waitable.trap_if_in_waitable_set(state)?;
+        }
+
         let code = if let Some(event) = waitable.take_event(state)? {
             let (Event::FutureRead { code, .. } | Event::StreamRead { code, .. }) = event else {
                 bail_bug!("expected either a stream or future read event")
@@ -4153,17 +4122,17 @@ impl Instance {
                 ReturnCode::Blocked
             } else {
                 let handle = store
-                    .concurrent_state_mut()
+                    .concurrent_state_mut()?
                     .get_mut(transmit_id)?
                     .read_handle;
-                self.wait_for_read(store, handle)?
+                self.wait_for_read(store, caller, handle)?
             }
         } else {
             ReturnCode::Cancelled(ItemCount::ZERO)
         };
 
         if !matches!(code, ReturnCode::Blocked) {
-            let transmit = store.concurrent_state_mut().get_mut(transmit_id)?;
+            let transmit = store.concurrent_state_mut()?.get_mut(transmit_id)?;
 
             match &transmit.read {
                 ReadState::GuestReady { .. } => {
@@ -4185,17 +4154,11 @@ impl Instance {
     fn guest_cancel_write(
         self,
         store: &mut StoreOpaque,
+        caller: RuntimeComponentInstanceIndex,
         ty: TransmitIndex,
         async_: bool,
         writer: u32,
     ) -> Result<ReturnCode> {
-        if !async_ {
-            // The caller may only sync call `{stream,future}.cancel-write` from
-            // an async task (i.e. a task created via a call to an async
-            // export).  Otherwise, we'll trap.
-            store.check_blocking()?;
-        }
-
         let (rep, state) =
             get_mut_by_index_from(self.id().get_mut(store).table_for_transmit(ty), ty, writer)?;
         let id = TableId::<TransmitHandle>::new(rep);
@@ -4209,8 +4172,8 @@ impl Instance {
             }
             TransmitLocalState::Busy => {}
         }
-        let transmit_id = store.concurrent_state_mut().get_mut(id)?.state;
-        let code = self.cancel_write(store, transmit_id, async_)?;
+        let transmit_id = store.concurrent_state_mut()?.get_mut(id)?.state;
+        let code = self.cancel_write(store, caller, transmit_id, async_)?;
         if !matches!(code, ReturnCode::Blocked) {
             let state =
                 get_mut_by_index_from(self.id().get_mut(store).table_for_transmit(ty), ty, writer)?
@@ -4226,17 +4189,11 @@ impl Instance {
     fn guest_cancel_read(
         self,
         store: &mut StoreOpaque,
+        caller: RuntimeComponentInstanceIndex,
         ty: TransmitIndex,
         async_: bool,
         reader: u32,
     ) -> Result<ReturnCode> {
-        if !async_ {
-            // The caller may only sync call `{stream,future}.cancel-read` from
-            // an async task (i.e. a task created via a call to an async
-            // export).  Otherwise, we'll trap.
-            store.check_blocking()?;
-        }
-
         let (rep, state) =
             get_mut_by_index_from(self.id().get_mut(store).table_for_transmit(ty), ty, reader)?;
         let id = TableId::<TransmitHandle>::new(rep);
@@ -4250,8 +4207,8 @@ impl Instance {
             }
             TransmitLocalState::Busy => {}
         }
-        let transmit_id = store.concurrent_state_mut().get_mut(id)?.state;
-        let code = self.cancel_read(store, transmit_id, async_)?;
+        let transmit_id = store.concurrent_state_mut()?.get_mut(id)?.state;
+        let code = self.cancel_read(store, caller, transmit_id, async_)?;
         if !matches!(code, ReturnCode::Blocked) {
             let state =
                 get_mut_by_index_from(self.id().get_mut(store).table_for_transmit(ty), ty, reader)?
@@ -4293,7 +4250,7 @@ impl Instance {
         debug_msg_address: u32,
         debug_msg_len: u32,
     ) -> Result<u32> {
-        let lift_ctx = &mut LiftContext::new(store, options, self);
+        let lift_ctx = &mut LiftContext::new(store, options, self)?;
         let debug_msg = String::linear_lift_from_flat(
             lift_ctx,
             InterfaceType::String,
@@ -4302,7 +4259,7 @@ impl Instance {
 
         // Create a new ErrorContext that is tracked along with other concurrent state
         let err_ctx = ErrorContextState { debug_msg };
-        let state = store.concurrent_state_mut();
+        let state = store.concurrent_state_mut()?;
         let table_id = state.push(err_ctx)?;
         let global_ref_count_idx =
             TypeComponentGlobalErrorContextTableIndex::from_u32(table_id.rep());
@@ -4343,7 +4300,7 @@ impl Instance {
             .table_for_error_context(ty)
             .error_context_rep(err_ctx_handle)?;
 
-        let state = store.0.concurrent_state_mut();
+        let state = store.0.concurrent_state_mut()?;
         // Get the state associated with the error context
         let ErrorContextState { debug_msg } =
             state.get_mut(TableId::<ErrorContextState>::new(handle_table_id_rep))?;
@@ -4373,11 +4330,12 @@ impl Instance {
     pub(crate) fn future_cancel_read(
         self,
         store: &mut StoreOpaque,
+        caller: RuntimeComponentInstanceIndex,
         ty: TypeFutureTableIndex,
         async_: bool,
         reader: u32,
     ) -> Result<u32> {
-        self.guest_cancel_read(store, TransmitIndex::Future(ty), async_, reader)
+        self.guest_cancel_read(store, caller, TransmitIndex::Future(ty), async_, reader)
             .map(|v| v.encode())
     }
 
@@ -4385,11 +4343,12 @@ impl Instance {
     pub(crate) fn future_cancel_write(
         self,
         store: &mut StoreOpaque,
+        caller: RuntimeComponentInstanceIndex,
         ty: TypeFutureTableIndex,
         async_: bool,
         writer: u32,
     ) -> Result<u32> {
-        self.guest_cancel_write(store, TransmitIndex::Future(ty), async_, writer)
+        self.guest_cancel_write(store, caller, TransmitIndex::Future(ty), async_, writer)
             .map(|v| v.encode())
     }
 
@@ -4397,11 +4356,12 @@ impl Instance {
     pub(crate) fn stream_cancel_read(
         self,
         store: &mut StoreOpaque,
+        caller: RuntimeComponentInstanceIndex,
         ty: TypeStreamTableIndex,
         async_: bool,
         reader: u32,
     ) -> Result<u32> {
-        self.guest_cancel_read(store, TransmitIndex::Stream(ty), async_, reader)
+        self.guest_cancel_read(store, caller, TransmitIndex::Stream(ty), async_, reader)
             .map(|v| v.encode())
     }
 
@@ -4409,11 +4369,12 @@ impl Instance {
     pub(crate) fn stream_cancel_write(
         self,
         store: &mut StoreOpaque,
+        caller: RuntimeComponentInstanceIndex,
         ty: TypeStreamTableIndex,
         async_: bool,
         writer: u32,
     ) -> Result<u32> {
-        self.guest_cancel_write(store, TransmitIndex::Stream(ty), async_, writer)
+        self.guest_cancel_write(store, caller, TransmitIndex::Stream(ty), async_, writer)
             .map(|v| v.encode())
     }
 
@@ -4442,7 +4403,7 @@ impl Instance {
     /// `TransmitIndex` belongs.
     fn guest_new(self, store: &mut StoreOpaque, ty: TransmitIndex) -> Result<ResourcePair> {
         let (write, read) = store
-            .concurrent_state_mut()
+            .concurrent_state_mut()?
             .new_transmit(TransmitOrigin::guest(self.id().instance(), ty))?;
 
         let table = self.id().get_mut(store).table_for_transmit(ty);
@@ -4457,7 +4418,7 @@ impl Instance {
             ),
         };
 
-        let state = store.concurrent_state_mut();
+        let state = store.concurrent_state_mut()?;
         state.get_mut(read)?.common.handle = Some(read_handle);
         state.get_mut(write)?.common.handle = Some(write_handle);
 
@@ -4482,7 +4443,7 @@ impl Instance {
 
         let global_ref_count_idx = TypeComponentGlobalErrorContextTableIndex::from_u32(rep);
 
-        let state = store.concurrent_state_mut();
+        let state = store.concurrent_state_mut()?;
         let Some(GlobalErrorContextRefCount(global_ref_count)) = state
             .global_error_context_ref_counts
             .get_mut(&global_ref_count_idx)
@@ -4517,26 +4478,28 @@ impl Instance {
         src: TransmitIndex,
         dst: TransmitIndex,
     ) -> Result<u32> {
-        let mut instance = self.id().get_mut(store);
-        let src_table = instance.as_mut().table_for_transmit(src);
-        let (rep, is_done) = match src {
-            TransmitIndex::Future(idx) => src_table.future_remove_readable(idx, src_idx)?,
-            TransmitIndex::Stream(idx) => src_table.stream_remove_readable(idx, src_idx)?,
-        };
-        if is_done {
-            bail!("cannot lift after being notified that the writable end dropped");
-        }
-        let dst_table = instance.table_for_transmit(dst);
-        let handle = match dst {
-            TransmitIndex::Future(idx) => dst_table.future_insert_read(idx, rep),
-            TransmitIndex::Stream(idx) => dst_table.stream_insert_read(idx, rep),
-        }?;
-        store
-            .concurrent_state_mut()
-            .get_mut(TableId::<TransmitHandle>::new(rep))?
-            .common
-            .handle = Some(handle);
-        Ok(handle)
+        let id = self.lift_index_to_transmit(store, src, src_idx)?;
+        self.lower_transmit_to_index(store, dst, id)
+    }
+
+    fn lift_index_to_transmit(
+        self,
+        store: &mut StoreOpaque,
+        ty: TransmitIndex,
+        src_idx: u32,
+    ) -> Result<TableId<TransmitHandle>> {
+        let (state, _, _, instance) = store.lift_context_parts(self);
+        lift_index_to_transmit(instance, state.concurrent_state_mut(), ty, src_idx)
+    }
+
+    fn lower_transmit_to_index(
+        self,
+        store: &mut StoreOpaque,
+        ty: TransmitIndex,
+        id: TableId<TransmitHandle>,
+    ) -> Result<u32> {
+        let (state, _, _, instance) = store.lift_context_parts(self);
+        lower_transmit_to_index(instance, state.concurrent_state_mut(), ty, id)
     }
 
     /// Implements the `future.new` intrinsic.
@@ -4612,7 +4575,7 @@ impl Instance {
         // as the new component has essentially created a new reference that will
         // be dropped/handled independently
         let global_ref_count = store
-            .concurrent_state_mut()
+            .concurrent_state_mut()?
             .global_error_context_ref_counts
             .get_mut(&TypeComponentGlobalErrorContextTableIndex::from_u32(rep))
             .context("global ref count present for existing (sub)component error context")?;
@@ -4624,6 +4587,63 @@ impl Instance {
 
         Ok(dst_idx)
     }
+}
+
+/// Performs the opertion of lifting a future or stream from and instance into
+/// the `TransmitHandle` for it.
+///
+/// The `src_idx` is the guest-specified index within `instance` and `ty` is the
+/// expected type of future/stream.
+fn lift_index_to_transmit(
+    instance: Pin<&mut ComponentInstance>,
+    concurrent_state: &mut ConcurrentState,
+    ty: TransmitIndex,
+    src_idx: u32,
+) -> Result<TableId<TransmitHandle>> {
+    let handle_table = instance.table_for_transmit(ty);
+    let (rep, is_done) = match ty {
+        TransmitIndex::Future(idx) => handle_table.future_remove_readable(idx, src_idx)?,
+        TransmitIndex::Stream(idx) => handle_table.stream_remove_readable(idx, src_idx)?,
+    };
+    let desc = match ty {
+        TransmitIndex::Future(_) => "future",
+        TransmitIndex::Stream(_) => "stream",
+    };
+    if is_done {
+        bail!("cannot lift {desc} after being notified that the writable end dropped");
+    }
+    let id = TableId::<TransmitHandle>::new(rep);
+    let future = concurrent_state.get_mut(id)?;
+    if future.common.set.is_some() {
+        bail!("cannot lift {desc} while it's in a waitable set");
+    }
+    future.common.handle = None;
+
+    let state = future.state;
+    if concurrent_state.get_mut(state)?.done {
+        bail!("cannot lift {desc} after previous read succeeded");
+    }
+
+    Ok(id)
+}
+
+/// Performs the opertion of lowering a future or stream `TransmitHandle` into
+/// an instance.
+fn lower_transmit_to_index(
+    instance: Pin<&mut ComponentInstance>,
+    concurrent_state: &mut ConcurrentState,
+    ty: TransmitIndex,
+    id: TableId<TransmitHandle>,
+) -> Result<u32> {
+    let state = concurrent_state.get_mut(id)?.state;
+    debug_assert_eq!(concurrent_state.get_mut(state)?.read_handle, id);
+    let handle_table = instance.table_for_transmit(ty);
+    let handle = match ty {
+        TransmitIndex::Future(idx) => handle_table.future_insert_read(idx, id.rep()),
+        TransmitIndex::Stream(idx) => handle_table.stream_insert_read(idx, id.rep()),
+    }?;
+    concurrent_state.get_mut(id)?.common.handle = Some(handle);
+    Ok(handle)
 }
 
 impl ComponentInstance {
@@ -4867,7 +4887,7 @@ impl Waitable {
         };
 
         let transmit_handle = TableId::<TransmitHandle>::new(rep);
-        let state = store.concurrent_state_mut();
+        let state = store.concurrent_state_mut()?;
         let transmit_id = state.get_mut(transmit_handle)?.state;
         let transmit = state.get_mut(transmit_id)?;
 

@@ -26,7 +26,6 @@ examples/.cache
 crates/c-api/build
 *.coredump
 *.smt2
-cranelift/isle/veri/veri_engine/test_output
 crates/explorer/node_modules
 *.cwasm
 /artifacts
@@ -39,3 +38,7 @@ miri-wast/
 report/
 /check_cpuid
 /check_matches
+# Local SMT query cache for the ISLE verifier (see cranelift/isle/veri/verify.sh).
+cranelift/isle/veri/cache/
+# Staging directory used by `verify.sh rebuild-cache` before it swaps in.
+cranelift/isle/veri/cache.rebuild/

@@ -120,8 +120,8 @@ async fn resume_separate_thread() -> Result<()> {
                 (core func $yield
                     (canon lower
                         (func $yield)
-                        (memory $libc "memory")
-                        (realloc (func $libc "realloc"))
+                        (memory (core memory $libc "memory"))
+                        (realloc (core func $libc "realloc"))
                     )
                 )
 
@@ -195,8 +195,8 @@ async fn poll_through_wasm_activation() -> Result<()> {
                 (core instance $i (instantiate $m))
                 (func (export "run") (param "x" (list u8))
                     (canon lift (core func $i "run")
-                                (memory $i "memory")
-                                (realloc (func $i "realloc"))))
+                                (memory (core memory $i "memory"))
+                                (realloc (core func $i "realloc"))))
             )
         "#
     );
@@ -355,7 +355,7 @@ async fn cancel_host_future() -> Result<()> {
   )
 
   (type $f (future u32))
-  (core func $future.read (canon future.read $f async (memory $libc "memory")))
+  (core func $future.read (canon future.read $f async (memory (core memory $libc "memory"))))
   (core func $future.cancel-read (canon future.cancel-read $f))
 
   (core instance $i (instantiate $m
@@ -368,7 +368,7 @@ async fn cancel_host_future() -> Result<()> {
   (func (export "run") async (param "f" $f)
     (canon lift
       (core func $i "run")
-      (memory $libc "memory")
+      (memory (core memory $libc "memory"))
     )
   )
 )
@@ -757,12 +757,12 @@ async fn stream_cancel_read_async_does_not_corrupt_state() -> Result<()> {
   )
 
   (type $s (stream u8))
-  (core func $stream.read (canon stream.read $s async (memory $libc "memory")))
+  (core func $stream.read (canon stream.read $s async (memory (core memory $libc "memory"))))
   (core func $stream.cancel-read (canon stream.cancel-read $s async))
   (core func $stream.drop-readable (canon stream.drop-readable $s))
   (canon waitable.join (core func $waitable.join))
   (canon waitable-set.new (core func $waitable-set.new))
-  (canon waitable-set.wait (memory $libc "memory") (core func $waitable-set.wait))
+  (canon waitable-set.wait (memory (core memory $libc "memory")) (core func $waitable-set.wait))
   (canon waitable-set.drop (core func $waitable-set.drop))
 
   (core instance $i (instantiate $m
@@ -780,7 +780,7 @@ async fn stream_cancel_read_async_does_not_corrupt_state() -> Result<()> {
   (func (export "run") async (param "s" (stream u8))
     (canon lift
       (core func $i "run")
-      (memory $libc "memory")
+      (memory (core memory $libc "memory"))
     )
   )
 )
@@ -853,14 +853,14 @@ async fn concurrent_sync_calls_to_async_host() -> Result<()> {
             (core module $m
                 (import "" "await-three-calls" (func $await-three-calls))
                 (import "" "thread.new-indirect" (func $thread-new-indirect (param i32 i32) (result i32)))
-                (import "" "thread.unsuspend" (func $thread-unsuspend (param i32)))
+                (import "" "thread.resume-later" (func $thread-resume-later (param i32)))
                 (import "libc" "__indirect_function_table" (table $indirect-function-table 1 funcref))
 
                 (func (export "run")
                     (call $thread-new-indirect (i32.const 0) (i32.const 0))
-                    (call $thread-unsuspend)
+                    (call $thread-resume-later)
                     (call $thread-new-indirect (i32.const 0) (i32.const 0))
-                    (call $thread-unsuspend)
+                    (call $thread-resume-later)
                     (call $await-three-calls)
                 )
                 (func $thread-entry (param i32)
@@ -874,15 +874,15 @@ async fn concurrent_sync_calls_to_async_host() -> Result<()> {
             (core type $start-func-ty (func (param i32)))
             (alias core export $libc "__indirect_function_table" (core table $indirect-function-table))
             (core func $thread-new-indirect
-                (canon thread.new-indirect $start-func-ty (table $indirect-function-table)))
-            (core func $thread-unsuspend (canon thread.unsuspend))
+                (canon thread.new-indirect $start-func-ty (core table $indirect-function-table)))
+            (core func $thread-resume-later (canon thread.resume-later))
 
             (core func $await-three-calls (canon lower (func $await-three-calls) ))
             (core instance $i (instantiate $m
                 (with "" (instance
                     (export "await-three-calls" (func $await-three-calls))
                     (export "thread.new-indirect" (func $thread-new-indirect))
-                    (export "thread.unsuspend" (func $thread-unsuspend))
+                    (export "thread.resume-later" (func $thread-resume-later))
                 ))
                 (with "libc" (instance $libc))
             ))
@@ -936,7 +936,7 @@ async fn bytes_stream_producer() -> Result<()> {
                 )
             )
             (type $s (stream u8))
-            (core func $stream.read (canon stream.read $s async (memory $libc "mem")))
+            (core func $stream.read (canon stream.read $s async (memory (core memory $libc "mem"))))
             (core instance $i (instantiate $m
                 (with "" (instance
                     (export "mem" (memory $libc "mem"))
@@ -1001,7 +1001,7 @@ async fn async_call_stack() -> Result<()> {
     linker.root().func_wrap(
         "a",
         |mut store: StoreContextMut<Option<GuestTaskId>>, (): ()| {
-            let stack = store.async_call_stack().collect::<Vec<_>>();
+            let stack = store.async_call_stack()?.collect::<Vec<_>>();
             assert_eq!(stack, [store.data().unwrap()]);
             Ok(())
         },
@@ -1046,7 +1046,7 @@ async fn async_call_stack() -> Result<()> {
     linker.root().func_wrap(
         "a",
         |mut store: StoreContextMut<Option<GuestTaskId>>, (): ()| {
-            let stack = store.async_call_stack().collect::<Vec<_>>();
+            let stack = store.async_call_stack()?.collect::<Vec<_>>();
             assert_eq!(stack.len(), 2);
             assert_eq!(stack.last(), store.data().as_ref());
             Ok(())
@@ -1060,5 +1060,125 @@ async fn async_call_stack() -> Result<()> {
     store
         .run_concurrent(async |store| func.finish_call_concurrent(store, call).await)
         .await??;
+    Ok(())
+}
+
+#[test]
+#[cfg_attr(miri, ignore)]
+fn inter_component_stream_is_not_intra_component() -> Result<()> {
+    let engine = Engine::default();
+
+    let writer = Component::new(
+        &engine,
+        r#"
+(component
+  (core module $libc
+    (memory (export "m") 1)
+    (data (i32.const 0x100) "hello")
+  )
+  (core instance $libc (instantiate $libc))
+
+  (type $s (stream string))
+  (core func $stream.new (canon stream.new $s))
+  (core func $stream.write (canon stream.write $s async (memory (core memory $libc "m"))))
+
+  (core module $m
+    (import "" "m" (memory 1))
+    (import "" "stream.new" (func $stream.new (result i64)))
+    (import "" "stream.write" (func $stream.write (param i32 i32 i32) (result i32)))
+
+    (global $w (mut i32) (i32.const 0))
+
+    (func (export "mk") (result i32)
+      (local $tmp i64)
+      (local.set $tmp (call $stream.new))
+      (global.set $w (i32.wrap_i64 (i64.shr_u (local.get $tmp) (i64.const 32))))
+      (i32.wrap_i64 (local.get $tmp))
+    )
+
+    (func (export "write")
+      ;; store ptr/len at 0x10
+      (i32.store (i32.const 0x10) (i32.const 0x100))
+      (i32.store (i32.const 0x14) (i32.const 5))
+
+      (call $stream.write (global.get $w) (i32.const 0x10) (i32.const 1))
+      i32.const -1 ;; BLOCKED
+      i32.ne
+      if unreachable end
+    )
+  )
+
+  (core instance $i (instantiate $m
+    (with "" (instance
+      (export "m" (memory $libc "m"))
+      (export "stream.new" (func $stream.new))
+      (export "stream.write" (func $stream.write))
+    ))
+  ))
+
+  (func (export "mk") (result $s) (canon lift (core func $i "mk")))
+  (func (export "write") (canon lift (core func $i "write")))
+)
+        "#,
+    )?;
+
+    let reader = Component::new(
+        &engine,
+        r#"
+(component
+  (core module $libc
+    (memory (export "m") 1)
+    (func (export "realloc") (param i32 i32 i32 i32) (result i32)
+      (i32.const 0x200)
+    )
+  )
+  (core instance $libc (instantiate $libc))
+
+  (type $s (stream string))
+  (core func $stream.read
+    (canon stream.read $s async
+      (memory (core memory $libc "m"))
+      (realloc (core func $libc "realloc"))))
+
+  (core module $m
+    (import "" "m" (memory 1))
+    (import "" "stream.read" (func $stream.read (param i32 i32 i32) (result i32)))
+
+    (func (export "read") (param $r i32) (result i32)
+      (call $stream.read (local.get $r) (i32.const 0x10) (i32.const 1))
+      i32.const 0x10 ;; COMPLETED | (1 << 4)
+      i32.ne
+      if unreachable end
+
+      i32.const 0x10
+    )
+  )
+
+  (core instance $i (instantiate $m
+    (with "" (instance
+      (export "m" (memory $libc "m"))
+      (export "stream.read" (func $stream.read))
+    ))
+  ))
+
+  (func (export "read") (param "s" $s) (result string)
+    (canon lift (core func $i "read") (memory (core memory $libc "m"))))
+)
+        "#,
+    )?;
+
+    let linker = Linker::new(&engine);
+    let mut store = Store::new(&engine, ());
+    let writer = linker.instantiate(&mut store, &writer)?;
+    let reader = linker.instantiate(&mut store, &reader)?;
+
+    let mk = writer.get_typed_func::<(), (StreamReader<String>,)>(&mut store, "mk")?;
+    let write = writer.get_typed_func::<(), ()>(&mut store, "write")?;
+    let read = reader.get_typed_func::<(StreamReader<String>,), (String,)>(&mut store, "read")?;
+
+    let (stream,) = mk.call(&mut store, ())?;
+    write.call(&mut store, ())?;
+    assert_eq!(read.call(&mut store, (stream,))?, ("hello".to_string(),));
+
     Ok(())
 }

@@ -14,162 +14,159 @@
 ;;     ss1 = explicit_slot 4, align = 4
 ;;     ss2 = explicit_slot 4, align = 4
 ;;     region0 = 8 "VMContext+0x8"
-;;     region1 = 40 "VMContext+0x28"
-;;     region2 = 2147483648 "GcHeap"
+;;     region1 = 67108888 "VMStoreContext+0x18"
+;;     region2 = 40 "VMContext+0x28"
+;;     region3 = 1677721600 "TypeIdsArray+0x0"
+;;     region4 = 67108896 "VMStoreContext+0x20"
+;;     region5 = 536870912 "GcHeap"
+;;     region6 = 67108904 "VMStoreContext+0x28"
+;;     region7 = 1543503872 "Stack(ss0)"
+;;     region8 = 1543503873 "Stack(ss1)"
+;;     region9 = 1543503874 "Stack(ss2)"
 ;;     gv0 = vmctx
 ;;     gv1 = load.i64 notrap aligned readonly can_move region0 gv0+8
-;;     gv2 = load.i64 notrap aligned gv1+24
-;;     gv3 = vmctx
-;;     gv4 = load.i64 notrap aligned readonly can_move region0 gv3+8
-;;     gv5 = load.i64 notrap aligned readonly can_move gv4+32
-;;     gv6 = load.i64 notrap aligned gv4+40
+;;     gv2 = load.i64 notrap aligned region1 gv1+24
 ;;     sig0 = (i64 vmctx, i32, i32, i32, i32) -> i32 tail
 ;;     fn0 = colocated u805306368:24 sig0
 ;;     stack_limit = gv2
 ;;
 ;;                                 block0(v0: i64, v1: i64, v2: i32, v3: i32, v4: i32):
-;;                                     v191 = stack_addr.i64 ss2
-;;                                     store notrap v2, v191
-;;                                     v192 = stack_addr.i64 ss1
-;;                                     store notrap v3, v192
-;;                                     v193 = stack_addr.i64 ss0
-;;                                     store notrap v4, v193
-;; @0025                               v15 = iconst.i32 -1476395008
-;; @0025                               v16 = load.i64 notrap aligned readonly can_move region1 v0+40
-;; @0025                               v17 = load.i32 notrap aligned readonly can_move v16
-;;                                     v229 = iconst.i32 40
-;; @0025                               v18 = iconst.i32 8
-;; @0025                               v19 = call fn0(v0, v15, v17, v229, v18), stack_map=[i32 @ ss2+0, i32 @ ss1+0, i32 @ ss0+0]  ; v15 = -1476395008, v229 = 40, v18 = 8
-;; @0025                               v6 = iconst.i32 3
-;; @0025                               v20 = load.i64 notrap aligned readonly can_move region0 v0+8
-;; @0025                               v21 = load.i64 notrap aligned readonly can_move v20+32
-;; @0025                               v22 = uextend.i64 v19
-;; @0025                               v23 = iadd v21, v22
-;; @0025                               v24 = iconst.i64 24
-;; @0025                               v25 = iadd v23, v24  ; v24 = 24
-;; @0025                               store user2 region2 v6, v25  ; v6 = 3
-;; @0025                               trapz v19, user16
-;; @0025                               v45 = uadd_overflow_trap v19, v229, user2  ; v229 = 40
-;;                                     v190 = load.i32 notrap v191
-;; @0025                               v52 = iconst.i32 1
-;; @0025                               v53 = band v190, v52  ; v52 = 1
-;; @0025                               v26 = iconst.i32 0
-;; @0025                               v55 = icmp eq v190, v26  ; v26 = 0
-;; @0025                               v56 = uextend.i32 v55
-;; @0025                               v57 = bor v53, v56
-;; @0025                               brif v57, block3, block2
+;;                                     v202 = stack_addr.i64 ss2
+;;                                     store notrap aligned region9 v2, v202
+;;                                     v203 = stack_addr.i64 ss1
+;;                                     store notrap aligned region8 v3, v203
+;;                                     v204 = stack_addr.i64 ss0
+;;                                     store notrap aligned region7 v4, v204
+;; @0025                               v14 = iconst.i32 -1476395008
+;; @0025                               v15 = load.i64 notrap aligned readonly can_move region2 v0+40
+;; @0025                               v16 = load.i32 notrap aligned readonly can_move region3 v15
+;;                                     v216 = iconst.i32 40
+;; @0025                               v17 = iconst.i32 8
+;; @0025                               v18 = call fn0(v0, v14, v16, v216, v17), stack_map=[i32 @ ss2+0, i32 @ ss1+0, i32 @ ss0+0]  ; v14 = -1476395008, v216 = 40, v17 = 8
+;; @0025                               v5 = iconst.i32 3
+;; @0025                               v19 = load.i64 notrap aligned readonly can_move region0 v0+8
+;; @0025                               v20 = load.i64 notrap aligned readonly can_move region4 v19+32
+;; @0025                               v21 = uextend.i64 v18
+;; @0025                               v22 = iadd v20, v21
+;; @0025                               v23 = iconst.i64 24
+;; @0025                               v24 = iadd v22, v23  ; v23 = 24
+;; @0025                               store user2 region5 v5, v24  ; v5 = 3
+;; @0025                               trapz v18, user16
+;; @0025                               v45 = uadd_overflow_trap v18, v216, user2  ; v216 = 40
+;;                                     v201 = load.i32 notrap aligned region9 v202
+;; @0025                               v53 = iconst.i32 1
+;; @0025                               v54 = band v201, v53  ; v53 = 1
+;; @0025                               v25 = iconst.i32 0
+;; @0025                               v56 = icmp eq v201, v25  ; v25 = 0
+;; @0025                               v57 = uextend.i32 v56
+;; @0025                               v58 = bor v54, v57
+;; @0025                               brif v58, block3, block2
 ;;
 ;;                                 block2:
-;;                                     v186 = load.i32 notrap v191
-;; @0025                               v58 = uextend.i64 v186
-;; @0025                               v60 = iadd.i64 v21, v58
-;; @0025                               v61 = iconst.i64 8
-;; @0025                               v62 = iadd v60, v61  ; v61 = 8
-;; @0025                               v63 = load.i64 user2 region2 v62
-;; @0025                               v64 = iconst.i64 1
-;; @0025                               v65 = iadd v63, v64  ; v64 = 1
-;; @0025                               store user2 region2 v65, v62
+;; @0025                               v59 = uextend.i64 v201
+;; @0025                               v62 = iadd.i64 v20, v59
+;; @0025                               v63 = iconst.i64 8
+;; @0025                               v64 = iadd v62, v63  ; v63 = 8
+;; @0025                               v65 = load.i64 user2 region5 v64
+;; @0025                               v66 = iconst.i64 1
+;; @0025                               v67 = iadd v65, v66  ; v66 = 1
+;; @0025                               store user2 region5 v67, v64
 ;; @0025                               jump block3
 ;;
 ;;                                 block3:
-;;                                     v182 = load.i32 notrap v191
 ;; @0025                               v46 = uextend.i64 v45
-;; @0025                               v48 = iadd.i64 v21, v46
-;;                                     v219 = iconst.i64 12
-;; @0025                               v51 = isub v48, v219  ; v219 = 12
-;; @0025                               store user2 little region2 v182, v51
-;;                                     v322 = iadd.i64 v23, v24  ; v24 = 24
-;; @0025                               v77 = load.i32 user2 readonly region2 v322
-;;                                     v323 = iconst.i32 1
-;;                                     v324 = icmp ugt v77, v323  ; v323 = 1
-;; @0025                               trapz v324, user17
-;; @0025                               v80 = uextend.i64 v77
-;;                                     v220 = iconst.i64 2
-;;                                     v264 = ishl v80, v220  ; v220 = 2
-;; @0025                               v11 = iconst.i64 32
-;; @0025                               v83 = ushr v264, v11  ; v11 = 32
-;; @0025                               trapnz v83, user2
-;;                                     v241 = iconst.i32 2
-;;                                     v271 = ishl v77, v241  ; v241 = 2
-;; @0025                               v7 = iconst.i32 28
-;; @0025                               v86 = uadd_overflow_trap v271, v7, user2  ; v7 = 28
-;; @0025                               v90 = uadd_overflow_trap.i32 v19, v86, user2
-;;                                     v180 = load.i32 notrap v192
-;;                                     v325 = band v180, v323  ; v323 = 1
-;;                                     v326 = iconst.i32 0
-;;                                     v327 = icmp eq v180, v326  ; v326 = 0
-;; @0025                               v101 = uextend.i32 v327
-;; @0025                               v102 = bor v325, v101
-;; @0025                               brif v102, block5, block4
+;; @0025                               v49 = iadd.i64 v20, v46
+;;                                     v206 = iconst.i64 12
+;; @0025                               v52 = isub v49, v206  ; v206 = 12
+;; @0025                               store.i32 user2 little region5 v201, v52
+;;                                     v305 = iadd.i64 v22, v23  ; v23 = 24
+;; @0025                               v81 = load.i32 user2 readonly region5 v305
+;;                                     v306 = iconst.i32 1
+;;                                     v307 = icmp ugt v81, v306  ; v306 = 1
+;; @0025                               trapz v307, user17
+;; @0025                               v84 = uextend.i64 v81
+;;                                     v207 = iconst.i64 2
+;;                                     v252 = ishl v84, v207  ; v207 = 2
+;; @0025                               v10 = iconst.i64 32
+;; @0025                               v87 = ushr v252, v10  ; v10 = 32
+;; @0025                               trapnz v87, user2
+;;                                     v228 = iconst.i32 2
+;;                                     v257 = ishl v81, v228  ; v228 = 2
+;; @0025                               v6 = iconst.i32 28
+;; @0025                               v90 = uadd_overflow_trap v257, v6, user2  ; v6 = 28
+;; @0025                               v94 = uadd_overflow_trap.i32 v18, v90, user2
+;;                                     v191 = load.i32 notrap aligned region8 v203
+;;                                     v308 = band v191, v306  ; v306 = 1
+;;                                     v309 = iconst.i32 0
+;;                                     v310 = icmp eq v191, v309  ; v309 = 0
+;; @0025                               v106 = uextend.i32 v310
+;; @0025                               v107 = bor v308, v106
+;; @0025                               brif v107, block5, block4
 ;;
 ;;                                 block4:
-;;                                     v176 = load.i32 notrap v192
-;; @0025                               v103 = uextend.i64 v176
-;; @0025                               v105 = iadd.i64 v21, v103
-;;                                     v328 = iconst.i64 8
-;; @0025                               v107 = iadd v105, v328  ; v328 = 8
-;; @0025                               v108 = load.i64 user2 region2 v107
-;;                                     v329 = iconst.i64 1
-;; @0025                               v110 = iadd v108, v329  ; v329 = 1
-;; @0025                               store user2 region2 v110, v107
+;; @0025                               v108 = uextend.i64 v191
+;; @0025                               v111 = iadd.i64 v20, v108
+;;                                     v311 = iconst.i64 8
+;; @0025                               v113 = iadd v111, v311  ; v311 = 8
+;; @0025                               v114 = load.i64 user2 region5 v113
+;;                                     v312 = iconst.i64 1
+;; @0025                               v116 = iadd v114, v312  ; v312 = 1
+;; @0025                               store user2 region5 v116, v113
 ;; @0025                               jump block5
 ;;
 ;;                                 block5:
-;;                                     v172 = load.i32 notrap v192
-;; @0025                               v91 = uextend.i64 v90
-;; @0025                               v93 = iadd.i64 v21, v91
-;;                                     v284 = iconst.i32 32
-;; @0025                               v94 = isub.i32 v86, v284  ; v284 = 32
 ;; @0025                               v95 = uextend.i64 v94
-;; @0025                               v96 = isub v93, v95
-;; @0025                               store user2 little region2 v172, v96
-;;                                     v330 = iadd.i64 v23, v24  ; v24 = 24
-;; @0025                               v122 = load.i32 user2 readonly region2 v330
-;;                                     v331 = iconst.i32 2
-;;                                     v332 = icmp ugt v122, v331  ; v331 = 2
-;; @0025                               trapz v332, user17
-;; @0025                               v125 = uextend.i64 v122
-;;                                     v333 = iconst.i64 2
-;;                                     v334 = ishl v125, v333  ; v333 = 2
-;;                                     v335 = iconst.i64 32
-;;                                     v336 = ushr v334, v335  ; v335 = 32
-;; @0025                               trapnz v336, user2
-;;                                     v337 = ishl v122, v331  ; v331 = 2
-;;                                     v338 = iconst.i32 28
-;; @0025                               v131 = uadd_overflow_trap v337, v338, user2  ; v338 = 28
-;; @0025                               v135 = uadd_overflow_trap.i32 v19, v131, user2
-;;                                     v170 = load.i32 notrap v193
-;;                                     v339 = iconst.i32 1
-;;                                     v340 = band v170, v339  ; v339 = 1
-;;                                     v341 = iconst.i32 0
-;;                                     v342 = icmp eq v170, v341  ; v341 = 0
-;; @0025                               v146 = uextend.i32 v342
-;; @0025                               v147 = bor v340, v146
-;; @0025                               brif v147, block7, block6
+;; @0025                               v98 = iadd.i64 v20, v95
+;;                                     v269 = iconst.i32 32
+;; @0025                               v99 = isub.i32 v90, v269  ; v269 = 32
+;; @0025                               v100 = uextend.i64 v99
+;; @0025                               v101 = isub v98, v100
+;; @0025                               store.i32 user2 little region5 v191, v101
+;;                                     v313 = iadd.i64 v22, v23  ; v23 = 24
+;; @0025                               v130 = load.i32 user2 readonly region5 v313
+;;                                     v314 = iconst.i32 2
+;;                                     v315 = icmp ugt v130, v314  ; v314 = 2
+;; @0025                               trapz v315, user17
+;; @0025                               v133 = uextend.i64 v130
+;;                                     v316 = iconst.i64 2
+;;                                     v317 = ishl v133, v316  ; v316 = 2
+;;                                     v318 = iconst.i64 32
+;;                                     v319 = ushr v317, v318  ; v318 = 32
+;; @0025                               trapnz v319, user2
+;;                                     v320 = ishl v130, v314  ; v314 = 2
+;;                                     v321 = iconst.i32 28
+;; @0025                               v139 = uadd_overflow_trap v320, v321, user2  ; v321 = 28
+;; @0025                               v143 = uadd_overflow_trap.i32 v18, v139, user2
+;;                                     v181 = load.i32 notrap aligned region7 v204
+;;                                     v322 = iconst.i32 1
+;;                                     v323 = band v181, v322  ; v322 = 1
+;;                                     v324 = iconst.i32 0
+;;                                     v325 = icmp eq v181, v324  ; v324 = 0
+;; @0025                               v155 = uextend.i32 v325
+;; @0025                               v156 = bor v323, v155
+;; @0025                               brif v156, block7, block6
 ;;
 ;;                                 block6:
-;;                                     v166 = load.i32 notrap v193
-;; @0025                               v148 = uextend.i64 v166
-;; @0025                               v150 = iadd.i64 v21, v148
-;;                                     v343 = iconst.i64 8
-;; @0025                               v152 = iadd v150, v343  ; v343 = 8
-;; @0025                               v153 = load.i64 user2 region2 v152
-;;                                     v344 = iconst.i64 1
-;; @0025                               v155 = iadd v153, v344  ; v344 = 1
-;; @0025                               store user2 region2 v155, v152
+;; @0025                               v157 = uextend.i64 v181
+;; @0025                               v160 = iadd.i64 v20, v157
+;;                                     v326 = iconst.i64 8
+;; @0025                               v162 = iadd v160, v326  ; v326 = 8
+;; @0025                               v163 = load.i64 user2 region5 v162
+;;                                     v327 = iconst.i64 1
+;; @0025                               v165 = iadd v163, v327  ; v327 = 1
+;; @0025                               store user2 region5 v165, v162
 ;; @0025                               jump block7
 ;;
 ;;                                 block7:
-;;                                     v162 = load.i32 notrap v193
-;; @0025                               v136 = uextend.i64 v135
-;; @0025                               v138 = iadd.i64 v21, v136
-;;                                     v316 = iconst.i32 36
-;; @0025                               v139 = isub.i32 v131, v316  ; v316 = 36
-;; @0025                               v140 = uextend.i64 v139
-;; @0025                               v141 = isub v138, v140
-;; @0025                               store user2 little region2 v162, v141
+;; @0025                               v144 = uextend.i64 v143
+;; @0025                               v147 = iadd.i64 v20, v144
+;;                                     v299 = iconst.i32 36
+;; @0025                               v148 = isub.i32 v139, v299  ; v299 = 36
+;; @0025                               v149 = uextend.i64 v148
+;; @0025                               v150 = isub v147, v149
+;; @0025                               store.i32 user2 little region5 v181, v150
 ;; @0029                               jump block1
 ;;
 ;;                                 block1:
-;; @0029                               return v19
+;; @0029                               return v18
 ;; }

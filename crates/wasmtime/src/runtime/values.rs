@@ -2,8 +2,8 @@
 use crate::store::StoreId;
 use crate::store::{AutoAssertNoGc, StoreOpaque};
 use crate::{
-    AnyRef, ArrayRef, AsContext, AsContextMut, ExnRef, ExternRef, Func, HeapType, RefType, Rooted,
-    StructRef, V128, ValType, prelude::*,
+    AnyRef, ArrayRef, AsContext, AsContextMut, ExnRef, ExternRef, Func, HeapTopType, HeapType,
+    RefType, Rooted, StructRef, V128, ValType, prelude::*,
 };
 use core::ptr;
 
@@ -44,7 +44,7 @@ enum TransactionRefInner {
 impl TransactionRef {
     fn null(ref_ty: &RefType) -> Self {
         debug_assert!(ref_ty.is_transactional_ref());
-        debug_assert!(matches!(ref_ty.heap_type().top(), HeapType::Any));
+        debug_assert!(matches!(ref_ty.heap_type().top(), HeapTopType::Any));
         Self {
             store: None,
             inner: TransactionRefInner::Null,
@@ -54,18 +54,18 @@ impl TransactionRef {
     unsafe fn from_raw(store: &mut AutoAssertNoGc<'_>, raw: ValRaw, ref_ty: &RefType) -> Val {
         debug_assert!(ref_ty.is_transactional_ref());
         match ref_ty.heap_type().top() {
-            HeapType::Func => {
+            HeapTopType::Func => {
                 let raw = raw.get_funcref();
                 Val::TransactionFuncRef(match core::ptr::NonNull::new(raw) {
                     Some(raw) => Some(unsafe { Func::from_vm_func_ref(store.id(), raw.cast()) }),
                     None => None,
                 })
             }
-            HeapType::Extern => {
+            HeapTopType::Extern => {
                 let raw = raw.get_externref();
                 Val::TransactionExternRef(ExternRef::_from_raw(store, raw))
             }
-            HeapType::Any => {
+            HeapTopType::Any => {
                 let raw = raw.get_anyref();
                 let inner = if raw == 0 {
                     TransactionRefInner::Null
@@ -95,7 +95,7 @@ impl TransactionRef {
                     inner,
                 })
             }
-            other => unreachable!("unsupported transactional reference hierarchy: {other}"),
+            other => unreachable!("unsupported transactional reference hierarchy: {other:?}"),
         }
     }
 
@@ -505,11 +505,11 @@ impl Val {
                     #[cfg(feature = "transaction")]
                     if ref_ty.is_transactional_ref() {
                         return Some(match ref_ty.heap_type().top() {
-                            HeapType::Any => Val::TransactionRef(TransactionRef::null(ref_ty)),
-                            HeapType::Extern => Val::TransactionExternRef(None),
-                            HeapType::Func => Val::TransactionFuncRef(None),
+                            HeapTopType::Any => Val::TransactionRef(TransactionRef::null(ref_ty)),
+                            HeapTopType::Extern => Val::TransactionExternRef(None),
+                            HeapTopType::Func => Val::TransactionFuncRef(None),
                             other => unreachable!(
-                                "unsupported transactional reference hierarchy: {other}"
+                                "unsupported transactional reference hierarchy: {other:?}"
                             ),
                         });
                     }
@@ -838,7 +838,7 @@ impl Val {
             Val::TransactionRef(reference) => reference.to_raw(&mut store)?,
             Val::TransactionExternRef(reference) => {
                 let raw = match reference {
-                    Some(reference) if matches!(ref_ty.heap_type().top(), HeapType::Any) => {
+                    Some(reference) if matches!(ref_ty.heap_type().top(), HeapTopType::Any) => {
                         store.transaction_extern_handle(*reference)?
                     }
                     Some(reference) => reference._to_raw(&mut store)?,
@@ -1402,11 +1402,11 @@ impl Ref {
     #[inline]
     pub fn null(heap_type: &HeapType) -> Self {
         match heap_type.top() {
-            HeapType::Any => Ref::Any(None),
-            HeapType::Extern => Ref::Extern(None),
-            HeapType::Func => Ref::Func(None),
-            HeapType::Exn => Ref::Exn(None),
-            ty => unreachable!("not a heap type: {ty:?}"),
+            HeapTopType::Any => Ref::Any(None),
+            HeapTopType::Extern => Ref::Extern(None),
+            HeapTopType::Func => Ref::Func(None),
+            HeapTopType::Exn => Ref::Exn(None),
+            HeapTopType::Cont => unimplemented!("embedding API for `(ref cont)`"),
         }
     }
 

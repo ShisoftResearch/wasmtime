@@ -11,11 +11,11 @@
 //! This collector does not require any read or write barriers.
 
 use super::VMArrayRef;
-use super::trace_info::{TraceInfo, TraceInfos};
+use super::trace_infos::TraceInfos;
 use crate::runtime::vm::{
-    ExternRefHostDataId, ExternRefHostDataTable, GarbageCollection, GcHeap, GcHeapObject,
-    GcProgress, GcRootsIter, GcRuntime, SendSyncUnsafeCell, TypedGcRef, VMExternRef, VMGcHeader,
-    VMGcRef, VMMemoryDefinition,
+    ExternRefHostDataId, GarbageCollection, GcHeap, GcHeapObject, GcProgress, GcRootsIter,
+    GcRuntime, GcStoreTraceState, SendSyncUnsafeCell, TraceInfo, TypedGcRef, VMExternRef,
+    VMGcHeader, VMGcRef, VMMemoryDefinition,
 };
 use crate::{Engine, bail_bug, prelude::*};
 use core::{
@@ -42,8 +42,8 @@ unsafe impl GcRuntime for CopyingCollector {
         &self.layouts
     }
 
-    fn new_gc_heap(&self, engine: &Engine) -> Result<Box<dyn GcHeap>> {
-        let heap = CopyingHeap::new(engine)?;
+    fn new_gc_heap(&self, _engine: &Engine) -> Result<Box<dyn GcHeap>> {
+        let heap = CopyingHeap::new()?;
         Ok(Box::new(heap) as _)
     }
 }
@@ -233,6 +233,17 @@ fn externref_to_copying(externref: &VMExternRef) -> &TypedGcRef<VMCopyingExternR
     gc_ref.as_typed_unchecked()
 }
 
+/// Round a raw GC-heap byte length down to a usable capacity.
+///
+/// The result is a multiple of `2 * ALIGN` so that each semi-space (half the
+/// capacity) is itself a multiple of `ALIGN`. (Rounding only to `ALIGN` is not
+/// enough: e.g. `0xffff_fff0` is an odd multiple of `ALIGN`, and halving it
+/// yields the misaligned `0x7fff_fff8`).
+fn round_down_heap_capacity(current_length: usize) -> u32 {
+    let len = u32::try_from(current_length).unwrap_or(u32::MAX);
+    len & !(2 * ALIGN - 1)
+}
+
 /// A copying (semi-space) heap.
 struct CopyingHeap {
     /// For every type that we have allocated in this heap, how do we trace it?
@@ -289,10 +300,10 @@ struct CopyingHeap {
 }
 
 impl CopyingHeap {
-    fn new(engine: &Engine) -> Result<Self> {
+    fn new() -> Result<Self> {
         log::trace!("allocating new copying heap");
         Ok(Self {
-            trace_infos: TraceInfos::new(engine, GC_REF_ARRAY_ELEMS_OFFSET),
+            trace_infos: TraceInfos::new(),
             no_gc_count: 0,
             memory: None,
             vmmemory: None,
@@ -324,11 +335,7 @@ impl CopyingHeap {
 
     fn capacity(&self) -> u32 {
         let len = self.vmmemory.as_ref().unwrap().current_length();
-        let len = u32::try_from(len).unwrap_or(u32::MAX);
-        // Round down to a multiple of `ALIGN` so our semi-spaces are
-        // equal-sized.
-        let len = len & !(ALIGN - 1);
-        len
+        round_down_heap_capacity(len)
     }
 
     /// Initialize the semi-spaces for a heap of the given capacity.
@@ -587,7 +594,12 @@ survived collection, since the active space is the same size as the idle space",
     /// Trace a grey object's outgoing edges, copying their referents into the
     /// new semi-space if necessary, and updating the object's references with
     /// their forwarded locations in the new semi-space.
-    fn scan(&mut self, gc_ref: &VMGcRef, trace_infos: &TraceInfos) -> Result<()> {
+    fn scan(
+        &mut self,
+        gc_ref: &VMGcRef,
+        trace_infos: &mut TraceInfos,
+        trace_state: &mut GcStoreTraceState<'_>,
+    ) -> Result<()> {
         debug_assert!(!gc_ref.is_i31());
         let index = gc_ref.heap_index()?.get();
         debug_assert!(self.is_in_active_space(index));
@@ -626,7 +638,7 @@ survived collection, since the active space is the same size as the idle space",
                 let Some(ty) = ty else {
                     bail_bug!("out-of-line trace info but no type index");
                 };
-                match trace_infos.trace_info(&ty) {
+                match trace_infos.trace_info(&ty, trace_state) {
                     TraceInfo::Struct { gc_ref_offsets } => {
                         for &offset in gc_ref_offsets {
                             self.scan_field(object_start, offset)?;
@@ -725,10 +737,6 @@ unsafe impl GcHeap for CopyingHeap {
         memory.take().unwrap()
     }
 
-    fn ensure_trace_info(&mut self, ty: VMSharedTypeIndex) {
-        self.trace_infos.ensure(ty);
-    }
-
     fn as_any(&self) -> &dyn Any {
         self as _
     }
@@ -753,7 +761,6 @@ unsafe impl GcHeap for CopyingHeap {
 
     fn write_gc_ref(
         &mut self,
-        _host_data_table: &mut ExternRefHostDataTable,
         destination: &mut Option<VMGcRef>,
         source: Option<&VMGcRef>,
     ) -> Result<()> {
@@ -842,18 +849,6 @@ unsafe impl GcHeap for CopyingHeap {
             "bump_ptr is not aligned to ALIGN"
         );
         debug_assert_eq!(header.reserved_u26() & HEADER_COPIED_BIT, 0);
-
-        // We must have trace info for every GC type that we allocate in this
-        // heap. Trace info is eagerly registered during module instantiation
-        // and `StructRefPre`/`ArrayRefPre` construction.
-        if let Some(ty) = header.ty() {
-            debug_assert!(
-                self.trace_infos.contains(&ty),
-                "trace info for {ty:?} should have been eagerly registered",
-            );
-        } else {
-            debug_assert_eq!(header.kind(), VMGcKind::ExternRef);
-        }
 
         let size = u32::try_from(layout.size()).unwrap();
         // Round up the allocation size to ALIGN so that the next bump-pointer
@@ -960,15 +955,18 @@ unsafe impl GcHeap for CopyingHeap {
         usize::try_from(self.bump_ptr() - self.active_space_start).unwrap()
     }
 
-    fn gc<'a>(
+    fn gc<'a, 'b>(
         &'a mut self,
         roots: GcRootsIter<'a>,
-        host_data_table: &'a mut ExternRefHostDataTable,
-    ) -> Box<dyn GarbageCollection<'a> + 'a> {
+        trace_state: &'a mut GcStoreTraceState<'b>,
+    ) -> Box<dyn GarbageCollection + 'a>
+    where
+        'b: 'a,
+    {
         assert_eq!(self.no_gc_count, 0, "Cannot GC inside a no-GC scope!");
         Box::new(CopyingCollection {
             roots: Some(roots),
-            host_data_table,
+            trace_state,
             heap: self,
             phase: CopyingCollectionPhase::ProcessRoots,
         })
@@ -1030,9 +1028,9 @@ unsafe impl GcHeap for CopyingHeap {
 
 const OBJECTS_PER_INCREMENT: usize = 16_384;
 
-struct CopyingCollection<'a> {
+struct CopyingCollection<'a, 'b> {
     roots: Option<GcRootsIter<'a>>,
-    host_data_table: &'a mut ExternRefHostDataTable,
+    trace_state: &'a mut GcStoreTraceState<'b>,
     heap: &'a mut CopyingHeap,
     phase: CopyingCollectionPhase,
 }
@@ -1044,7 +1042,7 @@ enum CopyingCollectionPhase {
     Done,
 }
 
-impl CopyingCollection<'_> {
+impl CopyingCollection<'_, '_> {
     /// Forward all GC roots from the idle space to the active space.
     fn process_roots(&mut self) -> Result<()> {
         log::trace!("Begin processing GC roots");
@@ -1092,27 +1090,35 @@ impl CopyingCollection<'_> {
     /// increment regardless of whether the worklist still has items.
     fn process_worklist_increment(&mut self) -> Result<GcProgress> {
         log::trace!("Begin processing worklist increment");
-        let trace_infos = mem::take(&mut self.heap.trace_infos);
-        let mut count = 0;
-        let has_more = loop {
-            if count >= OBJECTS_PER_INCREMENT {
-                break true;
-            }
-            match self.heap.worklist_pop()? {
-                Some(gc_ref) => {
-                    debug_assert!(self.heap.is_in_active_space(gc_ref.heap_index()?.get()));
-                    self.heap.scan(&gc_ref, &trace_infos)?;
-                    count += 1;
+        // Take ownership for the increment, but always put `trace_infos` back
+        // even if `worklist_pop` or `scan` fails. Otherwise a mid-increment
+        // error would permanently empty the heap's table and leave the GC in
+        // an inconsistent state.
+        let mut trace_infos = mem::take(&mut self.heap.trace_infos);
+        let result = (|| {
+            let mut count = 0;
+            let has_more = loop {
+                if count >= OBJECTS_PER_INCREMENT {
+                    break true;
                 }
-                None => break false,
+                match self.heap.worklist_pop()? {
+                    Some(gc_ref) => {
+                        debug_assert!(self.heap.is_in_active_space(gc_ref.heap_index()?.get()));
+                        self.heap
+                            .scan(&gc_ref, &mut trace_infos, self.trace_state)?;
+                        count += 1;
+                    }
+                    None => break false,
+                }
+            };
+            if !has_more {
+                self.phase = CopyingCollectionPhase::SweepExternRefs;
             }
-        };
+            log::trace!("End processing worklist increment (has_more={has_more})");
+            Ok(GcProgress::Continue)
+        })();
         self.heap.trace_infos = trace_infos;
-        if !has_more {
-            self.phase = CopyingCollectionPhase::SweepExternRefs;
-        }
-        log::trace!("End processing worklist increment (has_more={has_more})");
-        Ok(GcProgress::Continue)
+        result
     }
 
     /// Clean up dead externrefs by iterating the idle semi-space's externref
@@ -1127,7 +1133,7 @@ impl CopyingCollection<'_> {
             if !header.copied() {
                 let typed: &TypedGcRef<VMCopyingExternRef> = gc_ref.as_typed_unchecked();
                 let host_data_id = self.heap.index(typed)?.host_data;
-                self.host_data_table.dealloc(host_data_id)?;
+                self.trace_state.host_data_table.dealloc(host_data_id)?;
             }
             link = self
                 .heap
@@ -1174,7 +1180,7 @@ impl CopyingCollection<'_> {
     }
 }
 
-impl GarbageCollection<'_> for CopyingCollection<'_> {
+impl GarbageCollection for CopyingCollection<'_, '_> {
     fn collect_increment(&mut self) -> Result<GcProgress> {
         match self.phase {
             CopyingCollectionPhase::ProcessRoots => self.begin_collection(),
@@ -1185,7 +1191,7 @@ impl GarbageCollection<'_> for CopyingCollection<'_> {
     }
 }
 
-impl Drop for CopyingCollection<'_> {
+impl Drop for CopyingCollection<'_, '_> {
     fn drop(&mut self) {
         // A collection is logically atomic with respect to the mutator: the
         // mutator must never run while the heap is in a half-collected
@@ -1304,5 +1310,41 @@ mod tests {
             HostPtr.align_of_vmcopying_heap_data() as usize,
             core::mem::align_of::<VMCopyingHeapDataInner>(),
         );
+    }
+
+    #[test]
+    fn semi_space_split_stays_aligned() {
+        fn check(len: usize) {
+            let capacity = round_down_heap_capacity(len);
+            assert_eq!(
+                capacity % (2 * ALIGN),
+                0,
+                "capacity {capacity:#x} for len {len:#x} is not a multiple of 2*ALIGN",
+            );
+            assert_eq!(
+                (capacity / 2) % ALIGN,
+                0,
+                "halfway {:#x} for len {len:#x} is not a multiple of ALIGN",
+                capacity / 2,
+            );
+        }
+
+        for len in [
+            0usize,
+            usize::try_from(ALIGN).unwrap(),
+            usize::try_from(2 * ALIGN).unwrap(),
+            4096,
+            1 << 16,
+            // Largest page-aligned value below 2^32.
+            0xffff_0000,
+            usize::try_from(u32::MAX).unwrap(),
+        ] {
+            check(len);
+        }
+
+        #[cfg(target_pointer_width = "64")]
+        for len in [1usize << 32, 3usize << 32] {
+            check(len);
+        }
     }
 }

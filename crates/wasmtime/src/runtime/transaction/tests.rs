@@ -12542,6 +12542,15 @@ fn transaction_config_accepts_file_backed_path_mode() {
         Some(TMemoryFileBacking::Path(path))
     );
     assert!(!config.is_vmemory_only());
+    assert!(!config.has_existing_tmemory_backing());
+}
+
+#[test]
+fn transaction_config_recognizes_existing_file_backed_path() {
+    let path = std::path::PathBuf::from("/tmp/wasmtime-transaction-existing.tmemory");
+    let config = TransactionConfig::with_file_backed_tmemory_existing_path(path).unwrap();
+
+    assert!(config.has_existing_tmemory_backing());
 }
 
 #[test]
@@ -12595,6 +12604,7 @@ fn transaction_config_marks_existing_dax_pmem_fsdax_path_as_path_backed() {
 
     assert!(config.has_path_backed_dax_pmem_tmemory());
     assert!(config.has_existing_dax_pmem_tmemory());
+    assert!(config.has_existing_tmemory_backing());
 }
 
 #[test]
@@ -12644,6 +12654,7 @@ fn existing_file_backed_multi_region_config_uses_existing_regions() {
         config.tmemory_file_backing(),
         Some(TMemoryFileBacking::ExistingRegions(regions))
     );
+    assert!(config.has_existing_tmemory_backing());
 }
 
 #[test]
@@ -34254,7 +34265,8 @@ fn ordinary_global_rejects_transaction_object_publication() {
     let err = crate::Module::new(&engine, wasm).unwrap_err();
     let debug = format!("{err:?}");
     assert!(
-        debug.contains("ordinary instruction is not permitted in a transaction context"),
+        debug.contains("type mismatch")
+            && debug.contains("expected (ref null $type), found (tref $type)"),
         "{debug}"
     );
 }

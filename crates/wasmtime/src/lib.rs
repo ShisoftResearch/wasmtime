@@ -509,11 +509,11 @@ mod sync_nostd;
 #[cfg(not(feature = "std"))]
 use sync_nostd as sync;
 
-pub use wasmtime_environ::OperatorCost;
 pub use wasmtime_environ::ToWasmtimeResult;
 #[doc(inline)]
 pub use wasmtime_environ::error;
 pub use wasmtime_environ::{FuncIndex, StaticModuleIndex};
+pub use wasmtime_environ::{OperatorCost, VariableOperatorCost};
 
 // Only for use in `bindgen!`-generated code.
 #[doc(hidden)]
@@ -888,10 +888,12 @@ pub mod _internal {
                 return None;
             }
             Some(match ref_ty.heap_type().top() {
-                crate::HeapType::Any => TransactionWastRefExpectation::Any,
-                crate::HeapType::Extern => TransactionWastRefExpectation::Extern,
-                crate::HeapType::Func => TransactionWastRefExpectation::Func,
-                other => unreachable!("unsupported transactional reference hierarchy: {other}"),
+                crate::HeapTopType::Any => TransactionWastRefExpectation::Any,
+                crate::HeapTopType::Extern => TransactionWastRefExpectation::Extern,
+                crate::HeapTopType::Func => TransactionWastRefExpectation::Func,
+                other => {
+                    unreachable!("unsupported transactional reference hierarchy: {other:?}")
+                }
             })
         }
 

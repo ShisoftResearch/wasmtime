@@ -2,7 +2,7 @@ use crate::TRAP_INTERNAL_ASSERT;
 use crate::alias_region::AliasRegions;
 use crate::debug::DwarfSectionRelocTarget;
 use crate::func_environ::FuncEnvironment;
-use crate::translate::FuncTranslator;
+use crate::translate::{FuncTranslator, VmctxLoadChain};
 use crate::{BuiltinFunctionSignatures, builder::LinkOptions, wasm_call_signature};
 use crate::{CompiledFunction, ModuleTextBuilder, array_call_signature};
 use cranelift_codegen::binemit::CodeOffset;
@@ -40,7 +40,7 @@ use wasmtime_environ::obj::{ELF_WASMTIME_EXCEPTIONS, ELF_WASMTIME_FRAMES};
 use wasmtime_environ::{
     Abi, AddressMapSection, BuiltinFunctionIndex, CacheStore, CompileError, CompiledFunctionBody,
     DefinedFuncIndex, FlagValue, FrameInstPos, FrameStackShape, FrameStateSlotBuilder,
-    FrameTableBuilder, FuncKey, FunctionBodyData, FunctionLoc, GetPtrSize, HostCall, Inlining,
+    FrameTableBuilder, FuncKey, FunctionBodyData, FunctionLoc, GetPtrSize, HostCall,
     InliningCompiler, ModulePC, ModuleStartup, ModuleTranslation, ModuleTypesBuilder, PtrSize,
     StackMapSection, StaticModuleIndex, TrapEncodingBuilder, TrapSentinel, TripleExt, Tunables,
     WasmFuncType, WasmValType, prelude::*,
@@ -81,7 +81,9 @@ impl Default for CompilerContext {
 /// the Wasm to Compiler IR, optimizing it and then translating to assembly.
 pub struct Compiler {
     tunables: Tunables,
-    contexts: Mutex<Vec<CompilerContext>>,
+    // Note that `CompilerContext` is quite large so the `Box` here is intended
+    // to ensure that this can be efficiently removed/added from this list.
+    contexts: Mutex<Vec<Box<CompilerContext>>>,
     isa: OwnedTargetIsa,
     emit_debug_checks: bool,
     linkopts: LinkOptions,
@@ -251,25 +253,37 @@ impl Compiler {
             caller_vmctx,
             claim_succeeded,
         );
-        let ptr = isa.pointer_bytes();
-        let vm_store_context =
-            alias_regions.vmctx_store_context(&mut builder.cursor(), caller_vmctx);
-        save_last_wasm_exit_fp_and_pc(&mut builder, pointer_type, &ptr, vm_store_context);
+        let vm_store_context = alias_regions
+            .vmctx()
+            .store_context()
+            .load(&mut builder.cursor(), caller_vmctx);
+        save_last_wasm_exit_fp_and_pc(
+            &mut builder,
+            pointer_type,
+            &mut alias_regions,
+            vm_store_context,
+        );
 
         // Spill all wasm arguments to the stack in `ValRaw` slots.
-        let (args_base, args_len) =
-            self.allocate_stack_array_and_spill_args(wasm_func_ty, &mut builder, &args[2..]);
+        let (args_base, args_len) = self.allocate_stack_array_and_spill_args(
+            &mut alias_regions,
+            wasm_func_ty,
+            &mut builder,
+            &args[2..],
+        );
         let args_len = builder.ins().iconst(pointer_type, i64::from(args_len));
 
         // Load the actual callee out of the
         // `VMArrayCallHostFuncContext::host_func`.
-        let ptr_size = isa.pointer_bytes();
-        let callee = builder.ins().load(
-            pointer_type,
-            MemFlagsData::trusted(),
-            callee_vmctx,
-            ptr_size.vmarray_call_host_func_context_func_ref() + ptr_size.vm_func_ref_array_call(),
-        );
+        let func_ref_offset = alias_regions
+            .offsets()
+            .get_ptr_size()
+            .vmarray_call_host_func_context_func_ref();
+        let callee = alias_regions
+            .vm_func_ref()
+            .array_call()
+            .relative_to(func_ref_offset.into())
+            .load(&mut builder.cursor(), callee_vmctx);
 
         // Do an indirect call to the callee.
         let callee_signature = builder.func.import_signature(array_call_sig);
@@ -284,12 +298,16 @@ impl Compiler {
         // Increment the "execution version" on the VMStoreContext if
         // guest debugging is enabled.
         if self.tunables.debug_guest {
-            let vmstore_ctx_ptr =
-                alias_regions.vmctx_store_context(&mut builder.cursor(), caller_vmctx);
+            let vmstore_ctx_ptr = alias_regions
+                .vmctx()
+                .store_context()
+                .load(&mut builder.cursor(), caller_vmctx);
             let old_version = alias_regions
-                .vmstore_context_execution_version(&mut builder.cursor(), vmstore_ctx_ptr);
+                .vm_store_context()
+                .execution_version()
+                .load(&mut builder.cursor(), vmstore_ctx_ptr);
             let new_version = builder.ins().iadd_imm_s(old_version, 1);
-            alias_regions.store_vmstore_context_execution_version(
+            alias_regions.vm_store_context().execution_version().store(
                 &mut builder.cursor(),
                 vmstore_ctx_ptr,
                 new_version,
@@ -327,10 +345,18 @@ impl Compiler {
         builder.seal_block(continue_after_tail);
 
         // Return results from the array as native return values.
-        let results =
-            self.load_values_from_array(wasm_func_ty.results(), &mut builder, args_base, args_len);
+        let results = self.load_values_from_array(
+            &mut alias_regions,
+            wasm_func_ty.results(),
+            &mut builder,
+            args_base,
+            args_len,
+        );
         builder.ins().return_(&results);
         builder.finalize(self.isa().frontend_config());
+        crate::alias_region::debug_assert_all_mem_insts_have_alias_regions(
+            &compiler.cx.codegen_context.func,
+        );
 
         Ok(CompiledFunctionBody {
             code: box_dyn_any_compiler_context(Some(compiler.cx)),
@@ -379,8 +405,16 @@ impl Compiler {
             vmctx,
             wasmtime_environ::VMCONTEXT_MAGIC,
         );
-        let vm_store_context = alias_regions.vmctx_store_context(&mut builder.cursor(), vmctx);
-        save_last_wasm_exit_fp_and_pc(&mut builder, pointer_type, &ptr_size, vm_store_context);
+        let vm_store_context = alias_regions
+            .vmctx()
+            .store_context()
+            .load(&mut builder.cursor(), vmctx);
+        save_last_wasm_exit_fp_and_pc(
+            &mut builder,
+            pointer_type,
+            &mut alias_regions,
+            vm_store_context,
+        );
 
         // Now it's time to delegate to the actual builtin. Forward all our own
         // arguments to the libcall itself.
@@ -436,6 +470,9 @@ impl Compiler {
             builder.ins().return_(&[]);
         }
         builder.finalize(self.isa().frontend_config());
+        crate::alias_region::debug_assert_all_mem_insts_have_alias_regions(
+            &compiler.cx.codegen_context.func,
+        );
 
         Ok(CompiledFunctionBody {
             code: box_dyn_any_compiler_context(Some(compiler.cx)),
@@ -473,9 +510,9 @@ fn box_dyn_any_compiled_function(f: CompiledFunction) -> Box<dyn Any + Send + Sy
     b
 }
 
-fn box_dyn_any_compiler_context(ctx: Option<CompilerContext>) -> Box<dyn Any + Send + Sync> {
+fn box_dyn_any_compiler_context(ctx: Option<Box<CompilerContext>>) -> Box<dyn Any + Send + Sync> {
     let b = box_dyn_any(ctx);
-    debug_assert!(b.is::<Option<CompilerContext>>());
+    debug_assert!(b.is::<Option<Box<CompilerContext>>>());
     b
 }
 
@@ -576,49 +613,19 @@ impl wasmtime_environ::Compiler for Compiler {
         // the embedder should cause wasm to trap before it reaches that
         // (ensuring the host has enough space as well for its functionality).
         if !isa.triple().is_pulley() {
-            let vmctx = context
-                .func
-                .create_global_value(ir::GlobalValueData::VMContext);
-
-            let vmctx_store_context_region =
-                func_env.alias_regions.vmctx_region_for_use_in_ir_global(
-                    &mut context.func,
-                    func_env.offsets.ptr.vmctx_store_context().into(),
-                );
-
-            let flags = context
-                .func
-                .dfg
-                .mem_flags
-                .insert(
-                    MemFlagsData::trusted()
-                        .with_readonly()
-                        .with_can_move()
-                        .with_alias_region(Some(vmctx_store_context_region)),
-                )
-                .unwrap();
-
-            let vmstore_ctx_ptr = context.func.create_global_value(ir::GlobalValueData::Load {
-                base: vmctx,
-                offset: i32::from(func_env.offsets.ptr.vmctx_store_context()).into(),
-                global_type: isa.pointer_type(),
-                flags,
-            });
-
-            let flags = context
-                .func
-                .dfg
-                .mem_flags
-                .insert(MemFlagsData::trusted())
-                .unwrap();
-
-            let stack_limit = context.func.create_global_value(ir::GlobalValueData::Load {
-                base: vmstore_ctx_ptr,
-                offset: i32::from(func_env.offsets.ptr.vmstore_context_stack_limit()).into(),
-                global_type: isa.pointer_type(),
-                flags,
-            });
+            let store_ctx = func_env
+                .alias_regions
+                .vmctx()
+                .store_context()
+                .to_deferred_load(&mut context.func);
+            let stack_limit = func_env
+                .alias_regions
+                .vm_store_context()
+                .stack_limit()
+                .to_deferred_load(&mut context.func);
+            let stack_limit = VmctxLoadChain::new([store_ctx, stack_limit].into());
             if self.tunables.signals_based_traps {
+                let stack_limit = stack_limit.emit_global(&mut context.func);
                 context.func.stack_limit = Some(stack_limit);
             } else {
                 func_env.stack_limit_at_function_entry = Some(stack_limit);
@@ -632,14 +639,6 @@ impl wasmtime_environ::Compiler for Compiler {
             &mut context.func,
             &mut func_env,
         )?;
-
-        if self.tunables.inlining != Inlining::No {
-            compiler
-                .cx
-                .codegen_context
-                .legalize(isa)
-                .map_err(|e| CompileError::Codegen(e.to_string()))?;
-        }
 
         let needs_gc_heap = func_env.needs_gc_heap();
 
@@ -678,7 +677,7 @@ impl wasmtime_environ::Compiler for Compiler {
                     symbol,
                     wasmtime_environ::VMCONTEXT_MAGIC,
                     |alias_regions, _pointer_type, cursor, vmctx| {
-                        alias_regions.vmctx_store_context(cursor, vmctx)
+                        alias_regions.vmctx().store_context().load(cursor, vmctx)
                     },
                 )
             }
@@ -726,7 +725,7 @@ impl wasmtime_environ::Compiler for Compiler {
                         symbol,
                         wasmtime_environ::VMCONTEXT_MAGIC,
                         |alias_regions, _pointer_type, cursor, vmctx| {
-                            alias_regions.vmctx_store_context(cursor, vmctx)
+                            alias_regions.vmctx().store_context().load(cursor, vmctx)
                         },
                     ),
                     // Delegate to a helper to finish compiling this.
@@ -762,7 +761,7 @@ impl wasmtime_environ::Compiler for Compiler {
         let funcs = funcs
             .iter()
             .map(|(sym, key, func)| {
-                debug_assert!(!func.is::<Option<CompilerContext>>());
+                debug_assert!(!func.is::<Option<Box<CompilerContext>>>());
                 debug_assert!(func.is::<CompiledFunction>());
                 let func = func.downcast_ref::<CompiledFunction>().unwrap();
                 (sym, *key, func)
@@ -935,7 +934,7 @@ impl wasmtime_environ::Compiler for Compiler {
         let get_func = move |m, f| {
             let (sym, any) = get_func(m, f);
             log::trace!("get_func({m:?}, {f:?}) -> ({sym:?}, {any:#p})");
-            debug_assert!(!any.is::<Option<CompilerContext>>());
+            debug_assert!(!any.is::<Option<Box<CompilerContext>>>());
             debug_assert!(any.is::<CompiledFunction>());
             (
                 sym,
@@ -1002,7 +1001,7 @@ impl wasmtime_environ::Compiler for Compiler {
         &'a self,
         func: &'a dyn Any,
     ) -> Box<dyn Iterator<Item = FuncKey> + 'a> {
-        debug_assert!(!func.is::<Option<CompilerContext>>());
+        debug_assert!(!func.is::<Option<Box<CompilerContext>>>());
         debug_assert!(func.is::<CompiledFunction>());
         let func = func.downcast_ref::<CompiledFunction>().unwrap();
         Box::new(func.relocations().map(|r| r.reloc_target))
@@ -1012,10 +1011,10 @@ impl wasmtime_environ::Compiler for Compiler {
 impl InliningCompiler for Compiler {
     fn calls(&self, func_body: &CompiledFunctionBody, calls: &mut IndexSet<FuncKey>) -> Result<()> {
         debug_assert!(!func_body.code.is::<CompiledFunction>());
-        debug_assert!(func_body.code.is::<Option<CompilerContext>>());
+        debug_assert!(func_body.code.is::<Option<Box<CompilerContext>>>());
         let cx = func_body
             .code
-            .downcast_ref::<Option<CompilerContext>>()
+            .downcast_ref::<Option<Box<CompilerContext>>>()
             .unwrap()
             .as_ref()
             .unwrap();
@@ -1036,10 +1035,10 @@ impl InliningCompiler for Compiler {
 
     fn size(&self, func_body: &CompiledFunctionBody) -> u32 {
         debug_assert!(!func_body.code.is::<CompiledFunction>());
-        debug_assert!(func_body.code.is::<Option<CompilerContext>>());
+        debug_assert!(func_body.code.is::<Option<Box<CompilerContext>>>());
         let cx = func_body
             .code
-            .downcast_ref::<Option<CompilerContext>>()
+            .downcast_ref::<Option<Box<CompilerContext>>>()
             .unwrap()
             .as_ref()
             .unwrap();
@@ -1054,10 +1053,10 @@ impl InliningCompiler for Compiler {
         get_callee: &'a mut dyn FnMut(FuncKey) -> Option<&'a CompiledFunctionBody>,
     ) -> Result<()> {
         debug_assert!(!func_body.code.is::<CompiledFunction>());
-        debug_assert!(func_body.code.is::<Option<CompilerContext>>());
+        debug_assert!(func_body.code.is::<Option<Box<CompilerContext>>>());
         let code = func_body
             .code
-            .downcast_mut::<Option<CompilerContext>>()
+            .downcast_mut::<Option<Box<CompilerContext>>>()
             .unwrap();
         let cx = code.as_mut().unwrap();
 
@@ -1093,10 +1092,10 @@ impl InliningCompiler for Compiler {
                     None => InlineCommand::KeepCall,
                     Some(func_body) => {
                         debug_assert!(!func_body.code.is::<CompiledFunction>());
-                        debug_assert!(func_body.code.is::<Option<CompilerContext>>());
+                        debug_assert!(func_body.code.is::<Option<Box<CompilerContext>>>());
                         let cx = func_body
                             .code
-                            .downcast_ref::<Option<CompilerContext>>()
+                            .downcast_ref::<Option<Box<CompilerContext>>>()
                             .unwrap();
                         InlineCommand::Inline {
                             callee: Cow::Borrowed(&cx.as_ref().unwrap().codegen_context.func),
@@ -1119,10 +1118,10 @@ impl InliningCompiler for Compiler {
     ) -> Result<()> {
         log::trace!("finish compiling {symbol:?}");
         debug_assert!(!func_body.code.is::<CompiledFunction>());
-        debug_assert!(func_body.code.is::<Option<CompilerContext>>());
+        debug_assert!(func_body.code.is::<Option<Box<CompilerContext>>>());
         let cx = func_body
             .code
-            .downcast_mut::<Option<CompilerContext>>()
+            .downcast_mut::<Option<Box<CompilerContext>>>()
             .unwrap()
             .take()
             .unwrap();
@@ -1205,12 +1204,16 @@ impl Compiler {
     ///
     /// The stack slot pointer is returned in addition to the size, in units of
     /// `ValRaw`, of the stack slot.
-    fn allocate_stack_array_and_spill_args(
+    fn allocate_stack_array_and_spill_args<O>(
         &self,
+        alias_regions: &mut AliasRegions<O>,
         ty: &WasmFuncType,
         builder: &mut FunctionBuilder,
         args: &[ir::Value],
-    ) -> (Value, u32) {
+    ) -> (Value, u32)
+    where
+        O: GetPtrSize,
+    {
         let isa = &*self.isa;
         let pointer_type = isa.pointer_type();
 
@@ -1231,7 +1234,14 @@ impl Compiler {
             let values_vec_len = builder
                 .ins()
                 .iconst(ir::types::I32, i64::from(values_vec_len));
-            self.store_values_to_array(builder, ty.params(), args, values_vec_ptr, values_vec_len);
+            self.store_values_to_array(
+                alias_regions,
+                builder,
+                ty.params(),
+                args,
+                values_vec_ptr,
+                values_vec_len,
+            );
         }
 
         (values_vec_ptr, values_vec_len)
@@ -1243,25 +1253,33 @@ impl Compiler {
     /// using the array calling convention, or used to store results to the
     /// array when implementing a function that exposes the array calling
     /// convention.
-    fn store_values_to_array(
+    fn store_values_to_array<O>(
         &self,
+        alias_regions: &mut AliasRegions<O>,
         builder: &mut FunctionBuilder,
         types: &[WasmValType],
         values: &[Value],
         values_vec_ptr: Value,
         values_vec_capacity: Value,
-    ) {
+    ) where
+        O: GetPtrSize,
+    {
         debug_assert_eq!(types.len(), values.len());
         self.debug_assert_enough_capacity_for_length(builder, types.len(), values_vec_capacity);
+        if values.is_empty() {
+            return;
+        }
 
         // Note that loads and stores are unconditionally done in the
         // little-endian format rather than the host's native-endianness,
         // despite this load/store being unrelated to execution in Wasm itself.
         // For more details on this see the `ValRaw` type in
         // `wasmtime::runtime::vm`.
+        let region = alias_regions.host_val_raw_region(builder.func);
         let flags = ir::MemFlagsData::new()
             .with_notrap()
-            .with_endianness(ir::Endianness::Little);
+            .with_endianness(ir::Endianness::Little)
+            .with_alias_region(Some(region));
 
         let value_size = mem::size_of::<u128>();
         for (i, val) in values.iter().copied().enumerate() {
@@ -1282,23 +1300,32 @@ impl Compiler {
     /// are building exposes the array calling convention, or it can be used to
     /// load results out of the array if the trampoline we are building calls a
     /// function that uses the array calling convention.
-    fn load_values_from_array(
+    fn load_values_from_array<O>(
         &self,
+        alias_regions: &mut AliasRegions<O>,
         types: &[WasmValType],
         builder: &mut FunctionBuilder,
         values_vec_ptr: Value,
         values_vec_capacity: Value,
-    ) -> Vec<ir::Value> {
+    ) -> Vec<ir::Value>
+    where
+        O: GetPtrSize,
+    {
         let isa = &*self.isa;
         let value_size = mem::size_of::<u128>();
 
         self.debug_assert_enough_capacity_for_length(builder, types.len(), values_vec_capacity);
+        if types.is_empty() {
+            return Vec::new();
+        }
 
         // Note that this is little-endian like `store_values_to_array` above,
         // see notes there for more information.
+        let region = alias_regions.host_val_raw_region(builder.func);
         let flags = MemFlagsData::new()
             .with_notrap()
-            .with_endianness(ir::Endianness::Little);
+            .with_endianness(ir::Endianness::Little)
+            .with_alias_region(Some(region));
 
         let mut results = Vec::new();
         for (i, ty) in types.iter().enumerate() {
@@ -1323,15 +1350,17 @@ impl Compiler {
                     ctx.codegen_context.clear();
                     ctx
                 })
-                .unwrap_or_else(|| CompilerContext {
-                    incremental_cache_ctx: self.cache_store.as_ref().map(|cache_store| {
-                        IncrementalCacheContext {
-                            cache_store: cache_store.clone(),
-                            num_hits: 0,
-                            num_cached: 0,
-                        }
-                    }),
-                    ..Default::default()
+                .unwrap_or_else(|| {
+                    Box::new(CompilerContext {
+                        incremental_cache_ctx: self.cache_store.as_ref().map(|cache_store| {
+                            IncrementalCacheContext {
+                                cache_store: cache_store.clone(),
+                                num_hits: 0,
+                                num_cached: 0,
+                            }
+                        }),
+                        ..Default::default()
+                    })
                 }),
         }
     }
@@ -1398,20 +1427,18 @@ impl Compiler {
     where
         O: GetPtrSize,
     {
-        let isa = &*self.isa;
-        let pointer_type = isa.pointer_type();
-
         // Builtins are stored in an array in all `VMContext`s. First load the
-        // base pointer of the array and then load the entry of the array that
-        // corresponds to this builtin.
-        let array_addr = alias_regions.vmctx_builtin_functions(&mut builder.cursor(), vmctx);
-
-        let body_offset = i32::try_from(builtin.index() * pointer_type.bytes()).unwrap();
-        let func_addr = builder.ins().load(
-            pointer_type,
-            ir::MemFlagsData::trusted().with_readonly().with_can_move(),
+        // base pointer of the array...
+        let array_addr = alias_regions
+            .vmctx()
+            .builtin_functions()
+            .load(&mut builder.cursor(), vmctx);
+        // ... and then load the entry in the array that corresponds to this
+        // builtin.
+        let func_addr = alias_regions.builtin_functions_array_element(
+            &mut builder.cursor(),
             array_addr,
-            body_offset,
+            builtin,
         );
 
         let sig = builder.func.import_signature(sig);
@@ -1455,7 +1482,14 @@ impl Compiler {
         if !self.emit_debug_checks {
             return;
         }
-        let magic = alias_regions.vmctx_magic(&mut builder.cursor(), vmctx);
+        // NB: a `VMComponentContext`'s `magic` field is deliberately read
+        // through the `VMContext` accessor: both types keep `magic` at offset
+        // zero, and this check is the one place that reads a vmctx's magic
+        // without knowing which of the two it has.
+        let magic = alias_regions
+            .vmctx()
+            .magic()
+            .load(&mut builder.cursor(), vmctx);
         let is_expected_vmctx = builder.ins().icmp_imm_s(
             ir::condcodes::IntCC::Equal,
             magic,
@@ -1501,6 +1535,7 @@ impl Compiler {
 
         // First load the actual arguments out of the array.
         let mut args = self.load_values_from_array(
+            &mut alias_regions,
             callee_sig.params(),
             &mut builder,
             values_vec_ptr,
@@ -1528,7 +1563,7 @@ impl Compiler {
         save_last_wasm_entry_context(
             &mut builder,
             pointer_type,
-            &self.isa.pointer_bytes(),
+            &mut alias_regions,
             vm_store_ctx,
             try_call_block,
         );
@@ -1590,6 +1625,7 @@ impl Compiler {
         // provided and return "true" for "returned successfully".
         builder.switch_to_block(normal_return);
         self.store_values_to_array(
+            &mut alias_regions,
             &mut builder,
             callee_sig.results(),
             &normal_return_values,
@@ -1603,10 +1639,30 @@ impl Compiler {
         // succeed". Note that register restoration is part of the `try_call`
         // and handler implementation.
         builder.switch_to_block(exceptional_return);
+        if cfg!(feature = "component-model") && self.tunables().concurrency_support {
+            // NB: A trap unwinds over any fused adapter frames without running
+            // their `exit-sync-call`s. That can leave
+            // `VMStoreContext::current_thread` pointing at an old, invalid
+            // `VMDeferredThread` inside an old, since-unwound stack
+            // frame. Therefore, we must reset `current_thread` to avoid
+            // potential use-after-free bugs.
+            let forced = builder.ins().iconst(
+                pointer_type,
+                i64::try_from(wasmtime_environ::VM_LAZY_THREAD_FORCED).unwrap(),
+            );
+            alias_regions.vm_store_context().current_thread().store(
+                &mut builder.cursor(),
+                vm_store_ctx,
+                forced,
+            );
+        }
         let false_return = builder.ins().iconst(ir::types::I8, 0);
         builder.ins().return_(&[false_return]);
 
         builder.finalize(self.isa().frontend_config());
+        crate::alias_region::debug_assert_all_mem_insts_have_alias_regions(
+            &compiler.cx.codegen_context.func,
+        );
 
         Ok(CompiledFunctionBody {
             code: box_dyn_any_compiler_context(Some(compiler.cx)),
@@ -1617,7 +1673,7 @@ impl Compiler {
 
 struct FunctionCompiler<'a> {
     compiler: &'a Compiler,
-    cx: CompilerContext,
+    cx: Box<CompilerContext>,
 }
 
 impl FunctionCompiler<'_> {
@@ -1627,6 +1683,7 @@ impl FunctionCompiler<'_> {
             &mut self.cx.codegen_context.func,
             self.cx.func_translator.context(),
         );
+        builder.make_stack_map_alias_region(Box::new(AliasRegions::<u8>::stack_map_region));
 
         let block0 = builder.create_block();
         builder.append_block_params_for_function_params(block0);
@@ -1852,27 +1909,27 @@ fn clif_to_env_breakpoints(
     Ok(())
 }
 
-fn save_last_wasm_entry_context(
+fn save_last_wasm_entry_context<O>(
     builder: &mut FunctionBuilder,
     pointer_type: ir::Type,
-    ptr_size: &dyn PtrSize,
+    alias_regions: &mut AliasRegions<O>,
     vm_store_context: ir::Value,
     block: ir::Block,
-) {
+) where
+    O: GetPtrSize,
+{
     // Save the current fp/sp of the entry trampoline into the `VMStoreContext`.
     let fp = builder.ins().get_frame_pointer(pointer_type);
-    builder.ins().store(
-        MemFlagsData::trusted(),
-        fp,
+    alias_regions.vm_store_context().last_wasm_entry_fp().store(
+        &mut builder.cursor(),
         vm_store_context,
-        ptr_size.vmstore_context_last_wasm_entry_fp(),
+        fp,
     );
     let sp = builder.ins().get_stack_pointer(pointer_type);
-    builder.ins().store(
-        MemFlagsData::trusted(),
-        sp,
+    alias_regions.vm_store_context().last_wasm_entry_sp().store(
+        &mut builder.cursor(),
         vm_store_context,
-        ptr_size.vmstore_context_last_wasm_entry_sp(),
+        sp,
     );
 
     // Also save the address of this function's exception handler. This is used
@@ -1880,38 +1937,35 @@ fn save_last_wasm_entry_context(
     let trap_handler = builder
         .ins()
         .get_exception_handler_address(pointer_type, block, 0);
-    builder.ins().store(
-        MemFlagsData::trusted(),
-        trap_handler,
-        vm_store_context,
-        ptr_size.vmstore_context_last_wasm_entry_trap_handler(),
-    );
+    alias_regions
+        .vm_store_context()
+        .last_wasm_entry_trap_handler()
+        .store(&mut builder.cursor(), vm_store_context, trap_handler);
 }
 
-fn save_last_wasm_exit_fp_and_pc(
+fn save_last_wasm_exit_fp_and_pc<O>(
     builder: &mut FunctionBuilder,
     pointer_type: ir::Type,
-    ptr: &impl PtrSize,
+    alias_regions: &mut AliasRegions<O>,
     limits: Value,
-) {
+) where
+    O: GetPtrSize,
+{
     // Save the trampoline FP to the limits. Exception unwind needs
     // this so that it can know the SP (bottom of frame) for the very
     // last Wasm frame.
     let trampoline_fp = builder.ins().get_frame_pointer(pointer_type);
-    builder.ins().store(
-        MemFlagsData::trusted(),
-        trampoline_fp,
-        limits,
-        ptr.vmstore_context_last_wasm_exit_trampoline_fp(),
-    );
+    alias_regions
+        .vm_store_context()
+        .last_wasm_exit_trampoline_fp()
+        .store(&mut builder.cursor(), limits, trampoline_fp);
 
     // Finally save the Wasm return address to the limits.
     let wasm_pc = builder.ins().get_return_address(pointer_type);
-    builder.ins().store(
-        MemFlagsData::trusted(),
-        wasm_pc,
+    alias_regions.vm_store_context().last_wasm_exit_pc().store(
+        &mut builder.cursor(),
         limits,
-        ptr.vmstore_context_last_wasm_exit_pc(),
+        wasm_pc,
     );
 }
 

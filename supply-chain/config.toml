@@ -64,6 +64,12 @@ audit-as-crates-io = true
 [policy.cranelift-isle]
 audit-as-crates-io = true
 
+[policy.cranelift-isle-veri]
+criteria = []
+
+[policy.cranelift-isle-veri-aslp]
+criteria = []
+
 [policy.cranelift-jit]
 audit-as-crates-io = true
 
@@ -284,10 +290,6 @@ criteria = "safe-to-deploy"
 version = "0.1.2"
 criteria = "safe-to-deploy"
 
-[[exemptions.fallible-iterator]]
-version = "0.2.0"
-criteria = "safe-to-deploy"
-
 [[exemptions.futures-task]]
 version = "0.3.27"
 criteria = "safe-to-deploy"
@@ -328,10 +330,6 @@ criteria = "safe-to-deploy"
 
 [[exemptions.libloading]]
 version = "0.7.3"
-criteria = "safe-to-deploy"
-
-[[exemptions.listenfd]]
-version = "1.0.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.logos]]
@@ -469,14 +467,6 @@ criteria = "safe-to-deploy"
 version = "2.14.0"
 criteria = "safe-to-deploy"
 
-[[exemptions.shuffling-allocator]]
-version = "1.1.2"
-criteria = "safe-to-deploy"
-
-[[exemptions.souper-ir]]
-version = "2.1.0"
-criteria = "safe-to-deploy"
-
 [[exemptions.tempfile]]
 version = "3.3.0"
 criteria = "safe-to-deploy"
@@ -527,6 +517,10 @@ criteria = "safe-to-deploy"
 
 [[exemptions.winapi-x86_64-pc-windows-gnu]]
 version = "0.4.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.xed-sys]]
+version = "0.6.0+xed-2024.05.20"
 criteria = "safe-to-deploy"
 
 [[exemptions.zip]]

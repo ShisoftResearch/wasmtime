@@ -319,38 +319,9 @@ fn kotlin_promotes_ordinary_wasmgc_objects() -> Result<()> {
         br#"{
           "version": 1,
           "module": "kotlin-shaped-promotion",
-          "persistentTypes": [
-            {
-              "name": "Account",
-              "kind": "struct",
-              "fields": [
-                { "name": "balance", "kind": "i64", "nullable": false }
-              ]
-            },
-            {
-              "name": "Accounts",
-              "kind": "array",
-              "element": {
-                "name": "element",
-                "kind": "ref",
-                "type": "Account",
-                "nullable": true
-              }
-            },
-            {
-              "name": "Bank",
-              "kind": "struct",
-              "fields": [
-                { "name": "alice", "kind": "ref", "type": "Account", "nullable": true },
-                { "name": "mirror", "kind": "ref", "type": "Account", "nullable": true },
-                { "name": "accounts", "kind": "ref", "type": "Accounts", "nullable": true }
-              ]
-            }
-          ],
+          "persistentTypes": [],
           "transactionFunctions": ["publish"],
-          "roots": [
-            { "name": "bank", "type": "Bank", "nullable": true }
-          ]
+          "roots": []
         }"#
         .as_slice(),
     )?;

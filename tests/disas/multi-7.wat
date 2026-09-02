@@ -12,21 +12,22 @@
 
 ;; function u0:0(i64 vmctx, i64, i64, i32) -> i64 tail {
 ;;     region0 = 8 "VMContext+0x8"
+;;     region1 = 67108888 "VMStoreContext+0x18"
 ;;     gv0 = vmctx
 ;;     gv1 = load.i64 notrap aligned readonly can_move region0 gv0+8
-;;     gv2 = load.i64 notrap aligned gv1+24
+;;     gv2 = load.i64 notrap aligned region1 gv1+24
 ;;     stack_limit = gv2
 ;;
 ;;                                 block0(v0: i64, v1: i64, v2: i64, v3: i32):
 ;; @002a                               brif v3, block2, block3(v2)
 ;;
 ;;                                 block2:
-;; @002d                               v6 = iconst.i64 -1
-;; @002f                               jump block3(v6)  ; v6 = -1
+;; @002d                               v4 = iconst.i64 -1
+;; @002f                               jump block3(v4)  ; v4 = -1
 ;;
 ;;                                 block3(v5: i64):
-;; @0030                               jump block1(v5)
+;; @0030                               jump block1
 ;;
-;;                                 block1(v4: i64):
-;; @0030                               return v4
+;;                                 block1:
+;; @0030                               return v5
 ;; }

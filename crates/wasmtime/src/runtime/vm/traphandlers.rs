@@ -245,7 +245,38 @@ where
         store: &mut dyn VMStore,
         f: impl FnOnce(&mut dyn VMStore) -> Result<T, E>,
     ) -> (T::Abi, Option<UnwindReason>) {
-        // First prepare the closure `f` as something that'll be invoked to
+        // First wrap `f` in call hooks if that feature is enabled. This is used
+        // as a "pretty far down in the stack" mechanism of ensuring that hooks
+        // aren't forgotten.
+        //
+        // Note that by being placed here this is handling:
+        //
+        // * libcalls
+        // * host functions
+        // * component versions of the above
+        //
+        // This specifically is NOT handling libcalls where the result can't
+        // carry a result. This should be safe as anything which doesn't return
+        // a `Result` sort of has to be simple enough to not allow recursion so
+        // it's just a brief exit from the guest to the host.
+        //
+        // Also note that this only happens with the `call-hook` feature because
+        // this otherwise imposes a dynamic dispatch on the `store` trait object
+        // which otherwise can't be optimized away.
+        #[cfg(feature = "call-hook")]
+        let f = move |store: &mut dyn VMStore| {
+            store.call_hook(crate::CallHook::CallingHost)?;
+
+            let res = f(store);
+
+            // Note that if this returns a trap then `ret` is discarded
+            // entirely.
+            store.call_hook(crate::CallHook::ReturningFromHost)?;
+
+            res.map_err(|e| e.into())
+        };
+
+        // Next prepare the closure `f` as something that'll be invoked to
         // generate the return value of this function. This is the
         // conditionally, below, passed to `catch_unwind`.
         let f = move || match f(store) {
@@ -1088,6 +1119,11 @@ fn entry_trap_handler(vm_store_context: &VMStoreContext) -> Handler {
 /// thread's current list pointed to by TLS is youngest-to-oldest links, while a
 /// suspended fiber stores oldest-to-youngest links.
 pub(crate) mod tls {
+    #[cfg(all(feature = "component-model-async", feature = "gc"))]
+    use crate::module::ModuleRegistry;
+    #[cfg(all(feature = "component-model-async", feature = "gc"))]
+    use crate::store::StoreOpaque;
+
     use super::CallThreadState;
 
     pub use raw::Ptr;
@@ -1164,6 +1200,8 @@ pub(crate) mod tls {
     }
 
     pub use raw::initialize as tls_eager_initialize;
+    #[cfg(all(feature = "component-model-async", feature = "gc"))]
+    use wasmtime_unwinder::Unwind;
 
     /// Opaque state used to persist the state of the `CallThreadState`
     /// activations associated with a fiber stack that's used as part of an
@@ -1268,6 +1306,32 @@ pub(crate) mod tls {
         pub fn assert_current_state_not_in_range(range: core::ops::Range<usize>) {
             let p = raw::get() as usize;
             assert!(!range.contains(&p));
+        }
+
+        #[cfg(all(feature = "component-model-async", feature = "gc"))]
+        pub(crate) fn trace_gc_roots(
+            &mut self,
+            modules: &ModuleRegistry,
+            unwind: &dyn Unwind,
+            gc_roots_list: &mut crate::vm::GcRootsList,
+        ) {
+            let mut ptr = self.state;
+            unsafe {
+                while let Some(state) = ptr.as_ref() {
+                    let _ = wasmtime_unwinder::visit_frames::<()>(
+                        unwind,
+                        state.old_last_wasm_exit_pc(),
+                        state.old_last_wasm_exit_fp(),
+                        state.old_last_wasm_entry_fp(),
+                        |frame| {
+                            StoreOpaque::trace_wasm_stack_frame(modules, gc_roots_list, frame);
+                            core::ops::ControlFlow::Continue(())
+                        },
+                    );
+
+                    ptr = state.prev.get();
+                }
+            }
         }
     }
 

@@ -3,10 +3,11 @@
 use crate::TRAP_ARRAY_OUT_OF_BOUNDS;
 use crate::bounds_checks::BoundsCheck;
 use crate::func_environ::{CheckedEntity, Extension, FuncEnvironment};
-use crate::translate::{Heap, HeapData, MemoryKind, StructFieldsVec, TargetEnvironment};
+use crate::translate::{
+    Heap, HeapData, MemoryKind, StructFieldsVec, TargetEnvironment, VmctxLoadChain,
+};
 use crate::trap::TranslateTrap;
 use crate::{Reachability, TRAP_GC_HEAP_CORRUPT, TRAP_INTERNAL_ASSERT};
-use cranelift_codegen::ir::immediates::Offset32;
 use cranelift_codegen::ir::{BlockArg, ExceptionTableData, ExceptionTableItem};
 use cranelift_codegen::{
     cursor::FuncCursor,
@@ -17,7 +18,7 @@ use cranelift_frontend::FunctionBuilder;
 use smallvec::{SmallVec, smallvec};
 use wasmtime_environ::{
     Collector, GcArrayLayout, GcLayout, GcStructLayout, GcTypeLayouts, I31_DISCRIMINANT,
-    ModuleInternedTypeIndex, PtrSize, TagIndex, TypeIndex, VMGcKind, WasmCompositeInnerType,
+    ModuleInternedTypeIndex, TagIndex, TypeIndex, VMGcKind, WasmCompositeInnerType,
     WasmHeapTopType, WasmHeapType, WasmRefType, WasmResult, WasmStorageType, WasmValType,
     wasm_unsupported,
 };
@@ -710,16 +711,25 @@ pub fn translate_exn_throw(
     tag_index: TagIndex,
     args: &[ir::Value],
 ) -> WasmResult<()> {
+    let exnref = translate_exn_new(func_env, builder, tag_index, args)?;
+    translate_exn_throw_ref(func_env, builder, exnref)
+}
+
+pub fn translate_exn_new(
+    func_env: &mut FuncEnvironment<'_>,
+    builder: &mut FunctionBuilder<'_>,
+    tag_index: TagIndex,
+    args: &[ir::Value],
+) -> WasmResult<ir::Value> {
     let (instance_id, defined_tag_id) = func_env.get_instance_and_tag(builder, tag_index);
-    let exnref = gc_compiler(func_env)?.alloc_exn(
+    gc_compiler(func_env)?.alloc_exn(
         func_env,
         builder,
         tag_index,
         args,
         instance_id,
         defined_tag_id,
-    )?;
-    translate_exn_throw_ref(func_env, builder, exnref)
+    )
 }
 
 pub fn translate_exn_throw_ref(
@@ -728,15 +738,36 @@ pub fn translate_exn_throw_ref(
     exnref: ir::Value,
 ) -> WasmResult<()> {
     let builtin = func_env.builtin_functions.throw_ref(builder.func);
+    let vmctx = func_env.vmctx_val(&mut builder.cursor());
+    translate_throwing_builtin(func_env, builder, builtin, &[vmctx, exnref])
+}
+
+/// Re-raise the exception currently pending in the VM context.
+///
+/// Continuation stacks catch native unwinding at their array-call boundary.
+/// When control returns to a parent continuation, this emits a new throwing
+/// callsite with that parent's Wasm exception handlers attached.
+pub fn translate_raise(
+    func_env: &mut FuncEnvironment<'_>,
+    builder: &mut FunctionBuilder<'_>,
+) -> WasmResult<()> {
+    let builtin = func_env.builtin_functions.raise(builder.func);
+    let vmctx = func_env.vmctx_val(&mut builder.cursor());
+    translate_throwing_builtin(func_env, builder, builtin, &[vmctx])
+}
+
+fn translate_throwing_builtin(
+    func_env: &mut FuncEnvironment<'_>,
+    builder: &mut FunctionBuilder<'_>,
+    builtin: ir::FuncRef,
+    args: &[ir::Value],
+) -> WasmResult<()> {
     let sig = builder.func.dfg.ext_funcs[builtin].signature;
     let vmctx = func_env.vmctx_val(&mut builder.cursor());
 
-    // Generate a `try_call` with handlers from the current
-    // stack. This libcall is unique among libcall implementations of
-    // opcodes: we know the others will not throw, but `throw_ref`'s
-    // entire purpose is to throw. So if there are any handlers in the
-    // local function body, we need to attach them to this callsite
-    // like any other.
+    // Generate a `try_call` with handlers from the current stack. Both
+    // `throw_ref` and `raise` deliberately throw, so local Wasm handlers must
+    // be attached to these callsites like they are to ordinary throwing calls.
     let continuation = builder.create_block();
     let current_block = builder.current_block().unwrap();
     builder.insert_block_after(continuation, current_block);
@@ -755,7 +786,7 @@ pub fn translate_exn_throw_ref(
     let etd = ExceptionTableData::new(sig, continuation_call, table_items);
     let et = builder.func.dfg.exception_tables.push(etd);
 
-    builder.ins().try_call(builtin, &[vmctx, exnref], et);
+    builder.ins().try_call(builtin, args, et);
 
     builder.switch_to_block(continuation);
     builder.seal_block(continuation);
@@ -772,6 +803,13 @@ pub fn translate_array_new(
     len: ir::Value,
 ) -> WasmResult<ir::Value> {
     log::trace!("translate_array_new({array_type_index:?}, {elem:?}, {len:?})");
+    let cost = func_env
+        .tunables
+        .operator_cost
+        .variable()
+        .array_new_per_element;
+    let fuel = func_env.pre_translate_bulk_op(builder, len, cost);
+
     let result =
         gc_compiler(func_env)?.alloc_uninit_array(func_env, builder, array_type_index, len)?;
     let zero = builder.ins().iconst(ir::types::I32, 0);
@@ -787,6 +825,7 @@ pub fn translate_array_new(
         elem,
         len,
     )?;
+    func_env.post_translate_bulk_op(builder, fuel)?;
     log::trace!("translate_array_new(..) -> {result:?}");
     Ok(result)
 }
@@ -798,6 +837,12 @@ pub fn translate_array_new_default(
     len: ir::Value,
 ) -> WasmResult<ir::Value> {
     log::trace!("translate_array_new_default({array_type_index:?}, {len:?})");
+    let cost = func_env
+        .tunables
+        .operator_cost
+        .variable()
+        .array_new_default_per_element;
+    let fuel = func_env.pre_translate_bulk_op(builder, len, cost);
 
     let interned_ty = func_env.module.types[array_type_index].unwrap_module_type_index();
     let array_ty = func_env.types.unwrap_array(interned_ty)?;
@@ -817,6 +862,7 @@ pub fn translate_array_new_default(
         elem,
         len,
     )?;
+    func_env.post_translate_bulk_op(builder, fuel)?;
     Ok(result)
 }
 
@@ -1262,12 +1308,11 @@ pub fn translate_ref_test(
             let expected_shared_ty =
                 func_env.module_interned_to_shared_ty(&mut builder.cursor(), expected_interned_ty);
 
-            let gc_memflags = func_env.gc_memflags(&mut builder.func);
-            let actual_shared_ty = func_env.load_funcref_type_index(
-                &mut builder.cursor(),
-                gc_memflags.with_readonly(),
-                val,
-            );
+            let actual_shared_ty = func_env
+                .alias_regions
+                .vm_func_ref()
+                .type_index()
+                .load(&mut builder.cursor(), val);
 
             func_env.is_subtype(
                 builder,
@@ -1435,46 +1480,11 @@ impl FuncEnvironment<'_> {
     }
 
     /// Get or create the global for our GC heap's base pointer.
-    fn get_gc_heap_base_global(&mut self, func: &mut ir::Function) -> ir::GlobalValue {
-        if let Some(base) = self.gc_heap_base {
-            return base;
-        }
-
-        let store_context_ptr = self.get_vmstore_context_ptr_global(func);
-        let offset = self.offsets.ptr.vmstore_context_gc_heap_base();
-
-        let mut flags = ir::MemFlagsData::trusted();
-        let memory_tunables =
-            wasmtime_environ::MemoryTunables::new(self.tunables, MemoryKind::GcHeap);
-        if !self
-            .tunables
-            .gc_heap_memory_type()
-            .memory_may_move(&memory_tunables)
-        {
-            flags.set_readonly();
-            flags.set_can_move();
-        }
-
-        let base_flags = func.dfg.mem_flags.insert(flags).unwrap();
-        let base = func.create_global_value(ir::GlobalValueData::Load {
-            base: store_context_ptr,
-            offset: Offset32::new(offset.into()),
-            global_type: self.pointer_type(),
-            flags: base_flags,
-        });
-
-        self.gc_heap_base = Some(base);
-        base
-    }
-
     /// Get the GC heap's base.
     pub(crate) fn get_gc_heap_base(
         &mut self,
         builder: &mut FunctionBuilder,
     ) -> WasmResult<ir::Value> {
-        let pointer_type = self.pointer_type();
-        let offset = i32::from(self.offsets.ptr.vmstore_context_gc_heap_base());
-
         let mut flags = ir::MemFlagsData::trusted();
         let memory_tunables =
             wasmtime_environ::MemoryTunables::new(self.tunables, MemoryKind::GcHeap);
@@ -1492,30 +1502,11 @@ impl FuncEnvironment<'_> {
         }
 
         let store_context_ptr = self.get_vmstore_context_ptr(builder);
-        Ok(builder
-            .ins()
-            .load(pointer_type, flags, store_context_ptr, offset))
-    }
-
-    fn get_gc_heap_bound_global(&mut self, func: &mut ir::Function) -> ir::GlobalValue {
-        if let Some(bound) = self.gc_heap_bound {
-            return bound;
-        }
-        let store_context_ptr = self.get_vmstore_context_ptr_global(func);
-        let offset = self.offsets.ptr.vmstore_context_gc_heap_current_length();
-        let bound_flags = func
-            .dfg
-            .mem_flags
-            .insert(ir::MemFlagsData::trusted())
-            .unwrap();
-        let bound = func.create_global_value(ir::GlobalValueData::Load {
-            base: store_context_ptr,
-            offset: Offset32::new(offset.into()),
-            global_type: self.pointer_type(),
-            flags: bound_flags,
-        });
-        self.gc_heap_bound = Some(bound);
-        bound
+        Ok(self.alias_regions.vmstore_context_gc_heap_base(
+            &mut builder.cursor(),
+            flags,
+            store_context_ptr,
+        ))
     }
 
     /// Get the GC heap's bound.
@@ -1523,15 +1514,10 @@ impl FuncEnvironment<'_> {
         &mut self,
         builder: &mut FunctionBuilder,
     ) -> WasmResult<ir::Value> {
-        let pointer_type = self.pointer_type();
-        let offset = i32::from(self.offsets.ptr.vmstore_context_gc_heap_current_length());
         let store_context_ptr = self.get_vmstore_context_ptr(builder);
-        Ok(builder.ins().load(
-            pointer_type,
-            ir::MemFlagsData::trusted(),
-            store_context_ptr,
-            offset,
-        ))
+        Ok(self
+            .alias_regions
+            .vmstore_context_gc_heap_current_length(&mut builder.cursor(), store_context_ptr))
     }
 
     /// Get or create the `Heap` for our GC heap.
@@ -1540,12 +1526,37 @@ impl FuncEnvironment<'_> {
             return heap;
         }
 
-        let base = self.get_gc_heap_base_global(func);
-        let bound = self.get_gc_heap_bound_global(func);
+        let store_ctx = self
+            .alias_regions
+            .vmctx()
+            .store_context()
+            .to_deferred_load(func);
+
+        // The base pointer's load is `can_move` and `readonly` when the GC
+        // heap's base can never move.
+        let memory_tunables =
+            wasmtime_environ::MemoryTunables::new(self.tunables, MemoryKind::GcHeap);
+        let mut base_flags = ir::MemFlagsData::trusted();
+        if !self
+            .tunables
+            .gc_heap_memory_type()
+            .memory_may_move(&memory_tunables)
+        {
+            base_flags.set_readonly();
+            base_flags.set_can_move();
+        }
+        let base = self
+            .alias_regions
+            .vmstore_context_gc_heap_base_load(func, base_flags);
+
+        let bound = self
+            .alias_regions
+            .vmstore_context_gc_heap_current_length_load(func);
+
         let memory = self.tunables.gc_heap_memory_type();
         let heap = self.heaps.push(HeapData {
-            base,
-            bound,
+            base: VmctxLoadChain::new(smallvec![store_ctx, base]),
+            bound: VmctxLoadChain::new(smallvec![store_ctx, bound]),
             memory,
             kind: MemoryKind::GcHeap,
         });
@@ -1758,7 +1769,10 @@ pub fn translate_array_new_entity(
     entity: CheckedEntity,
     entity_offset: ir::Value,
     len: ir::Value,
+    cost_per_unit: u8,
 ) -> WasmResult<ir::Value> {
+    let fuel = env.pre_translate_bulk_op(builder, len, cost_per_unit);
+
     // Before actually allocating this array first do a bounds-check on the
     // passive entity itself.
     let interned_type_index = env.module.types[array_type_index].unwrap_module_type_index();
@@ -1779,5 +1793,6 @@ pub fn translate_array_new_entity(
         len,
     )?;
 
+    env.post_translate_bulk_op(builder, fuel)?;
     Ok(array)
 }

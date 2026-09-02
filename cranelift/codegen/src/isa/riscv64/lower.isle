@@ -48,10 +48,10 @@
   (rv_add x y))
 
 ;; Special cases for when one operand is an immediate that fits in 12 bits.
-(rule 1 (lower (iadd (ty_int_ref_scalar_64 ty) x (imm12_from_value y)))
+(rule 1 (lower (iadd (ty_int_ref_scalar_64_extract ty) x (imm12_from_value y)))
   (alu_rr_imm12 (select_addi ty) x y))
 
-(rule 2 (lower (iadd (ty_int_ref_scalar_64 ty) (imm12_from_value x) y))
+(rule 2 (lower (iadd (ty_int_ref_scalar_64_extract ty) (imm12_from_value x) y))
   (alu_rr_imm12 (select_addi ty) y x))
 
 ;; Special case when one of the operands is uextended
@@ -365,7 +365,7 @@
   (sub_i128 x y))
 
 ;; Switch to an `addi` by a negative if we can fit the value in an `imm12`.
-(rule 3 (lower (isub (ty_int_ref_scalar_64 ty) x y))
+(rule 3 (lower (isub (ty_int_ref_scalar_64_extract ty) x y))
   (if-let imm12_neg (imm12_from_negated_value y))
   (alu_rr_imm12 (select_addi ty) x imm12_neg))
 
@@ -488,7 +488,7 @@
 
 ;;;; Rules for `imul` ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
-(rule 0 (lower (imul (ty_int_ref_scalar_64 ty) x y))
+(rule 0 (lower (imul (ty_int_ref_scalar_64_extract ty) x y))
   (rv_mul x y))
 
 (rule 1 (lower (imul (fits_in_32 (ty_int ty)) x y))
@@ -545,7 +545,7 @@
   (rv_vmul_vx x y (unmasked) ty))
 
 ;;;; Rules for `smulhi` ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-(rule 0 (lower (smulhi (ty_int_ref_scalar_64 ty) x y))
+(rule 0 (lower (smulhi (ty_int_ref_scalar_64_extract ty) x y))
   (lower_smlhi ty (sext x) (sext y)))
 
 (rule 1 (lower (smulhi (ty_supported_vec ty) x y))
@@ -764,6 +764,25 @@
   (let ((low XReg (rv_andn (value_regs_get x 0) (value_regs_get y 0)))
         (high XReg (rv_andn (value_regs_get x 1) (value_regs_get y 1))))
     (value_regs low high)))
+
+;; Zvbb: band(x, bnot(y)) -> vandn.vv
+(rule 18 (lower (band (ty_supported_vec ty) x (bnot _ y)))
+  (if-let true (has_zvbb))
+  (rv_vandn_vv x y (unmasked) ty))
+
+(rule 19 (lower (band (ty_supported_vec ty) (bnot _ y) x))
+  (if-let true (has_zvbb))
+  (rv_vandn_vv x y (unmasked) ty))
+
+(rule 20 (lower (band (ty_supported_vec ty) x (bnot _ (splat _ y))))
+  (if-let true (has_zvbb))
+  (if (ty_vector_not_float ty))
+  (rv_vandn_vx x y (unmasked) ty))
+
+(rule 21 (lower (band (ty_supported_vec ty) (bnot _ (splat _ y)) x))
+  (if-let true (has_zvbb))
+  (if (ty_vector_not_float ty))
+  (rv_vandn_vx x y (unmasked) ty))
 
 (rule 9 (lower (band (ty_supported_vec ty) x y))
   (rv_vand_vv x y (unmasked) ty))
@@ -1013,7 +1032,7 @@
 
 ;;;; Rules for `bnot` ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
-(rule 0 (lower (bnot (ty_int_ref_scalar_64 _) x))
+(rule 0 (lower (bnot (ty_int_ref_scalar_64_extract _) x))
   (rv_not x))
 
 (rule 1 (lower (bnot (ty_supported_float_size ty) x))
@@ -1027,13 +1046,13 @@
 (rule 3 (lower (bnot (ty_supported_vec ty) x))
   (rv_vnot_v x (unmasked) ty))
 
-(rule 4 (lower (bnot (ty_int_ref_scalar_64 _) (bxor _ x y)))
+(rule 4 (lower (bnot (ty_int_ref_scalar_64_extract _) (bxor _ x y)))
   (if-let true (has_zbb))
   (rv_xnor x y))
 
 ;;;; Rules for `bit_reverse` ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
-(rule 0 (lower (bitrev (ty_int_ref_scalar_64 ty) x))
+(rule 0 (lower (bitrev (ty_int_ref_scalar_64_extract ty) x))
   (gen_bitrev ty x))
 
 (rule 1 (lower (bitrev $I128 x))
@@ -1107,6 +1126,7 @@
   (rv_rev8 x))
 
 ;;;; Rules for `ctz` ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
 (rule (lower (ctz (fits_in_64 ty) x))
   (lower_ctz ty x))
 
@@ -1122,6 +1142,7 @@
     (value_regs result (imm $I64 0))))
 
 ;;;; Rules for `clz` ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
 (rule 0 (lower (clz (fits_in_64 ty) x))
   (gen_cltz true x ty))
 
@@ -1248,6 +1269,11 @@
      (high XReg (rv_cpop (value_regs_get x 1)))
      (result XReg (rv_add low high)))
     (value_regs result (imm $I64 0))))
+
+;; Zvbb: vcpop.v
+(rule 5 (lower (popcnt (ty_supported_vec ty) x))
+  (if-let true (has_zvbb))
+  (rv_vcpop_v x (unmasked) ty))
 
 ;; Popcount using multiply.
 ;; This is popcount64c() from
@@ -1470,6 +1496,12 @@
 
 ;;;; Rules for `rotl` ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
+;; Zvbb: vrol.vx (rotl on vector with scalar amount)
+(rule 5 (lower (rotl (ty_supported_vec ty) x y))
+  (if-let true (has_zvbb))
+  (if (ty_vector_not_float ty))
+  (rv_vrol_vx x y (unmasked) ty))
+
 (rule 0 (lower (rotl (fits_in_64 ty) rs amount))
   (let
     ((rs XReg (zext rs))
@@ -1525,6 +1557,12 @@
     )))
 
 ;;;; Rules for `rotr` ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+;; Zvbb: vror.vx (rotr on vector with scalar amount)
+(rule 5 (lower (rotr (ty_supported_vec ty) x y))
+  (if-let true (has_zvbb))
+  (if (ty_vector_not_float ty))
+  (rv_vror_vx x y (unmasked) ty))
 
 (rule (lower (rotr (fits_in_64 ty) rs amount))
   (let
@@ -1767,7 +1805,16 @@
   (value_regs_get x 0))
 
 ;;;;;  Rules for `fpromote`;;;;;;;;;;;;;;;;;
-(rule (lower (fpromote _ x))
+(rule (lower (fpromote (ty_supported_float_min $F32)
+                       x @ (value_type (ty_supported_float_min $F16))))
+  (rv_fcvtsh x))
+
+(rule (lower (fpromote (ty_supported_float_min $F64)
+                       x @ (value_type (ty_supported_float_min $F16))))
+  (rv_fcvtdh x))
+
+(rule (lower (fpromote (ty_supported_float_min $F64)
+                       x @ (value_type (ty_supported_float_min $F32))))
   (rv_fcvtds x))
 
 ;;;;;  Rules for `fvpromote_low`;;;;;;;;;;;;
@@ -1777,7 +1824,16 @@
   (rv_vfwcvt_f_f_v x (unmasked) (vstate_mf2 half_ty)))
 
 ;;;;;  Rules for `fdemote`;;;;;;;;;;;;;;;;;;
-(rule (lower (fdemote _ x))
+(rule (lower (fdemote (ty_supported_float_min $F16)
+                      x @ (value_type (ty_supported_float_min $F32))))
+  (rv_fcvths (FRM.RNE) x))
+
+(rule (lower (fdemote (ty_supported_float_min $F16)
+                      x @ (value_type (ty_supported_float_min $F64))))
+  (rv_fcvthd (FRM.RNE) x))
+
+(rule (lower (fdemote (ty_supported_float_min $F32)
+                      x @ (value_type (ty_supported_float_min $F64))))
   (rv_fcvtsd (FRM.RNE) x))
 
 ;;;;;  Rules for `fvdemote`;;;;;;;;;;;;;;;;;
@@ -1926,13 +1982,13 @@
 ;; of the iconst rule because that runs into regalloc issues. gen_select_xreg
 ;; has some optimizations based on the use of the zero register so we have to
 ;; manually match it here.
-(rule 5 (lower (select (ty_int_ref_scalar_64 _) c (i64_from_iconst 0) y))
+(rule 5 (lower (select (ty_int_ref_scalar_64_extract _) c (i64_from_iconst 0) y))
   (gen_select_xreg (is_nonzero_cmp c) (zero_reg) y))
 
-(rule 4 (lower (select (ty_int_ref_scalar_64 _) c x (i64_from_iconst 0)))
+(rule 4 (lower (select (ty_int_ref_scalar_64_extract _) c x (i64_from_iconst 0)))
   (gen_select_xreg (is_nonzero_cmp c) x (zero_reg)))
 
-(rule 3 (lower (select (ty_int_ref_scalar_64 _) c x y))
+(rule 3 (lower (select (ty_int_ref_scalar_64_extract _) c x y))
   (gen_select_xreg (is_nonzero_cmp c) x y))
 
 (rule 2 (lower (select (ty_reg_pair _) c x y))
@@ -1947,7 +2003,7 @@
 ;;;;;  Rules for `bitselect`;;;;;;;;;
 
 ;; Do a (c & x) | (~c & y) operation.
-(rule 0 (lower (bitselect (ty_int_ref_scalar_64 ty) c x y))
+(rule 0 (lower (bitselect (ty_int_ref_scalar_64_extract ty) c x y))
   (let ((tmp_x XReg (rv_and c x))
         (c_inverse XReg (rv_not c))
         (tmp_y XReg (rv_and c_inverse y)))
@@ -2410,7 +2466,7 @@
 ;; TODO: could this perhaps be more optimal through inspection of the `fcsr`?
 ;; Unsure whether that needs to be preserved across function calls and/or would
 ;; cause other problems. Also unsure whether it's actually more performant.
-(rule (lower (fcvt_to_uint ity v @ (value_type fty)))
+(rule (lower (fcvt_to_uint (fits_in_64 ity) v @ (value_type fty)))
   (let ((_ InstOutput (gen_trapif (cmp_eqz (rv_feq fty v v)) (TrapCode.BAD_CONVERSION_TO_INTEGER)))
         (min FReg (imm fty (fcvt_umin_bound fty false)))
         (_ InstOutput (gen_trapif (cmp_nez (rv_fle fty v min)) (TrapCode.INTEGER_OVERFLOW)))
@@ -2427,7 +2483,7 @@
 ;;;;;  Rules for `fcvt_to_sint`;;;;;;;;;
 
 ;; NB: see above with `fcvt_to_uint` as this is similar
-(rule (lower (fcvt_to_sint ity v @ (value_type fty)))
+(rule (lower (fcvt_to_sint (fits_in_64 ity) v @ (value_type fty)))
   (let ((_ InstOutput (gen_trapif (cmp_eqz (rv_feq fty v v)) (TrapCode.BAD_CONVERSION_TO_INTEGER)))
         (min FReg (imm fty (fcvt_smin_bound fty ity false)))
         (_ InstOutput (gen_trapif (cmp_nez (rv_fle fty v min)) (TrapCode.INTEGER_OVERFLOW)))
@@ -2443,7 +2499,7 @@
 
 ;;;;;  Rules for `fcvt_to_sint_sat`;;;;;;;;;
 
-(rule 0 (lower (fcvt_to_sint_sat to v @ (value_type (ty_supported_float_full from))))
+(rule 0 (lower (fcvt_to_sint_sat (fits_in_64 to) v @ (value_type (ty_supported_float_full from))))
   (handle_fcvt_to_int_nan from v (lower_fcvt_to_sint_sat from to v)))
 
 ;; Lowers to a `rv_fcvt*` instruction but handles 8/16-bit cases where the
@@ -2486,7 +2542,7 @@
 
 ;;;;;  Rules for `fcvt_to_uint_sat`;;;;;;;;;
 
-(rule 0 (lower (fcvt_to_uint_sat to v @ (value_type (ty_supported_float_full from))))
+(rule 0 (lower (fcvt_to_uint_sat (fits_in_64 to) v @ (value_type (ty_supported_float_full from))))
   (handle_fcvt_to_int_nan from v (lower_fcvt_to_uint_sat from to v)))
 
 ;; Lowers to a `rv_fcvt*` instruction but handles 8/16-bit cases where the
@@ -2673,7 +2729,7 @@
 ;;   sext.{b,h,w} a0, a0
 ;;   neg a1, a0
 ;;   max a0, a0, a1
-(rule 0 (lower (iabs (ty_int_ref_scalar_64 ty) x))
+(rule 0 (lower (iabs (ty_int_ref_scalar_64_extract ty) x))
   (let ((extended XReg (sext x))
         (negated XReg (rv_neg extended)))
     (gen_select_xreg (cmp_gt extended negated) extended negated)))
@@ -2812,7 +2868,7 @@
 (rule 0 (lower (splat ty n @ (value_type (ty_supported_float_full _))))
   (rv_vfmv_vf n ty))
 
-(rule 1 (lower (splat ty n @ (value_type (ty_int_ref_scalar_64 _))))
+(rule 1 (lower (splat ty n @ (value_type (ty_int_ref_scalar_64_extract _))))
   (rv_vmv_vx n ty))
 
 (rule 2 (lower (splat ty (iconst _ (u64_from_imm64 (imm5_from_u64 imm)))))
@@ -3123,7 +3179,7 @@
 
 ;; Rules for `get_exception_handler_address` ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
-(rule (lower (get_exception_handler_address _ (u64_from_imm64 idx) block))
+(rule (lower (get_exception_handler_address _ block (u64_from_imm64 idx)))
       (let ((succ_label MachLabel (block_exn_successor_label block idx)))
         (rv64_label_address succ_label)))
 

@@ -268,7 +268,7 @@ pub mod foo {
                     wasmtime::component::ResourceType::host::<Y>(),
                     move |caller: &wasmtime::component::Accessor<T>, rep| {
                         wasmtime::component::__internal::Box::pin(async move {
-                            let accessor = &caller.with_getter(host_getter);
+                            let accessor = &caller.with_getter::<D>(host_getter);
                             wasmtime::ToWasmtimeResult::to_wasmtime_result(
                                 HostYWithStore::<
                                     T,
@@ -293,7 +293,7 @@ pub mod foo {
                 T: 'static + Send,
             {
                 let mut inst = linker.instance("foo:foo/transitive-import")?;
-                add_to_linker_instance(&mut inst, host_getter)
+                add_to_linker_instance::<T, D>(&mut inst, host_getter)
             }
         }
     }

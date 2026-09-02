@@ -1,8 +1,8 @@
 use crate::prelude::*;
 use crate::runtime::vm::{self, VMGlobalDefinition, VMGlobalKind, VMOpaqueContext};
 use crate::{
-    AnyRef, AsContext, AsContextMut, ExnRef, ExternRef, Func, GlobalType, HeapType, Mutability,
-    Ref, Val, ValType,
+    AnyRef, AsContext, AsContextMut, ExnRef, ExternRef, Func, GlobalType, HeapTopType, HeapType,
+    Mutability, Ref, Val, ValType,
     store::{AutoAssertNoGc, InstanceId, StoreId, StoreInstanceId, StoreOpaque},
     trampoline::generate_global_export,
 };
@@ -77,6 +77,9 @@ impl Global {
     ///
     /// Returns an error if the `ty` provided does not match the type of the
     /// value `val`, or if `val` comes from a different store than `store`.
+    ///
+    /// Returns an error if the content type of `ty` was not created with the
+    /// same [`Engine`](crate::Engine) as `store`.
     ///
     /// This function will return an [`OutOfMemory`][crate::OutOfMemory] error when
     /// memory allocation fails. See the `OutOfMemory` type's documentation for
@@ -179,11 +182,13 @@ impl Global {
                     #[cfg(feature = "transaction")]
                     if ref_ty.is_transactional_ref() {
                         let raw = match ref_ty.heap_type().top() {
-                            HeapType::Func => vm::ValRaw::funcref(definition.as_func_ref().cast()),
-                            HeapType::Extern => vm::ValRaw::externref(*definition.as_u32()),
-                            HeapType::Any => vm::ValRaw::anyref(*definition.as_u32()),
+                            HeapTopType::Func => {
+                                vm::ValRaw::funcref(definition.as_func_ref().cast())
+                            }
+                            HeapTopType::Extern => vm::ValRaw::externref(*definition.as_u32()),
+                            HeapTopType::Any => vm::ValRaw::anyref(*definition.as_u32()),
                             other => unreachable!(
-                                "unsupported transactional reference hierarchy: {other}"
+                                "unsupported transactional reference hierarchy: {other:?}"
                             ),
                         };
                         return Val::transaction_ref_from_raw_no_gc(store, raw, ref_ty)
@@ -346,7 +351,7 @@ impl Global {
         if let Some(ref_ty) = self._ty(store).content().as_ref() {
             #[cfg(feature = "transaction")]
             if ref_ty.is_transactional_ref() {
-                if matches!(ref_ty.heap_type().top(), HeapType::Extern)
+                if matches!(ref_ty.heap_type().top(), HeapTopType::Extern)
                     && let Some(gc_ref) = unsafe { self.definition(store).as_mut().as_gc_ref_mut() }
                 {
                     unsafe {
@@ -396,17 +401,6 @@ impl Global {
         }
     }
 
-    #[cfg(feature = "component-model")]
-    pub(crate) fn from_task_may_block(
-        instance: crate::component::store::StoreComponentInstanceId,
-    ) -> Global {
-        Global {
-            store: instance.store_id(),
-            instance: instance.instance().as_u32(),
-            kind: VMGlobalKind::TaskMayBlock,
-        }
-    }
-
     pub(crate) fn wasmtime_ty<'a>(&self, store: &'a StoreOpaque) -> &'a wasmtime_environ::Global {
         self.store.assert_belongs_to(store.id());
         match self.kind {
@@ -421,7 +415,7 @@ impl Global {
             }
             VMGlobalKind::Host(index) => unsafe { &store.host_globals()[index].get().as_ref().ty },
             #[cfg(feature = "component-model")]
-            VMGlobalKind::ComponentFlags(_) | VMGlobalKind::TaskMayBlock => {
+            VMGlobalKind::ComponentFlags(_) => {
                 const TY: wasmtime_environ::Global = wasmtime_environ::Global {
                     mutability: true,
                     wasm_ty: wasmtime_environ::WasmValType::I32,
@@ -439,7 +433,7 @@ impl Global {
             }
             VMGlobalKind::Host(_) => None,
             #[cfg(feature = "component-model")]
-            VMGlobalKind::ComponentFlags(_) | VMGlobalKind::TaskMayBlock => {
+            VMGlobalKind::ComponentFlags(_) => {
                 let instance = crate::component::ComponentInstanceId::from_u32(self.instance);
                 Some(
                     VMOpaqueContext::from_vmcomponent(store.component_instance(instance).vmctx())
@@ -471,8 +465,6 @@ impl Global {
             VMGlobalKind::ComponentFlags(idx) => {
                 u64::from(self.instance) << 32 | u64::from(idx.as_u32())
             }
-            #[cfg(feature = "component-model")]
-            VMGlobalKind::TaskMayBlock => u64::from(self.instance) << 32 | u64::from(u32::MAX),
         }
     }
 
@@ -504,12 +496,6 @@ impl Global {
                     .instance_flags(index)
                     .as_raw()
             }
-            #[cfg(feature = "component-model")]
-            VMGlobalKind::TaskMayBlock => store
-                .component_instance(crate::component::ComponentInstanceId::from_u32(
-                    self.instance,
-                ))
-                .task_may_block(),
         }
     }
 }

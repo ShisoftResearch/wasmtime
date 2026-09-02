@@ -14,71 +14,77 @@
 ;; function u0:0(i64 vmctx, i64, f32, i32, i32) -> i32 tail {
 ;;     ss0 = explicit_slot 4, align = 4
 ;;     region0 = 8 "VMContext+0x8"
-;;     region1 = 32 "VMContext+0x20"
-;;     region2 = 40 "VMContext+0x28"
-;;     region3 = 2147483648 "GcHeap"
+;;     region1 = 67108888 "VMStoreContext+0x18"
+;;     region2 = 32 "VMContext+0x20"
+;;     region3 = 872415232 "VMCopyingHeapData+0x0"
+;;     region4 = 872415236 "VMCopyingHeapData+0x4"
+;;     region5 = 40 "VMContext+0x28"
+;;     region6 = 1677721600 "TypeIdsArray+0x0"
+;;     region7 = 67108896 "VMStoreContext+0x20"
+;;     region8 = 536870912 "GcHeap"
+;;     region9 = 1543503872 "Stack(ss0)"
 ;;     gv0 = vmctx
 ;;     gv1 = load.i64 notrap aligned readonly can_move region0 gv0+8
-;;     gv2 = load.i64 notrap aligned gv1+24
+;;     gv2 = load.i64 notrap aligned region1 gv1+24
 ;;     sig0 = (i64 vmctx, i32, i32, i32, i32) -> i32 tail
 ;;     fn0 = colocated u805306368:24 sig0
 ;;     stack_limit = gv2
 ;;
 ;;                                 block0(v0: i64, v1: i64, v2: f32, v3: i32, v4: i32):
-;;                                     v46 = stack_addr.i64 ss0
-;;                                     store notrap v4, v46
-;; @002a                               v7 = load.i64 notrap aligned readonly can_move region1 v0+32
-;; @002a                               v8 = load.i32 notrap aligned v7
-;; @002a                               v9 = load.i32 notrap aligned v7+4
-;; @002a                               v15 = uextend.i64 v8
-;;                                     v47 = iconst.i64 32
-;; @002a                               v16 = iadd v15, v47  ; v47 = 32
-;; @002a                               v17 = uextend.i64 v9
-;; @002a                               v18 = icmp ule v16, v17
-;; @002a                               brif v18, block2, block3
+;;                                     v45 = stack_addr.i64 ss0
+;;                                     store notrap aligned region9 v4, v45
+;; @002a                               v6 = load.i64 notrap aligned readonly can_move region2 v0+32
+;; @002a                               v7 = load.i32 notrap aligned region3 v6
+;; @002a                               v8 = load.i32 notrap aligned region4 v6+4
+;; @002a                               v14 = uextend.i64 v7
+;;                                     v46 = iconst.i64 32
+;; @002a                               v15 = iadd v14, v46  ; v46 = 32
+;; @002a                               v16 = uextend.i64 v8
+;; @002a                               v17 = icmp ule v15, v16
+;; @002a                               brif v17, block2, block3
 ;;
 ;;                                 block2:
-;;                                     v63 = iconst.i32 32
-;;                                     v61 = iadd.i32 v8, v63  ; v63 = 32
-;; @002a                               store notrap aligned v61, v7
-;;                                     v64 = iconst.i32 -1342177246
-;;                                     v65 = load.i64 notrap aligned readonly can_move region0 v0+8
-;;                                     v66 = load.i64 notrap aligned readonly can_move v65+32
-;; @002a                               v32 = iadd v66, v15
-;; @002a                               store notrap aligned v64, v32  ; v64 = -1342177246
-;;                                     v67 = load.i64 notrap aligned readonly can_move region2 v0+40
-;;                                     v68 = load.i32 notrap aligned readonly can_move v67
-;; @002a                               store notrap aligned v68, v32+4
-;;                                     v69 = iconst.i64 32
-;; @002a                               istore32 notrap aligned v69, v32+8  ; v69 = 32
-;; @002a                               jump block4(v8, v32)
+;;                                     v62 = iconst.i32 32
+;;                                     v60 = iadd.i32 v7, v62  ; v62 = 32
+;; @002a                               store notrap aligned region3 v60, v6
+;;                                     v63 = iconst.i32 -1342177246
+;;                                     v64 = load.i64 notrap aligned readonly can_move region0 v0+8
+;;                                     v65 = load.i64 notrap aligned readonly can_move region7 v64+32
+;; @002a                               v31 = iadd v65, v14
+;; @002a                               store user2 region8 v63, v31  ; v63 = -1342177246
+;;                                     v66 = load.i64 notrap aligned readonly can_move region5 v0+40
+;;                                     v67 = load.i32 notrap aligned readonly can_move region6 v66
+;; @002a                               store user2 region8 v67, v31+4
+;;                                     v68 = iconst.i64 32
+;; @002a                               istore32 user2 region8 v68, v31+8  ; v68 = 32
+;; @002a                               jump block4(v7, v31)
 ;;
 ;;                                 block3 cold:
-;; @002a                               v19 = iconst.i32 -1342177246
-;; @002a                               v20 = load.i64 notrap aligned readonly can_move region2 v0+40
-;; @002a                               v21 = load.i32 notrap aligned readonly can_move v20
-;; @002a                               v6 = iconst.i32 32
-;; @002a                               v22 = iconst.i32 16
-;; @002a                               v23 = call fn0(v0, v19, v21, v6, v22), stack_map=[i32 @ ss0+0]  ; v19 = -1342177246, v6 = 32, v22 = 16
-;; @002a                               v24 = load.i64 notrap aligned readonly can_move region0 v0+8
-;; @002a                               v25 = load.i64 notrap aligned readonly can_move v24+32
-;; @002a                               v26 = uextend.i64 v23
-;; @002a                               v27 = iadd v25, v26
-;; @002a                               jump block4(v23, v27)
+;; @002a                               v18 = iconst.i32 -1342177246
+;; @002a                               v19 = load.i64 notrap aligned readonly can_move region5 v0+40
+;; @002a                               v20 = load.i32 notrap aligned readonly can_move region6 v19
+;; @002a                               v5 = iconst.i32 32
+;; @002a                               v21 = iconst.i32 16
+;; @002a                               v22 = call fn0(v0, v18, v20, v5, v21), stack_map=[i32 @ ss0+0]  ; v18 = -1342177246, v5 = 32, v21 = 16
+;; @002a                               v23 = load.i64 notrap aligned readonly can_move region0 v0+8
+;; @002a                               v24 = load.i64 notrap aligned readonly can_move region7 v23+32
+;; @002a                               v25 = uextend.i64 v22
+;; @002a                               v26 = iadd v24, v25
+;; @002a                               jump block4(v22, v26)
 ;;
-;;                                 block4(v36: i32, v37: i64):
-;; @002a                               v38 = iconst.i64 16
-;; @002a                               v39 = iadd v37, v38  ; v38 = 16
-;; @002a                               store.f32 user2 little region3 v2, v39
-;; @002a                               v40 = iconst.i64 20
-;; @002a                               v41 = iadd v37, v40  ; v40 = 20
-;; @002a                               istore8.i32 user2 little region3 v3, v41
-;;                                     v45 = load.i32 notrap v46
-;; @002a                               v42 = iconst.i64 24
-;; @002a                               v43 = iadd v37, v42  ; v42 = 24
-;; @002a                               store user2 little region3 v45, v43
-;; @002d                               jump block1(v36)
+;;                                 block4(v35: i32, v36: i64):
+;; @002a                               v37 = iconst.i64 16
+;; @002a                               v38 = iadd v36, v37  ; v37 = 16
+;; @002a                               store.f32 user2 little region8 v2, v38
+;; @002a                               v39 = iconst.i64 20
+;; @002a                               v40 = iadd v36, v39  ; v39 = 20
+;; @002a                               istore8.i32 user2 little region8 v3, v40
+;;                                     v44 = load.i32 notrap aligned region9 v45
+;; @002a                               v41 = iconst.i64 24
+;; @002a                               v42 = iadd v36, v41  ; v41 = 24
+;; @002a                               store user2 little region8 v44, v42
+;; @002d                               jump block1
 ;;
-;;                                 block1(v5: i32):
-;; @002d                               return v5
+;;                                 block1:
+;; @002d                               return v35
 ;; }

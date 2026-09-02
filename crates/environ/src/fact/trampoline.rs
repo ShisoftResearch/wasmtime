@@ -16,13 +16,12 @@
 //! can be somewhat arbitrary, an intentional decision.
 
 use crate::component::{
-    CanonicalAbiInfo, ComponentTypesBuilder, FLAG_MAY_LEAVE, FixedEncoding as FE, FlatType,
-    InterfaceType, MAX_FLAT_ASYNC_PARAMS, MAX_FLAT_PARAMS, PREPARE_ASYNC_NO_RESULT,
-    PREPARE_ASYNC_WITH_RESULT, START_FLAG_ASYNC_CALLEE, StringEncoding, Transcode,
-    TypeComponentLocalErrorContextTableIndex, TypeEnumIndex, TypeFixedLengthListIndex,
-    TypeFlagsIndex, TypeFutureTableIndex, TypeListIndex, TypeMapIndex, TypeOptionIndex,
-    TypeRecordIndex, TypeResourceTableIndex, TypeResultIndex, TypeStreamTableIndex, TypeTupleIndex,
-    TypeVariantIndex, VariantInfo,
+    CanonicalAbiInfo, ComponentTypesBuilder, FixedEncoding as FE, FlatType, InterfaceType,
+    MAX_FLAT_ASYNC_PARAMS, MAX_FLAT_PARAMS, PREPARE_ASYNC_NO_RESULT, PREPARE_ASYNC_WITH_RESULT,
+    START_FLAG_ASYNC_CALLEE, StringEncoding, Transcode, TypeComponentLocalErrorContextTableIndex,
+    TypeEnumIndex, TypeFixedLengthListIndex, TypeFlagsIndex, TypeFutureTableIndex, TypeListIndex,
+    TypeMapIndex, TypeOptionIndex, TypeRecordIndex, TypeResourceTableIndex, TypeResultIndex,
+    TypeStreamTableIndex, TypeTupleIndex, TypeVariantIndex, VariantInfo,
 };
 use crate::fact::signature::Signature;
 use crate::fact::transcode::Transcoder;
@@ -31,7 +30,7 @@ use crate::fact::{
     LinearMemoryOptions, Module, Options,
 };
 use crate::prelude::*;
-use crate::{FuncIndex, GlobalIndex, IndexType, Trap};
+use crate::{FuncIndex, GlobalIndex, IndexType, NUM_COMPONENT_CONTEXT_SLOTS, Trap};
 use std::collections::HashMap;
 use std::mem;
 use std::ops::Range;
@@ -112,19 +111,6 @@ pub(super) fn compile(module: &mut Module<'_>, adapter: &AdapterData) {
             lower_sig,
             lift_sig,
         )
-    }
-
-    // If the lift and lower instances are equal, or if one is an ancestor of
-    // the other, we trap unconditionally.  This ensures that recursive
-    // reentrance via an adapter is impossible.
-    if adapter.lift.instance == adapter.lower.instance
-        || adapter.lower.ancestors.contains(&adapter.lift.instance)
-        || adapter.lift.ancestors.contains(&adapter.lower.instance)
-    {
-        let (mut compiler, _, _) = compiler(module, adapter);
-        compiler.trap(Trap::CannotEnterComponent);
-        compiler.finish();
-        return;
     }
 
     // This closure compiles a function to be exported to the host which host to
@@ -701,9 +687,9 @@ impl<'a, 'b> Compiler<'a, 'b> {
             .map(|(i, ty)| (i as u32, *ty))
             .collect::<Vec<_>>();
 
-        self.set_flag(adapter.lift.flags, FLAG_MAY_LEAVE, false);
+        let saved = self.clear_may_leave(adapter.lift.flags);
         self.translate_params(adapter, &param_locals);
-        self.set_flag(adapter.lift.flags, FLAG_MAY_LEAVE, true);
+        self.restore_may_leave(adapter.lift.flags, saved);
 
         self.finish();
     }
@@ -727,7 +713,7 @@ impl<'a, 'b> Compiler<'a, 'b> {
             .map(|(i, ty)| (i as u32, *ty))
             .collect::<Vec<_>>();
 
-        self.set_flag(adapter.lower.flags, FLAG_MAY_LEAVE, false);
+        let saved = self.clear_may_leave(adapter.lower.flags);
         // Note that we pass `param_locals` as _both_ the `param_locals` and
         // `result_locals` parameters to `translate_results`.  That's because
         // the _parameters_ to `task.return` are actually the _results_ that the
@@ -739,7 +725,7 @@ impl<'a, 'b> Compiler<'a, 'b> {
         // the import is lowered async, in which case `translate_results` will
         // use that pointer to store the results.
         self.translate_results(adapter, &param_locals, &param_locals);
-        self.set_flag(adapter.lower.flags, FLAG_MAY_LEAVE, true);
+        self.restore_may_leave(adapter.lower.flags, saved);
 
         self.finish()
     }
@@ -763,35 +749,22 @@ impl<'a, 'b> Compiler<'a, 'b> {
         // This inserts the initial check required by `canon_lower` that the
         // caller instance can be left and additionally checks the
         // flags on the callee if necessary whether it can be entered.
-        self.trap_if_not_flag(
-            adapter.lower.flags,
-            FLAG_MAY_LEAVE,
-            Trap::CannotLeaveComponent,
-        );
+        //
+        // The loaded `may_leave` value is saved into `saved_lower_may_leave`
+        // so that it can be restored after results are translated below
+        // without reloading the global.
+        let saved_lower_may_leave =
+            self.trap_if_not_may_leave(adapter.lower.flags, Trap::CannotLeaveComponent);
 
-        let old_task_may_block = if self.module.tunables.concurrency_support {
-            // Save, clear, and later restore the `may_block` field.
-            let task_may_block = self.module.import_task_may_block();
-            let old_task_may_block = if self.types[adapter.lift.ty].async_ {
-                self.instruction(GlobalGet(task_may_block.as_u32()));
-                self.instruction(I32Eqz);
-                self.instruction(If(BlockType::Empty));
-                self.trap(Trap::CannotBlockSyncTask);
-                self.instruction(End);
-                None
-            } else {
-                let task_may_block = self.module.import_task_may_block();
-                self.instruction(GlobalGet(task_may_block.as_u32()));
-                let old_task_may_block = self.local_set_new_tmp(ValType::I32);
-                self.instruction(I32Const(0));
-                self.instruction(GlobalSet(task_may_block.as_u32()));
-                Some(old_task_may_block)
-            };
-
+        if self.module.tunables.concurrency_support {
             // Push a task onto the current task stack.
             //
-            // FIXME: Apply the optimizations described in #12311.
-
+            // Note that for sync-to-sync calls, we replace this call with
+            // inline code for lazy/deferred task creation during translation to
+            // CLIF. This avoids task creation and out-of-line calls in the
+            // adapter for most sync-to-sync calls, since most sync-to-sync
+            // calls do not do anything to force the task's creation
+            // (e.g. adjust backpressure).
             self.instruction(I32Const(
                 i32::try_from(adapter.lower.instance.as_u32()).unwrap(),
             ));
@@ -805,8 +778,6 @@ impl<'a, 'b> Compiler<'a, 'b> {
             ));
             let enter_sync_call = self.module.import_enter_sync_call();
             self.instruction(Call(enter_sync_call.as_u32()));
-
-            old_task_may_block
         } else if self.emit_resource_call {
             assert!(!self.types[adapter.lift.ty].async_);
             self.instruction(I32Const(
@@ -818,13 +789,10 @@ impl<'a, 'b> Compiler<'a, 'b> {
             ));
             let enter_sync_call = self.module.import_enter_sync_call();
             self.instruction(Call(enter_sync_call.as_u32()));
-            None
-        } else {
-            None
-        };
+        }
 
-        // Perform the translation of arguments. Note that `FLAG_MAY_LEAVE` is
-        // cleared around this invocation for the callee as per the
+        // Perform the translation of arguments. Note that the `may_leave` flag
+        // is cleared around this invocation for the callee as per the
         // `canon_lift` definition in the spec. Additionally note that the
         // precise ordering of traps here is not required since internal state
         // is not visible to either instance and a trap will "lock down" both
@@ -832,10 +800,32 @@ impl<'a, 'b> Compiler<'a, 'b> {
         // reorder lifts/lowers and flags and such as is necessary and
         // convenient here.
         //
-        // TODO: if translation doesn't actually call any functions in either
-        // instance then there's no need to set/clear the flag here and that can
-        // be optimized away.
-        self.set_flag(adapter.lift.flags, FLAG_MAY_LEAVE, false);
+        // The clear-and-restore is structured (a constant `0` store to clear,
+        // then a store of the saved original value to restore) so that if
+        // translation doesn't actually call any functions in either instance
+        // then a future dead-store elimination pass in Cranelift can remove all
+        // the flag juggling entirely (other than trapping when `!may_leave`):
+        //
+        //     may_leave = load vmctx+MAY_LEAVE_OFFSET      ;; (0)
+        //     trapz may_leave
+        //
+        //     ...
+        //
+        //     zero = iconst 0
+        //     store zero, vmctx+MAY_LEAVE_OFFSET           ;; (1)
+        //
+        //     ...
+        //
+        //     store may_leave, vmctx+MAY_LEAVE_OFFSET      ;; (2)
+        //
+        // First, the dead-store elimination pass will see that the the store at
+        // (1) is dead and remove it. Then, the idempotent-store eliminator will
+        // recognize that the store at (2) is storing the same value that the
+        // memory location already contains and it will also be removed. The
+        // more we can reuse locals to make this idempotency obvious, rather
+        // than force Cranelift's optimizer to rediscover this information, the
+        // better.
+        let saved_lift_may_leave = self.clear_may_leave(adapter.lift.flags);
         let param_locals = lower_sig
             .params
             .iter()
@@ -843,12 +833,14 @@ impl<'a, 'b> Compiler<'a, 'b> {
             .map(|(i, ty)| (i as u32, *ty))
             .collect::<Vec<_>>();
         self.translate_params(adapter, &param_locals);
-        self.set_flag(adapter.lift.flags, FLAG_MAY_LEAVE, true);
+        self.restore_may_leave(adapter.lift.flags, saved_lift_may_leave);
 
         // With all the arguments on the stack the actual target function is
         // now invoked. The core wasm results of the function are then placed
         // into locals for result translation afterwards.
+
         self.instruction(Call(adapter.callee.as_u32()));
+
         let mut result_locals = Vec::with_capacity(lift_sig.results.len());
         let mut temps = Vec::new();
         for ty in lift_sig.results.iter().rev() {
@@ -857,6 +849,15 @@ impl<'a, 'b> Compiler<'a, 'b> {
             temps.push(local);
         }
         result_locals.reverse();
+
+        // The `exit-sync-call` intrinsic below will clobber this task's context
+        // slots, but if we've got a post-return we'll want to restore them
+        // temporarily for that. Save them if it's necessary.
+        let callee_context = if adapter.lift.post_return.is_some() {
+            self.save_context()
+        } else {
+            Vec::new()
+        };
 
         // Handle a few things related to the concurrent task infrastructure
         // after the callee has finished, such as:
@@ -871,7 +872,9 @@ impl<'a, 'b> Compiler<'a, 'b> {
         // lowering below may call realloc which is in the context of the
         // caller's task, not the callee.
         //
-        // FIXME: Apply the optimizations described in #12311.
+        // Note that for sync-to-sync calls, we will emit inline code during
+        // translation to CLIF to avoid actually calling out to a libcall when
+        // the deferred task's allocation was never forced.
         if self.emit_resource_call || self.module.tunables.concurrency_support {
             let exit_sync_call = self.module.import_exit_sync_call();
             self.instruction(Call(exit_sync_call.as_u32()));
@@ -882,34 +885,29 @@ impl<'a, 'b> Compiler<'a, 'b> {
         // order of everything doesn't matter since intermediate states cannot
         // be witnessed, hence the setting of flags here to encapsulate both
         // liftings and lowerings.
-        //
-        // TODO: like above the management of the `MAY_LEAVE` flag can probably
-        // be elided here for "simple" results.
-        self.set_flag(adapter.lower.flags, FLAG_MAY_LEAVE, false);
+        self.set_may_leave_false(adapter.lower.flags);
         self.translate_results(adapter, &param_locals, &result_locals);
-        self.set_flag(adapter.lower.flags, FLAG_MAY_LEAVE, true);
+        self.restore_may_leave(adapter.lower.flags, saved_lower_may_leave);
 
         // And finally post-return state is handled here once all results/etc
         // are all translated.
+        //
+        // Note that for this call the callee's previous context is shuffled
+        // in-and-then-back-out after the call.
         if let Some(func) = adapter.lift.post_return {
+            let caller_context = self.save_context();
+            self.restore_context(callee_context);
             for (result, _) in result_locals.iter() {
                 self.instruction(LocalGet(*result));
             }
             self.instruction(Call(func.as_u32()));
+            self.restore_context(caller_context);
+        } else {
+            assert!(callee_context.is_empty());
         }
 
         for tmp in temps {
             self.free_temp_local(tmp);
-        }
-
-        if self.module.tunables.concurrency_support {
-            // Restore old `may_block_field`
-            if let Some(old_task_may_block) = old_task_may_block {
-                let task_may_block = self.module.import_task_may_block();
-                self.instruction(LocalGet(old_task_may_block.idx));
-                self.instruction(GlobalSet(task_may_block.as_u32()));
-                self.free_temp_local(old_task_may_block);
-            }
         }
 
         self.exit_exception_barrier();
@@ -3575,26 +3573,58 @@ impl<'a, 'b> Compiler<'a, 'b> {
         }
     }
 
-    fn trap_if_not_flag(&mut self, flags_global: GlobalIndex, flag_to_test: i32, trap: Trap) {
+    /// Loads the `may_leave` flag for the given instance, traps with `trap` if
+    /// it is not set, and returns a temporary local holding the loaded value
+    /// so that it can later be restored with `restore_may_leave` without
+    /// reloading the global.
+    ///
+    /// The `may_leave` flag is a boolean (0 or 1) so no masking is required.
+    fn trap_if_not_may_leave(&mut self, flags_global: GlobalIndex, trap: Trap) -> TempLocal {
+        self.instruction(Block(BlockType::Empty));
         self.instruction(GlobalGet(flags_global.as_u32()));
-        self.instruction(I32Const(flag_to_test));
-        self.instruction(I32And);
-        self.instruction(I32Eqz);
-        self.instruction(If(BlockType::Empty));
+        // Save the flag's value (known to be `true` whenever the trap below is
+        // not taken) into a temporary for later restoration.
+        let saved = self.local_tee_new_tmp(ValType::I32);
+        self.instruction(BrIf(0));
         self.trap(trap);
         self.instruction(End);
+        saved
     }
 
-    fn set_flag(&mut self, flags_global: GlobalIndex, flag_to_set: i32, value: bool) {
+    /// Saves the current value of the `may_leave` flag into a fresh temporary
+    /// local (returned) and then clears the flag to `false`.
+    fn clear_may_leave(&mut self, flags_global: GlobalIndex) -> TempLocal {
         self.instruction(GlobalGet(flags_global.as_u32()));
-        if value {
-            self.instruction(I32Const(flag_to_set));
-            self.instruction(I32Or);
-        } else {
-            self.instruction(I32Const(!flag_to_set));
-            self.instruction(I32And);
-        }
+        let saved = self.local_set_new_tmp(ValType::I32);
+        self.set_may_leave_false(flags_global);
+        saved
+    }
+
+    /// Sets the `may_leave` flag to `false` by storing a constant `0`.
+    ///
+    /// Since there is only a single flag there is no need to reload the global
+    /// and mask: storing `0` is sufficient.
+    fn set_may_leave_false(&mut self, flags_global: GlobalIndex) {
+        self.instruction(I32Const(0));
         self.instruction(GlobalSet(flags_global.as_u32()));
+    }
+
+    /// Restores the `may_leave` flag to the value previously saved in `saved`
+    /// (via `clear_may_leave` or `trap_if_not_may_leave`) and frees the
+    /// temporary local.
+    ///
+    /// Storing the previously-loaded value (rather than reloading the global
+    /// and or-ing in the flag bit) makes it clear in the generated CLIF that
+    /// the same value that was there before is being written back. Combined
+    /// with the constant `0` store in `set_may_leave_false`, this lets a future
+    /// dead-store-elimination pass remove the clear-to-`false` store which will
+    /// then allow our idempotent-store elimination to remove this restore for
+    /// adapters whose body never touches the flag (e.g. simple inlined
+    /// callees).
+    fn restore_may_leave(&mut self, flags_global: GlobalIndex, saved: TempLocal) {
+        self.instruction(LocalGet(saved.idx));
+        self.instruction(GlobalSet(flags_global.as_u32()));
+        self.free_temp_local(saved);
     }
 
     fn assert_aligned(&mut self, ty: &InterfaceType, mem: &Memory) {
@@ -3658,7 +3688,7 @@ impl<'a, 'b> Compiler<'a, 'b> {
                 self.ptr_uconst(mem_opts, 0);
                 self.ptr_uconst(mem_opts, align);
                 self.alloc_size(mem_opts, &size);
-                self.instruction(Call(realloc.as_u32()));
+                self.call_realloc(realloc);
                 let addr = self.local_set_new_tmp(mem_opts.ptr());
                 self.memory_operand(opts, addr, size, align, oob_trap)
             }
@@ -3687,7 +3717,7 @@ impl<'a, 'b> Compiler<'a, 'b> {
                 self.alloc_size(mem_opts, &prev_size);
                 self.ptr_uconst(mem_opts, align);
                 self.alloc_size(mem_opts, &size);
-                self.instruction(Call(realloc.as_u32()));
+                self.call_realloc(realloc);
                 self.instruction(LocalSet(ptr.idx));
                 self.validate_guest_pointer(opts, &ptr, &size, align, oob_trap)
             }
@@ -3868,13 +3898,62 @@ impl<'a, 'b> Compiler<'a, 'b> {
         local.needs_free = false;
     }
 
+    /// Reads all of the current task's `context.{get,set}` slots into fresh
+    /// temporary locals which can later be handed to `restore_context`.
+    fn save_context(&mut self) -> Vec<TempLocal> {
+        if !self.module.tunables.concurrency_support {
+            return Vec::new();
+        }
+        let mut saved = Vec::new();
+        for slot in 0..NUM_COMPONENT_CONTEXT_SLOTS {
+            let get = self.module.import_context_get(slot);
+            self.instruction(Call(get.as_u32()));
+            saved.push(self.local_set_new_tmp(ValType::I32));
+        }
+        saved
+    }
+
+    /// Stores zero into all of the current task's `context.{get,set}` slots.
+    fn clear_context(&mut self) {
+        if !self.module.tunables.concurrency_support {
+            return;
+        }
+        for slot in 0..NUM_COMPONENT_CONTEXT_SLOTS {
+            let set = self.module.import_context_set(slot);
+            self.instruction(I32Const(0));
+            self.instruction(Call(set.as_u32()));
+        }
+    }
+
+    /// Stores the slot values previously read by `save_context` back into the
+    /// current task's `context.{get,set}` slots.
+    fn restore_context(&mut self, saved: Vec<TempLocal>) {
+        for (slot, local) in saved.into_iter().enumerate() {
+            let set = self.module.import_context_set(slot);
+            self.instruction(LocalGet(local.idx));
+            self.instruction(Call(set.as_u32()));
+            self.free_temp_local(local);
+        }
+    }
+
+    /// Emits a call to a guest `realloc` function.
+    ///
+    /// Note that this has special handling of the current task's
+    /// `context.{get,set}` slots, namely they're saved/restored around this
+    /// call and zero'd out during the call.
+    fn call_realloc(&mut self, realloc: FuncIndex) {
+        let saved = self.save_context();
+        self.clear_context();
+        self.instruction(Call(realloc.as_u32()));
+        self.restore_context(saved);
+    }
+
     fn instruction(&mut self, instr: Instruction) {
         instr.encode(&mut self.code);
     }
 
     fn trap(&mut self, trap: Trap) {
-        let trap_func = self.module.import_trap();
-        self.instruction(I32Const(trap as i32));
+        let trap_func = self.module.import_trap(trap);
         self.instruction(Call(trap_func.as_u32()));
         self.instruction(Unreachable);
     }

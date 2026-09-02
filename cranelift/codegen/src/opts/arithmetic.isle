@@ -5,7 +5,7 @@
 ;; the right, and thus only simplify patterns like `x+0`, not `0+x`.
 
 ;; x+0 == x.
-(rule (simplify (iadd ty
+(rule iadd_x_plus_zero (simplify (iadd ty
                       x
                       (iconst_u ty 0)))
       (subsume x))
@@ -180,8 +180,6 @@
 ;; `iconst` of that type.
 (rule (simplify (imul ty x (iconst _ (imm64_power_of_two c))))
       (ishl ty x (iconst ty (imm64 c))))
-(rule (simplify (imul ty (iconst _ (imm64_power_of_two c)) x))
-      (ishl ty x (iconst ty (imm64 c))))
 
 ;; fneg(fneg(x)) == x.
 (rule (simplify (fneg ty (fneg ty x))) (subsume x))
@@ -193,7 +191,7 @@
 
 ;; If both of the multiplied arguments to an `fmul` are negated then remove
 ;; both of them since they cancel out.
-(rule (simplify (fmul ty (fneg ty x) (fneg ty y)))
+(rule fmul_fneg_fneg (simplify (fmul ty (fneg ty x) (fneg ty y)))
       (fmul ty x y))
 
 ;; Detect people open-coding `mulhi`: (x as big * y as big) >> bits
@@ -305,6 +303,10 @@
 (rule (simplify (isub ty (bor ty y x) (band ty x y))) (bxor ty x y))
 (rule (simplify (isub ty (bor ty y x) (band ty y x))) (bxor ty x y))
 
+;; (x & y) - (x | y) --> -(x ^ y)
+(rule (simplify (isub ty (band ty x y) (bor ty x y))) (ineg ty (bxor ty x y)))
+(rule (simplify (isub ty (band ty y x) (bor ty x y))) (ineg ty (bxor ty x y)))
+
 ;; (x + y) - (x & y)  ==>  (x | y)
 (rule (simplify (isub ty (iadd ty x y) (band ty x y))) (bor ty x y))
 (rule (simplify (isub ty (iadd ty x y) (band ty y x))) (bor ty x y))
@@ -317,6 +319,16 @@
 (rule (simplify (isub ty (bor ty y x) (bxor ty x y))) (band ty x y))
 (rule (simplify (isub ty (bor ty y x) (bxor ty y x))) (band ty x y))
 
+;; (x ^ y) - (x | y) --> -(x & y)
+(rule (simplify (isub ty (bxor ty x y) (bor ty x y))) (ineg ty (band ty x y)))
+(rule (simplify (isub ty (bxor ty x y) (bor ty y x))) (ineg ty (band ty x y)))
+
+;; (x ^ y) + 2 * (x & y) --> x + y
+(rule (simplify (iadd ty (bxor ty x y) (ishl ty (band ty x y) (iconst_u ty 1)))) (iadd ty x y))
+(rule (simplify (iadd ty (bxor ty x y) (ishl ty (band ty y x) (iconst_u ty 1)))) (iadd ty x y))
+(rule (simplify (iadd ty (ishl ty (band ty x y) (iconst_u ty 1)) (bxor ty x y))) (iadd ty x y))
+(rule (simplify (iadd ty (ishl ty (band ty x y) (iconst_u ty 1)) (bxor ty y x))) (iadd ty x y))
+
 ;; (~x) + x == -1
 (rule (simplify (iadd ty (bnot ty x) x)) (iconst_s ty -1))
 (rule (simplify (iadd ty x (bnot ty x))) (iconst_s ty -1))
@@ -326,6 +338,9 @@
 (rule (simplify (isub ty (iadd ty x y) (iadd ty z x))) (isub ty y z))
 (rule (simplify (isub ty (iadd ty y x) (iadd ty x z))) (isub ty y z))
 (rule (simplify (isub ty (iadd ty y x) (iadd ty z x))) (isub ty y z))
+
+;; (x - y) + (y - x) --> 0
+(rule (simplify (iadd ty (isub ty x y) (isub ty y x))) (subsume (iconst_u ty 0)))
 
 ;; ((x - z) - (y - z)) --> (x - y)
 (rule (simplify (isub ty (isub ty x z) (isub ty y z))) (isub ty x y))
@@ -569,4 +584,39 @@
 (rule (simplify (ult ty (umax ty y x) x)) (iconst_u ty 0))
 
 ;; (-X) * C = X * (-C)
-(rule (simplify (imul (fits_in_64 ty) (ineg ty x) (iconst ty y))) (imul ty x (iconst ty (imm64_neg ty y))))
+(rule imul_ineg_const (simplify (imul (fits_in_64 ty) (ineg ty x) (iconst ty y))) (imul ty x (iconst ty (imm64_neg ty y))))
+
+;; -(~x) --> x + 1
+(rule (simplify (ineg ty (bnot ty x))) (iadd ty x (iconst_u ty 1)))
+
+;; ~(-x) --> x - 1.
+(rule (simplify (bnot ty (ineg ty x))) (isub ty x (iconst_u ty 1)))
+
+;; -1 - x --> ~x
+(rule (simplify (isub ty (iconst_s ty -1) x)) (bnot ty x))
+
+;; Negate integer constants at compile time.
+(rule (simplify (ineg (fits_in_64 ty) (iconst ty x)))
+      (iconst ty (imm64_neg ty x)))
+
+;; -(X * C) = X * (-C)
+(rule (simplify (ineg (fits_in_64 ty) (imul ty x (iconst ty c))))
+      (imul ty x (iconst ty (imm64_neg ty c))))
+
+;; x - (-y << z) = x + (y << z)
+(rule (simplify (isub ty x (ishl ty (ineg ty y) z))) (iadd ty x (ishl ty y z)))
+
+;; (x << y) | (z << y) = (x | z) << y, and variants
+(rule (simplify (bxor ty (ishl ty x y) (ishl ty z y))) (ishl ty (bxor ty x z) y))
+(rule (simplify (bxor ty (sshr ty x y) (sshr ty z y))) (sshr ty (bxor ty x z) y))
+(rule (simplify (bxor ty (ushr ty x y) (ushr ty z y))) (ushr ty (bxor ty x z) y))
+
+;; (max (-x) x) * (max (-x) x) = x * x
+(rule (simplify (imul ty (smax ty (ineg ty x) x) (smax ty (ineg ty x) x))) (imul ty x x))
+(rule (simplify (imul ty (smax ty (ineg ty x) x) (smax ty x (ineg ty x)))) (imul ty x x))
+(rule (simplify (imul ty (smax ty x (ineg ty x)) (smax ty (ineg ty x) x))) (imul ty x x))
+(rule (simplify (imul ty (smax ty x (ineg ty x)) (smax ty x (ineg ty x)))) (imul ty x x))
+(rule (simplify (imul ty (umax ty (ineg ty x) x) (umax ty (ineg ty x) x))) (imul ty x x))
+(rule (simplify (imul ty (umax ty (ineg ty x) x) (umax ty x (ineg ty x)))) (imul ty x x))
+(rule (simplify (imul ty (umax ty x (ineg ty x)) (umax ty (ineg ty x) x))) (imul ty x x))
+(rule (simplify (imul ty (umax ty x (ineg ty x)) (umax ty x (ineg ty x)))) (imul ty x x))

@@ -50,13 +50,13 @@
 )
 ;; function u0:0(i64 vmctx, i64, i64, i64) tail {
 ;;     region0 = 8 "VMContext+0x8"
-;;     region1 = 72 "VMContext+0x48"
-;;     region2 = 268435560 "VMStoreContext+0x68"
-;;     region3 = 104 "VMContext+0x68"
-;;     region4 = 136 "VMContext+0x88"
+;;     region1 = 67108888 "VMStoreContext+0x18"
+;;     region2 = 1207959576 "VMFunctionImport+0x18"
+;;     region3 = 67108968 "VMStoreContext+0x68"
+;;     region4 = 1946157056 "UnsafeIntrinsicMemory"
 ;;     gv0 = vmctx
 ;;     gv1 = load.i64 notrap aligned readonly can_move region0 gv0+8
-;;     gv2 = load.i64 notrap aligned gv1+24
+;;     gv2 = load.i64 notrap aligned region1 gv1+24
 ;;     sig0 = (i64 vmctx, i64) -> i64 tail
 ;;     sig1 = (i64 vmctx, i64, i64, i64, i64) -> i32 tail
 ;;     sig2 = (i64 vmctx, i64, i64, i64, i64, i32) tail
@@ -72,11 +72,11 @@
 ;; @01b0                               v13 = bor v11, v12
 ;; @01b0                               v15 = iconst.i64 0
 ;; @01aa                               v6 = load.i64 notrap aligned readonly can_move region0 v0+8
-;; @01aa                               v7 = load.i64 notrap aligned readonly can_move region2 v6+104
+;; @01aa                               v7 = load.i64 notrap aligned readonly can_move region3 v6+104
 ;; @01b0                               v14 = iadd v7, v2
 ;; @01b0                               v16 = select_spectre_guard v13, v15, v14  ; v15 = 0
 ;; @01b0                               trapz v16, heap_oob
-;; @01b0                               v17 = load.i32 notrap aligned v16
+;; @01b0                               v17 = load.i32 notrap aligned region4 v16
 ;; @01bf                               v25, v26 = uadd_overflow v2, v9  ; v9 = 4
 ;; @01bf                               v27 = icmp ugt v25, v3
 ;; @01bf                               v28 = bor v26, v27
@@ -84,7 +84,7 @@
 ;; @01bf                               trapz v31, heap_oob
 ;; @01bc                               v21 = iconst.i32 1
 ;; @01be                               v22 = iadd v17, v21  ; v21 = 1
-;; @01bf                               store notrap aligned v22, v31
+;; @01bf                               store notrap aligned region4 v22, v31
 ;; @01c1                               jump block1
 ;;
 ;;                                 block1:

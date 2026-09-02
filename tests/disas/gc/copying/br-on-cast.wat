@@ -17,44 +17,42 @@
 )
 ;; function u0:0(i64 vmctx, i64, i32) tail {
 ;;     region0 = 8 "VMContext+0x8"
-;;     region1 = 40 "VMContext+0x28"
-;;     region2 = 2147483648 "GcHeap"
-;;     region3 = 72 "VMContext+0x48"
-;;     region4 = 56 "VMContext+0x38"
-;;     region5 = 104 "VMContext+0x68"
-;;     region6 = 88 "VMContext+0x58"
+;;     region1 = 67108888 "VMStoreContext+0x18"
+;;     region2 = 40 "VMContext+0x28"
+;;     region3 = 1677721600 "TypeIdsArray+0x0"
+;;     region4 = 67108896 "VMStoreContext+0x20"
+;;     region5 = 67108904 "VMStoreContext+0x28"
+;;     region6 = 536870912 "GcHeap"
+;;     region7 = 1207959576 "VMFunctionImport+0x18"
+;;     region8 = 1207959560 "VMFunctionImport+0x8"
 ;;     gv0 = vmctx
 ;;     gv1 = load.i64 notrap aligned readonly can_move region0 gv0+8
-;;     gv2 = load.i64 notrap aligned gv1+24
-;;     gv3 = vmctx
-;;     gv4 = load.i64 notrap aligned readonly can_move region0 gv3+8
-;;     gv5 = load.i64 notrap aligned readonly can_move gv4+32
-;;     gv6 = load.i64 notrap aligned gv4+40
+;;     gv2 = load.i64 notrap aligned region1 gv1+24
 ;;     sig0 = (i64 vmctx, i64) tail
 ;;     stack_limit = gv2
 ;;
 ;;                                 block0(v0: i64, v1: i64, v2: i32):
-;; @002f                               v4 = iconst.i32 0
-;; @002f                               v5 = icmp eq v2, v4  ; v4 = 0
-;; @002f                               brif v5, block5(v4), block3  ; v4 = 0
+;; @002f                               v3 = iconst.i32 0
+;; @002f                               v4 = icmp eq v2, v3  ; v3 = 0
+;; @002f                               brif v4, block5(v3), block3  ; v3 = 0
 ;;
 ;;                                 block3:
-;; @002f                               v8 = iconst.i32 1
-;; @002f                               v9 = band.i32 v2, v8  ; v8 = 1
-;;                                     v28 = iconst.i32 0
-;; @002f                               brif v9, block5(v28), block4  ; v28 = 0
+;; @002f                               v7 = iconst.i32 1
+;; @002f                               v8 = band.i32 v2, v7  ; v7 = 1
+;;                                     v26 = iconst.i32 0
+;; @002f                               brif v8, block5(v26), block4  ; v26 = 0
 ;;
 ;;                                 block4:
-;; @002f                               v26 = load.i64 notrap aligned readonly can_move region0 v0+8
-;; @002f                               v14 = load.i64 notrap aligned readonly can_move v26+32
-;; @002f                               v13 = uextend.i64 v2
-;; @002f                               v15 = iadd v14, v13
+;; @002f                               v13 = load.i64 notrap aligned readonly can_move region0 v0+8
+;; @002f                               v14 = load.i64 notrap aligned readonly can_move region4 v13+32
+;; @002f                               v12 = uextend.i64 v2
+;; @002f                               v15 = iadd v14, v12
 ;; @002f                               v16 = iconst.i64 4
 ;; @002f                               v17 = iadd v15, v16  ; v16 = 4
-;; @002f                               v18 = load.i32 user2 readonly region2 v17
-;; @002f                               v11 = load.i64 notrap aligned readonly can_move region1 v0+40
-;; @002f                               v12 = load.i32 notrap aligned readonly can_move v11
-;; @002f                               v19 = icmp eq v18, v12
+;; @002f                               v18 = load.i32 user2 readonly region6 v17
+;; @002f                               v10 = load.i64 notrap aligned readonly can_move region2 v0+40
+;; @002f                               v11 = load.i32 notrap aligned readonly can_move region3 v10
+;; @002f                               v19 = icmp eq v18, v11
 ;; @002f                               v20 = uextend.i32 v19
 ;; @002f                               jump block5(v20)
 ;;
@@ -62,14 +60,14 @@
 ;; @002f                               brif v21, block2, block6
 ;;
 ;;                                 block6:
-;; @0035                               v23 = load.i64 notrap aligned readonly can_move region4 v0+56
-;; @0035                               v22 = load.i64 notrap aligned readonly can_move region3 v0+72
+;; @0035                               v23 = load.i64 notrap aligned readonly can_move region8 v0+56
+;; @0035                               v22 = load.i64 notrap aligned readonly can_move region7 v0+72
 ;; @0035                               call_indirect sig0, v23(v22, v0)
 ;; @0037                               return
 ;;
 ;;                                 block2:
-;; @0039                               v25 = load.i64 notrap aligned readonly can_move region6 v0+88
-;; @0039                               v24 = load.i64 notrap aligned readonly can_move region5 v0+104
+;; @0039                               v25 = load.i64 notrap aligned readonly can_move region8 v0+88
+;; @0039                               v24 = load.i64 notrap aligned readonly can_move region7 v0+104
 ;; @0039                               call_indirect sig0, v25(v24, v0)
 ;; @003b                               return
 ;; }

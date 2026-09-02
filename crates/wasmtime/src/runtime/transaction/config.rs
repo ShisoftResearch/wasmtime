@@ -526,6 +526,18 @@ impl TransactionConfig {
             )
     }
 
+    pub(crate) fn has_existing_tmemory_backing(&self) -> bool {
+        match self.tmemory_backend {
+            TMemoryBackend::VMemory => false,
+            TMemoryBackend::FileBackedMemory => matches!(
+                self.tmemory_file_backing.as_ref(),
+                Some(TMemoryFileBacking::ExistingPath(_))
+                    | Some(TMemoryFileBacking::ExistingRegions(_))
+            ),
+            TMemoryBackend::DaxPmem => self.has_existing_dax_pmem_tmemory(),
+        }
+    }
+
     fn set_tmemory_backend(&mut self, tmemory_backend: TMemoryBackend) -> Result<()> {
         match tmemory_backend {
             TMemoryBackend::VMemory => {

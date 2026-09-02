@@ -10,14 +10,13 @@ use crate::{
 };
 use cranelift_codegen::cursor::FuncCursor;
 use cranelift_codegen::ir::condcodes::IntCC;
-use cranelift_codegen::ir::{self, InstBuilder, MemFlagsData, Value};
+use cranelift_codegen::ir::{self, InstBuilder, Value};
 use cranelift_codegen::isa::{CallConv, TargetIsa};
 use cranelift_frontend::FunctionBuilder;
-use wasmtime_environ::GetPtrSize;
 use wasmtime_environ::error::{Result, bail};
 use wasmtime_environ::{
-    Abi, BuiltinFunctionIndex, CompiledFunctionBody, EntityRef, FuncKey, HostCall, PanicOnOom as _,
-    PtrSize, TrapSentinel, Tunables, WasmFuncType, WasmValType, component::*,
+    Abi, BuiltinFunctionIndex, CompiledFunctionBody, EntityRef, FuncKey, GetPtrSize, HostCall,
+    PanicOnOom as _, TrapSentinel, Tunables, WasmFuncType, WasmValType, component::*,
     fact::PREPARE_CALL_FIXED_PARAMS,
 };
 
@@ -27,7 +26,6 @@ struct TrampolineCompiler<'a> {
     builder: FunctionBuilder<'a>,
     component: &'a Component,
     types: &'a ComponentTypesBuilder,
-    offsets: VMComponentOffsets<u8>,
     block0: ir::Block,
     signature: &'a WasmFuncType,
     builtins: BuiltinFunctions,
@@ -122,7 +120,6 @@ impl<'a> TrampolineCompiler<'a> {
             builder,
             component,
             types,
-            offsets,
             block0,
             signature,
             builtins: BuiltinFunctions::new(compiler),
@@ -148,7 +145,6 @@ impl<'a> TrampolineCompiler<'a> {
                 options,
                 lower_ty,
             } => {
-                let pointer_type = self.isa.pointer_type();
                 self.translate_hostcall(
                     HostCallee::Lowering(*index),
                     HostResult::MultiValue {
@@ -158,13 +154,12 @@ impl<'a> TrampolineCompiler<'a> {
                     WasmArgs::ValRawList,
                     |me, params| {
                         let vmctx = params[0];
+                        let lowering_data = me
+                            .alias_regions
+                            .vmcomponent_lowering_data(*index)
+                            .load(&mut me.builder.cursor(), vmctx);
                         params.extend([
-                            me.builder.ins().load(
-                                pointer_type,
-                                MemFlagsData::trusted(),
-                                vmctx,
-                                i32::try_from(me.offsets.lowering_data(*index)).unwrap(),
-                            ),
+                            lowering_data,
                             me.index_value(*lower_ty),
                             me.index_value(*options),
                         ]);
@@ -297,24 +292,6 @@ impl<'a> TrampolineCompiler<'a> {
                     WasmArgs::InRegisters,
                     |me, params| {
                         params.push(me.index_value(*instance));
-                    },
-                );
-            }
-            Trampoline::ThreadYield {
-                instance,
-                cancellable,
-            } => {
-                self.translate_libcall(
-                    host::thread_yield,
-                    TrapSentinel::NegativeOne,
-                    WasmArgs::InRegisters,
-                    |me, params| {
-                        params.push(me.index_value(*instance));
-                        params.push(
-                            me.builder
-                                .ins()
-                                .iconst(ir::types::I8, i64::from(*cancellable)),
-                        );
                     },
                 );
             }
@@ -648,6 +625,7 @@ impl<'a> TrampolineCompiler<'a> {
             Trampoline::SyncStartCall { callback } => {
                 let pointer_type = self.isa.pointer_type();
                 let (values_vec_ptr, len) = self.compiler.allocate_stack_array_and_spill_args(
+                    &mut self.alias_regions,
                     &WasmFuncType::new([], self.signature.results().iter().copied()).panic_on_oom(),
                     &mut self.builder,
                     &[],
@@ -709,13 +687,10 @@ impl<'a> TrampolineCompiler<'a> {
                     |_, _| {},
                 );
             }
-            Trampoline::Trap => {
-                self.translate_libcall(
-                    host::trap,
-                    TrapSentinel::Falsy,
-                    WasmArgs::InRegisters,
-                    |_, _| {},
-                );
+            Trampoline::Trap(code) => {
+                let code = crate::env_trap_to_clif_trap(*code);
+                let (mut traps, builder) = self.traps();
+                traps.trap(builder, code);
             }
             Trampoline::EnterSyncCall => {
                 self.translate_libcall(
@@ -733,7 +708,7 @@ impl<'a> TrampolineCompiler<'a> {
                     |_, _| {},
                 );
             }
-            Trampoline::ThreadIndex => {
+            Trampoline::ThreadIndex { .. } => {
                 self.translate_libcall(
                     host::thread_index,
                     TrapSentinel::NegativeOne,
@@ -757,39 +732,13 @@ impl<'a> TrampolineCompiler<'a> {
                     },
                 );
             }
-            Trampoline::ThreadSuspendToSuspended {
-                instance,
-                cancellable,
-            } => {
+            Trampoline::ThreadResumeLater { instance } => {
                 self.translate_libcall(
-                    host::thread_suspend_to_suspended,
-                    TrapSentinel::NegativeOne,
+                    host::thread_resume_later,
+                    TrapSentinel::Falsy,
                     WasmArgs::InRegisters,
                     |me, params| {
                         params.push(me.index_value(*instance));
-                        params.push(
-                            me.builder
-                                .ins()
-                                .iconst(ir::types::I8, i64::from(*cancellable)),
-                        );
-                    },
-                );
-            }
-            Trampoline::ThreadSuspendTo {
-                instance,
-                cancellable,
-            } => {
-                self.translate_libcall(
-                    host::thread_suspend_to,
-                    TrapSentinel::NegativeOne,
-                    WasmArgs::InRegisters,
-                    |me, params| {
-                        params.push(me.index_value(*instance));
-                        params.push(
-                            me.builder
-                                .ins()
-                                .iconst(ir::types::I8, i64::from(*cancellable)),
-                        );
                     },
                 );
             }
@@ -811,22 +760,84 @@ impl<'a> TrampolineCompiler<'a> {
                     },
                 );
             }
-            Trampoline::ThreadUnsuspend { instance } => {
-                self.translate_libcall(
-                    host::thread_unsuspend,
-                    TrapSentinel::Falsy,
-                    WasmArgs::InRegisters,
-                    |me, params| {
-                        params.push(me.index_value(*instance));
-                    },
-                );
-            }
-            Trampoline::ThreadYieldToSuspended {
+            Trampoline::ThreadYield {
                 instance,
                 cancellable,
             } => {
                 self.translate_libcall(
-                    host::thread_yield_to_suspended,
+                    host::thread_yield,
+                    TrapSentinel::NegativeOne,
+                    WasmArgs::InRegisters,
+                    |me, params| {
+                        params.push(me.index_value(*instance));
+                        params.push(
+                            me.builder
+                                .ins()
+                                .iconst(ir::types::I8, i64::from(*cancellable)),
+                        );
+                    },
+                );
+            }
+            Trampoline::ThreadSuspendThenResume {
+                instance,
+                cancellable,
+            } => {
+                self.translate_libcall(
+                    host::thread_suspend_then_resume,
+                    TrapSentinel::NegativeOne,
+                    WasmArgs::InRegisters,
+                    |me, params| {
+                        params.push(me.index_value(*instance));
+                        params.push(
+                            me.builder
+                                .ins()
+                                .iconst(ir::types::I8, i64::from(*cancellable)),
+                        );
+                    },
+                );
+            }
+            Trampoline::ThreadYieldThenResume {
+                instance,
+                cancellable,
+            } => {
+                self.translate_libcall(
+                    host::thread_yield_then_resume,
+                    TrapSentinel::NegativeOne,
+                    WasmArgs::InRegisters,
+                    |me, params| {
+                        params.push(me.index_value(*instance));
+                        params.push(
+                            me.builder
+                                .ins()
+                                .iconst(ir::types::I8, i64::from(*cancellable)),
+                        );
+                    },
+                );
+            }
+            Trampoline::ThreadSuspendThenPromote {
+                instance,
+                cancellable,
+            } => {
+                self.translate_libcall(
+                    host::thread_suspend_then_promote,
+                    TrapSentinel::NegativeOne,
+                    WasmArgs::InRegisters,
+                    |me, params| {
+                        params.push(me.index_value(*instance));
+                        params.push(
+                            me.builder
+                                .ins()
+                                .iconst(ir::types::I8, i64::from(*cancellable)),
+                        );
+                    },
+                );
+            }
+            Trampoline::ThreadYieldThenPromote {
+                instance,
+                cancellable,
+            } => {
+                self.translate_libcall(
+                    host::thread_yield_then_promote,
                     TrapSentinel::NegativeOne,
                     WasmArgs::InRegisters,
                     |me, params| {
@@ -880,6 +891,7 @@ impl<'a> TrampolineCompiler<'a> {
         let pointer_type = self.isa.pointer_type();
 
         let (ptr, len) = self.compiler.allocate_stack_array_and_spill_args(
+            &mut self.alias_regions,
             self.signature,
             &mut self.builder,
             args,
@@ -956,6 +968,7 @@ impl<'a> TrampolineCompiler<'a> {
             // A mixture of the above two.
             WasmArgs::InRegistersUpTo(n) => {
                 let (values_vec_ptr, len) = self.compiler.allocate_stack_array_and_spill_args(
+                    &mut self.alias_regions,
                     &WasmFuncType::new(self.signature.params().iter().skip(n).copied(), [])
                         .panic_on_oom(),
                     &mut self.builder,
@@ -975,12 +988,10 @@ impl<'a> TrampolineCompiler<'a> {
             HostCallee::Lowering(index) => {
                 // Load host function pointer from the vmcontext and then call that
                 // indirect function pointer with the list of arguments.
-                let host_fn = self.builder.ins().load(
-                    pointer_type,
-                    MemFlagsData::trusted(),
-                    vmctx,
-                    i32::try_from(self.offsets.lowering_callee(index)).unwrap(),
-                );
+                let host_fn = self
+                    .alias_regions
+                    .vmcomponent_lowering_callee(index)
+                    .load(&mut self.builder.cursor(), vmctx);
                 let host_sig = {
                     let mut sig = ir::Signature::new(CallConv::triple_default(self.isa.triple()));
                     for param in host_args.iter() {
@@ -1036,6 +1047,7 @@ impl<'a> TrampolineCompiler<'a> {
                 let len = len.or(val_raw_len).unwrap();
                 self.raise_if_host_trapped(result.unwrap());
                 let results = self.compiler.load_values_from_array(
+                    &mut self.alias_regions,
                     self.signature.results(),
                     &mut self.builder,
                     ptr,
@@ -1060,7 +1072,6 @@ impl<'a> TrampolineCompiler<'a> {
         let args = self.abi_load_params();
         let vmctx = args[0];
         let caller_vmctx = args[1];
-        let pointer_type = self.isa.pointer_type();
 
         // The arguments this shim passes along to the libcall are:
         //
@@ -1115,18 +1126,13 @@ impl<'a> TrampolineCompiler<'a> {
         //    run_destructor_block:
         //      ;; test may_leave, but only if the component instances
         //      ;; differ
-        //      flags = load.i32 vmctx+$instance_flags_offset
-        //      masked = band flags, $FLAG_MAY_LEAVE
-        //      trapz masked, $TRAP_CANNOT_LEAVE_COMPONENT
+        //      may_leave = load.i32 vmctx+$instance_flags_offset
+        //      trapz may_leave, $TRAP_CANNOT_LEAVE_COMPONENT
         //
-        //      ;; set may_block to false, saving the old value to restore
-        //      ;; later, but only if the component instances differ and
-        //      ;; concurrency is enabled
-        //      old_may_block = load.i32 vmctx+$may_block_offset
-        //      store 0, vmctx+$may_block_offset
-        //
-        //      ;; call enter_sync_call, but only if the component instances
-        //      ;; differ and concurrency is enabled
+        //      ;; enter a sync call, but only if the component instances
+        //      ;; differ and concurrency is enabled. This pushes an on-stack
+        //      ;; `VMDeferredThread` and zeroes the live context slots; see
+        //      ;; `enter_sync_call` below.
         //      ...
         //
         //      ;; ============================================================
@@ -1138,17 +1144,13 @@ impl<'a> TrampolineCompiler<'a> {
         //      dtor = load.ptr vmctx+$offset
         //      func_addr = load.ptr dtor+$offset
         //      callee_vmctx = load.ptr dtor+$offset
+        //
         //      call_indirect func_addr, callee_vmctx, vmctx, rep
-        //      ;; ============================================================
         //
-        //      ;; restore old value of may_block
-        //      store old_may_block, vmctx+$may_block_offset
-        //
-        //      ;; if needed, call exit_sync_call
+        //      ;; and restore the caller's slots afterwards
+        //      store saved0, vmstore+$context_slot0
         //      ...
-        //
-        //      ;; if needed, restore the old value of may_block
-        //      store old_may_block, vmctx+$may_block_offset
+        //      ;; ============================================================
         //
         //      jump return_block
         //
@@ -1175,57 +1177,19 @@ impl<'a> TrampolineCompiler<'a> {
             &[],
         );
 
-        let trusted = ir::MemFlagsData::trusted().with_readonly();
-
         self.builder.switch_to_block(run_destructor_block);
 
         // If this is a component-defined resource, the `may_leave` flag must be
-        // checked.  Additionally, if concurrency is enabled, the `may_block`
-        // field must be updated and `enter_sync_call` called. Note though that
-        // all of that may be elided if the resource table resides in the same
-        // component instance that defined the resource as the component is
-        // calling itself.
-        let old_may_block = if let Some(def) = resource_def {
+        // checked. Additionally, if concurrency is enabled, the sync call will
+        // be entered.
+        let entered_sync_call = if has_destructor && let Some(def) = resource_def {
+            // Skip the may-leave check for self-owned resources.
             if self.types[resource].unwrap_concrete_instance() != def.instance {
                 self.check_may_leave_instance(self.types[resource].unwrap_concrete_instance());
+            }
 
-                if self.compiler.tunables.concurrency_support {
-                    // Stash the old value of `may_block` and then set it to false.
-                    let old_may_block = self.builder.ins().load(
-                        ir::types::I32,
-                        trusted,
-                        vmctx,
-                        i32::try_from(self.offsets.task_may_block()).unwrap(),
-                    );
-                    let zero = self.builder.ins().iconst(ir::types::I32, i64::from(0));
-                    self.builder.ins().store(
-                        ir::MemFlagsData::trusted(),
-                        zero,
-                        vmctx,
-                        i32::try_from(self.offsets.task_may_block()).unwrap(),
-                    );
-
-                    // Call `enter_sync_call`
-                    //
-                    // FIXME: Apply the optimizations described in #12311.
-                    let host_args = vec![
-                        vmctx,
-                        self.builder
-                            .ins()
-                            .iconst(ir::types::I32, i64::from(instance.as_u32())),
-                        self.builder.ins().iconst(ir::types::I32, i64::from(0)),
-                        self.builder
-                            .ins()
-                            .iconst(ir::types::I32, i64::from(def.instance.as_u32())),
-                    ];
-                    let call = self.call_libcall(vmctx, host::enter_sync_call, &host_args);
-                    let result = self.builder.func.dfg.inst_results(call).get(0).copied();
-                    self.raise_if_host_trapped(result.unwrap());
-
-                    Some(old_may_block)
-                } else {
-                    None
-                }
+            if self.compiler.tunables.concurrency_support {
+                Some(self.enter_sync_call_inline(instance, def.instance))
             } else {
                 None
             }
@@ -1242,29 +1206,26 @@ impl<'a> TrampolineCompiler<'a> {
             // NB: despite the vmcontext storing nullable funcrefs for function
             // pointers we know this is statically never null due to the
             // `has_destructor` check above.
-            let dtor_func_ref = self.builder.ins().load(
-                pointer_type,
-                trusted,
-                vmctx,
-                i32::try_from(self.offsets.resource_destructor(index)).unwrap(),
-            );
+            let dtor_func_ref = self
+                .alias_regions
+                .vmcomponent()
+                .resource_destructors(index)
+                .load(&mut self.builder.cursor(), vmctx);
             if self.compiler.emit_debug_checks {
                 self.builder
                     .ins()
                     .trapz(dtor_func_ref, TRAP_INTERNAL_ASSERT);
             }
-            let func_addr = self.builder.ins().load(
-                pointer_type,
-                trusted,
-                dtor_func_ref,
-                i32::from(self.offsets.ptr.vm_func_ref_wasm_call()),
-            );
-            let callee_vmctx = self.builder.ins().load(
-                pointer_type,
-                trusted,
-                dtor_func_ref,
-                i32::from(self.offsets.ptr.vm_func_ref_vmctx()),
-            );
+            let func_addr = self
+                .alias_regions
+                .vm_func_ref()
+                .wasm_call()
+                .load(&mut self.builder.cursor(), dtor_func_ref);
+            let callee_vmctx = self
+                .alias_regions
+                .vm_func_ref()
+                .vmctx()
+                .load(&mut self.builder.cursor(), dtor_func_ref);
 
             let sig = crate::wasm_call_signature(self.isa, self.signature, &self.compiler.tunables);
             let sig_ref = self.builder.import_signature(sig);
@@ -1308,21 +1269,8 @@ impl<'a> TrampolineCompiler<'a> {
             self.builder.seal_block(continuation);
         }
 
-        if let Some(old_may_block) = old_may_block {
-            // Call `exit_sync_call`
-            //
-            // FIXME: Apply the optimizations described in #12311.
-            let call = self.call_libcall(vmctx, host::exit_sync_call, &[vmctx]);
-            let result = self.builder.func.dfg.inst_results(call).get(0).copied();
-            self.raise_if_host_trapped(result.unwrap());
-
-            // Restore the old value of `may_block`
-            self.builder.ins().store(
-                ir::MemFlagsData::trusted(),
-                old_may_block,
-                vmctx,
-                i32::try_from(self.offsets.task_may_block()).unwrap(),
-            );
+        if let Some(slot) = entered_sync_call {
+            self.exit_sync_call_inline(vmctx, slot);
         }
 
         self.builder.ins().jump(return_block, &[]);
@@ -1331,6 +1279,55 @@ impl<'a> TrampolineCompiler<'a> {
         self.builder.switch_to_block(return_block);
         self.builder.seal_block(return_block);
         self.abi_store_results(&[]);
+    }
+
+    /// Translates `enter-sync-call` around a resource destructor, deferring the
+    /// heavyweight task bookkeeping the `enter_sync_call` libcall would
+    /// otherwise do eagerly.
+    fn enter_sync_call_inline(
+        &mut self,
+        caller_instance: RuntimeComponentInstanceIndex,
+        callee_instance: RuntimeComponentInstanceIndex,
+    ) -> ir::StackSlot {
+        let vmctx = self.caller_vmctx();
+        let caller_instance = self
+            .builder
+            .ins()
+            .iconst(ir::types::I32, i64::from(caller_instance.as_u32()));
+        let callee_async = self.builder.ins().iconst(ir::types::I32, 0);
+        let callee_instance = self
+            .builder
+            .ins()
+            .iconst(ir::types::I32, i64::from(callee_instance.as_u32()));
+        crate::component_sync_call::enter(
+            &mut self.builder,
+            &mut self.alias_regions,
+            vmctx,
+            crate::component_sync_call::EnterArgs {
+                caller_instance,
+                callee_async,
+                callee_instance,
+            },
+        )
+    }
+
+    /// Translates `exit-sync-call`, the counterpart to `enter_sync_call` above.
+    fn exit_sync_call_inline(&mut self, vmctx: ir::Value, slot: ir::StackSlot) {
+        // Note that the helper here wants a core wasm vmctx, not a component
+        // one like `vmctx` is in this function.
+        let caller_vmctx = self.caller_vmctx();
+        let slow = crate::component_sync_call::exit(
+            &mut self.builder,
+            &mut self.alias_regions,
+            caller_vmctx,
+            slot,
+        );
+
+        let call = self.call_libcall(vmctx, host::exit_sync_call, &[vmctx]);
+        let result = self.builder.func.dfg.inst_results(call).get(0).copied();
+        self.raise_if_host_trapped(result.unwrap());
+
+        slow.finish(&mut self.builder);
     }
 
     fn load_optional_memory(
@@ -1345,12 +1342,10 @@ impl<'a> TrampolineCompiler<'a> {
     }
 
     fn load_memory(&mut self, vmctx: ir::Value, memory: RuntimeMemoryIndex) -> ir::Value {
-        self.builder.ins().load(
-            self.isa.pointer_type(),
-            MemFlagsData::trusted(),
-            vmctx,
-            i32::try_from(self.offsets.runtime_memory(memory)).unwrap(),
-        )
+        self.alias_regions
+            .vmcomponent()
+            .memories(memory)
+            .load(&mut self.builder.cursor(), vmctx)
     }
 
     fn load_callback(
@@ -1360,12 +1355,11 @@ impl<'a> TrampolineCompiler<'a> {
     ) -> ir::Value {
         let pointer_type = self.isa.pointer_type();
         match callback {
-            Some(idx) => self.builder.ins().load(
-                pointer_type,
-                MemFlagsData::trusted(),
-                vmctx,
-                i32::try_from(self.offsets.runtime_callback(idx)).unwrap(),
-            ),
+            Some(idx) => self
+                .alias_regions
+                .vmcomponent()
+                .callbacks(idx)
+                .load(&mut self.builder.cursor(), vmctx),
             None => self.builder.ins().iconst(pointer_type, 0),
         }
     }
@@ -1377,12 +1371,11 @@ impl<'a> TrampolineCompiler<'a> {
     ) -> ir::Value {
         let pointer_type = self.isa.pointer_type();
         match post_return {
-            Some(idx) => self.builder.ins().load(
-                pointer_type,
-                MemFlagsData::trusted(),
-                vmctx,
-                i32::try_from(self.offsets.runtime_post_return(idx)).unwrap(),
-            ),
+            Some(idx) => self
+                .alias_regions
+                .vmcomponent()
+                .post_returns(idx)
+                .load(&mut self.builder.cursor(), vmctx),
             None => self.builder.ins().iconst(pointer_type, 0),
         }
     }
@@ -1396,22 +1389,20 @@ impl<'a> TrampolineCompiler<'a> {
         vmctx: ir::Value,
         index: ComponentBuiltinFunctionIndex,
     ) -> ir::Value {
-        let pointer_type = self.isa.pointer_type();
         // First load the pointer to the builtins structure which is static
         // per-process.
-        let builtins_array = self.builder.ins().load(
-            pointer_type,
-            MemFlagsData::trusted().with_readonly(),
-            vmctx,
-            i32::try_from(self.offsets.builtins()).unwrap(),
-        );
+        let builtins_array = self
+            .alias_regions
+            .vmcomponent()
+            .builtins()
+            .load(&mut self.builder.cursor(), vmctx);
         // Next load the function pointer at `offset` and return that.
-        self.builder.ins().load(
-            pointer_type,
-            MemFlagsData::trusted().with_readonly(),
-            builtins_array,
-            i32::try_from(index.index() * u32::from(self.offsets.ptr.size())).unwrap(),
-        )
+        self.alias_regions
+            .component_builtin_functions_array_element(
+                &mut self.builder.cursor(),
+                builtins_array,
+                index,
+            )
     }
 
     /// Get a function's parameters regardless of the ABI in use.
@@ -1480,7 +1471,6 @@ impl<'a> TrampolineCompiler<'a> {
         let instance = match trampoline {
             // These intrinsics explicitly do not check the may-leave flag.
             Trampoline::ResourceRep { .. }
-            | Trampoline::ThreadIndex
             | Trampoline::BackpressureInc { .. }
             | Trampoline::BackpressureDec { .. } => return,
 
@@ -1494,7 +1484,7 @@ impl<'a> TrampolineCompiler<'a> {
             | Trampoline::FutureTransfer
             | Trampoline::StreamTransfer
             | Trampoline::ErrorContextTransfer
-            | Trampoline::Trap
+            | Trampoline::Trap(_)
             | Trampoline::EnterSyncCall
             | Trampoline::ExitSyncCall
             | Trampoline::Transcoder { .. } => return,
@@ -1510,13 +1500,15 @@ impl<'a> TrampolineCompiler<'a> {
             | Trampoline::WaitableSetPoll { instance, .. }
             | Trampoline::WaitableSetDrop { instance }
             | Trampoline::WaitableJoin { instance }
-            | Trampoline::ThreadYield { instance, .. }
+            | Trampoline::ThreadIndex { instance }
             | Trampoline::ThreadNewIndirect { instance, .. }
+            | Trampoline::ThreadResumeLater { instance, .. }
             | Trampoline::ThreadSuspend { instance, .. }
-            | Trampoline::ThreadSuspendToSuspended { instance, .. }
-            | Trampoline::ThreadSuspendTo { instance, .. }
-            | Trampoline::ThreadUnsuspend { instance, .. }
-            | Trampoline::ThreadYieldToSuspended { instance, .. }
+            | Trampoline::ThreadYield { instance, .. }
+            | Trampoline::ThreadSuspendThenResume { instance, .. }
+            | Trampoline::ThreadYieldThenResume { instance, .. }
+            | Trampoline::ThreadSuspendThenPromote { instance, .. }
+            | Trampoline::ThreadYieldThenPromote { instance, .. }
             | Trampoline::SubtaskDrop { instance }
             | Trampoline::SubtaskCancel { instance, .. }
             | Trampoline::ErrorContextNew { instance, .. }
@@ -1544,18 +1536,13 @@ impl<'a> TrampolineCompiler<'a> {
     fn check_may_leave_instance(&mut self, instance: RuntimeComponentInstanceIndex) {
         let vmctx = self.builder.func.dfg.block_params(self.block0)[0];
 
-        let flags = self.builder.ins().load(
-            ir::types::I32,
-            ir::MemFlagsData::trusted(),
-            vmctx,
-            i32::try_from(self.offsets.instance_flags(instance)).unwrap(),
-        );
-        let may_leave_bit = self
-            .builder
-            .ins()
-            .band_imm_u(flags, i64::from(FLAG_MAY_LEAVE));
+        let may_leave = self
+            .alias_regions
+            .vmcomponent()
+            .may_leave(instance)
+            .load(&mut self.builder.cursor(), vmctx);
         let (mut traps, builder) = self.traps();
-        traps.trapz(builder, may_leave_bit, TRAP_CANNOT_LEAVE_COMPONENT);
+        traps.trapz(builder, may_leave, TRAP_CANNOT_LEAVE_COMPONENT);
     }
 
     fn traps(
@@ -1587,7 +1574,9 @@ impl<'a> TrampolineCompiler<'a> {
     fn load_vm_store_context(&mut self) -> ir::Value {
         let caller_vmctx = self.abi_load_params()[1];
         self.alias_regions
-            .vmctx_store_context(&mut self.builder.cursor(), caller_vmctx)
+            .vmctx()
+            .store_context()
+            .load(&mut self.builder.cursor(), caller_vmctx)
     }
 }
 
@@ -1696,23 +1685,17 @@ impl ComponentCompiler for Compiler {
             // Implement the array-abi trampoline in terms of calling the
             // wasm-abi trampoline.
             Abi::Array => {
-                let offsets =
-                    VMComponentOffsets::new(self.isa.pointer_bytes(), &component.component);
                 return Ok(self.array_to_wasm_trampoline(
                     key,
                     FuncKey::ComponentTrampoline(Abi::Wasm, trampoline_index),
                     sig,
                     symbol,
                     wasmtime_environ::component::VMCOMPONENT_MAGIC,
-                    |_alias_regions, pointer_type, cursor, vmctx| {
-                        // TODO: `VMComponentContext` doesn't have its own alias
-                        // region or helpers yet.
-                        cursor.ins().load(
-                            pointer_type,
-                            ir::MemFlagsData::trusted().with_readonly().with_can_move(),
-                            vmctx,
-                            i32::try_from(offsets.vm_store_context()).unwrap(),
-                        )
+                    |alias_regions, _pointer_type, cursor, vmctx| {
+                        alias_regions
+                            .vmcomponent()
+                            .store_context()
+                            .load(cursor, vmctx)
                     },
                 )?);
             }
@@ -1742,12 +1725,15 @@ impl ComponentCompiler for Compiler {
         super::save_last_wasm_exit_fp_and_pc(
             &mut c.builder,
             pointer_type,
-            &c.offsets.ptr,
+            &mut c.alias_regions,
             vm_store_context,
         );
 
         c.translate(&component.trampolines[trampoline_index]);
         c.builder.finalize(c.isa.frontend_config());
+        crate::alias_region::debug_assert_all_mem_insts_have_alias_regions(
+            &compiler.cx.codegen_context.func,
+        );
         compiler.cx.abi = Some(abi);
 
         Ok(CompiledFunctionBody {
@@ -1778,23 +1764,17 @@ impl ComponentCompiler for Compiler {
             // Implement the array-abi trampoline in terms of calling the
             // wasm-abi trampoline.
             Abi::Array => {
-                let offsets =
-                    VMComponentOffsets::new(self.isa.pointer_bytes(), &component.component);
                 return Ok(self.array_to_wasm_trampoline(
                     FuncKey::UnsafeIntrinsic(abi, intrinsic),
                     FuncKey::UnsafeIntrinsic(Abi::Wasm, intrinsic),
                     &wasm_func_ty,
                     symbol,
                     wasmtime_environ::component::VMCOMPONENT_MAGIC,
-                    |_alias_regions, pointer_type, cursor, vmctx| {
-                        // TODO: `VMComponentContext` doesn't have its own alias
-                        // region or helpers yet.
-                        cursor.ins().load(
-                            pointer_type,
-                            ir::MemFlagsData::trusted().with_readonly().with_can_move(),
-                            vmctx,
-                            i32::try_from(offsets.vm_store_context()).unwrap(),
-                        )
+                    |alias_regions, _pointer_type, cursor, vmctx| {
+                        alias_regions
+                            .vmcomponent()
+                            .store_context()
+                            .load(cursor, vmctx)
                     },
                 )?);
             }
@@ -1823,12 +1803,10 @@ impl ComponentCompiler for Compiler {
         // value (if any) it produces.
         let params = c.abi_load_params();
         let isa = c.isa;
-        let ptr = c.offsets.ptr;
         let (mut traps, builder) = c.traps();
         let mut intrinsic_compiler = UnsafeIntrinsicCompiler {
             isa,
             builder,
-            ptr,
             traps: &mut traps,
             phantom: PhantomData,
         };
@@ -1838,6 +1816,9 @@ impl ComponentCompiler for Compiler {
         }
 
         c.builder.finalize(c.isa.frontend_config());
+        crate::alias_region::debug_assert_all_mem_insts_have_alias_regions(
+            &compiler.cx.codegen_context.func,
+        );
         compiler.cx.abi = Some(abi);
 
         Ok(CompiledFunctionBody {
@@ -1955,6 +1936,7 @@ impl TrampolineCompiler<'_> {
                 args.push(self.len_param(4, to64));
             }
         };
+        let mut retptr_slot = None;
         if uses_retptr {
             let slot = self
                 .builder
@@ -1964,14 +1946,18 @@ impl TrampolineCompiler<'_> {
                     pointer_type.bytes(),
                     0,
                 ));
+            retptr_slot = Some(slot);
             args.push(self.builder.ins().stack_addr(pointer_type, slot, 0));
         }
         let call = self.call_libcall(vmctx, get_libcall, &args);
         let mut results = self.builder.func.dfg.inst_results(call).to_vec();
-        if uses_retptr {
+        if let Some(slot) = retptr_slot {
+            let region = self
+                .alias_regions
+                .stack_slot_region(self.builder.func, slot);
             results.push(self.builder.ins().load(
                 pointer_type,
-                ir::MemFlagsData::trusted(),
+                ir::MemFlagsData::trusted().with_alias_region(Some(region)),
                 *args.last().unwrap(),
                 0,
             ));
@@ -2054,14 +2040,11 @@ impl TrampolineCompiler<'_> {
     }
 
     fn load_runtime_memory_base(&mut self, vmctx: ir::Value, mem: RuntimeMemoryIndex) -> ir::Value {
-        let pointer_type = self.isa.pointer_type();
         let from_vmmemory_definition = self.load_memory(vmctx, mem);
-        self.builder.ins().load(
-            pointer_type,
-            MemFlagsData::trusted(),
-            from_vmmemory_definition,
-            i32::from(self.offsets.ptr.vmmemory_definition_base()),
-        )
+        self.alias_regions
+            .vm_memory_definition()
+            .base()
+            .load(&mut self.builder.cursor(), from_vmmemory_definition)
     }
 }
 
@@ -2081,7 +2064,6 @@ where
 {
     pub isa: &'a (dyn TargetIsa + 'static),
     pub builder: &'a mut FunctionBuilder<'b>,
-    pub ptr: u8,
     pub traps: &'a mut T,
     pub phantom: PhantomData<O>,
 }
@@ -2146,7 +2128,9 @@ where
                 let data_address = self
                     .traps
                     .alias_regions()
-                    .vmstore_context_store_data(&mut self.builder.cursor(), store_ctx);
+                    .vm_store_context()
+                    .store_data()
+                    .load(&mut self.builder.cursor(), store_ctx);
 
                 // Zero-extend the address if we are on a 32-bit architecture.
                 let data_address = match pointer_type.bits() {
@@ -2192,10 +2176,12 @@ where
         };
 
         // Do the load!
-        let mut value = self
-            .builder
-            .ins()
-            .load(clif_ty, ir::MemFlagsData::trusted(), pointer, 0);
+        let mut value = self.traps.alias_regions().unsafe_intrinsic_load(
+            &mut self.builder.cursor(),
+            clif_ty,
+            ir::MemFlagsData::trusted(),
+            pointer,
+        );
 
         // Extend the value, if necessary. When implementing the
         // `u8-native-load` intrinsic, for example, we will load a Cranelift
@@ -2246,9 +2232,12 @@ where
         }
 
         // Do the store!
-        self.builder
-            .ins()
-            .store(ir::MemFlagsData::trusted(), value, pointer, 0);
+        self.traps.alias_regions().unsafe_intrinsic_store(
+            &mut self.builder.cursor(),
+            ir::MemFlagsData::trusted(),
+            value,
+            pointer,
+        );
 
         Ok(())
     }
@@ -2284,10 +2273,12 @@ where
         )?;
 
         // Do the load!
-        let mut value = self
-            .builder
-            .ins()
-            .load(clif_ty, ir::MemFlagsData::trusted(), addr, 0);
+        let mut value = self.traps.alias_regions().unsafe_intrinsic_load(
+            &mut self.builder.cursor(),
+            clif_ty,
+            ir::MemFlagsData::trusted(),
+            addr,
+        );
 
         // Zero-extend the loaded value to the Wasm result type, if necessary.
         let wasm_clif_ty = crate::value_type(self.isa, wasm_ty);
@@ -2350,9 +2341,12 @@ where
         }
 
         // Do the store!
-        self.builder
-            .ins()
-            .store(ir::MemFlagsData::trusted(), value, addr, 0);
+        self.traps.alias_regions().unsafe_intrinsic_store(
+            &mut self.builder.cursor(),
+            ir::MemFlagsData::trusted(),
+            value,
+            addr,
+        );
 
         Ok(())
     }
@@ -2377,26 +2371,30 @@ where
             UnsafeIntrinsic::ContextGetI32_1 | UnsafeIntrinsic::ContextSetI32_1 => 1,
             _ => unreachable!(),
         };
-        let offset = self.ptr.vmstore_context_component_context_slot(slot);
         let vmstore_context = self.load_vm_store_context(params);
         match intrinsic {
             UnsafeIntrinsic::ContextGetI32_0 | UnsafeIntrinsic::ContextGetI32_1 => {
-                let context = self.builder.ins().load(
-                    ty,
-                    MemFlagsData::trusted(),
-                    vmstore_context,
-                    i32::from(offset),
-                );
+                let context = self
+                    .traps
+                    .alias_regions()
+                    .vmstore_context_component_context_slot(
+                        &mut self.builder.cursor(),
+                        ty,
+                        vmstore_context,
+                        slot,
+                    );
                 Some(context)
             }
             UnsafeIntrinsic::ContextSetI32_0 | UnsafeIntrinsic::ContextSetI32_1 => {
                 let new_context = params[2];
-                self.builder.ins().store(
-                    MemFlagsData::trusted(),
-                    new_context,
-                    vmstore_context,
-                    i32::from(offset),
-                );
+                self.traps
+                    .alias_regions()
+                    .store_vmstore_context_component_context_slot(
+                        &mut self.builder.cursor(),
+                        vmstore_context,
+                        slot,
+                        new_context,
+                    );
                 None
             }
             _ => unreachable!(),
@@ -2416,7 +2414,9 @@ where
         let caller_vmctx = params[1];
         self.traps
             .alias_regions()
-            .vmctx_store_context(&mut self.builder.cursor(), caller_vmctx)
+            .vmctx()
+            .store_context()
+            .load(&mut self.builder.cursor(), caller_vmctx)
     }
 }
 

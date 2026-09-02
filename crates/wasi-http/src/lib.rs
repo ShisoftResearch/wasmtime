@@ -11,7 +11,15 @@
 
 use http::{HeaderName, header};
 
+#[cfg(any(feature = "p2", feature = "p3"))]
+mod authority;
+#[cfg(any(feature = "p2", feature = "p3"))]
+pub(crate) use authority::parse_authority;
+
 mod ctx;
+#[cfg(feature = "default-send-request")]
+mod default_send_request;
+mod error;
 mod field_map;
 #[cfg(feature = "component-model-async")]
 pub mod handler;
@@ -20,9 +28,14 @@ pub mod io;
 pub mod p2;
 #[cfg(feature = "p3")]
 pub mod p3;
+mod request_options;
 
 pub use ctx::*;
+#[cfg(feature = "default-send-request")]
+pub use default_send_request::*;
+pub use error::*;
 pub use field_map::*;
+pub use request_options::*;
 
 /// Extract the `Content-Length` header value from a [`http::HeaderMap`], returning `None` if it's not
 /// present. This function will return `Err` if it's not possible to parse the `Content-Length`

@@ -710,7 +710,7 @@ pub fn rewrite_kotlin_module(
                     &mut emitted_global_section,
                 );
                 let body_bytes = input
-                    .get(range.start..range.end)
+                    .get(usize::try_from(range.start)?..usize::try_from(range.end)?)
                     .context("invalid Kotlin rewrite code section range")?;
                 let reader = BinaryReader::new(body_bytes, range.start);
                 let section = CodeSectionReader::new(reader)?;
@@ -762,7 +762,7 @@ pub fn rewrite_kotlin_module(
                     .as_section()
                     .context("unsupported non-section Kotlin rewrite payload")?;
                 let contents = input
-                    .get(range.start..range.end)
+                    .get(usize::try_from(range.start)?..usize::try_from(range.end)?)
                     .context("invalid Kotlin rewrite section range")?;
                 module.section(&RawSection { id, data: contents });
             }
@@ -2733,7 +2733,7 @@ fn direct_local_call_edges(
         match payload.context("failed to parse Kotlin rewrite call graph payload")? {
             Payload::CodeSectionStart { range, .. } => {
                 let body_bytes = input
-                    .get(range.start..range.end)
+                    .get(usize::try_from(range.start)?..usize::try_from(range.end)?)
                     .context("invalid Kotlin rewrite code section range")?;
                 let reader = BinaryReader::new(body_bytes, range.start);
                 let section = CodeSectionReader::new(reader)?;
@@ -2788,7 +2788,7 @@ fn infer_txref_param_requirements(
             match payload.context("failed to parse Kotlin TxRef requirement payload")? {
                 Payload::CodeSectionStart { range, .. } => {
                     let body_bytes = input
-                        .get(range.start..range.end)
+                        .get(usize::try_from(range.start)?..usize::try_from(range.end)?)
                         .context("invalid Kotlin TxRef requirement code section range")?;
                     let reader = BinaryReader::new(body_bytes, range.start);
                     let section = CodeSectionReader::new(reader)?;
@@ -3157,7 +3157,7 @@ fn root_marker_function_indices(
         match payload.context("failed to parse Kotlin rewrite root marker payload")? {
             Payload::CodeSectionStart { range, .. } => {
                 let body_bytes = input
-                    .get(range.start..range.end)
+                    .get(usize::try_from(range.start)?..usize::try_from(range.end)?)
                     .context("invalid Kotlin rewrite code section range")?;
                 let reader = BinaryReader::new(body_bytes, range.start);
                 let section = CodeSectionReader::new(reader)?;
@@ -3323,20 +3323,28 @@ fn native_kotlin_closure(
     function_types: &[u32],
     type_signatures: &BTreeMap<u32, FunctionSignature>,
 ) -> Result<(BTreeSet<u32>, BTreeSet<u32>)> {
+    // A transaction function can publish an ordinary WasmGC graph through an
+    // ordinary-reference tglobal, in which case the runtime promotes the graph
+    // at the transaction boundary. Only turn the function's GC operations into
+    // native transaction-object operations when metadata already selected at
+    // least one GC type for native persistence.
+    let expand_gc_type_closure = !gc_types.is_empty();
     loop {
         let old_function_len = functions.len();
         let old_type_len = gc_types.len();
 
-        for function in functions.clone() {
-            if let Some(signature) = function_types
-                .get(function as usize)
-                .and_then(|index| type_signatures.get(index))
-            {
-                for ty in signature.params.iter().chain(signature.results.iter()) {
-                    if let ParserValType::Ref(ty) = ty
-                        && let Some(index) = heap_type_index(ty.heap_type())
-                    {
-                        gc_types.insert(index);
+        if expand_gc_type_closure {
+            for function in functions.clone() {
+                if let Some(signature) = function_types
+                    .get(function as usize)
+                    .and_then(|index| type_signatures.get(index))
+                {
+                    for ty in signature.params.iter().chain(signature.results.iter()) {
+                        if let ParserValType::Ref(ty) = ty
+                            && let Some(index) = heap_type_index(ty.heap_type())
+                        {
+                            gc_types.insert(index);
+                        }
                     }
                 }
             }
@@ -3366,11 +3374,13 @@ fn native_kotlin_closure(
                         }
                         _ => {}
                     }
-                    if let Some(index) = operator_gc_type(&op) {
+                    if expand_gc_type_closure && let Some(index) = operator_gc_type(&op) {
                         gc_types.insert(index);
                     }
                 }
-                if operator_gc_type(&op).is_some_and(|index| gc_types.contains(&index)) {
+                if expand_gc_type_closure
+                    && operator_gc_type(&op).is_some_and(|index| gc_types.contains(&index))
+                {
                     functions.insert(function);
                 }
             }

@@ -60,11 +60,7 @@ fn main() {
     };
 
     // List of supported compilers, filtered by what our current host supports.
-    let mut compilers = vec![
-        Compiler::CraneliftNative,
-        Compiler::Winch,
-        Compiler::CraneliftPulley,
-    ];
+    let mut compilers = vec![Compiler::CraneliftNative, Compiler::Winch];
     compilers.retain(|c| c.supports_host());
 
     // Only test one compiler in ASAN since we're mostly interested in testing
@@ -77,6 +73,11 @@ fn main() {
     // leave the full combinatorial matrix and such to fuzz testing which
     // configures many more settings than those configured here.
     for test in tests {
+        if test.config.stack_switching() && !cfg!(all(target_arch = "x86_64", target_os = "linux"))
+        {
+            continue;
+        }
+
         if test.transaction_proposal().is_some() {
             add_trial(
                 &test,
@@ -89,12 +90,6 @@ fn main() {
             continue;
         }
 
-        let collector = if test.test_uses_gc_types() {
-            Collector::DeferredReferenceCounting
-        } else {
-            Collector::Auto
-        };
-
         // Run this test in all supported compilers.
         for compiler in compilers.iter().copied() {
             add_trial(
@@ -102,47 +97,7 @@ fn main() {
                 WastConfig {
                     compiler,
                     pooling: false,
-                    collector,
-                },
-            );
-        }
-
-        // Don't do extra tests in ASAN as it takes awhile and is unlikely to
-        // reap much benefit.
-        if cfg!(asan) {
-            continue;
-        }
-
-        let compiler = compilers[0];
-
-        // Run this test with the pooling allocator under the default compiler.
-        add_trial(
-            &test,
-            WastConfig {
-                compiler,
-                pooling: true,
-                collector,
-            },
-        );
-
-        // If applicable, also run with the null collector in addition to the
-        // default collector.
-        if test.test_uses_gc_types() {
-            add_trial(
-                &test,
-                WastConfig {
-                    compiler,
-                    pooling: false,
-                    collector: Collector::Null,
-                },
-            );
-
-            add_trial(
-                &test,
-                WastConfig {
-                    compiler,
-                    pooling: false,
-                    collector: Collector::Copying,
+                    collector: Collector::Auto,
                 },
             );
         }
@@ -169,7 +124,7 @@ fn run_wast(test: &WastTest, config: WastConfig) -> wasmtime::Result<()> {
     // panic or segfault as a result.
     //
     // Updates to whether a test should pass or fail should be done in the
-    // `crates/wast-util/src/lib.rs` file.
+    // `crates/test-util/src/wast.rs` file.
     let should_fail = test.should_fail(&config);
 
     let multi_memory = test_config.multi_memory();

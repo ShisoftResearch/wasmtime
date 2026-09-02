@@ -905,21 +905,16 @@ fn rewrite_remaps_element_function_refs_after_stripping_root_marker_imports() {
     let input = wat::parse_str(
         r#"
             (module
-              (type $Unit (struct))
               (type $Bank (struct))
               (import "env" "keep" (func $keep))
               (import "twasm.root.get" "bank"
                 (func $get_bank (result (ref null $Bank))))
-              (import "twasm.root.set" "bank"
-                (func $set_bank (param (ref null $Bank)) (result (ref null $Unit))))
-              (table 4 funcref)
-              (func $unit_getter (export "kotlin.Unit_getInstance") (result (ref null $Unit))
-                ref.null $Unit)
+              (table 3 funcref)
               (func $publish
                 call $keep)
               (func $read_bank (result (ref null $Bank))
                 call $get_bank)
-              (elem (i32.const 0) func $keep $unit_getter $publish $read_bank))
+              (elem (i32.const 0) func $keep $publish))
         "#,
     )
     .unwrap();
@@ -937,7 +932,42 @@ fn rewrite_remaps_element_function_refs_after_stripping_root_marker_imports() {
 
     assert_valid_module(&output);
     assert_eq!(marker_import_count(&output), 0);
-    assert_eq!(element_function_indices(&output), vec![vec![0, 1, 2, 3]]);
+    assert_eq!(element_function_indices(&output), vec![vec![0, 1]]);
+}
+
+#[test]
+fn rewrite_rejects_element_that_mixes_ordinary_and_promoted_functions() {
+    let input = wat::parse_str(
+        r#"
+            (module
+              (type $Bank (struct))
+              (import "env" "keep" (func $keep))
+              (import "twasm.root.get" "bank"
+                (func $get_bank (result (ref null $Bank))))
+              (table 2 funcref)
+              (func $read_bank (result (ref null $Bank))
+                call $get_bank)
+              (elem (i32.const 0) func $keep $read_bank))
+        "#,
+    )
+    .unwrap();
+    let sidecar = sidecar(
+        vec![struct_type_with_fields("Bank", vec![])],
+        &[],
+        vec![KotlinRoot {
+            name: "bank".into(),
+            r#type: "Bank".into(),
+            nullable: true,
+        }],
+    );
+
+    let error = rewrite_kotlin_module(&input, &sidecar).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("function index element uses the wrong reference namespace"),
+        "{error}"
+    );
 }
 
 #[test]

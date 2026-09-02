@@ -322,7 +322,7 @@ pub fn rewrite_module(input: &[u8]) -> Result<(Vec<u8>, RewriteReport)> {
             }
             Payload::CodeSectionStart { range, .. } => {
                 let body_bytes = input
-                    .get(range.start..range.end)
+                    .get(usize::try_from(range.start)?..usize::try_from(range.end)?)
                     .context("invalid code section range")?;
                 let reader = BinaryReader::new(body_bytes, range.start);
                 let section = CodeSectionReader::new(reader)?;
@@ -362,7 +362,7 @@ pub fn rewrite_module(input: &[u8]) -> Result<(Vec<u8>, RewriteReport)> {
                     .as_section()
                     .context("unsupported non-section wasm payload")?;
                 let contents = input
-                    .get(range.start..range.end)
+                    .get(usize::try_from(range.start)?..usize::try_from(range.end)?)
                     .context("invalid section range")?;
                 module.section(&RawSection { id, data: contents });
             }
@@ -456,7 +456,7 @@ fn analyze_module(input: &[u8]) -> Result<ModuleLayout> {
                     bail!("function and code section length mismatch");
                 }
                 let body_bytes = input
-                    .get(range.start..range.end)
+                    .get(usize::try_from(range.start)?..usize::try_from(range.end)?)
                     .context("invalid code section range")?;
                 let reader = BinaryReader::new(body_bytes, range.start);
                 let section = CodeSectionReader::new(reader)?;
@@ -617,9 +617,15 @@ fn rewrite_function_body(
                                 &arg_taints,
                             )?;
                         }
-                        function.instruction(&Instruction::Call(
-                            remapper.remap_function_index(function_index)?,
-                        ));
+                        let transactional =
+                            layout.transaction_func_markers.contains(&function_index);
+                        let remapped_function_index =
+                            remapper.remap_function_index(function_index)?;
+                        if transactional {
+                            function.instruction(&Instruction::TCall(remapped_function_index));
+                        } else {
+                            function.instruction(&Instruction::Call(remapped_function_index));
+                        }
                         apply_callee_param_store_taints(
                             layout,
                             function_index,
@@ -648,9 +654,13 @@ fn rewrite_function_body(
                     function_index,
                     &arg_taints,
                 )?;
-                function.instruction(&Instruction::ReturnCall(
-                    remapper.remap_function_index(function_index)?,
-                ));
+                let transactional = layout.transaction_func_markers.contains(&function_index);
+                let function_index = remapper.remap_function_index(function_index)?;
+                if transactional {
+                    function.instruction(&Instruction::ReturnTCall(function_index));
+                } else {
+                    function.instruction(&Instruction::ReturnCall(function_index));
+                }
                 stack.clear();
             }
             Operator::CallIndirect {
@@ -1499,7 +1509,7 @@ fn function_markers_for_body(
 fn recompute_function_return_taints(
     layout: &mut ModuleLayout,
     body_bytes: &[u8],
-    body_offset: usize,
+    body_offset: u64,
     function_count: u32,
 ) -> Result<()> {
     for defined_index in 0..function_count {

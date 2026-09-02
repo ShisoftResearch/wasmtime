@@ -1,4 +1,4 @@
-use wasmparser::{EntityNamespace, Parser, Payload, TypeRef};
+use wasmparser::{EntityNamespace, Parser, Payload, TypeRef, Validator};
 use wasmtime_transaction_tools::{RewriteReport, rewrite_module};
 
 const OBSOLETE_TRANSACTION_OBJECTS_CUSTOM_SECTION: &str = "shisoft.transaction.objects";
@@ -636,7 +636,7 @@ fn rewrite_allows_persistent_pointer_to_marked_transaction_callee() {
             i32.load
             local.get $delta
             i32.add
-            local.tee $next
+            local.set $next
             local.get $ptr
             local.get $next
             i32.store
@@ -660,6 +660,10 @@ fn rewrite_allows_persistent_pointer_to_marked_transaction_callee() {
     assert!(!printed.contains("__twasm_mark_persistent_arg"));
     assert!(printed.contains("i32.tload"));
     assert!(printed.contains("i32.tstore"));
+    assert!(printed.contains("tcall 0"), "{printed}");
+    Validator::new()
+        .validate_all(&output)
+        .unwrap_or_else(|error| panic!("{error}\n{printed}"));
 
     let (section_count, metadata) = transaction_objects(&output);
     assert_eq!(section_count, 0);

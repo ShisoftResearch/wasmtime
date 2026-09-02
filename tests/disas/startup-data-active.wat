@@ -10,6 +10,10 @@
 )
 ;; function u2415919104:1(i64 vmctx, i64, i64, i64) -> i8 system_v {
 ;;     region0 = 8 "VMContext+0x8"
+;;     region1 = 67108936 "VMStoreContext+0x48"
+;;     region2 = 67108928 "VMStoreContext+0x40"
+;;     region3 = 67108944 "VMStoreContext+0x50"
+;;     region4 = 67109000 "VMStoreContext+0x88"
 ;;     sig0 = (i64 vmctx, i64) tail
 ;;     fn0 = colocated u2415919104:0 sig0
 ;;
@@ -19,11 +23,11 @@
 ;; block1:
 ;;     v5 = get_frame_pointer.i64 
 ;;     v4 = load.i64 notrap aligned readonly can_move region0 v0+8
-;;     store notrap aligned v5, v4+72
+;;     store notrap aligned region1 v5, v4+72
 ;;     v6 = get_stack_pointer.i64 
-;;     store notrap aligned v6, v4+64
+;;     store notrap aligned region2 v6, v4+64
 ;;     v7 = get_exception_handler_address.i64 block1, 0
-;;     store notrap aligned v7, v4+80
+;;     store notrap aligned region3 v7, v4+80
 ;;     try_call fn0(v0, v1), sig0, block2, [ default: block3 ]
 ;;
 ;; block2:
@@ -31,16 +35,17 @@
 ;;     return v8  ; v8 = 1
 ;;
 ;; block3:
-;;     v9 = iconst.i8 0
-;;     return v9  ; v9 = 0
+;;     v9 = iconst.i64 1
+;;     store notrap aligned region4 v9, v4+136  ; v9 = 1
+;;     v10 = iconst.i8 0
+;;     return v10  ; v10 = 0
 ;; }
 ;;
 ;; function u2415919104:0(i64 vmctx, i64) tail {
 ;;     region0 = 112 "VMContext+0x70"
 ;;     region1 = 120 "VMContext+0x78"
-;;     gv0 = vmctx
-;;     gv1 = load.i64 notrap aligned gv0+64
-;;     gv2 = load.i64 notrap aligned readonly can_move gv0+56
+;;     region2 = 603979784 "VMMemoryDefinition+0x8"
+;;     region3 = 603979776 "VMMemoryDefinition+0x0"
 ;;     sig0 = (i64 vmctx, i64, i64, i64) tail
 ;;     fn0 = colocated u805306368:1 sig0
 ;;
@@ -52,12 +57,12 @@
 ;;
 ;; block1:
 ;;     v6 = load.i32 notrap aligned region1 v0+120
-;;     v9 = load.i64 notrap aligned v0+64
-;;     v11 = uextend.i64 v6
-;;     v15 = icmp ugt v11, v9
-;;     trapnz v15, heap_oob
-;;     v16 = load.i64 notrap aligned readonly can_move v0+56
-;;     call fn0(v0, v16, v2, v11)
+;;     v8 = load.i64 notrap aligned region2 v0+64
+;;     v10 = uextend.i64 v6
+;;     v14 = icmp ugt v10, v8
+;;     trapnz v14, heap_oob
+;;     v15 = load.i64 notrap aligned readonly can_move region3 v0+56
+;;     call fn0(v0, v15, v2, v10)
 ;;     jump block2
 ;;
 ;; block2:
