@@ -419,7 +419,10 @@ impl MvccRuntime {
                 .chains
                 .get(&granule)
                 .and_then(VersionChain::newest_commit_record),
-            GranuleId::Object { .. } | GranuleId::VolatileObject { .. } => None,
+            GranuleId::TData { .. }
+            | GranuleId::TElem { .. }
+            | GranuleId::Object { .. }
+            | GranuleId::VolatileObject { .. } => None,
         }
         .cloned();
         Ok(record)
@@ -454,7 +457,10 @@ impl MvccRuntime {
                 .chains
                 .get(&granule)
                 .map(VersionChain::version_count),
-            GranuleId::Object { .. } | GranuleId::VolatileObject { .. } => None,
+            GranuleId::TData { .. }
+            | GranuleId::TElem { .. }
+            | GranuleId::Object { .. }
+            | GranuleId::VolatileObject { .. } => None,
         }
         .unwrap_or_default();
         Ok(count)
@@ -656,6 +662,7 @@ impl MvccDomains {
             GranuleId::TGlobal { .. } => newest_timestamp(&state.globals, granule),
             GranuleId::TTable { .. } => newest_timestamp(&state.tables, granule),
             GranuleId::TTableSize { .. } => newest_timestamp(&state.table_sizes, granule),
+            GranuleId::TData { .. } | GranuleId::TElem { .. } => None,
             GranuleId::Object { object_id } => state
                 .objects
                 .chains
@@ -1323,6 +1330,18 @@ mod tests {
             table_size_granule(),
             GranuleId::Object {
                 object_id: object_id(),
+            },
+            GranuleId::VolatileObject {
+                object_table_domain: 1,
+                object_id: object_id(),
+            },
+            GranuleId::TData {
+                instance: Some(1),
+                data_index: 2,
+            },
+            GranuleId::TElem {
+                instance: Some(1),
+                elem_index: 3,
             },
         ];
 
