@@ -74,7 +74,7 @@ explicit boundary operation used inside a transaction.
 
 `@TxCopyable` marks user-defined DTO classes that do not have persistent
 identity but whose reachable value graph may be copied into persistent storage.
-`@Persistent` implies `TxCopyable`: persistent classes are identity-bearing
+`@TxnClass` implies `TxCopyable`: persistent classes are identity-bearing
 persistent types, but their values are also valid copyable payloads when they
 cross an explicit `TxRef` boundary.
 
@@ -102,7 +102,7 @@ allowed an outside value to cross into a transaction.
 
 Copyable types:
 
-- Every `@Persistent` class.
+- Every `@TxnClass` class.
 - Every user-defined `@TxCopyable` class.
 - Kotlin primitive/value-like types and boxes, including `Boolean`, numeric
   types, `Char`, and unit-like values.
@@ -124,7 +124,7 @@ Non-copyable types:
 Structural validation:
 
 - A `@TxCopyable` class is valid only if all of its fields are copyable.
-- A `@TxCopyable` class may contain references to `@Persistent` objects. The DTO
+- A `@TxCopyable` class may contain references to `@TxnClass` objects. The DTO
   itself is copied as a value graph, while the persistent references inside it
   are recorded as references to persistent identity.
 - Generic containers are copyable only when their reachable elements are
@@ -274,7 +274,7 @@ multiple persistent fields, array elements, globals, roots, tables, or other
 persistent reference slots.
 
 For a `@TxCopyable` DTO, the DTO graph is copied as value data. For references to
-`@Persistent` objects inside that DTO graph, promotion records references to the
+`@TxnClass` objects inside that DTO graph, promotion records references to the
 persistent identity rather than inventing DTO identity for the referenced object.
 
 ## Reference Kotlin Example
@@ -282,7 +282,7 @@ persistent identity rather than inventing DTO identity for the referenced object
 The bank example should be updated to show the intended usage:
 
 ```kotlin
-import twasm.Persistent
+import twasm.TxnClass
 import twasm.TxnFunc
 import twasm.get
 import twasm.make_txn_ref
@@ -290,10 +290,10 @@ import twasm.root
 import twasm.setRoot
 import twasm.transaction
 
-@Persistent
+@TxnClass
 class Account(var balance: Long)
 
-@Persistent
+@TxnClass
 class Bank(
     var alice: Account,
     var bob: Account,
@@ -331,13 +331,13 @@ fun main() {
 DTO example:
 
 ```kotlin
-import twasm.Persistent
+import twasm.TxnClass
 import twasm.TxCopyable
 import twasm.get
 import twasm.make_txn_ref
 import twasm.transaction
 
-@Persistent
+@TxnClass
 class Account(var balance: Long)
 
 @TxCopyable
@@ -347,7 +347,7 @@ class TransferNote(
     var tags: List<String>
 )
 
-@Persistent
+@TxnClass
 class Bank(var note: TransferNote)
 
 fun publishNote(bank: Bank, alice: Account) {
@@ -380,7 +380,7 @@ Add focused tests for the rewriter and runtime path:
 - Verify abort discards all transaction-local objects without publishing them.
 - Accept `make_txn_ref("note")` followed by `note.get()` into `Bank.note`.
 - Recover the persistent bank example and verify the string graph is persisted.
-- Accept a user-defined `@TxCopyable` DTO with `String`, list, and `@Persistent`
+- Accept a user-defined `@TxCopyable` DTO with `String`, list, and `@TxnClass`
   references inside it.
 - Accept using the same `TxRef` twice in one persistent graph and verify recovered
   references alias the same promoted object.

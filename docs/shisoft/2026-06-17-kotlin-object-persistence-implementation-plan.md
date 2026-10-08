@@ -4,7 +4,7 @@
 
 **Goal:** Build a tracked Kotlin/Wasm object-memory toolchain that lowers a small annotated Kotlin/WasmGC program into real transactional Wasm object operations and validates commit, recovery, promotion, and persistent GC.
 
-**Architecture:** Start with a tracked Kotlin/Wasm example and checked-in sidecar metadata, then extend `wasmtime-transaction-tools` with Kotlin-specific inspect/build/rewrite commands. The first runtime integration uses ordinary Kotlin/WasmGC allocation for `struct.new`/`array.new`, then promotes transaction-reachable `@Persistent` objects into `ObjectId` persistent records before commit.
+**Architecture:** Start with a tracked Kotlin/Wasm example and checked-in sidecar metadata, then extend `wasmtime-transaction-tools` with Kotlin-specific inspect/build/rewrite commands. The first runtime integration uses ordinary Kotlin/WasmGC allocation for `struct.new`/`array.new`, then promotes transaction-reachable `@TxnClass` objects into `ObjectId` persistent records before commit.
 
 **Tech Stack:** Kotlin/Wasm Gradle plugin `2.4.0`, WasmGC/WASI, Rust `wasmparser`/`wasm-encoder`/`wasmprinter`, existing `wasmtime-transaction-tools`, Wasmtime `transaction` feature, file-backed transaction persistence tests.
 
@@ -25,7 +25,7 @@ This plan implements the approved object-memory design in
 
 First-wave support:
 
-- `@Persistent` classes with primitive fields and persistent references.
+- `@TxnClass` classes with primitive fields and persistent references.
 - `@TxnFunc` transaction functions.
 - `transaction { ... }` transaction boundary marker.
 - `root<T>("name")` durable root marker.
@@ -161,7 +161,7 @@ package twasm
 
 @Target(AnnotationTarget.CLASS)
 @Retention(AnnotationRetention.BINARY)
-annotation class Persistent
+annotation class TxnClass
 
 @Target(AnnotationTarget.FUNCTION)
 @Retention(AnnotationRetention.BINARY)
@@ -210,16 +210,16 @@ kotlin {
 Create `examples/transaction-kotlin/bank/src/wasmWasiMain/kotlin/Main.kt`:
 
 ```kotlin
-import twasm.Persistent
+import twasm.TxnClass
 import twasm.TxnFunc
 import twasm.root
 import twasm.setRoot
 import twasm.transaction
 
-@Persistent
+@TxnClass
 class Account(var balance: Long)
 
-@Persistent
+@TxnClass
 class Bank(
     var alice: Account,
     var bob: Account,
@@ -1425,11 +1425,11 @@ when its runtime type maps to a persistent layout id.
 
 Add tests that reject:
 
-- missing layout metadata for an `@Persistent` class,
+- missing layout metadata for an `@TxnClass` class,
 - field count/type mismatches between sidecar metadata and discovered WasmGC
   type shape,
 - persistent references to ordinary Kotlin runtime classes that are not
-  `@Persistent`.
+  `@TxnClass`.
 
 - [ ] **Step 4: Add Kotlin-shaped promotion/recovery test**
 

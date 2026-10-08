@@ -1,0 +1,91 @@
+{
+  "artifact": "/home/shisoft/Dropbox/Code/Research/wasmtime/reports/deuce-stm-assessment/pilot/bounds/build/compileSync/wasmWasi/main/developmentExecutable/kotlin/deuce-kotlin-pilot-bounds.wasm",
+  "group": "bounds",
+  "profile": "mvcc",
+  "results": [
+    {
+      "attempt": 0,
+      "collector": "Copying",
+      "detail": "error while executing at wasm backtrace:\n    0:  0x37d71 - deuce-kotlin-pilot:bounds!kotlin.LongArray.set\n    1:  0x49c3e - deuce-kotlin-pilot:bounds!lowerBound: out of bounds array access",
+      "export": "lowerBound",
+      "status": "runtime_error"
+    },
+    {
+      "attempt": 1,
+      "collector": "Copying",
+      "detail": "error while executing at wasm backtrace:\n    0:  0x37d71 - deuce-kotlin-pilot:bounds!kotlin.LongArray.set\n    1:  0x49c3e - deuce-kotlin-pilot:bounds!lowerBound: out of bounds array access",
+      "export": "lowerBound",
+      "status": "runtime_error"
+    },
+    {
+      "attempt": 2,
+      "collector": "Copying",
+      "detail": "error while executing at wasm backtrace:\n    0:  0x37d71 - deuce-kotlin-pilot:bounds!kotlin.LongArray.set\n    1:  0x49c3e - deuce-kotlin-pilot:bounds!lowerBound: out of bounds array access",
+      "export": "lowerBound",
+      "status": "runtime_error"
+    },
+    {
+      "attempt": 0,
+      "collector": "Copying",
+      "detail": "error while executing at wasm backtrace:\n    0:  0x37d71 - deuce-kotlin-pilot:bounds!kotlin.LongArray.set\n    1:  0x49e41 - deuce-kotlin-pilot:bounds!upperBound: out of bounds array access",
+      "export": "upperBound",
+      "status": "runtime_error"
+    },
+    {
+      "attempt": 1,
+      "collector": "Copying",
+      "detail": "error while executing at wasm backtrace:\n    0:  0x37d71 - deuce-kotlin-pilot:bounds!kotlin.LongArray.set\n    1:  0x49e41 - deuce-kotlin-pilot:bounds!upperBound: out of bounds array access",
+      "export": "upperBound",
+      "status": "runtime_error"
+    },
+    {
+      "attempt": 2,
+      "collector": "Copying",
+      "detail": "error while executing at wasm backtrace:\n    0:  0x37d71 - deuce-kotlin-pilot:bounds!kotlin.LongArray.set\n    1:  0x49e41 - deuce-kotlin-pilot:bounds!upperBound: out of bounds array access",
+      "export": "upperBound",
+      "status": "runtime_error"
+    },
+    {
+      "attempt": 0,
+      "collector": "DeferredReferenceCounting",
+      "detail": "error while executing at wasm backtrace:\n    0:  0x37d71 - deuce-kotlin-pilot:bounds!kotlin.LongArray.set\n    1:  0x49c3e - deuce-kotlin-pilot:bounds!lowerBound: out of bounds array access",
+      "export": "lowerBound",
+      "status": "runtime_error"
+    },
+    {
+      "attempt": 1,
+      "collector": "DeferredReferenceCounting",
+      "detail": "error while executing at wasm backtrace:\n    0:  0x37d71 - deuce-kotlin-pilot:bounds!kotlin.LongArray.set\n    1:  0x49c3e - deuce-kotlin-pilot:bounds!lowerBound: out of bounds array access",
+      "export": "lowerBound",
+      "status": "runtime_error"
+    },
+    {
+      "attempt": 2,
+      "collector": "DeferredReferenceCounting",
+      "detail": "error while executing at wasm backtrace:\n    0:  0x37d71 - deuce-kotlin-pilot:bounds!kotlin.LongArray.set\n    1:  0x49c3e - deuce-kotlin-pilot:bounds!lowerBound: out of bounds array access",
+      "export": "lowerBound",
+      "status": "runtime_error"
+    },
+    {
+      "attempt": 0,
+      "collector": "DeferredReferenceCounting",
+      "detail": "error while executing at wasm backtrace:\n    0:  0x37d71 - deuce-kotlin-pilot:bounds!kotlin.LongArray.set\n    1:  0x49e41 - deuce-kotlin-pilot:bounds!upperBound: out of bounds array access",
+      "export": "upperBound",
+      "status": "runtime_error"
+    },
+    {
+      "attempt": 1,
+      "collector": "DeferredReferenceCounting",
+      "detail": "error while executing at wasm backtrace:\n    0:  0x37d71 - deuce-kotlin-pilot:bounds!kotlin.LongArray.set\n    1:  0x49e41 - deuce-kotlin-pilot:bounds!upperBound: out of bounds array access",
+      "export": "upperBound",
+      "status": "runtime_error"
+    },
+    {
+      "attempt": 2,
+      "collector": "DeferredReferenceCounting",
+      "detail": "error while executing at wasm backtrace:\n    0:  0x37d71 - deuce-kotlin-pilot:bounds!kotlin.LongArray.set\n    1:  0x49e41 - deuce-kotlin-pilot:bounds!upperBound: out of bounds array access",
+      "export": "upperBound",
+      "status": "runtime_error"
+    }
+  ]
+}

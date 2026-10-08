@@ -8,7 +8,7 @@ Add a tracked Kotlin/Wasm customer-language path for transactional persistent
 objects on this branch. The first Kotlin target is object memory only:
 
 ```text
-Kotlin @Persistent class
+Kotlin @TxnClass class
   -> Kotlin/Wasm WasmGC structs/arrays
   -> transaction Kotlin lowerer
   -> real transactional Wasm object operations
@@ -45,10 +45,10 @@ The first Kotlin API should look like ordinary Kotlin with annotations and a
 transaction block:
 
 ```kotlin
-@Persistent
+@TxnClass
 class Account(var balance: Long)
 
-@Persistent
+@TxnClass
 class Bank(
     var alice: Account,
     var bob: Account,
@@ -75,7 +75,7 @@ fun main() {
 
 The API is intentionally narrow:
 
-- `@Persistent` marks classes and arrays that may be represented as persistent
+- `@TxnClass` marks classes and arrays that may be represented as persistent
   objects.
 - `@TxnFunc` marks functions whose persistent object access must lower to
   transactional object operations.
@@ -216,14 +216,14 @@ Persistent Kotlin objects use the existing persistent object model:
 - persistent GC traces durable roots and `ObjectId` edges
 - Kotlin live `VMGcRef` values are not durable identity
 
-`@Persistent` declares a durable layout and promotion eligibility; it does not
+`@TxnClass` declares a durable layout and promotion eligibility; it does not
 mean every instance is immediately allocated in persistent storage. A
-transaction may create ordinary Kotlin/WasmGC instances of `@Persistent`
+transaction may create ordinary Kotlin/WasmGC instances of `@TxnClass`
 classes, use them as temporary objects, and promote them only if they become
 reachable from persistent state before commit.
 
 Promotion happens inside an active transaction. The first wave promotes when a
-volatile `@Persistent` object is:
+volatile `@TxnClass` object is:
 
 - stored into a persistent object field,
 - stored into a persistent array element,
@@ -315,7 +315,7 @@ tracked Kotlin example test data.
 - Browser/Compose support.
 - Multi-module Kotlin package metadata.
 - Durable identity for arbitrary ordinary WasmGC objects not marked
-  `@Persistent`.
+  `@TxnClass`.
 - Performance tuning.
 
 ## First Milestone

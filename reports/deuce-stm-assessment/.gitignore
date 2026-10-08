@@ -1,0 +1,12 @@
+/upstream/
+/baseline-classes/
+/baseline/
+/__pycache__/
+/*.log
+/pilot/.gradle/
+/pilot/.kotlin/
+/pilot/build/
+/pilot/workloads/build/
+/pilot/bounds/build/
+/pilot/index/build/
+/pilot/rewritten.wasm

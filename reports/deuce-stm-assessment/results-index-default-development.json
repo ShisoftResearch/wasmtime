@@ -1,0 +1,273 @@
+{
+  "artifact": "/home/shisoft/Dropbox/Code/Research/wasmtime/reports/deuce-stm-assessment/pilot/index/build/compileSync/wasmWasi/main/developmentExecutable/kotlin/deuce-kotlin-pilot-index.wasm",
+  "group": "index",
+  "profile": "default",
+  "results": [
+    {
+      "attempt": 0,
+      "collector": "Copying",
+      "detail": null,
+      "export": "indexPut",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "Copying",
+      "detail": null,
+      "export": "indexPut",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "Copying",
+      "detail": null,
+      "export": "indexPut",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "Copying",
+      "detail": null,
+      "export": "indexPutIfAbsent",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "Copying",
+      "detail": null,
+      "export": "indexPutIfAbsent",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "Copying",
+      "detail": null,
+      "export": "indexPutIfAbsent",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "Copying",
+      "detail": null,
+      "export": "indexGet",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "Copying",
+      "detail": null,
+      "export": "indexGet",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "Copying",
+      "detail": null,
+      "export": "indexGet",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "Copying",
+      "detail": null,
+      "export": "indexRange",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "Copying",
+      "detail": null,
+      "export": "indexRange",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "Copying",
+      "detail": null,
+      "export": "indexRange",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "Copying",
+      "detail": null,
+      "export": "indexRemove",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "Copying",
+      "detail": null,
+      "export": "indexRemove",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "Copying",
+      "detail": null,
+      "export": "indexRemove",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "Copying",
+      "detail": null,
+      "export": "indexIterator",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "Copying",
+      "detail": null,
+      "export": "indexIterator",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "Copying",
+      "detail": null,
+      "export": "indexIterator",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "Copying",
+      "detail": "error while executing at wasm backtrace:\n    0:  0x3f486 - deuce-kotlin-pilot:index!kotlin.Array.get\n    1:  0x27eb6 - deuce-kotlin-pilot:index!kotlin.collections.mergeSort\n    2:  0x27e57 - deuce-kotlin-pilot:index!kotlin.collections.mergeSort\n    3:  0x27e57 - deuce-kotlin-pilot:index!kotlin.collections.mergeSort\n    4:  0x27e57 - deuce-kotlin-pilot:index!kotlin.collections.mergeSort\n    5:  0x27e57 - deuce-kotlin-pilot:index!kotlin.collections.mergeSort\n    6:  0x27e46 - deuce-kotlin-pilot:index!kotlin.collections.mergeSort\n    7:  0x27e57 - deuce-kotlin-pilot:index!kotlin.collections.mergeSort\n    8:  0x27e57 - deuce-kotlin-pilot:index!kotlin.collections.mergeSort\n    9:  0x27e57 - deuce-kotlin-pilot:index!kotlin.collections.mergeSort\n   10:  0x27e46 - deuce-kotlin-pilot:index!kotlin.collections.mergeSort\n   11:  0x27d9f - deuce-kotlin-pilot:index!kotlin.collections.mergeSort\n   12:  0x27d57 - deuce-kotlin-pilot:index!kotlin.collections.sortArray\n   13:  0x4880b - deuce-kotlin-pilot:index!kotlin.collections.sort\n   14:  0x22192 - deuce-kotlin-pilot:index!kotlin.collections.sorted\n   15:  0x51bc0 - deuce-kotlin-pilot:index!OrderedIndex.keys\n   16:  0x53498 - deuce-kotlin-pilot:index!indexRandom: wasm trap: interrupt",
+      "export": "indexRandom",
+      "status": "timeout"
+    },
+    {
+      "attempt": 0,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "indexPut",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "indexPut",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "indexPut",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "indexPutIfAbsent",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "indexPutIfAbsent",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "indexPutIfAbsent",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "indexGet",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "indexGet",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "indexGet",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "indexRange",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "indexRange",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "indexRange",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "indexRemove",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "indexRemove",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "indexRemove",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "indexIterator",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "indexIterator",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "indexIterator",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "DeferredReferenceCounting",
+      "detail": "error while executing at wasm backtrace:\n    0:  0x3f486 - deuce-kotlin-pilot:index!kotlin.Array.get\n    1:  0x27eb6 - deuce-kotlin-pilot:index!kotlin.collections.mergeSort\n    2:  0x27e46 - deuce-kotlin-pilot:index!kotlin.collections.mergeSort\n    3:  0x27e46 - deuce-kotlin-pilot:index!kotlin.collections.mergeSort\n    4:  0x27e46 - deuce-kotlin-pilot:index!kotlin.collections.mergeSort\n    5:  0x27e46 - deuce-kotlin-pilot:index!kotlin.collections.mergeSort\n    6:  0x27e57 - deuce-kotlin-pilot:index!kotlin.collections.mergeSort\n    7:  0x27e57 - deuce-kotlin-pilot:index!kotlin.collections.mergeSort\n    8:  0x27e57 - deuce-kotlin-pilot:index!kotlin.collections.mergeSort\n    9:  0x27e57 - deuce-kotlin-pilot:index!kotlin.collections.mergeSort\n   10:  0x27e46 - deuce-kotlin-pilot:index!kotlin.collections.mergeSort\n   11:  0x27d9f - deuce-kotlin-pilot:index!kotlin.collections.mergeSort\n   12:  0x27d57 - deuce-kotlin-pilot:index!kotlin.collections.sortArray\n   13:  0x4880b - deuce-kotlin-pilot:index!kotlin.collections.sort\n   14:  0x22192 - deuce-kotlin-pilot:index!kotlin.collections.sorted\n   15:  0x51bc0 - deuce-kotlin-pilot:index!OrderedIndex.keys\n   16:  0x53498 - deuce-kotlin-pilot:index!indexRandom: wasm trap: interrupt",
+      "export": "indexRandom",
+      "status": "timeout"
+    }
+  ]
+}

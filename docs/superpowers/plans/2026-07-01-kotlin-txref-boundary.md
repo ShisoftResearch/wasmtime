@@ -12,7 +12,7 @@
 
 ## Conflict Resolution Locked By This Plan
 
-- Do not rewrite accepted ordinary constructors to `tstruct.new` or `tarray.new` just because a type is `@Persistent` or `TxCopyable`.
+- Do not rewrite accepted ordinary constructors to `tstruct.new` or `tarray.new` just because a type is `@TxnClass` or `TxCopyable`.
 - Do make transaction-local allocation universal for transactional Wasm runtime constructors, not a Kotlin-only behavior. Any frontend emitting `tstruct.new` or `tarray.new*` gets the same transaction-local object table semantics.
 - Do keep `TxRef` and `TxCopyable` as the Kotlin-only source-level boundary; runtime reachability, promotion, and handle semantics apply universally to transactional Wasm constructors from any frontend.
 - Do not make runtime check whether a live GC ref came from `TxRef.get()`. Explicitness is compile-time-only.
@@ -27,7 +27,7 @@
 ## File Structure
 
 - Modify `examples/transaction-kotlin/sdk/src/commonMain/kotlin/twasm/Transaction.kt`: add `TxRef`, `TxCopyable`, `make_txn_ref`, and `TxRef.get`.
-- Modify `crates/transaction-tools/src/kotlin/metadata.rs`: add sidecar copyability metadata with `copyableTypes`, validate structural copyability, and keep `@Persistent` implying copyable.
+- Modify `crates/transaction-tools/src/kotlin/metadata.rs`: add sidecar copyability metadata with `copyableTypes`, validate structural copyability, and keep `@TxnClass` implying copyable.
 - Modify `examples/transaction-kotlin/bank/twasm.kotlin.json`: add `gcWasm.capture`, `Bank.note`, and any copyable DTO metadata added to the example.
 - Modify `examples/transaction-kotlin/bank/src/wasmWasiMain/kotlin/Main.kt`: demonstrate `make_txn_ref` and `TxRef.get` on a `String` note.
 - Modify `crates/transaction-tools/src/kotlin/rewrite.rs`: track explicit persistent types separately from generic captured GC types, detect `TxRef.get`, enforce provenance and copyability at source-level persistent boundaries, and keep constructors ordinary.
@@ -153,12 +153,12 @@ let mut persistent_type_names = HashSet::with_capacity(sidecar.persistent_types.
 let mut copyable_type_names = HashSet::with_capacity(sidecar.copyable_types.len());
 ```
 
-Persistent type names are inserted into `persistent_type_names`. Copyable type names are inserted into `copyable_type_names`; reject duplicates and reject a `copyableTypes` entry whose name is already in `persistentTypes` because `@Persistent` already implies copyable:
+Persistent type names are inserted into `persistent_type_names`. Copyable type names are inserted into `copyable_type_names`; reject duplicates and reject a `copyableTypes` entry whose name is already in `persistentTypes` because `@TxnClass` already implies copyable:
 
 ```rust
 if persistent_type_names.contains(copyable_type.name.as_str()) {
     bail!(
-        "copyable type {} duplicates persistent type; @Persistent already implies TxCopyable",
+        "copyable type {} duplicates persistent type; @TxnClass already implies TxCopyable",
         copyable_type.name
     );
 }
@@ -212,7 +212,7 @@ Expected parse result: one persistent type, one copyable type, copyable source `
 Add a rejection test where `copyableTypes` contains `"Account"` while `persistentTypes` also contains `"Account"`. Expected error substring:
 
 ```text
-@Persistent already implies TxCopyable
+@TxnClass already implies TxCopyable
 ```
 
 - [ ] **Step 5: Run metadata-focused tests**
@@ -861,7 +861,7 @@ Expected: commit succeeds with only rewriter source and tests staged.
 Use this Kotlin shape:
 
 ```kotlin
-import twasm.Persistent
+import twasm.TxnClass
 import twasm.TxnFunc
 import twasm.get
 import twasm.make_txn_ref
@@ -869,10 +869,10 @@ import twasm.root
 import twasm.setRoot
 import twasm.transaction
 
-@Persistent
+@TxnClass
 class Account(var balance: Long)
 
-@Persistent
+@TxnClass
 class Bank(
     var alice: Account,
     var bob: Account,

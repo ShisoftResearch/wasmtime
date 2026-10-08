@@ -1,0 +1,2066 @@
+{
+  "artifact": "/home/shisoft/Dropbox/Code/Research/wasmtime/reports/deuce-stm-assessment/pilot/workloads/build/compileSync/wasmWasi/main/developmentExecutable/kotlin/deuce-kotlin-pilot-workloads.wasm",
+  "module_fingerprint": 5803411141028735639,
+  "profile": "default",
+  "results": [
+    {
+      "attempt": 0,
+      "collector": "Copying",
+      "detail": null,
+      "export": "serialSingleRead",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "Copying",
+      "detail": null,
+      "export": "serialSingleRead",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "Copying",
+      "detail": null,
+      "export": "serialSingleRead",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "Copying",
+      "detail": null,
+      "export": "serialMultiRead",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "Copying",
+      "detail": null,
+      "export": "serialMultiRead",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "Copying",
+      "detail": null,
+      "export": "serialMultiRead",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "Copying",
+      "detail": null,
+      "export": "serialSingleWrite",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "Copying",
+      "detail": null,
+      "export": "serialSingleWrite",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "Copying",
+      "detail": null,
+      "export": "serialSingleWrite",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "Copying",
+      "detail": null,
+      "export": "serialMultiWrite",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "Copying",
+      "detail": null,
+      "export": "serialMultiWrite",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "Copying",
+      "detail": null,
+      "export": "serialMultiWrite",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "Copying",
+      "detail": null,
+      "export": "bankTransfer",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "Copying",
+      "detail": null,
+      "export": "bankTransfer",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "Copying",
+      "detail": null,
+      "export": "bankTransfer",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "Copying",
+      "detail": null,
+      "export": "linkedListSet",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "Copying",
+      "detail": null,
+      "export": "linkedListSet",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "Copying",
+      "detail": null,
+      "export": "linkedListSet",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "Copying",
+      "detail": null,
+      "export": "explicitAbortRollback",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "Copying",
+      "detail": null,
+      "export": "explicitAbortRollback",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "Copying",
+      "detail": null,
+      "export": "explicitAbortRollback",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "Copying",
+      "detail": null,
+      "export": "arraysSimpleAdd",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "Copying",
+      "detail": null,
+      "export": "arraysSimpleAdd",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "Copying",
+      "detail": null,
+      "export": "arraysSimpleAdd",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "Copying",
+      "detail": null,
+      "export": "arraysAddAndDec",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "Copying",
+      "detail": null,
+      "export": "arraysAddAndDec",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "Copying",
+      "detail": null,
+      "export": "arraysAddAndDec",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "Copying",
+      "detail": null,
+      "export": "arraysAbortRollback",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "Copying",
+      "detail": null,
+      "export": "arraysAbortRollback",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "Copying",
+      "detail": null,
+      "export": "arraysAbortRollback",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "Copying",
+      "detail": null,
+      "export": "arraysAliasEscape",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "Copying",
+      "detail": null,
+      "export": "arraysAliasEscape",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "Copying",
+      "detail": null,
+      "export": "arraysAliasEscape",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "Copying",
+      "detail": null,
+      "export": "inheritedFields",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "Copying",
+      "detail": null,
+      "export": "inheritedFields",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "Copying",
+      "detail": null,
+      "export": "inheritedFields",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "Copying",
+      "detail": null,
+      "export": "enumSwitch",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "Copying",
+      "detail": null,
+      "export": "enumSwitch",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "Copying",
+      "detail": null,
+      "export": "enumSwitch",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "Copying",
+      "detail": null,
+      "export": "privateInnerConstruction",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "Copying",
+      "detail": null,
+      "export": "privateInnerConstruction",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "Copying",
+      "detail": null,
+      "export": "privateInnerConstruction",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "Copying",
+      "detail": null,
+      "export": "privateInnerAccess",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "Copying",
+      "detail": null,
+      "export": "privateInnerAccess",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "Copying",
+      "detail": null,
+      "export": "privateInnerAccess",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "Copying",
+      "detail": null,
+      "export": "staticSingleRead",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "Copying",
+      "detail": null,
+      "export": "staticSingleRead",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "Copying",
+      "detail": null,
+      "export": "staticSingleRead",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "Copying",
+      "detail": null,
+      "export": "staticMultiRead",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "Copying",
+      "detail": null,
+      "export": "staticMultiRead",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "Copying",
+      "detail": null,
+      "export": "staticMultiRead",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "Copying",
+      "detail": null,
+      "export": "staticSingleWrite",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "Copying",
+      "detail": null,
+      "export": "staticSingleWrite",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "Copying",
+      "detail": null,
+      "export": "staticSingleWrite",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "Copying",
+      "detail": null,
+      "export": "staticMultiWrite",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "Copying",
+      "detail": null,
+      "export": "staticMultiWrite",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "Copying",
+      "detail": null,
+      "export": "staticMultiWrite",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "Copying",
+      "detail": null,
+      "export": "staticBlock",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "Copying",
+      "detail": null,
+      "export": "staticBlock",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "Copying",
+      "detail": null,
+      "export": "staticBlock",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "Copying",
+      "detail": null,
+      "export": "bankInterfaceTransfer",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "Copying",
+      "detail": null,
+      "export": "bankInterfaceTransfer",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "Copying",
+      "detail": null,
+      "export": "bankInterfaceTransfer",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "Copying",
+      "detail": null,
+      "export": "linkedListOrdering",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "Copying",
+      "detail": null,
+      "export": "linkedListOrdering",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "Copying",
+      "detail": null,
+      "export": "linkedListOrdering",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "Copying",
+      "detail": null,
+      "export": "linkedListAbortInsert",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "Copying",
+      "detail": null,
+      "export": "linkedListAbortInsert",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "Copying",
+      "detail": null,
+      "export": "linkedListAbortInsert",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "Copying",
+      "detail": null,
+      "export": "linkedListAbortRemove",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "Copying",
+      "detail": null,
+      "export": "linkedListAbortRemove",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "Copying",
+      "detail": null,
+      "export": "linkedListAbortRemove",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "Copying",
+      "detail": null,
+      "export": "linkedListModel",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "Copying",
+      "detail": null,
+      "export": "linkedListModel",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "Copying",
+      "detail": null,
+      "export": "linkedListModel",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "Copying",
+      "detail": null,
+      "export": "staticArraysAdd",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "Copying",
+      "detail": null,
+      "export": "staticArraysAdd",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "Copying",
+      "detail": null,
+      "export": "staticArraysAdd",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "Copying",
+      "detail": null,
+      "export": "staticArraysAddAndDec",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "Copying",
+      "detail": null,
+      "export": "staticArraysAddAndDec",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "Copying",
+      "detail": null,
+      "export": "staticArraysAddAndDec",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "Copying",
+      "detail": null,
+      "export": "innerArraysAdd",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "Copying",
+      "detail": null,
+      "export": "innerArraysAdd",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "Copying",
+      "detail": null,
+      "export": "innerArraysAdd",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "Copying",
+      "detail": null,
+      "export": "innerArraysAddAndDec",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "Copying",
+      "detail": null,
+      "export": "innerArraysAddAndDec",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "Copying",
+      "detail": null,
+      "export": "innerArraysAddAndDec",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "Copying",
+      "detail": null,
+      "export": "staticInnerArraysAdd",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "Copying",
+      "detail": null,
+      "export": "staticInnerArraysAdd",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "Copying",
+      "detail": null,
+      "export": "staticInnerArraysAdd",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "Copying",
+      "detail": null,
+      "export": "staticInnerArraysAddAndDec",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "Copying",
+      "detail": null,
+      "export": "staticInnerArraysAddAndDec",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "Copying",
+      "detail": null,
+      "export": "staticInnerArraysAddAndDec",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "Copying",
+      "detail": null,
+      "export": "interfaceConstant",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "Copying",
+      "detail": null,
+      "export": "interfaceConstant",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "Copying",
+      "detail": null,
+      "export": "interfaceConstant",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "Copying",
+      "detail": "expected true (1), got 0",
+      "export": "staticInheritanceOriginalAssertions",
+      "status": "assertion_failure"
+    },
+    {
+      "attempt": 1,
+      "collector": "Copying",
+      "detail": "expected true (1), got 0",
+      "export": "staticInheritanceOriginalAssertions",
+      "status": "assertion_failure"
+    },
+    {
+      "attempt": 2,
+      "collector": "Copying",
+      "detail": "expected true (1), got 0",
+      "export": "staticInheritanceOriginalAssertions",
+      "status": "assertion_failure"
+    },
+    {
+      "attempt": 0,
+      "collector": "Copying",
+      "detail": null,
+      "export": "bloomContains",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "Copying",
+      "detail": null,
+      "export": "bloomContains",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "Copying",
+      "detail": null,
+      "export": "bloomContains",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "Copying",
+      "detail": null,
+      "export": "bloomMissing",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "Copying",
+      "detail": null,
+      "export": "bloomMissing",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "Copying",
+      "detail": null,
+      "export": "bloomMissing",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "Copying",
+      "detail": null,
+      "export": "bloomClear",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "Copying",
+      "detail": null,
+      "export": "bloomClear",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "Copying",
+      "detail": null,
+      "export": "bloomClear",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "Copying",
+      "detail": null,
+      "export": "bloomMany",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "Copying",
+      "detail": null,
+      "export": "bloomMany",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "Copying",
+      "detail": null,
+      "export": "bloomMany",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "Copying",
+      "detail": null,
+      "export": "ignoreAll",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "Copying",
+      "detail": null,
+      "export": "ignoreAll",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "Copying",
+      "detail": null,
+      "export": "ignoreAll",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "Copying",
+      "detail": null,
+      "export": "ignoreJava",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "Copying",
+      "detail": null,
+      "export": "ignoreJava",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "Copying",
+      "detail": null,
+      "export": "ignoreJava",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "Copying",
+      "detail": null,
+      "export": "ignoreJavaStar",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "Copying",
+      "detail": null,
+      "export": "ignoreJavaStar",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "Copying",
+      "detail": null,
+      "export": "ignoreJavaStar",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "Copying",
+      "detail": null,
+      "export": "ignorePackage",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "Copying",
+      "detail": null,
+      "export": "ignorePackage",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "Copying",
+      "detail": null,
+      "export": "ignorePackage",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "Copying",
+      "detail": null,
+      "export": "ignoreClass",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "Copying",
+      "detail": null,
+      "export": "ignoreClass",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "Copying",
+      "detail": null,
+      "export": "ignoreClass",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "Copying",
+      "detail": null,
+      "export": "ignoreFewClasses",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "Copying",
+      "detail": null,
+      "export": "ignoreFewClasses",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "Copying",
+      "detail": null,
+      "export": "ignoreFewClasses",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "Copying",
+      "detail": null,
+      "export": "ignoreFewPackages",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "Copying",
+      "detail": null,
+      "export": "ignoreFewPackages",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "Copying",
+      "detail": null,
+      "export": "ignoreFewPackages",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "Copying",
+      "detail": null,
+      "export": "ignorePackagesAndClasses",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "Copying",
+      "detail": null,
+      "export": "ignorePackagesAndClasses",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "Copying",
+      "detail": null,
+      "export": "ignorePackagesAndClasses",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "Copying",
+      "detail": null,
+      "export": "ignoreRedundantPatterns",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "Copying",
+      "detail": null,
+      "export": "ignoreRedundantPatterns",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "Copying",
+      "detail": null,
+      "export": "ignoreRedundantPatterns",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "Copying",
+      "detail": null,
+      "export": "ignoreOtherPackage",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "Copying",
+      "detail": null,
+      "export": "ignoreOtherPackage",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "Copying",
+      "detail": null,
+      "export": "ignoreOtherPackage",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "Copying",
+      "detail": null,
+      "export": "ignoreOtherRoot",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "Copying",
+      "detail": null,
+      "export": "ignoreOtherRoot",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "Copying",
+      "detail": null,
+      "export": "ignoreOtherRoot",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "Copying",
+      "detail": null,
+      "export": "ignoreOtherClass",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "Copying",
+      "detail": null,
+      "export": "ignoreOtherClass",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "Copying",
+      "detail": null,
+      "export": "ignoreOtherClass",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "serialSingleRead",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "serialSingleRead",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "serialSingleRead",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "serialMultiRead",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "serialMultiRead",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "serialMultiRead",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "serialSingleWrite",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "serialSingleWrite",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "serialSingleWrite",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "serialMultiWrite",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "serialMultiWrite",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "serialMultiWrite",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "bankTransfer",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "bankTransfer",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "bankTransfer",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "linkedListSet",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "linkedListSet",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "linkedListSet",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "explicitAbortRollback",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "explicitAbortRollback",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "explicitAbortRollback",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "arraysSimpleAdd",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "arraysSimpleAdd",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "arraysSimpleAdd",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "arraysAddAndDec",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "arraysAddAndDec",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "arraysAddAndDec",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "arraysAbortRollback",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "arraysAbortRollback",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "arraysAbortRollback",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "arraysAliasEscape",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "arraysAliasEscape",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "arraysAliasEscape",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "inheritedFields",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "inheritedFields",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "inheritedFields",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "enumSwitch",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "enumSwitch",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "enumSwitch",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "privateInnerConstruction",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "privateInnerConstruction",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "privateInnerConstruction",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "privateInnerAccess",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "privateInnerAccess",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "privateInnerAccess",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "staticSingleRead",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "staticSingleRead",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "staticSingleRead",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "staticMultiRead",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "staticMultiRead",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "staticMultiRead",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "staticSingleWrite",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "staticSingleWrite",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "staticSingleWrite",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "staticMultiWrite",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "staticMultiWrite",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "staticMultiWrite",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "staticBlock",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "staticBlock",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "staticBlock",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "bankInterfaceTransfer",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "bankInterfaceTransfer",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "bankInterfaceTransfer",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "linkedListOrdering",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "linkedListOrdering",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "linkedListOrdering",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "linkedListAbortInsert",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "linkedListAbortInsert",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "linkedListAbortInsert",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "linkedListAbortRemove",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "linkedListAbortRemove",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "linkedListAbortRemove",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "linkedListModel",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "linkedListModel",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "linkedListModel",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "staticArraysAdd",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "staticArraysAdd",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "staticArraysAdd",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "staticArraysAddAndDec",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "staticArraysAddAndDec",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "staticArraysAddAndDec",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "innerArraysAdd",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "innerArraysAdd",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "innerArraysAdd",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "innerArraysAddAndDec",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "innerArraysAddAndDec",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "innerArraysAddAndDec",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "staticInnerArraysAdd",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "staticInnerArraysAdd",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "staticInnerArraysAdd",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "staticInnerArraysAddAndDec",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "staticInnerArraysAddAndDec",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "staticInnerArraysAddAndDec",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "interfaceConstant",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "interfaceConstant",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "interfaceConstant",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "DeferredReferenceCounting",
+      "detail": "expected true (1), got 0",
+      "export": "staticInheritanceOriginalAssertions",
+      "status": "assertion_failure"
+    },
+    {
+      "attempt": 1,
+      "collector": "DeferredReferenceCounting",
+      "detail": "expected true (1), got 0",
+      "export": "staticInheritanceOriginalAssertions",
+      "status": "assertion_failure"
+    },
+    {
+      "attempt": 2,
+      "collector": "DeferredReferenceCounting",
+      "detail": "expected true (1), got 0",
+      "export": "staticInheritanceOriginalAssertions",
+      "status": "assertion_failure"
+    },
+    {
+      "attempt": 0,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "bloomContains",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "bloomContains",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "bloomContains",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "bloomMissing",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "bloomMissing",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "bloomMissing",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "bloomClear",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "bloomClear",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "bloomClear",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "bloomMany",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "bloomMany",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "bloomMany",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "ignoreAll",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "ignoreAll",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "ignoreAll",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "ignoreJava",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "ignoreJava",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "ignoreJava",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "ignoreJavaStar",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "ignoreJavaStar",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "ignoreJavaStar",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "ignorePackage",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "ignorePackage",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "ignorePackage",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "ignoreClass",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "ignoreClass",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "ignoreClass",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "ignoreFewClasses",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "ignoreFewClasses",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "ignoreFewClasses",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "ignoreFewPackages",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "ignoreFewPackages",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "ignoreFewPackages",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "ignorePackagesAndClasses",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "ignorePackagesAndClasses",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "ignorePackagesAndClasses",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "ignoreRedundantPatterns",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "ignoreRedundantPatterns",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "ignoreRedundantPatterns",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "ignoreOtherPackage",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "ignoreOtherPackage",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "ignoreOtherPackage",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "ignoreOtherRoot",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "ignoreOtherRoot",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "ignoreOtherRoot",
+      "status": "passed"
+    },
+    {
+      "attempt": 0,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "ignoreOtherClass",
+      "status": "passed"
+    },
+    {
+      "attempt": 1,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "ignoreOtherClass",
+      "status": "passed"
+    },
+    {
+      "attempt": 2,
+      "collector": "DeferredReferenceCounting",
+      "detail": null,
+      "export": "ignoreOtherClass",
+      "status": "passed"
+    }
+  ],
+  "upstream_revision": "02736869b9c159869b4946cdf3bbefbf9dca7970"
+}

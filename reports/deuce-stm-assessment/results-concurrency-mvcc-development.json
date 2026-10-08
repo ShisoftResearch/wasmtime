@@ -1,0 +1,367 @@
+{
+  "artifact": "/home/shisoft/Dropbox/Code/Research/wasmtime/examples/transaction-kotlin/concurrency-test/build/compileSync/wasmWasi/main/developmentExecutable/kotlin/transaction-kotlin-concurrency-test.wasm",
+  "full_source_rounds": true,
+  "group": "concurrency",
+  "module_fingerprint": 349299725834330917,
+  "profile": "mvcc",
+  "results": [
+    {
+      "collector": "Copying",
+      "counts": [
+        {
+          "attempts": 1,
+          "committed": 1,
+          "conflicts": 0,
+          "error": null,
+          "user_aborts": 0
+        }
+      ],
+      "detail": null,
+      "expected_commits": 1,
+      "expected_user_aborts": 0,
+      "first_reads_at_rendezvous": 1,
+      "peak_overlapping_calls": 1,
+      "rounds": 1,
+      "scenario": "sharedRootHandoff",
+      "source": null,
+      "status": "passed",
+      "workers": 1
+    },
+    {
+      "collector": "Copying",
+      "counts": [
+        {
+          "attempts": 1,
+          "committed": 1,
+          "conflicts": 0,
+          "error": null,
+          "user_aborts": 0
+        },
+        {
+          "attempts": 2,
+          "committed": 1,
+          "conflicts": 1,
+          "error": null,
+          "user_aborts": 0
+        }
+      ],
+      "detail": null,
+      "expected_commits": 2,
+      "expected_user_aborts": 0,
+      "first_reads_at_rendezvous": 2,
+      "peak_overlapping_calls": 2,
+      "rounds": 1,
+      "scenario": "forcedReadWriteConflict",
+      "source": null,
+      "status": "passed",
+      "workers": 2
+    },
+    {
+      "collector": "Copying",
+      "counts": [
+        {
+          "attempts": 19,
+          "committed": 10,
+          "conflicts": 9,
+          "error": null,
+          "user_aborts": 0
+        },
+        {
+          "attempts": 54,
+          "committed": 10,
+          "conflicts": 44,
+          "error": null,
+          "user_aborts": 0
+        },
+        {
+          "attempts": 81,
+          "committed": 10,
+          "conflicts": 71,
+          "error": null,
+          "user_aborts": 0
+        },
+        {
+          "attempts": 32,
+          "committed": 10,
+          "conflicts": 22,
+          "error": null,
+          "user_aborts": 0
+        },
+        {
+          "attempts": 72,
+          "committed": 10,
+          "conflicts": 62,
+          "error": null,
+          "user_aborts": 0
+        },
+        {
+          "attempts": 11,
+          "committed": 10,
+          "conflicts": 1,
+          "error": null,
+          "user_aborts": 0
+        },
+        {
+          "attempts": 62,
+          "committed": 10,
+          "conflicts": 52,
+          "error": null,
+          "user_aborts": 0
+        },
+        {
+          "attempts": 45,
+          "committed": 10,
+          "conflicts": 35,
+          "error": null,
+          "user_aborts": 0
+        },
+        {
+          "attempts": 37,
+          "committed": 10,
+          "conflicts": 27,
+          "error": null,
+          "user_aborts": 0
+        },
+        {
+          "attempts": 90,
+          "committed": 0,
+          "conflicts": 80,
+          "error": null,
+          "user_aborts": 10
+        }
+      ],
+      "detail": null,
+      "expected_commits": 90,
+      "expected_user_aborts": 10,
+      "first_reads_at_rendezvous": 10,
+      "peak_overlapping_calls": 10,
+      "rounds": 10,
+      "scenario": "parallelAbort",
+      "source": "src/test/org/deuce/utest/parallel/ParallelAbortTest.java#testPrallelAbort",
+      "status": "passed",
+      "workers": 10
+    },
+    {
+      "collector": "Copying",
+      "counts": [
+        {
+          "attempts": 24291,
+          "committed": 10000,
+          "conflicts": 14291,
+          "error": null,
+          "user_aborts": 0
+        },
+        {
+          "attempts": 24368,
+          "committed": 10000,
+          "conflicts": 14368,
+          "error": null,
+          "user_aborts": 0
+        },
+        {
+          "attempts": 24090,
+          "committed": 10000,
+          "conflicts": 14090,
+          "error": null,
+          "user_aborts": 0
+        },
+        {
+          "attempts": 24126,
+          "committed": 10000,
+          "conflicts": 14126,
+          "error": null,
+          "user_aborts": 0
+        }
+      ],
+      "detail": null,
+      "expected_commits": 40000,
+      "expected_user_aborts": 0,
+      "first_reads_at_rendezvous": 4,
+      "peak_overlapping_calls": 4,
+      "rounds": 10000,
+      "scenario": "staticUpdate",
+      "source": "src/test/org/deuce/utest/parallel/StaticUpdate.java#testSimpleAdd",
+      "status": "passed",
+      "workers": 4
+    },
+    {
+      "collector": "DeferredReferenceCounting",
+      "counts": [
+        {
+          "attempts": 1,
+          "committed": 1,
+          "conflicts": 0,
+          "error": null,
+          "user_aborts": 0
+        }
+      ],
+      "detail": null,
+      "expected_commits": 1,
+      "expected_user_aborts": 0,
+      "first_reads_at_rendezvous": 1,
+      "peak_overlapping_calls": 1,
+      "rounds": 1,
+      "scenario": "sharedRootHandoff",
+      "source": null,
+      "status": "passed",
+      "workers": 1
+    },
+    {
+      "collector": "DeferredReferenceCounting",
+      "counts": [
+        {
+          "attempts": 1,
+          "committed": 1,
+          "conflicts": 0,
+          "error": null,
+          "user_aborts": 0
+        },
+        {
+          "attempts": 2,
+          "committed": 1,
+          "conflicts": 1,
+          "error": null,
+          "user_aborts": 0
+        }
+      ],
+      "detail": null,
+      "expected_commits": 2,
+      "expected_user_aborts": 0,
+      "first_reads_at_rendezvous": 2,
+      "peak_overlapping_calls": 2,
+      "rounds": 1,
+      "scenario": "forcedReadWriteConflict",
+      "source": null,
+      "status": "passed",
+      "workers": 2
+    },
+    {
+      "collector": "DeferredReferenceCounting",
+      "counts": [
+        {
+          "attempts": 21,
+          "committed": 10,
+          "conflicts": 11,
+          "error": null,
+          "user_aborts": 0
+        },
+        {
+          "attempts": 41,
+          "committed": 10,
+          "conflicts": 31,
+          "error": null,
+          "user_aborts": 0
+        },
+        {
+          "attempts": 87,
+          "committed": 2,
+          "conflicts": 77,
+          "error": null,
+          "user_aborts": 8
+        },
+        {
+          "attempts": 50,
+          "committed": 10,
+          "conflicts": 40,
+          "error": null,
+          "user_aborts": 0
+        },
+        {
+          "attempts": 29,
+          "committed": 10,
+          "conflicts": 19,
+          "error": null,
+          "user_aborts": 0
+        },
+        {
+          "attempts": 83,
+          "committed": 8,
+          "conflicts": 73,
+          "error": null,
+          "user_aborts": 2
+        },
+        {
+          "attempts": 12,
+          "committed": 10,
+          "conflicts": 2,
+          "error": null,
+          "user_aborts": 0
+        },
+        {
+          "attempts": 67,
+          "committed": 10,
+          "conflicts": 57,
+          "error": null,
+          "user_aborts": 0
+        },
+        {
+          "attempts": 76,
+          "committed": 10,
+          "conflicts": 66,
+          "error": null,
+          "user_aborts": 0
+        },
+        {
+          "attempts": 62,
+          "committed": 10,
+          "conflicts": 52,
+          "error": null,
+          "user_aborts": 0
+        }
+      ],
+      "detail": null,
+      "expected_commits": 90,
+      "expected_user_aborts": 10,
+      "first_reads_at_rendezvous": 10,
+      "peak_overlapping_calls": 10,
+      "rounds": 10,
+      "scenario": "parallelAbort",
+      "source": "src/test/org/deuce/utest/parallel/ParallelAbortTest.java#testPrallelAbort",
+      "status": "passed",
+      "workers": 10
+    },
+    {
+      "collector": "DeferredReferenceCounting",
+      "counts": [
+        {
+          "attempts": 22859,
+          "committed": 10000,
+          "conflicts": 12859,
+          "error": null,
+          "user_aborts": 0
+        },
+        {
+          "attempts": 21427,
+          "committed": 10000,
+          "conflicts": 11427,
+          "error": null,
+          "user_aborts": 0
+        },
+        {
+          "attempts": 22448,
+          "committed": 10000,
+          "conflicts": 12448,
+          "error": null,
+          "user_aborts": 0
+        },
+        {
+          "attempts": 23027,
+          "committed": 10000,
+          "conflicts": 13027,
+          "error": null,
+          "user_aborts": 0
+        }
+      ],
+      "detail": null,
+      "expected_commits": 40000,
+      "expected_user_aborts": 0,
+      "first_reads_at_rendezvous": 4,
+      "peak_overlapping_calls": 4,
+      "rounds": 10000,
+      "scenario": "staticUpdate",
+      "source": "src/test/org/deuce/utest/parallel/StaticUpdate.java#testSimpleAdd",
+      "status": "passed",
+      "workers": 4
+    }
+  ]
+}

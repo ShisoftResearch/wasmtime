@@ -1,0 +1,323 @@
+{
+  "artifact": "/home/shisoft/Dropbox/Code/Research/wasmtime/examples/transaction-kotlin/concurrency-test/build/compileSync/wasmWasi/main/developmentExecutable/kotlin/transaction-kotlin-concurrency-test.wasm",
+  "full_source_rounds": false,
+  "group": "concurrency",
+  "module_fingerprint": 2569484151841820815,
+  "profile": "default",
+  "results": [
+    {
+      "collector": "Copying",
+      "counts": [
+        {
+          "attempts": 1,
+          "committed": 0,
+          "conflicts": 0,
+          "error": "unexpected guest error: error while executing at wasm backtrace:\n    0:  0x4a671 - transaction-kotlin:concurrency-test!incrementAttempt: object table slot is not live: ObjectId { object_index: 492 }",
+          "user_aborts": 0
+        },
+        {
+          "attempts": 1,
+          "committed": 0,
+          "conflicts": 0,
+          "error": "unexpected guest error: error while executing at wasm backtrace:\n    0:  0x4a671 - transaction-kotlin:concurrency-test!incrementAttempt: object table slot is not live: ObjectId { object_index: 492 }",
+          "user_aborts": 0
+        }
+      ],
+      "detail": "worker failures: unexpected guest error: error while executing at wasm backtrace:\n    0:  0x4a671 - transaction-kotlin:concurrency-test!incrementAttempt: object table slot is not live: ObjectId { object_index: 492 }\nunexpected guest error: error while executing at wasm backtrace:\n    0:  0x4a671 - transaction-kotlin:concurrency-test!incrementAttempt: object table slot is not live: ObjectId { object_index: 492 }",
+      "expected_commits": 2,
+      "expected_user_aborts": 0,
+      "first_reads_at_rendezvous": 2,
+      "peak_overlapping_calls": 2,
+      "rounds": 1,
+      "scenario": "forcedReadWriteConflict",
+      "source": null,
+      "status": "failed",
+      "workers": 2
+    },
+    {
+      "collector": "Copying",
+      "counts": [
+        {
+          "attempts": 1,
+          "committed": 0,
+          "conflicts": 1,
+          "error": "another worker failed",
+          "user_aborts": 0
+        },
+        {
+          "attempts": 1,
+          "committed": 0,
+          "conflicts": 0,
+          "error": "unexpected guest error: error while executing at wasm backtrace:\n    0:  0x4a801 - transaction-kotlin:concurrency-test!cappedAttempt: object table slot is not live: ObjectId { object_index: 492 }",
+          "user_aborts": 0
+        },
+        {
+          "attempts": 1,
+          "committed": 0,
+          "conflicts": 1,
+          "error": "another worker failed",
+          "user_aborts": 0
+        },
+        {
+          "attempts": 1,
+          "committed": 0,
+          "conflicts": 1,
+          "error": "another worker failed",
+          "user_aborts": 0
+        },
+        {
+          "attempts": 1,
+          "committed": 0,
+          "conflicts": 1,
+          "error": "another worker failed",
+          "user_aborts": 0
+        },
+        {
+          "attempts": 1,
+          "committed": 0,
+          "conflicts": 1,
+          "error": "another worker failed",
+          "user_aborts": 0
+        },
+        {
+          "attempts": 1,
+          "committed": 0,
+          "conflicts": 1,
+          "error": "another worker failed",
+          "user_aborts": 0
+        },
+        {
+          "attempts": 1,
+          "committed": 0,
+          "conflicts": 1,
+          "error": "another worker failed",
+          "user_aborts": 0
+        },
+        {
+          "attempts": 1,
+          "committed": 0,
+          "conflicts": 1,
+          "error": "another worker failed",
+          "user_aborts": 0
+        },
+        {
+          "attempts": 1,
+          "committed": 0,
+          "conflicts": 1,
+          "error": "another worker failed",
+          "user_aborts": 0
+        }
+      ],
+      "detail": "worker failures: another worker failed\nunexpected guest error: error while executing at wasm backtrace:\n    0:  0x4a801 - transaction-kotlin:concurrency-test!cappedAttempt: object table slot is not live: ObjectId { object_index: 492 }\nanother worker failed\nanother worker failed\nanother worker failed\nanother worker failed\nanother worker failed\nanother worker failed\nanother worker failed\nanother worker failed",
+      "expected_commits": 90,
+      "expected_user_aborts": 10,
+      "first_reads_at_rendezvous": 10,
+      "peak_overlapping_calls": 10,
+      "rounds": 10,
+      "scenario": "parallelAbort",
+      "source": "src/test/org/deuce/utest/parallel/ParallelAbortTest.java#testPrallelAbort",
+      "status": "failed",
+      "workers": 10
+    },
+    {
+      "collector": "Copying",
+      "counts": [
+        {
+          "attempts": 3,
+          "committed": 0,
+          "conflicts": 3,
+          "error": "another worker failed",
+          "user_aborts": 0
+        },
+        {
+          "attempts": 3,
+          "committed": 0,
+          "conflicts": 3,
+          "error": "another worker failed",
+          "user_aborts": 0
+        },
+        {
+          "attempts": 2,
+          "committed": 0,
+          "conflicts": 1,
+          "error": "unexpected guest error: error while executing at wasm backtrace:\n    0:  0x4ab89 - transaction-kotlin:concurrency-test!updateAttempt: object table slot is not live: ObjectId { object_index: 493 }",
+          "user_aborts": 0
+        },
+        {
+          "attempts": 2,
+          "committed": 0,
+          "conflicts": 2,
+          "error": "another worker failed",
+          "user_aborts": 0
+        }
+      ],
+      "detail": "worker failures: another worker failed\nanother worker failed\nunexpected guest error: error while executing at wasm backtrace:\n    0:  0x4ab89 - transaction-kotlin:concurrency-test!updateAttempt: object table slot is not live: ObjectId { object_index: 493 }\nanother worker failed",
+      "expected_commits": 400,
+      "expected_user_aborts": 0,
+      "first_reads_at_rendezvous": 4,
+      "peak_overlapping_calls": 4,
+      "rounds": 100,
+      "scenario": "staticUpdate",
+      "source": "src/test/org/deuce/utest/parallel/StaticUpdate.java#testSimpleAdd",
+      "status": "failed",
+      "workers": 4
+    },
+    {
+      "collector": "DeferredReferenceCounting",
+      "counts": [
+        {
+          "attempts": 1,
+          "committed": 0,
+          "conflicts": 0,
+          "error": "unexpected guest error: error while executing at wasm backtrace:\n    0:  0x4a671 - transaction-kotlin:concurrency-test!incrementAttempt: object table slot is not live: ObjectId { object_index: 492 }",
+          "user_aborts": 0
+        },
+        {
+          "attempts": 1,
+          "committed": 0,
+          "conflicts": 0,
+          "error": "unexpected guest error: error while executing at wasm backtrace:\n    0:  0x4a671 - transaction-kotlin:concurrency-test!incrementAttempt: object table slot is not live: ObjectId { object_index: 492 }",
+          "user_aborts": 0
+        }
+      ],
+      "detail": "worker failures: unexpected guest error: error while executing at wasm backtrace:\n    0:  0x4a671 - transaction-kotlin:concurrency-test!incrementAttempt: object table slot is not live: ObjectId { object_index: 492 }\nunexpected guest error: error while executing at wasm backtrace:\n    0:  0x4a671 - transaction-kotlin:concurrency-test!incrementAttempt: object table slot is not live: ObjectId { object_index: 492 }",
+      "expected_commits": 2,
+      "expected_user_aborts": 0,
+      "first_reads_at_rendezvous": 2,
+      "peak_overlapping_calls": 2,
+      "rounds": 1,
+      "scenario": "forcedReadWriteConflict",
+      "source": null,
+      "status": "failed",
+      "workers": 2
+    },
+    {
+      "collector": "DeferredReferenceCounting",
+      "counts": [
+        {
+          "attempts": 1,
+          "committed": 0,
+          "conflicts": 1,
+          "error": "another worker failed",
+          "user_aborts": 0
+        },
+        {
+          "attempts": 1,
+          "committed": 0,
+          "conflicts": 1,
+          "error": "another worker failed",
+          "user_aborts": 0
+        },
+        {
+          "attempts": 1,
+          "committed": 0,
+          "conflicts": 0,
+          "error": "unexpected guest error: error while executing at wasm backtrace:\n    0:  0x4a801 - transaction-kotlin:concurrency-test!cappedAttempt: object table slot is not live: ObjectId { object_index: 492 }",
+          "user_aborts": 0
+        },
+        {
+          "attempts": 1,
+          "committed": 0,
+          "conflicts": 1,
+          "error": "another worker failed",
+          "user_aborts": 0
+        },
+        {
+          "attempts": 1,
+          "committed": 0,
+          "conflicts": 1,
+          "error": "another worker failed",
+          "user_aborts": 0
+        },
+        {
+          "attempts": 1,
+          "committed": 0,
+          "conflicts": 0,
+          "error": "unexpected guest error: error while executing at wasm backtrace:\n    0:  0x4a801 - transaction-kotlin:concurrency-test!cappedAttempt: object table slot is not live: ObjectId { object_index: 492 }",
+          "user_aborts": 0
+        },
+        {
+          "attempts": 1,
+          "committed": 0,
+          "conflicts": 1,
+          "error": "another worker failed",
+          "user_aborts": 0
+        },
+        {
+          "attempts": 1,
+          "committed": 0,
+          "conflicts": 1,
+          "error": "another worker failed",
+          "user_aborts": 0
+        },
+        {
+          "attempts": 1,
+          "committed": 0,
+          "conflicts": 1,
+          "error": "another worker failed",
+          "user_aborts": 0
+        },
+        {
+          "attempts": 1,
+          "committed": 0,
+          "conflicts": 1,
+          "error": "another worker failed",
+          "user_aborts": 0
+        }
+      ],
+      "detail": "worker failures: another worker failed\nanother worker failed\nunexpected guest error: error while executing at wasm backtrace:\n    0:  0x4a801 - transaction-kotlin:concurrency-test!cappedAttempt: object table slot is not live: ObjectId { object_index: 492 }\nanother worker failed\nanother worker failed\nunexpected guest error: error while executing at wasm backtrace:\n    0:  0x4a801 - transaction-kotlin:concurrency-test!cappedAttempt: object table slot is not live: ObjectId { object_index: 492 }\nanother worker failed\nanother worker failed\nanother worker failed\nanother worker failed",
+      "expected_commits": 90,
+      "expected_user_aborts": 10,
+      "first_reads_at_rendezvous": 10,
+      "peak_overlapping_calls": 10,
+      "rounds": 10,
+      "scenario": "parallelAbort",
+      "source": "src/test/org/deuce/utest/parallel/ParallelAbortTest.java#testPrallelAbort",
+      "status": "failed",
+      "workers": 10
+    },
+    {
+      "collector": "DeferredReferenceCounting",
+      "counts": [
+        {
+          "attempts": 2,
+          "committed": 0,
+          "conflicts": 1,
+          "error": "unexpected guest error: error while executing at wasm backtrace:\n    0:  0x4ab89 - transaction-kotlin:concurrency-test!updateAttempt: object table slot is not live: ObjectId { object_index: 493 }",
+          "user_aborts": 0
+        },
+        {
+          "attempts": 2,
+          "committed": 0,
+          "conflicts": 2,
+          "error": "another worker failed",
+          "user_aborts": 0
+        },
+        {
+          "attempts": 1,
+          "committed": 0,
+          "conflicts": 1,
+          "error": "another worker failed",
+          "user_aborts": 0
+        },
+        {
+          "attempts": 2,
+          "committed": 0,
+          "conflicts": 1,
+          "error": "unexpected guest error: error while executing at wasm backtrace:\n    0:  0x4ab89 - transaction-kotlin:concurrency-test!updateAttempt: object table slot is not live: ObjectId { object_index: 493 }",
+          "user_aborts": 0
+        }
+      ],
+      "detail": "worker failures: unexpected guest error: error while executing at wasm backtrace:\n    0:  0x4ab89 - transaction-kotlin:concurrency-test!updateAttempt: object table slot is not live: ObjectId { object_index: 493 }\nanother worker failed\nanother worker failed\nunexpected guest error: error while executing at wasm backtrace:\n    0:  0x4ab89 - transaction-kotlin:concurrency-test!updateAttempt: object table slot is not live: ObjectId { object_index: 493 }",
+      "expected_commits": 400,
+      "expected_user_aborts": 0,
+      "first_reads_at_rendezvous": 4,
+      "peak_overlapping_calls": 4,
+      "rounds": 100,
+      "scenario": "staticUpdate",
+      "source": "src/test/org/deuce/utest/parallel/StaticUpdate.java#testSimpleAdd",
+      "status": "failed",
+      "workers": 4
+    }
+  ]
+}

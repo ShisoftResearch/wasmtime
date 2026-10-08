@@ -464,12 +464,12 @@ kotlin {
 Create `examples/transaction-kotlin/collections/src/wasmWasiMain/kotlin/Main.kt`:
 
 ```kotlin
-import twasm.Persistent
+import twasm.TxnClass
 import twasm.TxnFunc
 import twasm.setRoot
 import twasm.transaction
 
-@Persistent
+@TxnClass
 class Profile(
     val name: String,
     val tags: MutableList<String>,
