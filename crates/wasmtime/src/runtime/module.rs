@@ -707,16 +707,22 @@ impl Module {
         Some(&module.strings[name])
     }
 
-    /// Returns the original Wasm bytecode for this module, if it is
-    /// available.
+    /// Returns the original binary Wasm bytecode for this module, if retained.
     ///
-    /// Bytecode is only retained when the [`Engine`] was configured with
-    /// `guest-debug` support enabled (see [`Config::guest_debug`]). Returns
-    /// `None` when the module was compiled without that option.
-    ///
-    /// [`Config::guest_debug`]: crate::Config::guest_debug
-    pub fn debug_bytecode(&self) -> Option<&[u8]> {
+    /// Bytecode is retained when compilation enables
+    /// [`Config::retain_wasm_bytecode`](crate::Config::retain_wasm_bytecode) or
+    /// `Config::guest_debug(true)`. For text input, this is the parsed binary.
+    /// Deserialized modules return the bytes retained in the compiled artifact,
+    /// regardless of the current engine's retention setting.
+    pub fn wasm_bytecode(&self) -> Option<&[u8]> {
         self.compiled_module().bytecode()
+    }
+
+    /// Returns retained Wasm bytecode, as with [`Module::wasm_bytecode`].
+    ///
+    /// Availability does not imply that guest-debug instrumentation is enabled.
+    pub fn debug_bytecode(&self) -> Option<&[u8]> {
+        self.wasm_bytecode()
     }
 
     /// Returns the list of imports that this [`Module`] has and must be

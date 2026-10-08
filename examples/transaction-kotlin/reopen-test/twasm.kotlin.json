@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "module": "transaction-kotlin-reopen-test",
+  "gcWasm": { "capture": "allModuleGcTypes", "denyTypes": [] },
+  "persistentTypes": [
+    { "name": "Account", "kind": "struct", "fields": [
+      { "name": "balance", "kind": "i64", "nullable": false }
+    ] },
+    { "name": "Node", "kind": "struct", "fields": [
+      { "name": "value", "kind": "i64", "nullable": false },
+      { "name": "next", "kind": "ref", "type": "Node", "nullable": true }
+    ] },
+    { "name": "Bank", "kind": "struct", "fields": [
+      { "name": "alice", "kind": "ref", "type": "Account", "nullable": true },
+      { "name": "bob", "kind": "ref", "type": "Account", "nullable": true },
+      { "name": "mirror", "kind": "ref", "type": "Account", "nullable": true },
+      { "name": "graph", "kind": "ref", "type": "Node", "nullable": true },
+      { "name": "note", "kind": "ref", "type": "kotlin.String", "nullable": true }
+    ] }
+  ],
+  "transactionFunctions": [],
+  "roots": []
+}

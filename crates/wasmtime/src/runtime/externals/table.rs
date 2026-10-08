@@ -316,6 +316,20 @@ impl Table {
         u64::try_from(store[self.instance].table(self.index).current_elements).unwrap()
     }
 
+    #[cfg(feature = "transaction")]
+    pub(crate) fn transaction_root_handles(&self, store: &mut StoreOpaque) -> Vec<u32> {
+        let reference = self.ty_(store).element().clone();
+        if !reference.is_transactional_ref() || reference.heap_type().top() != HeapTopType::Any {
+            return Vec::new();
+        }
+        let size = self.size_(store);
+        let mut store = AutoAssertNoGc::new(store);
+        let (table, _) = self.wasmtime_table(&mut store, []);
+        (0..size)
+            .map(|index| table.get_transaction_ref_raw(index).unwrap())
+            .collect()
+    }
+
     /// Grows the size of this table by `delta` more elements, initialization
     /// all new elements to `init`.
     ///

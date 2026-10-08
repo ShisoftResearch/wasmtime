@@ -999,6 +999,45 @@ mod tests {
     use super::*;
 
     #[test]
+    fn transaction_spec_diagnostic_policy_still_checks_permissions_and_results() -> Result<()> {
+        let engine = Engine::default();
+        let mut context = WastContext::new(&engine, Async::No, |_| {});
+        context.ignore_error_messages(true);
+        context.run_wast(
+            "transaction-spec-invalid.wast",
+            br#"
+                (assert_invalid
+                  (module
+                    (type $s (tstruct (field i32)))
+                    (tfunc (param (tref $s)) (result i32)
+                      (tstruct.get $s 0 (local.get 0))))
+                  "interpreter-specific diagnostic")
+                (assert_malformed (module quote "(tfunc") "interpreter-specific diagnostic")
+            "#,
+        )?;
+        assert!(
+            context
+                .run_wast(
+                    "transaction-spec-valid-is-not-invalid.wast",
+                    br#"(assert_invalid (module (tfunc)) "interpreter-specific diagnostic")"#,
+                )
+                .is_err()
+        );
+        assert!(
+            context
+                .run_wast(
+                    "transaction-spec-wrong-result.wast",
+                    br#"
+                (module (tfunc (export "value") (result i32) (i32.const 7)))
+                (assert_return (invoke "value") (i32.const 8))
+            "#,
+                )
+                .is_err()
+        );
+        Ok(())
+    }
+
+    #[test]
     fn transaction_host_extern_ref_reuses_explicit_durable_binding() -> Result<()> {
         let engine = Engine::default();
         let mut context = WastContext::new(&engine, Async::No, |_| {});

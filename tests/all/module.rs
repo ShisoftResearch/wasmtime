@@ -7,6 +7,94 @@ use wasmtime_environ::TripleExt;
 use wasmtime_test_macros::wasmtime_test;
 
 #[test]
+fn retained_bytecode_is_independent_of_guest_debugging() -> Result<()> {
+    let wasm = wat::parse_str("(module (func (export \"run\") (result i32) i32.const 42))")?;
+    for retain in [false, true] {
+        for debug in [false, true] {
+            let mut config = Config::new();
+            config.retain_wasm_bytecode(retain).guest_debug(debug);
+            let engine = Engine::new(&config)?;
+            for module in [
+                Module::from_binary(&engine, &wasm)?,
+                Module::new(
+                    &engine,
+                    "(module (func (export \"run\") (result i32) i32.const 42))",
+                )?,
+            ] {
+                let expected = (retain || debug).then_some(wasm.as_slice());
+                assert_eq!(module.wasm_bytecode(), expected);
+                assert_eq!(module.debug_bytecode(), expected);
+                let mut store = Store::new(&engine, ());
+                let instance = Instance::new(&mut store, &module, &[])?;
+                assert_eq!(
+                    instance
+                        .get_typed_func::<(), i32>(&mut store, "run")?
+                        .call(&mut store, ())?,
+                    42
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn retained_bytecode_survives_serialization_and_precompilation() -> Result<()> {
+    let wasm = wat::parse_str("(module (func (export \"run\") (result i32) i32.const 42))")?;
+    for retain_at_compile in [false, true] {
+        let mut config = Config::new();
+        config.retain_wasm_bytecode(retain_at_compile);
+        let engine = Engine::new(&config)?;
+        let artifacts = [
+            Module::from_binary(&engine, &wasm)?.serialize()?,
+            engine.precompile_module(&wasm)?,
+        ];
+        for retain_at_load in [false, true] {
+            let mut config = Config::new();
+            config.retain_wasm_bytecode(retain_at_load);
+            let engine = Engine::new(&config)?;
+            for artifact in &artifacts {
+                let module = unsafe { Module::deserialize(&engine, artifact)? };
+                assert_eq!(
+                    module.wasm_bytecode(),
+                    retain_at_compile.then_some(wasm.as_slice())
+                );
+                let mut store = Store::new(&engine, ());
+                let instance = Instance::new(&mut store, &module, &[])?;
+                assert_eq!(
+                    instance
+                        .get_typed_func::<(), i32>(&mut store, "run")?
+                        .call(&mut store, ())?,
+                    42
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn retained_bytecode_cache_entries_are_separate() -> Result<()> {
+    let directory = tempfile::tempdir()?;
+    let mut cache_config = CacheConfig::new();
+    cache_config.with_directory(directory.path());
+    let cache = Cache::new(cache_config)?;
+    let wasm = wat::parse_str("(module)")?;
+    for (index, retain) in [false, true, false, true].into_iter().enumerate() {
+        let mut config = Config::new();
+        config
+            .retain_wasm_bytecode(retain)
+            .cache(Some(cache.clone()));
+        let engine = Engine::new(&config)?;
+        let module = Module::from_binary(&engine, &wasm)?;
+        assert_eq!(module.wasm_bytecode(), retain.then_some(wasm.as_slice()));
+        assert_eq!(cache.cache_misses(), (index + 1).min(2));
+        assert_eq!(cache.cache_hits(), (index + 1).saturating_sub(2));
+    }
+    Ok(())
+}
+
+#[test]
 fn checks_incompatible_target() -> Result<()> {
     // For platforms that Cranelift supports make sure a mismatch generates an
     // error

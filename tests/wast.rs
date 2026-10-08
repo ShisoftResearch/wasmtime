@@ -23,10 +23,23 @@ fn main() {
         .ok()
         .map(|s| s.split(" ").map(|s| s.to_string()).collect::<Vec<_>>());
 
-    let mut add_trial = |test: &WastTest, config: WastConfig| {
+    let mut add_trial = |test: &WastTest, config: WastConfig, persistent: bool| {
+        let mvcc_conflict_fixture = cfg!(feature = "transaction-mvcc")
+            && test.transaction_proposal().is_some()
+            && test
+                .path
+                .file_name()
+                .is_some_and(|name| name == "tconflict-basic.wast");
         let name = match test.transaction_proposal() {
             Some(suite) => format!(
-                "transaction-proposal/{}/{}",
+                "{}/{}/{}",
+                if persistent {
+                    "transaction-pglobal"
+                } else if mvcc_conflict_fixture {
+                    "transaction-mvcc"
+                } else {
+                    "transaction-proposal"
+                },
                 suite.name(),
                 test.path.file_name().unwrap().to_str().unwrap()
             ),
@@ -52,8 +65,26 @@ fn main() {
         }
 
         let trial = Trial::test(name, {
-            let test = test.clone();
-            move || run_wast(&test, config).map_err(|e| format!("{e:?}").into())
+            let mut test = test.clone();
+            move || {
+                let result = (|| {
+                    if mvcc_conflict_fixture {
+                        test.contents = mvcc_conflict_fixture_contents(&test.contents)?;
+                    }
+                    if persistent {
+                        test.contents =
+                            wasmtime_test_util::wast::persistent_global_wast(&test.contents)
+                                .ok_or_else(|| {
+                                    wasmtime::format_err!(
+                                        "persistent mirror has no transactional globals"
+                                    )
+                                })?;
+                        test.contents = persistent_global_binary_fixtures(&test.contents)?;
+                    }
+                    run_wast(&test, config)
+                })();
+                result.map_err(|error| format!("{error:?}").into())
+            }
         });
 
         trials.push(trial);
@@ -86,7 +117,19 @@ fn main() {
                     pooling: false,
                     collector: Collector::Auto,
                 },
+                false,
             );
+            if wasmtime_test_util::wast::persistent_global_wast(&test.contents).is_some() {
+                add_trial(
+                    &test,
+                    WastConfig {
+                        compiler: Compiler::CraneliftNative,
+                        pooling: false,
+                        collector: Collector::Auto,
+                    },
+                    true,
+                );
+            }
             continue;
         }
 
@@ -99,12 +142,22 @@ fn main() {
                     pooling: false,
                     collector: Collector::Auto,
                 },
+                false,
             );
         }
     }
 
     // There's a lot of tests so print only a `.` to keep the output a
     // bit more terse by default.
+    if cfg!(feature = "transaction") {
+        trials.push(Trial::test(
+            "transaction-pglobal/binary-mirror-contract",
+            || {
+                verify_persistent_global_binary_mirror()
+                    .map_err(|error| format!("{error:?}").into())
+            },
+        ));
+    }
     let mut args = Arguments::from_args();
     if args.format.is_none() {
         args.format = Some(FormatSetting::Terse);
@@ -112,9 +165,276 @@ fn main() {
     libtest_mimic::run(&args, trials).exit()
 }
 
-// Each of the tests included from `wast_testsuite_tests` will call this
-// function which actually executes the `wast` test suite given the `strategy`
-// to compile it.
+#[derive(Debug, PartialEq, Eq)]
+struct ConflictFixtureAction {
+    transactional: bool,
+    asserted: bool,
+    name: String,
+    arguments: Vec<i32>,
+}
+
+fn persistent_global_binary_fixtures(contents: &str) -> wasmtime::Result<String> {
+    use wast::lexer::{Lexer, TokenKind};
+
+    let mut lists: Vec<Vec<wast::lexer::Token>> = Vec::new();
+    let mut replacements = Vec::new();
+    for token in Lexer::new(contents).iter(0) {
+        let token = token?;
+        match token.kind {
+            TokenKind::LParen => lists.push(Vec::new()),
+            TokenKind::RParen => {
+                let tokens = lists.pop().unwrap();
+                if tokens
+                    .first()
+                    .is_none_or(|token| token.src(contents) != "module")
+                    || !tokens.iter().any(|token| token.src(contents) == "binary")
+                {
+                    continue;
+                }
+                let strings: Vec<_> = tokens
+                    .into_iter()
+                    .filter(|token| token.kind == TokenKind::String)
+                    .collect();
+                if strings.is_empty() {
+                    continue;
+                }
+                let original: Vec<u8> = strings
+                    .iter()
+                    .flat_map(|token| token.string(contents).into_owned())
+                    .collect();
+                let mirrored = persistent_global_binary(&original);
+                if mirrored != original {
+                    let encoded = mirrored
+                        .iter()
+                        .map(|byte| format!("\\{byte:02x}"))
+                        .collect::<String>();
+                    let start = strings.first().unwrap().offset;
+                    let last = strings.last().unwrap();
+                    replacements.push((
+                        start..last.offset + last.len as usize,
+                        format!("\"{encoded}\""),
+                    ));
+                }
+            }
+            TokenKind::Whitespace | TokenKind::LineComment | TokenKind::BlockComment => {}
+            _ => {
+                if let Some(tokens) = lists.last_mut() {
+                    tokens.push(token);
+                }
+            }
+        }
+    }
+    let mut mirrored = contents.to_owned();
+    for (range, replacement) in replacements.into_iter().rev() {
+        mirrored.replace_range(range, &replacement);
+    }
+    Ok(mirrored)
+}
+
+fn persistent_global_binary(original: &[u8]) -> Vec<u8> {
+    use wasmparser::{BinaryReader, ConstExpr, Payload, TypeRef, ValType};
+
+    let mut mirrored = original.to_vec();
+    for payload in wasmparser::Parser::new(0).parse_all(original) {
+        let Ok(payload) = payload else { break };
+        match payload {
+            Payload::GlobalSection(section) => {
+                let start = section.original_position() as usize;
+                let mut reader =
+                    BinaryReader::new(&original[start..section.range().end as usize], start as u64);
+                for _ in 0..section.count() {
+                    if reader.read::<ValType>().is_err() {
+                        break;
+                    }
+                    let offset = reader.original_position() as usize;
+                    let Ok(flags) = reader.read_u8() else { break };
+                    if flags & 0x40 != 0 {
+                        mirrored[offset] |= 0x10;
+                    }
+                    if reader.read::<ConstExpr>().is_err() {
+                        break;
+                    }
+                }
+            }
+            Payload::ImportSection(section) => {
+                let start = section.original_position() as usize;
+                let mut reader =
+                    BinaryReader::new(&original[start..section.range().end as usize], start as u64);
+                for _ in 0..section.count() {
+                    let Ok(module) = reader.read_string() else {
+                        break;
+                    };
+                    let Ok(name) = reader.read_string() else {
+                        break;
+                    };
+                    let name_offset = reader.original_position() as usize - name.len();
+                    let kind_offset = reader.original_position() as usize;
+                    let mut probe = reader.clone();
+                    if probe.read_u8().ok() == Some(0x43) {
+                        mirrored[kind_offset] = 0x53;
+                        if module == "spectest"
+                            && matches!(
+                                name,
+                                "tglobal_i32" | "tglobal_i64" | "tglobal_f32" | "tglobal_f64"
+                            )
+                        {
+                            mirrored[name_offset] = b'p';
+                        }
+                        if probe.read::<ValType>().is_ok() {
+                            let offset = probe.original_position() as usize;
+                            if let Ok(flags) = probe.read_u8() {
+                                if flags & 0x40 != 0 {
+                                    mirrored[offset] |= 0x10;
+                                }
+                            }
+                        }
+                    }
+                    if reader.read::<TypeRef>().is_err() {
+                        break;
+                    }
+                }
+            }
+            Payload::ExportSection(section) => {
+                let start = section.original_position() as usize;
+                let mut reader =
+                    BinaryReader::new(&original[start..section.range().end as usize], start as u64);
+                for _ in 0..section.count() {
+                    if reader.read_string().is_err() {
+                        break;
+                    }
+                    let offset = reader.original_position() as usize;
+                    if reader.read_u8().ok() == Some(0x43) {
+                        mirrored[offset] = 0x53;
+                    }
+                    if reader.read_var_u32().is_err() {
+                        break;
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    mirrored
+}
+
+fn verify_persistent_global_binary_mirror() -> wasmtime::Result<()> {
+    let source = r#"(module
+      (import "spectest" "tglobal_i32" (tglobal $import i32))
+      (global $ordinary (export "ordinary") i64 (i64.const 9))
+      (tglobal $first (export "first") i32 (tglobal.get $import))
+      (tglobal $second (export "second") (mut i32) (i32.const 7))
+      (tfunc (export "read") (result i32) (tglobal.get $second)))"#;
+    let original = wat::parse_str(source)?;
+    let expected = wat::parse_str(
+        source
+            .replace("(tglobal ", "(pglobal ")
+            .replace("\"tglobal_i32\"", "\"pglobal_i32\""),
+    )?;
+    let mirrored = persistent_global_binary(&original);
+    assert_eq!(mirrored, expected);
+    wasmparser::Validator::new().validate_all(&mirrored)?;
+    assert_eq!(persistent_global_binary(&mirrored), mirrored);
+    let encoded = original
+        .iter()
+        .map(|byte| format!("\\{byte:02x}"))
+        .collect::<String>();
+    let midpoint = encoded.len() / 6 * 3;
+    let fixture = format!(
+        "(module binary \"{}\" ;; split payload\n \"{}\")",
+        &encoded[..midpoint],
+        &encoded[midpoint..]
+    );
+    let mirrored_fixture = persistent_global_binary_fixtures(&fixture)?;
+    let buffer = wast::parser::ParseBuffer::new(&mirrored_fixture)?;
+    let mut fixture = wast::parser::parse::<wast::Wast>(&buffer)?;
+    let wast::WastDirective::Module(module) = &mut fixture.directives[0] else {
+        bail!("binary mirror is not a module");
+    };
+    assert_eq!(module.encode()?, expected);
+    let malformed = [
+        0, 0x61, 0x73, 0x6d, 1, 0, 0, 0, 6, 6, 1, 0x7f, 0x44, 0x41, 0, 0x0b,
+    ];
+    let invalid_mirror = persistent_global_binary(&malformed);
+    assert_eq!(invalid_mirror[12], 0x54);
+    assert!(
+        wasmparser::Validator::new()
+            .validate_all(&invalid_mirror)
+            .is_err()
+    );
+    Ok(())
+}
+
+fn conflict_fixture_actions(
+    contents: &str,
+    allow_module: bool,
+) -> wasmtime::Result<Vec<ConflictFixtureAction>> {
+    use wast::{Wast, WastArg, WastDirective, WastExecute, core::WastArgCore, parser};
+
+    let buffer = parser::ParseBuffer::new(contents)?;
+    let fixture = parser::parse::<Wast>(&buffer)?;
+    let mut actions = Vec::new();
+    for directive in fixture.directives {
+        let (invoke, asserted) = match directive {
+            WastDirective::Module(_) if allow_module => continue,
+            WastDirective::Invoke(invoke) => (invoke, false),
+            WastDirective::AssertReturn {
+                exec: WastExecute::Invoke(invoke),
+                ..
+            } => (invoke, true),
+            _ => bail!("unexpected conflict fixture directive"),
+        };
+        wasmtime::ensure!(
+            invoke.module.is_none(),
+            "unexpected named module invocation"
+        );
+        let arguments = invoke
+            .args
+            .into_iter()
+            .map(|argument| match argument {
+                WastArg::Core(WastArgCore::I32(value)) => Ok(value),
+                _ => bail!("unexpected conflict fixture argument"),
+            })
+            .collect::<wasmtime::Result<Vec<_>>>()?;
+        actions.push(ConflictFixtureAction {
+            transactional: contents[invoke.span.offset()..].starts_with("tinvoke"),
+            asserted,
+            name: invoke.name.to_owned(),
+            arguments,
+        });
+    }
+    Ok(actions)
+}
+
+fn mvcc_conflict_fixture_contents(original: &str) -> wasmtime::Result<String> {
+    let (module, _) = original
+        .split_once("(assert_return")
+        .ok_or_else(|| wasmtime::format_err!("conflict fixture has no assertions"))?;
+    let assertions = include_str!("transaction-mvcc/tconflict-basic.wast");
+    let mut expected_actions = Vec::new();
+    for action in conflict_fixture_actions(original, true)? {
+        let fresh_read = if action.transactional
+            && action.name == "trun_tglobal_set_as_tid"
+            && (action.arguments == [1, 100, 1] || action.arguments == [0, 200, 1])
+        {
+            Some(ConflictFixtureAction {
+                transactional: true,
+                asserted: true,
+                name: "trun_tglobal_get_as_tid".to_owned(),
+                arguments: vec![action.arguments[0]],
+            })
+        } else {
+            None
+        };
+        expected_actions.push(action);
+        expected_actions.extend(fresh_read);
+    }
+    wasmtime::ensure!(
+        conflict_fixture_actions(assertions, false)? == expected_actions,
+        "MVCC conflict expectations must preserve every proposal action in order, plus the two fresh-snapshot checks"
+    );
+    Ok(format!("{module}{assertions}"))
+}
+
 fn run_wast(test: &WastTest, config: WastConfig) -> wasmtime::Result<()> {
     let test_config = test.config.clone();
 

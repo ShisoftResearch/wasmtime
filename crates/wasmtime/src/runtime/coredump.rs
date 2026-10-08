@@ -303,6 +303,7 @@ impl WasmCoreDump {
                         namespace: wasm_encoder::EntityNamespace::Ordinary,
                         mutable,
                         shared: false,
+                        persistent: false,
                     },
                     &init,
                 );

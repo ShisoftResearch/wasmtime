@@ -44,6 +44,8 @@ pub struct Instance {
 /// Transactional persistence combines this namespace with each module function
 /// index. Callers reopening durable state must supply the same namespace, and
 /// simultaneously live module instances must use distinct namespaces.
+/// Checked transaction storage derives this namespace automatically during
+/// ordinary instantiation; explicit namespaces are for lower-level embeddings.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
 pub struct TransactionModuleNamespace(u64);
 
@@ -325,6 +327,18 @@ impl Instance {
         asyncness: Asyncness,
         transaction_module_namespace: Option<TransactionModuleNamespace>,
     ) -> Result<Instance> {
+        #[cfg(feature = "transaction")]
+        let transaction_module_namespace = transaction_module_namespace.or_else(|| {
+            store
+                .0
+                .transaction_checked_module
+                .as_ref()
+                .map(|checked| checked.namespace())
+        });
+        #[cfg(feature = "transaction")]
+        if let Some(checked) = &store.0.transaction_checked_module {
+            checked.check_instantiation(module, transaction_module_namespace)?;
+        }
         let (instance, needs_startup) = {
             let (mut limiter, store) = store.0.resource_limiter_and_store_opaque();
             // SAFETY: the safety contract of `new_raw` is the same as this
@@ -335,6 +349,25 @@ impl Instance {
         #[cfg(feature = "transaction")]
         if let Some(namespace) = transaction_module_namespace {
             instance.register_transaction_module_functions(store.0, module, namespace)?;
+        }
+        #[cfg(feature = "transaction")]
+        if store.0.transaction_checked_module.is_some() {
+            let layouts = crate::runtime::transaction::reopen::bind_module_types(
+                store.0.transaction_object_table_mut(),
+                module,
+                instance.id.instance(),
+            )?;
+            store.0.transaction_state_mut().checked_module_layouts = layouts;
+            store
+                .0
+                .transaction_checked_module
+                .as_mut()
+                .unwrap()
+                .instance = Some(instance.id.instance());
+            crate::runtime::vm::libcalls::transaction_bind_recovered_globals(
+                store.0,
+                instance.id.instance(),
+            )?;
         }
         #[cfg(not(feature = "transaction"))]
         debug_assert!(transaction_module_namespace.is_none());
@@ -357,6 +390,11 @@ impl Instance {
                 unreachable!();
             }
         }
+        #[cfg(feature = "transaction")]
+        crate::runtime::vm::libcalls::transaction_publish_initialized_pglobals(
+            store.0,
+            instance.id.instance(),
+        )?;
         Ok(instance)
     }
 

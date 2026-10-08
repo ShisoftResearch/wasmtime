@@ -432,21 +432,33 @@ fn transaction_preserve_textern_result(
     _instance: InstanceId,
     raw_ref: u32,
 ) -> Result<()> {
+    transaction_preserve_textern_result_impl(store.store_opaque_mut(), raw_ref)
+}
+
+pub(crate) fn transaction_preserve_textern_result_impl(
+    store: &mut StoreOpaque,
+    raw_ref: u32,
+) -> Result<()> {
     let result = (|| {
         if raw_ref == 0 {
             return Ok(());
         }
         #[cfg(all(feature = "gc", feature = "transaction"))]
-        if let Some(raw_ref) = transaction_externalized_ref_raw(store.store_opaque(), raw_ref)? {
-            return transaction_preserve_tref_result_impl(store.store_opaque_mut(), raw_ref);
+        if let Some(raw_ref) = transaction_externalized_ref_raw(store, raw_ref)? {
+            return transaction_preserve_tref_result_impl(store, raw_ref);
         }
         Ok(())
     })();
-    let cleanup = abort_active_transaction_on_error(store, &result);
+    let cleanup = if result.is_err() && store.transaction_state().active_transaction().is_some() {
+        let (state, object_table) = store.transaction_state_and_object_table_mut();
+        state.abort_allocated_objects(object_table)
+    } else {
+        Ok(())
+    };
     combine_operation_and_cleanup_results(
         result,
         cleanup,
-        "failed to abort transaction after externalized result promotion failure",
+        "failed to abort transaction after externalized result preservation failure",
     )
 }
 
@@ -489,11 +501,15 @@ fn transaction_textern_convert_tany(
     {
         let (mut limiter, store) = store.resource_limiter_and_store_opaque();
         let mut scope = crate::OpaqueRootScope::new(store);
+        let native_root = scope
+            .transaction_state()
+            .known_object_id_for_transaction_ref_handle(scope.transaction_object_table(), raw_ref)
+            .map(|_| scope.gc_roots_mut().push_owned_transaction_root(raw_ref).1);
         let reference = block_on!(&mut **scope, async |store, asyncness| {
             ExternRef::_new_async(
                 store,
                 limiter.as_mut(),
-                TransactionExternalizedRefHostData::new(raw_ref),
+                TransactionExternalizedRefHostData::new(raw_ref, native_root),
                 asyncness,
             )
             .await
@@ -548,7 +564,7 @@ pub(crate) fn transaction_preserve_tref_result_impl(
             // are not backed by transaction object records.
             return Ok(());
         };
-        state.promote_transaction_object_graph(object_table, object_id)?;
+        state.preserve_transaction_object(object_id)?;
         Ok(())
     })();
     let cleanup = if result.is_err() && store.transaction_state().active_transaction().is_some() {
@@ -560,7 +576,7 @@ pub(crate) fn transaction_preserve_tref_result_impl(
     combine_operation_and_cleanup_results(
         result,
         cleanup,
-        "failed to abort transaction after result promotion failure",
+        "failed to abort transaction after result preservation failure",
     )
 }
 
@@ -1000,6 +1016,47 @@ impl OrdinaryGcPromotionAdapter for StoreBackedOrdinaryGcPromotionAdapter<'_> {
     }
 }
 
+fn transaction_preserve_global_refs(store: &mut dyn VMStore) -> Result<()> {
+    let instances = store
+        .store_opaque_mut()
+        .all_instances()
+        .map(|instance| instance.id())
+        .collect::<Vec<_>>();
+    let mut references = Vec::new();
+    for instance in instances {
+        let instance_ref = store.instance(instance);
+        let module = instance_ref.env_module();
+        for (index, global) in module.globals.iter() {
+            let WasmValType::Ref(reference) = global.wasm_ty else {
+                continue;
+            };
+            if !reference.is_transactional_ref()
+                || !matches!(
+                    reference.heap_type.top(),
+                    WasmHeapTopType::Any | WasmHeapTopType::Extern
+                )
+            {
+                continue;
+            }
+            let Some(defined) = module.defined_global_index(index) else {
+                continue;
+            };
+            let raw = unsafe { *instance_ref.global_ptr(defined).as_ref().as_u32() };
+            references.push((instance, reference.heap_type.top(), raw));
+        }
+    }
+    for (instance, top, raw) in references {
+        match top {
+            WasmHeapTopType::Any => {
+                transaction_preserve_tref_result_impl(store.store_opaque_mut(), raw)?
+            }
+            WasmHeapTopType::Extern => transaction_preserve_textern_result(store, instance, raw)?,
+            WasmHeapTopType::Func | WasmHeapTopType::Exn | WasmHeapTopType::Cont => {}
+        }
+    }
+    Ok(())
+}
+
 fn transaction_commit_impl(store: &mut dyn VMStore, instance: InstanceId) -> Result<()> {
     flush_pending_tmemory_store(store, instance)?;
 
@@ -1013,6 +1070,8 @@ fn transaction_commit_impl(store: &mut dyn VMStore, instance: InstanceId) -> Res
             return Ok(());
         }
     }
+
+    transaction_preserve_global_refs(store)?;
 
     #[cfg(not(feature = "transaction-mvcc"))]
     return transaction_commit_single_version_impl(store, instance);
@@ -1150,25 +1209,25 @@ fn transaction_commit_single_version_certified(
         lp_published = true;
     }
 
+    let object_install_result = if durable_publication_markers.is_empty() {
+        Ok(())
+    } else {
+        let store = store.store_opaque_mut();
+        let (state, object_table) = store.transaction_state_and_object_table_mut();
+        state
+            .install_committed_mapped_object_publications(
+                object_table,
+                &durable_publications,
+                &durable_publication_markers,
+            )
+            .map(|_| ())
+    };
     let commit_result = store
         .store_opaque_mut()
         .transaction_state_mut()
         .complete_commit_with_persistent_root_delta(root_delta);
     if let Err(error) = commit_result {
         if lp_published {
-            let object_install_result = if durable_publication_markers.is_empty() {
-                Ok(())
-            } else {
-                let store = store.store_opaque_mut();
-                let (state, object_table) = store.transaction_state_and_object_table_mut();
-                state
-                    .install_committed_mapped_object_publications(
-                        object_table,
-                        &durable_publications,
-                        &durable_publication_markers,
-                    )
-                    .map(|_| ())
-            };
             let cleanup_result = store
                 .store_opaque_mut()
                 .transaction_state_mut()
@@ -1192,16 +1251,10 @@ fn transaction_commit_single_version_certified(
         }
         return Err(error);
     }
+    object_install_result?;
 
     let store = store.store_opaque_mut();
     let (state, object_table) = store.transaction_state_and_object_table_mut();
-    if !durable_publication_markers.is_empty() {
-        state.install_committed_mapped_object_publications(
-            object_table,
-            &durable_publications,
-            &durable_publication_markers,
-        )?;
-    }
     // The transaction is already committed at this point. Persistent GC
     // observation is opportunistic runtime maintenance and must not turn a
     // completed commit into an apparent failure.
@@ -1209,6 +1262,29 @@ fn transaction_commit_single_version_certified(
         object_table,
         &persistent_gc_delta,
     );
+    Ok(())
+}
+
+#[cfg(feature = "transaction-mvcc")]
+fn validate_mvcc_unversioned_reads(
+    store: &mut dyn VMStore,
+    instance: InstanceId,
+    reads: &BTreeSet<GranuleId>,
+) -> Result<()> {
+    {
+        let store = store.store_opaque_mut();
+        let (state, object_table) = store.transaction_state_and_object_table_mut();
+        state.validate_active_object_reads(object_table)?;
+    }
+    for granule in reads.iter().copied() {
+        if matches!(granule, GranuleId::TData { .. } | GranuleId::TElem { .. }) {
+            let version = current_granule_version(store, instance, granule)?;
+            store
+                .store_opaque_mut()
+                .transaction_state_mut()
+                .validate_active_read(granule, version)?;
+        }
+    }
     Ok(())
 }
 
@@ -1261,7 +1337,14 @@ fn transaction_commit_mvcc_impl(store: &mut dyn VMStore, instance: InstanceId) -
         }
     };
 
-    if writes.is_empty() {
+    validate_mvcc_unversioned_reads(store, instance, &reads)?;
+    if writes.is_empty()
+        && staged_objects.is_empty()
+        && !store
+            .store_opaque()
+            .transaction_state()
+            .has_staged_object_payloads()
+    {
         let store = store.store_opaque_mut();
         let (state, object_table) = store.transaction_state_and_object_table_mut();
         state.begin_terminal_commit_with_object_cleanup(object_table)?;
@@ -1281,6 +1364,7 @@ fn transaction_commit_mvcc_impl(store: &mut dyn VMStore, instance: InstanceId) -
         .transaction_state_mut()
         .acquire_active_mvcc_certification(&visibility, snapshot, transaction, &reads, &writes)?;
 
+    validate_mvcc_unversioned_reads(store, instance, &reads)?;
     let (commit, pending) = visibility.begin_pending_commit()?;
     #[cfg(test)]
     visibility.inject_commit_fault_for_test(MvccCommitFaultPoint::AfterCertification)?;
@@ -1353,16 +1437,34 @@ fn transaction_commit_mvcc_impl(store: &mut dyn VMStore, instance: InstanceId) -
                 value,
             } => {
                 let owner = owner_instance.unwrap_or(instance);
-                let granule = GranuleId::TGlobal {
-                    instance: owner_instance.map(InstanceId::as_u32),
-                    global_index: *global_index,
-                };
+                let granule = store
+                    .store_opaque()
+                    .transaction_state()
+                    .global_granule_id(Some(owner), *global_index);
                 let current = read_global_snapshot_like(
                     store,
                     owner,
                     TGlobalIndex::from_u32(*global_index),
                     *value,
                 )?;
+                let (_, _, wasm_ty) = transaction_global(store, owner, *global_index)?;
+                let (current, value) = if store.instance(owner).env_module().tglobals
+                    [TGlobalIndex::from_u32(*global_index)]
+                .persistent
+                    && matches!(wasm_ty,
+                    WasmValType::Ref(ref_ty) if ref_ty.is_transactional_ref()
+                        && ref_ty.heap_type.top() == WasmHeapTopType::Any)
+                {
+                    let store = store.store_opaque();
+                    let state = store.transaction_state();
+                    let objects = store.transaction_object_table();
+                    (
+                        state.global_snapshot_for_shared_visibility(objects, current)?,
+                        state.global_snapshot_for_shared_visibility(objects, *value)?,
+                    )
+                } else {
+                    (current, *value)
+                };
                 ensure!(
                     physical_values
                         .globals
@@ -1370,7 +1472,7 @@ fn transaction_commit_mvcc_impl(store: &mut dyn VMStore, instance: InstanceId) -
                             granule,
                             PreparedValue {
                                 predecessor: current,
-                                value: *value,
+                                value,
                             },
                         )
                         .is_none(),
@@ -2439,6 +2541,7 @@ fn install_mvcc_global_value(
     let GranuleId::TGlobal {
         instance,
         global_index,
+        ..
     } = granule
     else {
         bail!("MVCC global installer received a non-global granule");
@@ -2538,7 +2641,7 @@ fn read_global_snapshot_like(
         GlobalSnapshot::FuncRef(_) => {
             GlobalSnapshot::FuncRef(unsafe { global.as_func_ref() as usize })
         }
-        GlobalSnapshot::GcRef(_) => {
+        GlobalSnapshot::GcRef(_) | GlobalSnapshot::PersistentObjectRef(_) => {
             let raw = match wasm_ty {
                 WasmValType::Ref(ref_ty)
                     if ref_ty.is_transactional_ref()
@@ -2560,15 +2663,8 @@ fn read_global_snapshot_like(
             }
         }
         GlobalSnapshot::ExternalizedRef { .. } => {
-            #[cfg(not(all(feature = "gc", feature = "transaction")))]
-            bail!("transactional external conversion requires GC support");
-            #[cfg(all(feature = "gc", feature = "transaction"))]
-            {
-                let wrapper = unsafe { *global.as_u32() };
-                let inner = transaction_externalized_ref_raw(store.store_opaque(), wrapper)?
-                    .context("transactional external wrapper lost its native identity")?;
-                GlobalSnapshot::ExternalizedRef { wrapper, inner }
-            }
+            let wrapper = unsafe { global.as_gc_ref().map_or(0, VMGcRef::as_raw_u32) };
+            transaction_externalized_global_snapshot(store.store_opaque(), wrapper)?
         }
     })
 }
@@ -2798,6 +2894,10 @@ fn transaction_tglobal_get_impl(
     flush_pending_tmemory_store(store, instance)?;
 
     let (owner, global_index, wasm_ty) = transaction_global(store, instance, global)?;
+    store
+        .store_opaque()
+        .transaction_state()
+        .ensure_global_recovery_bound(owner, global_index.as_u32())?;
     if store
         .store_opaque()
         .transaction_state()
@@ -2807,7 +2907,7 @@ fn transaction_tglobal_get_impl(
         let snapshot = read_global_snapshot(store, owner, global_index, wasm_ty)?;
         ensure_global_snapshot_type(snapshot, wasm_ty)?;
         let snapshot = live_transaction_global_snapshot_for_read(store, snapshot, wasm_ty)?;
-        let bytes = global_snapshot_bytes(snapshot);
+        let bytes = global_snapshot_bytes(snapshot)?;
         return Ok(store
             .store_opaque_mut()
             .transaction_state_mut()
@@ -2829,17 +2929,17 @@ fn transaction_tglobal_get_impl(
     let snapshot = match staged {
         Some(snapshot) => snapshot,
         None => visibility.read_global(
-            GranuleId::TGlobal {
-                instance: Some(owner.as_u32()),
-                global_index: global_index.as_u32(),
-            },
+            store
+                .store_opaque()
+                .transaction_state()
+                .global_granule_id(Some(owner), global_index.as_u32()),
             || read_global_snapshot(store, owner, global_index, wasm_ty),
         )?,
     };
     ensure_global_snapshot_type(snapshot, wasm_ty)?;
 
     let snapshot = live_transaction_global_snapshot_for_read(store, snapshot, wasm_ty)?;
-    let bytes = global_snapshot_bytes(snapshot);
+    let bytes = global_snapshot_bytes(snapshot)?;
     Ok(store
         .store_opaque_mut()
         .transaction_state_mut()
@@ -2856,6 +2956,10 @@ fn transaction_tglobal_set_impl(
     flush_pending_tmemory_store(store, instance)?;
 
     let (owner, global_index, wasm_ty) = transaction_global(store, instance, global)?;
+    store
+        .store_opaque()
+        .transaction_state()
+        .ensure_global_recovery_bound(owner, global_index.as_u32())?;
     let snapshot = global_snapshot_from_tag(tag, value)?;
     ensure_active_transaction(store, instance)?;
     stage_transaction_global_snapshot(store, owner, global_index, wasm_ty, snapshot)
@@ -2885,6 +2989,64 @@ fn transaction_tglobal_startup_set_impl(
     let (owner, global_index, wasm_ty) = transaction_global(store, instance, global)?;
     let snapshot = global_snapshot_from_tag(tag, value)?;
     write_or_stage_transaction_global_snapshot(store, owner, global_index, wasm_ty, snapshot)
+}
+
+#[cfg(feature = "transaction")]
+pub(crate) fn transaction_bind_recovered_globals(
+    store: &mut dyn VMStore,
+    instance: InstanceId,
+) -> Result<()> {
+    use crate::runtime::transaction::PersistentRootKey;
+
+    let bindings = store
+        .store_opaque()
+        .transaction_state()
+        .recovered_global_bindings
+        .clone();
+    for (key, root) in bindings {
+        let PersistentRootKey::Global {
+            instance: owner,
+            global_index,
+        } = key
+        else {
+            bail!("checked reopen received a non-global root");
+        };
+        ensure!(
+            owner == Some(instance.as_u32()),
+            "persistent root instance topology mismatch"
+        );
+        let (_, global, ty) = transaction_global(store, instance, global_index)?;
+        ensure!(
+            store.instance(instance).env_module().tglobals[global].persistent,
+            "recovered root targets a nonpersistent tglobal"
+        );
+        let raw = if let Some(root) = root {
+            let (durable_refs, object_table) = store
+                .store_opaque_mut()
+                .transaction_durable_refs_and_object_table_mut();
+            object_table.refresh_persistent_object_from_shared_directory(root)?;
+            transaction_object_ref_handle_for_shared_object_id(durable_refs, object_table, root)?
+                .get()
+        } else {
+            ensure!(
+                matches!(ty, WasmValType::Ref(ty) if ty.nullable),
+                "recovered null root targets a non-nullable global"
+            );
+            0
+        };
+        write_transaction_global_snapshot_direct(
+            store,
+            instance,
+            global,
+            ty,
+            GlobalSnapshot::GcRef(raw),
+        )?;
+        store
+            .store_opaque_mut()
+            .transaction_state_mut()
+            .complete_global_recovery_binding(key)?;
+    }
+    Ok(())
 }
 
 fn stage_transaction_global_snapshot(
@@ -2923,6 +3085,16 @@ fn stage_transaction_global_snapshot(
             .stage_global_owned(Some(instance), global_index.as_u32(), snapshot)?;
         return Ok(());
     }
+    if !store.instance(instance).env_module().tglobals[global_index].persistent {
+        if let GlobalSnapshot::GcRef(raw) = snapshot {
+            transaction_preserve_tref_result_impl(store.store_opaque_mut(), raw)?;
+        }
+        store
+            .store_opaque_mut()
+            .transaction_state_mut()
+            .stage_global_owned(Some(instance), global_index.as_u32(), snapshot)?;
+        return Ok(());
+    }
     if let GlobalSnapshot::GcRef(gc_ref) = snapshot {
         let abi = ObjectValueAbi::from_live_parts(
             OBJECT_VALUE_ABI_TAG_REF,
@@ -2955,6 +3127,74 @@ fn stage_transaction_global_snapshot(
     Ok(())
 }
 
+#[cfg(feature = "transaction")]
+pub(crate) fn transaction_publish_initialized_pglobals(
+    store: &mut dyn VMStore,
+    instance: InstanceId,
+) -> Result<()> {
+    let globals = store
+        .instance(instance)
+        .env_module()
+        .tglobals
+        .iter()
+        .filter(|(index, _)| {
+            store
+                .instance(instance)
+                .env_module()
+                .defined_tglobal_index(*index)
+                .is_some()
+        })
+        .map(|(index, ty)| (index, ty.wasm_ty, ty.persistent))
+        .collect::<Vec<_>>();
+    let mut pending = Vec::new();
+    for (global, ty, persistent) in globals {
+        store
+            .store_opaque_mut()
+            .transaction_state_mut()
+            .register_global_persistence(instance, global.as_u32(), persistent);
+        if !persistent {
+            continue;
+        }
+        if store
+            .store_opaque()
+            .transaction_state()
+            .global_has_persistent_binding(instance, global.as_u32())
+        {
+            continue;
+        }
+        let snapshot = read_global_snapshot(store, instance, global, ty)?;
+        if matches!(snapshot, GlobalSnapshot::GcRef(raw) if raw != 0) {
+            pending.push((global, ty, snapshot));
+        }
+    }
+    if pending.is_empty() {
+        return Ok(());
+    }
+    let owns_transaction = store
+        .store_opaque()
+        .transaction_state()
+        .active_transaction()
+        .is_none();
+    if owns_transaction {
+        transaction_begin(store, instance)?;
+    }
+    let result = (|| {
+        for (global, ty, snapshot) in pending {
+            store
+                .store_opaque_mut()
+                .transaction_state_mut()
+                .register_global_persistence(instance, global.as_u32(), true);
+            stage_transaction_global_snapshot(store, instance, global, ty, snapshot)?;
+        }
+        if owns_transaction {
+            transaction_commit(store, instance)?;
+        }
+        Ok(())
+    })();
+    let cleanup = abort_active_transaction_on_error(store, &result);
+    combine_operation_and_cleanup_results(result, cleanup, "failed to publish initialized pglobals")
+}
+
 fn write_or_stage_transaction_global_snapshot(
     store: &mut dyn VMStore,
     instance: InstanceId,
@@ -2962,6 +3202,22 @@ fn write_or_stage_transaction_global_snapshot(
     wasm_ty: WasmValType,
     snapshot: GlobalSnapshot,
 ) -> Result<()> {
+    let recovered = store
+        .store_opaque()
+        .transaction_state()
+        .recovered_global_bindings
+        .keys()
+        .any(|key| {
+            matches!(
+                key,
+                crate::runtime::transaction::PersistentRootKey::Global {
+                    instance: owner, global_index: index,
+                } if *owner == Some(instance.as_u32()) && *index == global_index.as_u32()
+            )
+        });
+    if recovered {
+        return Ok(());
+    }
     if store
         .store_opaque()
         .transaction_state()
@@ -3039,7 +3295,12 @@ fn transaction_global(
         let instance_ref = instance_ref.as_ref();
         let module = instance_ref.env_module();
         if module.defined_tglobal_index(global).is_some() {
-            return Ok((instance, global, module.tglobals[global].wasm_ty));
+            let ty = module.tglobals[global].clone();
+            store
+                .store_opaque_mut()
+                .transaction_state_mut()
+                .register_global_persistence(instance, global.as_u32(), ty.persistent);
+            return Ok((instance, global, ty.wasm_ty));
         }
         *instance_ref.imported_tglobal(global)
     };
@@ -3060,7 +3321,12 @@ fn transaction_global(
         .defined_tglobal_index_from_runtime(physical_index)
         .context("transactional global import refers to an ordinary global slot")?;
     let global = owner_module.tglobal_index(defined);
-    Ok((owner, global, owner_module.tglobals[global].wasm_ty))
+    let ty = owner_module.tglobals[global].clone();
+    store
+        .store_opaque_mut()
+        .transaction_state_mut()
+        .register_global_persistence(owner, global.as_u32(), ty.persistent);
+    Ok((owner, global, ty.wasm_ty))
 }
 
 fn global_snapshot_from_tag(tag: u32, value: u64) -> Result<GlobalSnapshot> {
@@ -3087,6 +3353,19 @@ fn live_transaction_global_snapshot_for_read(
         return Ok(snapshot);
     }
     match snapshot {
+        #[cfg(feature = "transaction-mvcc")]
+        GlobalSnapshot::PersistentObjectRef(object) => {
+            let store = store.store_opaque_mut();
+            let (durable_refs, state, objects) =
+                store.transaction_durable_refs_state_and_object_table_mut();
+            Ok(GlobalSnapshot::GcRef(gc_snapshot_raw_from_object_value(
+                durable_refs,
+                state,
+                objects,
+                ObjectValue::Ref(Some(object)),
+                "shared transactional global object reference",
+            )?))
+        }
         GlobalSnapshot::GcRef(gc_ref) => Ok(GlobalSnapshot::GcRef(
             live_transaction_gc_ref_for_read(store, gc_ref)?,
         )),
@@ -3224,6 +3503,10 @@ fn write_global_snapshot(
             GlobalSnapshot::FuncRef(value) => {
                 *global.as_func_ref_mut() = core::ptr::with_exposed_provenance_mut(value);
             }
+            #[cfg(feature = "transaction-mvcc")]
+            GlobalSnapshot::PersistentObjectRef(_) => {
+                bail!("persistent object snapshot requires transactional global rebinding")
+            }
         }
     }
     Ok(())
@@ -3235,6 +3518,20 @@ fn write_transaction_global_snapshot(
     wasm_ty: WasmValType,
     value: GlobalSnapshot,
 ) -> Result<()> {
+    #[cfg(feature = "transaction-mvcc")]
+    let value = if let GlobalSnapshot::PersistentObjectRef(object) = value {
+        let (durable_refs, state, objects) =
+            store.transaction_durable_refs_state_and_object_table_mut();
+        GlobalSnapshot::GcRef(gc_snapshot_raw_from_object_value(
+            durable_refs,
+            state,
+            objects,
+            ObjectValue::Ref(Some(object)),
+            "shared transactional global object reference",
+        )?)
+    } else {
+        value
+    };
     if let WasmValType::Ref(ref_ty) = wasm_ty
         && ref_ty.is_transactional_ref()
     {
@@ -3277,6 +3574,10 @@ fn ensure_global_snapshot_type(value: GlobalSnapshot, ty: WasmValType) -> Result
         (GlobalSnapshot::ExternalizedRef { .. }, WasmValType::Ref(ref_ty)) => {
             ref_ty.is_transactional_ref() && ref_ty.heap_type.top() == WasmHeapTopType::Extern
         }
+        #[cfg(feature = "transaction-mvcc")]
+        (GlobalSnapshot::PersistentObjectRef(_), WasmValType::Ref(ref_ty)) => {
+            ref_ty.is_transactional_ref() && ref_ty.heap_type.top() == WasmHeapTopType::Any
+        }
         _ => false,
     };
     ensure!(
@@ -3286,8 +3587,8 @@ fn ensure_global_snapshot_type(value: GlobalSnapshot, ty: WasmValType) -> Result
     Ok(())
 }
 
-fn global_snapshot_bytes(value: GlobalSnapshot) -> Vec<u8> {
-    match value {
+fn global_snapshot_bytes(value: GlobalSnapshot) -> Result<Vec<u8>> {
+    Ok(match value {
         GlobalSnapshot::I32(value) => value.to_ne_bytes().to_vec(),
         GlobalSnapshot::I64(value) => value.to_ne_bytes().to_vec(),
         GlobalSnapshot::F32(value) => value.to_ne_bytes().to_vec(),
@@ -3296,7 +3597,11 @@ fn global_snapshot_bytes(value: GlobalSnapshot) -> Vec<u8> {
         GlobalSnapshot::GcRef(value) => value.to_ne_bytes().to_vec(),
         GlobalSnapshot::ExternalizedRef { wrapper, .. } => wrapper.to_ne_bytes().to_vec(),
         GlobalSnapshot::FuncRef(value) => value.to_ne_bytes().to_vec(),
-    }
+        #[cfg(feature = "transaction-mvcc")]
+        GlobalSnapshot::PersistentObjectRef(_) => {
+            bail!("persistent object snapshot requires transactional global rebinding")
+        }
+    })
 }
 
 fn transaction_tmemory_load(
@@ -3969,6 +4274,7 @@ fn write_or_stage_transaction_table_element_snapshot(
     table: u32,
     index: u64,
     snapshot: TableElementSnapshot,
+    _publish: bool,
 ) -> Result<()> {
     if store
         .store_opaque()
@@ -3977,6 +4283,12 @@ fn write_or_stage_transaction_table_element_snapshot(
         .is_some()
     {
         return stage_transaction_table_element_snapshot(store, instance, table, index, snapshot);
+    }
+    #[cfg(feature = "transaction-mvcc")]
+    if _publish {
+        begin_transaction_constructor_boundary(store)?;
+        stage_transaction_table_element_snapshot(store, instance, table, index, snapshot)?;
+        return transaction_commit_mvcc_impl(store, instance);
     }
     write_table_element_snapshot(store, instance, table, index, snapshot)
 }
@@ -4113,8 +4425,10 @@ fn transaction_ttable_startup_set(
     table: u32,
     index: u64,
     value: *mut u8,
+    imported: u32,
 ) -> Result<()> {
-    let result = transaction_ttable_startup_set_impl(store, instance, table, index, value);
+    let result =
+        transaction_ttable_startup_set_impl(store, instance, table, index, value, imported);
     let _ = abort_active_transaction_on_error(store, &result);
     result
 }
@@ -4125,10 +4439,18 @@ fn transaction_ttable_startup_set_impl(
     table: u32,
     index: u64,
     value: *mut u8,
+    imported: u32,
 ) -> Result<()> {
     flush_pending_tmemory_store(store, instance)?;
     let snapshot = transaction_table_snapshot_from_raw(store, instance, table, value)?;
-    write_or_stage_transaction_table_element_snapshot(store, instance, table, index, snapshot)
+    write_or_stage_transaction_table_element_snapshot(
+        store,
+        instance,
+        table,
+        index,
+        snapshot,
+        imported != 0,
+    )
 }
 
 fn transaction_ttable_startup_fill(
@@ -4138,8 +4460,10 @@ fn transaction_ttable_startup_fill(
     start: u64,
     len: u64,
     value: *mut u8,
+    imported: u32,
 ) -> Result<()> {
-    let result = transaction_ttable_startup_fill_impl(store, instance, table, start, len, value);
+    let result =
+        transaction_ttable_startup_fill_impl(store, instance, table, start, len, value, imported);
     let _ = abort_active_transaction_on_error(store, &result);
     result
 }
@@ -4151,6 +4475,7 @@ fn transaction_ttable_startup_fill_impl(
     start: u64,
     len: u64,
     value: *mut u8,
+    imported: u32,
 ) -> Result<()> {
     flush_pending_tmemory_store(store, instance)?;
     ensure_transaction_table_range_in_bounds(store, instance, table, start, len)?;
@@ -4171,7 +4496,14 @@ fn transaction_ttable_startup_fill_impl(
         return Ok(());
     }
     for element_index in start..start + len {
-        write_table_element_snapshot(store, instance, table, element_index, snapshot)?;
+        write_or_stage_transaction_table_element_snapshot(
+            store,
+            instance,
+            table,
+            element_index,
+            snapshot,
+            imported != 0,
+        )?;
     }
     Ok(())
 }

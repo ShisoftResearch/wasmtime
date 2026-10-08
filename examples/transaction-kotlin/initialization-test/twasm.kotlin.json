@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "module": "transaction-kotlin-initialization-test",
+  "gcWasm": { "capture": "allModuleGcTypes", "denyTypes": [] },
+  "persistentTypes": [
+    { "name": "Account", "kind": "struct", "fields": [
+      { "name": "balance", "kind": "i64", "nullable": false }
+    ] }
+  ],
+  "transactionFunctions": ["initialAccount"],
+  "roots": []
+}

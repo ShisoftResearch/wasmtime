@@ -355,6 +355,7 @@ impl GcOps {
                     val_type: wasm_encoder::ValType::EXTERNREF,
                     mutable: true,
                     shared: false,
+                    persistent: false,
                 },
                 &ConstExpr::ref_null(wasm_encoder::HeapType::EXTERN),
             );
@@ -368,6 +369,7 @@ impl GcOps {
                     nullable: true,
                     heap_type: wasm_encoder::HeapType::Abstract {
                         shared: false,
+                        persistent: false,
                         ty: wasm_encoder::AbstractHeapType::Struct,
                     },
                     transaction_permission: TransactionRefPermission::None,
@@ -388,6 +390,7 @@ impl GcOps {
                 val_type: ValType::Ref(RefType::EQREF),
                 mutable: true,
                 shared: false,
+                persistent: false,
             },
             &ConstExpr::ref_null(wasm_encoder::HeapType::Abstract {
                 shared: false,
@@ -402,6 +405,7 @@ impl GcOps {
                 val_type: ValType::Ref(RefType::I31REF),
                 mutable: true,
                 shared: false,
+                persistent: false,
             },
             &ConstExpr::ref_null(wasm_encoder::HeapType::I31),
         );
@@ -414,6 +418,7 @@ impl GcOps {
                     nullable: true,
                     heap_type: wasm_encoder::HeapType::Abstract {
                         shared: false,
+                        persistent: false,
                         ty: wasm_encoder::AbstractHeapType::Array,
                     },
                 }),
@@ -439,6 +444,7 @@ impl GcOps {
                     }),
                     mutable: true,
                     shared: false,
+                    persistent: false,
                 },
                 &ConstExpr::ref_null(wasm_encoder::HeapType::Concrete(concrete)),
             );

@@ -373,6 +373,15 @@ impl Global {
         }
     }
 
+    #[cfg(feature = "transaction")]
+    pub(crate) fn transaction_root_handle(&self, store: &StoreOpaque) -> Option<u32> {
+        let reference = self._ty(store).content().as_ref()?.clone();
+        if !reference.is_transactional_ref() || reference.heap_type().top() != HeapTopType::Any {
+            return None;
+        }
+        Some(unsafe { *self.definition(store).as_ref().as_u32() })
+    }
+
     pub(crate) fn from_host(store: StoreId, index: DefinedGlobalIndex) -> Global {
         Global {
             store,
@@ -418,6 +427,7 @@ impl Global {
             VMGlobalKind::ComponentFlags(_) => {
                 const TY: wasmtime_environ::Global = wasmtime_environ::Global {
                     mutability: true,
+                    persistent: false,
                     wasm_ty: wasmtime_environ::WasmValType::I32,
                 };
                 &TY

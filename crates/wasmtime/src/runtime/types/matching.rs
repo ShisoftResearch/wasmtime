@@ -139,6 +139,13 @@ fn concrete_type_mismatch(msg: &str, expected: &WasmSubType, actual: &WasmSubTyp
 }
 
 fn global_ty(engine: &Engine, expected: &Global, actual: &Global) -> Result<()> {
+    match_bool(
+        expected.persistent,
+        actual.persistent,
+        "global",
+        "persistent",
+        "nonpersistent",
+    )?;
     // Subtyping is only sound on immutable global
     // references. Therefore if either type is mutable we perform a
     // strict equality check on the types.

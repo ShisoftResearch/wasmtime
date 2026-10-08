@@ -23,10 +23,129 @@ use super::metadata::{
 const OBSOLETE_TRANSACTION_OBJECTS_CUSTOM_SECTION: &str = "shisoft.transaction.objects";
 const KOTLIN_ROOT_GET_IMPORT_MODULE: &str = "twasm.root.get";
 const KOTLIN_ROOT_SET_IMPORT_MODULE: &str = "twasm.root.set";
-const NAME_CUSTOM_SECTION: &str = "name";
 const KOTLIN_RUNTIME_STRUCT_FIELDS: &[&str] = &["vtable", "itable", "rtti", "_hashCode"];
 const KOTLIN_INLINE_ROOT_MARKER: &str = "twasm root marker was not lowered:";
 const KOTLIN_INLINE_SET_ROOT_MARKER: &str = "twasm setRoot marker was not lowered:";
+const KOTLIN_TRANSACTION_IMPORT_MODULE: &str = "twasm.transaction";
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TransactionMarker {
+    Begin,
+    End,
+    EndResult,
+    Abort,
+}
+
+fn transaction_markers(input: &[u8]) -> Result<BTreeMap<u32, TransactionMarker>> {
+    let signatures = function_signatures_by_index(input)?;
+    let mut markers = BTreeMap::new();
+    let mut function_index = 0u32;
+    for payload in Parser::new(0).parse_all(input) {
+        if let Payload::ImportSection(section) = payload? {
+            for import in section.into_imports() {
+                let import = import?;
+                if matches!(import.ty, TypeRef::Func(_) | TypeRef::FuncExact(_)) {
+                    if import.module == KOTLIN_TRANSACTION_IMPORT_MODULE {
+                        let marker = match import.name {
+                            "begin" => TransactionMarker::Begin,
+                            "end" => TransactionMarker::End,
+                            "end_result" => TransactionMarker::EndResult,
+                            "abort" => TransactionMarker::Abort,
+                            name => bail!("unknown Kotlin transaction marker {name}"),
+                        };
+                        let signature = signatures
+                            .get(&function_index)
+                            .context("missing transaction marker signature")?;
+                        let params = if marker == TransactionMarker::Abort {
+                            &[ParserValType::I32][..]
+                        } else {
+                            &[][..]
+                        };
+                        let results = if marker == TransactionMarker::EndResult {
+                            &[ParserValType::I32][..]
+                        } else {
+                            &[][..]
+                        };
+                        ensure!(
+                            signature.params == params && signature.results == results,
+                            "invalid Kotlin transaction marker signature for {}",
+                            import.name
+                        );
+                        markers.insert(function_index, marker);
+                    }
+                    function_index += 1;
+                } else {
+                    ensure!(
+                        import.module != KOTLIN_TRANSACTION_IMPORT_MODULE,
+                        "Kotlin transaction markers must be functions"
+                    );
+                }
+            }
+        }
+    }
+    Ok(markers)
+}
+
+fn inline_transaction_functions(
+    input: &[u8],
+    markers: &BTreeMap<u32, TransactionMarker>,
+    imported: u32,
+) -> Result<BTreeSet<u32>> {
+    let mut functions = BTreeSet::new();
+    let mut function_index = imported;
+    for payload in Parser::new(0).parse_all(input) {
+        if let Payload::CodeSectionEntry(body) = payload? {
+            let mut reader = body.get_operators_reader()?;
+            while !reader.eof() {
+                if let Operator::Call {
+                    function_index: called,
+                } = reader.read()?
+                {
+                    if markers.get(&called) == Some(&TransactionMarker::Begin) {
+                        functions.insert(function_index);
+                    }
+                }
+            }
+            function_index += 1;
+        }
+    }
+    Ok(functions)
+}
+
+fn transaction_abort_forwarders(
+    input: &[u8],
+    markers: &BTreeMap<u32, TransactionMarker>,
+    imported: u32,
+) -> Result<BTreeSet<u32>> {
+    let signatures = function_signatures_by_index(input)?;
+    let mut functions = BTreeSet::new();
+    let mut function_index = imported;
+    for payload in Parser::new(0).parse_all(input) {
+        if let Payload::CodeSectionEntry(body) = payload? {
+            let mut operators = body
+                .get_operators_reader()?
+                .into_iter()
+                .collect::<Result<Vec<_>, _>>()?;
+            operators.retain(|op| !matches!(op, Operator::Nop | Operator::Return));
+            if let [
+                Operator::LocalGet { local_index: 0 },
+                Operator::Call {
+                    function_index: called,
+                },
+                Operator::End,
+            ] = operators.as_slice()
+                && markers.get(called) == Some(&TransactionMarker::Abort)
+                && signatures.get(&function_index).is_some_and(|signature| {
+                    signature.params == [ParserValType::I32] && signature.results.is_empty()
+                })
+            {
+                functions.insert(function_index);
+            }
+            function_index += 1;
+        }
+    }
+    Ok(functions)
+}
 
 #[derive(Debug, Default, Serialize)]
 pub struct KotlinRewriteReport {
@@ -59,6 +178,7 @@ struct GcTypeInfo {
     struct_fields: BTreeMap<(u32, u32), ParserValType>,
     array_elements: BTreeMap<u32, ParserValType>,
     globals: BTreeMap<u32, ParserValType>,
+    function_types: BTreeMap<u32, FunctionSignature>,
     explicit_persistent_struct_fields: BTreeMap<(u32, u32), KotlinField>,
     explicit_persistent_array_elements: BTreeMap<u32, KotlinField>,
     copyable_struct_fields: BTreeMap<(u32, u32), KotlinField>,
@@ -79,16 +199,20 @@ impl GcTypeInfo {
 struct RequiredTemps {
     needs_i32: bool,
     values: BTreeSet<ParserValType>,
+    bulk_arrays: BTreeSet<u32>,
 }
 
 #[derive(Default)]
 struct TempLocals {
     i32: Option<u32>,
     values: BTreeMap<ParserValType, u32>,
+    bulk_indices: Option<[u32; 3]>,
+    bulk_arrays: BTreeMap<u32, [u32; 2]>,
 }
 
 #[derive(Clone)]
 struct RootGlobal {
+    persistent: bool,
     name: String,
     type_index: u32,
     global_index: u32,
@@ -99,6 +223,9 @@ struct RootLowering {
     unit_getter_func: Option<u32>,
     get_imports: BTreeMap<u32, RootGlobal>,
     set_imports: BTreeMap<u32, RootGlobal>,
+    property_getters: BTreeMap<u32, RootGlobal>,
+    property_setters: BTreeMap<u32, RootGlobal>,
+    initialized_imports: BTreeMap<u32, RootGlobal>,
 }
 
 #[derive(Clone)]
@@ -145,6 +272,10 @@ struct ProvenanceControlFrame {
     kind: ProvenanceControlKind,
     entry_locals: Vec<StackValue>,
     then_locals: Option<Vec<StackValue>>,
+    entry_stack: Vec<StackValue>,
+    result_type: Option<ParserValType>,
+    then_result: Option<StackValue>,
+    unreachable: bool,
 }
 
 enum BoundaryValidation<'a> {
@@ -185,6 +316,25 @@ struct KotlinIndexRemapper {
     transaction_function_indices: BTreeSet<u32>,
     persistent_type_indices: BTreeSet<u32>,
     next_type_index: u32,
+    all_gc_transactional: bool,
+    ordinary_function_type_indices: BTreeMap<u32, u32>,
+    transactional_data_indices: BTreeMap<u32, u32>,
+    boxed_scalar_accessors: BTreeMap<(u32, u32, Option<bool>), BoxedScalarAccessor>,
+    boxed_scalar_constructors: BTreeMap<u32, BoxedScalarConstructor>,
+}
+
+#[derive(Clone)]
+struct BoxedScalarConstructor {
+    type_index: u32,
+    function_index: u32,
+    params: Vec<ParserValType>,
+}
+
+#[derive(Clone, Copy)]
+struct BoxedScalarAccessor {
+    type_index: u32,
+    function_index: u32,
+    result: ParserValType,
 }
 
 #[derive(Debug)]
@@ -204,6 +354,7 @@ impl KotlinIndexRemapper {
         transaction_type_indices: BTreeMap<u32, u32>,
         transaction_function_indices: BTreeSet<u32>,
         persistent_type_indices: BTreeSet<u32>,
+        all_gc_transactional: bool,
     ) -> Self {
         Self {
             function_index_map,
@@ -211,6 +362,11 @@ impl KotlinIndexRemapper {
             transaction_function_indices,
             persistent_type_indices,
             next_type_index: 0,
+            all_gc_transactional,
+            ordinary_function_type_indices: BTreeMap::new(),
+            transactional_data_indices: BTreeMap::new(),
+            boxed_scalar_accessors: BTreeMap::new(),
+            boxed_scalar_constructors: BTreeMap::new(),
         }
     }
 
@@ -258,6 +414,226 @@ impl KotlinIndexRemapper {
 impl Reencode for KotlinIndexRemapper {
     type Error = KotlinRemapError;
 
+    fn parse_element(
+        &mut self,
+        elements: &mut wasm_encoder::ElementSection,
+        element: wasmparser::Element<'_>,
+    ) -> std::result::Result<(), ReencodeError<Self::Error>> {
+        if self.all_gc_transactional && matches!(element.kind, wasmparser::ElementKind::Declared) {
+            if let wasmparser::ElementItems::Functions(functions) = &element.items {
+                let functions = functions
+                    .clone()
+                    .into_iter()
+                    .collect::<std::result::Result<Vec<_>, _>>()?;
+                if functions
+                    .iter()
+                    .all(|index| self.is_transaction_function(*index))
+                {
+                    let functions = functions
+                        .into_iter()
+                        .map(|index| self.function_index(index))
+                        .collect::<std::result::Result<Vec<_>, _>>()?;
+                    elements.segment(wasm_encoder::ElementSegment {
+                        namespace: wasm_encoder::EntityNamespace::Transactional,
+                        mode: wasm_encoder::ElementMode::Declared,
+                        elements: wasm_encoder::Elements::TransactionFunctions(functions.into()),
+                    });
+                    return Ok(());
+                }
+            }
+        }
+        wasm_encoder::reencode::utils::parse_element(self, elements, element)
+    }
+
+    fn block_type(
+        &mut self,
+        ty: BlockType,
+    ) -> std::result::Result<wasm_encoder::BlockType, ReencodeError<Self::Error>> {
+        if let BlockType::FuncType(index) = ty {
+            return Ok(wasm_encoder::BlockType::FunctionType(
+                self.ordinary_function_type_indices
+                    .get(&index)
+                    .copied()
+                    .unwrap_or(index),
+            ));
+        }
+        wasm_encoder::reencode::utils::block_type(self, ty)
+    }
+
+    fn tag_type(
+        &mut self,
+        ty: wasmparser::TagType,
+    ) -> std::result::Result<wasm_encoder::TagType, ReencodeError<Self::Error>> {
+        let mut encoded = wasm_encoder::reencode::utils::tag_type(self, ty)?;
+        encoded.func_type_idx = self
+            .ordinary_function_type_indices
+            .get(&ty.func_type_idx)
+            .copied()
+            .unwrap_or(encoded.func_type_idx);
+        Ok(encoded)
+    }
+
+    fn entity_type(
+        &mut self,
+        ty: TypeRef,
+    ) -> std::result::Result<wasm_encoder::EntityType, ReencodeError<Self::Error>> {
+        match ty {
+            TypeRef::Func(index) => Ok(wasm_encoder::EntityType::Function(
+                self.ordinary_function_type_indices
+                    .get(&index)
+                    .copied()
+                    .unwrap_or(index),
+            )),
+            TypeRef::FuncExact(index) => Ok(wasm_encoder::EntityType::FunctionExact(
+                self.ordinary_function_type_indices
+                    .get(&index)
+                    .copied()
+                    .unwrap_or(index),
+            )),
+            _ => wasm_encoder::reencode::utils::entity_type(self, ty),
+        }
+    }
+
+    fn instruction<'a>(
+        &mut self,
+        operator: Operator<'a>,
+    ) -> std::result::Result<Instruction<'a>, ReencodeError<Self::Error>> {
+        match operator {
+            Operator::StructNew { struct_type_index }
+                if self.persistent_type_indices.contains(&struct_type_index) =>
+            {
+                return Ok(Instruction::TStructNew(struct_type_index));
+            }
+            Operator::StructNewDefault { struct_type_index }
+                if self.persistent_type_indices.contains(&struct_type_index) =>
+            {
+                return Ok(Instruction::TStructNewDefault(struct_type_index));
+            }
+            Operator::ArrayNew { array_type_index }
+                if self.persistent_type_indices.contains(&array_type_index) =>
+            {
+                return Ok(Instruction::TArrayNew(array_type_index));
+            }
+            Operator::ArrayNewDefault { array_type_index }
+                if self.persistent_type_indices.contains(&array_type_index) =>
+            {
+                return Ok(Instruction::TArrayNewDefault(array_type_index));
+            }
+            Operator::ArrayNewFixed {
+                array_type_index,
+                array_size,
+            } if self.persistent_type_indices.contains(&array_type_index) => {
+                return Ok(Instruction::TArrayNewFixed {
+                    array_type_index,
+                    array_size,
+                });
+            }
+            Operator::ArrayNewData {
+                array_type_index,
+                array_data_index,
+            } if self.persistent_type_indices.contains(&array_type_index) => {
+                return Ok(Instruction::TArrayNewData {
+                    array_type_index,
+                    array_data_index: *self
+                        .transactional_data_indices
+                        .get(&array_data_index)
+                        .ok_or_else(|| {
+                            ReencodeError::UserError(KotlinRemapError(format!(
+                                "missing native Kotlin data segment {array_data_index}"
+                            )))
+                        })?,
+                });
+            }
+            Operator::RefFunc { function_index }
+                if self.all_gc_transactional && self.is_transaction_function(function_index) =>
+            {
+                return Ok(Instruction::TRefFunc(self.function_index(function_index)?));
+            }
+            Operator::CallRef { type_index }
+                if self.all_gc_transactional
+                    && self.transaction_type_indices.contains_key(&type_index) =>
+            {
+                return Ok(Instruction::TCallRef(
+                    self.transaction_type_indices[&type_index],
+                ));
+            }
+            Operator::ReturnCallRef { type_index }
+                if self.all_gc_transactional
+                    && self.transaction_type_indices.contains_key(&type_index) =>
+            {
+                return Ok(Instruction::ReturnTCallRef(
+                    self.transaction_type_indices[&type_index],
+                ));
+            }
+            _ => {}
+        }
+        let heap = match operator {
+            Operator::RefNull { hty }
+            | Operator::RefCastNonNull { hty }
+            | Operator::RefCastNullable { hty }
+            | Operator::RefTestNonNull { hty }
+            | Operator::RefTestNullable { hty } => hty,
+            _ => return wasm_encoder::reencode::utils::instruction(self, operator),
+        };
+        if !self.all_gc_transactional
+            && !heap_type_index(heap)
+                .is_some_and(|index| self.persistent_type_indices.contains(&index))
+        {
+            return wasm_encoder::reencode::utils::instruction(self, operator);
+        }
+        let encoded = self.heap_type(heap)?;
+        Ok(match operator {
+            Operator::RefNull { .. } => Instruction::TRefNull(encoded),
+            Operator::RefCastNonNull { .. } => Instruction::TRefCastNonNull(encoded),
+            Operator::RefCastNullable { .. } => Instruction::TRefCastNullable(encoded),
+            Operator::RefTestNonNull { .. } => Instruction::TRefTestNonNull(encoded),
+            Operator::RefTestNullable { .. } => Instruction::TRefTestNullable(encoded),
+            _ => unreachable!(),
+        })
+    }
+
+    fn parse_custom_name_subsection(
+        &mut self,
+        names: &mut wasm_encoder::NameSection,
+        section: Name<'_>,
+    ) -> std::result::Result<(), ReencodeError<Self::Error>> {
+        let locals = matches!(section, Name::Local(_));
+        match section {
+            Name::Function(map) => {
+                let mut remapped = wasm_encoder::NameMap::new();
+                for naming in map {
+                    let naming = naming?;
+                    if !self.function_index_removed(naming.index) {
+                        remapped.append(self.function_index(naming.index)?, naming.name);
+                    }
+                }
+                names.functions(&remapped);
+            }
+            Name::Local(map) | Name::Label(map) => {
+                let mut remapped = wasm_encoder::IndirectNameMap::new();
+                for naming in map {
+                    let naming = naming?;
+                    if !self.function_index_removed(naming.index) {
+                        let entries = wasm_encoder::reencode::utils::name_map(
+                            naming.names,
+                            Ok::<_, ReencodeError<Self::Error>>,
+                        )?;
+                        remapped.append(self.function_index(naming.index)?, &entries);
+                    }
+                }
+                if locals {
+                    names.locals(&remapped);
+                } else {
+                    names.labels(&remapped);
+                }
+            }
+            other => {
+                wasm_encoder::reencode::utils::parse_custom_name_subsection(self, names, other)?
+            }
+        }
+        Ok(())
+    }
+
     fn function_index(
         &mut self,
         function_index: u32,
@@ -270,14 +646,66 @@ impl Reencode for KotlinIndexRemapper {
         ref_type: wasmparser::RefType,
     ) -> std::result::Result<wasm_encoder::RefType, ReencodeError<Self::Error>> {
         let mut encoded = wasm_encoder::reencode::utils::ref_type(self, ref_type)?;
-        if matches!(
-            ref_type.heap_type(),
-            wasmparser::HeapType::Concrete(index) | wasmparser::HeapType::Exact(index)
-                if index.as_module_index().is_some_and(|index| self.persistent_type_indices.contains(&index))
-        ) {
+        if (self.all_gc_transactional
+            && !matches!(
+                ref_type.heap_type(),
+                HeapType::Abstract {
+                    ty: AbstractHeapType::Exn
+                        | AbstractHeapType::NoExn
+                        | AbstractHeapType::Cont
+                        | AbstractHeapType::NoCont,
+                    ..
+                }
+            ))
+            || matches!(
+                ref_type.heap_type(),
+                wasmparser::HeapType::Concrete(index) | wasmparser::HeapType::Exact(index)
+                    if index.as_module_index().is_some_and(|index| self.persistent_type_indices.contains(&index))
+            )
+        {
             encoded.transactional = true;
         }
         Ok(encoded)
+    }
+
+    fn heap_type(
+        &mut self,
+        heap: HeapType,
+    ) -> std::result::Result<EncoderHeapType, ReencodeError<Self::Error>> {
+        if self.all_gc_transactional {
+            match heap {
+                HeapType::Concrete(index)
+                    if index.as_module_index().is_some_and(|index| {
+                        self.transaction_type_indices.contains_key(&index)
+                    }) =>
+                {
+                    return Ok(EncoderHeapType::Concrete(
+                        self.transaction_type_indices[&index.as_module_index().unwrap()],
+                    ));
+                }
+                HeapType::Abstract { shared, ty } => {
+                    let encoded = match ty {
+                        AbstractHeapType::Any => wasm_encoder::AbstractHeapType::TAny,
+                        AbstractHeapType::Eq => wasm_encoder::AbstractHeapType::TEq,
+                        AbstractHeapType::Struct => wasm_encoder::AbstractHeapType::TStruct,
+                        AbstractHeapType::Array => wasm_encoder::AbstractHeapType::TArray,
+                        AbstractHeapType::I31 => wasm_encoder::AbstractHeapType::TI31,
+                        AbstractHeapType::None => wasm_encoder::AbstractHeapType::TNone,
+                        AbstractHeapType::Func => wasm_encoder::AbstractHeapType::TFunc,
+                        AbstractHeapType::NoFunc => wasm_encoder::AbstractHeapType::TNoFunc,
+                        AbstractHeapType::Extern => wasm_encoder::AbstractHeapType::TExtern,
+                        AbstractHeapType::NoExtern => wasm_encoder::AbstractHeapType::TNoExtern,
+                        _ => return wasm_encoder::reencode::utils::heap_type(self, heap),
+                    };
+                    return Ok(EncoderHeapType::Abstract {
+                        shared,
+                        ty: encoded,
+                    });
+                }
+                _ => {}
+            }
+        }
+        wasm_encoder::reencode::utils::heap_type(self, heap)
     }
 
     fn sub_type(
@@ -289,6 +717,17 @@ impl Reencode for KotlinIndexRemapper {
             ReencodeError::UserError(KotlinRemapError("Kotlin type index overflow".into()))
         })?;
         let mut encoded = wasm_encoder::reencode::utils::sub_type(self, sub_type)?;
+        if self.all_gc_transactional && self.transaction_type_indices.contains_key(&index) {
+            if let wasm_encoder::CompositeInnerType::Func(ty) = &encoded.composite_type.inner {
+                encoded.composite_type.inner = wasm_encoder::CompositeInnerType::Func(
+                    wasm_encoder::FuncType::new_with_transaction(
+                        ty.params().iter().copied(),
+                        ty.results().iter().copied(),
+                        true,
+                    ),
+                );
+            }
+        }
         if self.persistent_type_indices.contains(&index) {
             encoded.composite_type.inner = match encoded.composite_type.inner {
                 wasm_encoder::CompositeInnerType::Struct(ty) => {
@@ -300,6 +739,23 @@ impl Reencode for KotlinIndexRemapper {
                 other => other,
             };
         }
+        let transactional_field = |field: &wasm_encoder::FieldType| {
+            matches!(field.element_type,
+                wasm_encoder::StorageType::Val(wasm_encoder::ValType::Ref(reference))
+                    if reference.transactional)
+        };
+        let mixed = match &encoded.composite_type.inner {
+            wasm_encoder::CompositeInnerType::Struct(ty) => {
+                ty.fields.iter().any(transactional_field)
+            }
+            wasm_encoder::CompositeInnerType::Array(ty) => transactional_field(&ty.0),
+            _ => false,
+        };
+        if mixed {
+            return Err(ReencodeError::UserError(KotlinRemapError(format!(
+                "ordinary GC type index {index} would contain a transactional reference; capture the containing type too"
+            ))));
+        }
         Ok(encoded)
     }
 }
@@ -309,6 +765,7 @@ impl RootLowering {
         self.get_imports
             .keys()
             .chain(self.set_imports.keys())
+            .chain(self.initialized_imports.keys())
             .copied()
             .collect()
     }
@@ -322,22 +779,28 @@ fn root_lowering(
     let first_root_global = transactional_global_count(input)?;
     let mut globals = Vec::new();
 
-    for (ordinal, root) in sidecar.roots.iter().enumerate() {
+    let roots = sidecar
+        .roots
+        .iter()
+        .map(|root| (&root.name, &root.r#type, true))
+        .chain(
+            sidecar
+                .globals
+                .iter()
+                .map(|global| (&global.name, &global.r#type, global.persistent)),
+        );
+    for (ordinal, (name, root_type, persistent)) in roots.enumerate() {
         let type_index = *gc_type_info
             .sidecar_type_indices
-            .get(&root.r#type)
-            .with_context(|| {
-                format!(
-                    "Kotlin root {} has unmapped type {}",
-                    root.name, root.r#type
-                )
-            })?;
+            .get(root_type)
+            .with_context(|| format!("Kotlin root {} has unmapped type {}", name, root_type))?;
         let ordinal = u32::try_from(ordinal).context("Kotlin root ordinal overflow")?;
         let global_index = first_root_global
             .checked_add(ordinal)
             .context("Kotlin root global index overflow")?;
         globals.push(RootGlobal {
-            name: root.name.clone(),
+            persistent,
+            name: name.clone(),
             type_index,
             global_index,
         });
@@ -368,11 +831,107 @@ fn root_lowering(
     let (get_imports, set_imports) =
         explicit_root_marker_imports(input, &globals, unit_getter_result)?;
 
+    let exports = exported_function_names(input)?;
+    let mut property_getters = BTreeMap::new();
+    let mut property_setters = BTreeMap::new();
+    let mut initialized_imports = BTreeMap::new();
+    let imported_count = imported_function_count(input)?;
+    for (ordinal, binding) in sidecar.globals.iter().enumerate() {
+        let root = &globals[sidecar.roots.len() + ordinal];
+        for (name, getter) in [(&binding.getter, true), (&binding.setter, false)] {
+            let index = if let Some(index) = exports.get(name) {
+                *index
+            } else {
+                let matches = function_indices_by_name(input, |candidate| {
+                    candidate == name || candidate.ends_with(&format!(".{name}"))
+                })?;
+                ensure!(
+                    matches.len() == 1,
+                    "missing or ambiguous TxnPersistent accessor {name}"
+                );
+                *matches.first().context("missing TxnPersistent accessor")?
+            };
+            ensure!(
+                index >= imported_count,
+                "TxnPersistent accessor must be a defined function: {name}"
+            );
+            let signature = function_signature(input, index)?
+                .context("missing TxnPersistent accessor signature")?;
+            let reference = if getter {
+                ensure!(
+                    signature.params.is_empty() && signature.results.len() == 1,
+                    "invalid TxnPersistent getter signature {name}"
+                );
+                signature.results[0]
+            } else {
+                ensure!(
+                    signature.params.len() == 1 && signature.results.is_empty(),
+                    "invalid TxnPersistent setter signature {name}"
+                );
+                signature.params[0]
+            };
+            ensure!(
+                matches!(reference, ParserValType::Ref(reference) if reference.heap_type() == HeapType::Concrete(wasmparser::UnpackedIndex::Module(root.type_index))),
+                "TxnPersistent accessor type mismatch {name}"
+            );
+            if getter {
+                ensure!(
+                    property_getters.insert(index, root.clone()).is_none(),
+                    "TxnPersistent getter is shared by multiple bindings: {name}"
+                );
+            } else {
+                ensure!(
+                    property_setters.insert(index, root.clone()).is_none(),
+                    "TxnPersistent setter is shared by multiple bindings: {name}"
+                );
+            }
+        }
+    }
+    let mut import_index = 0;
+    for payload in Parser::new(0).parse_all(input) {
+        if let Payload::ImportSection(section) = payload? {
+            for import in section.into_imports() {
+                let import = import?;
+                if let TypeRef::Func(_) = import.ty {
+                    if import.module == "twasm.global.initialized" {
+                        let ordinal = sidecar
+                            .globals
+                            .iter()
+                            .position(|binding| binding.initialized == import.name)
+                            .with_context(|| {
+                                format!(
+                                    "unknown TxnPersistent initialization guard {}",
+                                    import.name
+                                )
+                            })?;
+                        let signature = function_signature(input, import_index)?
+                            .context("missing TxnPersistent guard signature")?;
+                        ensure!(
+                            signature.params.is_empty()
+                                && signature.results == [ParserValType::I32],
+                            "invalid TxnPersistent guard signature"
+                        );
+                        initialized_imports
+                            .insert(import_index, globals[sidecar.roots.len() + ordinal].clone());
+                    }
+                    import_index += 1;
+                }
+            }
+        }
+    }
+    ensure!(
+        initialized_imports.len() == sidecar.globals.len(),
+        "missing TxnPersistent initialization guards"
+    );
+
     Ok(RootLowering {
         globals,
         unit_getter_func,
         get_imports,
         set_imports,
+        property_getters,
+        property_setters,
+        initialized_imports,
     })
 }
 
@@ -389,6 +948,7 @@ fn append_root_globals(globals: &mut wasm_encoder::GlobalSection, root_lowering:
                 namespace: wasm_encoder::EntityNamespace::Transactional,
                 mutable: true,
                 shared: false,
+                persistent: root.persistent,
             },
             &ConstExpr::extended([Instruction::TRefNull(EncoderHeapType::Concrete(
                 root.type_index,
@@ -421,6 +981,13 @@ pub fn rewrite_kotlin_module(
 
     let transaction_function_indices = transaction_function_indices(input, sidecar)?;
     let imported_function_count = imported_function_count(input)?;
+    let transaction_markers = transaction_markers(input)?;
+    let inline_transaction_functions =
+        inline_transaction_functions(input, &transaction_markers, imported_function_count)?;
+    ensure!(
+        transaction_function_indices.is_disjoint(&inline_transaction_functions),
+        "Kotlin functions containing transaction blocks must not also be @TxnFunc"
+    );
     let marker_literals = KotlinMarkerLiterals::new(input)?;
     let transaction_call_closure_function_indices = transaction_call_closure_function_indices(
         input,
@@ -444,7 +1011,8 @@ pub fn rewrite_kotlin_module(
     object_rewrite_function_indices.extend(txref_get_function_indices.iter().copied());
     let mut gc_type_info = gc_type_info(input, sidecar)?;
     let root_lowering = root_lowering(input, sidecar, &gc_type_info)?;
-    let stripped_marker_imports = root_lowering.marker_import_indices();
+    let mut stripped_marker_imports = root_lowering.marker_import_indices();
+    stripped_marker_imports.extend(transaction_markers.keys().copied());
     let type_signatures = function_type_signatures(input)?;
     let func_type_params = function_type_params(input)?;
     let function_signatures = function_signatures_by_index(input)?;
@@ -480,10 +1048,17 @@ pub fn rewrite_kotlin_module(
     )?;
     object_rewrite_function_indices.extend(persistent_operation_functions.iter().copied());
     let mut native_transaction_functions = transaction_call_closure_function_indices.clone();
+    native_transaction_functions.extend(transaction_abort_forwarders(
+        input,
+        &transaction_markers,
+        imported_function_count,
+    )?);
     native_transaction_functions.extend(persistent_accessor_function_indices.iter().copied());
     native_transaction_functions.extend(root_marker_function_indices.keys().copied());
     native_transaction_functions.extend(persistent_operation_functions);
     native_transaction_functions.extend(txref_get_function_indices.iter().copied());
+    native_transaction_functions.extend(root_lowering.property_getters.keys().copied());
+    native_transaction_functions.extend(root_lowering.property_setters.keys().copied());
 
     let function_types = imported_function_type_indices(input)?
         .into_iter()
@@ -496,6 +1071,7 @@ pub fn rewrite_kotlin_module(
         persistent_type_indices,
         &function_types,
         &type_signatures,
+        &inline_transaction_functions,
     )?;
     for index in &persistent_type_indices {
         if gc_type_info.struct_field_counts.contains_key(index) {
@@ -521,6 +1097,13 @@ pub fn rewrite_kotlin_module(
                 .insert(u32::try_from(function_index).context("Kotlin function index overflow")?);
         }
     }
+    native_transaction_functions.retain(|index| {
+        !inline_transaction_functions.contains(index)
+            && !transaction_markers.contains_key(index)
+            && (sidecar.gc_wasm.capture != KotlinGcWasmCapture::AllModuleGcTypes
+                || *index >= imported_function_count
+                || transaction_function_indices.contains(index))
+    });
     for function_index in &native_transaction_functions {
         let type_index = function_types
             .get(*function_index as usize)
@@ -531,14 +1114,31 @@ pub fn rewrite_kotlin_module(
         transaction_source_types.insert(type_index);
     }
     let first_transaction_type = module_type_count(input)?;
+    let all_gc_transactional = sidecar.gc_wasm.capture == KotlinGcWasmCapture::AllModuleGcTypes;
+    if all_gc_transactional {
+        for (index, signature) in &type_signatures {
+            if signature
+                .params
+                .iter()
+                .chain(&signature.results)
+                .any(|ty| val_type_references_any(*ty, &persistent_type_indices))
+            {
+                transaction_source_types.insert(*index);
+            }
+        }
+    }
     let transaction_type_indices = transaction_source_types
         .into_iter()
         .enumerate()
         .map(|(ordinal, source)| {
             let ordinal = u32::try_from(ordinal).context("Kotlin transaction type overflow")?;
-            let target = first_transaction_type
-                .checked_add(ordinal)
-                .context("Kotlin transaction type overflow")?;
+            let target = if all_gc_transactional {
+                source
+            } else {
+                first_transaction_type
+                    .checked_add(ordinal)
+                    .context("Kotlin transaction type overflow")?
+            };
             Ok((source, target))
         })
         .collect::<Result<BTreeMap<_, _>>>()?;
@@ -547,7 +1147,192 @@ pub fn rewrite_kotlin_module(
         transaction_type_indices,
         native_transaction_functions,
         persistent_type_indices,
+        all_gc_transactional,
     );
+    if all_gc_transactional {
+        index_remapper.ordinary_function_type_indices = index_remapper
+            .transaction_type_indices
+            .keys()
+            .copied()
+            .enumerate()
+            .map(|(ordinal, source)| {
+                Ok((
+                    source,
+                    first_transaction_type
+                        .checked_add(u32::try_from(ordinal)?)
+                        .context("Kotlin ordinary type overflow")?,
+                ))
+            })
+            .collect::<Result<_>>()?;
+    }
+    if all_gc_transactional
+        && transaction_markers
+            .values()
+            .any(|marker| *marker == TransactionMarker::EndResult)
+    {
+        let first_accessor_type = first_transaction_type
+            .checked_add(u32::try_from(
+                index_remapper.ordinary_function_type_indices.len(),
+            )?)
+            .context("Kotlin accessor type overflow")?;
+        let first_accessor_function =
+            u32::try_from(index_remapper.function_index_map.iter().flatten().count())?;
+        let mut scalar_structs = BTreeSet::new();
+        for name in [
+            "kotlin.Boolean",
+            "kotlin.Byte",
+            "kotlin.Short",
+            "kotlin.Char",
+            "kotlin.Int",
+            "kotlin.Long",
+            "kotlin.Float",
+            "kotlin.Double",
+        ] {
+            let Some(struct_type) = gc_type_info.module_type_indices.get(name).copied() else {
+                continue;
+            };
+            let Some(fields) = gc_type_info
+                .struct_field_names
+                .get(&(struct_type, "value".into()))
+            else {
+                continue;
+            };
+            ensure!(
+                fields.len() == 1,
+                "ambiguous Kotlin boxed scalar value field for {name}"
+            );
+            let field = *fields
+                .first()
+                .context("missing Kotlin boxed scalar field")?;
+            let Some(storage) = gc_type_info
+                .struct_field_storage
+                .get(&(struct_type, field))
+                .copied()
+            else {
+                continue;
+            };
+            let result = storage.unpack();
+            if !matches!(
+                result,
+                ParserValType::I32 | ParserValType::I64 | ParserValType::F32 | ParserValType::F64
+            ) {
+                continue;
+            }
+            scalar_structs.insert(struct_type);
+            let extensions = if matches!(storage, StorageType::I8 | StorageType::I16) {
+                &[Some(true), Some(false)][..]
+            } else {
+                &[None][..]
+            };
+            for extension in extensions {
+                let ordinal = u32::try_from(index_remapper.boxed_scalar_accessors.len())?;
+                index_remapper.boxed_scalar_accessors.insert(
+                    (struct_type, field, *extension),
+                    BoxedScalarAccessor {
+                        type_index: first_accessor_type
+                            .checked_add(ordinal)
+                            .context("Kotlin accessor type overflow")?,
+                        function_index: first_accessor_function
+                            .checked_add(ordinal)
+                            .context("Kotlin accessor function overflow")?,
+                        result,
+                    },
+                );
+            }
+        }
+        for struct_type in scalar_structs {
+            let ordinal = u32::try_from(
+                index_remapper.boxed_scalar_accessors.len()
+                    + index_remapper.boxed_scalar_constructors.len(),
+            )?;
+            let fields = *gc_type_info
+                .struct_field_counts
+                .get(&struct_type)
+                .context("missing Kotlin boxed scalar field count")?;
+            let params = (0..u32::try_from(fields)?)
+                .map(|field| {
+                    gc_type_info
+                        .struct_fields
+                        .get(&(struct_type, field))
+                        .copied()
+                        .context("missing Kotlin boxed scalar field type")
+                })
+                .collect::<Result<Vec<_>>>()?;
+            index_remapper.boxed_scalar_constructors.insert(
+                struct_type,
+                BoxedScalarConstructor {
+                    type_index: first_accessor_type
+                        .checked_add(ordinal)
+                        .context("Kotlin constructor type overflow")?,
+                    function_index: first_accessor_function
+                        .checked_add(ordinal)
+                        .context("Kotlin constructor function overflow")?,
+                    params,
+                },
+            );
+        }
+    }
+    let mut ordinary_data = Vec::new();
+    let mut existing_transactional_data = 0u32;
+    let mut native_array_data = BTreeSet::new();
+    let mut dropped_data = BTreeSet::new();
+    for payload in Parser::new(0).parse_all(input) {
+        match payload? {
+            Payload::CodeSectionEntry(body) => {
+                for op in body.get_operators_reader()? {
+                    match op? {
+                        Operator::DataDrop { data_index } => {
+                            dropped_data.insert(data_index);
+                        }
+                        Operator::ArrayNewData {
+                            array_type_index,
+                            array_data_index,
+                        }
+                        | Operator::ArrayInitData {
+                            array_type_index,
+                            array_data_index,
+                        } if index_remapper
+                            .persistent_type_indices
+                            .contains(&array_type_index) =>
+                        {
+                            native_array_data.insert(array_data_index);
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            Payload::DataSection(section) => {
+                for data in section {
+                    let data = data?;
+                    if data.namespace == wasmparser::EntityNamespace::Ordinary {
+                        ordinary_data.push(data);
+                    } else {
+                        existing_transactional_data += 1;
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    for (ordinal, source) in native_array_data.into_iter().enumerate() {
+        ensure!(
+            !dropped_data.contains(&source),
+            "Kotlin native array data cannot share a dropped ordinary data segment"
+        );
+        let data = ordinary_data
+            .get(source as usize)
+            .context("missing Kotlin array data segment")?;
+        ensure!(
+            matches!(data.kind, DataKind::Passive),
+            "Kotlin native arrays require passive data segments"
+        );
+        index_remapper.transactional_data_indices.insert(
+            source,
+            existing_transactional_data
+                .checked_add(u32::try_from(ordinal)?)
+                .context("Kotlin transactional data overflow")?,
+        );
+    }
     let txref_param_requirements = infer_txref_param_requirements(
         input,
         imported_function_count,
@@ -565,8 +1350,10 @@ pub fn rewrite_kotlin_module(
         transaction_functions: sidecar.transaction_functions.clone(),
         persistent_types: gc_type_info.persistent.structs.len()
             + gc_type_info.persistent.arrays.len(),
-        roots: sidecar.roots.len(),
-        rewritten_tfuncs: transaction_function_indices.len(),
+        roots: sidecar.roots.len() + sidecar.globals.len(),
+        rewritten_tfuncs: transaction_function_indices.len()
+            + index_remapper.boxed_scalar_accessors.len()
+            + index_remapper.boxed_scalar_constructors.len(),
         rewritten_object_ops: 0,
     };
 
@@ -586,8 +1373,13 @@ pub fn rewrite_kotlin_module(
             Payload::TypeSection(section) => {
                 let mut types = wasm_encoder::TypeSection::new();
                 index_remapper.parse_type_section(&mut types, section)?;
-                for (source, target) in index_remapper.transaction_type_indices.clone() {
-                    debug_assert_eq!(types.len(), target);
+                let appended_types = if all_gc_transactional {
+                    index_remapper.ordinary_function_type_indices.clone()
+                } else {
+                    index_remapper.transaction_type_indices.clone()
+                };
+                for (source, target) in appended_types {
+                    debug_assert_eq!(index_remapper.next_type_index, target);
                     let signature = type_signatures.get(&source).cloned().with_context(|| {
                         format!("native Kotlin transaction type {source} is not a function")
                     })?;
@@ -604,8 +1396,59 @@ pub fn rewrite_kotlin_module(
                     types
                         .ty()
                         .func_type(&wasm_encoder::FuncType::new_with_transaction(
-                            params, results, true,
+                            params,
+                            results,
+                            !all_gc_transactional,
                         ));
+                    index_remapper.next_type_index += 1;
+                }
+                let mut accessors = index_remapper
+                    .boxed_scalar_accessors
+                    .iter()
+                    .map(|(key, accessor)| (*key, *accessor))
+                    .collect::<Vec<_>>();
+                accessors.sort_by_key(|(_, accessor)| accessor.type_index);
+                for ((struct_type, _, _), accessor) in accessors {
+                    debug_assert_eq!(index_remapper.next_type_index, accessor.type_index);
+                    types
+                        .ty()
+                        .func_type(&wasm_encoder::FuncType::new_with_transaction(
+                            [EncoderValType::Ref(EncoderRefType {
+                                nullable: true,
+                                heap_type: EncoderHeapType::Concrete(struct_type),
+                                transactional: true,
+                                transaction_permission: EncoderTransactionRefPermission::None,
+                            })],
+                            [index_remapper.val_type(accessor.result)?],
+                            true,
+                        ));
+                    index_remapper.next_type_index += 1;
+                }
+                let constructors = index_remapper
+                    .boxed_scalar_constructors
+                    .iter()
+                    .map(|(index, constructor)| (*index, constructor.clone()))
+                    .collect::<Vec<_>>();
+                for (struct_type, constructor) in constructors {
+                    debug_assert_eq!(index_remapper.next_type_index, constructor.type_index);
+                    let params = constructor
+                        .params
+                        .into_iter()
+                        .map(|param| index_remapper.val_type(param))
+                        .collect::<std::result::Result<Vec<_>, _>>()?;
+                    types
+                        .ty()
+                        .func_type(&wasm_encoder::FuncType::new_with_transaction(
+                            params,
+                            [EncoderValType::Ref(EncoderRefType {
+                                nullable: false,
+                                heap_type: EncoderHeapType::Concrete(struct_type),
+                                transactional: true,
+                                transaction_permission: EncoderTransactionRefPermission::None,
+                            })],
+                            true,
+                        ));
+                    index_remapper.next_type_index += 1;
                 }
                 module.section(&types);
             }
@@ -625,9 +1468,24 @@ pub fn rewrite_kotlin_module(
                     let type_index = if index_remapper.is_transaction_function(old_function_index) {
                         index_remapper.transaction_type_index(type_index)?
                     } else {
-                        index_remapper.type_index(type_index)?
+                        index_remapper
+                            .ordinary_function_type_indices
+                            .get(&type_index)
+                            .copied()
+                            .unwrap_or(index_remapper.type_index(type_index)?)
                     };
                     functions.function(type_index);
+                }
+                let mut accessors = index_remapper
+                    .boxed_scalar_accessors
+                    .values()
+                    .collect::<Vec<_>>();
+                accessors.sort_by_key(|accessor| accessor.function_index);
+                for accessor in accessors {
+                    functions.function(accessor.type_index);
+                }
+                for constructor in index_remapper.boxed_scalar_constructors.values() {
+                    functions.function(constructor.type_index);
                 }
                 module.section(&functions);
             }
@@ -690,7 +1548,12 @@ pub fn rewrite_kotlin_module(
                     &mut emitted_global_section,
                 );
                 module.section(&wasm_encoder::DataCountSection {
-                    count: index_remapper.data_count(count)?,
+                    count: index_remapper
+                        .data_count(count)?
+                        .checked_add(u32::try_from(
+                            index_remapper.transactional_data_indices.len(),
+                        )?)
+                        .context("Kotlin data count overflow")?,
                 });
             }
             Payload::DataSection(section) => {
@@ -701,6 +1564,13 @@ pub fn rewrite_kotlin_module(
                 );
                 let mut data = wasm_encoder::DataSection::new();
                 index_remapper.parse_data_section(&mut data, section)?;
+                for source in index_remapper.transactional_data_indices.keys() {
+                    data.segment(wasm_encoder::DataSegment {
+                        namespace: wasm_encoder::EntityNamespace::Transactional,
+                        mode: wasm_encoder::DataSegmentMode::Passive,
+                        data: ordinary_data[*source as usize].data.iter().copied(),
+                    });
+                }
                 module.section(&data);
             }
             Payload::CodeSectionStart { range, .. } => {
@@ -726,35 +1596,96 @@ pub fn rewrite_kotlin_module(
                         .get(&type_index)
                         .cloned()
                         .context("missing Kotlin rewrite function type parameters")?;
-                    let function = rewrite_function_body(
-                        &body,
-                        index_remapper.is_transaction_function(function_index),
-                        object_rewrite_function_indices.contains(&function_index),
-                        &gc_type_info,
-                        &root_lowering,
-                        &mut index_remapper,
-                        &params,
-                        &function_signatures,
-                        &txref_get_function_indices,
-                        &constructor_function_indices,
-                        txref_param_requirements
-                            .get(&function_index)
-                            .unwrap_or(&empty_param_requirements),
-                        &txref_param_requirements,
-                        &marker_literals,
-                        &mut report,
-                    )?;
+                    let function = if let Some(root) =
+                        root_lowering.property_getters.get(&function_index)
+                    {
+                        let mut function = Function::new([]);
+                        function.instruction(&Instruction::TGlobalGet {
+                            global_index: root.global_index,
+                        });
+                        if matches!(function_signatures[&function_index].results[0], ParserValType::Ref(reference) if !reference.is_nullable())
+                        {
+                            function.instruction(&Instruction::TRefAsNonNull);
+                        }
+                        function.instruction(&Instruction::End);
+                        function
+                    } else if let Some(root) = root_lowering.property_setters.get(&function_index) {
+                        let mut function = Function::new([]);
+                        function.instruction(&Instruction::LocalGet(0));
+                        function.instruction(&Instruction::TGlobalSet {
+                            global_index: root.global_index,
+                        });
+                        function.instruction(&Instruction::End);
+                        function
+                    } else {
+                        rewrite_function_body(
+                            &body,
+                            index_remapper.is_transaction_function(function_index),
+                            object_rewrite_function_indices.contains(&function_index),
+                            &gc_type_info,
+                            &root_lowering,
+                            &transaction_markers,
+                            &mut index_remapper,
+                            &params,
+                            &function_signatures,
+                            &txref_get_function_indices,
+                            &constructor_function_indices,
+                            txref_param_requirements
+                                .get(&function_index)
+                                .unwrap_or(&empty_param_requirements),
+                            &txref_param_requirements,
+                            &marker_literals,
+                            &mut report,
+                        )
+                        .map_err(|error| {
+                            anyhow::anyhow!("Kotlin function {function_index}: {error:#}")
+                        })?
+                    };
                     code.function(&function);
                     next_defined_func += 1;
                 }
 
+                let mut accessors = index_remapper
+                    .boxed_scalar_accessors
+                    .iter()
+                    .collect::<Vec<_>>();
+                accessors.sort_by_key(|(_, accessor)| accessor.function_index);
+                for ((struct_type_index, field_index, extension), _) in accessors {
+                    let mut function = Function::new([]);
+                    function.instruction(&Instruction::LocalGet(0));
+                    function.instruction(&Instruction::TRefCastRead);
+                    let instruction = match extension {
+                        None => Instruction::TStructGet {
+                            struct_type_index: *struct_type_index,
+                            field_index: *field_index,
+                        },
+                        Some(true) => Instruction::TStructGetS {
+                            struct_type_index: *struct_type_index,
+                            field_index: *field_index,
+                        },
+                        Some(false) => Instruction::TStructGetU {
+                            struct_type_index: *struct_type_index,
+                            field_index: *field_index,
+                        },
+                    };
+                    function.instruction(&instruction);
+                    function.instruction(&Instruction::End);
+                    code.function(&function);
+                }
+                for (struct_type, constructor) in &index_remapper.boxed_scalar_constructors {
+                    let mut function = Function::new([]);
+                    for param in 0..u32::try_from(constructor.params.len())? {
+                        function.instruction(&Instruction::LocalGet(param));
+                    }
+                    function.instruction(&Instruction::TStructNew(*struct_type));
+                    function.instruction(&Instruction::End);
+                    code.function(&function);
+                }
                 module.section(&code);
             }
             Payload::CodeSectionEntry(_) => {}
             Payload::CustomSection(section) => {
-                if !(section.name() == NAME_CUSTOM_SECTION && !stripped_marker_imports.is_empty()) {
-                    module.section(&wasm_encoder::CustomSection::from(section));
-                }
+                index_remapper.parse_custom_section(&mut module, section)?;
             }
             Payload::End(_) => {}
             other => {
@@ -771,6 +1702,22 @@ pub fn rewrite_kotlin_module(
 
     let output = module.finish();
     Validator::new().validate_all(&output).map_err(|error| {
+        let names = name_section_function_names(&output).unwrap_or_default();
+        let mut function_index = imported_function_type_indices(&output)
+            .map(|types| types.len() as u32)
+            .unwrap_or_default();
+        for payload in Parser::new(0).parse_all(&output) {
+            if let Ok(Payload::CodeSectionEntry(body)) = payload {
+                if body.range().contains(&error.offset()) {
+                    let name = names.iter().find(|(_, index)| *index == function_index);
+                    return anyhow::anyhow!(
+                        "native Kotlin rewrite cannot encode a mixed transactional body in function {function_index} ({}): {error}",
+                        name.map(|(name, _)| name.as_str()).unwrap_or("unnamed")
+                    );
+                }
+                function_index += 1;
+            }
+        }
         anyhow::anyhow!("native Kotlin rewrite cannot encode a mixed transactional body: {error}")
     })?;
     Ok((output, report))
@@ -782,6 +1729,7 @@ fn rewrite_function_body(
     rewrite_object_ops: bool,
     gc_type_info: &GcTypeInfo,
     root_lowering: &RootLowering,
+    transaction_markers: &BTreeMap<u32, TransactionMarker>,
     index_remapper: &mut KotlinIndexRemapper,
     params: &[ParserValType],
     function_signatures: &BTreeMap<u32, FunctionSignature>,
@@ -794,8 +1742,29 @@ fn rewrite_function_body(
 ) -> Result<Function> {
     let local_types = local_types(body, params)?;
     let required_temps = required_temps(body, rewrite_object_ops, gc_type_info)?;
-    let (local_decls, temp_locals) =
+    let (mut local_decls, temp_locals) =
         local_decls_with_temps(index_remapper, body, &local_types, required_temps)?;
+    let has_transaction = body.get_operators_reader()?.into_iter().any(|op| matches!(op, Ok(Operator::Call { function_index }) if transaction_markers.get(&function_index) == Some(&TransactionMarker::Begin)));
+    let mut snapshots = Vec::new();
+    let transaction_status = if has_transaction {
+        let local = params.len() as u32 + local_decls.iter().map(|(count, _)| *count).sum::<u32>();
+        local_decls.push((1, EncoderValType::I32));
+        Some(local)
+    } else {
+        None
+    };
+    if has_transaction {
+        let first_snapshot =
+            params.len() as u32 + local_decls.iter().map(|(count, _)| *count).sum::<u32>();
+        for (ordinal, ty) in local_types.iter().enumerate() {
+            let mut encoded = index_remapper.val_type(*ty)?;
+            if let EncoderValType::Ref(reference) = &mut encoded {
+                reference.nullable = true;
+            }
+            local_decls.push((1, encoded));
+            snapshots.push((ordinal as u32, first_snapshot + ordinal as u32, *ty));
+        }
+    }
     let mut function = Function::new(local_decls);
     let mut value_stack = Vec::new();
     let mut local_values = initial_local_values(
@@ -814,7 +1783,176 @@ fn rewrite_function_body(
     }
 
     let mut index = 0usize;
+    let mut control_depth = 0usize;
+    let mut transaction_depth = None;
+    let mut transaction_entry_values = None;
+    let mut initialized_locals: BTreeSet<u32> = local_types
+        .iter()
+        .enumerate()
+        .filter(|(ordinal, ty)| {
+            *ordinal < params.len()
+                || !matches!(ty, ParserValType::Ref(reference) if !reference.is_nullable())
+        })
+        .map(|(ordinal, _)| ordinal as u32)
+        .collect();
+    let mut initialization_frames = Vec::new();
+    let mut transaction_snapshots = Vec::new();
+    let mut transaction_entry_initialization = None;
     while index < operators.len() {
+        if let Operator::Call { function_index } = operators[index] {
+            if let Some(marker) = transaction_markers.get(&function_index) {
+                match marker {
+                    TransactionMarker::Begin => {
+                        ensure!(
+                            transaction_depth.is_none(),
+                            "nested Kotlin transaction blocks are not supported yet"
+                        );
+                        ensure!(
+                            value_stack.is_empty(),
+                            "Kotlin transaction begin requires an empty operand stack"
+                        );
+                        transaction_snapshots = snapshots
+                            .iter()
+                            .copied()
+                            .filter(|(local, _, _)| initialized_locals.contains(local))
+                            .collect();
+                        for (local, snapshot, _) in &transaction_snapshots {
+                            function.instruction(&Instruction::LocalGet(*local));
+                            function.instruction(&Instruction::LocalSet(*snapshot));
+                        }
+                        function.instruction(&Instruction::I32Const(1));
+                        function.instruction(&Instruction::LocalSet(
+                            transaction_status
+                                .context("missing Kotlin transaction status local")?,
+                        ));
+                        function.instruction(&Instruction::TBlock(wasm_encoder::BlockType::Empty));
+                        transaction_depth = Some(control_depth);
+                        transaction_entry_values = Some(local_values.clone());
+                        transaction_entry_initialization = Some(initialized_locals.clone());
+                    }
+                    TransactionMarker::End | TransactionMarker::EndResult => {
+                        ensure!(
+                            transaction_depth == Some(control_depth),
+                            "unmatched Kotlin transaction end or unbalanced control flow"
+                        );
+                        ensure!(
+                            value_stack.is_empty(),
+                            "Kotlin transaction end requires an empty operand stack"
+                        );
+                        function.instruction(&Instruction::Else);
+                        function.instruction(&Instruction::Drop);
+                        function.instruction(&Instruction::I32Const(0));
+                        function.instruction(&Instruction::LocalSet(
+                            transaction_status
+                                .context("missing Kotlin transaction status local")?,
+                        ));
+                        for (local, snapshot, ty) in &transaction_snapshots {
+                            function.instruction(&Instruction::LocalGet(*snapshot));
+                            if matches!(ty, ParserValType::Ref(reference) if !reference.is_nullable())
+                            {
+                                if matches!(index_remapper.val_type(*ty)?, EncoderValType::Ref(reference) if reference.transactional)
+                                {
+                                    function.instruction(&Instruction::TRefAsNonNull);
+                                } else {
+                                    function.instruction(&Instruction::RefAsNonNull);
+                                }
+                            }
+                            function.instruction(&Instruction::LocalSet(*local));
+                        }
+                        function.instruction(&Instruction::End);
+                        local_values = merge_local_values(
+                            transaction_entry_values
+                                .take()
+                                .as_ref()
+                                .context("missing Kotlin transaction entry values")?,
+                            &local_values,
+                            &local_types,
+                            gc_type_info,
+                        );
+                        transaction_depth = None;
+                        initialized_locals = transaction_entry_initialization
+                            .take()
+                            .context("missing Kotlin transaction entry initialization")?;
+                        if *marker == TransactionMarker::EndResult {
+                            function.instruction(&Instruction::LocalGet(
+                                transaction_status
+                                    .context("missing Kotlin transaction status local")?,
+                            ));
+                            value_stack.push(StackValue::non_ref());
+                        }
+                    }
+                    TransactionMarker::Abort => {
+                        ensure!(
+                            transaction_depth.is_some() || transaction_function,
+                            "Kotlin transaction abort requires a transaction block"
+                        );
+                        value_stack.pop();
+                        function.instruction(&Instruction::TFail);
+                    }
+                }
+                index += 1;
+                continue;
+            }
+        }
+        if let Some(depth) = transaction_depth {
+            let internal_depth = control_depth - depth;
+            match &operators[index] {
+                Operator::Br { relative_depth }
+                | Operator::BrIf { relative_depth }
+                | Operator::BrOnNull { relative_depth }
+                | Operator::BrOnNonNull { relative_depth }
+                | Operator::BrOnCast { relative_depth, .. }
+                | Operator::BrOnCastFail { relative_depth, .. } => {
+                    ensure!(
+                        (*relative_depth as usize) < internal_depth,
+                        "Kotlin branch cannot bypass transaction end"
+                    );
+                }
+                Operator::BrTable { targets } => {
+                    ensure!(
+                        (targets.default() as usize) < internal_depth,
+                        "Kotlin branch cannot bypass transaction end"
+                    );
+                    for target in targets.targets() {
+                        ensure!(
+                            (target? as usize) < internal_depth,
+                            "Kotlin branch cannot bypass transaction end"
+                        );
+                    }
+                }
+                Operator::Return
+                | Operator::ReturnCall { .. }
+                | Operator::ReturnCallIndirect { .. }
+                | Operator::ReturnCallRef { .. } => {
+                    bail!("Kotlin return cannot bypass transaction end")
+                }
+                Operator::TryTable { .. }
+                | Operator::Try { .. }
+                | Operator::ThrowRef
+                | Operator::Rethrow { .. }
+                | Operator::Delegate { .. } => bail!(
+                    "exception handling inside Kotlin transaction blocks is not supported yet"
+                ),
+                _ => {}
+            }
+        }
+        let transaction_context = transaction_function || transaction_depth.is_some();
+        if let Operator::Call { function_index } = operators[index]
+            && let Some(root) = root_lowering.initialized_imports.get(&function_index)
+        {
+            ensure!(
+                transaction_context,
+                "TxnPersistent initialization guard requires a transaction"
+            );
+            function.instruction(&Instruction::TGlobalGet {
+                global_index: root.global_index,
+            });
+            function.instruction(&Instruction::TRefIsNull);
+            function.instruction(&Instruction::I32Eqz);
+            value_stack.push(StackValue::non_ref());
+            index += 1;
+            continue;
+        }
         if let Some(marker) =
             match_inline_set_root_marker(&operators, index, &local_types, marker_literals)?
         {
@@ -858,7 +1996,46 @@ fn rewrite_function_body(
             continue;
         }
 
+        match operators[index] {
+            Operator::Block { .. }
+            | Operator::Loop { .. }
+            | Operator::If { .. }
+            | Operator::TryTable { .. } => {
+                initialization_frames.push(initialized_locals.clone());
+                control_depth += 1;
+            }
+            Operator::End => {
+                ensure!(
+                    transaction_depth.is_none_or(|depth| control_depth > depth),
+                    "unterminated Kotlin transaction block"
+                );
+                control_depth = control_depth.saturating_sub(1);
+                if let Some(entry) = initialization_frames.pop() {
+                    initialized_locals = entry;
+                }
+            }
+            Operator::Else => {
+                ensure!(
+                    transaction_depth.is_none_or(|depth| control_depth > depth),
+                    "Kotlin else cannot bypass transaction end"
+                );
+                if let Some(entry) = initialization_frames.last() {
+                    initialized_locals = entry.clone();
+                }
+            }
+            Operator::LocalSet { local_index } | Operator::LocalTee { local_index } => {
+                initialized_locals.insert(local_index);
+            }
+            _ => {}
+        }
         let op = operators[index].clone();
+        let transactional_equality = matches!(op, Operator::RefEq)
+            && value_stack.iter().rev().take(2).any(|value| {
+                value.type_index.is_some_and(|index| {
+                    gc_type_info.is_transaction_struct(index)
+                        || gc_type_info.is_transaction_array(index)
+                })
+            });
         if let Operator::Call { function_index } = op {
             if let Some(root) = root_lowering.get_imports.get(&function_index) {
                 function.instruction(&Instruction::TGlobalGet {
@@ -956,7 +2133,21 @@ fn rewrite_function_body(
             None
         };
         match op {
-            Operator::Throw { .. } if transaction_function => {
+            Operator::StructNew { struct_type_index }
+                if !transaction_context
+                    && index_remapper
+                        .boxed_scalar_constructors
+                        .contains_key(&struct_type_index) =>
+            {
+                function.instruction(&Instruction::TCall(
+                    index_remapper.boxed_scalar_constructors[&struct_type_index].function_index,
+                ));
+                report.rewritten_object_ops += 1;
+            }
+            Operator::RefEq if transactional_equality || index_remapper.all_gc_transactional => {
+                function.instruction(&Instruction::TRefEq);
+            }
+            Operator::Throw { .. } if transaction_depth.is_some() => {
                 bail!("native Kotlin rewrite cannot encode transactional operator throw");
             }
             Operator::Call { function_index }
@@ -973,7 +2164,18 @@ fn rewrite_function_body(
                     index_remapper.remap_function_index(function_index)?,
                 ));
             }
-            Operator::RefNull { hty } if transaction_function => {
+            Operator::RefNull { hty }
+                if (transaction_context || has_transaction)
+                    && (matches!(
+                        hty,
+                        HeapType::Abstract {
+                            ty: AbstractHeapType::None,
+                            ..
+                        }
+                    ) || heap_type_index(hty).is_some_and(|index| {
+                        index_remapper.persistent_type_indices.contains(&index)
+                    })) =>
+            {
                 let heap_type = if matches!(
                     hty,
                     HeapType::Abstract {
@@ -981,61 +2183,35 @@ fn rewrite_function_body(
                         ..
                     }
                 ) {
-                    let type_index = operators
-                        .iter()
-                        .skip(index + 1)
-                        .find_map(|op| match op {
-                            Operator::Call { function_index }
-                                if constructor_function_indices.contains(function_index) =>
-                            {
-                                function_signatures
-                                    .get(function_index)
-                                    .and_then(|signature| signature.params.first().copied())
-                            }
-                            Operator::Call { .. } => None,
-                            Operator::Block { .. }
-                            | Operator::Loop { .. }
-                            | Operator::If { .. }
-                            | Operator::Else
-                            | Operator::End => Some(ParserValType::I32),
-                            _ => None,
-                        })
-                        .and_then(module_ref_type_index)
-                        .filter(|type_index| {
-                            gc_type_info.is_transaction_struct(*type_index)
-                                || gc_type_info.is_transaction_array(*type_index)
-                        })
-                        .context(
-                            "native Kotlin rewrite cannot infer concrete transactional type for ref.null none",
-                        )?;
-                    EncoderHeapType::Concrete(index_remapper.type_index(type_index)?)
+                    EncoderHeapType::Abstract {
+                        shared: false,
+                        ty: wasm_encoder::AbstractHeapType::TNone,
+                    }
                 } else {
                     index_remapper.heap_type(hty)?
                 };
                 function.instruction(&Instruction::TRefNull(heap_type));
             }
             Operator::StructNew { struct_type_index }
-                if transaction_function
-                    && gc_type_info.is_transaction_struct(struct_type_index) =>
+                if transaction_context && gc_type_info.is_transaction_struct(struct_type_index) =>
             {
                 function.instruction(&Instruction::TStructNew(struct_type_index));
                 report.rewritten_object_ops += 1;
             }
             Operator::StructNewDefault { struct_type_index }
-                if transaction_function
-                    && gc_type_info.is_transaction_struct(struct_type_index) =>
+                if transaction_context && gc_type_info.is_transaction_struct(struct_type_index) =>
             {
                 function.instruction(&Instruction::TStructNewDefault(struct_type_index));
                 report.rewritten_object_ops += 1;
             }
             Operator::ArrayNew { array_type_index }
-                if transaction_function && gc_type_info.is_transaction_array(array_type_index) =>
+                if transaction_context && gc_type_info.is_transaction_array(array_type_index) =>
             {
                 function.instruction(&Instruction::TArrayNew(array_type_index));
                 report.rewritten_object_ops += 1;
             }
             Operator::ArrayNewDefault { array_type_index }
-                if transaction_function && gc_type_info.is_transaction_array(array_type_index) =>
+                if transaction_context && gc_type_info.is_transaction_array(array_type_index) =>
             {
                 function.instruction(&Instruction::TArrayNewDefault(array_type_index));
                 report.rewritten_object_ops += 1;
@@ -1043,7 +2219,7 @@ fn rewrite_function_body(
             Operator::ArrayNewFixed {
                 array_type_index,
                 array_size,
-            } if transaction_function && gc_type_info.is_transaction_array(array_type_index) => {
+            } if transaction_context && gc_type_info.is_transaction_array(array_type_index) => {
                 function.instruction(&Instruction::TArrayNewFixed {
                     array_type_index,
                     array_size,
@@ -1054,33 +2230,63 @@ fn rewrite_function_body(
                 struct_type_index,
                 field_index,
             } if rewrite_object_ops && gc_type_info.is_transaction_struct(struct_type_index) => {
-                function.instruction(&Instruction::TRefCastRead);
-                function.instruction(&Instruction::TStructGet {
-                    struct_type_index,
-                    field_index,
-                });
+                if !transaction_context
+                    && let Some(accessor) = index_remapper.boxed_scalar_accessors.get(&(
+                        struct_type_index,
+                        field_index,
+                        None,
+                    ))
+                {
+                    function.instruction(&Instruction::TCall(accessor.function_index));
+                } else {
+                    function.instruction(&Instruction::TRefCastRead);
+                    function.instruction(&Instruction::TStructGet {
+                        struct_type_index,
+                        field_index,
+                    });
+                }
                 report.rewritten_object_ops += 1;
             }
             Operator::StructGetS {
                 struct_type_index,
                 field_index,
             } if rewrite_object_ops && gc_type_info.is_transaction_struct(struct_type_index) => {
-                function.instruction(&Instruction::TRefCastRead);
-                function.instruction(&Instruction::TStructGetS {
-                    struct_type_index,
-                    field_index,
-                });
+                if !transaction_context
+                    && let Some(accessor) = index_remapper.boxed_scalar_accessors.get(&(
+                        struct_type_index,
+                        field_index,
+                        Some(true),
+                    ))
+                {
+                    function.instruction(&Instruction::TCall(accessor.function_index));
+                } else {
+                    function.instruction(&Instruction::TRefCastRead);
+                    function.instruction(&Instruction::TStructGetS {
+                        struct_type_index,
+                        field_index,
+                    });
+                }
                 report.rewritten_object_ops += 1;
             }
             Operator::StructGetU {
                 struct_type_index,
                 field_index,
             } if rewrite_object_ops && gc_type_info.is_transaction_struct(struct_type_index) => {
-                function.instruction(&Instruction::TRefCastRead);
-                function.instruction(&Instruction::TStructGetU {
-                    struct_type_index,
-                    field_index,
-                });
+                if !transaction_context
+                    && let Some(accessor) = index_remapper.boxed_scalar_accessors.get(&(
+                        struct_type_index,
+                        field_index,
+                        Some(false),
+                    ))
+                {
+                    function.instruction(&Instruction::TCall(accessor.function_index));
+                } else {
+                    function.instruction(&Instruction::TRefCastRead);
+                    function.instruction(&Instruction::TStructGetU {
+                        struct_type_index,
+                        field_index,
+                    });
+                }
                 report.rewritten_object_ops += 1;
             }
             Operator::StructSet {
@@ -1149,6 +2355,75 @@ fn rewrite_function_body(
                 function.instruction(&Instruction::TArraySet(array_type_index));
                 report.rewritten_object_ops += 1;
             }
+            Operator::ArrayCopy {
+                array_type_index_dst,
+                array_type_index_src,
+            } if gc_type_info.is_transaction_array(array_type_index_dst)
+                && gc_type_info.is_transaction_array(array_type_index_src) =>
+            {
+                let indices = temp_locals
+                    .bulk_indices
+                    .context("missing Kotlin bulk indices")?;
+                let destination = temp_locals.bulk_arrays[&array_type_index_dst][0];
+                let source = temp_locals.bulk_arrays[&array_type_index_src][1];
+                function.instruction(&Instruction::LocalSet(indices[2]));
+                function.instruction(&Instruction::LocalSet(indices[1]));
+                function.instruction(&Instruction::LocalSet(source));
+                function.instruction(&Instruction::LocalSet(indices[0]));
+                function.instruction(&Instruction::LocalSet(destination));
+                function.instruction(&Instruction::LocalGet(destination));
+                function.instruction(&Instruction::TRefCastWrite);
+                function.instruction(&Instruction::LocalGet(indices[0]));
+                function.instruction(&Instruction::LocalGet(source));
+                function.instruction(&Instruction::TRefCastRead);
+                function.instruction(&Instruction::LocalGet(indices[1]));
+                function.instruction(&Instruction::LocalGet(indices[2]));
+                function.instruction(&Instruction::TArrayCopy {
+                    array_type_index_dst,
+                    array_type_index_src,
+                });
+                report.rewritten_object_ops += 1;
+            }
+            Operator::ArrayFill { array_type_index }
+                if gc_type_info.is_transaction_array(array_type_index) =>
+            {
+                let indices = temp_locals
+                    .bulk_indices
+                    .context("missing Kotlin bulk indices")?;
+                let value = temp_locals.values[&gc_type_info.array_elements[&array_type_index]];
+                function.instruction(&Instruction::LocalSet(indices[2]));
+                function.instruction(&Instruction::LocalSet(value));
+                function.instruction(&Instruction::LocalSet(indices[0]));
+                function.instruction(&Instruction::TRefCastWrite);
+                function.instruction(&Instruction::LocalGet(indices[0]));
+                function.instruction(&Instruction::LocalGet(value));
+                function.instruction(&Instruction::LocalGet(indices[2]));
+                function.instruction(&Instruction::TArrayFill(array_type_index));
+                report.rewritten_object_ops += 1;
+            }
+            Operator::ArrayInitData {
+                array_type_index,
+                array_data_index,
+            } if gc_type_info.is_transaction_array(array_type_index) => {
+                let indices = temp_locals
+                    .bulk_indices
+                    .context("missing Kotlin bulk indices")?;
+                function.instruction(&Instruction::LocalSet(indices[2]));
+                function.instruction(&Instruction::LocalSet(indices[1]));
+                function.instruction(&Instruction::LocalSet(indices[0]));
+                function.instruction(&Instruction::TRefCastWrite);
+                function.instruction(&Instruction::LocalGet(indices[0]));
+                function.instruction(&Instruction::LocalGet(indices[1]));
+                function.instruction(&Instruction::LocalGet(indices[2]));
+                function.instruction(&Instruction::TArrayInitData {
+                    array_type_index,
+                    array_data_index: *index_remapper
+                        .transactional_data_indices
+                        .get(&array_data_index)
+                        .context("missing native Kotlin array initialization data")?,
+                });
+                report.rewritten_object_ops += 1;
+            }
             Operator::ArrayLen
                 if rewrite_object_ops
                     && array_len_operand.is_some_and(|type_index| {
@@ -1169,6 +2444,10 @@ fn rewrite_function_body(
         index += 1;
     }
 
+    ensure!(
+        transaction_depth.is_none(),
+        "unterminated Kotlin transaction block"
+    );
     Ok(function)
 }
 
@@ -1228,6 +2507,29 @@ fn required_temps(
     let mut reader = body.get_operators_reader()?;
     while !reader.eof() {
         match reader.read()? {
+            Operator::ArrayCopy {
+                array_type_index_dst,
+                array_type_index_src,
+            } if gc_type_info.is_transaction_array(array_type_index_dst)
+                && gc_type_info.is_transaction_array(array_type_index_src) =>
+            {
+                temps
+                    .bulk_arrays
+                    .extend([array_type_index_dst, array_type_index_src]);
+            }
+            Operator::ArrayFill { array_type_index }
+                if gc_type_info.is_transaction_array(array_type_index) =>
+            {
+                temps.bulk_arrays.insert(array_type_index);
+                temps
+                    .values
+                    .insert(gc_type_info.array_elements[&array_type_index]);
+            }
+            Operator::ArrayInitData {
+                array_type_index, ..
+            } if gc_type_info.is_transaction_array(array_type_index) => {
+                temps.bulk_arrays.insert(array_type_index);
+            }
             Operator::StructSet {
                 struct_type_index,
                 field_index,
@@ -1278,6 +2580,26 @@ fn local_decls_with_temps(
 
     let mut next_local = local_types.len() as u32;
     let mut temps = TempLocals::default();
+    if !required_temps.bulk_arrays.is_empty() {
+        temps.bulk_indices = Some([next_local, next_local + 1, next_local + 2]);
+        local_decls.push((3, EncoderValType::I32));
+        next_local += 3;
+        for index in required_temps.bulk_arrays {
+            temps
+                .bulk_arrays
+                .insert(index, [next_local, next_local + 1]);
+            local_decls.push((
+                2,
+                EncoderValType::Ref(EncoderRefType {
+                    nullable: true,
+                    heap_type: EncoderHeapType::Concrete(index),
+                    transactional: true,
+                    transaction_permission: EncoderTransactionRefPermission::None,
+                }),
+            ));
+            next_local += 2;
+        }
+    }
 
     if required_temps.needs_i32 {
         temps.i32 = Some(next_local);
@@ -1645,7 +2967,7 @@ fn validate_call_param_requirements(
     let arg_start = value_stack
         .len()
         .checked_sub(signature.params.len())
-        .context("Kotlin rewrite call stack underflow")?;
+        .with_context(|| format!("Kotlin rewrite call stack underflow for function {function_index}: {} values for {} parameters", value_stack.len(), signature.params.len()))?;
     for param_index in required_params {
         let param_index =
             usize::try_from(*param_index).context("Kotlin rewrite parameter index overflow")?;
@@ -1680,59 +3002,83 @@ fn update_value_stack_for_operator(
     value_stack: &mut Vec<StackValue>,
 ) {
     match op {
-        Operator::Block { .. } => {
+        Operator::Block { .. }
+        | Operator::Loop { .. }
+        | Operator::If { .. }
+        | Operator::TryTable { .. } => {
+            let blockty = match op {
+                Operator::Block { blockty }
+                | Operator::Loop { blockty }
+                | Operator::If { blockty } => blockty,
+                Operator::TryTable { try_table } => &try_table.ty,
+                _ => unreachable!(),
+            };
+            let kind = match op {
+                Operator::If { .. } => {
+                    value_stack.pop();
+                    ProvenanceControlKind::If
+                }
+                Operator::Loop { .. } => ProvenanceControlKind::Loop,
+                _ => ProvenanceControlKind::Block,
+            };
             control_frames.push(ProvenanceControlFrame {
-                kind: ProvenanceControlKind::Block,
+                kind,
                 entry_locals: local_values.clone(),
                 then_locals: None,
+                entry_stack: value_stack.clone(),
+                result_type: match blockty {
+                    BlockType::Type(ty) => Some(*ty),
+                    _ => None,
+                },
+                then_result: None,
+                unreachable: false,
             });
-            value_stack.clear();
-        }
-        Operator::Loop { .. } => {
-            control_frames.push(ProvenanceControlFrame {
-                kind: ProvenanceControlKind::Loop,
-                entry_locals: local_values.clone(),
-                then_locals: None,
-            });
-            value_stack.clear();
-        }
-        Operator::If { .. } => {
-            value_stack.pop();
-            control_frames.push(ProvenanceControlFrame {
-                kind: ProvenanceControlKind::If,
-                entry_locals: local_values.clone(),
-                then_locals: None,
-            });
-            value_stack.clear();
         }
         Operator::Else => {
-            value_stack.clear();
             if let Some(frame) = control_frames.last_mut()
                 && frame.kind == ProvenanceControlKind::If
             {
                 frame.then_locals = Some(local_values.clone());
+                if !frame.unreachable && frame.result_type.is_some() {
+                    frame.then_result = value_stack.last().copied();
+                }
+                *value_stack = frame.entry_stack.clone();
+                frame.unreachable = false;
                 *local_values = frame.entry_locals.clone();
             } else {
+                value_stack.clear();
                 invalidate_ref_locals(local_values, local_types, gc_type_info);
             }
         }
         Operator::End => {
-            value_stack.clear();
-            if let Some(frame) = control_frames.pop()
-                && frame.kind == ProvenanceControlKind::If
-            {
-                let current_locals = local_values.clone();
-                let merged = if let Some(then_locals) = frame.then_locals {
-                    merge_local_values(&then_locals, &current_locals, local_types, gc_type_info)
-                } else {
-                    merge_local_values(
-                        &frame.entry_locals,
+            if let Some(frame) = control_frames.pop() {
+                let result = frame.result_type.map(|ty| {
+                    let fallback = stack_value_for_type(ty, gc_type_info);
+                    let current = if frame.unreachable {
+                        frame.then_result.unwrap_or(fallback)
+                    } else {
+                        value_stack.last().copied().unwrap_or(fallback)
+                    };
+                    match frame.then_result {
+                        Some(then) if !frame.unreachable => {
+                            merge_stack_value(then, current, fallback)
+                        }
+                        _ => current,
+                    }
+                });
+                *value_stack = frame.entry_stack;
+                value_stack.extend(result);
+                if frame.kind == ProvenanceControlKind::If {
+                    let current_locals = local_values.clone();
+                    *local_values = merge_local_values(
+                        frame.then_locals.as_ref().unwrap_or(&frame.entry_locals),
                         &current_locals,
                         local_types,
                         gc_type_info,
-                    )
-                };
-                *local_values = merged;
+                    );
+                }
+            } else {
+                value_stack.clear();
             }
         }
         Operator::LocalGet { local_index } => {
@@ -1881,6 +3227,158 @@ fn update_value_stack_for_operator(
             ));
         }
         Operator::RefAsNonNull => {}
+        Operator::RefCastNonNull { hty } | Operator::RefCastNullable { hty } => {
+            if let Some(value) = value_stack.last_mut() {
+                value.type_index = heap_type_index(*hty);
+            }
+        }
+        Operator::Nop => {}
+        Operator::I32Add
+        | Operator::I32Sub
+        | Operator::I32Mul
+        | Operator::I32DivS
+        | Operator::I32DivU
+        | Operator::I32RemS
+        | Operator::I32RemU
+        | Operator::I32And
+        | Operator::I32Or
+        | Operator::I32Xor
+        | Operator::I32Shl
+        | Operator::I32ShrS
+        | Operator::I32ShrU
+        | Operator::I32Rotl
+        | Operator::I32Rotr
+        | Operator::I64Sub
+        | Operator::I64Add
+        | Operator::I64Mul
+        | Operator::I64DivS
+        | Operator::I64DivU
+        | Operator::I64RemS
+        | Operator::I64RemU
+        | Operator::I64And
+        | Operator::I64Or
+        | Operator::I64Xor
+        | Operator::I64Shl
+        | Operator::I64ShrS
+        | Operator::I64ShrU
+        | Operator::I64Rotl
+        | Operator::I64Rotr
+        | Operator::I64Eq
+        | Operator::I64Ne
+        | Operator::I64LtS
+        | Operator::I64LtU
+        | Operator::I64GtS
+        | Operator::I64GtU
+        | Operator::I64LeS
+        | Operator::I64LeU
+        | Operator::I64GeS
+        | Operator::I64GeU
+        | Operator::I32Eq
+        | Operator::I32Ne
+        | Operator::I32LtS
+        | Operator::I32LtU
+        | Operator::I32GtS
+        | Operator::I32GtU
+        | Operator::I32LeS
+        | Operator::I32LeU
+        | Operator::I32GeS
+        | Operator::I32GeU
+        | Operator::F32Add
+        | Operator::F32Sub
+        | Operator::F32Mul
+        | Operator::F32Div
+        | Operator::F32Min
+        | Operator::F32Max
+        | Operator::F32Copysign
+        | Operator::F32Eq
+        | Operator::F32Ne
+        | Operator::F32Lt
+        | Operator::F32Gt
+        | Operator::F32Le
+        | Operator::F32Ge
+        | Operator::F64Add
+        | Operator::F64Sub
+        | Operator::F64Mul
+        | Operator::F64Div
+        | Operator::F64Min
+        | Operator::F64Max
+        | Operator::F64Copysign
+        | Operator::F64Eq
+        | Operator::F64Ne
+        | Operator::F64Lt
+        | Operator::F64Gt
+        | Operator::F64Le
+        | Operator::F64Ge
+        | Operator::RefEq => {
+            pop_n(value_stack, 2);
+            value_stack.push(StackValue::non_ref());
+        }
+        Operator::RefIsNull
+        | Operator::RefTestNonNull { .. }
+        | Operator::RefTestNullable { .. }
+        | Operator::I32Eqz
+        | Operator::I64Eqz
+        | Operator::I32Clz
+        | Operator::I32Ctz
+        | Operator::I32Popcnt
+        | Operator::I64Clz
+        | Operator::I64Ctz
+        | Operator::I64Popcnt
+        | Operator::F32Abs
+        | Operator::F32Neg
+        | Operator::F32Ceil
+        | Operator::F32Floor
+        | Operator::F32Trunc
+        | Operator::F32Nearest
+        | Operator::F32Sqrt
+        | Operator::F64Abs
+        | Operator::F64Neg
+        | Operator::F64Ceil
+        | Operator::F64Floor
+        | Operator::F64Trunc
+        | Operator::F64Nearest
+        | Operator::F64Sqrt
+        | Operator::I32WrapI64
+        | Operator::I32TruncF32S
+        | Operator::I32TruncF32U
+        | Operator::I32TruncF64S
+        | Operator::I32TruncF64U
+        | Operator::I64ExtendI32S
+        | Operator::I64ExtendI32U
+        | Operator::I64TruncF32S
+        | Operator::I64TruncF32U
+        | Operator::I64TruncF64S
+        | Operator::I64TruncF64U
+        | Operator::F32ConvertI32S
+        | Operator::F32ConvertI32U
+        | Operator::F32ConvertI64S
+        | Operator::F32ConvertI64U
+        | Operator::F32DemoteF64
+        | Operator::F64ConvertI32S
+        | Operator::F64ConvertI32U
+        | Operator::F64ConvertI64S
+        | Operator::F64ConvertI64U
+        | Operator::F64PromoteF32
+        | Operator::I32ReinterpretF32
+        | Operator::I64ReinterpretF64
+        | Operator::F32ReinterpretI32
+        | Operator::F64ReinterpretI64
+        | Operator::I32Extend8S
+        | Operator::I32Extend16S
+        | Operator::I64Extend8S
+        | Operator::I64Extend16S
+        | Operator::I64Extend32S
+        | Operator::I32TruncSatF32S
+        | Operator::I32TruncSatF32U
+        | Operator::I32TruncSatF64S
+        | Operator::I32TruncSatF64U
+        | Operator::I64TruncSatF32S
+        | Operator::I64TruncSatF32U
+        | Operator::I64TruncSatF64S
+        | Operator::I64TruncSatF64U => {
+            value_stack.pop();
+            value_stack.push(StackValue::non_ref());
+        }
         Operator::Call { function_index } => {
             update_stack_for_call(
                 function_signatures.get(function_index),
@@ -1888,6 +3386,17 @@ fn update_value_stack_for_operator(
                 value_stack,
                 RefProvenance::UnknownRef,
                 Some(*function_index),
+                constructor_function_indices,
+            );
+        }
+        Operator::CallRef { type_index } | Operator::CallIndirect { type_index, .. } => {
+            value_stack.pop();
+            update_stack_for_call(
+                gc_type_info.function_types.get(type_index),
+                gc_type_info,
+                value_stack,
+                RefProvenance::UnknownRef,
+                None,
                 constructor_function_indices,
             );
         }
@@ -1903,6 +3412,9 @@ fn update_value_stack_for_operator(
         | Operator::Rethrow { .. }
         | Operator::ThrowRef => {
             value_stack.clear();
+            if let Some(frame) = control_frames.last_mut() {
+                frame.unreachable = true;
+            }
         }
         _ => {
             value_stack.clear();
@@ -2156,42 +3668,30 @@ fn validate_ref_value_boundary(
             return Ok(());
         }
         if expected_type_index.is_some() {
-            bail!("ordinary WasmGC reference enters {context} without make_txn_ref");
+            bail!("reference enters {context} without a supported concrete GC type");
         }
         return Ok(());
     }
     if value.provenance == RefProvenance::NullRef {
         return Ok(());
     }
-    let Some(type_index) = value.type_index.or(expected_type_index) else {
+    let Some(type_index) = value.type_index else {
         if inference {
             return Ok(());
         }
-        bail!("ordinary WasmGC reference enters {context} without make_txn_ref");
+        bail!("reference enters {context} without a supported concrete GC type");
     };
-    if value.provenance == RefProvenance::UnknownRef {
-        if inference {
-            return Ok(());
-        }
-        bail!("ordinary WasmGC reference enters {context} without make_txn_ref");
-    }
     if !is_copyable_type(gc_type_info, type_index) {
         if inference {
             return Ok(());
         }
         bail!("{context} references non-copyable GC type index {type_index}");
     }
-    if !value.provenance.can_enter_persistent_value() {
-        if let BoundaryValidation::Infer { required_params } = validation
-            && let Some(param_index) = value.param_source
-        {
-            required_params.insert(param_index);
-            return Ok(());
-        }
-        if inference {
-            return Ok(());
-        }
-        bail!("ordinary WasmGC reference enters {context} without make_txn_ref");
+    if !value.provenance.can_enter_persistent_value()
+        && let BoundaryValidation::Infer { required_params } = validation
+        && let Some(param_index) = value.param_source
+    {
+        required_params.insert(param_index);
     }
     Ok(())
 }
@@ -2823,7 +4323,10 @@ fn infer_txref_param_requirements(
                                 txref_get_function_indices,
                                 constructor_function_indices,
                                 marker_literals,
-                            )?;
+                            )
+                            .with_context(|| {
+                                format!("Kotlin boundary inference function {function_index}")
+                            })?;
                             let entry = requirements.entry(function_index).or_default();
                             for param_index in inferred {
                                 changed |= entry.insert(param_index);
@@ -3112,7 +4615,8 @@ fn function_index_by_exact_name(input: &[u8], expected: &str) -> Result<Option<u
 
 fn txref_get_function_indices(input: &[u8]) -> Result<BTreeSet<u32>> {
     function_indices_by_name(input, |name| {
-        name == "twasm.TxRef.get"
+        name == "twasm.get"
+            || name == "twasm.TxRef.get"
             || name.ends_with(".TxRef.get")
             || name.ends_with("TxRef.<get-value>")
             || (name.contains("TxRef") && name.ends_with(".get"))
@@ -3274,6 +4778,10 @@ fn val_type_references_any(ty: ParserValType, types: &BTreeSet<u32>) -> bool {
 
 fn operator_gc_type(op: &Operator<'_>) -> Option<u32> {
     match *op {
+        Operator::ArrayCopy {
+            array_type_index_dst,
+            ..
+        } => Some(array_type_index_dst),
         Operator::StructNew { struct_type_index }
         | Operator::StructNewDefault { struct_type_index }
         | Operator::StructGet {
@@ -3322,6 +4830,7 @@ fn native_kotlin_closure(
     mut gc_types: BTreeSet<u32>,
     function_types: &[u32],
     type_signatures: &BTreeMap<u32, FunctionSignature>,
+    inline_transaction_functions: &BTreeSet<u32>,
 ) -> Result<(BTreeSet<u32>, BTreeSet<u32>)> {
     // A transaction function can publish an ordinary WasmGC graph through an
     // ordinary-reference tglobal, in which case the runtime promotes the graph
@@ -3329,6 +4838,7 @@ fn native_kotlin_closure(
     // native transaction-object operations when metadata already selected at
     // least one GC type for native persistence.
     let expand_gc_type_closure = !gc_types.is_empty();
+    functions.retain(|index| !inline_transaction_functions.contains(index));
     loop {
         let old_function_len = functions.len();
         let old_type_len = gc_types.len();
@@ -3381,7 +4891,9 @@ fn native_kotlin_closure(
                 if expand_gc_type_closure
                     && operator_gc_type(&op).is_some_and(|index| gc_types.contains(&index))
                 {
-                    functions.insert(function);
+                    if !inline_transaction_functions.contains(&function) {
+                        functions.insert(function);
+                    }
                 }
             }
         }
@@ -3396,8 +4908,10 @@ fn native_kotlin_closure(
                 .chain(signature.results.iter())
                 .any(|ty| val_type_references_any(*ty, &gc_types))
             {
-                functions
-                    .insert(u32::try_from(function).context("Kotlin function index overflow")?);
+                let function = u32::try_from(function).context("Kotlin function index overflow")?;
+                if !inline_transaction_functions.contains(&function) {
+                    functions.insert(function);
+                }
             }
         }
 
@@ -3443,6 +4957,13 @@ fn persistent_operation_function_indices(
                 | Operator::StructSet {
                     struct_type_index, ..
                 } => persistent_types.contains(&struct_type_index),
+                Operator::ArrayCopy {
+                    array_type_index_dst,
+                    array_type_index_src,
+                } => {
+                    persistent_types.contains(&array_type_index_dst)
+                        || persistent_types.contains(&array_type_index_src)
+                }
                 Operator::ArrayNew { array_type_index }
                 | Operator::ArrayNewDefault { array_type_index }
                 | Operator::ArrayNewFixed {
@@ -3583,6 +5104,15 @@ fn gc_type_info(input: &[u8], sidecar: &KotlinSidecar) -> Result<GcTypeInfo> {
                                     .insert(next_type_index, array_ty.0.element_type.unpack());
                                 gc_type_indices
                                     .push((next_type_index, KotlinPersistentKind::Array));
+                            }
+                            CompositeInnerType::Func(func_ty) => {
+                                info.function_types.insert(
+                                    next_type_index,
+                                    FunctionSignature {
+                                        params: func_ty.params().to_vec(),
+                                        results: func_ty.results().to_vec(),
+                                    },
+                                );
                             }
                             _ => {}
                         }

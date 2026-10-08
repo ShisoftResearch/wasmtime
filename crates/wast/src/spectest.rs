@@ -140,12 +140,25 @@ pub fn link_spectest<T>(
                         (tglobal (export "tglobal_i64") i64 (i64.const 666))
                         (tglobal (export "tglobal_f32") f32 (f32.const 666.6))
                         (tglobal (export "tglobal_f64") f64 (f64.const 666.6))
+                        (pglobal (export "pglobal_i32") i32 (i32.const 666))
+                        (pglobal (export "pglobal_i64") i64 (i64.const 666))
+                        (pglobal (export "pglobal_f32") f32 (f32.const 666.6))
+                        (pglobal (export "pglobal_f64") f64 (f64.const 666.6))
                         (ttable (export "ttable") 10 20 tfuncref)
                         (tmemory (export "tmemory") 1 2))
                 "#,
             )?;
             let resources = Instance::new(&mut *store, &resources, &[])?;
-            for name in ["tglobal_i32", "tglobal_i64", "tglobal_f32", "tglobal_f64"] {
+            for name in [
+                "tglobal_i32",
+                "tglobal_i64",
+                "tglobal_f32",
+                "tglobal_f64",
+                "pglobal_i32",
+                "pglobal_i64",
+                "pglobal_f32",
+                "pglobal_f64",
+            ] {
                 let global = resources
                     .get_transactional_global(&mut *store, name)
                     .expect("transaction resource module exports transactional global");

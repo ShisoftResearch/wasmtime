@@ -419,6 +419,7 @@ fn component_test_config(test: &Path) -> TestConfig {
 
 fn transaction_proposal_test_config(suite: TransactionProposalSuite) -> TestConfig {
     let mut ret = TestConfig::default();
+    ret.spec_test = Some(true);
     ret.bulk_memory = Some(true);
     ret.gc = Some(true);
     ret.reference_types = Some(true);
@@ -437,6 +438,17 @@ fn transaction_proposal_test_config(suite: TransactionProposalSuite) -> TestConf
 // to use equivalent local diagnostics, so keep this pass scoped to assertion
 // strings and nested `(module quote "...")` strings only.
 fn normalize_transaction_proposal_wast_diagnostics(wast: &str) -> String {
+    rewrite_transaction_wast(wast, false)
+}
+
+/// Mirror transactional global declarations and imports without changing access
+/// instructions, identifiers, export names, or assertion diagnostics.
+pub fn persistent_global_wast(wast: &str) -> Option<String> {
+    let mirrored = rewrite_transaction_wast(wast, true);
+    (mirrored != wast).then_some(mirrored)
+}
+
+fn rewrite_transaction_wast(wast: &str, persistent: bool) -> String {
     let mut out = String::with_capacity(wast.len());
     let mut chars = wast.char_indices().peekable();
     let mut lists: Vec<ListContext> = Vec::new();
@@ -451,11 +463,38 @@ fn normalize_transaction_proposal_wast_diagnostics(wast: &str) -> String {
                         && tokens.tokens[1] == "quote"
                 });
                 let diagnostic = lists.last().is_some_and(ListContext::is_assert_diagnostic);
-                out.push_str(&normalize_transaction_string(
-                    &wast[idx..end],
-                    quote_module,
-                    diagnostic,
-                ));
+                let string = &wast[idx..end];
+                if persistent && quote_module {
+                    let body = decode_module_quote_body(&string[1..string.len() - 1]);
+                    out.push('"');
+                    out.push_str(&encode_module_quote_body(&rewrite_transaction_wast(
+                        &body, true,
+                    )));
+                    out.push('"');
+                } else if persistent {
+                    let spectest_import = lists
+                        .last()
+                        .is_some_and(|tokens| tokens.tokens == ["import", "spectest"]);
+                    if spectest_import
+                        && matches!(
+                            string,
+                            "\"tglobal_i32\""
+                                | "\"tglobal_i64\""
+                                | "\"tglobal_f32\""
+                                | "\"tglobal_f64\""
+                        )
+                    {
+                        out.push_str(&string.replacen("tglobal_", "pglobal_", 1));
+                    } else {
+                        out.push_str(string);
+                    }
+                } else {
+                    out.push_str(&normalize_transaction_string(
+                        string,
+                        quote_module,
+                        diagnostic,
+                    ));
+                }
                 if let Some(tokens) = lists.last_mut() {
                     if let Some(body) = wast[idx..end]
                         .strip_prefix('"')
@@ -496,7 +535,11 @@ fn normalize_transaction_proposal_wast_diagnostics(wast: &str) -> String {
             _ => {
                 let end = token_end(wast, idx);
                 let token = &wast[idx..end];
-                out.push_str(token);
+                out.push_str(if persistent && token == "tglobal" {
+                    "pglobal"
+                } else {
+                    token
+                });
                 if let Some(tokens) = lists.last_mut() {
                     tokens.tokens.push(token.to_string());
                 }
@@ -1378,6 +1421,19 @@ mod tests {
     }
 
     #[test]
+    fn transaction_proposal_uses_upstream_spec_diagnostic_policy() {
+        for suite in [
+            TransactionProposalSuite::SimpleTransactions,
+            TransactionProposalSuite::Tsimd,
+        ] {
+            assert_eq!(
+                transaction_proposal_test_config(suite).spec_test,
+                Some(true)
+            );
+        }
+    }
+
+    #[test]
     fn normalizes_real_parser_transaction_memory_diagnostics() {
         let wast = r#"
             (assert_invalid (module (tmemory 0) (tmemory 0)) "multiple tmemories")
@@ -1628,4 +1684,49 @@ fn spec_proposal_from_path(path: &Path) -> Option<&str> {
         }
     }
     Some(iter.next()?.to_str()?)
+}
+
+#[cfg(test)]
+mod persistent_global_mirror_tests {
+    use super::persistent_global_wast;
+
+    #[test]
+    fn mirrors_declarations_imports_exports_and_quoted_modules_only() {
+        let source = r#"
+            ;; tglobal and (tglobal i32) in a comment
+            (; nested (; (tglobal i64) ;) comment ;)
+            (module
+              (tglobal $tglobal (export "tglobal") i32 (i32.const 7))
+              (import "spectest" "tglobal_i32" (tglobal i32))
+              (import "host" "tglobal_i32" (tglobal i32))
+              (export "tglobal" (tglobal 0))
+              (tfunc (result i32) (tglobal.get $tglobal)))
+            (assert_malformed
+              (module quote "(tglobal $x i32 (i32.const 0))")
+              "duplicate tglobal")
+            (module binary "\00asm\01\00\00\00")
+        "#;
+        let mirrored = persistent_global_wast(source).unwrap();
+        assert!(mirrored.contains("(pglobal $tglobal (export \"tglobal\")"));
+        assert!(mirrored.contains("(import \"spectest\" \"pglobal_i32\" (pglobal i32))"));
+        assert!(mirrored.contains("(import \"host\" \"tglobal_i32\" (pglobal i32))"));
+        assert!(mirrored.contains("(export \"tglobal\" (pglobal 0))"));
+        assert!(mirrored.contains("(tglobal.get $tglobal)"));
+        assert!(mirrored.contains("(module quote \"(pglobal $x"));
+        assert!(mirrored.contains("\"duplicate tglobal\""));
+        assert!(mirrored.contains(";; tglobal and (tglobal i32) in a comment"));
+        assert!(mirrored.contains("(; nested (; (tglobal i64) ;) comment ;)"));
+        assert!(mirrored.contains(r#"(module binary "\00asm\01\00\00\00")"#));
+        assert!(persistent_global_wast(&mirrored).is_none());
+    }
+
+    #[test]
+    fn does_not_mirror_accesses_or_names_without_a_declaration() {
+        assert!(
+            persistent_global_wast(
+                r#"(module (tfunc (export "tglobal") (result i32) (tglobal.get $tglobal)))"#
+            )
+            .is_none()
+        );
+    }
 }

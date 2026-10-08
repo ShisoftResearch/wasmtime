@@ -398,6 +398,11 @@ impl ArrayRef {
             "attempted to use a `ArrayRefPre` with the wrong store"
         );
 
+        ensure!(
+            !matches!(allocator.ty.element_type().unpack(),
+                ValType::Ref(reference) if reference.is_transactional_ref()),
+            "ordinary GC arrays cannot contain transactional reference elements"
+        );
         let len = u32::try_from(elems.len())?;
 
         // Allocate the array.

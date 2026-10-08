@@ -595,6 +595,28 @@ pub mod _internal {
             store.adopt_shared_runtime_for_test(runtime.0.clone())
         }
 
+        pub fn bind_shared_transaction_globals_for_test<T>(
+            store: &mut crate::Store<T>,
+            instance: &crate::Instance,
+        ) -> crate::Result<()> {
+            let module = instance.module(&mut *store).clone();
+            let globals = module
+                .env_module()
+                .tglobals
+                .keys()
+                .map(|index| index.as_u32())
+                .collect::<Vec<_>>();
+            let context = crate::AsContextMut::as_context_mut(store);
+            context
+                .0
+                .transaction_state_mut()
+                .install_shared_global_bindings_for_test(instance.id(), globals)?;
+            crate::runtime::vm::libcalls::transaction_bind_recovered_globals(
+                context.0,
+                instance.id(),
+            )
+        }
+
         pub fn create_file_backed_storage_for_test<T>(
             store: &mut crate::Store<T>,
             tmemory_path: std::path::PathBuf,
@@ -614,6 +636,25 @@ pub mod _internal {
             tx_log_path: std::path::PathBuf,
         ) -> crate::Result<()> {
             store.transaction_open_file_backed_storage_for_test(tmemory_path, tx_log_path)
+        }
+
+        pub fn create_checked_module_storage_for_test<T>(
+            store: &mut crate::Store<T>,
+            module: &crate::Module,
+            tmemory_path: std::path::PathBuf,
+            tx_log_path: std::path::PathBuf,
+            tx_log_blocks: u32,
+        ) -> crate::Result<()> {
+            store.create_transaction_storage(module, tmemory_path, tx_log_path, tx_log_blocks)
+        }
+
+        pub fn open_checked_module_storage_for_test<T>(
+            store: &mut crate::Store<T>,
+            module: &crate::Module,
+            tmemory_path: std::path::PathBuf,
+            tx_log_path: std::path::PathBuf,
+        ) -> crate::Result<()> {
+            store.open_transaction_storage(module, tmemory_path, tx_log_path)
         }
 
         pub fn register_durable_func_ref_for_test<T>(
@@ -781,29 +822,14 @@ pub mod _internal {
         }
 
         pub fn module_fingerprint_for_test(module: &crate::Module) -> crate::Result<u64> {
-            let bytecode = module.debug_bytecode().context(
-                "durable function module fingerprint requires retained Wasm bytecode; enable Config::guest_debug(true)",
+            let bytecode = module.wasm_bytecode().context(
+                "durable function module fingerprint requires retained Wasm bytecode; enable Config::retain_wasm_bytecode(true)",
             )?;
             Ok(module_fingerprint_bytes_for_test(bytecode))
         }
 
         pub fn module_fingerprint_bytes_for_test(bytecode: &[u8]) -> u64 {
-            let mut fingerprint =
-                stable_fingerprint_bytes(0xcbf2_9ce4_8422_2325, b"shisoft-transaction-module-v1");
-            fingerprint = stable_fingerprint_u8(fingerprint, 1);
-            stable_fingerprint_bytes(fingerprint, bytecode)
-        }
-
-        fn stable_fingerprint_u8(fingerprint: u64, value: u8) -> u64 {
-            stable_fingerprint_bytes(fingerprint, &[value])
-        }
-
-        fn stable_fingerprint_bytes(mut fingerprint: u64, bytes: &[u8]) -> u64 {
-            for byte in bytes {
-                fingerprint ^= u64::from(*byte);
-                fingerprint = fingerprint.wrapping_mul(0x0000_0001_0000_01b3);
-            }
-            fingerprint
+            crate::runtime::transaction::reopen::module_fingerprint_bytes(bytecode)
         }
 
         fn durable_func_identity_for_test(
@@ -933,7 +959,7 @@ pub mod _internal {
                     TransactionWastRefExpectation::Eq | TransactionWastRefExpectation::I31
                 );
             }
-            let Some(raw) = reference.object_raw() else {
+            let Some(raw) = reference.object_raw(crate::AsContext::as_context(store).0) else {
                 return false;
             };
             let object_table = store.transaction_object_table();

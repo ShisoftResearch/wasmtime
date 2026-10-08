@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "module": "deuce-kotlin-pilot",
+  "gcWasm": {
+    "capture": "allModuleGcTypes",
+    "denyTypes": ["kotlin.coroutines.*", "kotlin.Throwable", "kotlin.io.File"]
+  },
+  "persistentTypes": [
+    {
+      "name": "Fields",
+      "kind": "struct",
+      "fields": [
+        {"name": "zero", "kind": "i32", "nullable": false},
+        {"name": "one", "kind": "i32", "nullable": false},
+        {"name": "two", "kind": "i32", "nullable": false},
+        {"name": "three", "kind": "i32", "nullable": false},
+        {"name": "four", "kind": "i32", "nullable": false}
+      ]
+    },
+    {
+      "name": "Account",
+      "kind": "struct",
+      "fields": [{"name": "balance", "kind": "i32", "nullable": false}]
+    },
+    {
+      "name": "Entry",
+      "kind": "struct",
+      "fields": [
+        {"name": "value", "kind": "i32", "nullable": false},
+        {"name": "next", "kind": "ref", "type": "Entry", "nullable": true}
+      ]
+    }
+  ],
+  "transactionFunctions": [
+    "transfer", "add", "remove", "contains", "incrementState", "decrementState",
+    "stateIsZero", "stateIsOne", "writeParent", "writeChild", "executePayment"
+  ],
+  "roots": []
+}

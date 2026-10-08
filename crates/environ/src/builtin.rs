@@ -261,9 +261,9 @@ macro_rules! foreach_builtin_function {
             // Stages a transactional table element write.
             transaction_ttable_set(vmctx: vmctx, table: u32, index: u64, value: pointer) -> bool;
             // Initializes a transactional table element during module startup, staging while active and writing directly while inactive.
-            transaction_ttable_startup_set(vmctx: vmctx, table: u32, index: u64, value: pointer) -> bool;
+            transaction_ttable_startup_set(vmctx: vmctx, table: u32, index: u64, value: pointer, imported: u32) -> bool;
             // Initializes a transactional table range during module startup when interruption accounting is disabled.
-            transaction_ttable_startup_fill(vmctx: vmctx, table: u32, start: u64, len: u64, value: pointer) -> bool;
+            transaction_ttable_startup_fill(vmctx: vmctx, table: u32, start: u64, len: u64, value: pointer, imported: u32) -> bool;
             // Checks a transactional table range during module startup against staged or committed size as appropriate.
             transaction_ttable_startup_check_range(vmctx: vmctx, table: u32, start: u64, len: u64) -> bool;
             // Acquires a readable transactional table range.

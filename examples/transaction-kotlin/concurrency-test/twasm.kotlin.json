@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "module": "transaction-kotlin-concurrency-test",
+  "gcWasm": {"capture": "allModuleGcTypes", "denyTypes": ["kotlin.coroutines.*", "kotlin.Throwable", "kotlin.io.File"]},
+  "persistentTypes": [
+    {"name": "Counter", "kind": "struct", "fields": [
+      {"name": "count", "kind": "i32", "nullable": false}
+    ]},
+    {"name": "Updates", "kind": "struct", "fields": [
+      {"name": "integer", "kind": "i32", "nullable": false},
+      {"name": "long", "kind": "i64", "nullable": false},
+      {"name": "double", "kind": "f64", "nullable": false},
+      {"name": "objectValue", "kind": "ref", "type": "kotlin.Any", "nullable": true},
+      {"name": "stringValue", "kind": "ref", "type": "kotlin.String", "nullable": true},
+      {"name": "integers", "kind": "ref", "type": "kotlin.IntArray", "nullable": true},
+      {"name": "longs", "kind": "ref", "type": "kotlin.LongArray", "nullable": true},
+      {"name": "doubles", "kind": "ref", "type": "kotlin.DoubleArray", "nullable": true},
+      {"name": "objects", "kind": "ref", "type": "kotlin.Array", "nullable": true},
+      {"name": "strings", "kind": "ref", "type": "kotlin.Array", "nullable": true}
+    ]}
+  ],
+  "copyableTypes": [
+    {"name": "kotlin.Any", "kind": "struct", "fields": []},
+    {"name": "kotlin.IntArray", "kind": "struct", "fields": [
+      {"name": "storage", "kind": "ref", "type": "kotlin.wasm.internal.WasmIntArray", "nullable": true}
+    ]},
+    {"name": "kotlin.LongArray", "kind": "struct", "fields": [
+      {"name": "storage", "kind": "ref", "type": "kotlin.wasm.internal.WasmLongArray", "nullable": true}
+    ]},
+    {"name": "kotlin.DoubleArray", "kind": "struct", "fields": [
+      {"name": "storage", "kind": "ref", "type": "kotlin.wasm.internal.WasmDoubleArray", "nullable": true}
+    ]},
+    {"name": "kotlin.Array", "kind": "struct", "fields": [
+      {"name": "storage", "kind": "ref", "type": "kotlin.wasm.internal.WasmAnyArray", "nullable": true}
+    ]},
+    {"name": "kotlin.wasm.internal.WasmIntArray", "kind": "array", "element": {"name": "element", "kind": "i32", "nullable": false}},
+    {"name": "kotlin.wasm.internal.WasmLongArray", "kind": "array", "element": {"name": "element", "kind": "i64", "nullable": false}},
+    {"name": "kotlin.wasm.internal.WasmDoubleArray", "kind": "array", "element": {"name": "element", "kind": "f64", "nullable": false}},
+    {"name": "kotlin.wasm.internal.WasmAnyArray", "kind": "array", "element": {"name": "element", "kind": "ref", "type": "kotlin.Any", "nullable": true}}
+  ],
+  "transactionFunctions": [],
+  "roots": []
+}

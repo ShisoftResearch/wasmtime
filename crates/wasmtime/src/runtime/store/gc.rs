@@ -68,11 +68,31 @@ pub(crate) struct StoreGcData {
 }
 
 impl<T> Store<T> {
+    /// Collects unreachable native transactional objects and compacts their RAM records.
+    ///
+    /// Collection is deferred while Wasm frames, suspended execution, or a local
+    /// transaction are live. Durable object records are not deleted by this operation.
+    /// Stores containing continuations or concurrent component instances are also
+    /// conservatively deferred. A deferred report has no collection statistics.
+    ///
+    /// # Errors
+    ///
+    /// Collection can fail if another participant holds a shared transaction or
+    /// MVCC snapshot, or if a reachable object's backing graph is invalid.
+    #[cfg(feature = "transaction")]
+    pub fn transaction_gc(&mut self) -> Result<crate::TransactionGcReport> {
+        self.inner.collect_transaction_objects()
+    }
     /// Perform garbage collection.
     ///
     /// Note that it is not required to actively call this function. GC will
     /// automatically happen according to various internal heuristics. This is
     /// provided if fine-grained control over the GC is desired.
+    ///
+    /// With the `transaction` feature, this also attempts quiescent collection of
+    /// native transactional objects. Native allocation does not currently trigger
+    /// collection automatically; call this method or `Store::transaction_gc`
+    /// between guest calls to reclaim unreachable native objects.
     ///
     /// If you are calling this method after an attempted allocation failed, you
     /// may pass in the [`GcHeapOutOfMemory`][crate::GcHeapOutOfMemory] error.
@@ -148,6 +168,14 @@ impl<T> Store<T> {
     /// [`StoreContextMut::throw`].
     pub fn take_pending_exception(&mut self) -> Option<Rooted<ExnRef>> {
         self.inner.take_pending_exception_rooted()
+    }
+}
+
+#[cfg(feature = "transaction")]
+impl<T> StoreContextMut<'_, T> {
+    /// Collects native transactional objects, or reports that execution is not quiescent.
+    pub fn transaction_gc(&mut self) -> Result<crate::TransactionGcReport> {
+        self.0.collect_transaction_objects()
     }
 }
 
@@ -611,6 +639,8 @@ impl StoreOpaque {
     }
 
     async fn do_gc(&mut self, asyncness: Asyncness) -> Result<()> {
+        #[cfg(feature = "transaction")]
+        self.collect_transaction_objects()?;
         // If the GC heap hasn't been initialized, there is nothing to collect.
         if self.gc_store.is_none() {
             return Ok(());
@@ -985,6 +1015,46 @@ impl StoreOpaque {
     #[inline]
     pub(crate) fn gc_roots(&self) -> &RootSet {
         &self.gc_data.gc_roots
+    }
+
+    #[cfg(feature = "transaction")]
+    fn collect_transaction_objects(&mut self) -> Result<crate::TransactionGcReport> {
+        let mut has_frames = false;
+        Backtrace::trace(self, |_| {
+            has_frames = true;
+            core::ops::ControlFlow::Break(())
+        });
+        #[cfg(feature = "stack-switching")]
+        let suspended = !self.continuations.is_empty();
+        #[cfg(not(feature = "stack-switching"))]
+        let suspended = false;
+        #[cfg(feature = "component-model-async")]
+        let concurrent =
+            self.concurrency_support() && self.component_data().has_component_instances();
+        #[cfg(not(feature = "component-model-async"))]
+        let concurrent = false;
+        if has_frames
+            || suspended
+            || concurrent
+            || !self.transaction_state().can_collect_volatile_objects()
+        {
+            return Ok(crate::TransactionGcReport {
+                deferred: true,
+                ..Default::default()
+            });
+        }
+        let mut handles = self.gc_roots_mut().transaction_root_handles();
+        self.for_each_global(|store, global| {
+            if let Some(handle) = global.transaction_root_handle(store) {
+                handles.push(handle);
+            }
+        });
+        self.for_each_table(|store, table| handles.extend(table.transaction_root_handles(store)));
+        for (_, instance) in &mut self.instances {
+            handles.extend(instance.handle.get_mut().transaction_element_root_handles());
+        }
+        let (state, objects) = self.transaction_state_and_object_table_mut();
+        state.collect_volatile_objects(objects, &handles)
     }
 
     #[inline]

@@ -2019,6 +2019,8 @@ pub struct Global {
     pub wasm_ty: crate::WasmValType,
     /// A flag indicating whether the value may change at runtime.
     pub mutability: bool,
+    /// Whether committed values are persistent roots.
+    pub persistent: bool,
 }
 
 impl TypeTrace for Global {
@@ -2029,6 +2031,7 @@ impl TypeTrace for Global {
         let Global {
             wasm_ty,
             mutability: _,
+            persistent: _,
         } = self;
         wasm_ty.trace(func)
     }
@@ -2040,6 +2043,7 @@ impl TypeTrace for Global {
         let Global {
             wasm_ty,
             mutability: _,
+            persistent: _,
         } = self;
         wasm_ty.trace_mut(func)
     }
@@ -2717,6 +2721,7 @@ pub trait TypeConvert {
         Ok(Global {
             wasm_ty: self.convert_valtype(ty.content_type)?,
             mutability: ty.mutable,
+            persistent: ty.persistent,
         })
     }
 

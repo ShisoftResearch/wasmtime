@@ -10,6 +10,7 @@ use crate::runtime::vm::block_region::LINE_MARKED;
 use crate::runtime::vm::block_region::{
     BLOCK_SIZE, IMMIX_LINE_SIZE, RegionChunk, VMemoryBlockRegion,
 };
+use alloc::collections::BTreeMap;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 #[cfg(test)]
@@ -26,7 +27,7 @@ std::thread_local! {
     static DECODE_RECORD_CALLS_FOR_TEST: Cell<usize> = const { Cell::new(0) };
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
 pub(crate) struct TxRecordHandle(u64);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -141,6 +142,58 @@ pub(crate) struct ObjectHeap {
 }
 
 impl ObjectHeap {
+    pub(crate) fn compact_records(
+        &self,
+        live: impl IntoIterator<Item = TxRecordHandle>,
+    ) -> Result<(Self, BTreeMap<TxRecordHandle, TxRecordHandle>)> {
+        let mut compacted = Self::default();
+        let mut remap = BTreeMap::new();
+        for handle in live {
+            if remap.contains_key(&handle) {
+                continue;
+            }
+            let record = self.record(handle)?;
+            let replacement = match &record.storage {
+                ObjectRecordStorage::Volatile { payload, .. } => compacted.allocate_record(
+                    ObjectId {
+                        object_index: record.header.object_id,
+                    },
+                    record.header.version,
+                    super::object_value::object_kind_from_u16(record.header.kind)?,
+                    record.header.flags,
+                    record.header.type_layout_id,
+                    payload,
+                )?,
+                ObjectRecordStorage::PersistentMapped { .. } => {
+                    compacted.records.push(record.clone());
+                    TxRecordHandle(u64::try_from(compacted.records.len())?)
+                }
+            };
+            remap.insert(handle, replacement);
+        }
+        Ok((compacted, remap))
+    }
+
+    pub(crate) fn record_count(&self) -> usize {
+        self.records.len()
+    }
+
+    pub(crate) fn volatile_capacity_bytes(&self) -> usize {
+        self.region
+            .as_ref()
+            .map_or(0, |region| region.backend.num_blocks() * BLOCK_SIZE)
+    }
+
+    pub(crate) fn volatile_record_bytes(&self) -> u64 {
+        self.records
+            .iter()
+            .filter_map(|record| {
+                matches!(record.storage, ObjectRecordStorage::Volatile { .. })
+                    .then_some(record.header.record_len)
+            })
+            .sum()
+    }
+
     pub(crate) fn allocate_record(
         &mut self,
         object_id: ObjectId,

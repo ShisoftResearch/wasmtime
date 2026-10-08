@@ -3086,6 +3086,7 @@ impl ExnType {
 pub struct GlobalType {
     content: ValType,
     mutability: Mutability,
+    persistent: bool,
 }
 
 impl GlobalType {
@@ -3095,12 +3096,18 @@ impl GlobalType {
         GlobalType {
             content,
             mutability,
+            persistent: false,
         }
     }
 
     /// Returns the value type of this global descriptor.
     pub fn content(&self) -> &ValType {
         &self.content
+    }
+
+    /// Whether this global publishes committed values as persistent roots.
+    pub fn is_persistent(&self) -> bool {
+        self.persistent
     }
 
     /// Returns whether or not this global is mutable.
@@ -3117,7 +3124,11 @@ impl GlobalType {
         } else {
             Mutability::Const
         };
-        GlobalType::new(ty, mutability)
+        GlobalType {
+            content: ty,
+            mutability,
+            persistent: global.persistent,
+        }
     }
     /// Construct a new global import with this type’s default value.
     ///

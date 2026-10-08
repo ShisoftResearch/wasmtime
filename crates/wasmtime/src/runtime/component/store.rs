@@ -81,6 +81,11 @@ pub struct RuntimeInstance {
 }
 
 impl ComponentStoreData {
+    #[cfg(feature = "transaction")]
+    pub(crate) fn has_component_instances(&self) -> bool {
+        self.num_component_instances != 0
+    }
+
     pub fn new(engine: &Engine) -> ComponentStoreData {
         ComponentStoreData {
             instances: Default::default(),

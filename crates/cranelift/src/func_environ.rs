@@ -3316,6 +3316,15 @@ impl FuncEnvironment<'_> {
         &self,
         ty: WasmStorageType,
     ) -> WasmResult<WasmStorageType> {
+        if let WasmStorageType::Val(WasmValType::Ref(reference)) = ty
+            && !reference.is_transactional_ref()
+            && reference.heap_type.top() == WasmHeapTopType::Any
+            && !matches!(reference.heap_type, WasmHeapType::I31 | WasmHeapType::None)
+        {
+            return Err(wasmtime_environ::WasmError::Unsupported(
+                "native transactional fields cannot contain ordinary WasmGC object references; capture the referenced type too".into(),
+            ));
+        }
         if let WasmStorageType::Val(WasmValType::Ref(ref_ty)) = ty
             && !Self::transaction_object_ref_type_supported(ref_ty)
         {
@@ -4357,14 +4366,16 @@ impl FuncEnvironment<'_> {
     pub fn translate_transaction_tarray_copy(
         &mut self,
         builder: &mut FunctionBuilder,
-        _dst_array_type_index: TypeIndex,
+        dst_array_type_index: TypeIndex,
         dst_array: ir::Value,
         dst_index: ir::Value,
-        _src_array_type_index: TypeIndex,
+        src_array_type_index: TypeIndex,
         src_array: ir::Value,
         src_index: ir::Value,
         len: ir::Value,
     ) -> WasmResult<()> {
+        self.transaction_array_element_type(dst_array_type_index)?;
+        self.transaction_array_element_type(src_array_type_index)?;
         let callee = self.builtin_functions.load_builtin(
             builder.func,
             BuiltinFunctionIndex::transaction_tarray_copy(),
@@ -4734,14 +4745,7 @@ impl FuncEnvironment<'_> {
         &self,
         ty: WasmStorageType,
     ) -> WasmResult<WasmStorageType> {
-        if let WasmStorageType::Val(WasmValType::Ref(ref_ty)) = ty
-            && !Self::transaction_object_ref_type_supported(ref_ty)
-        {
-            return Err(wasmtime_environ::WasmError::Unsupported(
-                "transactional i31 reference ObjectId values are not implemented yet".into(),
-            ));
-        }
-        Ok(ty)
+        self.ensure_transaction_struct_field_type_supported(ty)
     }
 
     pub fn translate_ref_test(
@@ -5187,7 +5191,25 @@ impl FuncEnvironment<'_> {
         &mut self,
         builder: &mut FunctionBuilder<'_>,
     ) -> WasmResult<()> {
+        self.translate_transaction_transfer_ownership(builder, true)
+    }
+
+    fn translate_transaction_transfer_active_ownership(
+        &mut self,
+        builder: &mut FunctionBuilder<'_>,
+    ) -> WasmResult<()> {
+        self.translate_transaction_transfer_ownership(builder, false)
+    }
+
+    fn translate_transaction_transfer_ownership(
+        &mut self,
+        builder: &mut FunctionBuilder<'_>,
+        request_start: bool,
+    ) -> WasmResult<()> {
         if !self.transaction_may_be_active_on_return {
+            if !request_start {
+                return Ok(());
+            }
             let callee = self.builtin_functions.load_builtin(
                 builder.func,
                 BuiltinFunctionIndex::transaction_start_tfunc_tail(),
@@ -5197,25 +5219,19 @@ impl FuncEnvironment<'_> {
             return Ok(());
         }
 
-        self.translate_transaction_transfer_active_ownership(builder)
-    }
-
-    fn translate_transaction_transfer_active_ownership(
-        &mut self,
-        builder: &mut FunctionBuilder<'_>,
-    ) -> WasmResult<()> {
-        if !self.transaction_may_be_active_on_return {
-            return Ok(());
-        }
-
         let began_var = self.ensure_transaction_began_in_function_var(builder);
         let began = builder.use_var(began_var);
         let owns_transaction = builder.ins().icmp_imm_s(IntCC::NotEqual, began, 0);
         let handoff = builder.create_block();
         let continuation = builder.create_block();
+        let without_ownership = if request_start {
+            builder.create_block()
+        } else {
+            continuation
+        };
         builder
             .ins()
-            .brif(owns_transaction, handoff, &[], continuation, &[]);
+            .brif(owns_transaction, handoff, &[], without_ownership, &[]);
 
         builder.switch_to_block(handoff);
         let callee = self.builtin_functions.load_builtin(
@@ -5226,6 +5242,17 @@ impl FuncEnvironment<'_> {
         builder.ins().call(callee, &[vmctx]);
         builder.ins().jump(continuation, &[]);
         builder.seal_block(handoff);
+        if request_start {
+            builder.switch_to_block(without_ownership);
+            builder.seal_block(without_ownership);
+            let callee = self.builtin_functions.load_builtin(
+                builder.func,
+                BuiltinFunctionIndex::transaction_start_tfunc_tail(),
+            );
+            let vmctx = self.vmctx_val(&mut builder.cursor());
+            builder.ins().call(callee, &[vmctx]);
+            builder.ins().jump(continuation, &[]);
+        }
         builder.switch_to_block(continuation);
         builder.seal_block(continuation);
         Ok(())
@@ -5250,6 +5277,7 @@ impl FuncEnvironment<'_> {
         sig_ref: ir::SigRef,
         call_args: &[ir::Value],
     ) -> WasmResult<()> {
+        self.translate_transaction_transfer_active_ownership(builder)?;
         let _ =
             Call::new_tail(builder, self, srcloc).direct_call(callee_index, sig_ref, call_args)?;
         Ok(())
@@ -5265,6 +5293,7 @@ impl FuncEnvironment<'_> {
         callee: ir::Value,
         call_args: &[ir::Value],
     ) -> WasmResult<()> {
+        self.translate_transaction_transfer_active_ownership(builder)?;
         Call::new_tail(builder, self, srcloc).indirect_call(
             TransactionCallTable::Ordinary(table_index),
             ty_index,
@@ -5283,6 +5312,7 @@ impl FuncEnvironment<'_> {
         callee: ir::Value,
         call_args: &[ir::Value],
     ) -> WasmResult<()> {
+        self.translate_transaction_transfer_active_ownership(builder)?;
         Call::new_tail(builder, self, srcloc).call_ref(sig_ref, callee, call_args)?;
         Ok(())
     }
@@ -5592,13 +5622,7 @@ impl FuncEnvironment<'_> {
             .map(|frame| (frame.started_here, frame.result_types.clone()))
             .expect("transaction control frame at depth");
         let results = self.stacks.peekn(result_types.len()).to_vec();
-        self.translate_transaction_commit_if_started(
-            builder,
-            started,
-            &results,
-            &result_types,
-            true,
-        )
+        self.translate_transaction_commit_if_started(builder, started, &results, &result_types)
     }
 
     pub(crate) fn transaction_exit_requires_cleanup(&self, target_control_index: usize) -> bool {
@@ -5622,24 +5646,10 @@ impl FuncEnvironment<'_> {
             .filter(|frame| {
                 !frame.in_handler && frame.control_stack_depth - 1 >= target_control_index
             })
-            .map(|frame| {
-                (
-                    frame.started_here,
-                    // Match the reference interpreter's `Breaking(0)` arm:
-                    // a branch directly to this owning TBlock commits without
-                    // dropping permissioned locals. Other successful exits do.
-                    frame.control_stack_depth - 1 != target_control_index,
-                )
-            })
+            .map(|frame| frame.started_here)
             .collect::<SmallVec<[_; 4]>>();
-        for (started, clear_permissioned_locals) in owners {
-            self.translate_transaction_commit_if_started(
-                builder,
-                started,
-                results,
-                result_types,
-                clear_permissioned_locals,
-            )?;
+        for started in owners {
+            self.translate_transaction_commit_if_started(builder, started, results, result_types)?;
         }
         Ok(())
     }
@@ -5650,7 +5660,6 @@ impl FuncEnvironment<'_> {
         started: ir::Value,
         results: &[ir::Value],
         result_types: &[WasmValType],
-        clear_permissioned_locals: bool,
     ) -> WasmResult<()> {
         debug_assert_eq!(results.len(), result_types.len());
         let commit = builder.create_block();
@@ -5677,7 +5686,7 @@ impl FuncEnvironment<'_> {
             let vmctx = self.vmctx_val(&mut builder.cursor());
             builder.ins().call(callee, &[vmctx, *result]);
         }
-        self.translate_transaction_preserve_locals(builder, !clear_permissioned_locals)?;
+        self.translate_transaction_preserve_locals(builder)?;
         let callee = self.builtin_functions.load_builtin(
             builder.func,
             BuiltinFunctionIndex::transaction_commit_structured(),
@@ -5703,9 +5712,7 @@ impl FuncEnvironment<'_> {
         let began_var = self.ensure_transaction_began_in_function_var(builder);
         let zero = builder.ins().iconst(I8, 0);
         builder.def_var(began_var, zero);
-        if clear_permissioned_locals {
-            self.translate_transaction_clear_permissioned_locals(builder)?;
-        }
+        self.translate_transaction_clear_permissioned_locals(builder)?;
         builder.ins().jump(continuation, &[]);
 
         builder.switch_to_block(continuation);
@@ -5744,7 +5751,6 @@ impl FuncEnvironment<'_> {
     fn translate_transaction_preserve_locals(
         &mut self,
         builder: &mut FunctionBuilder<'_>,
-        include_permissioned: bool,
     ) -> WasmResult<()> {
         let locals = self
             .transaction_local_refs
@@ -5752,9 +5758,7 @@ impl FuncEnvironment<'_> {
             .enumerate()
             .filter_map(|(index, local)| {
                 local
-                    .filter(|local| {
-                        include_permissioned || local.permission == TransactionRefPermission::None
-                    })
+                    .filter(|local| local.permission == TransactionRefPermission::None)
                     .map(|local| (Variable::from_u32(u32::try_from(index).unwrap()), local.ty))
             })
             .collect::<SmallVec<[_; 8]>>();
@@ -6696,8 +6700,19 @@ impl FuncEnvironment<'_> {
                 ));
             }
         };
-        pos.ins()
-            .call(callee, &[table_vmctx, defined_table_index, index, value]);
+        if builtin == BuiltinFunctionIndex::transaction_ttable_startup_set() {
+            let imported = pos.ins().iconst(
+                I32,
+                i64::from(self.module.defined_ttable_index(table_index).is_none()),
+            );
+            pos.ins().call(
+                callee,
+                &[table_vmctx, defined_table_index, index, value, imported],
+            );
+        } else {
+            pos.ins()
+                .call(callee, &[table_vmctx, defined_table_index, index, value]);
+        }
         Ok(())
     }
 
@@ -6826,9 +6841,13 @@ impl FuncEnvironment<'_> {
                 ));
             }
         };
+        let imported = pos.ins().iconst(
+            I32,
+            i64::from(self.module.defined_ttable_index(table_index).is_none()),
+        );
         pos.ins().call(
             callee,
-            &[table_vmctx, defined_table_index, dest, len, value],
+            &[table_vmctx, defined_table_index, dest, len, value, imported],
         );
         Ok(())
     }
@@ -8641,6 +8660,20 @@ impl FuncEnvironment<'_> {
     pub fn before_translate_function(&mut self, builder: &mut FunctionBuilder) -> WasmResult<()> {
         if self.is_current_tfunc {
             self.translate_transaction_enter_tfunc(builder)?;
+        }
+        #[cfg(feature = "transaction")]
+        if !self.is_current_tfunc && matches!(self.key, FuncKey::DefinedWasmFunction(..)) {
+            self.transaction_may_be_active_on_return = true;
+            let callee = self.builtin_functions.load_builtin(
+                builder.func,
+                BuiltinFunctionIndex::transaction_claim_tfunc_tail(),
+            );
+            let vmctx = self.vmctx_val(&mut builder.cursor());
+            let call = builder.ins().call(callee, &[vmctx]);
+            let owner = builder.func.dfg.inst_results(call)[0];
+            let began = builder.ins().ireduce(I8, owner);
+            let began_var = self.ensure_transaction_began_in_function_var(builder);
+            builder.def_var(began_var, began);
         }
 
         // If an explicit stack limit is requested, emit one here at the start

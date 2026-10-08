@@ -1,0 +1,63 @@
+<project name="deuce-inventory-baseline" default="all-inventory" basedir="upstream">
+  <import file="upstream/build.xml"/>
+  <property name="baseline.timeout" value="15000"/>
+  <property name="baseline.tools" value="/tmp/deuce-baseline-tools"/>
+  <target name="all-inventory" depends="agent-jar,tests-jar">
+    <mkdir dir="../baseline/${profile}"/>
+    <junit fork="yes" forkmode="perTest" timeout="${baseline.timeout}" printsummary="yes">
+      <jvmarg value="-javaagent:${basedir}/bin/deuceAgent.jar"/>
+      <sysproperty key="org.deuce.transaction.contextClass" value="org.deuce.transaction.${profile}.Context"/>
+      <sysproperty key="org.deuce.exclude" value="java.*,sun.*,org.eclipse.*,org.junit.*,junit.*,org.apache.tools.ant.*"/>
+      <formatter type="xml"/>
+      <classpath path="${basedir}/lib/junit.jar:${basedir}/bin/tests"/>
+      <batchtest todir="../baseline/${profile}">
+        <fileset dir="${basedir}/bin/tests">
+          <include name="org/deuce/utest/agent/AgentTest.class"/>
+          <include name="org/deuce/utest/bank/AccountTest.class"/>
+          <include name="org/deuce/utest/basic/AbortTest.class"/>
+          <include name="org/deuce/utest/basic/AtomicBlockIDTest.class"/>
+          <include name="org/deuce/utest/basic/EnumTest.class"/>
+          <include name="org/deuce/utest/basic/FieldsInheritanceTest.class"/>
+          <include name="org/deuce/utest/basic/InterfaceConstant.class"/>
+          <include name="org/deuce/utest/basic/IrrevocableContextTest.class"/>
+          <include name="org/deuce/utest/basic/IrrevocableTest.class"/>
+          <include name="org/deuce/utest/basic/PrivateInnerClassTest.class"/>
+          <include name="org/deuce/utest/basic/SerialStaticTest.class"/>
+          <include name="org/deuce/utest/basic/SerialTest.class"/>
+          <include name="org/deuce/utest/basic/SingleStaticUpdate.class"/>
+          <include name="org/deuce/utest/basic/SingleStaticUpdateInnerClass.class"/>
+          <include name="org/deuce/utest/basic/SingleUpdate.class"/>
+          <include name="org/deuce/utest/basic/SingleUpdateInnerClass.class"/>
+          <include name="org/deuce/utest/basic/StaticBlockTest.class"/>
+          <include name="org/deuce/utest/basic/StaticFieldInheritanceTest.class"/>
+          <include name="org/deuce/utest/basic/UnsafewTest.class"/>
+          <include name="org/deuce/utest/parallel/ParallelAbortTest.class"/>
+          <include name="org/deuce/utest/parallel/SerialStaticTest.class"/>
+          <include name="org/deuce/utest/parallel/SerialTest.class"/>
+          <include name="org/deuce/utest/parallel/SingleStaticUpdateInnerClass.class"/>
+          <include name="org/deuce/utest/parallel/SingleUpdate.class"/>
+          <include name="org/deuce/utest/parallel/SingleUpdateInnerClass.class"/>
+          <include name="org/deuce/utest/parallel/StaticUpdate.class"/>
+          <include name="org/deuce/utest/reflection/AddressUtilTest.class"/>
+          <include name="org/deuce/utest/reflection/AnnotationTest.class"/>
+          <include name="org/deuce/utest/transform/util/BloomFilterTest.class"/>
+          <include name="org/deuce/utest/transform/util/IgnoreTreeTest.class"/>
+        </fileset>
+      </batchtest>
+    </junit>
+  </target>
+  <target name="backend-index" depends="agent-jar,tests-jar">
+    <mkdir dir="../baseline/${profile}"/>
+    <mkdir dir="../baseline-classes"/>
+    <javac fork="true" srcdir="../baseline-src" destdir="../baseline-classes" source="1.6" target="1.6" includeantruntime="false"
+      classpath="${baseline.tools}/junit4.jar:${basedir}/bin/tests"/>
+    <junit fork="yes" timeout="${baseline.timeout}" printsummary="yes">
+      <jvmarg value="-javaagent:${basedir}/bin/deuceAgent.jar"/>
+      <sysproperty key="org.deuce.transaction.contextClass" value="org.deuce.transaction.${profile}.Context"/>
+      <sysproperty key="org.deuce.exclude" value="java.*,sun.*,org.eclipse.*,org.junit.*,junit.*,org.apache.tools.ant.*,baseline.*,org.deuce.benchmark.stmbench7.test.backend.IndexTest"/>
+      <formatter type="xml"/>
+      <classpath path="${baseline.tools}/junit4.jar:${baseline.tools}/hamcrest.jar:${basedir}/bin/tests:${basedir}/../baseline-classes"/>
+      <test name="baseline.IndexSuite" outfile="TEST-org.deuce.benchmark.stmbench7.test.backend.IndexTest" todir="../baseline/${profile}"/>
+    </junit>
+  </target>
+</project>

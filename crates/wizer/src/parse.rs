@@ -140,7 +140,8 @@ fn export_section<'a>(
             }
             wasmparser::ExternalKind::TTable
             | wasmparser::ExternalKind::TMemory
-            | wasmparser::ExternalKind::TGlobal => {
+            | wasmparser::ExternalKind::TGlobal
+            | wasmparser::ExternalKind::PGlobal => {
                 bail!("transactional exports are not supported");
             }
         }

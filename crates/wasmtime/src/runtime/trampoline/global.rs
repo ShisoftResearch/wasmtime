@@ -19,6 +19,7 @@ pub fn generate_global_export(
     val: Val,
 ) -> Result<crate::Global> {
     let global = wasmtime_environ::Global {
+        persistent: ty.is_persistent(),
         wasm_ty: ty.content().to_wasm_type(),
         mutability: match ty.mutability() {
             Mutability::Const => false,

@@ -129,6 +129,21 @@ impl OrdinaryGcPromotionAdapter for NoOrdinaryGcPromotionAdapter {
 }
 
 impl TransactionState {
+    #[cfg(feature = "transaction-mvcc")]
+    pub(crate) fn global_snapshot_for_shared_visibility(
+        &self,
+        object_table: &ObjectTable,
+        snapshot: GlobalSnapshot,
+    ) -> Result<GlobalSnapshot> {
+        if let GlobalSnapshot::GcRef(raw) = snapshot
+            && let Some(object) = self
+                .persistent_object_id_for_live_bridge_after_completed_promotion(object_table, raw)?
+        {
+            return Ok(GlobalSnapshot::PersistentObjectRef(object));
+        }
+        Ok(snapshot)
+    }
+
     pub(crate) fn promote_transaction_object_graph(
         &mut self,
         object_table: &mut ObjectTable,
@@ -171,6 +186,7 @@ impl TransactionState {
                     .unwrap_or_else(|| slot.payload.clone());
                 (slot.kind, type_layout_id, slot.runtime_type_index, payload)
             } else {
+                object_table.refresh_persistent_object_from_shared_directory(source)?;
                 if object_table.is_persistent(source)? {
                     return Ok(source);
                 }
@@ -295,6 +311,7 @@ impl TransactionState {
                 self.promote_transaction_object_graph_in_attempt(object_table, object_id, attempt)?,
             )));
         }
+        object_table.refresh_persistent_object_from_shared_directory(object_id)?;
         if object_table.is_persistent(object_id)? {
             return Ok(ObjectValue::Ref(Some(object_id)));
         }
@@ -628,9 +645,16 @@ impl TransactionState {
         let initial_staged_object_count = self.staged_objects.len();
         let mut changed = false;
 
-        let staged_globals = self.staged_globals.values().copied().collect::<Vec<_>>();
+        let staged_globals = self
+            .staged_globals
+            .iter()
+            .filter(|(key, _)| Self::global_is_persistent(**key))
+            .map(|(_, value)| *value)
+            .collect::<Vec<_>>();
         for value in staged_globals {
-            if let GlobalSnapshot::GcRef(gc_ref) = value {
+            if let GlobalSnapshot::GcRef(gc_ref)
+            | GlobalSnapshot::ExternalizedRef { inner: gc_ref, .. } = value
+            {
                 self.persistent_object_id_for_live_bridge_after_promotion_with_adapter(
                     object_table,
                     gc_ref,
@@ -675,10 +699,61 @@ impl TransactionState {
             }
         }
 
+        changed |= self.stage_initializer_graph_before_commit(object_table)?;
+
         Ok(changed
             || self.promoted_objects.len() != initial_promoted_objects
             || self.promoted_gc_refs.len() != initial_promoted_gc_refs
             || self.durable_leaf_gc_refs.len() != initial_durable_leaf_gc_refs
             || self.staged_objects.len() != initial_staged_object_count)
+    }
+
+    fn stage_initializer_graph_before_commit(
+        &mut self,
+        object_table: &mut ObjectTable,
+    ) -> Result<bool> {
+        if self.shared_region_runtime.is_none() {
+            return Ok(false);
+        }
+        let mut changed = false;
+        let mut pending = self.staged_objects.keys().copied().collect::<Vec<_>>();
+        for value in self.staged_globals.values() {
+            if let GlobalSnapshot::GcRef(raw) = value
+                && let Some(object) =
+                    self.known_object_id_for_transaction_ref_handle(object_table, *raw)
+            {
+                pending.push(object);
+            }
+        }
+        let mut visited = BTreeSet::new();
+        while let Some(object) = pending.pop() {
+            if !visited.insert(object) || self.local_object_table.contains(object) {
+                continue;
+            }
+            if !self.staged_objects.contains_key(&object) {
+                if !object_table.persistent_object_needs_publication(object)? {
+                    continue;
+                }
+                ensure!(
+                    self.acquire_object_write(object_table, object)?,
+                    "transaction was conflict-aborted while publishing initializer objects"
+                );
+                let payload = self.read_object_payload(object_table, object)?;
+                let rewritten = self.rewrite_payload_refs_for_promotion(object_table, payload)?;
+                self.stage_object_payload(object_table, object, rewritten)?;
+                changed = true;
+            }
+            if let Some(record) = self.staged_objects.get(&object) {
+                let values = match record.payload() {
+                    ObjectPayload::Struct(values) | ObjectPayload::Array(values) => values,
+                };
+                pending.extend(values.iter().filter_map(|value| match value {
+                    ObjectValue::Ref(Some(object)) => Some(*object),
+                    _ => None,
+                }));
+            }
+        }
+
+        Ok(changed)
     }
 }

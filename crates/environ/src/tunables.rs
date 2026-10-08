@@ -82,6 +82,9 @@ define_tunables! {
         /// the guest.
         pub debug_guest: bool,
 
+        /// Whether to retain original Wasm bytecode without debug instrumentation.
+        pub retain_wasm_bytecode: bool,
+
         /// Whether we are enabling native symbols to get inserted into the
         /// final `*.cwasm`.
         pub debug_symbols: bool,
@@ -275,6 +278,7 @@ impl Tunables {
             inlining_small_callee_size: 50,
             inlining_sum_size_threshold: 2000,
             debug_guest: false,
+            retain_wasm_bytecode: false,
             concurrency_support: true,
             recording: false,
             gc_zeal_alloc_counter: None,

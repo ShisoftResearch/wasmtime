@@ -506,6 +506,22 @@ impl Config {
         self
     }
 
+    /// Configures whether original core Wasm bytecode is retained in compiled
+    /// artifacts and available through [`Module::wasm_bytecode`](crate::Module::wasm_bytecode).
+    ///
+    /// This is disabled by default. Enabling it increases compiled artifact
+    /// size, including serialized artifacts and cache entries, but does not
+    /// enable guest-debug instrumentation. Guest debugging independently retains
+    /// bytecode even when this option is disabled.
+    ///
+    /// For components, this retains the bytecode of nested core modules, not
+    /// the entire component binary. Deserialization preserves the bytes present
+    /// in the artifact; this option cannot restore bytes omitted at compilation.
+    pub fn retain_wasm_bytecode(&mut self, enable: bool) -> &mut Self {
+        self.tunables.retain_wasm_bytecode = Some(enable);
+        self
+    }
+
     /// Configures whether [`WasmBacktrace`] will be present in the context of
     /// errors returned from Wasmtime.
     ///

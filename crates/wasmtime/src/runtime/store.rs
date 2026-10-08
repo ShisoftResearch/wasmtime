@@ -119,7 +119,7 @@ use core::ptr::NonNull;
 #[cfg(any(feature = "async", feature = "gc"))]
 use core::task::Poll;
 #[cfg(feature = "transaction")]
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 #[cfg(feature = "transaction")]
 use wasmtime_environ::FuncIndex;
 use wasmtime_environ::{DefinedGlobalIndex, DefinedTableIndex, EntityRef, TripleExt};
@@ -495,6 +495,9 @@ pub struct StoreOpaque {
     path_backed_tmemory_count: usize,
     #[allow(dead_code)]
     transaction_object_table: ObjectTable,
+    #[cfg(feature = "transaction")]
+    pub(crate) transaction_checked_module:
+        Option<crate::runtime::transaction::reopen::CheckedModule>,
     transaction_region_runtime: TransactionRegionRuntime,
     transaction_durable_refs: DurableReferenceRegistry,
     #[cfg(feature = "transaction")]
@@ -775,6 +778,8 @@ impl<T> Store<T> {
             transaction_config: TransactionConfig::default(),
             path_backed_tmemory_count: 0,
             transaction_object_table: ObjectTable::default(),
+            #[cfg(feature = "transaction")]
+            transaction_checked_module: None,
             transaction_region_runtime: TransactionRegionRuntime::default(),
             transaction_durable_refs: DurableReferenceRegistry::default(),
             #[cfg(feature = "transaction")]
@@ -920,6 +925,147 @@ impl<T> Store<T> {
     ) -> Result<()> {
         self.inner
             .transaction_open_file_backed_storage_for_test(tmemory_path, tx_log_path)
+    }
+
+    /// Creates file-backed transactional storage bound to the exact `module`.
+    ///
+    /// Call this before allocating instances in this store. Compile the module
+    /// with [`Config::retain_wasm_bytecode(true)`](crate::Config::retain_wasm_bytecode) so its
+    /// exact Wasm bytes can be recorded in a `<log_path>.module` manifest.
+    /// Standard [`Instance::new`] and [`Linker::instantiate`](crate::Linker::instantiate)
+    /// calls automatically bind durable function identities and roots; a
+    /// caller-supplied namespace is unnecessary.
+    ///
+    /// Parent directories must exist. The two paths and the manifest path must
+    /// be distinct regular file paths, not symbolic links. `tx_log_blocks` is
+    /// the initial capacity in 512 KiB blocks;
+    /// this prototype does not automatically grow the log. `memory_path` reserves
+    /// the backing path for transactional linear memory and is created lazily
+    /// if used. This API's recovery contract currently covers only native
+    /// transactional object roots, not persistent linear memory.
+    ///
+    /// # Errors
+    ///
+    /// Existing storage is never overwritten. Cross-engine modules, imported
+    /// roots, scalar/ordinary-reference roots, transactional tables, and stores
+    /// with existing instances or configured storage are rejected.
+    ///
+    /// Creation is not an atomic multi-file operation. On a filesystem or
+    /// backend error, discard this store and inspect any partially created files
+    /// before retrying. Instantiation is blocked after an incomplete setup.
+    ///
+    /// # Limitations
+    ///
+    /// This research-branch API supports one module instance per store and exact
+    /// module bytes on reopen, without schema migration. The caller must ensure
+    /// exclusive access to the files; cross-process coordination and arbitrary
+    /// host effects are not provided.
+    #[cfg(feature = "transaction")]
+    pub fn create_transaction_storage(
+        &mut self,
+        module: &Module,
+        memory_path: impl AsRef<Path>,
+        log_path: impl AsRef<Path>,
+        tx_log_blocks: u32,
+    ) -> Result<()> {
+        self.ensure_transaction_storage_unconfigured()?;
+        let (tmemory_path, tx_log_path) =
+            crate::runtime::transaction::reopen::CheckedModule::validated_storage_paths(
+                memory_path.as_ref(),
+                log_path.as_ref(),
+            )?;
+        ensure!(
+            tx_log_blocks > 0,
+            "transaction log capacity must be nonzero"
+        );
+        ensure!(
+            !tmemory_path.exists() && !tx_log_path.exists(),
+            "fresh checked module storage must not overwrite existing files"
+        );
+        let checked =
+            crate::runtime::transaction::reopen::CheckedModule::new(self.engine(), module)?;
+        self.inner.transaction_checked_module = Some(checked);
+        self.inner
+            .transaction_checked_module
+            .as_ref()
+            .unwrap()
+            .create_manifest(&tx_log_path)?;
+        self.transaction_create_file_backed_storage_for_test(
+            tmemory_path,
+            tx_log_path,
+            tx_log_blocks,
+        )?;
+        self.inner
+            .transaction_checked_module
+            .as_mut()
+            .unwrap()
+            .ready = true;
+        Ok(())
+    }
+
+    /// Opens existing transactional storage for the exact `module`.
+    ///
+    /// Use the same paths passed to [`Store::create_transaction_storage`], a new
+    /// store, and a module compiled with
+    /// [`Config::retain_wasm_bytecode(true)`](crate::Config::retain_wasm_bytecode).
+    /// The manifest is compared before recovery. Standard instantiation installs
+    /// recovered roots before startup and rebinds module-defined function refs.
+    ///
+    /// # Errors
+    ///
+    /// Missing, corrupt, or changed manifests and unsupported modules are
+    /// rejected before recovery; these preflight failures can be retried on the
+    /// same store. If opening or recovering the backend fails after preflight,
+    /// discard the store. Instantiation is blocked after an incomplete setup.
+    ///
+    /// This has the same one-module, exact-byte, and exclusive-access limitations
+    /// as [`Store::create_transaction_storage`]. It never falls back to creating
+    /// storage instead of recovering committed roots.
+    #[cfg(feature = "transaction")]
+    pub fn open_transaction_storage(
+        &mut self,
+        module: &Module,
+        memory_path: impl AsRef<Path>,
+        log_path: impl AsRef<Path>,
+    ) -> Result<()> {
+        self.ensure_transaction_storage_unconfigured()?;
+        let (tmemory_path, tx_log_path) =
+            crate::runtime::transaction::reopen::CheckedModule::validated_storage_paths(
+                memory_path.as_ref(),
+                log_path.as_ref(),
+            )?;
+        let checked =
+            crate::runtime::transaction::reopen::CheckedModule::new(self.engine(), module)?;
+        checked.verify_manifest(&tx_log_path)?;
+        self.inner.transaction_checked_module = Some(checked);
+        self.transaction_open_file_backed_storage_for_test(tmemory_path, tx_log_path)?;
+        self.inner
+            .transaction_checked_module
+            .as_mut()
+            .unwrap()
+            .ready = true;
+        Ok(())
+    }
+
+    #[cfg(feature = "transaction")]
+    fn ensure_transaction_storage_unconfigured(&self) -> Result<()> {
+        ensure!(
+            self.inner.transaction_checked_module.is_none()
+                && !self
+                    .inner
+                    .transaction_region_runtime
+                    .has_shared_file_backed_storage(),
+            "transaction storage is already configured"
+        );
+        ensure!(
+            self.inner.instance_count == 0 && self.inner.instances.len() == 1,
+            "transaction storage must be configured before creating instances"
+        );
+        ensure!(
+            self.inner.transaction_state.active_transaction().is_none(),
+            "transaction storage cannot be configured during a transaction"
+        );
+        Ok(())
     }
 
     #[cfg(all(feature = "transaction", test, unix))]
@@ -1884,6 +2030,7 @@ impl StoreOpaque {
     ) -> Result<()> {
         let config =
             TransactionConfig::with_file_backed_tmemory_existing_path(tmemory_path.clone())?;
+        let checked_reopen = self.transaction_checked_module.is_some();
         let tx_log_blocks = u32::try_from(
             std::fs::metadata(&tx_log_path)
                 .with_context(|| {
@@ -1919,6 +2066,12 @@ impl StoreOpaque {
                                         &recovered.root_object_ids,
                                         mapped_source.clone(),
                                     )?;
+                                ensure!(
+                                    !checked_reopen
+                                        || (report.mark.dangling_refs.is_empty()
+                                            && report.mark.invalid_roots.is_empty()),
+                                    "checked module recovery contains missing durable objects"
+                                );
                                 let reachable_winners = object_winners
                                     .iter()
                                     .filter(|winner| {
@@ -1953,6 +2106,11 @@ impl StoreOpaque {
                                     recovered_roots,
                                     recovered_versions,
                                 )?;
+                                if checked_reopen {
+                                    state.install_recovered_global_bindings(
+                                        recovered.committed_global_root_bindings()?,
+                                    )?;
+                                }
                                 Ok((
                                     recovered_object_table,
                                     recovered.committed_file_backed_tmemory_pages()?,
@@ -2687,7 +2845,6 @@ at https://bytecodealliance.org/security.
                     fn drop(&mut self) {
                         panic!("panicking again to trigger a process abort");
                     }
-
                 }
 
                 let _bomb = PanicAgainOnDrop;

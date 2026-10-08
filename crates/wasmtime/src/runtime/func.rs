@@ -2498,13 +2498,22 @@ impl HostFunc {
                 &*(state as *const _ as *const HostFuncState<F>)
             };
 
-            let ret = {
+            let ret: Result<()> = {
                 let _gc_lifo_scope = HostGcLifoScopeGuard::new(store.0);
 
                 let mut args = NonNull::slice_from_raw_parts(args.cast(), args_len);
                 // SAFETY: it's a contract of this function itself that the values
                 // provided are valid to view as a slice.
-                let args = unsafe { args.as_mut() };
+                let args: &mut [MaybeUninit<ValRaw>] = unsafe { args.as_mut() };
+
+                #[cfg(feature = "transaction")]
+                unsafe {
+                    Self::preserve_transaction_values(
+                        store.0,
+                        state._ty.unwrap_func().params(),
+                        args,
+                    )?;
+                }
 
                 (state.func)(
                     Caller {
@@ -2512,7 +2521,17 @@ impl HostFunc {
                         store: store.as_context_mut(),
                     },
                     args,
-                )
+                )?;
+
+                #[cfg(feature = "transaction")]
+                unsafe {
+                    Self::preserve_transaction_values(
+                        store.0,
+                        state._ty.unwrap_func().results(),
+                        args,
+                    )?;
+                }
+                Ok(())
             };
 
             ret
@@ -2522,6 +2541,36 @@ impl HostFunc {
         // ascription of `T` itself, meaning that this should be safe to call
         // both `enter_host_from_wasm` as well as `unchecked_context_mut`.
         unsafe { vm::Instance::enter_host_from_wasm(caller_vmctx, run) }
+    }
+
+    #[cfg(feature = "transaction")]
+    unsafe fn preserve_transaction_values(
+        store: &mut StoreOpaque,
+        types: &[wasmtime_environ::WasmValType],
+        values: &[MaybeUninit<ValRaw>],
+    ) -> Result<()> {
+        use wasmtime_environ::{WasmHeapTopType, WasmValType};
+
+        if store.transaction_state().active_transaction().is_none() {
+            return Ok(());
+        }
+        for (ty, value) in types.iter().zip(values) {
+            let WasmValType::Ref(reference) = ty else {
+                continue;
+            };
+            match reference.heap_type.top() {
+                WasmHeapTopType::Any if reference.is_transactional_ref() => {
+                    let raw = unsafe { value.assume_init_ref() }.get_anyref();
+                    vm::libcalls::transaction_preserve_tref_result_impl(store, raw)?;
+                }
+                WasmHeapTopType::Extern => {
+                    let raw = unsafe { value.assume_init_ref() }.get_externref();
+                    vm::libcalls::transaction_preserve_textern_result_impl(store, raw)?;
+                }
+                _ => {}
+            }
+        }
+        Ok(())
     }
     /// Analog of [`Func::new_unchecked`]
     ///

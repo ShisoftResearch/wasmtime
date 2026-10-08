@@ -112,6 +112,8 @@ pub use trap::*;
 pub use types::*;
 pub use v128::V128;
 pub use values::*;
+#[cfg(feature = "transaction")]
+pub use transaction::TransactionGcReport;
 
 #[cfg(feature = "pooling-allocator")]
 pub use vm::{PoolConcurrencyLimitError, PoolingAllocatorMetrics};

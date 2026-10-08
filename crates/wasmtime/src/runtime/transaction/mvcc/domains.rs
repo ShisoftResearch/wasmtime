@@ -1049,6 +1049,7 @@ mod tests {
 
     fn global_granule() -> GranuleId {
         GranuleId::TGlobal {
+            volatile_owner: None,
             instance: Some(1),
             global_index: 4,
         }

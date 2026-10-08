@@ -19,6 +19,7 @@ mod ids;
 mod mvcc;
 mod object_directory;
 mod object_gc;
+pub use object_gc::TransactionGcReport;
 mod object_heap;
 mod object_table;
 mod object_value;
@@ -26,6 +27,8 @@ mod persist;
 mod persist_region_set;
 mod promotion;
 mod region_runtime;
+#[cfg(feature = "transaction")]
+pub(crate) mod reopen;
 mod state;
 pub(crate) mod type_layout;
 mod visibility;
@@ -148,7 +151,7 @@ use type_layout::TypeLayoutId;
 #[cfg(test)]
 use type_layout::{PersistentTypeKind, PersistentTypeLayout, TraceSlotKind, TypeLayoutRegistry};
 
-use state::PersistentRootKey;
+pub(crate) use state::PersistentRootKey;
 pub(crate) use state::{
     GlobalSnapshot, StagedObjectRecord, StagedRecord, TableElementSnapshot, TransactionState,
 };
@@ -244,6 +247,7 @@ fn granule_owner_instance(instance: Option<u32>) -> Option<InstanceId> {
 
 fn global_granule_id(owner_instance: Option<InstanceId>, global_index: u32) -> GranuleId {
     GranuleId::TGlobal {
+        volatile_owner: None,
         instance: granule_instance(owner_instance),
         global_index,
     }

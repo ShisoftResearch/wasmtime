@@ -20,15 +20,17 @@ fn debugging_does_not_work_with_signal_based_traps() {
 
 #[test]
 fn debugging_apis_are_denied_without_debugging() -> wasmtime::Result<()> {
-    let mut config = Config::default();
-    config.guest_debug(false);
-    let engine = Engine::new(&config)?;
-    let module = Module::new(&engine, "(module (global $g (mut i32) (i32.const 0)))")?;
-    let mut store = Store::new(&engine, ());
-    let instance = Instance::new(&mut store, &module, &[])?;
+    for retain in [false, true] {
+        let mut config = Config::default();
+        config.guest_debug(false).retain_wasm_bytecode(retain);
+        let engine = Engine::new(&config)?;
+        let module = Module::new(&engine, "(module (global $g (mut i32) (i32.const 0)))")?;
+        let mut store = Store::new(&engine, ());
+        let instance = Instance::new(&mut store, &module, &[])?;
 
-    assert!(store.debug_exit_frames().next().is_none());
-    assert!(instance.debug_global(&mut store, 0).is_none());
+        assert!(store.debug_exit_frames().next().is_none());
+        assert!(instance.debug_global(&mut store, 0).is_none());
+    }
 
     Ok(())
 }
@@ -1232,17 +1234,19 @@ fn component_bytecode() -> wasmtime::Result<()> {
     let engine = Engine::new(&config)?;
 
     let component = Component::new(&engine, &component_wasm)?;
-    let linker: Linker<()> = Linker::new(&engine);
-    let mut store = Store::new(&engine, ());
-    linker.instantiate(&mut store, &component)?;
+    let artifact = component.serialize()?;
+    for component in [component, unsafe {
+        Component::deserialize(&engine, &artifact)?
+    }] {
+        let linker: Linker<()> = Linker::new(&engine);
+        let mut store = Store::new(&engine, ());
+        linker.instantiate(&mut store, &component)?;
 
-    let modules = store.debug_all_modules();
-    assert_eq!(modules.len(), 2);
-
-    // Modules should be registered in offset order. The API doesn't
-    // guarantee this, but this suffices for a test.
-    assert_eq!(modules[0].debug_bytecode().unwrap(), &m1_wasm[..]);
-    assert_eq!(modules[1].debug_bytecode().unwrap(), &m2_wasm[..]);
+        let modules = store.debug_all_modules();
+        assert_eq!(modules.len(), 2);
+        assert_eq!(modules[0].wasm_bytecode().unwrap(), &m1_wasm[..]);
+        assert_eq!(modules[1].wasm_bytecode().unwrap(), &m2_wasm[..]);
+    }
 
     Ok(())
 }

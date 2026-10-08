@@ -36,7 +36,7 @@ pub struct TransactionRef {
 #[derive(Debug, Clone, Copy)]
 enum TransactionRefInner {
     Null,
-    Object(crate::runtime::transaction::TransactionObjectRefRaw),
+    Object(u32),
     I31(u32),
 }
 
@@ -81,9 +81,7 @@ impl TransactionRef {
                     )
                     .is_some()
                 {
-                    TransactionRefInner::Object(
-                        crate::runtime::transaction::TransactionObjectRefRaw::from_raw(raw),
-                    )
+                    TransactionRefInner::Object(store.gc_roots_mut().push_transaction_root(raw))
                 } else {
                     return Val::TransactionExternRef(Some(
                         ExternRef::_from_raw(store, raw)
@@ -106,7 +104,12 @@ impl TransactionRef {
         );
         Ok(match self.inner {
             TransactionRefInner::Null => ValRaw::null(),
-            TransactionRefInner::Object(raw) => ValRaw::anyref(raw.as_raw()),
+            TransactionRefInner::Object(index) => ValRaw::anyref(
+                store
+                    .gc_roots()
+                    .transaction_root_handle(index)
+                    .context("transactional reference has been unrooted")?,
+            ),
             TransactionRefInner::I31(raw) => ValRaw::anyref(raw),
         })
     }
@@ -119,11 +122,15 @@ impl TransactionRef {
         Ok(match self.inner {
             TransactionRefInner::Null => HeapType::None,
             TransactionRefInner::I31(_) => HeapType::I31,
-            TransactionRefInner::Object(raw) => {
+            TransactionRefInner::Object(index) => {
+                let raw = store
+                    .gc_roots()
+                    .transaction_root_handle(index)
+                    .context("transactional reference has been unrooted")?;
                 let object_table = store.transaction_object_table();
                 let transaction_state = store.transaction_state();
                 let object_id = transaction_state
-                    .known_object_id_for_transaction_ref_handle(object_table, raw.as_raw())
+                    .known_object_id_for_transaction_ref_handle(object_table, raw)
                     .context("unknown transaction object reference handle")?;
                 match (
                     transaction_state.object_kind(object_table, object_id)?,
@@ -167,9 +174,12 @@ impl TransactionRef {
         Ok(self.actual_heap_type(store)?.matches(ref_ty.heap_type()))
     }
 
-    pub(crate) fn object_raw(self) -> Option<u32> {
+    pub(crate) fn object_raw(self, store: &StoreOpaque) -> Option<u32> {
+        if self.store != Some(store.id()) {
+            return None;
+        }
         match self.inner {
-            TransactionRefInner::Object(raw) => Some(raw.as_raw()),
+            TransactionRefInner::Object(index) => store.gc_roots().transaction_root_handle(index),
             _ => None,
         }
     }
@@ -194,6 +204,9 @@ impl TransactionRef {
 }
 
 /// A non-null reference in the transactional `tany` hierarchy.
+///
+/// Native objects are rooted in the current Store, Caller, or RootScope. Use
+/// [`Self::to_owned_rooted`] to retain a reference beyond that scope.
 #[cfg(feature = "transaction")]
 #[derive(Debug, Clone, Copy)]
 pub struct TransactionAnyRef(TransactionAnyRefInner);
@@ -220,7 +233,8 @@ impl TransactionAnyRef {
         }
     }
 
-    pub(crate) fn from_val(value: Val) -> Option<Self> {
+    /// Converts a non-null transactional internal or external value into a typed reference.
+    pub fn from_val(value: Val) -> Option<Self> {
         match value {
             Val::TransactionRef(reference) if !reference.is_null() => {
                 Some(Self(TransactionAnyRefInner::Any(reference)))
@@ -237,6 +251,35 @@ impl TransactionAnyRef {
             TransactionAnyRefInner::Any(reference) => Val::TransactionRef(reference),
             TransactionAnyRefInner::Extern(reference) => Val::TransactionExternRef(Some(reference)),
         }
+    }
+
+    /// Keeps this reference alive independently of its current rooting scope.
+    pub fn to_owned_rooted(
+        &self,
+        mut context: impl AsContextMut,
+    ) -> Result<OwnedTransactionAnyRef> {
+        let store = context.as_context_mut().0;
+        ensure!(
+            self.compatible_with_store(store),
+            "transactional reference used with wrong store"
+        );
+        let inner = match self.0 {
+            TransactionAnyRefInner::Any(mut reference) => {
+                let alive = if let Some(handle) = reference.object_raw(store) {
+                    let (index, alive) = store.gc_roots_mut().push_owned_transaction_root(handle);
+                    reference.inner = TransactionRefInner::Object(index);
+                    Some(alive)
+                } else {
+                    reference.actual_heap_type(store)?;
+                    None
+                };
+                OwnedTransactionAnyRefInner::Any { reference, alive }
+            }
+            TransactionAnyRefInner::Extern(reference) => {
+                OwnedTransactionAnyRefInner::Extern(reference.to_owned_rooted(context)?)
+            }
+        };
+        Ok(OwnedTransactionAnyRef(inner))
     }
 
     pub(crate) fn compatible_with_store(self, store: &StoreOpaque) -> bool {
@@ -277,6 +320,50 @@ impl TransactionAnyRef {
                 &RefType::new_transactional(false, HeapType::Any),
             )
         })
+    }
+}
+
+/// An independently rooted transactional reference. Clones share its lifetime.
+#[cfg(feature = "transaction")]
+#[derive(Clone, Debug)]
+pub struct OwnedTransactionAnyRef(OwnedTransactionAnyRefInner);
+
+#[cfg(feature = "transaction")]
+#[derive(Clone, Debug)]
+enum OwnedTransactionAnyRefInner {
+    Any {
+        reference: TransactionRef,
+        alive: Option<alloc::sync::Arc<()>>,
+    },
+    Extern(crate::OwnedRooted<ExternRef>),
+}
+
+#[cfg(feature = "transaction")]
+impl OwnedTransactionAnyRef {
+    /// Creates a reference rooted in the supplied Store, Caller, or RootScope.
+    pub fn to_rooted(&self, mut context: impl AsContextMut) -> Result<TransactionAnyRef> {
+        match &self.0 {
+            OwnedTransactionAnyRefInner::Any { reference, alive } => {
+                let _ = alive;
+                let mut store = AutoAssertNoGc::new(context.as_context_mut().0);
+                let raw = reference.to_raw(&mut store)?;
+                let mut reference = *reference;
+                if matches!(reference.inner, TransactionRefInner::Object(_)) {
+                    reference.inner = TransactionRefInner::Object(
+                        store.gc_roots_mut().push_transaction_root(raw.get_anyref()),
+                    );
+                }
+                Ok(TransactionAnyRef(TransactionAnyRefInner::Any(reference)))
+            }
+            OwnedTransactionAnyRefInner::Extern(reference) => {
+                Ok(TransactionAnyRef::from_extern(reference.to_rooted(context)))
+            }
+        }
+    }
+
+    /// Creates a dynamically typed value rooted in the supplied context.
+    pub fn to_val(&self, context: impl AsContextMut) -> Result<Val> {
+        Ok(self.to_rooted(context)?.into_val())
     }
 }
 

@@ -364,6 +364,7 @@ impl<'a> Module<'a> {
                 namespace: wasm_encoder::EntityNamespace::Ordinary,
                 mutable: true,
                 shared: false,
+                persistent: false,
             },
             CoreDef::InstanceFlags(*instance),
         );

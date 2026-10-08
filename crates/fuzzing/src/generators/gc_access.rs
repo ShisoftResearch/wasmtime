@@ -531,6 +531,7 @@ impl<'a> Emitter<'a> {
                     val_type: self.obj_ref_type_non_null(),
                     mutable: false,
                     shared: false,
+                    persistent: false,
                 },
                 &self.obj_const_expr(self.cfg.creation_value),
             );
@@ -549,6 +550,7 @@ impl<'a> Emitter<'a> {
                         }),
                         mutable: true,
                         shared: false,
+                        persistent: false,
                     },
                     &ConstExpr::ref_null(wasm_encoder::HeapType::Concrete(fi)),
                 );
@@ -565,6 +567,7 @@ impl<'a> Emitter<'a> {
                         }),
                         mutable: true,
                         shared: false,
+                        persistent: false,
                     },
                     &ConstExpr::ref_null(wasm_encoder::HeapType::Concrete(fi)),
                 );

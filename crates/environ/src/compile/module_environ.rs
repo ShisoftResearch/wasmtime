@@ -562,6 +562,27 @@ impl<'a, 'data> ModuleEnvironment<'a, 'data> {
                         validator_types[core_type_id],
                     );
                     let rec_group_id = validator_types.rec_group_id_of(core_type_id);
+                    for ty in validator_types.rec_group_elements(rec_group_id) {
+                        let has_transactional_field = |field: &wasmparser::FieldType| {
+                            matches!(field.element_type,
+                                wasmparser::StorageType::Val(wasmparser::ValType::Ref(reference))
+                                    if reference.is_transactional_ref())
+                        };
+                        let mixed = match &validator_types[ty].composite_type.inner {
+                            wasmparser::CompositeInnerType::Struct(ty) => {
+                                ty.fields.iter().any(has_transactional_field)
+                            }
+                            wasmparser::CompositeInnerType::Array(ty) => {
+                                has_transactional_field(&ty.0)
+                            }
+                            _ => false,
+                        };
+                        if mixed {
+                            bail!(
+                                "ordinary WasmGC structs and arrays containing transactional references are not supported; use a transactional aggregate"
+                            );
+                        }
+                    }
                     debug_assert_eq!(
                         validator_types
                             .rec_group_elements(rec_group_id)
@@ -832,7 +853,7 @@ impl<'a, 'data> ModuleEnvironment<'a, 'data> {
                             EntityIndex::TMemory(TMemoryIndex::from_u32(index))
                         }
                         ExternalKind::Global => EntityIndex::Global(GlobalIndex::from_u32(index)),
-                        ExternalKind::TGlobal => {
+                        ExternalKind::TGlobal | ExternalKind::PGlobal => {
                             EntityIndex::TGlobal(TGlobalIndex::from_u32(index))
                         }
                         ExternalKind::Tag => EntityIndex::Tag(TagIndex::from_u32(index)),
@@ -2105,6 +2126,7 @@ mod tests {
             namespace,
             mutable: false,
             shared: false,
+            persistent: false,
         };
         let mut imports = ImportSection::new();
         imports.import("m", "ot", EncEntityType::Table(table(Ns::Ordinary)));

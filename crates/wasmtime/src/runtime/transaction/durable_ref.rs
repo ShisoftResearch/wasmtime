@@ -136,14 +136,18 @@ pub(crate) struct DurableExternRefHostData {
 /// The wrapped word is a native transactional reference identity, not a GC
 /// reference. It is only interpreted again by `tany.convert_textern` or by
 /// transactional result promotion.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug)]
 pub(crate) struct TransactionExternalizedRefHostData {
     raw_ref: u32,
+    _native_root: Option<alloc::sync::Arc<()>>,
 }
 
 impl TransactionExternalizedRefHostData {
-    pub(crate) fn new(raw_ref: u32) -> Self {
-        Self { raw_ref }
+    pub(crate) fn new(raw_ref: u32, native_root: Option<alloc::sync::Arc<()>>) -> Self {
+        Self {
+            raw_ref,
+            _native_root: native_root,
+        }
     }
 
     pub(crate) fn raw_ref(&self) -> u32 {

@@ -196,6 +196,7 @@ mod tests {
     fn single_version_visibility_passes_all_typed_reads_to_current_state() {
         let visibility = SingleVersionVisibility;
         let granule = GranuleId::TGlobal {
+            volatile_owner: None,
             instance: None,
             global_index: 0,
         };

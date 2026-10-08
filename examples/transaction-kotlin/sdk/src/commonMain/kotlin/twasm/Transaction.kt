@@ -2,11 +2,19 @@ package twasm
 
 @Target(AnnotationTarget.CLASS)
 @Retention(AnnotationRetention.BINARY)
-annotation class Persistent
+annotation class TxnClass
 
 @Target(AnnotationTarget.FUNCTION)
 @Retention(AnnotationRetention.BINARY)
 annotation class TxnFunc
+
+@Target(AnnotationTarget.PROPERTY)
+@Retention(AnnotationRetention.BINARY)
+annotation class TxnPersistent
+
+@Target(AnnotationTarget.PROPERTY)
+@Retention(AnnotationRetention.BINARY)
+annotation class TxnGlobal
 
 class TxRef<T> internal constructor(val value: T)
 
@@ -20,9 +28,11 @@ fun <T> make_txn_ref(value: T): TxRef<T> =
 fun <T> TxRef<T>.get(): T =
     value
 
-inline fun transaction(block: () -> Unit) {
-    block()
-}
+expect inline fun abortTransaction(code: Int = 1)
+
+class TransactionAbortedException : IllegalStateException("transaction aborted")
+
+expect inline fun <T> transaction(block: () -> T): T
 
 @Suppress("UNUSED_PARAMETER")
 inline fun <reified T> root(name: String): T {

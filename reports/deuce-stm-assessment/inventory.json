@@ -1,0 +1,303 @@
+{
+  "source_counts": {
+    "test": 5,
+    "jstamp": 91,
+    "org": 230
+  },
+  "java_files": 326,
+  "junit": [
+    {
+      "path": "src/test/org/deuce/benchmark/stmbench7/test/backend/IndexTest.java",
+      "framework": "JUnit4",
+      "methods": ["testPut", "testPutIfAbsent", "testGet", "testGetRange", "testRemove", "testIterator", "randomTest"],
+      "ant_selected": false,
+      "assessment": "Ordered-index utility behavior; independent Kotlin collection implementation and Rust BTreeMap oracle, not STM equivalence"
+    },
+    {
+      "path": "src/test/org/deuce/utest/agent/AgentTest.java",
+      "methods": [
+        "testCreateMethod",
+        "testCreateConstructor",
+        "testCreateMethodWithCode"
+      ],
+      "ant_selected": true,
+      "assessment": "JVM agent/reflection contract; not a direct Wasm test"
+    },
+    {
+      "path": "src/test/org/deuce/utest/bank/AccountTest.java",
+      "methods": [
+        "testTransfer"
+      ],
+      "ant_selected": true,
+      "assessment": "Candidate serial state/transfer port; static state needs explicit modeling"
+    },
+    {
+      "path": "src/test/org/deuce/utest/basic/AbortTest.java",
+      "methods": [
+        "testAbort"
+      ],
+      "ant_selected": true,
+      "assessment": "Needs retry policy and retryable/user-abort distinction"
+    },
+    {
+      "path": "src/test/org/deuce/utest/basic/AtomicBlockIDTest.java",
+      "methods": [
+        "testAbort"
+      ],
+      "ant_selected": true,
+      "assessment": "JVM agent/reflection contract; not a direct Wasm test"
+    },
+    {
+      "path": "src/test/org/deuce/utest/basic/EnumTest.java",
+      "methods": [
+        "testInheritanceAccess"
+      ],
+      "ant_selected": true,
+      "assessment": "Candidate language-layout port; compile/rewriter verification required"
+    },
+    {
+      "path": "src/test/org/deuce/utest/basic/FieldsInheritanceTest.java",
+      "methods": [
+        "testInheritanceAccess"
+      ],
+      "ant_selected": true,
+      "assessment": "Candidate language-layout port; compile/rewriter verification required"
+    },
+    {
+      "path": "src/test/org/deuce/utest/basic/InterfaceConstant.java",
+      "methods": [
+        "testAccessConstant"
+      ],
+      "ant_selected": false,
+      "assessment": "Candidate serial state/transfer port; static state needs explicit modeling"
+    },
+    {
+      "path": "src/test/org/deuce/utest/basic/IrrevocableContextTest.java",
+      "methods": [
+        "testIrrevocableCalled"
+      ],
+      "ant_selected": true,
+      "assessment": "Unsupported irrevocability or transaction suspension semantics"
+    },
+    {
+      "path": "src/test/org/deuce/utest/basic/IrrevocableTest.java",
+      "methods": [
+        "testIrrevocableCalled"
+      ],
+      "ant_selected": true,
+      "assessment": "Unsupported irrevocability or transaction suspension semantics"
+    },
+    {
+      "path": "src/test/org/deuce/utest/basic/PrivateInnerClassTest.java",
+      "methods": [
+        "testPrivateInner"
+      ],
+      "ant_selected": true,
+      "assessment": "Candidate language-layout port; compile/rewriter verification required"
+    },
+    {
+      "path": "src/test/org/deuce/utest/basic/SerialStaticTest.java",
+      "methods": [
+        "testSingleRead",
+        "testMultiRead",
+        "testSingleWrite",
+        "testMultiWrite"
+      ],
+      "ant_selected": true,
+      "assessment": "Candidate serial state/transfer port; static state needs explicit modeling"
+    },
+    {
+      "path": "src/test/org/deuce/utest/basic/SerialTest.java",
+      "methods": [
+        "testSingleRead",
+        "testMultiRead",
+        "testSingleWrite",
+        "testMultiWrite"
+      ],
+      "ant_selected": true,
+      "assessment": "Candidate serial state/transfer port; static state needs explicit modeling"
+    },
+    {
+      "path": "src/test/org/deuce/utest/basic/SingleStaticUpdate.java",
+      "methods": [
+        "testSimpleAdd",
+        "testSimpleAddAndDec"
+      ],
+      "ant_selected": false,
+      "assessment": "Candidate serial scalar/array/reference port with static object wrapper and nested BooleanArray coverage"
+    },
+    {
+      "path": "src/test/org/deuce/utest/basic/SingleStaticUpdateInnerClass.java",
+      "methods": [
+        "testSimpleAdd",
+        "testSimpleAddAndDec"
+      ],
+      "ant_selected": false,
+      "assessment": "Candidate serial state/transfer port; static state needs explicit modeling"
+    },
+    {
+      "path": "src/test/org/deuce/utest/basic/SingleUpdate.java",
+      "methods": [
+        "testSimpleAdd",
+        "testSimpleAddAndDec",
+        "testArrayOutofBoundAccess"
+      ],
+      "ant_selected": false,
+      "assessment": "Candidate scalar/array/reference port; array exception handling requires review"
+    },
+    {
+      "path": "src/test/org/deuce/utest/basic/SingleUpdateInnerClass.java",
+      "methods": [
+        "testSimpleAdd",
+        "testSimpleAddAndDec"
+      ],
+      "ant_selected": false,
+      "assessment": "Candidate serial state/transfer port; static state needs explicit modeling"
+    },
+    {
+      "path": "src/test/org/deuce/utest/basic/StaticBlockTest.java",
+      "methods": [
+        "teststaticBlock"
+      ],
+      "ant_selected": true,
+      "assessment": "Candidate serial state/transfer port; static state needs explicit modeling"
+    },
+    {
+      "path": "src/test/org/deuce/utest/basic/StaticFieldInheritanceTest.java",
+      "methods": [
+        "testInheritanceAccess"
+      ],
+      "ant_selected": false,
+      "assessment": "Candidate language-layout port; compile/rewriter verification required"
+    },
+    {
+      "path": "src/test/org/deuce/utest/basic/UnsafewTest.java",
+      "methods": [
+        "testUnsafeWrite",
+        "testUnsafeWithAtomic",
+        "testRepeatUnsafe",
+        "testAtomicUnsafe"
+      ],
+      "ant_selected": true,
+      "assessment": "Unsupported irrevocability or transaction suspension semantics"
+    },
+    {
+      "path": "src/test/org/deuce/utest/parallel/ParallelAbortTest.java",
+      "methods": [
+        "testPrallelAbort"
+      ],
+      "ant_selected": true,
+      "assessment": "Needs actual concurrent Kotlin worker/shared-object harness, retries, and retryable/user-abort distinction"
+    },
+    {
+      "path": "src/test/org/deuce/utest/parallel/SerialStaticTest.java",
+      "methods": [
+        "testSingleRead",
+        "testMultiRead",
+        "testSingleWrite",
+        "testMultiWrite"
+      ],
+      "ant_selected": true,
+      "assessment": "Candidate serial state/transfer port; static state needs explicit modeling"
+    },
+    {
+      "path": "src/test/org/deuce/utest/parallel/SerialTest.java",
+      "methods": [
+        "testSingleRead",
+        "testMultiRead",
+        "testSingleWrite",
+        "testMultiWrite"
+      ],
+      "ant_selected": true,
+      "assessment": "Candidate serial state/transfer port; static state needs explicit modeling"
+    },
+    {
+      "path": "src/test/org/deuce/utest/parallel/SingleStaticUpdateInnerClass.java",
+      "methods": [
+        "testSimpleAdd",
+        "testSimpleAddAndDec"
+      ],
+      "ant_selected": false,
+      "assessment": "Candidate serial state/transfer port; static state needs explicit modeling"
+    },
+    {
+      "path": "src/test/org/deuce/utest/parallel/SingleUpdate.java",
+      "methods": [
+        "testSimpleAdd",
+        "testSimpleAddAndDec"
+      ],
+      "ant_selected": false,
+      "assessment": "Candidate scalar/array/reference port; array exception handling requires review"
+    },
+    {
+      "path": "src/test/org/deuce/utest/parallel/SingleUpdateInnerClass.java",
+      "methods": [
+        "testSimpleAdd",
+        "testSimpleAddAndDec"
+      ],
+      "ant_selected": false,
+      "assessment": "Candidate serial state/transfer port; static state needs explicit modeling"
+    },
+    {
+      "path": "src/test/org/deuce/utest/parallel/StaticUpdate.java",
+      "methods": [
+        "testSimpleAdd"
+      ],
+      "ant_selected": false,
+      "assessment": "Needs actual concurrent Kotlin worker/shared-object harness and retries"
+    },
+    {
+      "path": "src/test/org/deuce/utest/reflection/AddressUtilTest.java",
+      "methods": [
+        "testGetAddress",
+        "testGetInheritAddress",
+        "testGetExtendAddress",
+        "testGetStaticAddress",
+        "testGetStaticInheritAddress",
+        "testGetStaticExtendAddress",
+        "testFailonFieldNotFound",
+        "testFailonWrongAccessType"
+      ],
+      "ant_selected": true,
+      "assessment": "JVM agent/reflection contract; not a direct Wasm test"
+    },
+    {
+      "path": "src/test/org/deuce/utest/reflection/AnnotationTest.java",
+      "methods": [
+        "testAnnotation"
+      ],
+      "ant_selected": true,
+      "assessment": "JVM agent/reflection contract; not a direct Wasm test"
+    },
+    {
+      "path": "src/test/org/deuce/utest/transform/util/BloomFilterTest.java",
+      "methods": [
+        "testCheckInFilter",
+        "testCheckNotInFilter",
+        "testCheckClearFilter",
+        "testCheckManyInFilter"
+      ],
+      "ant_selected": true,
+      "assessment": "Pure utility algorithms portable separately; not transaction semantics"
+    },
+    {
+      "path": "src/test/org/deuce/utest/transform/util/IgnoreTreeTest.java",
+      "methods": [
+        "testCheckContainsAll",
+        "testCheckContainsAllJava",
+        "testCheckContainsAllJavaStar",
+        "testCheckContains",
+        "testCheckContainsClass",
+        "testCheckContainsFewClass",
+        "testCheckContainsFewPackages",
+        "testCheckContainsFewPackagesAndClasses",
+        "testCheckContainsFewPackagesAndContainsClasses",
+        "testCheckNotContains",
+        "testCheckNotContainsAll",
+        "testCheckNotContainsClass"
+      ],
+      "ant_selected": true,
+      "assessment": "Pure utility algorithms portable separately; not transaction semantics"
+    }
+  ]
+}

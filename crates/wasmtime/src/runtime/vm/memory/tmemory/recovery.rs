@@ -611,6 +611,47 @@ fn replay_streams_parallel(
 }
 
 impl RecoveredRegion {
+    pub(crate) fn committed_global_root_bindings(
+        &self,
+    ) -> Result<Vec<(u64, Option<crate::runtime::transaction::ObjectId>)>> {
+        let source = self
+            .cloned_mapped_region_source()
+            .context("recovered roots have no mapped region source")?;
+        let mut bindings = Vec::new();
+        for winner in &self.winners {
+            let domain = packed_granule_domain(winner.logical_id)?;
+            ensure!(
+                domain != PackedGranuleDomain::TTable,
+                "checked module reopen does not support persistent tables"
+            );
+            if domain != PackedGranuleDomain::TGlobal {
+                continue;
+            }
+            with_publication_payload_from_source(
+                source.as_ref(),
+                winner.data_block,
+                winner.data_offset,
+                &mut |header, _, payload| {
+                    ensure!(
+                        header.logical_id == winner.logical_id
+                            && header.version == winner.version
+                            && header.role()? == TxDataRecordRole::TObjectPub
+                            && header.kind == PackedGranuleDomain::TGlobal as u16
+                            && payload.len() == 8,
+                        "invalid recovered global root publication"
+                    );
+                    let raw = u64::from_le_bytes(payload.try_into().unwrap());
+                    let root = raw
+                        .checked_sub(1)
+                        .map(|object_index| crate::runtime::transaction::ObjectId { object_index });
+                    bindings.push((winner.logical_id, root));
+                    Ok(())
+                },
+            )?;
+        }
+        Ok(bindings)
+    }
+
     pub(crate) fn merge_region_set(inputs: Vec<RecoveredRegionInput>) -> Result<RecoveredRegion> {
         ensure!(
             !inputs.is_empty(),

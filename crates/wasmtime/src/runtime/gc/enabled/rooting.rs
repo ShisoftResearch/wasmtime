@@ -438,6 +438,12 @@ impl PackedIndex {
 /// The set of all embedder-API GC roots in a single store/heap.
 #[derive(Debug, Default)]
 pub(crate) struct RootSet {
+    #[cfg(feature = "transaction")]
+    transaction_roots: alloc::collections::BTreeMap<u32, TransactionHostRoot>,
+    #[cfg(feature = "transaction")]
+    scoped_transaction_roots: alloc::collections::BTreeMap<u32, u32>,
+    #[cfg(feature = "transaction")]
+    next_transaction_root: u32,
     /// GC roots with arbitrary lifetime that are unrooted when
     /// liveness flags are cleared (seen during a trimming pass), for
     /// use with `OwnedRooted<T>`.
@@ -465,12 +471,25 @@ pub(crate) struct RootSet {
 struct LifoRoot {
     generation: u32,
     gc_ref: VMGcRef,
+    #[cfg(feature = "transaction")]
+    transaction_root: Option<u32>,
+}
+
+#[cfg(feature = "transaction")]
+#[derive(Debug)]
+struct TransactionHostRoot {
+    handle: u32,
+    owned: Option<Weak<()>>,
 }
 
 impl RootSet {
     pub(crate) fn trace_roots(&mut self, gc_roots_list: &mut GcRootsList) {
         log::trace!("Begin trace user LIFO roots");
         for root in &mut self.lifo_roots {
+            #[cfg(feature = "transaction")]
+            if root.transaction_root.is_some() {
+                continue;
+            }
             unsafe {
                 gc_roots_list.add_vmgcref_root((&mut root.gc_ref).into(), "user LIFO root");
             }
@@ -525,6 +544,13 @@ impl RootSet {
 
         let mut lifo_roots = mem::take(&mut self.lifo_roots);
         for root in lifo_roots.drain(scope..) {
+            #[cfg(feature = "transaction")]
+            if let Some(index) = root.transaction_root {
+                if let Some(root) = self.transaction_roots.remove(&index) {
+                    self.scoped_transaction_roots.remove(&root.handle);
+                }
+                continue;
+            }
             // Only drop the GC reference if we actually have a GC store. How
             // can we have a GC reference but not a GC store? If we've only
             // created `i31refs`, we never force a GC store's allocation. This
@@ -550,12 +576,76 @@ impl RootSet {
         let generation = self.lifo_generation;
         let index = self.lifo_roots.len();
         let index = PackedIndex::new_lifo(index);
-        self.lifo_roots.push(LifoRoot { generation, gc_ref });
+        self.lifo_roots.push(LifoRoot {
+            generation,
+            gc_ref,
+            #[cfg(feature = "transaction")]
+            transaction_root: None,
+        });
         GcRootIndex {
             store_id,
             generation,
             index,
         }
+    }
+
+    #[cfg(feature = "transaction")]
+    pub(crate) fn push_transaction_root(&mut self, handle: u32) -> u32 {
+        if let Some(index) = self.scoped_transaction_roots.get(&handle) {
+            return *index;
+        }
+        let index = self.insert_transaction_root(handle, None);
+        self.scoped_transaction_roots.insert(handle, index);
+        self.lifo_roots.push(LifoRoot {
+            generation: self.lifo_generation,
+            gc_ref: VMGcRef::from_raw_u32(1).unwrap(),
+            transaction_root: Some(index),
+        });
+        index
+    }
+
+    #[cfg(feature = "transaction")]
+    pub(crate) fn push_owned_transaction_root(&mut self, handle: u32) -> (u32, Arc<()>) {
+        let alive = Arc::new(());
+        let index = self.insert_transaction_root(handle, Some(Arc::downgrade(&alive)));
+        (index, alive)
+    }
+
+    #[cfg(feature = "transaction")]
+    fn insert_transaction_root(&mut self, handle: u32, owned: Option<Weak<()>>) -> u32 {
+        let index = self.next_transaction_root;
+        self.next_transaction_root = index
+            .checked_add(1)
+            .expect("transaction root index overflow");
+        self.transaction_roots
+            .insert(index, TransactionHostRoot { handle, owned });
+        index
+    }
+
+    #[cfg(feature = "transaction")]
+    pub(crate) fn transaction_root_handle(&self, index: u32) -> Option<u32> {
+        let root = self.transaction_roots.get(&index)?;
+        if root
+            .owned
+            .as_ref()
+            .is_some_and(|alive| alive.strong_count() == 0)
+        {
+            return None;
+        }
+        Some(root.handle)
+    }
+
+    #[cfg(feature = "transaction")]
+    pub(crate) fn transaction_root_handles(&mut self) -> Vec<u32> {
+        self.transaction_roots.retain(|_, root| {
+            root.owned
+                .as_ref()
+                .is_none_or(|alive| alive.strong_count() != 0)
+        });
+        self.transaction_roots
+            .values()
+            .map(|root| root.handle)
+            .collect()
     }
 
     /// Trim any stale (dropped) owned roots.

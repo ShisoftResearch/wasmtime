@@ -703,6 +703,14 @@ harness = false
 [[example]]
 name = "tokio"
 
+[[example]]
+name = "transaction_storage"
+required-features = ["transaction", "cranelift", "wat", "gc-copying"]
+
+[[example]]
+name = "transaction_benchmark"
+required-features = ["transaction", "cranelift", "wat", "gc-copying"]
+
 [[bench]]
 name = "compile"
 harness = false

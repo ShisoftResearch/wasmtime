@@ -1582,7 +1582,7 @@ impl<'a, 'data> Translator<'a, 'data> {
                     let index = GlobalIndex::from_u32(export.index);
                     EntityIndex::Global(index)
                 }
-                wasmparser::ExternalKind::TGlobal => {
+                wasmparser::ExternalKind::TGlobal | wasmparser::ExternalKind::PGlobal => {
                     EntityIndex::TGlobal(TGlobalIndex::from_u32(export.index))
                 }
                 wasmparser::ExternalKind::Tag => {
@@ -1675,7 +1675,8 @@ impl<'a, 'data> Translator<'a, 'data> {
             wasmparser::ExternalKind::Tag => LocalInitializer::AliasExportTag(instance, name),
             wasmparser::ExternalKind::TTable
             | wasmparser::ExternalKind::TMemory
-            | wasmparser::ExternalKind::TGlobal => {
+            | wasmparser::ExternalKind::TGlobal
+            | wasmparser::ExternalKind::PGlobal => {
                 return Err(crate::WasmError::Unsupported(
                     "transactional core aliases in components are not supported".into(),
                 )

@@ -461,6 +461,22 @@ impl Instance {
         }
     }
 
+    #[cfg(feature = "transaction")]
+    pub(crate) fn transaction_element_root_handles(mut self: Pin<&mut Self>) -> Vec<u32> {
+        let mut roots = Vec::new();
+        for segment in self.as_mut().passive_elements_mut().iter_mut() {
+            if segment.needs_transaction_rooting {
+                roots.extend(segment.elements.iter().map(ValRaw::get_anyref));
+            }
+        }
+        for segment in self.passive_telements_mut().iter_mut() {
+            if segment.needs_transaction_rooting {
+                roots.extend(segment.elements.iter().map(ValRaw::get_anyref));
+            }
+        }
+        roots
+    }
+
     /// Converts a raw `VMContext` pointer into a raw `Instance` pointer.
     ///
     /// # Safety
@@ -2313,6 +2329,8 @@ impl<T: InstanceLayout> Drop for OwnedInstance<T> {
 #[derive(Debug)]
 pub(crate) struct PassiveElementSegment {
     needs_gc_rooting: bool,
+    #[cfg(feature = "transaction")]
+    needs_transaction_rooting: bool,
     elements: TryVec<ValRaw>,
 }
 
@@ -2323,6 +2341,9 @@ impl PassiveElementSegment {
         elements.resize_with(capacity, || ValRaw::null())?;
         Ok(Self {
             needs_gc_rooting: ty.is_vmgcref_type_and_not_i31(),
+            #[cfg(feature = "transaction")]
+            needs_transaction_rooting: ty.is_transactional_ref()
+                && ty.heap_type.top() == wasmtime_environ::WasmHeapTopType::Any,
             elements,
         })
     }

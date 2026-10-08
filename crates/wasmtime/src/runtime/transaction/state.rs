@@ -1,5 +1,6 @@
 use crate::runtime::transaction::concurrency::TransactionConflictAction;
 use alloc::sync::Arc;
+use core::sync::atomic::{AtomicU64, Ordering};
 use wasmtime_environ::VMSharedTypeIndex;
 
 use super::object_table::default_type_layout_id_for_kind;
@@ -12,6 +13,7 @@ use super::visibility::{
 use super::*;
 
 const TRANSACTION_LOCAL_OBJECT_ID_BASE: u64 = 1u64 << 63;
+static NEXT_VOLATILE_GLOBAL_DOMAIN: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum PendingTfuncTailEntry {
@@ -31,6 +33,9 @@ pub(crate) struct TransactionState {
     pub(super) persistent_gc_policy: Arc<dyn TransactionPersistentGc>,
     pub(super) persistent_roots: BTreeMap<PersistentRootKey, BTreeSet<ObjectId>>,
     pub(super) persistent_root_versions: BTreeMap<PersistentRootKey, u32>,
+    pub(super) unbound_recovered_globals: BTreeSet<PersistentRootKey>,
+    pub(crate) recovered_global_bindings: BTreeMap<PersistentRootKey, Option<ObjectId>>,
+    pub(crate) checked_module_layouts: BTreeMap<VMSharedTypeIndex, TypeLayoutId>,
     pub(super) next_id: u64,
     pub(super) shared_region_runtime: Option<TransactionRegionRuntime>,
     pub(super) terminal_commit_active: bool,
@@ -42,6 +47,8 @@ pub(crate) struct TransactionState {
     pub(super) selected_visibility: Option<SelectedTransactionVisibility>,
     pub(super) visibility_snapshot: Option<SelectedVisibilitySnapshot>,
     pub(super) suspended: BTreeMap<TransactionId, TransactionWorkspace>,
+    pub(super) volatile_global_domain: u64,
+    pub(super) nonpersistent_globals: BTreeSet<GranuleId>,
     pub(super) staged_globals: BTreeMap<GranuleId, GlobalSnapshot>,
     pub(super) staged_granules: BTreeMap<GranuleId, Vec<u8>>,
     pub(super) staged_memory_sizes: BTreeMap<GranuleId, u64>,
@@ -52,6 +59,7 @@ pub(crate) struct TransactionState {
     pub(super) staged_objects: BTreeMap<ObjectId, StagedObjectRecord>,
     pub(super) pending_persistent_root_versions: BTreeMap<PersistentRootKey, u32>,
     pub(super) promoted_objects: BTreeMap<ObjectId, ObjectId>,
+    pub(super) escaped_objects: BTreeSet<ObjectId>,
     pub(super) promoted_gc_refs: BTreeMap<u32, ObjectId>,
     pub(super) durable_leaf_gc_refs: BTreeSet<u32>,
     pub(super) local_object_table: TransactionLocalObjectTable,
@@ -90,6 +98,7 @@ pub(super) struct TransactionWorkspace {
     staged_objects: BTreeMap<ObjectId, StagedObjectRecord>,
     pending_persistent_root_versions: BTreeMap<PersistentRootKey, u32>,
     promoted_objects: BTreeMap<ObjectId, ObjectId>,
+    escaped_objects: BTreeSet<ObjectId>,
     promoted_gc_refs: BTreeMap<u32, ObjectId>,
     durable_leaf_gc_refs: BTreeSet<u32>,
     local_object_table: TransactionLocalObjectTable,
@@ -187,6 +196,9 @@ impl Default for TransactionState {
             persistent_gc_policy: Arc::new(CurrentStatePersistentGc),
             persistent_roots: BTreeMap::new(),
             persistent_root_versions: BTreeMap::new(),
+            unbound_recovered_globals: BTreeSet::new(),
+            recovered_global_bindings: BTreeMap::new(),
+            checked_module_layouts: BTreeMap::new(),
             next_id: 10_001,
             shared_region_runtime: None,
             terminal_commit_active: false,
@@ -196,6 +208,8 @@ impl Default for TransactionState {
             selected_visibility: None,
             visibility_snapshot: None,
             suspended: BTreeMap::new(),
+            volatile_global_domain: NEXT_VOLATILE_GLOBAL_DOMAIN.fetch_add(1, Ordering::Relaxed),
+            nonpersistent_globals: BTreeSet::new(),
             staged_globals: BTreeMap::new(),
             staged_granules: BTreeMap::new(),
             staged_memory_sizes: BTreeMap::new(),
@@ -206,6 +220,7 @@ impl Default for TransactionState {
             staged_objects: BTreeMap::new(),
             pending_persistent_root_versions: BTreeMap::new(),
             promoted_objects: BTreeMap::new(),
+            escaped_objects: BTreeSet::new(),
             promoted_gc_refs: BTreeMap::new(),
             durable_leaf_gc_refs: BTreeSet::new(),
             local_object_table: TransactionLocalObjectTable::default(),
@@ -599,6 +614,8 @@ pub(crate) enum GlobalSnapshot {
     F64(u64),
     V128([u8; 16]),
     GcRef(u32),
+    #[cfg(feature = "transaction-mvcc")]
+    PersistentObjectRef(ObjectId),
     /// A GC-managed exact `textern` wrapper and the native transactional
     /// identity it externalizes. The wrapper is stored in the live global;
     /// the inner identity supplies durable object-root reachability.
@@ -620,7 +637,7 @@ pub(crate) enum TableElementSnapshot {
 }
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub(super) enum PersistentRootKey {
+pub(crate) enum PersistentRootKey {
     Global {
         instance: Option<u32>,
         global_index: u32,
@@ -1029,14 +1046,12 @@ impl TransactionState {
 
     pub(crate) fn request_tfunc_tail_start(&mut self) -> Result<()> {
         ensure!(
-            self.active.is_none(),
-            "transactional tail target is already active"
-        );
-        ensure!(
             self.pending_tfunc_tail_entry.is_none(),
             "transactional tail-call transition is already pending"
         );
-        self.pending_tfunc_tail_entry = Some(PendingTfuncTailEntry::Start);
+        if self.active.is_none() {
+            self.pending_tfunc_tail_entry = Some(PendingTfuncTailEntry::Start);
+        }
         Ok(())
     }
 
@@ -1435,26 +1450,32 @@ impl TransactionState {
         current_version: u64,
     ) -> Result<bool> {
         #[cfg(feature = "transaction-mvcc")]
-        {
-            let _ = current_version;
+        if !matches!(
+            granule,
+            GranuleId::VolatileObject { .. } | GranuleId::TData { .. } | GranuleId::TElem { .. }
+        ) {
             self.ensure_active()?;
             return Ok(self.read_granules.insert(granule));
         }
-        #[cfg(not(feature = "transaction-mvcc"))]
-        {
-            self.ensure_active()?;
-            let transaction = self.active_transaction_required()?;
+        self.acquire_single_version_granule_read(granule, current_version)
+    }
+
+    fn acquire_single_version_granule_read(
+        &mut self,
+        granule: GranuleId,
+        current_version: u64,
+    ) -> Result<bool> {
+        self.ensure_active()?;
+        let transaction = self.active_transaction_required()?;
+        let current_version = self.current_version_for_granule(granule, current_version)?;
+        let action = self.acquire_granule_read_authority(transaction, granule, current_version)?;
+        let refresh_after_abort = action.aborted_transaction().is_some();
+        self.handle_conflict_action(action)?;
+        if refresh_after_abort {
             let current_version = self.current_version_for_granule(granule, current_version)?;
-            let action =
-                self.acquire_granule_read_authority(transaction, granule, current_version)?;
-            let refresh_after_abort = action.aborted_transaction().is_some();
-            self.handle_conflict_action(action)?;
-            if refresh_after_abort {
-                let current_version = self.current_version_for_granule(granule, current_version)?;
-                self.refresh_read_version_authority(transaction, granule, current_version)?;
-            }
-            Ok(self.read_granules.insert(granule))
+            self.refresh_read_version_authority(transaction, granule, current_version)?;
         }
+        Ok(self.read_granules.insert(granule))
     }
 
     pub(crate) fn acquire_granule_write(
@@ -1530,8 +1551,6 @@ impl TransactionState {
         F: FnMut(&StagedRecord) -> Result<()>,
     {
         self.ensure_active()?;
-        #[cfg(feature = "transaction-mvcc")]
-        let _ = current_version_fn;
         #[cfg(not(feature = "transaction-mvcc"))]
         let mut current_version_fn = current_version_fn;
         #[cfg(all(
@@ -1540,6 +1559,8 @@ impl TransactionState {
         ))]
         let _certification = self.acquire_active_optimistic_certification()?;
         let result = (|| {
+            #[cfg(feature = "transaction-mvcc")]
+            self.validate_active_reads_with(current_version_fn)?;
             #[cfg(not(feature = "transaction-mvcc"))]
             self.validate_active_read_granules_with(&mut current_version_fn)?;
             #[cfg(not(feature = "transaction-mvcc"))]
@@ -1580,8 +1601,18 @@ impl TransactionState {
     {
         #[cfg(feature = "transaction-mvcc")]
         {
-            let _ = current_version_fn;
             self.ensure_active()?;
+            let mut current_version_fn = current_version_fn;
+            for granule in self.active_read_granules()? {
+                if matches!(
+                    granule,
+                    GranuleId::VolatileObject { .. }
+                        | GranuleId::TData { .. }
+                        | GranuleId::TElem { .. }
+                ) {
+                    self.validate_active_read(granule, current_version_fn(granule)?)?;
+                }
+            }
             return Ok(());
         }
         #[cfg(not(feature = "transaction-mvcc"))]
@@ -1618,12 +1649,13 @@ impl TransactionState {
         current_version: u64,
     ) -> Result<()> {
         #[cfg(feature = "transaction-mvcc")]
-        {
-            let _ = (granule, current_version);
+        if !matches!(
+            granule,
+            GranuleId::VolatileObject { .. } | GranuleId::TData { .. } | GranuleId::TElem { .. }
+        ) {
             self.ensure_active()?;
             return Ok(());
         }
-        #[cfg(not(feature = "transaction-mvcc"))]
         {
             let transaction = self.active_transaction_required()?;
             let current_version = self.current_version_for_granule(granule, current_version)?;
@@ -1685,6 +1717,10 @@ impl TransactionState {
             return Ok(0);
         };
         if let Some(runtime) = &self.shared_region_runtime {
+            #[cfg(feature = "transaction-mvcc")]
+            if !object_table.is_persistent(object_id)? {
+                return runtime.versioned_granule_version(granule);
+            }
             return runtime.persistent_object_directory_version(object_id);
         }
         object_table.version(object_id)
@@ -2103,6 +2139,7 @@ impl TransactionState {
             let GranuleId::TGlobal {
                 instance,
                 global_index,
+                ..
             } = *key
             else {
                 bail!("staged global map contains non-global key");
@@ -2205,8 +2242,11 @@ impl TransactionState {
         runtime_type_index: Option<VMSharedTypeIndex>,
     ) -> Result<ObjectId> {
         self.ensure_active()?;
-        self.local_object_table
-            .allocate_struct(fields, runtime_type_index)
+        let object = self
+            .local_object_table
+            .allocate_struct(fields, runtime_type_index)?;
+        self.assign_checked_local_type_layout(object, runtime_type_index)?;
+        Ok(object)
     }
 
     pub(crate) fn allocate_transaction_local_array(
@@ -2215,8 +2255,33 @@ impl TransactionState {
         runtime_type_index: Option<VMSharedTypeIndex>,
     ) -> Result<ObjectId> {
         self.ensure_active()?;
+        let object = self
+            .local_object_table
+            .allocate_array(elements, runtime_type_index)?;
+        self.assign_checked_local_type_layout(object, runtime_type_index)?;
+        Ok(object)
+    }
+
+    fn assign_checked_local_type_layout(
+        &mut self,
+        object: ObjectId,
+        runtime_type_index: Option<VMSharedTypeIndex>,
+    ) -> Result<()> {
+        if self.checked_module_layouts.is_empty() {
+            return Ok(());
+        }
+        let runtime =
+            runtime_type_index.context("checked persistent object has no runtime type")?;
+        let layout = self
+            .checked_module_layouts
+            .get(&runtime)
+            .context("persistent object type is outside the checked module")?;
         self.local_object_table
-            .allocate_array(elements, runtime_type_index)
+            .slots
+            .get_mut(&object)
+            .context("new transaction-local object is missing")?
+            .type_layout_id = layout.get();
+        Ok(())
     }
 
     pub(crate) fn transaction_ref_handle_for_object_id_avoiding<F>(
@@ -2342,11 +2407,84 @@ impl TransactionState {
         object_table.runtime_type_index(object_id)
     }
 
+    pub(crate) fn preserve_transaction_object(&mut self, object: ObjectId) -> Result<()> {
+        self.ensure_active()?;
+        self.escaped_objects.insert(object);
+        Ok(())
+    }
+
+    #[cfg(feature = "transaction-mvcc")]
+    pub(crate) fn has_staged_object_payloads(&self) -> bool {
+        !self.staged_objects.is_empty()
+    }
+
     pub(crate) fn finalize_transaction_local_objects_after_promotion(
         &mut self,
         object_table: &mut ObjectTable,
     ) -> Result<()> {
         self.ensure_active()?;
+
+        let mut pending = self.escaped_objects.iter().copied().collect::<Vec<_>>();
+        for &object in self.staged_objects.keys() {
+            if !self.local_object_table.contains(object) && !object_table.is_persistent(object)? {
+                pending.push(object);
+            }
+        }
+        let mut visited = BTreeSet::new();
+        let mut retained = BTreeMap::new();
+        while let Some(object) = pending.pop() {
+            if !visited.insert(object) || self.promoted_objects.contains_key(&object) {
+                continue;
+            }
+            let payload = if let Some(slot) = self.local_object_table.slot(object).cloned() {
+                let payload = self
+                    .staged_objects
+                    .get(&object)
+                    .map(|record| record.payload().clone())
+                    .unwrap_or_else(|| slot.payload.clone());
+                let shared = object_table.allocate_workspace_shared_payload_with_type_layout_id(
+                    ObjectPayload::default_for_kind(slot.kind)?,
+                    TypeLayoutId::new(slot.type_layout_id)
+                        .context("escaped object source layout id cannot be zero")?,
+                )?;
+                self.record_allocated_object(shared)?;
+                if let Some(runtime_type_index) = slot.runtime_type_index {
+                    object_table.set_runtime_type_index(shared, runtime_type_index)?;
+                }
+                retained.insert(object, (shared, payload.clone()));
+                payload
+            } else {
+                if object_table.is_persistent(object)? {
+                    continue;
+                }
+                self.staged_objects
+                    .get(&object)
+                    .map(|record| record.payload().clone())
+                    .map(Ok)
+                    .unwrap_or_else(|| object_table.payload(object))?
+            };
+            let values = match payload {
+                ObjectPayload::Struct(values) | ObjectPayload::Array(values) => values,
+            };
+            pending.extend(values.into_iter().filter_map(|value| match value {
+                ObjectValue::Ref(Some(object)) => Some(object),
+                _ => None,
+            }));
+        }
+        let mut remap = self.promoted_objects.clone();
+        remap.extend(
+            retained
+                .iter()
+                .map(|(&source, (shared, _))| (source, *shared)),
+        );
+        for (shared, mut payload) in retained.values().cloned() {
+            remap_object_payload_refs(&mut payload, &remap);
+            self.staged_objects
+                .insert(shared, StagedObjectRecord::new(payload));
+        }
+        for record in self.staged_objects.values_mut() {
+            remap_object_payload_refs(&mut record.payload, &remap);
+        }
 
         let local_handles = self
             .local_object_table
@@ -2360,24 +2498,21 @@ impl TransactionState {
             .collect::<Vec<_>>();
 
         for (handle, local_id) in local_handles {
-            let Some(promoted) = self.promoted_objects.get(&local_id).copied() else {
+            let Some(target) = remap.get(&local_id).copied() else {
                 continue;
             };
             ensure!(
-                self.allocated_objects.contains(&promoted),
-                "promoted transaction-local handle target was not recorded as allocated"
+                self.allocated_objects.contains(&target),
+                "escaped transaction-local handle target was not recorded as allocated"
             );
-            ensure!(
-                object_table.is_persistent(promoted)?,
-                "promoted transaction-local handle target must be persistent"
-            );
-            object_table.associate_transaction_ref_handle_for_object_id(handle, promoted)?;
+            object_table.associate_transaction_ref_handle_for_object_id(handle, target)?;
         }
 
         for local_id in local_object_ids {
             self.staged_objects.remove(&local_id);
         }
         self.local_object_table = TransactionLocalObjectTable::default();
+        self.escaped_objects.clear();
 
         Ok(())
     }
@@ -2506,6 +2641,11 @@ impl TransactionState {
         }
 
         self.staged_objects = staged_objects;
+        self.escaped_objects = self
+            .escaped_objects
+            .iter()
+            .map(|object| remap.get(object).copied().unwrap_or(*object))
+            .collect();
         self.promoted_objects = self
             .promoted_objects
             .iter()
@@ -2635,7 +2775,7 @@ impl TransactionState {
         value: GlobalSnapshot,
     ) -> Result<bool> {
         self.ensure_active()?;
-        let key = global_granule_id(owner_instance, global_index);
+        let key = self.global_granule_id(owner_instance, global_index);
         self.acquire_granule_write(key, 0)?;
         Ok(self.staged_globals.insert(key, value).is_none())
     }
@@ -2646,7 +2786,7 @@ impl TransactionState {
         global_index: u32,
     ) -> Option<GlobalSnapshot> {
         self.staged_globals
-            .get(&global_granule_id(owner_instance, global_index))
+            .get(&self.global_granule_id(owner_instance, global_index))
             .copied()
     }
 
@@ -3306,7 +3446,7 @@ impl TransactionState {
         owner_instance: Option<InstanceId>,
         global_index: u32,
     ) -> Result<bool> {
-        self.acquire_granule_read(global_granule_id(owner_instance, global_index), 0)
+        self.acquire_granule_read(self.global_granule_id(owner_instance, global_index), 0)
     }
 
     pub(crate) fn acquire_global_write_owned(
@@ -3314,7 +3454,7 @@ impl TransactionState {
         owner_instance: Option<InstanceId>,
         global_index: u32,
     ) -> Result<bool> {
-        self.acquire_granule_write(global_granule_id(owner_instance, global_index), 0)
+        self.acquire_granule_write(self.global_granule_id(owner_instance, global_index), 0)
     }
 
     pub(crate) fn acquire_object_read(
@@ -3325,6 +3465,13 @@ impl TransactionState {
         object_table.refresh_persistent_object_from_shared_directory(object_id)?;
         let granule = object_table.granule_id(object_id)?;
         let version = self.current_object_version_for_granule(granule, object_table)?;
+        #[cfg(feature = "transaction-mvcc")]
+        let acquired = if !object_table.is_persistent(object_id)? {
+            self.acquire_single_version_granule_read(granule, version)?
+        } else {
+            self.acquire_granule_read(granule, version)?
+        };
+        #[cfg(not(feature = "transaction-mvcc"))]
         let acquired = self.acquire_granule_read(granule, version)?;
         self.drain_conflict_aborted_allocated_objects(object_table)?;
         Ok(acquired)
@@ -3391,6 +3538,15 @@ impl TransactionState {
             .ok()
             .map(|slot| slot.persistent);
         if persistent == Some(false) {
+            #[cfg(feature = "transaction-mvcc")]
+            {
+                let granule = object_table.granule_id(object_id)?;
+                if self.owns_granule_read(granule) {
+                    let transaction = self.active_transaction_required()?;
+                    let version = self.current_object_version_for_granule(granule, object_table)?;
+                    self.validate_granule_read_authority(transaction, granule, version)?;
+                }
+            }
             return object_table.payload(object_id);
         }
         if persistent == Some(true) {
@@ -3686,7 +3842,7 @@ impl TransactionState {
                 continue;
             }
             let version = reserved_object_versions.get(&object_id).copied();
-            let mut publication = if pending {
+            let mut publication = if pending || !pending_in_place.is_empty() {
                 if let Some(version) = version {
                     object_table.workspace_shared_object_pending_publication_from_payload_with_record_version(
                             object_id,
@@ -3725,6 +3881,60 @@ impl TransactionState {
             || self.promoted_objects.get(&object) == Some(&object))
     }
 
+    pub(crate) fn global_granule_id(
+        &self,
+        owner_instance: Option<InstanceId>,
+        global_index: u32,
+    ) -> GranuleId {
+        let mut key = global_granule_id(owner_instance, global_index);
+        if self.nonpersistent_globals.contains(&key) {
+            if let GranuleId::TGlobal { volatile_owner, .. } = &mut key {
+                *volatile_owner = Some(self.volatile_global_domain);
+            }
+        }
+        key
+    }
+
+    pub(crate) fn global_is_persistent(key: GranuleId) -> bool {
+        matches!(
+            key,
+            GranuleId::TGlobal {
+                volatile_owner: None,
+                ..
+            }
+        )
+    }
+
+    pub(crate) fn register_global_persistence(
+        &mut self,
+        instance: InstanceId,
+        global_index: u32,
+        persistent: bool,
+    ) {
+        let key = GranuleId::TGlobal {
+            volatile_owner: None,
+            instance: Some(instance.as_u32()),
+            global_index,
+        };
+        if persistent {
+            self.nonpersistent_globals.remove(&key);
+        } else {
+            self.nonpersistent_globals.insert(key);
+        }
+    }
+
+    pub(crate) fn global_has_persistent_binding(
+        &self,
+        instance: InstanceId,
+        global_index: u32,
+    ) -> bool {
+        self.persistent_roots
+            .contains_key(&PersistentRootKey::Global {
+                instance: Some(instance.as_u32()),
+                global_index,
+            })
+    }
+
     pub(crate) fn staged_persistent_root_delta(
         &self,
         object_table: &ObjectTable,
@@ -3733,9 +3943,13 @@ impl TransactionState {
         let mut delta = PersistentRootDelta::default();
 
         for (&key, &value) in &self.staged_globals {
+            if !Self::global_is_persistent(key) {
+                continue;
+            }
             let GranuleId::TGlobal {
                 instance,
                 global_index,
+                ..
             } = key
             else {
                 bail!("staged global map contains non-global key");
@@ -3874,7 +4088,10 @@ impl TransactionState {
         delta.invalidates_reachable_cache = !self.staged_globals.is_empty()
             || !self.staged_table_elements.is_empty()
             || !publications.is_empty();
-        for &value in self.staged_globals.values() {
+        for (key, &value) in &self.staged_globals {
+            if !Self::global_is_persistent(*key) {
+                continue;
+            }
             let root = match value {
                 GlobalSnapshot::GcRef(gc_ref)
                 | GlobalSnapshot::ExternalizedRef { inner: gc_ref, .. } => self
@@ -4093,6 +4310,34 @@ impl TransactionState {
             message
         );
         Ok(())
+    }
+
+    pub(crate) fn can_collect_volatile_objects(&self) -> bool {
+        self.active.is_none()
+            && self.suspended.is_empty()
+            && current_thread_transaction().is_none()
+            && !self.terminal_commit_active
+            && self.pending_conflict_aborted_allocated_objects.is_empty()
+    }
+
+    pub(crate) fn collect_volatile_objects(
+        &mut self,
+        objects: &mut ObjectTable,
+        handles: &[u32],
+    ) -> Result<super::TransactionGcReport> {
+        ensure!(
+            self.can_collect_volatile_objects(),
+            "transactional collection requires quiescent transaction state"
+        );
+        self.with_persistent_gc_policy(objects, |policy, mvcc, state, objects| {
+            let mut roots = state.persistent_root_ids()?;
+            roots.extend(
+                handles.iter().filter_map(|handle| {
+                    objects.known_object_id_for_transaction_ref_handle(*handle)
+                }),
+            );
+            policy.collect_volatile_objects(mvcc, objects, roots)
+        })
     }
 
     #[cfg(feature = "transaction-mvcc")]
@@ -4522,6 +4767,14 @@ impl TransactionState {
             self.active.is_none() && current_thread_transaction().is_none(),
             "recovered persistent roots can only be installed outside an active transaction"
         );
+        let versions = versions.into_iter().collect::<Vec<_>>();
+        for (logical_id, _) in &versions {
+            if let Some(key @ PersistentRootKey::Global { .. }) =
+                persistent_root_key_from_logical_id(*logical_id)?
+            {
+                self.unbound_recovered_globals.insert(key);
+            }
+        }
         if let Some(runtime) = &self.shared_region_runtime {
             runtime.install_recovered_persistent_root_state(roots, versions)?;
             self.persistent_gc_state = None;
@@ -4537,6 +4790,92 @@ impl TransactionState {
                 .and_modify(|current| *current = (*current).max(version))
                 .or_insert(version);
         }
+        Ok(())
+    }
+
+    pub(crate) fn ensure_global_recovery_bound(
+        &self,
+        instance: InstanceId,
+        global_index: u32,
+    ) -> Result<()> {
+        let key = PersistentRootKey::Global {
+            instance: Some(instance.as_u32()),
+            global_index,
+        };
+        let shared_unbound = self
+            .shared_region_runtime
+            .as_ref()
+            .map(|runtime| runtime.global_recovery_is_unbound(key))
+            .transpose()?
+            .unwrap_or(false);
+        ensure!(
+            !shared_unbound && !self.unbound_recovered_globals.contains(&key),
+            "recovered transactional global requires rebinding before access or initialization"
+        );
+        Ok(())
+    }
+
+    pub(crate) fn install_recovered_global_bindings(
+        &mut self,
+        bindings: Vec<(u64, Option<ObjectId>)>,
+    ) -> Result<()> {
+        for (logical_id, root) in bindings {
+            let key = persistent_root_key_from_logical_id(logical_id)?
+                .context("recovered global has no persistent root key")?;
+            self.recovered_global_bindings.insert(key, root);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn install_shared_global_bindings_for_test(
+        &mut self,
+        instance: InstanceId,
+        globals: impl IntoIterator<Item = u32>,
+    ) -> Result<()> {
+        ensure!(
+            self.active.is_none() && current_thread_transaction().is_none(),
+            "shared globals must be bound before starting transactions"
+        );
+        let runtime = self
+            .shared_region_runtime
+            .as_ref()
+            .context("shared globals require a shared region runtime")?;
+        let mut bindings = BTreeMap::new();
+        for global_index in globals {
+            let key = PersistentRootKey::Global {
+                instance: Some(instance.as_u32()),
+                global_index,
+            };
+            if let Some(roots) = runtime.persistent_root_set(key)? {
+                ensure!(
+                    roots.len() <= 1,
+                    "shared global contains multiple root objects"
+                );
+                bindings.insert(key, roots.into_iter().next());
+            }
+        }
+        self.recovered_global_bindings = bindings;
+        Ok(())
+    }
+
+    pub(crate) fn complete_global_recovery_binding(
+        &mut self,
+        key: PersistentRootKey,
+    ) -> Result<()> {
+        let root = *self
+            .recovered_global_bindings
+            .get(&key)
+            .context("recovered global binding is missing")?;
+        if let Some(runtime) = &self.shared_region_runtime {
+            runtime.complete_global_recovery_binding(key, root)?;
+        }
+        self.unbound_recovered_globals.remove(&key);
+        self.persistent_roots
+            .insert(key, root.into_iter().collect());
+        if self.unbound_recovered_globals.is_empty() {
+            self.persistent_roots.remove(&PersistentRootKey::Recovered);
+        }
+        self.persistent_gc_state = None;
         Ok(())
     }
 
@@ -4585,7 +4924,7 @@ impl TransactionState {
         for (object_id, payload, persistent, pending) in updates {
             if persistent || pending {
                 let version = reserved_object_versions.get(&object_id).copied();
-                let mut publication = if pending {
+                let mut publication = if pending || !pending_in_place.is_empty() {
                     if let Some(version) = version {
                         object_table.workspace_shared_object_pending_publication_from_payload_with_record_version(
                             object_id,
@@ -4623,10 +4962,18 @@ impl TransactionState {
 
     pub(crate) fn validate_active_object_reads(&self, object_table: &ObjectTable) -> Result<()> {
         for granule in self.active_read_granules()? {
-            if object_granule_object_id(granule).is_none() {
+            let Some(object_id) = object_granule_object_id(granule) else {
+                continue;
+            };
+            let version = self.current_object_version_for_granule(granule, object_table)?;
+            #[cfg(feature = "transaction-mvcc")]
+            if !object_table.is_persistent(object_id)? {
+                let transaction = self.active_transaction_required()?;
+                self.validate_granule_read_authority(transaction, granule, version)?;
                 continue;
             }
-            let version = self.current_object_version_for_granule(granule, object_table)?;
+            #[cfg(not(feature = "transaction-mvcc"))]
+            let _ = object_id;
             self.validate_active_read(granule, version)?;
         }
         Ok(())
@@ -4653,7 +5000,7 @@ impl TransactionState {
         owner_instance: Option<InstanceId>,
         global_index: u32,
     ) -> bool {
-        self.owns_granule_read(global_granule_id(owner_instance, global_index))
+        self.owns_granule_read(self.global_granule_id(owner_instance, global_index))
     }
 
     pub(crate) fn owns_global_write_owned(
@@ -4661,7 +5008,7 @@ impl TransactionState {
         owner_instance: Option<InstanceId>,
         global_index: u32,
     ) -> bool {
-        self.owns_granule_write(global_granule_id(owner_instance, global_index))
+        self.owns_granule_write(self.global_granule_id(owner_instance, global_index))
     }
 
     pub(crate) fn owns_object_read(&self, object_id: ObjectId) -> bool {
@@ -5053,6 +5400,7 @@ impl TransactionState {
             staged_objects: mem::take(&mut self.staged_objects),
             pending_persistent_root_versions: mem::take(&mut self.pending_persistent_root_versions),
             promoted_objects: mem::take(&mut self.promoted_objects),
+            escaped_objects: mem::take(&mut self.escaped_objects),
             promoted_gc_refs: mem::take(&mut self.promoted_gc_refs),
             durable_leaf_gc_refs: mem::take(&mut self.durable_leaf_gc_refs),
             local_object_table: mem::take(&mut self.local_object_table),
@@ -5084,6 +5432,7 @@ impl TransactionState {
         self.staged_objects = workspace.staged_objects;
         self.pending_persistent_root_versions = workspace.pending_persistent_root_versions;
         self.promoted_objects = workspace.promoted_objects;
+        self.escaped_objects = workspace.escaped_objects;
         self.promoted_gc_refs = workspace.promoted_gc_refs;
         self.durable_leaf_gc_refs = workspace.durable_leaf_gc_refs;
         self.local_object_table = workspace.local_object_table;

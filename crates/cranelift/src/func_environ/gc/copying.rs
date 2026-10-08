@@ -431,6 +431,15 @@ impl GcCompiler for CopyingCompiler {
             .with_endianness(ir::Endianness::Little);
 
         match ty {
+            WasmStorageType::Val(WasmValType::Ref(reference))
+                if reference.is_transactional_ref()
+                    && matches!(
+                        reference.heap_type.top(),
+                        WasmHeapTopType::Any | WasmHeapTopType::Extern
+                    ) =>
+            {
+                builder.ins().store(flags, val, field_addr, 0);
+            }
             WasmStorageType::Val(WasmValType::Ref(r)) => match r.heap_type.top() {
                 WasmHeapTopType::Func => {
                     write_func_ref_at_addr(func_env, builder, r, flags, field_addr, val)?

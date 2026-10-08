@@ -318,6 +318,10 @@ impl StructRef {
                 "field value comes from the wrong store",
             );
             let ty = ty.element_type().unpack();
+            ensure!(
+                !matches!(ty, ValType::Ref(reference) if reference.is_transactional_ref()),
+                "ordinary GC structs cannot contain transactional reference fields"
+            );
             val.ensure_matches_ty(store, ty)
                 .context("field type mismatch")?;
         }

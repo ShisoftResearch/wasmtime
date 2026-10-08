@@ -13,12 +13,60 @@ use wasmtime::_internal::transaction_persistence::{
     reopen_and_recover_file_backed_region,
 };
 use wasmtime::anyhow::{Context, Result, bail, ensure};
-use wasmtime::{Config, Engine, Instance, Linker, Module, Store};
+use wasmtime::{
+    Collector, Config, Engine, Instance, Linker, Module, Store, TransactionModuleNamespace,
+};
+use wasmtime_transaction_tools::kotlin_inspect::{KotlinTableShapeReport, inspect_wasm_shape};
 use wasmtime_transaction_tools::kotlin_metadata::parse_kotlin_sidecar;
 use wasmtime_transaction_tools::kotlin_rewrite::rewrite_kotlin_module;
 
 static KOTLIN_BANK_BUILD: OnceLock<Mutex<Option<std::path::PathBuf>>> = OnceLock::new();
 const OBSOLETE_TRANSACTION_OBJECTS_CUSTOM_SECTION: &str = "shisoft.transaction.objects";
+
+#[test]
+fn kotlin_native_bulk_arrays_keep_distinct_source_and_destination() -> Result<()> {
+    let input = wat::parse_str(
+        r#"
+        (module
+          (type $bytes (array (mut i8)))
+          (data "abc")
+          (func (export "run") (result i32)
+            (local $source (ref null $bytes))
+            (local $destination (ref null $bytes))
+            i32.const 0 i32.const 3 array.new_data $bytes 0 local.set $source
+            i32.const 3 array.new_default $bytes local.set $destination
+            local.get $destination i32.const 0 local.get $source i32.const 0 i32.const 3
+            array.copy $bytes $bytes
+            local.get $destination i32.const 0 i32.const 90 i32.const 1 array.fill $bytes
+            local.get $destination i32.const 1 i32.const 0 i32.const 1 array.init_data $bytes 0
+            local.get $destination i32.const 0 array.get_u $bytes
+            local.get $destination i32.const 1 array.get_u $bytes i32.add
+            local.get $source i32.const 0 array.get_u $bytes i32.add))
+    "#,
+    )?;
+    let sidecar = parse_kotlin_sidecar(
+        br#"{
+        "version": 1, "module": "bulk",
+        "gcWasm": { "capture": "allModuleGcTypes", "denyTypes": [] },
+        "persistentTypes": [], "transactionFunctions": [], "roots": []
+    }"#
+        .as_slice(),
+    )?;
+    let (output, _) = rewrite_kotlin_module(&input, &sidecar)?;
+    let mut config = Config::new();
+    config.wasm_gc(true);
+    let engine = Engine::new(&config)?;
+    let module = Module::new(&engine, output)?;
+    let mut store = Store::new(&engine, ());
+    let instance = Instance::new(&mut store, &module, &[])?;
+    assert_eq!(
+        instance
+            .get_typed_func::<(), i32>(&mut store, "run")?
+            .call(&mut store, ())?,
+        284
+    );
+    Ok(())
+}
 
 fn gradle_available() -> bool {
     Command::new("gradle")
@@ -43,7 +91,11 @@ fn kotlin_bank_example_builds_to_wasm_wasi() -> Result<()> {
 }
 
 #[test]
-fn twasm_kotlin_inspects_tracked_bank_sidecar() -> Result<()> {
+fn twasm_kotlin_inspects_generated_bank_sidecar() -> Result<()> {
+    let Some(_) = build_kotlin_bank_example()? else {
+        println!("skipping generated Kotlin sidecar inspect: gradle is unavailable");
+        return Ok(());
+    };
     let output = Command::new(env!("CARGO"))
         .args([
             "run",
@@ -54,7 +106,7 @@ fn twasm_kotlin_inspects_tracked_bank_sidecar() -> Result<()> {
             "--",
             "inspect",
             "--metadata",
-            "examples/transaction-kotlin/bank/twasm.kotlin.json",
+            "examples/transaction-kotlin/bank/build/txnGlobals/twasm.kotlin.json",
         ])
         .output()
         .context("failed to run twasm-kotlin inspect")?;
@@ -66,9 +118,114 @@ fn twasm_kotlin_inspects_tracked_bank_sidecar() -> Result<()> {
     }
     let report: serde_json::Value = serde_json::from_slice(&output.stdout)?;
     assert_eq!(report["module"], "transaction-kotlin-bank");
-    assert_eq!(report["persistent_types"], 2);
+    assert_eq!(report["persistent_types"], 3);
     assert_eq!(report["transaction_functions"], 2);
     assert_eq!(report["roots"], 1);
+    Ok(())
+}
+
+#[test]
+fn kotlin_annotated_global_initialization_is_atomic_and_idempotent() -> Result<()> {
+    let Some(_) = build_kotlin_bank_example()? else {
+        println!("skipping Kotlin initialization test: gradle is unavailable");
+        return Ok(());
+    };
+    let project = Path::new("examples/transaction-kotlin/initialization-test");
+    let mut files = Vec::new();
+    collect_wasm_files(&project.join("build/compileSync"), &mut files)?;
+    let input = std::fs::read(
+        files
+            .into_iter()
+            .find(|path| {
+                path.extension()
+                    .is_some_and(|extension| extension == "wasm")
+            })
+            .context("missing Kotlin initialization test artifact")?,
+    )?;
+    let sidecar = parse_kotlin_sidecar(
+        std::fs::read(project.join("build/txnGlobals/twasm.kotlin.json"))?.as_slice(),
+    )?;
+    let (rewritten, _) = rewrite_kotlin_module(&input, &sidecar)?;
+    let mut config = Config::new();
+    config
+        .wasm_gc(true)
+        .wasm_function_references(true)
+        .wasm_tail_call(true);
+    let engine = Engine::new(&config)?;
+    let module = Module::new(&engine, &rewritten)?;
+    for abort in [true, false] {
+        let temp = tempfile::tempdir()?;
+        let log = temp.path().join("initialization.txlog");
+        let mut store = Store::new(&engine, wasmtime_wasi::WasiCtxBuilder::new().build_p1());
+        create_file_backed_storage_for_test(
+            &mut store,
+            temp.path().join("initialization.tmemory"),
+            log.clone(),
+            64,
+        )?;
+        let mut linker = Linker::new(&engine);
+        wasmtime_wasi::p1::add_to_linker_sync(&mut linker, |ctx| ctx)?;
+        let initializer_calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let calls = initializer_calls.clone();
+        linker.func_wrap("test", "abortInitialization", move || -> i32 {
+            calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            i32::from(abort)
+        })?;
+        let instance = linker.instantiate_with_transaction_module_namespace(
+            &mut store,
+            &module,
+            TransactionModuleNamespace::new(module_fingerprint_bytes_for_test(&rewritten)),
+        )?;
+        let result = instance
+            .get_typed_func::<(), ()>(&mut store, "_start")?
+            .call(&mut store, ());
+        if abort {
+            ensure!(
+                result.is_err(),
+                "aborted initializer unexpectedly completed startup"
+            );
+            let recovered = reopen_and_recover_file_backed_region(&log)?;
+            ensure!(
+                recovered.root_object_ids.is_empty(),
+                "aborted initializer published a root"
+            );
+            ensure!(
+                !recovered
+                    .object_winners
+                    .iter()
+                    .any(
+                        |winner| recovered_object_i64_field(&winner.record_bytes, 1, 0).ok()
+                            == Some(123)
+                    ),
+                "aborted initializer published its Account"
+            );
+        } else {
+            result?;
+            let initialize =
+                instance.get_typed_func::<(), ()>(&mut store, "__txn_global_initialize_0")?;
+            initialize.call(&mut store, ())?;
+            ensure!(
+                initializer_calls.load(std::sync::atomic::Ordering::SeqCst) == 1,
+                "initializer expression ran again for an initialized global"
+            );
+            let balance = instance.get_typed_func::<(), i64>(&mut store, "balance")?;
+            ensure!(
+                balance.call(&mut store, ())? == 123,
+                "incorrect initial balance"
+            );
+            let rollback =
+                instance.get_typed_func::<(), i32>(&mut store, "globalAssignmentRollback")?;
+            ensure!(
+                rollback.call(&mut store, ())? == 1,
+                "global assignment did not roll back with identity intact"
+            );
+            let recovered = reopen_and_recover_file_backed_region(&log)?;
+            ensure!(
+                recovered.root_object_ids.len() == 1,
+                "initializer published duplicate roots"
+            );
+        }
+    }
     Ok(())
 }
 
@@ -88,7 +245,7 @@ fn twasm_kotlin_inspects_tracked_bank_shape() -> Result<()> {
             "--",
             "inspect",
             "--metadata",
-            "examples/transaction-kotlin/bank/twasm.kotlin.json",
+            "examples/transaction-kotlin/bank/build/txnGlobals/twasm.kotlin.json",
             "--wasm",
         ])
         .arg(&wasm_path)
@@ -110,6 +267,56 @@ fn twasm_kotlin_inspects_tracked_bank_shape() -> Result<()> {
             >= 1
     );
     assert!(report["wasm_shape"]["struct_new_ops"].as_u64().unwrap_or(0) >= 1);
+    assert_eq!(report["wasm_shape"]["ordinary_tables"]["defined"], 0);
+    assert_eq!(report["wasm_shape"]["ordinary_tables"]["imported"], 0);
+    assert_eq!(report["wasm_shape"]["transactional_tables"]["defined"], 0);
+    assert!(report["wasm_shape"]["call_ref_ops"].as_u64().unwrap_or(0) >= 1);
+    Ok(())
+}
+
+#[test]
+fn kotlin_generated_modules_do_not_require_recoverable_tables() -> Result<()> {
+    let Some(_) = build_kotlin_bank_example()? else {
+        println!("skipping Kotlin table inspection: gradle is unavailable");
+        return Ok(());
+    };
+    for project in ["bank", "initialization-test", "reopen-test"] {
+        let project = Path::new("examples/transaction-kotlin").join(project);
+        let mut artifacts = Vec::new();
+        collect_wasm_files(&project.join("build/compileSync"), &mut artifacts)?;
+        ensure!(
+            artifacts.len() == 1,
+            "expected one Kotlin artifact: {project:?}"
+        );
+        let input = std::fs::read(&artifacts[0])?;
+        let sidecar = parse_kotlin_sidecar(
+            std::fs::read(project.join("build/txnGlobals/twasm.kotlin.json"))?.as_slice(),
+        )?;
+        let (rewritten, _) = rewrite_kotlin_module(&input, &sidecar)?;
+        for bytes in [&input, &rewritten] {
+            let shape = inspect_wasm_shape(bytes)?;
+            for tables in [&shape.ordinary_tables, &shape.transactional_tables] {
+                assert_eq!(
+                    tables,
+                    &KotlinTableShapeReport {
+                        declared_segments: tables.declared_segments,
+                        ..KotlinTableShapeReport::default()
+                    },
+                    "Kotlin artifact unexpectedly requires table state: {project:?} {shape:?}"
+                );
+            }
+            ensure!(
+                shape.call_ref_ops + shape.transactional_call_ref_ops > 0,
+                "expected typed reference dispatch in {project:?}"
+            );
+            ensure!(
+                shape.ordinary_tables.declared_segments
+                    + shape.transactional_tables.declared_segments
+                    > 0,
+                "expected declarative function reference segments in {project:?}"
+            );
+        }
+    }
     Ok(())
 }
 
@@ -136,7 +343,7 @@ fn kotlin_rewrite_output_must_contain_real_transaction_object_ops() -> Result<()
         .arg(&wasm_path)
         .args([
             "--metadata",
-            "examples/transaction-kotlin/bank/twasm.kotlin.json",
+            "examples/transaction-kotlin/bank/build/txnGlobals/twasm.kotlin.json",
             "--output",
         ])
         .arg(&rewritten)
@@ -189,6 +396,112 @@ fn kotlin_rewrite_output_must_contain_real_transaction_object_ops() -> Result<()
 }
 
 #[test]
+fn kotlin_bank_reopens_live_roots_and_continues_transactions() -> Result<()> {
+    let Some(_) = build_kotlin_bank_example()? else {
+        println!("skipping Kotlin reopen test: gradle is unavailable");
+        return Ok(());
+    };
+    let project = Path::new("examples/transaction-kotlin/reopen-test");
+    let mut artifacts = Vec::new();
+    collect_wasm_files(&project.join("build/compileSync"), &mut artifacts)?;
+    ensure!(artifacts.len() == 1, "expected one Kotlin reopen artifact");
+    let sidecar = parse_kotlin_sidecar(
+        std::fs::read(project.join("build/txnGlobals/twasm.kotlin.json"))?.as_slice(),
+    )?;
+    let (rewritten, _) = rewrite_kotlin_module(&std::fs::read(&artifacts[0])?, &sidecar)?;
+    let directory = tempfile::tempdir()?;
+    let memory_path = directory.path().join("bank.memory");
+    let log_path = directory.path().join("bank.log");
+    let mut root_ids = None;
+    for phase in 0..3 {
+        let mut config = Config::new();
+        config
+            .wasm_bulk_memory(true)
+            .wasm_gc(true)
+            .wasm_reference_types(true)
+            .wasm_function_references(true)
+            .wasm_tail_call(true)
+            .retain_wasm_bytecode(true);
+        let engine = Engine::new(&config)?;
+        let _unrelated = Module::new(&engine, "(module (type (struct (field f64))))")?;
+        let module = Module::new(&engine, &rewritten)?;
+        let mut linker = Linker::new(&engine);
+        wasmtime_wasi::p1::add_to_linker_sync(&mut linker, |ctx| ctx)?;
+        let mut store = Store::new(&engine, wasmtime_wasi::WasiCtxBuilder::new().build_p1());
+        if phase == 0 {
+            store.create_transaction_storage(&module, &memory_path, &log_path, 64)?;
+        } else {
+            store.open_transaction_storage(&module, &memory_path, &log_path)?;
+        }
+        let instance = linker.instantiate(&mut store, &module)?;
+        instance
+            .get_typed_func::<(), ()>(&mut store, "_start")?
+            .call(&mut store, ())?;
+        instance
+            .get_typed_func::<(), ()>(&mut store, "__txn_global_initialize_0")?
+            .call(&mut store, ())?;
+        ensure!(
+            instance
+                .get_typed_func::<(), i32>(&mut store, "verifyVolatileInitialization")?
+                .call(&mut store, ())?
+                == 1,
+            "Kotlin reopen phase {phase} retained volatile global state"
+        );
+        let checks: &[&str] = match phase {
+            0 => &["prepareReopen", "verifyReopen"],
+            1 => &["verifyReopen", "continueAfterReopen", "verifyContinued"],
+            _ => &["verifyContinued"],
+        };
+        for check in checks {
+            ensure!(
+                instance
+                    .get_typed_func::<(), i32>(&mut store, check)?
+                    .call(&mut store, ())?
+                    == 1,
+                "Kotlin reopen phase {phase} failed {check}"
+            );
+        }
+        ensure!(
+            instance
+                .get_typed_func::<(), i32>(&mut store, "prepareVolatileGlobals")?
+                .call(&mut store, ())?
+                == 1,
+            "Kotlin reopen phase {phase} lost mixed-global aliases"
+        );
+        store.gc(None)?;
+        ensure!(
+            instance
+                .get_typed_func::<(), i32>(&mut store, "verifyRecoveredDispatch")?
+                .call(&mut store, ())?
+                == 1,
+            "Kotlin reopen phase {phase} lost interface dispatch"
+        );
+        ensure!(
+            instance
+                .get_typed_func::<(), i32>(&mut store, "verifyRetainedAliases")?
+                .call(&mut store, ())?
+                == 1,
+            "Kotlin reopen phase {phase} lost retained aliases or rollback"
+        );
+        drop(store);
+        let recovered = reopen_and_recover_file_backed_region(&log_path)?;
+        if let Some(expected) = &root_ids {
+            ensure!(
+                &recovered.root_object_ids == expected,
+                "reopening changed durable Kotlin root identity"
+            );
+        } else {
+            ensure!(
+                recovered.root_object_ids.len() == 1,
+                "expected one durable bank root"
+            );
+            root_ids = Some(recovered.root_object_ids);
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn kotlin_rewritten_bank_executes_and_recovers_file_backed_roots() -> Result<()> {
     let Some(wasm_path) = build_kotlin_bank_example()? else {
         println!("skipping kotlin bank execution test: gradle is unavailable");
@@ -196,7 +509,8 @@ fn kotlin_rewritten_bank_executes_and_recovers_file_backed_roots() -> Result<()>
     };
 
     let sidecar = parse_kotlin_sidecar(
-        std::fs::read("examples/transaction-kotlin/bank/twasm.kotlin.json")?.as_slice(),
+        std::fs::read("examples/transaction-kotlin/bank/build/txnGlobals/twasm.kotlin.json")?
+            .as_slice(),
     )?;
     let input = std::fs::read(&wasm_path)?;
     let (rewritten, _) = rewrite_kotlin_module(&input, &sidecar)?;
@@ -217,8 +531,12 @@ fn kotlin_rewritten_bank_executes_and_recovers_file_backed_roots() -> Result<()>
     wasmtime_wasi::p1::add_to_linker_sync(&mut linker, |ctx| ctx)?;
     let mut store = Store::new(&engine, wasmtime_wasi::WasiCtxBuilder::new().build_p1());
     create_file_backed_storage_for_test(&mut store, tmemory_path, tx_log_path.clone(), 64)?;
-    let instance = linker.instantiate(&mut store, &module)?;
     let module_fingerprint = module_fingerprint_bytes_for_test(&rewritten);
+    let instance = linker.instantiate_with_transaction_module_namespace(
+        &mut store,
+        &module,
+        TransactionModuleNamespace::new(module_fingerprint),
+    )?;
     let registered_funcs = register_module_defined_durable_func_refs_with_fingerprint_for_test(
         &mut store,
         &instance,
@@ -230,6 +548,38 @@ fn kotlin_rewritten_bank_executes_and_recovers_file_backed_roots() -> Result<()>
     );
     let start = instance.get_typed_func::<(), ()>(&mut store, "_start")?;
     start.call(&mut store, ())?;
+    let initialize_global =
+        instance.get_typed_func::<(), ()>(&mut store, "__txn_global_initialize_0")?;
+    initialize_global.call(&mut store, ())?;
+    let value_example = instance.get_typed_func::<(), i32>(&mut store, "valueExample")?;
+    ensure!(
+        value_example.call(&mut store, ())? == 1,
+        "initializer overwrote the existing bank"
+    );
+    let permission_example = instance.get_typed_func::<(), i32>(&mut store, "permissionExample")?;
+    ensure!(
+        permission_example.call(&mut store, ())? == 1,
+        "Kotlin transaction locals did not survive commit or restore on abort"
+    );
+    let value_example = instance.get_typed_func::<(), i32>(&mut store, "valueExample")?;
+    ensure!(
+        value_example.call(&mut store, ())? == 1,
+        "Kotlin transaction results or abort exceptions were incorrect"
+    );
+    let implicit_example =
+        instance.get_typed_func::<(), i32>(&mut store, "implicitReferenceExample")?;
+    ensure!(
+        implicit_example.call(&mut store, ())? == 1,
+        "implicit references lost identity or survived an aborted field assignment"
+    );
+    let graph_example =
+        instance.get_typed_func::<(), i32>(&mut store, "permissionIdentityGraphExample")?;
+    for repetition in 0..3 {
+        ensure!(
+            graph_example.call(&mut store, ())? == 1,
+            "Kotlin cyclic graph identity, permissions, or abort restoration failed on repetition {repetition}"
+        );
+    }
 
     let recovered = reopen_and_recover_file_backed_region(&tx_log_path)?;
     ensure!(
@@ -275,17 +625,328 @@ fn kotlin_rewritten_bank_executes_and_recovers_file_backed_roots() -> Result<()>
         "recovered note ObjectId did not have a persistent object record"
     );
     ensure!(
-        recovered_object_i64_field(&alice.record_bytes, 1, 0)? == 900,
-        "alice balance was not recovered after transfer"
+        recovered_object_i64_field(&alice.record_bytes, 1, 0)? == 0,
+        "alice balance was not recovered after withdrawal through the surviving reference"
     );
     ensure!(
         recovered_object_i64_field(&bob.record_bytes, 1, 0)? == 300,
         "bob balance was not recovered after transfer"
     );
+    recovered_durable_kotlin_funcref_count(&recovered, module_fingerprint, &registered_funcs)?;
+    Ok(())
+}
+
+#[test]
+fn kotlin_successful_detach_preserves_identity_and_scalar_readout() -> Result<()> {
+    let Some(wasm_path) = build_kotlin_bank_example()? else {
+        println!("skipping Kotlin detach test: gradle is unavailable");
+        return Ok(());
+    };
+    let sidecar = parse_kotlin_sidecar(
+        std::fs::read("examples/transaction-kotlin/bank/build/txnGlobals/twasm.kotlin.json")?
+            .as_slice(),
+    )?;
+    let (rewritten, _) = rewrite_kotlin_module(&std::fs::read(wasm_path)?, &sidecar)?;
+    let mut imported_functions = 0;
+    let mut body_index = 0;
+    let mut detach_index = None;
+    let mut functions = BTreeMap::new();
+    for payload in Parser::new(0).parse_all(&rewritten) {
+        match payload? {
+            Payload::ImportSection(section) => {
+                for import in section.into_imports() {
+                    if matches!(import?.ty, TypeRef::Func(_) | TypeRef::FuncExact(_)) {
+                        imported_functions += 1;
+                    }
+                }
+            }
+            Payload::ExportSection(section) => {
+                for export in section {
+                    let export = export?;
+                    if export.name == "successfulDetachExample" {
+                        detach_index = Some(export.index);
+                    }
+                }
+            }
+            Payload::CodeSectionEntry(body) => {
+                let mut gets = 0;
+                let mut sets = 0;
+                let mut callees = Vec::new();
+                for operator in body.get_operators_reader()? {
+                    match operator? {
+                        Operator::TStructGet { .. } => gets += 1,
+                        Operator::TStructSet { .. } => sets += 1,
+                        Operator::Call { function_index }
+                        | Operator::ReturnCall { function_index }
+                        | Operator::TCall { function_index } => callees.push(function_index),
+                        _ => {}
+                    }
+                }
+                functions.insert(imported_functions + body_index, (gets, sets, callees));
+                body_index += 1;
+            }
+            _ => {}
+        }
+    }
+    ensure!(detach_index.is_some(), "missing compiled detach example");
+    let mut pending = vec![detach_index.unwrap()];
+    let mut visited = BTreeSet::new();
+    let mut detach_gets = 0;
+    let mut detach_sets = 0;
+    while let Some(function_index) = pending.pop() {
+        if !visited.insert(function_index) {
+            continue;
+        }
+        if let Some((gets, sets, callees)) = functions.get(&function_index) {
+            detach_gets += gets;
+            detach_sets += sets;
+            pending.extend(callees);
+        }
+    }
     ensure!(
-        recovered_durable_kotlin_funcref_count(&recovered, module_fingerprint, &registered_funcs)?
-            > 0,
-        "expected recovered Kotlin object records to contain durable funcref identities"
+        detach_gets > 0 && detach_sets > 0,
+        "detach example must lower reads and writes into native transactional operations"
+    );
+    for collector in [Collector::Copying, Collector::DeferredReferenceCounting] {
+        for durable in [false, true] {
+            let directory = tempfile::tempdir()?;
+            let mut config = Config::new();
+            config
+                .wasm_gc(true)
+                .wasm_function_references(true)
+                .wasm_tail_call(true)
+                .collector(collector)
+                .retain_wasm_bytecode(true);
+            let engine = Engine::new(&config)?;
+            let module = Module::new(&engine, &rewritten)?;
+            let mut linker = Linker::new(&engine);
+            wasmtime_wasi::p1::add_to_linker_sync(&mut linker, |ctx| ctx)?;
+            let mut store = Store::new(&engine, wasmtime_wasi::WasiCtxBuilder::new().build_p1());
+            if durable {
+                store.create_transaction_storage(
+                    &module,
+                    directory.path().join("memory"),
+                    directory.path().join("log"),
+                    64,
+                )?;
+            }
+            let instance = if durable {
+                linker.instantiate(&mut store, &module)?
+            } else {
+                let fingerprint = module_fingerprint_bytes_for_test(&rewritten);
+                let instance = linker.instantiate_with_transaction_module_namespace(
+                    &mut store,
+                    &module,
+                    TransactionModuleNamespace::new(fingerprint),
+                )?;
+                register_module_defined_durable_func_refs_with_fingerprint_for_test(
+                    &mut store,
+                    &instance,
+                    fingerprint,
+                )?;
+                instance
+            };
+            instance
+                .get_typed_func::<(), ()>(&mut store, "_start")?
+                .call(&mut store, ())?;
+            let detach =
+                instance.get_typed_func::<(), i32>(&mut store, "successfulDetachExample")?;
+            let durable_objects = if durable {
+                Some(
+                    reopen_and_recover_file_backed_region(&directory.path().join("log"))?
+                        .object_winners
+                        .len(),
+                )
+            } else {
+                None
+            };
+            for repetition in 0..3 {
+                store.gc(None)?;
+                ensure!(
+                    detach.call(&mut store, ())? == 1,
+                    "successful detach lost identity, authority, or scalar readout: {collector:?}, durable={durable}, repetition={repetition}"
+                );
+                if let Some(expected) = durable_objects {
+                    ensure!(
+                        reopen_and_recover_file_backed_region(&directory.path().join("log"))?
+                            .object_winners
+                            .len()
+                            == expected,
+                        "local-only Kotlin detach graph must not add durable object records"
+                    );
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn kotlin_inline_transactions_publish_locals_and_restore_them_on_abort() -> Result<()> {
+    let input = wat::parse_str(
+        r#"
+            (module
+              (type $Account (struct (field $balance (mut i64))))
+              (import "twasm.transaction" "begin" (func $begin))
+              (import "twasm.transaction" "end" (func $end))
+              (import "twasm.transaction" "abort" (func $abort (param i32)))
+              (func (export "run") (result i64 i64 i32)
+                (local $withdraw_amount i64)
+                (local $x (ref null $Account))
+                (local $z (ref null $Account))
+                (local $observed_balance i64)
+                (local $scratch (ref $Account))
+                (local.set $x (ref.null $Account))
+                (call $begin)
+                (local.set $x
+                  (local.tee $scratch (struct.new $Account (i64.const 42))))
+                (local.set $withdraw_amount (struct.get $Account $balance (local.get $x)))
+                (call $end)
+                (call $begin)
+                (local.set $z (local.get $x))
+                (struct.set $Account $balance (local.get $z) (i64.const 99))
+                (call $end)
+                (call $begin)
+                (local.set $withdraw_amount (i64.const 999))
+                (local.set $x (struct.new $Account (i64.const 777)))
+                (struct.set $Account $balance (local.get $z) (i64.const -1))
+                (call $abort (i32.const 7))
+                (call $end)
+                (call $begin)
+                (local.set $observed_balance
+                  (struct.get $Account $balance (ref.cast (ref $Account) (local.get $x))))
+                (call $end)
+                (local.get $withdraw_amount)
+                (local.get $observed_balance)
+                (ref.eq (local.get $x) (local.get $z))))
+        "#,
+    )?;
+    let sidecar = parse_kotlin_sidecar(
+        br#"{
+          "version": 1,
+          "module": "kotlin-inline-permissions",
+          "persistentTypes": [{
+            "name": "Account", "kind": "struct",
+            "fields": [{ "name": "balance", "kind": "i64", "nullable": false }]
+          }],
+          "transactionFunctions": [], "roots": []
+        }"#
+        .as_slice(),
+    )?;
+    let (rewritten, _) = rewrite_kotlin_module(&input, &sidecar)?;
+    let printed = wasmprinter::print_bytes(&rewritten)?;
+    ensure!(
+        !printed.contains("twasm.transaction"),
+        "transaction marker imports survived rewrite"
+    );
+    ensure!(
+        printed.matches("tblock").count() == 4,
+        "expected four independent transaction blocks: {printed}"
+    );
+    let mut config = Config::new();
+    config.wasm_gc(true);
+    let engine = Engine::new(&config)?;
+    let module = Module::new(&engine, &rewritten)?;
+    let mut store = Store::new(&engine, ());
+    let instance = Instance::new(&mut store, &module, &[])?;
+    let run = instance.get_typed_func::<(), (i64, i64, i32)>(&mut store, "run")?;
+    assert_eq!(run.call(&mut store, ())?, (42, 99, 1));
+    Ok(())
+}
+
+#[test]
+fn kotlin_checked_transaction_end_distinguishes_commit_from_zero_code_abort() -> Result<()> {
+    let input = wat::parse_str(
+        r#"
+        (module
+          (import "twasm.transaction" "begin" (func $begin))
+          (import "twasm.transaction" "end_result" (func $end (result i32)))
+          (import "twasm.transaction" "abort" (func $abort (param i32)))
+          (func (export "commit") (result i64)
+            (local $result i64)
+            call $begin
+            i64.const 42 local.set $result
+            call $end
+            if else unreachable end
+            local.get $result)
+          (func (export "abort") (result i32 i64)
+            (local $result i64)
+            i64.const 7 local.set $result
+            call $begin
+            i64.const 999 local.set $result
+            i32.const 0 call $abort
+            call $end
+            local.get $result))
+    "#,
+    )?;
+    let sidecar = parse_kotlin_sidecar(
+        br#"{
+        "version": 1, "module": "checked-result",
+        "persistentTypes": [], "transactionFunctions": [], "roots": []
+    }"#
+        .as_slice(),
+    )?;
+    let (output, _) = rewrite_kotlin_module(&input, &sidecar)?;
+    let engine = Engine::default();
+    let module = Module::new(&engine, output)?;
+    let mut store = Store::new(&engine, ());
+    let instance = Instance::new(&mut store, &module, &[])?;
+    assert_eq!(
+        instance
+            .get_typed_func::<(), i64>(&mut store, "commit")?
+            .call(&mut store, ())?,
+        42
+    );
+    assert_eq!(
+        instance
+            .get_typed_func::<(), (i32, i64)>(&mut store, "abort")?
+            .call(&mut store, ())?,
+        (0, 7)
+    );
+    Ok(())
+}
+
+#[test]
+fn kotlin_checked_results_box_and_unbox_scalars_without_leaking_permissions() -> Result<()> {
+    let input = wat::parse_str(
+        r#"
+        (module
+          (type $kotlin.Long (struct (field $value (mut i64))))
+          (type $kotlin.Byte (struct (field $value (mut i8))))
+          (import "twasm.transaction" "begin" (func $begin))
+          (import "twasm.transaction" "end_result" (func $end (result i32)))
+          (func (export "run") (result i64 i32 i32)
+            (local $long (ref null $kotlin.Long))
+            (local $byte (ref null $kotlin.Byte))
+            i64.const 42 struct.new $kotlin.Long local.set $long
+            call $begin
+            i32.const -1 struct.new $kotlin.Byte local.set $byte
+            call $end drop
+            local.get $long struct.get $kotlin.Long $value
+            local.get $byte struct.get_s $kotlin.Byte $value
+            local.get $byte struct.get_u $kotlin.Byte $value))
+    "#,
+    )?;
+    let sidecar = parse_kotlin_sidecar(
+        br#"{
+        "version": 1, "module": "boxed-result",
+        "gcWasm": { "capture": "allModuleGcTypes", "denyTypes": [] },
+        "persistentTypes": [], "transactionFunctions": [], "roots": []
+    }"#
+        .as_slice(),
+    )?;
+    let (output, _) = rewrite_kotlin_module(&input, &sidecar)?;
+    let mut config = Config::new();
+    config.wasm_gc(true);
+    let engine = Engine::new(&config)?;
+    let module = Module::new(&engine, output)?;
+    let mut store = Store::new(&engine, ());
+    let instance = Instance::new(&mut store, &module, &[])?;
+    assert_eq!(
+        instance
+            .get_typed_func::<(), (i64, i32, i32)>(&mut store, "run")?
+            .call(&mut store, ())?,
+        (42, -1, 255)
     );
     Ok(())
 }
@@ -302,7 +963,7 @@ fn kotlin_promotes_ordinary_wasmgc_objects() -> Result<()> {
               (field (mut (ref null $account)))
               (field (mut (ref null $account)))
               (field (mut (ref null $accounts)))))
-          (tglobal $root (mut (ref null $bank)) (ref.null $bank))
+          (pglobal $root (mut (ref null $bank)) (ref.null $bank))
           (func (export "publish") (local $alice (ref $account))
             i64.const 100
             struct.new $account
@@ -708,6 +1369,8 @@ fn build_kotlin_bank_example() -> Result<Option<std::path::PathBuf>> {
     let status = Command::new("gradle")
         .arg(":bank:clean")
         .arg(":bank:compileDevelopmentExecutableKotlinWasmWasi")
+        .arg(":initialization-test:compileDevelopmentExecutableKotlinWasmWasi")
+        .arg(":reopen-test:compileDevelopmentExecutableKotlinWasmWasi")
         .current_dir(example_dir)
         .status()
         .with_context(|| format!("failed to run gradle in {}", example_dir.display()))?;

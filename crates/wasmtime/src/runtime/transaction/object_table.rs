@@ -14,6 +14,7 @@ use super::object_value::{
 use super::type_layout::{
     PersistentTypeKind, PersistentTypeLayout, TraceSlotKind, TypeLayoutId, TypeLayoutRegistry,
 };
+use super::wasmtime_layout::PERSISTENT_OBJECT_ABI_SLOT_SIZE;
 use super::wasmtime_layout::{
     WasmtimePersistentFieldLayout, persistent_layout_for_wasmtime_struct_type,
     validate_wasmtime_array_element_layout, validate_wasmtime_struct_field_layouts,
@@ -33,9 +34,7 @@ use super::{
 use wasmtime_environ::VMSharedTypeIndex;
 
 #[cfg(test)]
-use super::wasmtime_layout::{
-    PERSISTENT_OBJECT_ABI_SLOT_SIZE, wasmtime_struct_field_layouts_from_values,
-};
+use super::wasmtime_layout::wasmtime_struct_field_layouts_from_values;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct ObjectTableSlot {
@@ -72,6 +71,7 @@ pub(crate) struct ObjectTable {
     pub(crate) transaction_ref_handles_to_objects: BTreeMap<u32, ObjectId>,
     pub(crate) objects_to_transaction_ref_handles: BTreeMap<ObjectId, u32>,
     pub(crate) reserved_transaction_ref_handles: BTreeSet<u32>,
+    retired_transaction_ref_ranges: BTreeMap<u32, u32>,
     pub(crate) next_transaction_ref_handle: u32,
     // Process-local live transaction-reference bridge. Persistent object
     // records use ObjectId and must not call this helper.
@@ -80,6 +80,8 @@ pub(crate) struct ObjectTable {
     pub(crate) type_layouts: TypeLayoutRegistry,
     pub(crate) wasmtime_type_layout_ids: BTreeMap<WasmtimeTypeLayoutKey, TypeLayoutId>,
     pub(crate) next_dynamic_type_layout_id: Option<u32>,
+    pub(crate) checked_module_layouts: BTreeMap<VMSharedTypeIndex, TypeLayoutId>,
+    pub(crate) checked_module_type_indices: BTreeMap<(u32, u32), TypeLayoutId>,
     pub(crate) next_version: u64,
     pub(crate) next_record_version: u32,
     pub(crate) live_count: usize,
@@ -100,12 +102,15 @@ impl Default for ObjectTable {
             transaction_ref_handles_to_objects: BTreeMap::new(),
             objects_to_transaction_ref_handles: BTreeMap::new(),
             reserved_transaction_ref_handles: BTreeSet::new(),
+            retired_transaction_ref_ranges: BTreeMap::new(),
             next_transaction_ref_handle: FIRST_TRANSACTION_OBJECT_REF_HANDLE,
             live_bridge_gc_refs_to_objects: BTreeMap::new(),
             object_to_live_bridge_gc_ref: BTreeMap::new(),
             type_layouts: TypeLayoutRegistry::default(),
             wasmtime_type_layout_ids: BTreeMap::new(),
             next_dynamic_type_layout_id: Some(TypeLayoutId::BUILTIN_FUNC.get() + 1),
+            checked_module_layouts: BTreeMap::new(),
+            checked_module_type_indices: BTreeMap::new(),
             next_version: 0,
             next_record_version: 0,
             live_count: 0,
@@ -127,12 +132,115 @@ impl Default for ObjectTable {
 }
 
 impl ObjectTable {
+    pub(crate) fn collect_volatile_objects(
+        &mut self,
+        roots: impl IntoIterator<Item = ObjectId>,
+    ) -> Result<super::TransactionGcReport> {
+        let mut pending = roots.into_iter().collect::<Vec<_>>();
+        pending.extend(self.persistent_object_ids()?);
+        pending.extend(self.live_bridge_gc_refs_to_objects.values().copied());
+        let mut reachable = BTreeSet::new();
+        while let Some(object) = pending.pop() {
+            if !reachable.insert(object) {
+                continue;
+            }
+            self.refresh_persistent_object_from_shared_directory(object)?;
+            pending.extend(self.trace_object_ids(object)?);
+        }
+        let garbage = self
+            .slots
+            .iter()
+            .enumerate()
+            .filter_map(|(index, slot)| {
+                let slot = slot.as_ref()?;
+                let object = ObjectId {
+                    object_index: index as u64,
+                };
+                (!slot.persistent && !reachable.contains(&object)).then_some(object)
+            })
+            .collect::<Vec<_>>();
+        let old_records = self.heap.record_count();
+        let survivors = self
+            .slots
+            .iter()
+            .enumerate()
+            .filter_map(|(index, slot)| {
+                let object = ObjectId {
+                    object_index: index as u64,
+                };
+                let slot = slot.as_ref()?;
+                (slot.persistent || reachable.contains(&object)).then_some(slot.current_record)
+            })
+            .collect::<Vec<_>>();
+        let (compacted, remap) = self.heap.compact_records(survivors)?;
+        for object in &garbage {
+            self.clear_live_slot_for_volatile_gc(*object)?;
+        }
+        for slot in self.slots.iter_mut().flatten() {
+            slot.current_record = remap[&slot.current_record];
+        }
+        self.heap = compacted;
+        self.rebuild_free_list_holes()?;
+        let unused = core::mem::take(&mut self.reserved_transaction_ref_handles);
+        for handle in unused {
+            self.retire_transaction_ref_handle(handle);
+        }
+        Ok(super::TransactionGcReport {
+            deferred: false,
+            live_objects: self.live_count,
+            reclaimed_objects: garbage.len(),
+            retained_records: self.heap.record_count(),
+            reclaimed_records: old_records - self.heap.record_count(),
+            volatile_record_bytes: self.heap.volatile_record_bytes(),
+            volatile_capacity_bytes: self.heap.volatile_capacity_bytes(),
+            retired_handle_ranges: self.retired_transaction_ref_ranges.len(),
+        })
+    }
+
     fn ensure_transaction_ref_handle_not_reserved_for_gc_ref(&self, gc_ref: u32) -> Result<()> {
         ensure!(
-            !self.reserved_transaction_ref_handles.contains(&gc_ref),
+            !self.transaction_ref_handle_is_reserved(gc_ref),
             "transactional object GC ref collides with reserved transaction object handle"
         );
         Ok(())
+    }
+
+    fn transaction_ref_handle_is_reserved(&self, handle: u32) -> bool {
+        self.reserved_transaction_ref_handles.contains(&handle)
+            || (handle & 1 == 0
+                && self
+                    .retired_transaction_ref_ranges
+                    .range(..=handle)
+                    .next_back()
+                    .is_some_and(|(_, end)| handle <= *end))
+    }
+
+    fn retire_transaction_ref_handle(&mut self, handle: u32) {
+        if handle & 1 != 0 {
+            self.reserved_transaction_ref_handles.insert(handle);
+            return;
+        }
+        let mut start = handle;
+        let mut end = handle;
+        if let Some((&previous_start, &previous_end)) = self
+            .retired_transaction_ref_ranges
+            .range(..=handle)
+            .next_back()
+        {
+            if handle <= previous_end {
+                return;
+            }
+            if previous_end.checked_add(TRANSACTION_OBJECT_REF_HANDLE_STEP) == Some(handle) {
+                start = previous_start;
+                self.retired_transaction_ref_ranges.remove(&previous_start);
+            }
+        }
+        if let Some(next) = handle.checked_add(TRANSACTION_OBJECT_REF_HANDLE_STEP) {
+            if let Some(next_end) = self.retired_transaction_ref_ranges.remove(&next) {
+                end = next_end;
+            }
+        }
+        self.retired_transaction_ref_ranges.insert(start, end);
     }
 
     pub(crate) fn is_raw_i31_ref(raw_ref: u64) -> bool {
@@ -190,6 +298,19 @@ impl ObjectTable {
             kind,
             fingerprint,
         };
+        if !self.checked_module_layouts.is_empty() {
+            let id = self
+                .checked_module_type_indices
+                .get(&(namespace, type_index))
+                .copied()
+                .context("persistent type is outside the checked module")?;
+            let layout = self.require_type_layout(id)?;
+            ensure!(
+                layout.kind() == kind && layout.fingerprint() == fingerprint,
+                "checked module persistent type layout mismatch"
+            );
+            return Ok(id);
+        }
         if let Some(id) = self.wasmtime_type_layout_ids.get(&key).copied() {
             return Ok(id);
         }
@@ -210,6 +331,22 @@ impl ObjectTable {
         let id = self.allocate_dynamic_type_layout_id()?;
         self.wasmtime_type_layout_ids.insert(key, id);
         Ok(id)
+    }
+
+    fn checked_struct_field_layouts(
+        &self,
+        mut fields: Vec<WasmtimePersistentFieldLayout>,
+    ) -> Result<Vec<WasmtimePersistentFieldLayout>> {
+        if !self.checked_module_layouts.is_empty() {
+            for field in &mut fields {
+                field.field_offset = field
+                    .field_index
+                    .checked_mul(PERSISTENT_OBJECT_ABI_SLOT_SIZE)
+                    .context("checked struct field offset overflow")?;
+                field.value_size = PERSISTENT_OBJECT_ABI_SLOT_SIZE;
+            }
+        }
+        Ok(fields)
     }
 
     pub(crate) fn allocate_dynamic_type_layout_id(&mut self) -> Result<TypeLayoutId> {
@@ -271,6 +408,7 @@ impl ObjectTable {
         field_layouts: Vec<WasmtimePersistentFieldLayout>,
         fields: Vec<ObjectValue>,
     ) -> Result<ObjectId> {
+        let field_layouts = self.checked_struct_field_layouts(field_layouts)?;
         ensure!(
             field_layouts.len() == fields.len(),
             "transactional persistent struct layout field count does not match payload field count"
@@ -312,6 +450,7 @@ impl ObjectTable {
         field_layouts: Vec<WasmtimePersistentFieldLayout>,
         fields: Vec<ObjectValue>,
     ) -> Result<ObjectId> {
+        let field_layouts = self.checked_struct_field_layouts(field_layouts)?;
         ensure!(
             field_layouts.len() == fields.len(),
             "transactional persistent struct layout field count does not match payload field count"
@@ -336,6 +475,7 @@ impl ObjectTable {
         type_index: u32,
         field_layouts: Vec<WasmtimePersistentFieldLayout>,
     ) -> Result<TypeLayoutId> {
+        let field_layouts = self.checked_struct_field_layouts(field_layouts)?;
         let body_size = validate_wasmtime_struct_field_layouts(&field_layouts)?;
         let fingerprint = wasmtime_struct_layout_fingerprint(body_size, &field_layouts)?;
         let type_layout_id = self.persistent_type_layout_id_for_wasmtime_key(
@@ -535,6 +675,11 @@ impl ObjectTable {
         element_is_object_ref: bool,
         elements: Vec<ObjectValue>,
     ) -> Result<ObjectId> {
+        let element_size = if self.checked_module_layouts.is_empty() {
+            element_size
+        } else {
+            PERSISTENT_OBJECT_ABI_SLOT_SIZE
+        };
         let element_size =
             validate_wasmtime_array_element_layout(element_size, element_is_object_ref)?;
         let fingerprint = wasmtime_array_layout_fingerprint(element_size, element_is_object_ref);
@@ -561,6 +706,11 @@ impl ObjectTable {
         element_is_object_ref: bool,
         elements: Vec<ObjectValue>,
     ) -> Result<ObjectId> {
+        let element_size = if self.checked_module_layouts.is_empty() {
+            element_size
+        } else {
+            PERSISTENT_OBJECT_ABI_SLOT_SIZE
+        };
         let element_size =
             validate_wasmtime_array_element_layout(element_size, element_is_object_ref)?;
         let fingerprint = wasmtime_array_layout_fingerprint(element_size, element_is_object_ref);
@@ -586,6 +736,11 @@ impl ObjectTable {
         element_size: u32,
         element_is_object_ref: bool,
     ) -> Result<TypeLayoutId> {
+        let element_size = if self.checked_module_layouts.is_empty() {
+            element_size
+        } else {
+            PERSISTENT_OBJECT_ABI_SLOT_SIZE
+        };
         let element_size =
             validate_wasmtime_array_element_layout(element_size, element_is_object_ref)?;
         let fingerprint = wasmtime_array_layout_fingerprint(element_size, element_is_object_ref);
@@ -614,6 +769,11 @@ impl ObjectTable {
         initializer: ObjectValue,
         len: usize,
     ) -> Result<ObjectId> {
+        let element_size = if self.checked_module_layouts.is_empty() {
+            element_size
+        } else {
+            PERSISTENT_OBJECT_ABI_SLOT_SIZE
+        };
         let element_size =
             validate_wasmtime_array_element_layout(element_size, element_is_object_ref)?;
         let fingerprint = wasmtime_array_layout_fingerprint(element_size, element_is_object_ref);
@@ -645,6 +805,11 @@ impl ObjectTable {
         initializer: ObjectValue,
         len: usize,
     ) -> Result<ObjectId> {
+        let element_size = if self.checked_module_layouts.is_empty() {
+            element_size
+        } else {
+            PERSISTENT_OBJECT_ABI_SLOT_SIZE
+        };
         let element_size =
             validate_wasmtime_array_element_layout(element_size, element_is_object_ref)?;
         let fingerprint = wasmtime_array_layout_fingerprint(element_size, element_is_object_ref);
@@ -952,6 +1117,18 @@ impl ObjectTable {
         Ok(true)
     }
 
+    pub(crate) fn persistent_object_needs_publication(&self, object_id: ObjectId) -> Result<bool> {
+        if !self.is_persistent(object_id)? {
+            return Ok(false);
+        }
+        let Some(runtime) = self.shared_region_runtime.as_ref() else {
+            return Ok(false);
+        };
+        Ok(runtime
+            .persistent_object_directory_entry(object_id)?
+            .is_none_or(|entry| entry.record_source.is_none()))
+    }
+
     #[cfg(test)]
     pub(crate) fn live_object_ids_for_test(&self) -> Vec<ObjectId> {
         self.slots
@@ -1052,7 +1229,7 @@ impl ObjectTable {
             if !self
                 .transaction_ref_handles_to_objects
                 .contains_key(&candidate)
-                && !self.reserved_transaction_ref_handles.contains(&candidate)
+                && !self.transaction_ref_handle_is_reserved(candidate)
                 && !self.live_bridge_gc_refs_to_objects.contains_key(&candidate)
                 && !is_reserved_live_ref_raw(candidate)
             {
@@ -1080,6 +1257,7 @@ impl ObjectTable {
     where
         F: Fn(u32) -> bool,
     {
+        self.refresh_persistent_object_from_shared_directory(object_id)?;
         self.live_slot(object_id)?;
         if let Some(handle) = self
             .objects_to_transaction_ref_handles
@@ -2129,7 +2307,7 @@ impl ObjectTable {
         }
         self.slots[index] = None;
         if let Some(handle) = self.objects_to_transaction_ref_handles.remove(&object_id) {
-            self.reserved_transaction_ref_handles.insert(handle);
+            self.retire_transaction_ref_handle(handle);
             self.transaction_ref_handles_to_objects.remove(&handle);
         }
         if let Some(gc_ref) = self.object_to_live_bridge_gc_ref.remove(&object_id) {
@@ -2164,6 +2342,7 @@ impl ObjectTable {
         self.transaction_ref_handles_to_objects.clear();
         self.objects_to_transaction_ref_handles.clear();
         self.reserved_transaction_ref_handles.clear();
+        self.retired_transaction_ref_ranges.clear();
         self.next_transaction_ref_handle = FIRST_TRANSACTION_OBJECT_REF_HANDLE;
         self.live_bridge_gc_refs_to_objects.clear();
         self.object_to_live_bridge_gc_ref.clear();

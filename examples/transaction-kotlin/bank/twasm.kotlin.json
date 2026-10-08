@@ -11,6 +11,14 @@
   },
   "persistentTypes": [
     {
+      "name": "Node",
+      "kind": "struct",
+      "fields": [
+        { "name": "value", "kind": "i64", "nullable": false },
+        { "name": "next", "kind": "ref", "type": "Node", "nullable": true }
+      ]
+    },
+    {
       "name": "Account",
       "kind": "struct",
       "fields": [
@@ -27,12 +35,18 @@
       ]
     }
   ],
-  "copyableTypes": [],
+  "copyableTypes": [
+    {
+      "name": "TransferNote",
+      "kind": "struct",
+      "fields": [
+        { "name": "text", "kind": "ref", "type": "kotlin.String", "nullable": true }
+      ]
+    }
+  ],
   "transactionFunctions": [
     "transfer",
     "installFreshBank"
   ],
-  "roots": [
-    { "name": "bank", "type": "Bank", "nullable": false }
-  ]
+  "roots": []
 }

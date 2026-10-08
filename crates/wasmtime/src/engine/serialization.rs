@@ -36,7 +36,7 @@ use object::{
 use serde_derive::{Deserialize, Serialize};
 use wasmtime_environ::{FlagValue, ObjectKind, OperatorCostStrategy, Tunables, obj};
 
-const VERSION: u8 = 0;
+pub(crate) const VERSION: u8 = if cfg!(feature = "transaction") { 2 } else { 3 };
 
 /// Verifies that the serialized engine in `mmap` is compatible with the
 /// `engine` provided.
@@ -298,6 +298,7 @@ impl Metadata<'_> {
             memory_guard_size,
             debug_native,
             debug_guest,
+            retain_wasm_bytecode: _,
             debug_symbols,
             parse_wasm_debuginfo,
             consume_fuel,
@@ -514,6 +515,30 @@ mod test {
         hash::{Hash, Hasher},
     };
     use tempfile::TempDir;
+
+    #[test]
+    #[cfg(feature = "transaction")]
+    fn transaction_tail_handoff_rejects_artifacts_without_ordinary_entry_claims() -> Result<()> {
+        use object::{Object, ObjectSection};
+
+        let engine = Engine::default();
+        let mut bytes = engine.precompile_module(b"(module)")?;
+        let offset = {
+            let file = object::File::parse(bytes.as_slice())?;
+            let section = file.section_by_name(obj::ELF_WASM_ENGINE).unwrap();
+            section.file_range().unwrap().0 as usize
+        };
+        assert_eq!(bytes[offset], VERSION);
+        bytes[offset] = 0;
+        let error = unsafe { Module::deserialize(&engine, &bytes) }.unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("mismatched version in engine section"),
+            "{error:#}"
+        );
+        Ok(())
+    }
 
     #[test]
     fn test_architecture_mismatch() -> Result<()> {

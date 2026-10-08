@@ -338,6 +338,15 @@ pub fn read_field_at_addr(
             WasmValType::F32 => builder.ins().load(ir::types::F32, flags, addr, 0),
             WasmValType::F64 => builder.ins().load(ir::types::F64, flags, addr, 0),
             WasmValType::V128 => builder.ins().load(ir::types::I8X16, flags, addr, 0),
+            WasmValType::Ref(reference)
+                if reference.is_transactional_ref()
+                    && matches!(
+                        reference.heap_type.top(),
+                        WasmHeapTopType::Any | WasmHeapTopType::Extern
+                    ) =>
+            {
+                builder.ins().load(ir::types::I32, flags, addr, 0)
+            }
             WasmValType::Ref(r) => match r.heap_type.top() {
                 WasmHeapTopType::Any | WasmHeapTopType::Extern | WasmHeapTopType::Exn => {
                     gc_compiler(func_env)?
@@ -456,6 +465,14 @@ pub fn init_field_at_addr(
     field_addr: ir::Value,
     new_val: ir::Value,
 ) -> WasmResult<()> {
+    if matches!(field_ty, WasmStorageType::Val(WasmValType::Ref(reference)) if reference.is_transactional_ref() && matches!(reference.heap_type.top(), WasmHeapTopType::Any | WasmHeapTopType::Extern))
+    {
+        let flags = func_env
+            .gc_memflags(&mut builder.func)
+            .with_endianness(ir::Endianness::Little);
+        builder.ins().store(flags, new_val, field_addr, 0);
+        return Ok(());
+    }
     gc_compiler(func_env)?.init_field(func_env, builder, field_ty, field_addr, new_val)
 }
 
@@ -477,6 +494,15 @@ pub fn write_field_at_addr(
         }
         WasmStorageType::I16 => {
             builder.ins().istore16(flags, new_val, field_addr, 0);
+        }
+        WasmStorageType::Val(WasmValType::Ref(reference))
+            if reference.is_transactional_ref()
+                && matches!(
+                    reference.heap_type.top(),
+                    WasmHeapTopType::Any | WasmHeapTopType::Extern
+                ) =>
+        {
+            builder.ins().store(flags, new_val, field_addr, 0);
         }
         WasmStorageType::Val(WasmValType::Ref(r)) => match r.heap_type.top() {
             WasmHeapTopType::Func => {

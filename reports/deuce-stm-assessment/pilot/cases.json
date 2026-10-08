@@ -1,0 +1,625 @@
+{
+  "upstream_revision": "02736869b9c159869b4946cdf3bbefbf9dca7970",
+  "source_prefix": "src/test/org/deuce/utest/",
+  "cases": [
+    {
+      "export": "serialSingleRead",
+      "kind": "adapted",
+      "sources": [
+        "basic/SerialTest.java#testSingleRead",
+        "parallel/SerialTest.java#testSingleRead"
+      ],
+      "checks": [
+        "field one equals 1"
+      ],
+      "adaptation": "Typed object allocated and verified in explicit transactions.",
+      "category": "transaction"
+    },
+    {
+      "export": "serialMultiRead",
+      "kind": "adapted",
+      "sources": [
+        "basic/SerialTest.java#testMultiRead",
+        "parallel/SerialTest.java#testMultiRead"
+      ],
+      "checks": [
+        "all five fields read",
+        "additional sum assertion equals 10"
+      ],
+      "adaptation": "Upstream performs reads without a result assertion.",
+      "category": "transaction"
+    },
+    {
+      "export": "serialSingleWrite",
+      "kind": "adapted",
+      "sources": [
+        "basic/SerialTest.java#testSingleWrite",
+        "parallel/SerialTest.java#testSingleWrite"
+      ],
+      "checks": [
+        "field zero equals 10 after commit"
+      ],
+      "adaptation": "Post-commit verification reacquires access in another transaction.",
+      "category": "transaction"
+    },
+    {
+      "export": "serialMultiWrite",
+      "kind": "adapted",
+      "sources": [
+        "basic/SerialTest.java#testMultiWrite",
+        "parallel/SerialTest.java#testMultiWrite"
+      ],
+      "checks": [
+        "five fields written",
+        "additional all-five-equal-10 assertion"
+      ],
+      "adaptation": "Upstream performs writes without post-commit assertions.",
+      "category": "transaction"
+    },
+    {
+      "export": "bankTransfer",
+      "kind": "adapted",
+      "sources": [
+        "bank/AccountTest.java#testTransfer"
+      ],
+      "checks": [
+        "source balance -1000",
+        "destination balance 1000",
+        "additional alias equality"
+      ],
+      "adaptation": "Simplified field-based transfer; interface scaffolding is covered separately.",
+      "category": "transaction"
+    },
+    {
+      "export": "linkedListSet",
+      "kind": "additional",
+      "sources": [],
+      "checks": [
+        "add, duplicate, contains, remove, missing, repeated remove",
+        "detached node retains value and differs from successor"
+      ],
+      "adaptation": "New serial driver for benchmark IntSetLinkedList; not an upstream JUnit method.",
+      "category": "transaction"
+    },
+    {
+      "export": "explicitAbortRollback",
+      "kind": "partial",
+      "sources": [
+        "basic/AbortTest.java#testAbort"
+      ],
+      "checks": [
+        "code-zero explicit abort caught",
+        "existing balance restored to 0"
+      ],
+      "adaptation": "Does not cover Deuce retry limits or nontransactional attempt counters.",
+      "category": "transaction"
+    },
+    {
+      "export": "arraysSimpleAdd",
+      "kind": "adapted",
+      "sources": [
+        "basic/SingleUpdate.java#testSimpleAdd",
+        "parallel/SingleUpdate.java#testSimpleAdd"
+      ],
+      "checks": [
+        "Int, Long, Double scalar values equal 1",
+        "object field non-null and string equals a",
+        "IntArray, LongArray, DoubleArray elements equal 1",
+        "object array non-null and string array equals a"
+      ],
+      "adaptation": "Setup allocates the object and arrays in a transaction; Kotlin string value replaces Java String constructor.",
+      "category": "transaction"
+    },
+    {
+      "export": "arraysAddAndDec",
+      "kind": "adapted",
+      "sources": [
+        "basic/SingleUpdate.java#testSimpleAddAndDec",
+        "parallel/SingleUpdate.java#testSimpleAddAndDec"
+      ],
+      "checks": [
+        "all scalar and array numeric values return to zero",
+        "all scalar and array object/string values return to null"
+      ],
+      "adaptation": "Increment and decrement helpers join the same explicit transaction.",
+      "category": "transaction"
+    },
+    {
+      "export": "arraysAbortRollback",
+      "kind": "additional",
+      "sources": [],
+      "checks": [
+        "explicit abort caught",
+        "all ten scalar/array locations restored"
+      ],
+      "adaptation": "Additional rollback matrix; not the upstream array-bounds exception case.",
+      "category": "transaction"
+    },
+    {
+      "export": "arraysAliasEscape",
+      "kind": "additional",
+      "sources": [],
+      "checks": [
+        "escaped arrays equal container fields",
+        "writes visible through container aliases",
+        "detached object identity survives clearing array element"
+      ],
+      "adaptation": "Additional identity and lifetime coverage across successful transactions.",
+      "category": "transaction"
+    },
+    {
+      "export": "inheritedFields",
+      "kind": "adapted",
+      "sources": [
+        "basic/FieldsInheritanceTest.java#testInheritanceAccess"
+      ],
+      "checks": [
+        "base-typed write visible as inherited value 2",
+        "derived write yields inherited 3 and own 4",
+        "additional base/derived alias equality"
+      ],
+      "adaptation": "Actual open base and derived Kotlin classes; annotated top-level helpers join the transaction.",
+      "category": "transaction"
+    },
+    {
+      "export": "enumSwitch",
+      "kind": "adapted",
+      "sources": [
+        "basic/EnumTest.java#testInheritanceAccess"
+      ],
+      "checks": [
+        "enum switch executes",
+        "additional both-branch results 1 and 2"
+      ],
+      "adaptation": "Upstream has an empty switch and no result assertion; Kotlin when checks both variants.",
+      "category": "transaction"
+    },
+    {
+      "export": "privateInnerConstruction",
+      "kind": "adapted",
+      "sources": [
+        "basic/PrivateInnerClassTest.java#testPrivateInner"
+      ],
+      "checks": [
+        "outer with private inner type constructs",
+        "additional uninitialized inner field reads null"
+      ],
+      "adaptation": "Upstream constructs the outer only; actual inner allocation/access is a separate additional case.",
+      "category": "transaction"
+    },
+    {
+      "export": "privateInnerAccess",
+      "kind": "additional",
+      "sources": [],
+      "checks": [
+        "private inner object allocated",
+        "inner field preserves token identity",
+        "inner captured owner aliases outer object"
+      ],
+      "adaptation": "Exercises actual Kotlin inner-class representation beyond the source test.",
+      "category": "transaction"
+    },
+    {
+      "export": "staticSingleRead",
+      "kind": "adapted",
+      "sources": [
+        "basic/SerialStaticTest.java#testSingleRead",
+        "parallel/SerialStaticTest.java#testSingleRead"
+      ],
+      "checks": [
+        "shared field one equals 1"
+      ],
+      "adaptation": "Five static scalars become fields of an object held by an ordinary Kotlin global; no durable root.",
+      "category": "transaction"
+    },
+    {
+      "export": "staticMultiRead",
+      "kind": "adapted",
+      "sources": [
+        "basic/SerialStaticTest.java#testMultiRead",
+        "parallel/SerialStaticTest.java#testMultiRead"
+      ],
+      "checks": [
+        "five shared fields read",
+        "additional sum assertion equals 10"
+      ],
+      "adaptation": "Ordinary global object wrapper; source performs reads without a result assertion.",
+      "category": "transaction"
+    },
+    {
+      "export": "staticSingleWrite",
+      "kind": "adapted",
+      "sources": [
+        "basic/SerialStaticTest.java#testSingleWrite",
+        "parallel/SerialStaticTest.java#testSingleWrite"
+      ],
+      "checks": [
+        "shared field zero equals 10 after commit"
+      ],
+      "adaptation": "Ordinary global object wrapper with verification in a later transaction.",
+      "category": "transaction"
+    },
+    {
+      "export": "staticMultiWrite",
+      "kind": "adapted",
+      "sources": [
+        "basic/SerialStaticTest.java#testMultiWrite",
+        "parallel/SerialStaticTest.java#testMultiWrite"
+      ],
+      "checks": [
+        "five shared fields written",
+        "additional all-five-equal-10 assertion"
+      ],
+      "adaptation": "Ordinary global object wrapper; source has no post-commit field assertions.",
+      "category": "transaction"
+    },
+    {
+      "export": "staticBlock",
+      "kind": "adapted",
+      "sources": [
+        "basic/StaticBlockTest.java#teststaticBlock"
+      ],
+      "checks": [
+        "total equals 24",
+        "unchanged field equals 6"
+      ],
+      "adaptation": "Static method body becomes an explicit transaction over a globally held object.",
+      "category": "transaction"
+    },
+    {
+      "export": "bankInterfaceTransfer",
+      "kind": "adapted",
+      "sources": [
+        "bank/AccountTest.java#testTransfer"
+      ],
+      "checks": [
+        "source balance -1000",
+        "destination balance 1000",
+        "additional account-number strings unchanged"
+      ],
+      "adaptation": "Preserves interface-typed accounts, superclass fields, subclass override, super call, and virtual/interface dispatch; transaction is explicit at the caller.",
+      "category": "transaction"
+    },
+    {
+      "export": "linkedListOrdering",
+      "kind": "additional",
+      "sources": [],
+      "checks": [
+        "six out-of-order insertions succeed",
+        "ascending order and tail sentinel",
+        "near-minimum and near-maximum non-sentinel values"
+      ],
+      "adaptation": "Input/oracle array literals allocated inside transactions; sentinel keys themselves are outside the tested domain.",
+      "category": "transaction"
+    },
+    {
+      "export": "linkedListAbortInsert",
+      "kind": "additional",
+      "sources": [],
+      "checks": [
+        "aborted insertion absent",
+        "original successor identity restored",
+        "later committed insertion succeeds"
+      ],
+      "adaptation": "Code-zero abort; no escaped fresh aborted object is inspected.",
+      "category": "transaction"
+    },
+    {
+      "export": "linkedListAbortRemove",
+      "kind": "additional",
+      "sources": [],
+      "checks": [
+        "aborted removal leaves key present",
+        "original node identity restored"
+      ],
+      "adaptation": "Nonzero explicit abort of an existing graph update.",
+      "category": "transaction"
+    },
+    {
+      "export": "linkedListModel",
+      "kind": "additional",
+      "sources": [],
+      "checks": [
+        "180 add/remove/contains results match an independent scalar bitset oracle",
+        "final sorted contents exactly match oracle"
+      ],
+      "adaptation": "Each operation commits separately over 31 ordinary keys; deterministic serial model test, not concurrency.",
+      "category": "transaction"
+    },
+    {
+      "export": "staticArraysAdd",
+      "kind": "adapted",
+      "sources": [
+        "basic/SingleStaticUpdate.java#testSimpleAdd"
+      ],
+      "checks": [
+        "ten scalar/array checks at one/non-null/a",
+        "nested BooleanArray element true"
+      ],
+      "adaptation": "Ordinary global holds state object; nested boolean array is preserved.",
+      "category": "transaction"
+    },
+    {
+      "export": "staticArraysAddAndDec",
+      "kind": "adapted",
+      "sources": [
+        "basic/SingleStaticUpdate.java#testSimpleAddAndDec"
+      ],
+      "checks": [
+        "ten scalar/array zero/null checks"
+      ],
+      "adaptation": "Shared object replaces static fields; no additional assertion is imposed on the source's unused flag.",
+      "category": "transaction"
+    },
+    {
+      "export": "innerArraysAdd",
+      "kind": "adapted",
+      "sources": [
+        "basic/SingleUpdateInnerClass.java#testSimpleAdd",
+        "parallel/SingleUpdateInnerClass.java#testSimpleAdd"
+      ],
+      "checks": [
+        "all ten scalar/array assertions"
+      ],
+      "adaptation": "Actual Kotlin nested state class reuses UpdateState layout through inheritance; nested field access retained.",
+      "category": "transaction"
+    },
+    {
+      "export": "innerArraysAddAndDec",
+      "kind": "adapted",
+      "sources": [
+        "basic/SingleUpdateInnerClass.java#testSimpleAddAndDec",
+        "parallel/SingleUpdateInnerClass.java#testSimpleAddAndDec"
+      ],
+      "checks": [
+        "all ten scalar/array assertions"
+      ],
+      "adaptation": "Actual Kotlin nested state class reuses UpdateState layout through inheritance; nested field access retained.",
+      "category": "transaction"
+    },
+    {
+      "export": "staticInnerArraysAdd",
+      "kind": "adapted",
+      "sources": [
+        "basic/SingleStaticUpdateInnerClass.java#testSimpleAdd",
+        "parallel/SingleStaticUpdateInnerClass.java#testSimpleAdd"
+      ],
+      "checks": [
+        "all ten scalar/array assertions"
+      ],
+      "adaptation": "Static inner state becomes a global owner holding actual nested state; scalar/array assertions retained.",
+      "category": "transaction"
+    },
+    {
+      "export": "staticInnerArraysAddAndDec",
+      "kind": "adapted",
+      "sources": [
+        "basic/SingleStaticUpdateInnerClass.java#testSimpleAddAndDec",
+        "parallel/SingleStaticUpdateInnerClass.java#testSimpleAddAndDec"
+      ],
+      "checks": [
+        "all ten scalar/array assertions"
+      ],
+      "adaptation": "Static inner state becomes a global owner holding actual nested state; scalar/array assertions retained.",
+      "category": "transaction"
+    },
+    {
+      "export": "interfaceConstant",
+      "kind": "adapted",
+      "sources": [
+        "basic/InterfaceConstant.java#testAccessConstant"
+      ],
+      "checks": [
+        "implementing class constructs",
+        "additional constant value equals value"
+      ],
+      "adaptation": "Kotlin interface companion constant replaces JVM interface static field.",
+      "category": "transaction"
+    },
+    {
+      "export": "staticInheritanceOriginalAssertions",
+      "kind": "adapted",
+      "sources": [
+        "basic/StaticFieldInheritanceTest.java#testInheritanceAccess"
+      ],
+      "checks": [
+        "inherited field 2, then 3, then 3",
+        "original own-field-equals-4 assertion retained"
+      ],
+      "adaptation": "Faithful failing source sequence: own field is never assigned. No repair to upstream test; JVM statics represented by shared object.",
+      "category": "transaction"
+    },
+    {
+      "export": "bloomContains",
+      "kind": "adapted",
+      "sources": [
+        "transform/util/BloomFilterTest.java#testCheckInFilter"
+      ],
+      "checks": [
+        "34254354 present after add"
+      ],
+      "adaptation": "Independent two-index bit membership filter with IntArray word packing rather than Java byte array; same test inputs and assertions. Execution inside transaction is fixture plumbing, not STM validation.",
+      "category": "utility"
+    },
+    {
+      "export": "bloomMissing",
+      "kind": "adapted",
+      "sources": [
+        "transform/util/BloomFilterTest.java#testCheckNotInFilter"
+      ],
+      "checks": [
+        "435646 absent after adding 34254354"
+      ],
+      "adaptation": "Independent two-index bit membership filter with IntArray word packing rather than Java byte array; same test inputs and assertions. Execution inside transaction is fixture plumbing, not STM validation.",
+      "category": "utility"
+    },
+    {
+      "export": "bloomClear",
+      "kind": "adapted",
+      "sources": [
+        "transform/util/BloomFilterTest.java#testCheckClearFilter"
+      ],
+      "checks": [
+        "34254354 absent after clear"
+      ],
+      "adaptation": "Independent two-index bit membership filter with IntArray word packing rather than Java byte array; same test inputs and assertions. Execution inside transaction is fixture plumbing, not STM validation.",
+      "category": "utility"
+    },
+    {
+      "export": "bloomMany",
+      "kind": "adapted",
+      "sources": [
+        "transform/util/BloomFilterTest.java#testCheckManyInFilter"
+      ],
+      "checks": [
+        "every value from 0 below 1000000 in steps of three remains present"
+      ],
+      "adaptation": "Independent two-index bit membership filter with IntArray word packing rather than Java byte array; same test inputs and assertions. Execution inside transaction is fixture plumbing, not STM validation.",
+      "category": "utility"
+    },
+    {
+      "export": "ignoreAll",
+      "kind": "adapted",
+      "sources": [
+        "transform/util/IgnoreTreeTest.java#testCheckContainsAll"
+      ],
+      "checks": [
+        "* includes java/lang/String"
+      ],
+      "adaptation": "Independent prefix matcher preserves the tested patterns and assertions; not a full reimplementation of Deuce's trie or Java agent.",
+      "category": "utility"
+    },
+    {
+      "export": "ignoreJava",
+      "kind": "adapted",
+      "sources": [
+        "transform/util/IgnoreTreeTest.java#testCheckContainsAllJava"
+      ],
+      "checks": [
+        "java includes java/lang/String"
+      ],
+      "adaptation": "Independent prefix matcher preserves the tested patterns and assertions; not a full reimplementation of Deuce's trie or Java agent.",
+      "category": "utility"
+    },
+    {
+      "export": "ignoreJavaStar",
+      "kind": "adapted",
+      "sources": [
+        "transform/util/IgnoreTreeTest.java#testCheckContainsAllJavaStar"
+      ],
+      "checks": [
+        "java.* includes java/lang/String"
+      ],
+      "adaptation": "Independent prefix matcher preserves the tested patterns and assertions; not a full reimplementation of Deuce's trie or Java agent.",
+      "category": "utility"
+    },
+    {
+      "export": "ignorePackage",
+      "kind": "adapted",
+      "sources": [
+        "transform/util/IgnoreTreeTest.java#testCheckContains"
+      ],
+      "checks": [
+        "java.lang includes java/lang/String"
+      ],
+      "adaptation": "Independent prefix matcher preserves the tested patterns and assertions; not a full reimplementation of Deuce's trie or Java agent.",
+      "category": "utility"
+    },
+    {
+      "export": "ignoreClass",
+      "kind": "adapted",
+      "sources": [
+        "transform/util/IgnoreTreeTest.java#testCheckContainsClass"
+      ],
+      "checks": [
+        "java.lang.String includes java/lang/String"
+      ],
+      "adaptation": "Independent prefix matcher preserves the tested patterns and assertions; not a full reimplementation of Deuce's trie or Java agent.",
+      "category": "utility"
+    },
+    {
+      "export": "ignoreFewClasses",
+      "kind": "adapted",
+      "sources": [
+        "transform/util/IgnoreTreeTest.java#testCheckContainsFewClass"
+      ],
+      "checks": [
+        "java.lang.* includes String and Integer"
+      ],
+      "adaptation": "Independent prefix matcher preserves the tested patterns and assertions; not a full reimplementation of Deuce's trie or Java agent.",
+      "category": "utility"
+    },
+    {
+      "export": "ignoreFewPackages",
+      "kind": "adapted",
+      "sources": [
+        "transform/util/IgnoreTreeTest.java#testCheckContainsFewPackages"
+      ],
+      "checks": [
+        "java.lang.*,java.util.* includes String and HashMap"
+      ],
+      "adaptation": "Independent prefix matcher preserves the tested patterns and assertions; not a full reimplementation of Deuce's trie or Java agent.",
+      "category": "utility"
+    },
+    {
+      "export": "ignorePackagesAndClasses",
+      "kind": "adapted",
+      "sources": [
+        "transform/util/IgnoreTreeTest.java#testCheckContainsFewPackagesAndClasses"
+      ],
+      "checks": [
+        "java.util.*,java.lang.String includes String and HashMap"
+      ],
+      "adaptation": "Independent prefix matcher preserves the tested patterns and assertions; not a full reimplementation of Deuce's trie or Java agent.",
+      "category": "utility"
+    },
+    {
+      "export": "ignoreRedundantPatterns",
+      "kind": "adapted",
+      "sources": [
+        "transform/util/IgnoreTreeTest.java#testCheckContainsFewPackagesAndContainsClasses"
+      ],
+      "checks": [
+        "java.lang.*,java.lang.String includes String"
+      ],
+      "adaptation": "Independent prefix matcher preserves the tested patterns and assertions; not a full reimplementation of Deuce's trie or Java agent.",
+      "category": "utility"
+    },
+    {
+      "export": "ignoreOtherPackage",
+      "kind": "adapted",
+      "sources": [
+        "transform/util/IgnoreTreeTest.java#testCheckNotContains"
+      ],
+      "checks": [
+        "java.lang excludes java/util/HashMap"
+      ],
+      "adaptation": "Independent prefix matcher preserves the tested patterns and assertions; not a full reimplementation of Deuce's trie or Java agent.",
+      "category": "utility"
+    },
+    {
+      "export": "ignoreOtherRoot",
+      "kind": "adapted",
+      "sources": [
+        "transform/util/IgnoreTreeTest.java#testCheckNotContainsAll"
+      ],
+      "checks": [
+        "java.* excludes com/sun/HashMap"
+      ],
+      "adaptation": "Independent prefix matcher preserves the tested patterns and assertions; not a full reimplementation of Deuce's trie or Java agent.",
+      "category": "utility"
+    },
+    {
+      "export": "ignoreOtherClass",
+      "kind": "adapted",
+      "sources": [
+        "transform/util/IgnoreTreeTest.java#testCheckNotContainsClass"
+      ],
+      "checks": [
+        "java.lang.String excludes java/lang/Integer"
+      ],
+      "adaptation": "Independent prefix matcher preserves the tested patterns and assertions; not a full reimplementation of Deuce's trie or Java agent.",
+      "category": "utility"
+    }
+  ]
+}

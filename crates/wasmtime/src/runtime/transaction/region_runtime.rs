@@ -317,6 +317,7 @@ struct PersistentMetadataState {
     next_object_index: u64,
     persistent_roots: BTreeMap<PersistentRootKey, BTreeSet<ObjectId>>,
     persistent_root_versions: BTreeMap<PersistentRootKey, u32>,
+    unbound_recovered_globals: BTreeSet<PersistentRootKey>,
     object_versions: BTreeMap<ObjectId, u32>,
     #[cfg(test)]
     fail_apply_persistent_root_delta_once_for_test: bool,
@@ -1453,6 +1454,11 @@ impl TransactionRegionRuntime {
                 )))]
                 {
                     granule_uses_transaction_state_version(*granule)
+                        || cfg!(feature = "transaction-mvcc")
+                            && matches!(
+                                granule,
+                                GranuleId::Object { .. } | GranuleId::VolatileObject { .. }
+                            )
                 }
             })
             .map(|granule| {
@@ -1636,6 +1642,9 @@ impl TransactionRegionRuntime {
             let Some(key) = persistent_root_key_from_logical_id(logical_id)? else {
                 continue;
             };
+            if matches!(key, PersistentRootKey::Global { .. }) {
+                runtime.unbound_recovered_globals.insert(key);
+            }
             runtime
                 .persistent_root_versions
                 .entry(key)
@@ -1656,6 +1665,31 @@ impl TransactionRegionRuntime {
                 .checked_add(1)
                 .context("persistent object id overflow")?;
             runtime.next_object_index = runtime.next_object_index.max(next);
+        }
+        Ok(())
+    }
+
+    pub(super) fn global_recovery_is_unbound(&self, key: PersistentRootKey) -> Result<bool> {
+        Ok(self
+            .lock_persistent_metadata()?
+            .unbound_recovered_globals
+            .contains(&key))
+    }
+
+    pub(super) fn complete_global_recovery_binding(
+        &self,
+        key: PersistentRootKey,
+        root: Option<ObjectId>,
+    ) -> Result<()> {
+        let mut runtime = self.lock_persistent_metadata()?;
+        runtime
+            .persistent_roots
+            .insert(key, root.into_iter().collect());
+        runtime.unbound_recovered_globals.remove(&key);
+        if runtime.unbound_recovered_globals.is_empty() {
+            runtime
+                .persistent_roots
+                .remove(&PersistentRootKey::Recovered);
         }
         Ok(())
     }

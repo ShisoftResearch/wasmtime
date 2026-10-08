@@ -5,6 +5,27 @@ use alloc::collections::BTreeSet;
 use alloc::vec::Vec;
 use core::fmt::Debug;
 
+/// Result of a quiescent collection of native transactional object storage.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct TransactionGcReport {
+    /// Whether collection was deferred because execution or transaction state is live.
+    pub deferred: bool,
+    /// Objects remaining in this Store's object table.
+    pub live_objects: usize,
+    /// Unreachable nonpersistent objects removed from this Store.
+    pub reclaimed_objects: usize,
+    /// Current backing records retained after compaction.
+    pub retained_records: usize,
+    /// Obsolete or unreachable backing records removed during compaction.
+    pub reclaimed_records: usize,
+    /// Serialized bytes occupied by retained volatile records.
+    pub volatile_record_bytes: u64,
+    /// Capacity in bytes of the compacted volatile record allocator.
+    pub volatile_capacity_bytes: usize,
+    /// Compact identity tombstone intervals retained to prevent stale handle reuse.
+    pub retired_handle_ranges: usize,
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum GcMvccMode {
     CurrentStateOnly,
@@ -24,6 +45,21 @@ pub(super) trait TransactionMvccGcView {
 
 pub(super) trait TransactionPersistentGc: Debug + Send + Sync + 'static {
     fn mvcc_mode(&self) -> GcMvccMode;
+
+    fn collect_volatile_objects(
+        &self,
+        mvcc: Option<&dyn TransactionMvccGcView>,
+        objects: &mut ObjectTable,
+        roots: BTreeSet<ObjectId>,
+    ) -> Result<TransactionGcReport> {
+        if let Some(view) = mvcc {
+            ensure!(
+                view.is_quiescent(),
+                "transactional collector requires quiescent MVCC state"
+            );
+        }
+        objects.collect_volatile_objects(roots)
+    }
 
     fn persistent_mark_sweep_collect(
         &self,

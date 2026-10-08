@@ -1,3 +1,32 @@
+macro_rules! transaction_global_test {
+    ($(#[$attribute:meta])* fn $name:ident($compile:ident) $body:block) => {
+        $(#[$attribute])*
+        fn $name(persistent: bool) {
+            let $compile = |engine: &crate::Engine, source: &str| {
+                if persistent {
+                    self::transaction_test_module(engine, &source.replace("(tglobal ", "(pglobal "))
+                } else {
+                    self::transaction_test_module(engine, source)
+                }
+            };
+            $body
+        }
+
+        $(#[$attribute])*
+        mod $name {
+            #[test]
+            fn tglobal() {
+                super::$name(false);
+            }
+
+            #[test]
+            fn pglobal() {
+                super::$name(true);
+            }
+        }
+    };
+}
+
 #[cfg(any(
     feature = "transaction-mvcc",
     all(
@@ -29,6 +58,215 @@ use super::*;
 use crate::AsContextMut;
 use crate::runtime::store::AsStoreOpaque;
 use alloc::sync::Arc;
+
+#[test]
+fn transaction_gc_host_roots_deduplicate_and_expire_without_resurrection() {
+    let mut roots = crate::RootSet::default();
+    let outer_scope = roots.enter_lifo_scope();
+    let outer = roots.push_transaction_root(500);
+    let inner_scope = roots.enter_lifo_scope();
+    for _round in 0..10_000 {
+        assert_eq!(roots.push_transaction_root(500), outer);
+    }
+    assert_eq!(roots.enter_lifo_scope(), inner_scope);
+    let inner = roots.push_transaction_root(502);
+    roots.exit_lifo_scope(None, inner_scope);
+    assert_eq!(roots.transaction_root_handle(outer), Some(500));
+    assert_eq!(roots.transaction_root_handle(inner), None);
+    let replacement = roots.push_transaction_root(502);
+    assert_ne!(replacement, inner);
+    roots.exit_lifo_scope(None, outer_scope);
+    assert!(roots.transaction_root_handles().is_empty());
+    let (owned, alive) = roots.push_owned_transaction_root(504);
+    let alias = alive.clone();
+    drop(alive);
+    assert_eq!(roots.transaction_root_handles(), vec![504]);
+    drop(alias);
+    assert_eq!(roots.transaction_root_handle(owned), None);
+    assert!(roots.transaction_root_handles().is_empty());
+    for _round in 0..1000 {
+        let (_, alive) = roots.push_owned_transaction_root(504);
+        drop(alive);
+        assert!(roots.transaction_root_handles().is_empty());
+    }
+}
+
+#[test]
+fn transaction_gc_dangling_graph_rejects_before_sweeping_or_compacting() {
+    let mut objects = ObjectTable::default();
+    let missing = ObjectId { object_index: 500 };
+    let parent = objects
+        .allocate_struct(vec![ObjectValue::Ref(Some(missing))])
+        .unwrap();
+    let orphan = objects.allocate_struct(vec![ObjectValue::I32(42)]).unwrap();
+    let parent_handle = objects
+        .transaction_ref_handle_for_object_id(parent)
+        .unwrap();
+    let before_records = objects.heap.record_count();
+    let before_capacity = objects.heap.volatile_capacity_bytes();
+    assert!(objects.collect_volatile_objects([parent]).is_err());
+    assert!(objects.collect_volatile_objects([missing]).is_err());
+    assert_eq!(objects.live_count(), 2);
+    assert_eq!(objects.heap.record_count(), before_records);
+    assert_eq!(objects.heap.volatile_capacity_bytes(), before_capacity);
+    assert_eq!(
+        objects
+            .object_id_for_transaction_ref_handle(parent_handle)
+            .unwrap(),
+        parent
+    );
+    assert_eq!(
+        objects.payload(orphan).unwrap(),
+        ObjectPayload::Struct(vec![ObjectValue::I32(42)])
+    );
+}
+
+#[test]
+fn transaction_gc_tombstones_are_compact_and_prevent_handle_aba() {
+    let mut objects = ObjectTable::default();
+    let mut first_handle = None;
+    let mut last_handle = 0;
+    for value in 0..1000 {
+        let object = objects
+            .allocate_struct(vec![ObjectValue::I32(value)])
+            .unwrap();
+        last_handle = objects
+            .transaction_ref_handle_for_object_id(object)
+            .unwrap();
+        first_handle.get_or_insert(last_handle);
+        let report = objects.collect_volatile_objects([]).unwrap();
+        assert_eq!(report.retired_handle_ranges, 1);
+        assert_eq!(report.volatile_capacity_bytes, 0);
+        assert!(objects.reserved_transaction_ref_handles.is_empty());
+        assert!(
+            objects
+                .object_id_for_transaction_ref_handle(first_handle.unwrap())
+                .is_err()
+        );
+    }
+    objects.next_transaction_ref_handle = first_handle.unwrap();
+    assert_eq!(
+        objects
+            .reserve_transaction_ref_handle_avoiding(|_| false)
+            .unwrap(),
+        last_handle + 2
+    );
+}
+
+#[test]
+fn transaction_gc_active_and_suspended_work_are_not_swept() {
+    clear_current_thread_transaction_for_test();
+    let mut objects = ObjectTable::default();
+    objects.allocate_struct(vec![ObjectValue::I32(42)]).unwrap();
+    let mut state = TransactionState::default();
+    let transaction = state.begin().unwrap();
+    assert!(!state.can_collect_volatile_objects());
+    assert!(state.collect_volatile_objects(&mut objects, &[]).is_err());
+    state.restore_transaction(None).unwrap();
+    assert!(!state.can_collect_volatile_objects());
+    assert!(state.collect_volatile_objects(&mut objects, &[]).is_err());
+    assert_eq!(objects.live_count(), 1);
+    state.restore_transaction(Some(transaction)).unwrap();
+    state.abort().unwrap();
+    assert_eq!(
+        state
+            .collect_volatile_objects(&mut objects, &[])
+            .unwrap()
+            .reclaimed_objects,
+        1
+    );
+}
+
+#[cfg(feature = "transaction-mvcc")]
+#[test]
+fn transaction_gc_mvcc_snapshots_and_pending_commits_pin_versions() {
+    let mut state = TransactionState::default();
+    let mut objects = ObjectTable::default();
+    let object = objects.allocate_struct(vec![ObjectValue::I32(42)]).unwrap();
+    let visibility = state.visibility.clone();
+    let snapshot = visibility.begin_snapshot().unwrap();
+    assert!(
+        state
+            .collect_volatile_objects(&mut objects, &[])
+            .unwrap_err()
+            .to_string()
+            .contains("MVCC snapshots are active")
+    );
+    assert_eq!(
+        objects.payload(object).unwrap(),
+        ObjectPayload::Struct(vec![ObjectValue::I32(42)])
+    );
+    drop(snapshot);
+    let (_, mut pending) = visibility.runtime().begin_pending_commit().unwrap();
+    assert!(
+        state
+            .collect_volatile_objects(&mut objects, &[])
+            .unwrap_err()
+            .to_string()
+            .contains("MVCC commits are pending")
+    );
+    pending.abort().unwrap();
+    assert_eq!(
+        state
+            .collect_volatile_objects(&mut objects, &[])
+            .unwrap()
+            .reclaimed_objects,
+        1
+    );
+}
+
+#[test]
+fn transaction_tail_start_joins_without_stealing_or_leaving_pending_ownership() {
+    let mut state = TransactionState::default();
+    let region = TransactionRegionRuntime::default();
+    state.request_tfunc_tail_start().unwrap();
+    assert!(state.claim_tfunc_tail_for_host(&region).unwrap());
+    let owner = state.active_transaction().unwrap();
+    state.request_tfunc_tail_start().unwrap();
+    assert!(!state.claim_tfunc_tail_for_host(&region).unwrap());
+    assert_eq!(state.active_transaction(), Some(owner));
+    assert!(!state.take_active_tfunc_ownership());
+    state.transfer_active_tfunc_ownership().unwrap();
+    assert!(state.request_tfunc_tail_start().is_err());
+    assert!(state.take_active_tfunc_ownership());
+    assert!(!state.take_active_tfunc_ownership());
+    state
+        .abort_allocated_objects(&mut ObjectTable::default())
+        .unwrap();
+    assert_eq!(state.active_transaction(), None);
+}
+
+#[test]
+fn recovered_global_slots_cannot_be_silently_initialized_again() {
+    let owner = InstanceId::from_u32(0);
+    let logical_id = ((PackedGranuleDomain::TGlobal as u64) << 60)
+        | pack_persistent_global_root_index(Some(owner.as_u32()), 3).unwrap();
+    for shared in [false, true] {
+        let mut state = TransactionState::default();
+        if shared {
+            state.shared_region_runtime = Some(TransactionRegionRuntime::default());
+        }
+        state
+            .install_recovered_persistent_root_state([], [(logical_id, 1)])
+            .unwrap();
+        assert!(state.ensure_global_recovery_bound(owner, 3).is_err());
+        assert!(state.ensure_global_recovery_bound(owner, 4).is_ok());
+        assert!(
+            state
+                .ensure_global_recovery_bound(InstanceId::from_u32(1), 3)
+                .is_ok()
+        );
+        if let Some(runtime) = state.shared_region_runtime.clone() {
+            let mut another_store = TransactionState::default();
+            another_store.set_shared_region_runtime(Some(runtime));
+            assert!(
+                another_store
+                    .ensure_global_recovery_bound(owner, 3)
+                    .is_err()
+            );
+        }
+    }
+}
 
 #[cfg(feature = "transaction-mvcc")]
 fn assert_mvcc_selected_policy_released(
@@ -1486,6 +1724,7 @@ fn mvcc_gc_commit_six_domains(runtime: &MvccRuntime, objects: &mut ObjectTable) 
         memory_index: 0,
     };
     let global = GranuleId::TGlobal {
+        volatile_owner: None,
         instance: Some(7),
         global_index: 0,
     };
@@ -2674,7 +2913,7 @@ fn mvcc_commit_fault_retained_terminal_freezes_staging_until_retry() {
         r#"
             (module
               (type $s (tstruct (field (mut i32))))
-              (tglobal $root (mut (ref null $s)) (ref.null $s))
+              (pglobal $root (mut (tref null $s)) (tref.null $s))
               (tfunc (export "publish")
                 (tglobal.set $root (tstruct.new $s (i32.const 23))))
               (tfunc (export "noop")
@@ -2734,11 +2973,9 @@ fn mvcc_commit_fault_retained_terminal_freezes_staging_until_retry() {
     clear_current_thread_transaction_for_test();
 }
 
-#[test]
+transaction_global_test! {
 #[cfg(feature = "transaction-mvcc")]
-fn mvcc_commit_fault_rollback_failure_retains_progress_for_explicit_retry() {
-    use crate::Ref;
-
+fn mvcc_commit_fault_rollback_failure_retains_progress_for_explicit_retry(transaction_test_module) {
     let engine = crate::Engine::default();
     let module = transaction_test_module(
         &engine,
@@ -2807,11 +3044,11 @@ fn mvcc_commit_fault_rollback_failure_retains_progress_for_explicit_retry() {
     assert!(
         matches!(
             instance
-                .get_table(&mut store, "t")
+                .get_transactional_table(&mut store, "t")
                 .unwrap()
                 .get(&mut store, 0)
                 .unwrap(),
-            Ref::Func(None)
+            crate::Val::FuncRef(None)
         ),
         "the first rollback step was not retained"
     );
@@ -2830,7 +3067,7 @@ fn mvcc_commit_fault_rollback_failure_retains_progress_for_explicit_retry() {
     assert_eq!(physical_memory, 7_i32.to_le_bytes());
     assert!(matches!(
         instance
-            .get_global(&mut store, "g")
+            .get_transactional_global(&mut store, "g")
             .unwrap()
             .get(&mut store),
         crate::Val::I32(9)
@@ -2859,10 +3096,11 @@ fn mvcc_commit_fault_rollback_failure_retains_progress_for_explicit_retry() {
     drop(visibility.begin_gc_barrier_for_test().unwrap());
     drop(runtime.begin_persistent_gc_for_test().unwrap());
 }
+}
 
-#[test]
+transaction_global_test! {
 #[cfg(feature = "transaction-mvcc")]
-fn mvcc_commit_fault_host_selected_commit_drives_retained_retry() {
+fn mvcc_commit_fault_host_selected_commit_drives_retained_retry(transaction_test_module) {
     use core::sync::atomic::{AtomicU64, Ordering};
     use std::sync::Mutex;
 
@@ -2949,7 +3187,7 @@ fn mvcc_commit_fault_host_selected_commit_drives_retained_retry() {
     assert_mvcc_selected_policy_released(&runtime, selected);
     assert!(matches!(
         instance
-            .get_global(&mut store, "g")
+            .get_transactional_global(&mut store, "g")
             .unwrap()
             .get(&mut store),
         crate::Val::I32(3)
@@ -2963,12 +3201,11 @@ fn mvcc_commit_fault_host_selected_commit_drives_retained_retry() {
         (0, 1, 1, 0)
     );
 }
+}
 
-#[test]
+transaction_global_test! {
 #[cfg(feature = "transaction-mvcc")]
-fn mvcc_commit_fault_abortable_cut_points_restore_mixed_domain_predecessors() {
-    use crate::Ref;
-
+fn mvcc_commit_fault_abortable_cut_points_restore_mixed_domain_predecessors(transaction_test_module) {
     for point in [
         MvccCommitFaultPoint::AfterCertification,
         MvccCommitFaultPoint::AfterPreparation,
@@ -2987,7 +3224,7 @@ fn mvcc_commit_fault_abortable_cut_points_restore_mixed_domain_predecessors() {
                   (type $s (tstruct (field (mut i32))))
                   (tmemory $m 1)
                   (tglobal $g (export "g") (mut i32) (i32.const 3))
-                  (tglobal $root (mut (ref null $s)) (ref.null $s))
+                  (pglobal $root (mut (tref null $s)) (tref.null $s))
                   (func $target)
                   (elem declare func $target)
                   (ttable $t (export "t") 1 funcref)
@@ -3000,7 +3237,7 @@ fn mvcc_commit_fault_abortable_cut_points_restore_mixed_domain_predecessors() {
                     (i32.tload $m (i32.const 0))
                     (tglobal.get $g)
                     (ref.is_null (ttable.get $t (i32.const 0)))
-                    (ref.is_null (tglobal.get $root))))
+                    (tref.is_null (tglobal.get $root))))
             "#,
         );
         let runtime = TransactionRegionRuntime::new_for_test();
@@ -3098,7 +3335,7 @@ fn mvcc_commit_fault_abortable_cut_points_restore_mixed_domain_predecessors() {
         assert!(
             matches!(
                 instance
-                    .get_global(&mut store, "g")
+                    .get_transactional_global(&mut store, "g")
                     .unwrap()
                     .get(&mut store),
                 crate::Val::I32(3)
@@ -3108,11 +3345,11 @@ fn mvcc_commit_fault_abortable_cut_points_restore_mixed_domain_predecessors() {
         assert!(
             matches!(
                 instance
-                    .get_table(&mut store, "t")
+                    .get_transactional_table(&mut store, "t")
                     .unwrap()
                     .get(&mut store, 0)
                     .unwrap(),
-                Ref::Func(None)
+                crate::Val::FuncRef(None)
             ),
             "{point:?}"
         );
@@ -3170,6 +3407,7 @@ fn mvcc_commit_fault_abortable_cut_points_restore_mixed_domain_predecessors() {
         clear_current_thread_transaction_for_test();
     }
 }
+}
 
 #[test]
 #[cfg(feature = "transaction-mvcc")]
@@ -3188,13 +3426,13 @@ fn mvcc_commit_fault_durable_pre_lp_cut_points_abort_without_leaking_publication
                 (module
                   (type $s (tstruct (field (mut i32))))
                   (tmemory $m 1)
-                  (tglobal $root (export "root") (mut (ref null $s)) (ref.null $s))
+                  (pglobal $root (export "root") (mut (tref null $s)) (tref.null $s))
                   (tfunc (export "write")
                     (i32.tstore $m (i32.const 0) (i32.const 29))
                     (tglobal.set $root (tstruct.new $s (i32.const 31))))
                   (tfunc (export "read") (result i32 i32)
                     (i32.tload $m (i32.const 0))
-                    (ref.is_null (tglobal.get $root))))
+                    (tref.is_null (tglobal.get $root))))
             "#,
         );
         let runtime = TransactionRegionRuntime::new_for_test();
@@ -3289,10 +3527,10 @@ fn mvcc_commit_fault_durable_pre_lp_cut_points_abort_without_leaking_publication
         assert!(
             matches!(
                 instance
-                    .get_global(&mut store, "root")
+                    .get_transactional_global(&mut store, "root")
                     .unwrap()
                     .get(&mut store),
-                crate::Val::AnyRef(None)
+                crate::Val::TransactionRef(reference) if reference.is_null()
             ),
             "{point:?}"
         );
@@ -3336,11 +3574,9 @@ fn mvcc_commit_fault_durable_pre_lp_cut_points_abort_without_leaking_publication
     }
 }
 
-#[test]
+transaction_global_test! {
 #[cfg(feature = "transaction-mvcc")]
-fn mvcc_commit_fault_post_lp_cut_points_force_complete_all_domains() {
-    use crate::Ref;
-
+fn mvcc_commit_fault_post_lp_cut_points_force_complete_all_domains(transaction_test_module) {
     for point in [
         MvccCommitFaultPoint::AfterDurableLp,
         MvccCommitFaultPoint::AfterMemorySizeInstall,
@@ -3365,7 +3601,7 @@ fn mvcc_commit_fault_post_lp_cut_points_force_complete_all_domains() {
                   (type $s (tstruct (field (mut i32))))
                   (tmemory $m 1 2)
                   (tglobal $g (export "g") (mut i32) (i32.const 3))
-                  (tglobal $root (export "root") (mut (ref null $s)) (ref.null $s))
+                  (pglobal $root (export "root") (mut (tref null $s)) (tref.null $s))
                   (func $target)
                   (elem declare func $target)
                   (ttable $fixed (export "fixed") 1 funcref)
@@ -3388,7 +3624,7 @@ fn mvcc_commit_fault_post_lp_cut_points_force_complete_all_domains() {
                     (ref.is_null (ttable.get $fixed (i32.const 0)))
                     (ttable.size $grow)
                     (ref.is_null (ttable.get $grow (i32.const 1)))
-                    (ref.is_null (tglobal.get $root))))
+                    (tref.is_null (tglobal.get $root))))
             "#,
         );
         let runtime = TransactionRegionRuntime::new_for_test();
@@ -3481,22 +3717,32 @@ fn mvcc_commit_fault_post_lp_cut_points_force_complete_all_domains() {
         assert!(
             matches!(
                 instance
-                    .get_global(&mut store, "g")
+                    .get_transactional_global(&mut store, "g")
                     .unwrap()
                     .get(&mut store),
                 crate::Val::I32(47)
             ),
             "{point:?}"
         );
-        let fixed = instance.get_table(&mut store, "fixed").unwrap();
-        let grow = instance.get_table(&mut store, "grow").unwrap();
+        let fixed = instance
+            .get_transactional_table(&mut store, "fixed")
+            .unwrap();
+        let grow = instance
+            .get_transactional_table(&mut store, "grow")
+            .unwrap();
         assert!(
-            matches!(fixed.get(&mut store, 0).unwrap(), Ref::Func(Some(_))),
+            matches!(
+                fixed.get(&mut store, 0).unwrap(),
+                crate::Val::FuncRef(Some(_))
+            ),
             "{point:?}"
         );
         assert_eq!(grow.size(&store), 2, "{point:?}");
         assert!(
-            matches!(grow.get(&mut store, 1).unwrap(), Ref::Func(Some(_))),
+            matches!(
+                grow.get(&mut store, 1).unwrap(),
+                crate::Val::FuncRef(Some(_))
+            ),
             "{point:?}"
         );
         assert_eq!(
@@ -3529,6 +3775,7 @@ fn mvcc_commit_fault_post_lp_cut_points_force_complete_all_domains() {
         drop(runtime.begin_persistent_gc_for_test().unwrap());
         clear_current_thread_transaction_for_test();
     }
+}
 }
 
 #[test]
@@ -3581,7 +3828,7 @@ fn mvcc_commit_prepare_writer_certifies_union_and_shares_one_record() {
         r#"
             (module
               (tmemory 1)
-              (tglobal $g (mut i32) (i32.const 3))
+              (pglobal $g (mut i32) (i32.const 3))
               (ttable $t 1 funcref)
               (tfunc (export "write")
                 (drop (i32.tload (i32.const 64)))
@@ -3612,6 +3859,7 @@ fn mvcc_commit_prepare_writer_certifies_union_and_shares_one_record() {
         granule_index: 0,
     };
     let global = GranuleId::TGlobal {
+        volatile_owner: None,
         instance: Some(instance.id().as_u32()),
         global_index: 0,
     };
@@ -3683,8 +3931,8 @@ fn mvcc_commit_prepare_transition_is_atomic_and_keeps_terminal_reservations() {
         r#"
             (module
               (tmemory 1)
-              (tglobal $g (mut i32) (i32.const 3))
-              (tglobal $read-only (mut i32) (i32.const 5))
+              (pglobal $g (mut i32) (i32.const 3))
+              (pglobal $read-only (mut i32) (i32.const 5))
               (func $target)
               (elem declare func $target)
               (ttable $t 1 funcref)
@@ -3724,6 +3972,7 @@ fn mvcc_commit_prepare_transition_is_atomic_and_keeps_terminal_reservations() {
         granule_index: 0,
     };
     let global = GranuleId::TGlobal {
+        volatile_owner: None,
         instance: Some(owner),
         global_index: 0,
     };
@@ -3733,6 +3982,7 @@ fn mvcc_commit_prepare_transition_is_atomic_and_keeps_terminal_reservations() {
         granule_index: 0,
     };
     let read_only = GranuleId::TGlobal {
+        volatile_owner: None,
         instance: Some(owner),
         global_index: 1,
     };
@@ -4301,6 +4551,23 @@ fn mvcc_certification_validates_read_and_blind_write_union_after_reservation() {
 
 fn transaction_test_module(engine: &crate::Engine, wat: &str) -> crate::Module {
     crate::Module::new(engine, wat::parse_str(wat).unwrap()).unwrap()
+}
+
+#[cfg(feature = "transaction-mvcc")]
+fn mvcc_physical_table_for_test(
+    store: &mut crate::store::StoreOpaque,
+    instance: InstanceId,
+    table_index: u32,
+) -> crate::Table {
+    let module = store.instance(instance).env_module();
+    let defined = module
+        .defined_ttable_index(wasmtime_environ::TTableIndex::from_u32(table_index))
+        .unwrap();
+    let runtime_index = module.runtime_defined_ttable_index(defined);
+    crate::Table::from_raw(
+        crate::store::StoreInstanceId::new(store.id(), instance),
+        runtime_index,
+    )
 }
 
 #[cfg(all(
@@ -5492,7 +5759,7 @@ fn mvcc_serializable_reader_never_mixes_pending_commit_domains() {
               (func $target)
               (elem declare func $target)
               (tmemory 1)
-              (tglobal $g (mut i32) (i32.const 3))
+              (pglobal $g (mut i32) (i32.const 3))
               (ttable $t 1 funcref)
               (tfunc (export "write")
                 (i32.tstore (i32.const 0) (i32.const 7))
@@ -5523,6 +5790,7 @@ fn mvcc_serializable_reader_never_mixes_pending_commit_domains() {
         granule_index: 0,
     };
     let global = GranuleId::TGlobal {
+        volatile_owner: None,
         instance: Some(owner),
         global_index: 0,
     };
@@ -6759,7 +7027,7 @@ fn mvcc_visibility_repeated_tmemory_loads_remain_stable() {
             (module
               (import "host" "advance" (func $advance))
               (tmemory $m (export "memory") 1)
-              (func (export "read_twice") (result i32 i32)
+              (tfunc (export "read_twice") (result i32 i32)
                 (local $first i32)
                 (local.set $first (i32.tload $m (i32.const 0)))
                 (call $advance)
@@ -6831,6 +7099,74 @@ fn mvcc_visibility_repeated_tmemory_loads_remain_stable() {
 
 #[test]
 #[cfg(feature = "transaction-mvcc")]
+fn mvcc_imported_table_startup_publishes_without_overwriting_older_snapshots() {
+    for with_history in [false, true] {
+        let engine = crate::Engine::default();
+        let exporter = transaction_test_module(
+            &engine,
+            r#"
+            (module
+              (ttable $t (export "table") 2 tanyref (tref.ti31 (i32.const 42)))
+              (tfunc (export "initialize")
+                (ttable.set $t (i32.const 0) (tref.ti31 (i32.const 42)))
+                (ttable.set $t (i32.const 1) (tref.ti31 (i32.const 43))))
+              (tfunc (export "read") (param i32) (result i32)
+                (ti31.get_s (tref.cast (tref ti31) (ttable.get $t (local.get 0))))))
+        "#,
+        );
+        let importer = transaction_test_module(
+            &engine,
+            r#"
+            (module
+              (import "exporter" "table" (ttable $t 2 tanyref))
+              (telem (ttable $t) (i32.const 0) tanyref (tref.ti31 (i32.const 7))))
+        "#,
+        );
+        let runtime = TransactionRegionRuntime::new_for_test();
+        let visibility = runtime.visibility_for_test();
+        let mut store = crate::Store::new(&engine, ());
+        store.set_transaction_region_runtime_for_test(runtime);
+        let instance = crate::Instance::new(&mut store, &exporter, &[]).unwrap();
+        if with_history {
+            instance
+                .get_typed_func::<(), ()>(&mut store, "initialize")
+                .unwrap()
+                .call(&mut store, ())
+                .unwrap();
+        }
+        let snapshot = visibility.begin_snapshot().unwrap();
+        let table = instance.get_export(&mut store, "table").unwrap();
+        crate::Instance::new(&mut store, &importer, &[table]).unwrap();
+        let read = instance
+            .get_typed_func::<i32, i32>(&mut store, "read")
+            .unwrap();
+        assert_eq!(read.call(&mut store, 0).unwrap(), 7);
+        let sibling = if with_history { 43 } else { 42 };
+        assert_eq!(read.call(&mut store, 1).unwrap(), sibling);
+        let historical = visibility
+            .read_table(
+                SelectedTransactionVisibility::snapshot_timestamp(&snapshot),
+                GranuleId::TTable {
+                    instance: Some(instance.id().as_u32()),
+                    table_index: 0,
+                    granule_index: 0,
+                },
+                || bail!("the historical table version must already exist"),
+            )
+            .unwrap();
+        assert_eq!(
+            historical.into_elements(),
+            vec![
+                TableElementSnapshot::GcRef(ObjectTable::encode_raw_i31_ref(42) as u32),
+                TableElementSnapshot::GcRef(ObjectTable::encode_raw_i31_ref(sibling) as u32),
+            ]
+        );
+        visibility.finish_snapshot(snapshot).unwrap();
+    }
+}
+
+#[test]
+#[cfg(feature = "transaction-mvcc")]
 fn mvcc_visibility_partial_and_cross_granule_tmemory_stores_use_one_snapshot() {
     use crate::AsContextMut;
     use core::sync::atomic::{AtomicU32, Ordering};
@@ -6842,7 +7178,7 @@ fn mvcc_visibility_partial_and_cross_granule_tmemory_stores_use_one_snapshot() {
             (module
               (import "host" "advance" (func $advance))
               (tmemory $m 1)
-              (func (export "store_and_read") (result i64)
+              (tfunc (export "store_and_read") (result i64)
                 (call $advance)
                 (i32.tstore $m (i32.const 62) (i32.const 0x44332211))
                 (i64.tload $m (i32.const 60))))
@@ -6944,10 +7280,10 @@ fn mvcc_visibility_tmemory_size_controls_bounds_and_staged_growth() {
             (module
               (import "host" "advance" (func $advance))
               (tmemory $m 1 3)
-              (func (export "snapshot_oob") (result i32)
+              (tfunc (export "snapshot_oob") (result i32)
                 (call $advance)
                 (i32.tload $m (i32.const 65536)))
-              (func (export "size_and_grow") (result i32 i32)
+              (tfunc (export "size_and_grow") (result i32 i32)
                 (call $advance)
                 (tmemory.size $m)
                 (tmemory.grow $m (i32.const 1))))
@@ -7038,7 +7374,7 @@ fn mvcc_visibility_tmemory_staged_growth_reads_zero_then_staged_overlay() {
             (module
               (import "host" "advance" (func $advance))
               (tmemory $m 1 2)
-              (func (export "grow_read_write") (result i32 i32)
+              (tfunc (export "grow_read_write") (result i32 i32)
                 (local $zero i32)
                 (call $advance)
                 (drop (tmemory.grow $m (i32.const 1)))
@@ -7100,9 +7436,9 @@ fn mvcc_visibility_tmemory_staged_growth_reads_zero_then_staged_overlay() {
     store.transaction_state_mut().abort().unwrap();
 }
 
-#[test]
+transaction_global_test! {
 #[cfg(feature = "transaction-mvcc")]
-fn mvcc_visibility_tglobal_reads_snapshot_and_staged_value_first() {
+fn mvcc_visibility_tglobal_reads_snapshot_and_staged_value_first(transaction_test_module) {
     use core::sync::atomic::{AtomicU32, Ordering};
 
     let engine = crate::Engine::default();
@@ -7112,7 +7448,7 @@ fn mvcc_visibility_tglobal_reads_snapshot_and_staged_value_first() {
             (module
               (import "host" "advance" (func $advance))
               (tglobal $g (export "global") (mut i32) (i32.const 11))
-              (func (export "read_then_stage") (result i32 i32 i32)
+              (tfunc (export "read_then_stage") (result i32 i32 i32)
                 (local $first i32)
                 (local.set $first (tglobal.get $g))
                 (call $advance)
@@ -7139,10 +7475,11 @@ fn mvcc_visibility_tglobal_reads_snapshot_and_staged_value_first() {
                 let commit = Arc::new(CommitRecord::pending());
                 let mut prepare = host_visibility.runtime().begin_prepare(commit.clone())?;
                 prepare.prepare_global(
-                    GranuleId::TGlobal {
-                        instance: Some(owner),
-                        global_index: 0,
-                    },
+                    caller
+                        .store
+                        .0
+                        .transaction_state()
+                        .global_granule_id(Some(InstanceId::from_u32(owner)), 0),
                     || Ok(GlobalSnapshot::I32(11)),
                     GlobalSnapshot::I32(22),
                 )?;
@@ -7150,7 +7487,11 @@ fn mvcc_visibility_tglobal_reads_snapshot_and_staged_value_first() {
                 commit.commit(1)?;
                 caller
                     .get_export("global")
-                    .and_then(|export| export.into_global())
+                    .and_then(|export| {
+                        export
+                            .into_transactional_global()
+                            .map(|global| global.physical_global())
+                    })
                     .context("missing exported tglobal")?
                     .set(&mut caller, crate::Val::I32(22))?;
                 Ok(())
@@ -7170,10 +7511,11 @@ fn mvcc_visibility_tglobal_reads_snapshot_and_staged_value_first() {
     assert_eq!(read_then_stage.call(&mut store, ()).unwrap(), (11, 11, 33));
     store.transaction_state_mut().abort().unwrap();
 }
+}
 
-#[test]
+transaction_global_test! {
 #[cfg(feature = "transaction-mvcc")]
-fn mvcc_visibility_tglobal_reference_snapshot_is_stable() {
+fn mvcc_visibility_tglobal_reference_snapshot_is_stable(transaction_test_module) {
     use core::sync::atomic::{AtomicU32, Ordering};
 
     let engine = crate::Engine::default();
@@ -7185,7 +7527,7 @@ fn mvcc_visibility_tglobal_reference_snapshot_is_stable() {
               (func $target)
               (export "target" (func $target))
               (tglobal $g (export "global") (mut funcref) (ref.null func))
-              (func (export "is_null_after_advance") (result i32)
+              (tfunc (export "is_null_after_advance") (result i32)
                 (call $advance)
                 (ref.is_null (tglobal.get $g))))
         "#,
@@ -7207,10 +7549,11 @@ fn mvcc_visibility_tglobal_reference_snapshot_is_stable() {
                 let commit = Arc::new(CommitRecord::pending());
                 let mut prepare = host_visibility.runtime().begin_prepare(commit.clone())?;
                 prepare.prepare_global(
-                    GranuleId::TGlobal {
-                        instance: Some(owner),
-                        global_index: 0,
-                    },
+                    caller
+                        .store
+                        .0
+                        .transaction_state()
+                        .global_granule_id(Some(InstanceId::from_u32(owner)), 0),
                     || Ok(GlobalSnapshot::FuncRef(0)),
                     GlobalSnapshot::FuncRef(1),
                 )?;
@@ -7222,7 +7565,11 @@ fn mvcc_visibility_tglobal_reference_snapshot_is_stable() {
                     .context("missing exported function")?;
                 caller
                     .get_export("global")
-                    .and_then(|export| export.into_global())
+                    .and_then(|export| {
+                        export
+                            .into_transactional_global()
+                            .map(|global| global.physical_global())
+                    })
                     .context("missing exported tglobal")?
                     .set(&mut caller, crate::Val::FuncRef(Some(target)))?;
                 Ok(())
@@ -7242,6 +7589,7 @@ fn mvcc_visibility_tglobal_reference_snapshot_is_stable() {
     assert_eq!(is_null_after_advance.call(&mut store, ()).unwrap(), 1);
     store.transaction_state_mut().abort().unwrap();
 }
+}
 
 #[test]
 #[cfg(feature = "transaction-mvcc")]
@@ -7257,7 +7605,7 @@ fn mvcc_visibility_ttable_reads_complete_granule_and_snapshot_size_for_growth() 
               (func $target)
               (export "target" (func $target))
               (ttable $t (export "table") 17 20 funcref)
-              (func (export "read_and_grow") (result i32 i32 i32 i32)
+              (tfunc (export "read_and_grow") (result i32 i32 i32 i32)
                 (call $advance)
                 (ttable.size $t)
                 (ref.is_null (ttable.get $t (i32.const 16)))
@@ -7310,7 +7658,14 @@ fn mvcc_visibility_ttable_reads_complete_granule_and_snapshot_size_for_growth() 
                     .context("missing exported function")?;
                 let table = caller
                     .get_export("table")
-                    .and_then(|export| export.into_table())
+                    .and_then(|export| export.into_transactional_table())
+                    .map(|_| {
+                        mvcc_physical_table_for_test(
+                            caller.store.0.as_store_opaque(),
+                            InstanceId::from_u32(owner),
+                            0,
+                        )
+                    })
                     .context("missing exported ttable")?;
                 table.grow(&mut caller, 1, crate::Ref::Func(None))?;
                 table.set(&mut caller, 16, crate::Ref::Func(Some(target)))?;
@@ -7346,7 +7701,7 @@ fn mvcc_visibility_ttable_nonzero_granule_offset_selects_requested_element() {
               (func $target)
               (export "target" (func $target))
               (ttable $t (export "table") 32 funcref)
-              (func (export "read_offset_one") (result i32)
+              (tfunc (export "read_offset_one") (result i32)
                 (call $advance)
                 (ref.is_null (ttable.get $t (i32.const 17)))))
         "#,
@@ -7389,7 +7744,14 @@ fn mvcc_visibility_ttable_nonzero_granule_offset_selects_requested_element() {
                     .context("missing exported function")?;
                 caller
                     .get_export("table")
-                    .and_then(|export| export.into_table())
+                    .and_then(|export| export.into_transactional_table())
+                    .map(|_| {
+                        mvcc_physical_table_for_test(
+                            caller.store.0.as_store_opaque(),
+                            InstanceId::from_u32(owner),
+                            0,
+                        )
+                    })
                     .context("missing exported ttable")?
                     .set(&mut caller, 17, crate::Ref::Func(Some(target)))?;
                 Ok(())
@@ -7425,11 +7787,12 @@ fn mvcc_visibility_ttable_historical_gc_ref_becomes_usable_transaction_handle() 
               (type $s (struct (field i32)))
               (import "host" "advance" (func $advance))
               (ttable $t (export "table") 2 (ref null $s))
+              (table $source (export "source") 2 (ref null $s))
               (func (export "initialize")
-                (table.set $t
+                (table.set $source
                   (i32.const 0)
                   (struct.new $s (i32.const 11)))
-                (table.set $t
+                (table.set $source
                   (i32.const 1)
                   (struct.new $s (i32.const 22))))
               (tfunc (export "read_after_advance") (result i32)
@@ -7445,8 +7808,10 @@ fn mvcc_visibility_ttable_historical_gc_ref_becomes_usable_transaction_handle() 
     let instance_id = Arc::new(AtomicU32::new(u32::MAX));
     let host_instance_id = Arc::clone(&instance_id);
     let host_visibility = visibility.clone();
-    let old_raw = Arc::new(AtomicU32::new(0));
-    let host_old_raw = Arc::clone(&old_raw);
+    let old_reference = Arc::new(std::sync::Mutex::new(
+        None::<crate::OwnedRooted<crate::AnyRef>>,
+    ));
+    let host_old_reference = Arc::clone(&old_reference);
     let mut store = crate::Store::new(&engine, ());
     store.set_transaction_region_runtime_for_test(runtime.clone());
     let mut linker = crate::Linker::new(&engine);
@@ -7458,7 +7823,14 @@ fn mvcc_visibility_ttable_historical_gc_ref_becomes_usable_transaction_handle() 
                 let owner = host_instance_id.load(Ordering::SeqCst);
                 let table = caller
                     .get_export("table")
-                    .and_then(|export| export.into_table())
+                    .and_then(|export| export.into_transactional_table())
+                    .map(|_| {
+                        mvcc_physical_table_for_test(
+                            caller.store.0.as_store_opaque(),
+                            InstanceId::from_u32(owner),
+                            0,
+                        )
+                    })
                     .context("missing exported ttable")?;
                 let old = table.get(&mut caller, 0).context("missing old element")?;
                 let replacement = table
@@ -7468,17 +7840,26 @@ fn mvcc_visibility_ttable_historical_gc_ref_becomes_usable_transaction_handle() 
                     crate::Ref::Any(Some(value)) => value.to_raw(&mut caller)?,
                     _ => bail!("old table element is not a non-null GC reference"),
                 };
-                host_old_raw.store(old_raw, Ordering::SeqCst);
+                if let crate::Ref::Any(Some(value)) = &old {
+                    *host_old_reference.lock().unwrap() = Some(value.to_owned_rooted(&mut caller)?);
+                }
                 let replacement_raw = match &replacement {
                     crate::Ref::Any(Some(value)) => value.to_raw(&mut caller)?,
                     _ => bail!("replacement table element is not a non-null GC reference"),
                 };
+                let table_index = caller
+                    .store
+                    .0
+                    .instance(InstanceId::from_u32(owner))
+                    .env_module()
+                    .runtime_defined_ttable_index(wasmtime_environ::DefinedTTableIndex::from_u32(0))
+                    .as_u32();
                 let commit = Arc::new(CommitRecord::pending());
                 let mut prepare = host_visibility.runtime().begin_prepare(commit.clone())?;
                 prepare.prepare_table(
                     GranuleId::TTable {
                         instance: Some(owner),
-                        table_index: 0,
+                        table_index,
                         granule_index: 0,
                     },
                     || {
@@ -7506,6 +7887,12 @@ fn mvcc_visibility_ttable_historical_gc_ref_becomes_usable_transaction_handle() 
         .unwrap()
         .call(&mut store, ())
         .unwrap();
+    let source = instance.get_table(&mut store, "source").unwrap();
+    let table = mvcc_physical_table_for_test(store.as_store_opaque(), instance.id(), 0);
+    for index in 0..2 {
+        let value = source.get(&mut store, index).unwrap();
+        table.set(&mut store, index, value).unwrap();
+    }
     let read_after_advance = instance
         .get_typed_func::<(), i32>(&mut store, "read_after_advance")
         .unwrap();
@@ -7515,9 +7902,17 @@ fn mvcc_visibility_ttable_historical_gc_ref_becomes_usable_transaction_handle() 
         .begin_with_region_runtime(&runtime)
         .unwrap();
     assert_eq!(read_after_advance.call(&mut store, ()).unwrap(), 11);
+    let old_raw = old_reference
+        .lock()
+        .unwrap()
+        .as_ref()
+        .unwrap()
+        .to_rooted(&mut store)
+        .to_raw(&mut store)
+        .unwrap();
     let promoted = store
         .transaction_state()
-        .promoted_gc_ref_for_test(old_raw.load(Ordering::SeqCst))
+        .promoted_gc_ref_for_test(old_raw)
         .unwrap();
     assert_eq!(
         store
@@ -7541,7 +7936,7 @@ fn mvcc_visibility_ttable_staged_growth_keeps_snapshot_granule_truncation() {
         r#"
             (module
               (ttable $t 17 18 funcref)
-              (func (export "grow_then_read_old") (result i32)
+              (tfunc (export "grow_then_read_old") (result i32)
                 (drop (ttable.grow $t (ref.null func) (i32.const 1)))
                 (ref.is_null (ttable.get $t (i32.const 16)))))
         "#,
@@ -7580,7 +7975,7 @@ fn mvcc_visibility_assert_malformed_table_history_is_rejected(
                 (module
                   (import "host" "advance" (func $advance))
                   (ttable $t {table_size} funcref)
-                  (func (export "read") (result i32)
+                  (tfunc (export "read") (result i32)
                     (call $advance)
                     (ref.is_null (ttable.get $t (i32.const {index})))))
             "#
@@ -7661,8 +8056,8 @@ fn mvcc_visibility_ttable_fill_copy_and_ranges_record_data_and_size_granules() {
         r#"
             (module
               (import "host" "check" (func $check))
-              (table $t 96 tfuncref)
-              (func (export "operate")
+              (ttable $t 96 funcref)
+              (tfunc (export "operate")
                 (i32.const 64)
                 (ref.null func)
                 (i32.const 17)
@@ -7850,7 +8245,7 @@ fn mvcc_visibility_ttable_oob_range_traps_before_data_granules() {
         r#"
             (module
               (ttable $t 16 funcref)
-              (func (export "fill_oob")
+              (tfunc (export "fill_oob")
                 (i32.const 15)
                 (ref.null func)
                 (i32.const 2)
@@ -7880,7 +8275,7 @@ fn transaction_object_active_startup_root_module(engine: &crate::Engine) -> crat
         r#"
             (module
               (type $s (tstruct (field i32)))
-              (tglobal $g (export "g") (mut (tref null $s))
+              (pglobal $g (export "g") (mut (tref null $s))
                 (tstruct.new $s (i32.const 7)))
               (ttable $t (export "t") 3 (tref null $s)
                 (tstruct.new $s (i32.const 11)))
@@ -9517,6 +9912,7 @@ fn shared_transaction_states_detect_cross_thread_write_conflict() {
 
     let runtime = crate::runtime::transaction::TransactionRegionRuntime::new_for_test();
     let granule = GranuleId::TGlobal {
+        volatile_owner: None,
         instance: Some(1),
         global_index: 7,
     };
@@ -10264,8 +10660,8 @@ fn mock_transaction_fail_discards_memory_write() {
     assert_eq!(read.call(&mut store, ()).unwrap(), 0);
 }
 
-#[test]
-fn mock_transaction_global_i32_set_commits_to_backing_global() {
+transaction_global_test! {
+fn mock_transaction_global_i32_set_commits_to_backing_global(transaction_test_module) {
     let engine = crate::Engine::default();
     let module = transaction_test_module(
         &engine,
@@ -10291,9 +10687,10 @@ fn mock_transaction_global_i32_set_commits_to_backing_global() {
 
     assert_eq!(read.call(&mut store, ()).unwrap(), 42);
 }
+}
 
-#[test]
-fn mock_transaction_global_i64_fail_discards_staged_write() {
+transaction_global_test! {
+fn mock_transaction_global_i64_fail_discards_staged_write(transaction_test_module) {
     let engine = crate::Engine::default();
     let module = transaction_test_module(
         &engine,
@@ -10325,9 +10722,10 @@ fn mock_transaction_global_i64_fail_discards_staged_write() {
 
     assert_eq!(read.call(&mut store, ()).unwrap(), 7);
 }
+}
 
-#[test]
-fn mock_transaction_global_get_observes_staged_i32_write() {
+transaction_global_test! {
+fn mock_transaction_global_get_observes_staged_i32_write(transaction_test_module) {
     let engine = crate::Engine::default();
     let module = transaction_test_module(
         &engine,
@@ -10347,9 +10745,10 @@ fn mock_transaction_global_get_observes_staged_i32_write() {
 
     assert_eq!(write_read.call(&mut store, ()).unwrap(), 77);
 }
+}
 
-#[test]
-fn mock_transaction_global_imported_tglobal_commits_to_backing_global() {
+transaction_global_test! {
+fn mock_transaction_global_imported_tglobal_commits_to_backing_global(transaction_test_module) {
     let engine = crate::Engine::default();
     let provider = transaction_test_module(
         &engine,
@@ -10384,9 +10783,10 @@ fn mock_transaction_global_imported_tglobal_commits_to_backing_global() {
 
     assert_eq!(read.call(&mut store, ()).unwrap(), 11);
 }
+}
 
-#[test]
-fn mock_transaction_global_aliases_share_staged_identity() {
+transaction_global_test! {
+fn mock_transaction_global_aliases_share_staged_identity(transaction_test_module) {
     let engine = crate::Engine::default();
     let provider = transaction_test_module(
         &engine,
@@ -10423,9 +10823,10 @@ fn mock_transaction_global_aliases_share_staged_identity() {
     assert_eq!(write_then_read_alias.call(&mut store, ()).unwrap(), 11);
     assert_eq!(read.call(&mut store, ()).unwrap(), 11);
 }
+}
 
-#[test]
-fn mock_transaction_global_float_sets_commit_bitwise() {
+transaction_global_test! {
+fn mock_transaction_global_float_sets_commit_bitwise(transaction_test_module) {
     let engine = crate::Engine::default();
     let module = transaction_test_module(
         &engine,
@@ -10465,9 +10866,10 @@ fn mock_transaction_global_float_sets_commit_bitwise() {
         42.25f64.to_bits()
     );
 }
+}
 
-#[test]
-fn mock_transaction_global_v128_get_reads_defined_global() {
+transaction_global_test! {
+fn mock_transaction_global_v128_get_reads_defined_global(transaction_test_module) {
     let engine = crate::Engine::default();
     let module = transaction_test_module(
         &engine,
@@ -10487,9 +10889,10 @@ fn mock_transaction_global_v128_get_reads_defined_global() {
 
     assert_eq!(read_lane1.call(&mut store, ()).unwrap(), 1432778632);
 }
+}
 
-#[test]
-fn mock_transaction_global_v128_set_commits_bitwise() {
+transaction_global_test! {
+fn mock_transaction_global_v128_set_commits_bitwise(transaction_test_module) {
     let engine = crate::Engine::default();
     let module = transaction_test_module(
         &engine,
@@ -10515,6 +10918,7 @@ fn mock_transaction_global_v128_set_commits_bitwise() {
     write.call(&mut store, ()).unwrap();
 
     assert_eq!(read_lane2.call(&mut store, ()).unwrap(), 16909060);
+}
 }
 
 #[test]
@@ -10864,8 +11268,8 @@ fn mock_transaction_static_tdata_initializes_tmemory_sidecar() {
     assert_eq!(read.call(&mut store, ()).unwrap(), 0x6867_6665_6463_6261);
 }
 
-#[test]
-fn native_ordinary_and_transactional_index_zero_initialize_independently() {
+transaction_global_test! {
+fn native_ordinary_and_transactional_index_zero_initialize_independently(transaction_test_module) {
     let engine = crate::Engine::default();
     let module = transaction_test_module(
         &engine,
@@ -10912,6 +11316,7 @@ fn native_ordinary_and_transactional_index_zero_initialize_independently() {
             .unwrap(),
         (i32::from_le_bytes(*b"TXN!"), 22, 0),
     );
+}
 }
 
 #[test]
@@ -11271,6 +11676,40 @@ fn transactional_segment_reads_and_drops_conflict_across_transaction_ids() {
     );
     state.abort().unwrap();
     clear_current_thread_transaction_for_test();
+}
+
+#[test]
+#[cfg(all(feature = "transaction-mvcc", feature = "transaction-cc-lockbased"))]
+fn mvcc_unversioned_segment_reads_are_validated_before_commit() {
+    for element in [false, true] {
+        clear_current_thread_transaction_for_test();
+        let mut state = TransactionState::default();
+        let owner = Some(InstanceId::from_u32(9));
+        let reader = TransactionId::from_raw(100_001);
+        state.enter_transaction(reader).unwrap();
+        let dropped = if element {
+            state.acquire_telem_read_owned(owner, 2).unwrap()
+        } else {
+            state.acquire_tdata_read_owned(owner, 2).unwrap()
+        };
+        assert!(!dropped);
+        state.restore_transaction(None).unwrap();
+        state.enter_transaction(TransactionId::from_raw(1)).unwrap();
+        if element {
+            state.stage_telem_drop_owned(owner, 2).unwrap();
+        } else {
+            state.stage_tdata_drop_owned(owner, 2).unwrap();
+        }
+        state.complete_commit().unwrap();
+        state.restore_transaction(Some(reader)).unwrap();
+        let error = state.commit().unwrap_err();
+        assert!(
+            error.to_string().contains("transaction read conflict"),
+            "{error:?}"
+        );
+        state.abort().unwrap();
+        clear_current_thread_transaction_for_test();
+    }
 }
 
 #[test]
@@ -11704,8 +12143,8 @@ fn native_return_tcall_preserves_transaction_owner_across_tail_transfer() {
     assert_eq!(current_thread_transaction_for_test(), None);
 }
 
-#[test]
-fn native_tglobal_initializers_observe_prior_transactional_globals() {
+transaction_global_test! {
+fn native_tglobal_initializers_observe_prior_transactional_globals(transaction_test_module) {
     let engine = crate::Engine::default();
     let module = transaction_test_module(
         &engine,
@@ -11725,9 +12164,10 @@ fn native_tglobal_initializers_observe_prior_transactional_globals() {
 
     assert_eq!(read.call(&mut store, ()).unwrap(), 17);
 }
+}
 
-#[test]
-fn native_direct_linking_rejects_cross_namespace_entity_imports() {
+transaction_global_test! {
+fn native_direct_linking_rejects_cross_namespace_entity_imports(transaction_test_module) {
     let engine = crate::Engine::default();
     let producer = transaction_test_module(
         &engine,
@@ -11779,6 +12219,7 @@ fn native_direct_linking_rejects_cross_namespace_entity_imports() {
         );
     }
 }
+}
 
 #[test]
 fn native_transactional_resources_count_toward_module_and_store_limits() {
@@ -11805,8 +12246,8 @@ fn native_transactional_resources_count_toward_module_and_store_limits() {
     assert!(crate::Instance::new(&mut table_store, &table_only, &[]).is_err());
 }
 
-#[test]
-fn native_runtime_enumeration_includes_transactional_physical_slots() {
+transaction_global_test! {
+fn native_runtime_enumeration_includes_transactional_physical_slots(transaction_test_module) {
     let engine = crate::Engine::default();
     let module = transaction_test_module(
         &engine,
@@ -11837,6 +12278,7 @@ fn native_runtime_enumeration_includes_transactional_physical_slots() {
     let mut global_count = 0;
     store.for_each_global(|_, _| global_count += 1);
     assert_eq!(global_count, 2);
+}
 }
 
 #[test]
@@ -11901,8 +12343,8 @@ fn native_exported_tmemory_copy_api_tracks_active_data_and_commits() {
     assert_eq!(memory.size(&store), 2);
 }
 
-#[test]
-fn native_transactional_exports_keep_public_type_identity() {
+transaction_global_test! {
+fn native_transactional_exports_keep_public_type_identity(transaction_test_module) {
     let engine = crate::Engine::default();
     let module = transaction_test_module(
         &engine,
@@ -11969,6 +12411,7 @@ fn native_transactional_exports_keep_public_type_identity() {
             .into(),
     ];
     crate::Instance::new(&mut store, &importer, &imports).unwrap();
+}
 }
 
 #[test]
@@ -14015,6 +14458,7 @@ fn commit_validates_writes_before_apply_callback() {
     let transaction = TransactionId::from_raw(77);
     let mut state = TransactionState::new_for_test(transaction);
     let granule = GranuleId::TGlobal {
+        volatile_owner: None,
         instance: None,
         global_index: 3,
     };
@@ -14800,6 +15244,7 @@ fn workspace_merges_staged_and_committed_granules_with_nonzero_backing_base() {
 fn granule_id_orders_by_object_space_and_index() {
     let mut ids = vec![
         GranuleId::TGlobal {
+            volatile_owner: None,
             instance: None,
             global_index: 2,
         },
@@ -14818,6 +15263,7 @@ fn granule_id_orders_by_object_space_and_index() {
             granule_index: 3,
         },
         GranuleId::TGlobal {
+            volatile_owner: None,
             instance: None,
             global_index: 1,
         },
@@ -14876,10 +15322,12 @@ fn granule_id_orders_by_object_space_and_index() {
                 memory_index: 4,
             },
             GranuleId::TGlobal {
+                volatile_owner: None,
                 instance: None,
                 global_index: 1,
             },
             GranuleId::TGlobal {
+                volatile_owner: None,
                 instance: None,
                 global_index: 2,
             },
@@ -15102,6 +15550,7 @@ fn granule_permission_acquisition_tracks_all_granule_kinds() {
             memory_index: 0,
         },
         GranuleId::TGlobal {
+            volatile_owner: None,
             instance: Some(1),
             global_index: 3,
         },
@@ -15144,6 +15593,7 @@ fn stage_global_acquires_tglobal_write_permission() {
     let mut state = TransactionState::default();
     let owner = InstanceId::from_u32(3);
     let granule = GranuleId::TGlobal {
+        volatile_owner: None,
         instance: Some(3),
         global_index: 1,
     };
@@ -22427,6 +22877,7 @@ mod model_permissions {
     fn model_permissions_generic_granule_state_is_not_object_specific() {
         let mut state = TransactionState::new_for_test(TransactionId::from_raw(92));
         let granule = GranuleId::TGlobal {
+            volatile_owner: None,
             instance: Some(4),
             global_index: 1,
         };
@@ -22488,6 +22939,7 @@ mod model_permissions {
     #[test]
     fn model_permissions_tglobal_reacquires_after_commit() {
         assert_generic_granule_reacquires_after_commit(GranuleId::TGlobal {
+            volatile_owner: None,
             instance: Some(3),
             global_index: 4,
         });
@@ -22936,6 +23388,139 @@ fn transaction_local_array_commit_preserves_runtime_type_and_rebinds_handle() {
         objects.runtime_type_index(promoted).unwrap(),
         Some(runtime_type_index)
     );
+}
+
+#[test]
+fn transaction_escape_retention_preserves_only_live_cyclic_array_graphs() {
+    for abort in [false, true] {
+        let mut objects = ObjectTable::default();
+        let mut state = TransactionState::default();
+        state.begin().unwrap();
+        let parent = state
+            .allocate_transaction_local_struct(
+                vec![ObjectValue::Ref(None), ObjectValue::Ref(None)],
+                None,
+            )
+            .unwrap();
+        let array = state
+            .allocate_transaction_local_array(
+                vec![
+                    ObjectValue::Ref(Some(parent)),
+                    ObjectValue::Ref(Some(parent)),
+                ],
+                None,
+            )
+            .unwrap();
+        state
+            .stage_struct_field(&mut objects, parent, 0, ObjectValue::Ref(Some(array)))
+            .unwrap();
+        state
+            .stage_struct_field(&mut objects, parent, 1, ObjectValue::Ref(Some(array)))
+            .unwrap();
+        let garbage = state
+            .allocate_transaction_local_struct(vec![ObjectValue::I32(999)], None)
+            .unwrap();
+        let parent_handle = state
+            .transaction_ref_handle_for_object_id_avoiding(&mut objects, parent, |_| false)
+            .unwrap();
+        let array_handle = state
+            .transaction_ref_handle_for_object_id_avoiding(&mut objects, array, |_| false)
+            .unwrap();
+        let garbage_handle = state
+            .transaction_ref_handle_for_object_id_avoiding(&mut objects, garbage, |_| false)
+            .unwrap();
+        state.preserve_transaction_object(parent).unwrap();
+        state.preserve_transaction_object(array).unwrap();
+        state
+            .finalize_transaction_local_objects_after_promotion(&mut objects)
+            .unwrap();
+        assert_eq!(objects.live_count(), 2);
+        assert!(
+            objects
+                .known_object_id_for_transaction_ref_handle(garbage_handle)
+                .is_none()
+        );
+        let retained_parent = objects
+            .object_id_for_transaction_ref_handle(parent_handle)
+            .unwrap();
+        let retained_array = objects
+            .object_id_for_transaction_ref_handle(array_handle)
+            .unwrap();
+        assert!(
+            objects
+                .is_workspace_shared_volatile(retained_parent)
+                .unwrap()
+        );
+        assert!(
+            objects
+                .is_workspace_shared_volatile(retained_array)
+                .unwrap()
+        );
+        if abort {
+            state.abort_allocated_objects(&mut objects).unwrap();
+            assert_eq!(objects.live_count(), 0);
+            assert!(
+                objects
+                    .known_object_id_for_transaction_ref_handle(parent_handle)
+                    .is_none()
+            );
+            assert!(
+                objects
+                    .known_object_id_for_transaction_ref_handle(array_handle)
+                    .is_none()
+            );
+            continue;
+        }
+        let mut publications = Vec::new();
+        state
+            .commit_object_payloads_into(&mut objects, &mut publications)
+            .unwrap();
+        assert!(publications.is_empty());
+        state.complete_commit().unwrap();
+        assert_eq!(
+            objects.payload(retained_parent).unwrap(),
+            ObjectPayload::Struct(vec![
+                ObjectValue::Ref(Some(retained_array)),
+                ObjectValue::Ref(Some(retained_array))
+            ])
+        );
+        assert_eq!(
+            objects.payload(retained_array).unwrap(),
+            ObjectPayload::Array(vec![
+                ObjectValue::Ref(Some(retained_parent)),
+                ObjectValue::Ref(Some(retained_parent))
+            ])
+        );
+        state.begin().unwrap();
+        state
+            .stage_global_owned(None, 0, GlobalSnapshot::GcRef(parent_handle))
+            .unwrap();
+        state
+            .promote_persistent_references_before_commit(&mut objects)
+            .unwrap();
+        state.commit_object_payloads(&mut objects).unwrap();
+        let roots = state
+            .staged_persistent_root_delta_for_test(&objects)
+            .unwrap();
+        state
+            .complete_commit_with_persistent_root_delta_for_test(roots)
+            .unwrap();
+        assert_eq!(objects.live_count(), 2);
+        assert!(objects.is_persistent(retained_parent).unwrap());
+        assert!(objects.is_persistent(retained_array).unwrap());
+        assert_eq!(
+            objects
+                .object_id_for_transaction_ref_handle(parent_handle)
+                .unwrap(),
+            retained_parent
+        );
+        assert_eq!(
+            objects
+                .object_id_for_transaction_ref_handle(array_handle)
+                .unwrap(),
+            retained_array
+        );
+    }
 }
 
 #[test]
@@ -25221,8 +25806,8 @@ fn commit_active_file_backed_publications_for_test(
     if let Some(marker) = markers.last().copied() {
         state.publish_commit_lp(stream_id, txid, marker)?;
     }
-    state.complete_commit_with_persistent_root_delta_for_test(root_delta)?;
     state.install_committed_mapped_object_publications(objects, &publications, &markers)?;
+    state.complete_commit_with_persistent_root_delta_for_test(root_delta)?;
     let _ = state.observe_persistent_gc_commit_delta_after_commit(objects, &persistent_gc_delta)?;
     Ok(())
 }
@@ -25865,6 +26450,39 @@ mod persistent_promotion_graph {
 
 mod persistent_promotion_commit {
     use super::*;
+
+    #[test]
+    #[cfg(feature = "transaction-mvcc")]
+    fn shared_global_visibility_uses_promoted_object_ids_not_local_handles() {
+        let _cleanup = clear_current_thread_transaction_on_drop_for_test();
+        let mut objects = ObjectTable::default();
+        let source = objects
+            .allocate_struct_for_gc_ref(0x970, vec![ObjectValue::I32(37)])
+            .unwrap();
+        let mut state = TransactionState::new_for_test(TransactionId::from_raw(970));
+        let live = GlobalSnapshot::GcRef(0x970);
+        state.stage_global(0, live).unwrap();
+        state
+            .promote_persistent_references_before_commit(&mut objects)
+            .unwrap();
+        let promoted = state.promoted_object_for_test(source).unwrap();
+        assert_ne!(promoted, source);
+        assert_eq!(
+            state
+                .global_snapshot_for_shared_visibility(&objects, live)
+                .unwrap(),
+            GlobalSnapshot::PersistentObjectRef(promoted)
+        );
+        for scalar in [GlobalSnapshot::I32(37), GlobalSnapshot::GcRef(0)] {
+            assert_eq!(
+                state
+                    .global_snapshot_for_shared_visibility(&objects, scalar)
+                    .unwrap(),
+                scalar
+            );
+        }
+        state.abort_allocated_objects(&mut objects).unwrap();
+    }
 
     #[derive(Default)]
     struct FakeOrdinaryGcPromotionAdapter {
@@ -31763,7 +32381,61 @@ fn transaction_tblock_clears_permissioned_transaction_local_on_success() {
 }
 
 #[test]
-fn transaction_tblock_direct_branch_retains_permissioned_local_like_interpreter() {
+fn transaction_tblock_clears_permissioned_locals_on_successful_exits() {
+    let mut config = crate::Config::new();
+    config.wasm_gc(true);
+    let engine = crate::Engine::new(&config).unwrap();
+    for permission in ["read", "write"] {
+        for exit in [
+            "",
+            "(br $tx)",
+            "(br_if $tx (i32.const 1))",
+            "(br_table $tx $tx (i32.const 0))",
+            "(br $outer)",
+            "(block (br $tx))",
+            "(tblock $joined ((br $joined)) (else (drop)))
+             (drop (tarray.get $a (local.get $permissioned) (i32.const 0)))",
+        ] {
+            let wat = format!(
+                r#"
+                    (module
+                      (type $a (tarray (mut i32)))
+                      (func (export "run") (result i32 i32)
+                        (local $survivor (tref null $a))
+                        (local $permissioned (tref null {permission} $a))
+                        (block $outer
+                          (tblock $tx
+                            ((local.set $survivor
+                               (local.tee $permissioned
+                                 (tarray.new_fixed $a 1 (i32.const 42))))
+                             {exit})
+                            (else (drop))))
+                        (tref.is_null (local.get $permissioned))
+                        (tblock (result i32)
+                          ((tarray.get $a
+                             (tref.cast_read (local.get $survivor))
+                             (i32.const 0)))
+                          (else (drop) (i32.const -1)))))
+                "#,
+            );
+            let module = transaction_test_module(&engine, &wat);
+            let mut store = crate::Store::new(&engine, ());
+            let instance = crate::Instance::new(&mut store, &module, &[]).unwrap();
+            let run = instance
+                .get_typed_func::<(), (i32, i32)>(&mut store, "run")
+                .unwrap();
+
+            assert_eq!(
+                run.call(&mut store, ()).unwrap(),
+                (1, 42),
+                "permission={permission}, exit={exit:?}",
+            );
+        }
+    }
+}
+
+#[test]
+fn transaction_tblock_permission_aliases_survive_without_authority() {
     let mut config = crate::Config::new();
     config.wasm_gc(true);
     let engine = crate::Engine::new(&config).unwrap();
@@ -31771,29 +32443,396 @@ fn transaction_tblock_direct_branch_retains_permissioned_local_like_interpreter(
         &engine,
         r#"
             (module
-              (type $a (tarray i32))
-              (func (export "run") (result i32)
-                (local $array (tref null read $a))
-                (tblock $tx
-                  ((local.set $array
-                     (tref.cast_read
-                       (tarray.new_fixed $a 1 (i32.const 42))))
-                   (br $tx))
+              (type $Foo (tstruct
+                (field $next (mut (tref null $Foo)))
+                (field $value (mut i32))))
+              (func (export "run") (result i32 i32 i32 i32)
+                (local $x (tref null $Foo))
+                (local $alias (tref null $Foo))
+                (local $z (tref null $Foo))
+                (local $tmp (tref null write $Foo))
+                (tblock
+                  ((local.set $x
+                     (local.tee $tmp (tstruct.new_default $Foo)))
+                   (local.set $alias (local.get $x))
+                   (tstruct.set $Foo $next (local.get $tmp)
+                     (tstruct.new $Foo (tref.null $Foo) (i32.const 42))))
+                  (else (drop)))
+                (tref.is_null (local.get $tmp))
+                (tref.eq (local.get $x) (local.get $alias))
+                (tblock
+                  ((local.set $z
+                     (tstruct.get $Foo $next
+                       (tref.cast_read (local.get $x))))
+                   (tstruct.set $Foo $next
+                     (tref.cast_write (local.get $x))
+                     (tref.null $Foo)))
                   (else (drop)))
                 (tblock (result i32)
-                  ((tarray.get $a (local.get $array) (i32.const 0)))
+                  ((tref.is_null
+                     (tstruct.get $Foo $next
+                       (tref.cast_read (local.get $alias)))))
+                  (else (drop) (i32.const -1)))
+                (tblock (result i32)
+                  ((tstruct.get $Foo $value
+                     (tref.cast_read (local.get $z))))
                   (else (drop) (i32.const -1)))))
         "#,
     );
     let mut store = crate::Store::new(&engine, ());
     let instance = crate::Instance::new(&mut store, &module, &[]).unwrap();
     let run = instance
-        .get_typed_func::<(), i32>(&mut store, "run")
+        .get_typed_func::<(), (i32, i32, i32, i32)>(&mut store, "run")
         .unwrap();
 
-    // The reference interpreter's `TxnCatch ... Breaking(0l)` path commits
-    // without applying `drop_txn_refs`, unlike fallthrough/nonlocal exits.
-    assert_eq!(run.call(&mut store, ()).unwrap(), 42);
+    assert_eq!(run.call(&mut store, ()).unwrap(), (1, 1, 1, 42));
+}
+
+#[test]
+fn transaction_tblock_permissioned_locals_restore_on_abort() {
+    let mut config = crate::Config::new();
+    config.wasm_gc(true);
+    let engine = crate::Engine::new(&config).unwrap();
+    let module = transaction_test_module(
+        &engine,
+        r#"
+            (module
+              (type $a (tarray (mut i32)))
+              (func (export "run") (result i32 i32 i32 i32)
+                (local $survivor (tref null $a))
+                (local $original (tref null $a))
+                (local $reader (tref null read $a))
+                (local $writer (tref null write $a))
+                (tblock
+                  ((local.set $survivor
+                     (tarray.new_fixed $a 1 (i32.const 42))))
+                  (else (drop)))
+                (local.set $original (local.get $survivor))
+                (tblock
+                  ((local.set $survivor
+                     (local.tee $writer
+                       (tarray.new_fixed $a 1 (i32.const 99))))
+                   (local.set $reader (local.get $writer))
+                   (tfail (i32.const 7)))
+                  (else (drop)))
+                (tref.is_null (local.get $reader))
+                (tref.is_null (local.get $writer))
+                (tref.eq (local.get $survivor) (local.get $original))
+                (tblock (result i32)
+                  ((tarray.get $a
+                     (tref.cast_read (local.get $survivor)) (i32.const 0)))
+                  (else (drop) (i32.const -1)))))
+        "#,
+    );
+    let mut store = crate::Store::new(&engine, ());
+    let instance = crate::Instance::new(&mut store, &module, &[]).unwrap();
+    let run = instance
+        .get_typed_func::<(), (i32, i32, i32, i32)>(&mut store, "run")
+        .unwrap();
+
+    assert_eq!(run.call(&mut store, ()).unwrap(), (1, 1, 1, 42));
+}
+
+#[test]
+fn transaction_permission_validation_rejects_access_without_authority() {
+    let mut config = crate::Config::new();
+    config.wasm_gc(true);
+    let engine = crate::Engine::new(&config).unwrap();
+    for body in [
+        "(drop (tstruct.get $Foo 0 (local.get $none)))",
+        "(tstruct.set $Foo 0 (local.get $none) (i32.const 1))",
+        "(tstruct.set $Foo 0 (local.get $reader) (i32.const 1))",
+        "(local.set $writer (local.tee $none (tstruct.new_default $Foo)))",
+    ] {
+        let wat = format!(
+            r#"
+                (module
+                  (type $Foo (tstruct (field (mut i32))))
+                  (func
+                    (local $none (tref null $Foo))
+                    (local $reader (tref null read $Foo))
+                    (local $writer (tref null write $Foo))
+                    (tblock ({body}) (else (drop)))))
+            "#,
+        );
+        let wasm = wat::parse_str(&wat).unwrap();
+        let error = crate::Module::new(&engine, wasm).unwrap_err();
+        assert!(
+            format!("{error:?}").contains("type mismatch"),
+            "body={body}, error={error:?}",
+        );
+    }
+}
+
+#[test]
+fn transaction_permission_identity_lifecycle_matrix() {
+    fn recovered_slots(record: &[u8]) -> Vec<ObjectValue> {
+        let payload = &record[record.len() - 3 * 20..];
+        payload
+            .chunks_exact(20)
+            .map(|slot| {
+                ObjectValueAbi::from_parts(
+                    u32::from_le_bytes(slot[0..4].try_into().unwrap()),
+                    u64::from_le_bytes(slot[4..12].try_into().unwrap()),
+                    u64::from_le_bytes(slot[12..20].try_into().unwrap()),
+                )
+                .unwrap()
+                .to_object_value()
+                .unwrap()
+            })
+            .collect()
+    }
+    let mut config = crate::Config::new();
+    config.wasm_gc(true);
+    let engine = crate::Engine::new(&config).unwrap();
+    for durable in [false, true] {
+        for abort_code in [None, Some(0), Some(7)] {
+            for exit in [
+                "",
+                "(br $tx)",
+                "(br_if $tx (i32.const 1))",
+                "(br_table $tx $tx (i32.const 0))",
+                "(br $outer)",
+                "(tblock $joined ((br $joined)) (else (drop)))
+                 (drop (tstruct.get $Node $value (local.get $writer)))",
+            ] {
+                let failure = abort_code
+                    .map(|code| format!("(tfail (i32.const {code}))"))
+                    .unwrap_or_default();
+                let wat = format!(
+                    r#"
+                    (module
+                      (type $Node (tstruct
+                        (field $next (mut (tref null $Node)))
+                        (field $alias (mut (tref null $Node)))
+                        (field $value (mut i32))))
+                      (type $References (tarray (mut (tref null $Node))))
+                      (import "test" "collect" (func $collect))
+                      (pglobal $root (mut (tref null $Node)) (tref.null $Node))
+                      (pglobal $roots (mut (tref null $References)) (tref.null $References))
+                      (func (export "run") (result i32 i32 i32 i32 i32 i32 i32 i32 i32)
+                        (local $current (tref null $Node))
+                        (local $original (tref null $Node))
+                        (local $child (tref null $Node))
+                        (local $references (tref null $References))
+                        (local $reader (tref null read $Node))
+                        (local $writer (tref null write $Node))
+                        (block $outer
+                          (tblock $tx
+                            ((local.set $current (local.tee $writer
+                               (tstruct.new $Node (tref.null $Node) (tref.null $Node) (i32.const 10))))
+                             (local.set $child (tstruct.new $Node
+                               (local.get $current) (local.get $current) (i32.const 20)))
+                             (tstruct.set $Node $next (local.get $writer) (local.get $child))
+                             (tstruct.set $Node $alias (local.get $writer) (local.get $child))
+                             (local.set $references (tarray.new_fixed $References 3
+                               (local.get $current) (local.get $child) (local.get $child)))
+                             (tglobal.set $root (local.get $current))
+                             (tglobal.set $roots (local.get $references))
+                             {exit})
+                            (else (drop))))
+                        (local.set $original (local.get $current))
+                        (tblock
+                          ((local.set $reader (tref.cast_read (local.get $original)))
+                           (local.set $writer (tref.cast_write (local.get $original)))
+                           (tstruct.set $Node $value (local.get $writer) (i32.const 99))
+                           (tstruct.set $Node $next (local.get $writer) (tref.null $Node))
+                           (tstruct.set $Node $value (tref.cast_write (local.get $child)) (i32.const 21))
+                           (local.set $current (tstruct.new $Node
+                             (local.get $child) (local.get $child) (i32.const 77)))
+                           (tarray.set $References (tref.cast_write (local.get $references))
+                             (i32.const 0) (local.get $current))
+                           (tglobal.set $root (local.get $current))
+                           {failure})
+                          (else (drop)))
+                        (call $collect)
+                        (tref.is_null (local.get $reader))
+                        (tref.is_null (local.get $writer))
+                        (tblock (result i32 i32 i32 i32 i32 i32 i32)
+                          ((tref.eq (tglobal.get $root)
+                             (tarray.get $References (tref.cast_read (tglobal.get $roots)) (i32.const 0)))
+                           (i32.and
+                             (i32.and
+                               (tref.eq (local.get $child)
+                                 (tarray.get $References (tref.cast_read (local.get $references)) (i32.const 1)))
+                               (tref.eq (local.get $child)
+                                 (tarray.get $References (tref.cast_read (local.get $references)) (i32.const 2))))
+                             (i32.and
+                               (tref.eq (local.get $child)
+                                 (tstruct.get $Node $alias (tref.cast_read (local.get $original))))
+                               (tref.eq (local.get $original)
+                                 (tstruct.get $Node $next (tref.cast_read (local.get $child))))))
+                           (tstruct.get $Node $value (tref.cast_read (local.get $original)))
+                           (tstruct.get $Node $value (tref.cast_read (local.get $child)))
+                           (tstruct.get $Node $value (tref.cast_read (tglobal.get $root)))
+                           (tref.eq (local.get $current) (local.get $original))
+                           (tref.is_null (tstruct.get $Node $next (tref.cast_read (local.get $original)))))
+                          (else (drop) (i32.const -1) (i32.const -1) (i32.const -1)
+                            (i32.const -1) (i32.const -1) (i32.const -1) (i32.const -1)))
+                        (tblock
+                          ((drop (tref.cast_write (tglobal.get $root)))
+                           (drop (tref.cast_write (local.get $original)))
+                           (drop (tref.cast_write (local.get $child)))
+                           (drop (tref.cast_write (tglobal.get $roots))))
+                          (else (drop) (unreachable)))))
+                "#
+                );
+                let module = transaction_test_module(&engine, &wat);
+                let directory = tempfile::tempdir().unwrap();
+                let log = directory.path().join("identity.txlog");
+                let mut store = crate::Store::new(&engine, ());
+                if durable {
+                    store
+                        .transaction_create_file_backed_storage_for_test(
+                            directory.path().join("identity.tmemory"),
+                            log.clone(),
+                            64,
+                        )
+                        .unwrap();
+                }
+                let collect = crate::Func::wrap(
+                    &mut store,
+                    |mut caller: crate::Caller<'_, ()>| -> crate::Result<()> {
+                        {
+                            let mut roots = crate::RootScope::new(&mut caller);
+                            for index in 0..16 {
+                                let _garbage = crate::ExternRef::new(&mut roots, index)?;
+                            }
+                        }
+                        caller.gc(None)?;
+                        Ok(())
+                    },
+                );
+                let instance =
+                    crate::Instance::new(&mut store, &module, &[collect.into()]).unwrap();
+                let run = instance
+                    .get_typed_func::<(), (i32, i32, i32, i32, i32, i32, i32, i32, i32)>(
+                        &mut store, "run",
+                    )
+                    .unwrap();
+                let expected = if abort_code.is_some() {
+                    (1, 1, 1, 1, 10, 20, 10, 1, 0)
+                } else {
+                    (1, 1, 1, 1, 99, 21, 77, 0, 1)
+                };
+                for repetition in 0..3 {
+                    assert_eq!(
+                        run.call(&mut store, ()).unwrap(),
+                        expected,
+                        "durable={durable}, abort={abort_code:?}, exit={exit:?}, repetition={repetition}"
+                    );
+                    assert!(
+                        store
+                            .as_store_opaque()
+                            .transaction_state()
+                            .active_transaction()
+                            .is_none()
+                    );
+                }
+                if durable {
+                    let recovered =
+                        crate::runtime::vm::block_region::reopen_and_recover_file_backed_region(
+                            &log,
+                        )
+                        .unwrap();
+                    assert_eq!(recovered.root_object_ids.len(), 2);
+                    assert!(recovered.object_winners.len() >= 3);
+                    for root in &recovered.root_object_ids {
+                        assert!(
+                            recovered
+                                .object_winners
+                                .iter()
+                                .any(|winner| winner.object_id == *root)
+                        );
+                    }
+                    let array = recovered
+                        .object_winners
+                        .iter()
+                        .find(|winner| {
+                            recovered.root_object_ids.contains(&winner.object_id)
+                                && winner.record_bytes.len() == 40 + 3 * 20
+                        })
+                        .unwrap();
+                    let references = recovered_slots(&array.record_bytes);
+                    assert_eq!(references[1], references[2]);
+                    let ObjectValue::Ref(Some(root)) = references[0] else {
+                        panic!("missing recovered array root");
+                    };
+                    let ObjectValue::Ref(Some(child)) = references[1] else {
+                        panic!("missing recovered shared child");
+                    };
+                    assert!(recovered.root_object_ids.contains(&root.object_index));
+                    let root_record = recovered
+                        .object_winners
+                        .iter()
+                        .find(|winner| winner.object_id == root.object_index)
+                        .unwrap();
+                    let root_fields = recovered_slots(&root_record.record_bytes);
+                    assert_eq!(root_fields[1], ObjectValue::Ref(Some(child)));
+                    assert_eq!(root_fields[2], ObjectValue::I32(expected.6));
+                    let child_record = recovered
+                        .object_winners
+                        .iter()
+                        .find(|winner| winner.object_id == child.object_index)
+                        .unwrap();
+                    let child_fields = recovered_slots(&child_record.record_bytes);
+                    assert_eq!(child_fields[2], ObjectValue::I32(expected.5));
+                    assert_eq!(child_fields[0], child_fields[1]);
+                    let ObjectValue::Ref(Some(original)) = child_fields[0] else {
+                        panic!("missing recovered back-reference");
+                    };
+                    let original_record = recovered
+                        .object_winners
+                        .iter()
+                        .find(|winner| winner.object_id == original.object_index)
+                        .unwrap();
+                    let original_fields = recovered_slots(&original_record.record_bytes);
+                    assert_eq!(original_fields[1], ObjectValue::Ref(Some(child)));
+                    assert_eq!(original_fields[2], ObjectValue::I32(expected.4));
+                    assert_eq!(
+                        original_fields[0],
+                        if abort_code.is_some() {
+                            ObjectValue::Ref(Some(child))
+                        } else {
+                            ObjectValue::Ref(None)
+                        }
+                    );
+                    assert_eq!(root == original, abort_code.is_some());
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn transaction_permission_validation_rejects_array_access_and_widening() {
+    let mut config = crate::Config::new();
+    config.wasm_gc(true);
+    let engine = crate::Engine::new(&config).unwrap();
+    for body in [
+        "(drop (tarray.get $Items (local.get $none) (i32.const 0)))",
+        "(tarray.set $Items (local.get $none) (i32.const 0) (i32.const 1))",
+        "(tarray.set $Items (local.get $reader) (i32.const 0) (i32.const 1))",
+        "(tarray.fill $Items (local.get $reader) (i32.const 0) (i32.const 1) (i32.const 1))",
+        "(tarray.copy $Items $Items (local.get $reader) (i32.const 0) (local.get $reader) (i32.const 0) (i32.const 1))",
+        "(local.set $writer (local.get $none))",
+        "(local.set $writer (local.get $reader))",
+    ] {
+        let wat = format!(
+            r#"(module
+            (type $Items (tarray (mut i32)))
+            (func
+                (local $none (tref null $Items))
+                (local $reader (tref null read $Items))
+                (local $writer (tref null write $Items))
+                (tblock ({body}) (else (drop)))))"#
+        );
+        let error = crate::Module::new(&engine, wat::parse_str(wat).unwrap()).unwrap_err();
+        assert!(
+            format!("{error:?}").contains("type mismatch"),
+            "body={body}, error={error:?}"
+        );
+    }
 }
 
 #[test]
@@ -31828,69 +32867,91 @@ fn transaction_nested_tblock_reuses_outer_permissioned_local_without_reacquiring
 }
 
 #[test]
-fn transaction_new_owning_tblock_transfers_retained_local_conflict_to_handler() {
-    let mut config = crate::Config::new();
-    config.wasm_gc(true);
-    let engine = crate::Engine::new(&config).unwrap();
-    let module = transaction_test_module(
-        &engine,
-        r#"
+fn transaction_new_owning_tblock_handles_write_conflicts_and_snapshot_reads() {
+    for (persistent, permission) in [
+        (false, "read"),
+        (false, "write"),
+        (true, "read"),
+        (true, "write"),
+    ] {
+        let publish = if persistent {
+            "(tglobal.set $root (local.get $array))"
+        } else {
+            ""
+        };
+        let mut config = crate::Config::new();
+        config.wasm_gc(true);
+        let engine = crate::Engine::new(&config).unwrap();
+        let module = transaction_test_module(
+            &engine,
+            &format!(
+                r#"
             (module
               (type $a (tarray i32))
               (import "" "suspend-owner"
-                (func $suspend-owner (param (tref null read $a))))
+                (func $suspend-owner (param (tref null $a))))
+              (pglobal $root (mut (tref null $a)) (tref.null $a))
               (tfunc (export "take-write") (param (tref null $a))
                 (drop (tref.cast_write (tref.as_non_null (local.get 0)))))
               (func (export "run") (result i32)
-                (local $array (tref null read $a))
+                (local $array (tref null $a))
                 (tblock $first
                   ((local.set $array
-                     (tref.cast_read
-                       (tarray.new_fixed $a 1 (i32.const 42))))
+                     (tarray.new_fixed $a 1 (i32.const 42)))
+                   {publish}
                    (br $first))
                   (else (drop)))
                 (call $suspend-owner (local.get $array))
                 (tblock (result i32)
-                  ((tarray.get $a (local.get $array) (i32.const 0)))
+                  ((tarray.get $a
+                     (tref.cast_{permission} (local.get $array)) (i32.const 0)))
                   (else))))
-        "#,
-    );
-    let import_ty = match module.imports().next().unwrap().ty() {
-        crate::ExternType::Func(ty) => ty,
-        other => panic!("expected function import, found {other:?}"),
-    };
-    let mut store = crate::Store::new(&engine, None::<crate::Func>);
-    let mut linker: crate::Linker<Option<crate::Func>> = crate::Linker::new(&engine);
-    linker
-        .func_new(
-            "",
-            "suspend-owner",
-            import_ty,
-            |mut caller, params, _results| {
-                let take_write = caller
-                    .data()
-                    .as_ref()
-                    .context("take-write export was not installed")?
-                    .clone();
-                let previous = caller.transaction_spectest_enter_tid(2)?;
-                let call = take_write.call(&mut caller, params, &mut []);
-                let restore = caller.transaction_spectest_restore_tid(previous);
-                call?;
-                restore
-            },
-        )
-        .unwrap();
-    let instance = linker.instantiate(&mut store, &module).unwrap();
-    let take_write = instance.get_func(&mut store, "take-write").unwrap();
-    *store.data_mut() = Some(take_write);
-    let run = instance
-        .get_typed_func::<(), i32>(&mut store, "run")
-        .unwrap();
+        "#
+            ),
+        );
+        let import_ty = match module.imports().next().unwrap().ty() {
+            crate::ExternType::Func(ty) => ty,
+            other => panic!("expected function import, found {other:?}"),
+        };
+        let mut store = crate::Store::new(&engine, None::<crate::Func>);
+        let mut linker: crate::Linker<Option<crate::Func>> = crate::Linker::new(&engine);
+        linker
+            .func_new(
+                "",
+                "suspend-owner",
+                import_ty,
+                |mut caller, params, _results| {
+                    let take_write = caller
+                        .data()
+                        .as_ref()
+                        .context("take-write export was not installed")?
+                        .clone();
+                    let previous = caller.transaction_spectest_enter_tid(2)?;
+                    let call = take_write.call(&mut caller, params, &mut []);
+                    let restore = caller.transaction_spectest_restore_tid(previous);
+                    call?;
+                    restore
+                },
+            )
+            .unwrap();
+        let instance = linker.instantiate(&mut store, &module).unwrap();
+        let take_write = instance.get_func(&mut store, "take-write").unwrap();
+        *store.data_mut() = Some(take_write);
+        let run = instance
+            .get_typed_func::<(), i32>(&mut store, "run")
+            .unwrap();
 
-    // The retained local is reacquired at the second owning TBlock boundary.
-    // The suspended writer therefore aborts the new transaction into `else`
-    // rather than surfacing a raw runtime-permission error.
-    assert_eq!(run.call(&mut store, ()).unwrap(), 0);
+        let expected = if persistent && cfg!(feature = "transaction-mvcc") && permission == "read" {
+            42
+        } else {
+            0
+        };
+        assert_eq!(
+            run.call(&mut store, ()).unwrap(),
+            expected,
+            "persistent={persistent}, {permission}"
+        );
+    }
 }
 
 #[test]
@@ -32015,13 +33076,14 @@ fn module_compilation_accepts_transaction_store_helper_lowering() {
     );
 }
 
-#[test]
-fn module_compilation_accepts_transaction_global_get_helper_lowering() {
+transaction_global_test! {
+fn module_compilation_accepts_transaction_global_get_helper_lowering(transaction_test_module) {
     let engine = crate::Engine::default();
     transaction_test_module(
         &engine,
         "(module (tglobal i32 (i32.const 0)) (tfunc (result i32) (tglobal.get 0)))",
     );
+}
 }
 
 #[test]
@@ -32043,13 +33105,14 @@ fn module_compilation_rejects_transaction_global_get_on_ordinary_global() {
     assert!(error.contains("unknown global"), "{error}");
 }
 
-#[test]
-fn module_compilation_accepts_transaction_global_set_helper_lowering() {
+transaction_global_test! {
+fn module_compilation_accepts_transaction_global_set_helper_lowering(transaction_test_module) {
     let engine = crate::Engine::default();
     transaction_test_module(
         &engine,
         "(module (tglobal (mut i32) (i32.const 0)) (tfunc (tglobal.set 0 (i32.const 42))))",
     );
+}
 }
 
 #[test]
@@ -32976,8 +34039,8 @@ fn transaction_external_conversion_result_is_an_operand_stack_root() {
     );
 }
 
-#[test]
-fn transaction_external_global_get_is_an_operand_stack_root() {
+transaction_global_test! {
+fn transaction_external_global_get_is_an_operand_stack_root(transaction_test_module) {
     let mut config = crate::Config::new();
     config.wasm_gc(true);
     config.collector(crate::Collector::Auto);
@@ -33029,9 +34092,10 @@ fn transaction_external_global_get_is_an_operand_stack_root() {
         727
     );
 }
+}
 
-#[test]
-fn transaction_external_global_write_uses_gc_barriers() {
+transaction_global_test! {
+fn transaction_external_global_write_uses_gc_barriers(transaction_test_module) {
     for collector in [
         crate::Collector::Auto,
         crate::Collector::DeferredReferenceCounting,
@@ -33082,6 +34146,7 @@ fn transaction_external_global_write_uses_gc_barriers() {
         );
         assert_eq!(store.transaction_extern_root_count_for_test(), 0);
     }
+}
 }
 
 #[test]
@@ -33205,8 +34270,8 @@ fn transaction_exact_external_parameter_and_call_result_are_gc_roots() {
     );
 }
 
-#[test]
-fn transaction_externalized_global_snapshot_is_the_only_gc_root() {
+transaction_global_test! {
+fn transaction_externalized_global_snapshot_is_the_only_gc_root(transaction_test_module) {
     let mut config = crate::Config::new();
     config.wasm_gc(true);
     let engine = crate::Engine::new(&config).unwrap();
@@ -33245,6 +34310,7 @@ fn transaction_externalized_global_snapshot_is_the_only_gc_root() {
             .unwrap(),
         647
     );
+}
 }
 
 #[test]
@@ -33410,8 +34476,8 @@ fn transaction_reference_local_is_not_an_ordinary_gc_stack_root() {
     assert_eq!(run.call(&mut store, ()).unwrap(), 2);
 }
 
-#[test]
-fn transaction_reference_global_is_not_an_ordinary_gc_root() {
+transaction_global_test! {
+fn transaction_reference_global_is_not_an_ordinary_gc_root(transaction_test_module) {
     let mut config = crate::Config::new();
     config.wasm_gc(true);
     let engine = crate::Engine::new(&config).unwrap();
@@ -33452,6 +34518,7 @@ fn transaction_reference_global_is_not_an_ordinary_gc_root() {
         .unwrap();
 
     assert_eq!(run.call(&mut store, ()).unwrap(), 4);
+}
 }
 
 #[test]
@@ -33708,37 +34775,35 @@ fn transaction_boundary_rejects_external_identity_as_internal_or_bottom_type() {
 }
 
 #[test]
-fn transaction_result_promotion_failure_aborts_active_transaction_and_prior_promotions() {
+fn transaction_escape_retention_failure_releases_prepared_allocations_on_abort() {
     let _cleanup = clear_current_thread_transaction_on_drop_for_test();
     let engine = crate::Engine::default();
     let mut store = crate::Store::new(&engine, ());
     let bad_child = ObjectId { object_index: 999 };
+    store.transaction_state_mut().begin().unwrap();
     let (first_result, first_result_handle, parent, parent_handle) = {
-        let objects = store.transaction_object_table_mut();
-        let first_result = objects
-            .allocate_struct_for_gc_ref(0x7a0, vec![ObjectValue::I32(0)])
+        let context = store.as_context_mut();
+        let (state, objects) = context.0.transaction_state_and_object_table_mut();
+        let first_result = state
+            .allocate_transaction_local_struct(vec![ObjectValue::I32(0)], None)
             .unwrap();
-        let first_result_handle = objects
-            .transaction_ref_handle_for_object_id(first_result)
+        let first_result_handle = state
+            .transaction_ref_handle_for_object_id_avoiding(objects, first_result, |_| false)
             .unwrap();
-        let good_child = objects
-            .allocate_struct_for_gc_ref(0x7a1, vec![ObjectValue::I32(1)])
-            .unwrap();
-        let parent = objects
-            .allocate_struct_for_gc_ref(
-                0x7a2,
+        let parent = state
+            .allocate_transaction_local_struct(
                 vec![
-                    ObjectValue::Ref(Some(good_child)),
+                    ObjectValue::Ref(Some(first_result)),
                     ObjectValue::Ref(Some(bad_child)),
                 ],
+                None,
             )
             .unwrap();
-        let handle = objects
-            .transaction_ref_handle_for_object_id(parent)
+        let handle = state
+            .transaction_ref_handle_for_object_id_avoiding(objects, parent, |_| false)
             .unwrap();
         (first_result, first_result_handle, parent, handle)
     };
-    store.transaction_state_mut().begin().unwrap();
 
     {
         let context = store.as_context_mut();
@@ -33752,21 +34817,33 @@ fn transaction_result_promotion_failure_aborts_active_transaction_and_prior_prom
         store
             .transaction_state()
             .promoted_object_for_test(first_result)
-            .is_some()
+            .is_none()
     );
 
-    let error = {
+    {
         let context = store.as_context_mut();
         crate::runtime::vm::libcalls::transaction_preserve_tref_result_impl(
             context.0,
             parent_handle,
         )
-        .unwrap_err()
+        .unwrap();
+    }
+    assert_eq!(store.transaction_object_table().live_count(), 0);
+    let error = {
+        let context = store.as_context_mut();
+        let (state, objects) = context.0.transaction_state_and_object_table_mut();
+        let error = state
+            .finalize_transaction_local_objects_after_promotion(objects)
+            .unwrap_err();
+        assert!(objects.live_count() > 0);
+        state.abort_allocated_objects(objects).unwrap();
+        error
     };
 
     assert!(error.to_string().contains("object table slot is not live"));
     assert_eq!(store.transaction_state().active_transaction(), None);
     assert_eq!(current_thread_transaction_for_test(), None);
+    assert_eq!(store.transaction_object_table().live_count(), 0);
     assert_eq!(
         store.transaction_state().promoted_object_for_test(parent),
         None
@@ -33917,8 +34994,8 @@ fn transaction_external_exact_local_is_a_real_gc_root() {
     );
 }
 
-#[test]
-fn transaction_external_exact_global_is_a_real_gc_root() {
+transaction_global_test! {
+fn transaction_external_exact_global_is_a_real_gc_root(transaction_test_module) {
     let mut config = crate::Config::new();
     config.wasm_gc(true);
     let engine = crate::Engine::new(&config).unwrap();
@@ -33973,6 +35050,7 @@ fn transaction_external_exact_global_is_a_real_gc_root() {
         .downcast_ref::<crate::runtime::transaction::DurableExternRefHostData>()
         .unwrap();
     assert_eq!(data.identity().handle, 507);
+}
 }
 
 #[test]
@@ -34159,17 +35237,17 @@ fn transaction_object_tstruct_trap_frees_new_object_record() {
 }
 
 #[test]
-fn transaction_object_existing_staged_write_rolls_back_on_tfail_and_trap() {
+fn pglobal_object_staged_writes_roll_back_and_survive_reopen() {
     clear_current_thread_transaction_for_test();
     let mut config = crate::Config::new();
-    config.wasm_gc(true);
+    config.wasm_gc(true).retain_wasm_bytecode(true);
     let engine = crate::Engine::new(&config).unwrap();
     let module = transaction_test_module(
         &engine,
         r#"
             (module
               (type $s (tstruct (field (mut i32))))
-              (tglobal $slot (mut (tref null $s)) (tref.null $s))
+              (pglobal $slot (mut (tref null $s)) (tref.null $s))
               (tfunc (export "new") (result i32)
                 (local $root (tref $s))
                 (local $value i32)
@@ -34199,7 +35277,13 @@ fn transaction_object_existing_staged_write_rolls_back_on_tfail_and_trap() {
                   (local.get 0))))
             "#,
     );
+    let directory = tempfile::tempdir().unwrap();
+    let memory = directory.path().join("memory");
+    let log = directory.path().join("log");
     let mut store = crate::Store::new(&engine, ());
+    store
+        .create_transaction_storage(&module, &memory, &log, 64)
+        .unwrap();
     let instance = crate::Instance::new(&mut store, &module, &[]).unwrap();
     let new = instance
         .get_typed_func::<(), i32>(&mut store, "new")
@@ -34242,6 +35326,20 @@ fn transaction_object_existing_staged_write_rolls_back_on_tfail_and_trap() {
     let live_ids = objects.live_object_ids_for_test();
     assert_eq!(live_ids.len(), 1);
     assert!(objects.is_persistent(live_ids[0]).unwrap());
+    drop(store);
+    let mut reopened = crate::Store::new(&engine, ());
+    reopened
+        .open_transaction_storage(&module, &memory, &log)
+        .unwrap();
+    let recovered = crate::Instance::new(&mut reopened, &module, &[]).unwrap();
+    assert_eq!(
+        recovered
+            .get_typed_func::<(), i32>(&mut reopened, "read")
+            .unwrap()
+            .call(&mut reopened, ())
+            .unwrap(),
+        5
+    );
 }
 
 #[test]
@@ -34393,9 +35491,9 @@ fn transaction_object_tarray_default_and_fixed_constructors_do_not_persist_witho
 }
 
 #[test]
-fn transaction_object_static_initializers_return_transaction_ref_handles() {
+fn pglobal_static_initializers_publish_transaction_handles_and_survive_reopen() {
     let mut config = crate::Config::new();
-    config.wasm_gc(true);
+    config.wasm_gc(true).retain_wasm_bytecode(true);
     let engine = crate::Engine::new(&config).unwrap();
     let module = transaction_test_module(
         &engine,
@@ -34403,7 +35501,7 @@ fn transaction_object_static_initializers_return_transaction_ref_handles() {
             (module
               (type $s (tstruct (field i32)))
               (type $a (tarray (mut (tref null $s))))
-              (tglobal $aref (mut (tref null $a))
+              (pglobal $aref (mut (tref null $a))
                 (tarray.new_fixed $a 2
                   (tstruct.new $s (i32.const 41))
                   (tref.null $s)))
@@ -34413,10 +35511,19 @@ fn transaction_object_static_initializers_return_transaction_ref_handles() {
                   (tarray.get $a (tref.cast_read (tglobal.get $aref)) (i32.const 0)))
                 (i32.add
                   (tstruct.get $s 0 (tref.cast_read (local.get $roundtrip)))
-                  (tarray.len (tglobal.get $aref)))))
+                  (tarray.len (tglobal.get $aref))))
+              (tfunc (export "replace")
+                (tarray.set $a (tref.cast_write (tglobal.get $aref)) (i32.const 0)
+                  (tstruct.new $s (i32.const 47)))))
             "#,
     );
+    let directory = tempfile::tempdir().unwrap();
+    let memory = directory.path().join("memory");
+    let log = directory.path().join("log");
     let mut store = crate::Store::new(&engine, ());
+    store
+        .create_transaction_storage(&module, &memory, &log, 64)
+        .unwrap();
     let instance = crate::Instance::new(&mut store, &module, &[]).unwrap();
     let read = instance
         .get_typed_func::<(), i32>(&mut store, "read")
@@ -34461,10 +35568,109 @@ fn transaction_object_static_initializers_return_transaction_ref_handles() {
             ObjectValue::Ref(None)
         ])
     );
+    instance
+        .get_typed_func::<(), ()>(&mut store, "replace")
+        .unwrap()
+        .call(&mut store, ())
+        .unwrap();
+    assert_eq!(read.call(&mut store, ()).unwrap(), 49);
+    drop(store);
+    let mut reopened = crate::Store::new(&engine, ());
+    reopened
+        .open_transaction_storage(&module, &memory, &log)
+        .unwrap();
+    let recovered = crate::Instance::new(&mut reopened, &module, &[]).unwrap();
+    assert_eq!(
+        recovered
+            .get_typed_func::<(), i32>(&mut reopened, "read")
+            .unwrap()
+            .call(&mut reopened, ())
+            .unwrap(),
+        49
+    );
 }
 
 #[test]
-fn transaction_object_static_initializers_follow_active_transaction_local_lifetime() {
+fn transaction_native_ordinary_globals_survive_commit() {
+    let mut config = crate::Config::new();
+    config.wasm_gc(true);
+    let engine = crate::Engine::new(&config).unwrap();
+    let module = transaction_test_module(
+        &engine,
+        r#"
+        (module
+          (type $s (tstruct (field i32)))
+          (global $static (tref $s) (tstruct.new $s (i32.const 41)))
+          (global $saved (mut (tref null $s)) (tref.null $s))
+          (tfunc (export "save")
+            (global.set $saved (tstruct.new $s (i32.const 42))))
+          (tfunc (export "read") (result i32 i32)
+            (tstruct.get $s 0 (tref.cast_read (global.get $static)))
+            (tstruct.get $s 0 (tref.cast_read (global.get $saved)))))
+    "#,
+    );
+    let mut store = crate::Store::new(&engine, ());
+    let instance = crate::Instance::new(&mut store, &module, &[]).unwrap();
+    instance
+        .get_typed_func::<(), ()>(&mut store, "save")
+        .unwrap()
+        .call(&mut store, ())
+        .unwrap();
+    assert_eq!(
+        instance
+            .get_typed_func::<(), (i32, i32)>(&mut store, "read")
+            .unwrap()
+            .call(&mut store, ())
+            .unwrap(),
+        (41, 42)
+    );
+}
+
+#[test]
+fn transaction_native_exception_payloads_are_not_gc_pointers() {
+    for collector in [
+        crate::Collector::Copying,
+        crate::Collector::DeferredReferenceCounting,
+    ] {
+        let mut config = crate::Config::new();
+        config
+            .wasm_gc(true)
+            .wasm_exceptions(true)
+            .collector(collector);
+        let engine = crate::Engine::new(&config).unwrap();
+        let module = transaction_test_module(
+            &engine,
+            r#"
+            (module
+              (type $s (tstruct (field i32)))
+              (tag $error (param (tref null $s)))
+              (global $value (tref $s) (tstruct.new $s (i32.const 42)))
+              (func (export "run") (param $null i32) (result i32)
+                (local $caught (tref null $s))
+                (local.set $caught
+                  (block $handler (result (tref null $s))
+                    (try_table (catch $error $handler)
+                      (if (local.get $null)
+                        (then (throw $error (tref.null $s))))
+                      (throw $error (global.get $value)))
+                    unreachable))
+                (if (result i32) (local.get $null)
+                  (then (tref.is_null (local.get $caught)))
+                  (else (tref.eq (local.get $caught) (global.get $value))))))
+        "#,
+        );
+        let mut store = crate::Store::new(&engine, ());
+        let instance = crate::Instance::new(&mut store, &module, &[]).unwrap();
+        let run = instance
+            .get_typed_func::<i32, i32>(&mut store, "run")
+            .unwrap();
+        assert_eq!(run.call(&mut store, 0).unwrap(), 1);
+        assert_eq!(run.call(&mut store, 1).unwrap(), 1);
+    }
+}
+
+transaction_global_test! {
+fn transaction_object_static_initializers_follow_active_transaction_local_lifetime(transaction_test_module) {
     let _cleanup = clear_current_thread_transaction_on_drop_for_test();
     let mut config = crate::Config::new();
     config.wasm_gc(true);
@@ -34564,6 +35770,7 @@ fn transaction_object_static_initializers_follow_active_transaction_local_lifeti
     assert!(debug.contains("null reference"), "{debug}");
     assert_eq!(current_thread_transaction_for_test(), None);
     assert_eq!(store.transaction_object_table().live_count(), 0);
+}
 }
 
 #[test]
@@ -34735,16 +35942,16 @@ fn transaction_ttable_startup_fill_accounts_for_fuel() {
 }
 
 #[test]
-fn exported_tfunc_publishing_tarray_to_tglobal_persists_it() {
+fn exported_tfunc_publishing_tarray_to_pglobal_survives_reopen() {
     let mut config = crate::Config::new();
-    config.wasm_gc(true);
+    config.wasm_gc(true).retain_wasm_bytecode(true);
     let engine = crate::Engine::new(&config).unwrap();
     let module = transaction_test_module(
         &engine,
         r#"
             (module
               (type $a (tarray (mut f32)))
-              (tglobal $slot (mut (tref null $a)) (tref.null $a))
+              (pglobal $slot (mut (tref null $a)) (tref.null $a))
               (tfunc (export "new") (result i32)
                 (local $root (tref $a))
                 (local $len i32)
@@ -34755,10 +35962,23 @@ fn exported_tfunc_publishing_tarray_to_tglobal_persists_it() {
               (tfunc (export "read") (result f32)
                 (tarray.get $a
                   (tref.cast_read (tref.as_non_null (tglobal.get $slot)))
-                  (i32.const 1))))
+                  (i32.const 1)))
+              (tfunc (export "write") (param f32)
+                (tarray.set $a (tref.cast_write (tglobal.get $slot)) (i32.const 1) (local.get 0)))
+              (func (export "abort")
+                (tblock
+                  ((tarray.set $a (tref.cast_write (tglobal.get $slot)) (i32.const 1) (f32.const 99))
+                   (tfail (i32.const 7)))
+                  (else (drop)))))
             "#,
     );
+    let directory = tempfile::tempdir().unwrap();
+    let memory = directory.path().join("memory");
+    let log = directory.path().join("log");
     let mut store = crate::Store::new(&engine, ());
+    store
+        .create_transaction_storage(&module, &memory, &log, 64)
+        .unwrap();
     let instance = crate::Instance::new(&mut store, &module, &[]).unwrap();
     let new = instance
         .get_typed_func::<(), i32>(&mut store, "new")
@@ -34774,4 +35994,32 @@ fn exported_tfunc_publishing_tarray_to_tglobal_persists_it() {
     let live_ids = objects.live_object_ids_for_test();
     assert_eq!(live_ids.len(), 1);
     assert!(objects.is_persistent(live_ids[0]).unwrap());
+    instance
+        .get_typed_func::<f32, ()>(&mut store, "write")
+        .unwrap()
+        .call(&mut store, 19.25)
+        .unwrap();
+    instance
+        .get_typed_func::<(), ()>(&mut store, "abort")
+        .unwrap()
+        .call(&mut store, ())
+        .unwrap();
+    assert_eq!(
+        read.call(&mut store, ()).unwrap().to_bits(),
+        19.25f32.to_bits()
+    );
+    drop(store);
+    let mut reopened = crate::Store::new(&engine, ());
+    reopened
+        .open_transaction_storage(&module, &memory, &log)
+        .unwrap();
+    let recovered = crate::Instance::new(&mut reopened, &module, &[]).unwrap();
+    assert_eq!(
+        recovered
+            .get_typed_func::<(), f32>(&mut reopened, "read")
+            .unwrap()
+            .call(&mut reopened, ())
+            .unwrap(),
+        19.25f32
+    );
 }

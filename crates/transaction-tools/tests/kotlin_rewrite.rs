@@ -111,6 +111,99 @@ fn copyable_struct(name: &str, fields: Vec<KotlinField>) -> KotlinCopyableType {
 }
 
 #[test]
+fn rewrite_rejects_transaction_markers_that_bypass_cleanup() {
+    for (body, expected) in [
+        ("call $end", "unmatched Kotlin transaction end"),
+        ("call $begin", "unterminated Kotlin transaction block"),
+        (
+            "call $begin call $begin call $end call $end",
+            "nested Kotlin transaction",
+        ),
+        (
+            "call $begin return call $end",
+            "Kotlin return cannot bypass",
+        ),
+        (
+            "block call $begin br 0 call $end end",
+            "Kotlin branch cannot bypass",
+        ),
+        (
+            "block call $begin i32.const 1 br_if 0 call $end end",
+            "Kotlin branch cannot bypass",
+        ),
+        (
+            "block call $begin i32.const 0 br_table 0 0 call $end end",
+            "Kotlin branch cannot bypass",
+        ),
+        (
+            "i32.const 1 call $abort",
+            "Kotlin transaction abort requires",
+        ),
+    ] {
+        let input = wat::parse_str(format!(
+            r#"(module
+            (import "twasm.transaction" "begin" (func $begin))
+            (import "twasm.transaction" "end" (func $end))
+            (import "twasm.transaction" "abort" (func $abort (param i32)))
+            (func (export "run") {body}))"#
+        ))
+        .unwrap();
+        let error = rewrite_kotlin_module(&input, &sidecar(vec![], &[], vec![])).unwrap_err();
+        assert!(
+            format!("{error:#}").contains(expected),
+            "body={body}, error={error:#}"
+        );
+    }
+}
+
+#[test]
+fn rewrite_tracks_exception_frames_before_transaction_markers() {
+    let input = wat::parse_str(
+        r#"(module
+          (import "twasm.transaction" "begin" (func $begin))
+          (import "twasm.transaction" "end" (func $end))
+          (func (export "run")
+            block (result i32)
+              try_table
+                i32.const 1
+                i32.const 2
+                i32.add
+                drop
+              end
+              block
+                nop
+                call $begin
+                call $end
+              end
+              i32.const 0
+            end
+            drop))"#,
+    )
+    .unwrap();
+    let (output, _) = rewrite_kotlin_module(&input, &sidecar(vec![], &[], vec![])).unwrap();
+    assert_valid_module(&output);
+}
+
+#[test]
+fn rewrite_validates_checked_transaction_end_signature() {
+    for signature in ["", "(param i32) (result i32)", "(result i64)"] {
+        let input = wat::parse_str(format!(
+            r#"
+            (module
+              (import "twasm.transaction" "end_result" (func {signature})))
+        "#
+        ))
+        .unwrap();
+        let error = rewrite_kotlin_module(&input, &sidecar(vec![], &[], vec![])).unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("invalid Kotlin transaction marker signature")
+        );
+    }
+}
+
+#[test]
 fn rewrite_report_rejects_missing_transaction_function() {
     let input = wat::parse_str(
         r#"
@@ -240,6 +333,199 @@ fn generic_wasmgc_mode_marks_unnamed_module_gc_types_persistent() {
     let (_output, report) = rewrite_kotlin_module(&input, &sidecar).unwrap();
 
     assert_eq!(report.persistent_types, 2);
+}
+
+fn all_module_gc_sidecar() -> KotlinSidecar {
+    parse_kotlin_sidecar(
+        br#"{
+        "version": 1, "module": "generic",
+        "gcWasm": { "capture": "allModuleGcTypes", "denyTypes": [] },
+        "persistentTypes": [], "transactionFunctions": [], "roots": []
+    }"#
+        .as_slice(),
+    )
+    .unwrap()
+}
+
+#[test]
+fn annotated_globals_with_the_same_type_have_distinct_slots() {
+    let metadata = parse_kotlin_sidecar(br#"{
+        "version": 1, "module": "globals",
+        "persistentTypes": [{"name":"Account", "kind":"struct", "fields":[{"name":"balance", "kind":"i64", "nullable":false}]}],
+        "transactionFunctions": [], "roots": [],
+        "globals": [
+            {"name":"global.0", "type":"Account", "nullable":false, "getter":"get0", "setter":"set0", "initialized":"0"},
+            {"name":"global.1", "type":"Account", "nullable":false, "getter":"get1", "setter":"set1", "initialized":"1", "persistent":false}
+        ]
+    }"#.as_slice()).unwrap();
+    let input = wat::parse_str(
+        r#"(module
+        (type $Account (struct (field $balance (mut i64))))
+        (import "twasm.global.initialized" "0" (func $initialized0 (result i32)))
+        (import "twasm.global.initialized" "1" (func $initialized1 (result i32)))
+        (import "twasm.transaction" "begin" (func $begin))
+        (import "twasm.transaction" "end" (func $end))
+        (func (export "get0") (result (ref null $Account)) unreachable)
+        (func (export "set0") (param (ref $Account)) unreachable)
+        (func (export "get1") (result (ref $Account)) unreachable)
+        (func (export "set1") (param (ref $Account)) unreachable)
+        (func (export "initialize")
+            call $begin
+            call $initialized0 drop
+            call $initialized1 drop
+            call $end))"#,
+    )
+    .unwrap();
+    let (output, _) = rewrite_kotlin_module(&input, &metadata).unwrap();
+    assert_valid_module(&output);
+    let text = wasmprinter::print_bytes(&output).unwrap();
+    assert!(text.contains("tglobal.get 0"));
+    assert!(text.contains("tglobal.get 1"));
+    assert!(text.contains("tglobal.set 0"));
+    assert!(text.contains("tglobal.set 1"));
+    assert!(text.contains("tref.as_non_null"));
+    assert!(!text.contains("twasm.global.initialized"));
+    let persistent = Parser::new(0)
+        .parse_all(&output)
+        .filter_map(|payload| {
+            if let Payload::GlobalSection(section) = payload.unwrap() {
+                Some(
+                    section
+                        .into_iter()
+                        .map(|global| global.unwrap().ty.persistent)
+                        .collect::<Vec<_>>(),
+                )
+            } else {
+                None
+            }
+        })
+        .flatten()
+        .collect::<Vec<_>>();
+    assert_eq!(persistent, [true, false]);
+}
+
+#[test]
+fn annotated_global_bindings_require_matching_accessors() {
+    let metadata = parse_kotlin_sidecar(br#"{
+        "version":1, "module":"globals",
+        "persistentTypes":[{"name":"Account", "kind":"struct", "fields":[{"name":"balance", "kind":"i64", "nullable":false}]}],
+        "transactionFunctions":[], "roots":[],
+        "globals":[{"name":"global.0", "type":"Account", "nullable":false, "getter":"get0", "setter":"set0", "initialized":"0"}]
+    }"#.as_slice()).unwrap();
+    let input =
+        wat::parse_str("(module (type $Account (struct (field $balance (mut i64)))))").unwrap();
+    let error = rewrite_kotlin_module(&input, &metadata).unwrap_err();
+    assert!(format!("{error:#}").contains("missing or ambiguous TxnPersistent accessor get0"));
+}
+
+#[test]
+fn generic_wasmgc_rewrites_recursive_callable_globals_and_keeps_host_abi() {
+    let input = wat::parse_str(
+        r#"
+        (module
+          (rec
+            (type $object (struct (field (ref null $callable))))
+            (type $callable (func (param (ref null $object)) (result i32))))
+          (import "env" "host" (func $host (type $callable)))
+          (global $vtable (ref $object) (struct.new $object (ref.func $invoke)))
+          (elem declare func $invoke)
+          (func $invoke (type $callable) i32.const 42)
+          (func (export "run") (result i32)
+            ref.null $object
+            global.get $vtable
+            struct.get $object 0
+            call_ref $callable))
+    "#,
+    )
+    .unwrap();
+    let (output, _) = rewrite_kotlin_module(&input, &all_module_gc_sidecar()).unwrap();
+    assert_valid_module(&output);
+    let text = wasmprinter::print_bytes(&output).unwrap();
+    assert!(text.contains("tcall_ref"));
+    assert!(text.contains("tref.tfunc"));
+    assert!(text.contains("tstruct.new"));
+    assert!(text.contains("(import \"env\" \"host\" (func"));
+}
+
+#[test]
+fn generic_wasmgc_validation_error_identifies_named_and_unnamed_functions() {
+    for (name, expected) in [("$outside", "outside"), ("", "unnamed")] {
+        let input = wat::parse_str(format!(
+            r#"
+            (module
+              (type $bytes (array (mut i8)))
+              (import "twasm.transaction" "begin" (func $begin))
+              (import "twasm.transaction" "end" (func $end))
+              (data "abc")
+              (func {name} (export "run") (result i32)
+                i32.const 0 i32.const 3 array.new_data $bytes 0 drop
+                call $begin
+                call $end
+                i32.const 1))
+            "#
+        ))
+        .unwrap();
+        let error = rewrite_kotlin_module(&input, &all_module_gc_sidecar()).unwrap_err();
+        let message = error.to_string();
+        assert!(
+            message.contains(&format!("in function 0 ({expected})")),
+            "{message}"
+        );
+        assert!(
+            message.contains(
+                "transactional control effect is only permitted in a transaction context"
+            ),
+            "{message}"
+        );
+    }
+}
+
+#[test]
+fn generic_wasmgc_rewrites_bulk_arrays_and_mirrors_passive_data() {
+    let input = wat::parse_str(
+        r#"
+        (module
+          (type $bytes (array (mut i8)))
+          (data "abc")
+          (func (export "data") (result (ref $bytes))
+            i32.const 0 i32.const 3 array.new_data $bytes 0)
+          (func (export "copy") (param (ref $bytes) (ref $bytes))
+            local.get 0 i32.const 0 local.get 1 i32.const 0 i32.const 3
+            array.copy $bytes $bytes
+            local.get 0 i32.const 0 i32.const 65 i32.const 1 array.fill $bytes
+            local.get 0 i32.const 0 i32.const 0 i32.const 1 array.init_data $bytes 0))
+    "#,
+    )
+    .unwrap();
+    let (output, _) = rewrite_kotlin_module(&input, &all_module_gc_sidecar()).unwrap();
+    assert_valid_module(&output);
+    let text = wasmprinter::print_bytes(&output).unwrap();
+    for op in [
+        "tarray.copy",
+        "tarray.fill",
+        "tarray.init_data",
+        "tarray.new_data",
+        "(tdata",
+    ] {
+        assert!(text.contains(op), "missing {op}");
+    }
+}
+
+#[test]
+fn generic_wasmgc_rejects_dropped_mirrored_data() {
+    let input = wat::parse_str(
+        r#"
+        (module
+          (type $bytes (array (mut i8)))
+          (data "abc")
+          (func (export "data") (result (ref $bytes))
+            i32.const 0 i32.const 3 array.new_data $bytes 0
+            data.drop 0))
+    "#,
+    )
+    .unwrap();
+    let error = rewrite_kotlin_module(&input, &all_module_gc_sidecar()).unwrap_err();
+    assert!(error.to_string().contains("dropped ordinary data segment"));
 }
 
 #[test]
@@ -623,14 +909,11 @@ fn rewrite_does_not_lower_non_marker_throw_blocks_with_shifted_literals() {
         }],
     );
 
-    let err = rewrite_kotlin_module(&input, &sidecar)
-        .unwrap_err()
-        .to_string();
-
-    assert!(
-        err.contains("native Kotlin rewrite cannot encode transactional operator throw"),
-        "{err}"
-    );
+    let (output, _) = rewrite_kotlin_module(&input, &sidecar).unwrap();
+    let text = wasmprinter::print_bytes(&output).unwrap();
+    assert!(text.contains("throw"));
+    assert!(!text.contains("tglobal.get"));
+    assert!(!text.contains("tglobal.set"));
 }
 
 #[test]
@@ -1419,7 +1702,7 @@ fn rewrite_accepts_txref_get_passed_to_helper_persistent_field() {
 }
 
 #[test]
-fn rewrite_rejects_ordinary_ref_passed_to_persistent_constructor_field() {
+fn rewrite_implicitly_accepts_ordinary_ref_passed_to_persistent_constructor_field() {
     let input = wat::parse_str(
         r#"
         (module
@@ -1459,18 +1742,12 @@ fn rewrite_rejects_ordinary_ref_passed_to_persistent_constructor_field() {
     );
     sidecar.gc_wasm.capture = KotlinGcWasmCapture::AllModuleGcTypes;
 
-    let err = rewrite_kotlin_module(&input, &sidecar)
-        .unwrap_err()
-        .to_string();
-
-    assert!(
-        err.contains("ordinary WasmGC reference enters call to function"),
-        "{err}"
-    );
+    let (output, _) = rewrite_kotlin_module(&input, &sidecar).unwrap();
+    assert_valid_module(&output);
 }
 
 #[test]
-fn rewrite_rejects_constructor_field_read_from_ordinary_param() {
+fn rewrite_implicitly_accepts_constructor_field_read_from_ordinary_param() {
     let input = wat::parse_str(
         r#"
         (module
@@ -1516,18 +1793,12 @@ fn rewrite_rejects_constructor_field_read_from_ordinary_param() {
         vec![nullable_ref_field("note", "kotlin.String")],
     )];
 
-    let err = rewrite_kotlin_module(&input, &sidecar)
-        .unwrap_err()
-        .to_string();
-
-    assert!(
-        err.contains("ordinary WasmGC reference enters call to function"),
-        "{err}"
-    );
+    let (output, _) = rewrite_kotlin_module(&input, &sidecar).unwrap();
+    assert_valid_module(&output);
 }
 
 #[test]
-fn rewrite_rejects_ordinary_ref_passed_to_helper_persistent_field() {
+fn rewrite_implicitly_accepts_ordinary_ref_passed_to_helper_persistent_field() {
     let input = wat::parse_str(
         r#"
         (module
@@ -1556,18 +1827,12 @@ fn rewrite_rejects_ordinary_ref_passed_to_helper_persistent_field() {
     );
     sidecar.gc_wasm.capture = KotlinGcWasmCapture::AllModuleGcTypes;
 
-    let err = rewrite_kotlin_module(&input, &sidecar)
-        .unwrap_err()
-        .to_string();
-
-    assert!(
-        err.contains("ordinary WasmGC reference enters call to function"),
-        "{err}"
-    );
+    let (output, _) = rewrite_kotlin_module(&input, &sidecar).unwrap();
+    assert_valid_module(&output);
 }
 
 #[test]
-fn rewrite_rejects_ordinary_ref_tail_called_to_helper_persistent_field() {
+fn rewrite_implicitly_accepts_ordinary_ref_tail_called_to_helper_persistent_field() {
     let input = wat::parse_str(
         r#"
         (module
@@ -1596,14 +1861,8 @@ fn rewrite_rejects_ordinary_ref_tail_called_to_helper_persistent_field() {
     );
     sidecar.gc_wasm.capture = KotlinGcWasmCapture::AllModuleGcTypes;
 
-    let err = rewrite_kotlin_module(&input, &sidecar)
-        .unwrap_err()
-        .to_string();
-
-    assert!(
-        err.contains("ordinary WasmGC reference enters call to function"),
-        "{err}"
-    );
+    let (output, _) = rewrite_kotlin_module(&input, &sidecar).unwrap();
+    assert_valid_module(&output);
 }
 
 #[test]
@@ -1705,7 +1964,7 @@ fn rewrite_rejects_transaction_local_noncopyable_ref_into_persistent_field() {
 }
 
 #[test]
-fn rewrite_rejects_global_ordinary_ref_into_persistent_field_without_txref() {
+fn rewrite_implicitly_accepts_global_ordinary_ref_into_persistent_field() {
     let input = wat::parse_str(
         r#"
         (module
@@ -1729,20 +1988,119 @@ fn rewrite_rejects_global_ordinary_ref_into_persistent_field_without_txref() {
     );
     sidecar.gc_wasm.capture = KotlinGcWasmCapture::AllModuleGcTypes;
 
-    let err = rewrite_kotlin_module(&input, &sidecar)
-        .unwrap_err()
-        .to_string();
-
-    assert!(
-        err.contains(
-            "ordinary WasmGC reference enters persistent field Bank.note without make_txn_ref"
-        ),
-        "{err}"
-    );
+    let (output, _) = rewrite_kotlin_module(&input, &sidecar).unwrap();
+    assert_valid_module(&output);
 }
 
 #[test]
-fn rewrite_rejects_branch_local_that_may_hold_ordinary_ref_without_txref() {
+fn rewrite_implicitly_accepts_supported_array_elements_and_function_results() {
+    let input = wat::parse_str(
+        r#"(module
+        (type $kotlin.String (struct (field (mut i32))))
+        (type $Notes (array (mut (ref null $kotlin.String))))
+        (global $source (ref $kotlin.String) (struct.new $kotlin.String (i32.const 7)))
+        (func $note (result (ref $kotlin.String)) global.get $source)
+        (func (export "publish") (result (ref $Notes))
+            (local $notes (ref $Notes))
+            call $note i32.const 2 array.new $Notes local.set $notes
+            local.get $notes i32.const 0 global.get $source array.set $Notes
+            local.get $notes i32.const 0 call $note i32.const 2 array.fill $Notes
+            local.get $notes))"#,
+    )
+    .unwrap();
+    let mut metadata = sidecar(
+        vec![array_type_with_element(
+            "Notes",
+            nullable_ref_field("element", "kotlin.String"),
+        )],
+        &["publish"],
+        vec![],
+    );
+    metadata.gc_wasm.capture = KotlinGcWasmCapture::AllModuleGcTypes;
+    let (output, _) = rewrite_kotlin_module(&input, &metadata).unwrap();
+    assert_valid_module(&output);
+    let text = wasmprinter::print_bytes(&output).unwrap();
+    assert!(text.contains("tarray.new"));
+    assert!(text.contains("tarray.set"));
+    assert!(text.contains("tarray.fill"));
+}
+
+#[test]
+fn implicit_conversion_rejects_copyable_graphs_with_denied_references() {
+    let input = wat::parse_str(
+        r#"(module
+        (type $kotlin.io.File (struct (field (mut i32))))
+        (type $TransferNote (struct (field (mut (ref null $kotlin.io.File)))))
+        (type $Bank (struct (field (mut (ref null $TransferNote)))))
+        (global $source (ref null $TransferNote) (ref.null $TransferNote))
+        (func (export "publish") (result (ref $Bank))
+            global.get $source struct.new $Bank))"#,
+    )
+    .unwrap();
+    let mut metadata = sidecar(
+        vec![struct_type_with_fields(
+            "Bank",
+            vec![nullable_ref_field("note", "TransferNote")],
+        )],
+        &["publish"],
+        vec![],
+    );
+    metadata.gc_wasm.capture = KotlinGcWasmCapture::AllModuleGcTypes;
+    metadata.gc_wasm.deny_types = vec!["kotlin.io.File".into()];
+    metadata.copyable_types = vec![copyable_struct(
+        "TransferNote",
+        vec![nullable_ref_field("file", "kotlin.io.File")],
+    )];
+    let error = rewrite_kotlin_module(&input, &metadata).unwrap_err();
+    assert!(format!("{error:#}").contains("references denied type kotlin.io.File"));
+}
+
+#[test]
+fn rewrite_rejects_uncaptured_gc_containers_of_transactional_references() {
+    for container in [
+        "(struct (field (mut (ref null $Account))))",
+        "(array (mut (ref null $Account)))",
+    ] {
+        let input = wat::parse_str(format!(
+            "(module
+            (type $Account (struct (field (mut i64))))
+            (type $Holder {container}))"
+        ))
+        .unwrap();
+        let metadata = sidecar(vec![struct_type("Account")], &[], vec![]);
+        let error = rewrite_kotlin_module(&input, &metadata).unwrap_err();
+        assert!(
+            format!("{error:#}").contains("capture the containing type too"),
+            "{error:#}"
+        );
+        let mut captured = metadata;
+        captured.gc_wasm.capture = KotlinGcWasmCapture::AllModuleGcTypes;
+        let (output, _) = rewrite_kotlin_module(&input, &captured).unwrap();
+        assert_valid_module(&output);
+    }
+}
+
+#[test]
+fn rewrite_accepts_explicitly_copyable_container_of_transactional_references() {
+    let input = wat::parse_str(
+        r#"(module
+        (type $Account (struct (field (mut i64))))
+        (type $Holder (struct (field (mut (ref null $Account))))))"#,
+    )
+    .unwrap();
+    let mut metadata = sidecar(vec![struct_type("Account")], &[], vec![]);
+    metadata.copyable_types = vec![copyable_struct(
+        "Holder",
+        vec![nullable_ref_field("account", "Account")],
+    )];
+    let (output, _) = rewrite_kotlin_module(&input, &metadata).unwrap();
+    assert_valid_module(&output);
+    let printed = wasmprinter::print_bytes(&output).unwrap();
+    assert_eq!(printed.matches("(tstruct").count(), 2, "{printed}");
+}
+
+#[test]
+fn rewrite_implicitly_accepts_branch_local_that_may_hold_ordinary_ref() {
     let input = wat::parse_str(
         r#"
         (module
@@ -1785,16 +2143,8 @@ fn rewrite_rejects_branch_local_that_may_hold_ordinary_ref_without_txref() {
     );
     sidecar.gc_wasm.capture = KotlinGcWasmCapture::AllModuleGcTypes;
 
-    let err = rewrite_kotlin_module(&input, &sidecar)
-        .unwrap_err()
-        .to_string();
-
-    assert!(
-        err.contains(
-            "ordinary WasmGC reference enters persistent field Bank.note without make_txn_ref"
-        ),
-        "{err}"
-    );
+    let (output, _) = rewrite_kotlin_module(&input, &sidecar).unwrap();
+    assert_valid_module(&output);
 }
 
 #[test]
@@ -2533,6 +2883,72 @@ fn rewrite_preserves_array_len_result_on_type_stack() {
 
     assert_eq!(report.rewritten_object_ops, 2, "{report:?}");
     assert!(printed.contains("tarray.len"), "{printed}");
+}
+
+#[test]
+fn rewrite_preserves_reference_arguments_across_scalar_expressions() {
+    for expression in [
+        "i32.const 1 nop i32.const 2 i32.add",
+        "i32.const 7 i32.const 3 i32.and",
+        "i32.const 1 i32.const 2 i32.lt_s",
+        "i64.const 5 i64.const 2 i64.or i32.wrap_i64",
+        "i64.const 7 i64.popcnt i32.wrap_i64",
+        "f64.const 1 f64.const 2 f64.add i32.trunc_f64_s",
+        "f32.const 1 f32.neg i32.reinterpret_f32",
+        "i32.const 255 i32.extend8_s",
+    ] {
+        let input = wat::parse_str(format!(
+            "(module
+              (type $Account (struct (field (mut i64))))
+              (type $Box (struct (field (mut (ref null $Account)))))
+              (func $sink (param (ref $Box) i32 (ref null $Account))
+                local.get 0 local.get 2 struct.set $Box 0)
+              (func (export \"transfer\") (param (ref $Box) (ref null $Account))
+                local.get 0 {expression} local.get 1 call $sink))"
+        ))
+        .unwrap();
+        let metadata = sidecar(
+            vec![
+                struct_type("Account"),
+                struct_type_with_fields("Box", vec![nullable_ref_field("account", "Account")]),
+            ],
+            &["transfer", "sink"],
+            vec![],
+        );
+        let (output, _) = rewrite_kotlin_module(&input, &metadata).unwrap();
+        assert_valid_module(&output);
+    }
+}
+
+#[test]
+fn rewrite_preserves_pending_arguments_across_reference_calls() {
+    let input = wat::parse_str(
+        r#"(module
+      (type $Account (struct (field (mut i64))))
+      (type $Box (struct (field (mut (ref null $Account)))))
+      (type $callback (func (param (ref null $Account)) (result (ref null $Account))))
+      (func $sink (param (ref $Box) i32 (ref null $Account))
+        local.get 0 local.get 2 struct.set $Box 0)
+      (func (export "transfer") (param (ref $Box) (ref null $Account) (ref $callback))
+        local.get 0 i32.const 0 local.get 1 local.get 2 call_ref $callback call $sink))"#,
+    )
+    .unwrap();
+    let mut metadata = sidecar(
+        vec![
+            struct_type("Account"),
+            struct_type_with_fields("Box", vec![nullable_ref_field("account", "Account")]),
+        ],
+        &["transfer", "sink"],
+        vec![],
+    );
+    metadata.gc_wasm.capture = KotlinGcWasmCapture::AllModuleGcTypes;
+    let (output, _) = rewrite_kotlin_module(&input, &metadata).unwrap();
+    assert_valid_module(&output);
+    assert!(
+        wasmprinter::print_bytes(&output)
+            .unwrap()
+            .contains("tcall_ref")
+    );
 }
 
 fn transaction_objects(bytes: &[u8]) -> TransactionObjects {

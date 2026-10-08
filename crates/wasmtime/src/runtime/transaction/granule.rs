@@ -17,6 +17,7 @@ pub(crate) enum GranuleId {
         memory_index: u32,
     },
     TGlobal {
+        volatile_owner: Option<u64>,
         instance: Option<u32>,
         global_index: u32,
     },
@@ -100,14 +101,20 @@ impl Ord for GranuleId {
             ) => (lhs_instance, lhs_memory_index).cmp(&(rhs_instance, rhs_memory_index)),
             (
                 GranuleId::TGlobal {
+                    volatile_owner: lhs_global_domain,
                     instance: lhs_instance,
                     global_index: lhs_global_index,
                 },
                 GranuleId::TGlobal {
+                    volatile_owner: rhs_global_domain,
                     instance: rhs_instance,
                     global_index: rhs_global_index,
                 },
-            ) => (lhs_instance, lhs_global_index).cmp(&(rhs_instance, rhs_global_index)),
+            ) => (lhs_global_domain, lhs_instance, lhs_global_index).cmp(&(
+                rhs_global_domain,
+                rhs_instance,
+                rhs_global_index,
+            )),
             (
                 GranuleId::TTable {
                     instance: lhs_instance,
@@ -184,7 +191,7 @@ impl PartialOrd for GranuleId {
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub(super) struct TableElementKey {
+pub(crate) struct TableElementKey {
     pub(super) instance: Option<u32>,
     pub(super) table_index: u32,
     pub(super) element_index: u64,

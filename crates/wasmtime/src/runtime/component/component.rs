@@ -1056,6 +1056,46 @@ mod tests {
     use crate::component::Component;
     use crate::{CodeBuilder, Config, Engine};
     use wasmtime_environ::MemoryInitialization;
+
+    #[test]
+    #[cfg_attr(miri, ignore)]
+    fn retained_core_bytecode_without_guest_debugging() -> crate::Result<()> {
+        let first_body = "(func (export \"first\") (result i32) i32.const 42)";
+        let second_body = "(func (export \"second\") (result i32) i32.const 99)";
+        let first = wat::parse_str(format!("(module $first {first_body})"))?;
+        let second = wat::parse_str(format!("(module $second {second_body})"))?;
+        let component_wasm = wat::parse_str(format!(
+            "(component (core module $first {first_body}) (core module $second {second_body}))"
+        ))?;
+        for retain_at_compile in [false, true] {
+            let mut config = Config::new();
+            config.retain_wasm_bytecode(retain_at_compile);
+            let engine = Engine::new(&config)?;
+            let component = Component::new(&engine, &component_wasm)?;
+            let artifacts = [
+                component.serialize()?,
+                engine.precompile_component(&component_wasm)?,
+            ];
+            for retain_at_load in [false, true] {
+                let mut config = Config::new();
+                config.retain_wasm_bytecode(retain_at_load);
+                let engine = Engine::new(&config)?;
+                for artifact in &artifacts {
+                    let recovered = unsafe { Component::deserialize(&engine, artifact)? };
+                    let modules = &recovered.inner.static_modules;
+                    assert_eq!(modules.len(), 2);
+                    for (module, expected) in modules.values().zip([&first, &second]) {
+                        assert_eq!(
+                            module.wasm_bytecode(),
+                            retain_at_compile.then_some(expected.as_slice())
+                        );
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
     #[test]
     #[cfg_attr(miri, ignore)]
     fn cow_on_by_default() {

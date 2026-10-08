@@ -430,6 +430,11 @@ impl VMGcRef {
         ty: &StorageType,
         offset: u32,
     ) -> Result<Val> {
+        if matches!(ty, StorageType::ValType(ValType::Ref(reference))
+            if reference.is_transactional_ref())
+        {
+            crate::bail!("ordinary GC fields cannot contain transactional references");
+        }
         let data = store.require_gc_store_mut()?.gc_object_data(self)?;
         Ok(match ty {
             StorageType::I8 => Val::I32(data.read_u8(offset)?.into()),
@@ -539,7 +544,7 @@ impl VMGcRef {
             }
             #[cfg(feature = "transaction")]
             Val::TransactionRef(_) | Val::TransactionExternRef(_) | Val::TransactionFuncRef(_) => {
-                bail_bug!("transactional references cannot initialize ordinary GC fields");
+                crate::bail!("transactional references cannot initialize ordinary GC fields");
             }
         }
     }
@@ -625,7 +630,7 @@ impl VMGcRef {
             }
             #[cfg(feature = "transaction")]
             Val::TransactionRef(_) | Val::TransactionExternRef(_) | Val::TransactionFuncRef(_) => {
-                bail_bug!("transactional references cannot be written to ordinary GC fields");
+                crate::bail!("transactional references cannot be written to ordinary GC fields");
             }
         }
     }

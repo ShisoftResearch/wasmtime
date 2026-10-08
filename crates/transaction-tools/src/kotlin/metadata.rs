@@ -18,6 +18,8 @@ pub struct KotlinSidecar {
     pub copyable_types: Vec<KotlinCopyableType>,
     pub transaction_functions: Vec<String>,
     pub roots: Vec<KotlinRoot>,
+    #[serde(default)]
+    pub globals: Vec<KotlinGlobal>,
 }
 
 impl KotlinSidecar {
@@ -35,6 +37,7 @@ impl KotlinSidecar {
             copyable_types: Vec::new(),
             transaction_functions,
             roots,
+            globals: Vec::new(),
         }
     }
 }
@@ -150,6 +153,23 @@ pub struct KotlinRoot {
     pub nullable: bool,
 }
 
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct KotlinGlobal {
+    #[serde(default = "persistent_global_default")]
+    pub persistent: bool,
+    pub name: String,
+    pub r#type: String,
+    pub nullable: bool,
+    pub getter: String,
+    pub setter: String,
+    pub initialized: String,
+}
+
+fn persistent_global_default() -> bool {
+    true
+}
+
 pub fn parse_kotlin_sidecar(mut bytes: impl Read) -> Result<KotlinSidecar> {
     let mut raw = Vec::new();
     bytes
@@ -191,7 +211,7 @@ pub fn validate_kotlin_sidecar(sidecar: &KotlinSidecar) -> Result<()> {
 
         if persistent_type_names.contains(copyable_type.name.as_str()) {
             bail!(
-                "copyable type {} is redundant: @Persistent already implies TxCopyable",
+                "copyable type {} is redundant: @TxnClass already implies TxCopyable",
                 copyable_type.name
             );
         }
@@ -366,6 +386,35 @@ pub fn validate_kotlin_sidecar(sidecar: &KotlinSidecar) -> Result<()> {
         }
     }
 
+    let mut global_names: HashSet<&str> = sidecar
+        .roots
+        .iter()
+        .map(|root| root.name.as_str())
+        .collect();
+    let mut accessors = HashSet::new();
+    let mut guards = HashSet::new();
+    for global in &sidecar.globals {
+        if global.name.is_empty() || !global_names.insert(&global.name) {
+            bail!(
+                "duplicate or empty transactional global name {}",
+                global.name
+            );
+        }
+        if global.nullable || !persistent_type_names.contains(global.r#type.as_str()) {
+            bail!(
+                "transactional global {} requires a non-null persistent type",
+                global.name
+            );
+        }
+        for accessor in [&global.getter, &global.setter] {
+            if accessor.is_empty() || !accessors.insert(accessor) {
+                bail!("duplicate or empty transactional global accessor {accessor}");
+            }
+        }
+        if global.initialized.is_empty() || !guards.insert(&global.initialized) {
+            bail!("duplicate or empty transactional global initialization guard");
+        }
+    }
     Ok(())
 }
 

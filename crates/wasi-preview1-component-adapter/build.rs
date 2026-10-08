@@ -95,6 +95,7 @@ fn build_raw_intrinsics() -> Vec<u8> {
             namespace: EntityNamespace::Ordinary,
             mutable: true,
             shared: false,
+            persistent: false,
         },
         &ConstExpr::i32_const(0),
     );
@@ -105,6 +106,7 @@ fn build_raw_intrinsics() -> Vec<u8> {
             namespace: EntityNamespace::Ordinary,
             mutable: true,
             shared: false,
+            persistent: false,
         },
         &ConstExpr::i32_const(0),
     );

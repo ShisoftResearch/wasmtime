@@ -4,6 +4,38 @@ use wasmtime_transaction_tools::kotlin_metadata::{
 };
 
 #[test]
+fn annotated_global_metadata_rejects_invalid_bindings() {
+    let base = serde_json::json!({
+        "version": 1, "module": "globals",
+        "persistentTypes": [{"name":"Account", "kind":"struct", "fields":[]}],
+        "transactionFunctions": [], "roots": [],
+        "globals": [{"name":"global.0", "type":"Account", "nullable":false,
+            "getter":"get0", "setter":"set0", "initialized":"0"}]
+    });
+    assert!(parse_kotlin_sidecar(serde_json::to_vec(&base).unwrap().as_slice()).is_ok());
+    for (key, value) in [
+        ("name", serde_json::json!("")),
+        ("type", serde_json::json!("Missing")),
+        ("nullable", serde_json::json!(true)),
+        ("getter", serde_json::json!("set0")),
+        ("initialized", serde_json::json!("")),
+    ] {
+        let mut metadata = base.clone();
+        metadata["globals"][0][key] = value;
+        assert!(
+            parse_kotlin_sidecar(serde_json::to_vec(&metadata).unwrap().as_slice()).is_err(),
+            "accepted invalid {key}"
+        );
+    }
+    let mut duplicated = base.clone();
+    duplicated["globals"]
+        .as_array_mut()
+        .unwrap()
+        .push(base["globals"][0].clone());
+    assert!(parse_kotlin_sidecar(serde_json::to_vec(&duplicated).unwrap().as_slice()).is_err());
+}
+
+#[test]
 fn parses_bank_sidecar() {
     let json = br#"{
         "version": 1,
@@ -280,7 +312,7 @@ fn rejects_copyable_types_that_are_already_persistent() {
     }"#;
 
     let err = parse_kotlin_sidecar(&json[..]).unwrap_err().to_string();
-    assert!(err.contains("@Persistent already implies TxCopyable"));
+    assert!(err.contains("@TxnClass already implies TxCopyable"));
 }
 
 #[test]
