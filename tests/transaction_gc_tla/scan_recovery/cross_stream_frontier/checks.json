@@ -1,0 +1,594 @@
+[
+  {
+    "name": "LiveSafe",
+    "module": "CrossStreamFrontier.tla",
+    "config": "LiveSafe.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "LiveLiveness",
+    "module": "CrossStreamFrontier.tla",
+    "config": "LiveLiveness.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "EmptyCaptureSafe",
+    "module": "CrossStreamFrontier.tla",
+    "config": "EmptyCaptureSafe.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "EmptyCaptureLiveness",
+    "module": "CrossStreamFrontier.tla",
+    "config": "EmptyCaptureLiveness.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "TailSafe",
+    "module": "CrossStreamFrontier.tla",
+    "config": "TailSafe.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "TailLiveness",
+    "module": "CrossStreamFrontier.tla",
+    "config": "TailLiveness.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "TailClearSafe",
+    "module": "CrossStreamFrontier.tla",
+    "config": "TailClearSafe.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "TailClearLiveness",
+    "module": "CrossStreamFrontier.tla",
+    "config": "TailClearLiveness.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "UncommittedTailSafe",
+    "module": "CrossStreamFrontier.tla",
+    "config": "UncommittedTailSafe.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "UncommittedTailLiveness",
+    "module": "CrossStreamFrontier.tla",
+    "config": "UncommittedTailLiveness.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "UndoRollbackSafe",
+    "module": "CrossStreamFrontier.tla",
+    "config": "UndoRollbackSafe.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "UndoRollbackLiveness",
+    "module": "CrossStreamFrontier.tla",
+    "config": "UndoRollbackLiveness.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "MissingCarrierSafe",
+    "module": "CrossStreamFrontier.tla",
+    "config": "MissingCarrierSafe.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "MissingCarrierLiveness",
+    "module": "CrossStreamFrontier.tla",
+    "config": "MissingCarrierLiveness.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "DuplicateOrdinalSafe",
+    "module": "CrossStreamFrontier.tla",
+    "config": "DuplicateOrdinalSafe.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "DuplicateOrdinalLiveness",
+    "module": "CrossStreamFrontier.tla",
+    "config": "DuplicateOrdinalLiveness.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "BadDigestSafe",
+    "module": "CrossStreamFrontier.tla",
+    "config": "BadDigestSafe.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "BadDigestLiveness",
+    "module": "CrossStreamFrontier.tla",
+    "config": "BadDigestLiveness.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "WrongNonceSafe",
+    "module": "CrossStreamFrontier.tla",
+    "config": "WrongNonceSafe.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "WrongNonceLiveness",
+    "module": "CrossStreamFrontier.tla",
+    "config": "WrongNonceLiveness.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "RetryHoleSafe",
+    "module": "CrossStreamFrontier.tla",
+    "config": "RetryHoleSafe.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "RetryHoleLiveness",
+    "module": "CrossStreamFrontier.tla",
+    "config": "RetryHoleLiveness.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "MissingSealBodySafe",
+    "module": "CrossStreamFrontier.tla",
+    "config": "MissingSealBodySafe.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "MissingSealBodyLiveness",
+    "module": "CrossStreamFrontier.tla",
+    "config": "MissingSealBodyLiveness.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "BadSealBodySafe",
+    "module": "CrossStreamFrontier.tla",
+    "config": "BadSealBodySafe.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "BadSealBodyLiveness",
+    "module": "CrossStreamFrontier.tla",
+    "config": "BadSealBodyLiveness.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "MissingObjectBodySafe",
+    "module": "CrossStreamFrontier.tla",
+    "config": "MissingObjectBodySafe.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "MissingObjectBodyLiveness",
+    "module": "CrossStreamFrontier.tla",
+    "config": "MissingObjectBodyLiveness.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "MissingTailBodySafe",
+    "module": "CrossStreamFrontier.tla",
+    "config": "MissingTailBodySafe.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "MissingTailBodyLiveness",
+    "module": "CrossStreamFrontier.tla",
+    "config": "MissingTailBodyLiveness.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "OmitCapturedStream",
+    "module": "CrossStreamFrontier.tla",
+    "config": "OmitCapturedStream.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "WriterCapturedStreamsComplete"
+  },
+  {
+    "name": "DropCumulativeCut",
+    "module": "CrossStreamFrontier.tla",
+    "config": "DropCumulativeCut.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "WriterCumulativeCuts"
+  },
+  {
+    "name": "CutMixedTransaction",
+    "module": "CrossStreamFrontier.tla",
+    "config": "CutMixedTransaction.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "WriterClosedCuts"
+  },
+  {
+    "name": "DropCoveredGcCut",
+    "module": "CrossStreamFrontier.tla",
+    "config": "DropCoveredGcCut.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "WriterGcCoverage"
+  },
+  {
+    "name": "WrongSnapshotProof",
+    "module": "CrossStreamFrontier.tla",
+    "config": "WrongSnapshotProof.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "WriterSnapshotSemantics"
+  },
+  {
+    "name": "WrongKeyedGlobal",
+    "module": "CrossStreamFrontier.tla",
+    "config": "WrongKeyedGlobal.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "WriterSnapshotSemantics"
+  },
+  {
+    "name": "ForgetTableClear",
+    "module": "CrossStreamFrontier.tla",
+    "config": "ForgetTableClear.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "WriterSnapshotSemantics"
+  },
+  {
+    "name": "WrongSizeVersion",
+    "module": "CrossStreamFrontier.tla",
+    "config": "WrongSizeVersion.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "WriterSnapshotSemantics"
+  },
+  {
+    "name": "DropRecordedFrontiers",
+    "module": "CrossStreamFrontier.tla",
+    "config": "DropRecordedFrontiers.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "WriterRecordedFrontiers"
+  },
+  {
+    "name": "UnresolvedUndo",
+    "module": "CrossStreamFrontier.tla",
+    "config": "UnresolvedUndo.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "WriterUndoResolved"
+  },
+  {
+    "name": "SealBeforeDependencies",
+    "module": "CrossStreamFrontier.tla",
+    "config": "SealBeforeDependencies.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "WriterDependenciesBeforeSeal"
+  },
+  {
+    "name": "TrimBeforeCommit",
+    "module": "CrossStreamFrontier.tla",
+    "config": "TrimBeforeCommit.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "WriterRetirementAfterCommit"
+  },
+  {
+    "name": "RetireRequiredProof",
+    "module": "CrossStreamFrontier.tla",
+    "config": "RetireRequiredProof.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "WriterRequiredProofRetained"
+  },
+  {
+    "name": "RetireUncoveredTail",
+    "module": "CrossStreamFrontier.tla",
+    "config": "RetireUncoveredTail.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "WriterUncoveredTailRetained"
+  },
+  {
+    "name": "CoveredOrdinaryEligible",
+    "module": "CrossStreamFrontier.tla",
+    "config": "CoveredOrdinaryEligible.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "CoveredHistoryIneligible"
+  },
+  {
+    "name": "CoveredGcProofEligible",
+    "module": "CrossStreamFrontier.tla",
+    "config": "CoveredGcProofEligible.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "CoveredHistoryIneligible"
+  },
+  {
+    "name": "RawOrphanEligible",
+    "module": "CrossStreamFrontier.tla",
+    "config": "RawOrphanEligible.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "OnlyCommittedCandidates"
+  },
+  {
+    "name": "MixAbandonedRetry",
+    "module": "CrossStreamFrontier.tla",
+    "config": "MixAbandonedRetry.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "RetryNonceIsolated"
+  },
+  {
+    "name": "AdmitBeforeClosure",
+    "module": "CrossStreamFrontier.tla",
+    "config": "AdmitBeforeClosure.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "AdmissionAfterClosure"
+  },
+  {
+    "name": "TailOlderBodyFallback",
+    "module": "CrossStreamFrontier.tla",
+    "config": "TailOlderBodyFallback.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "NoStaleResurrection"
+  },
+  {
+    "name": "SnapshotOlderBodyFallback",
+    "module": "CrossStreamFrontier.tla",
+    "config": "SnapshotOlderBodyFallback.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "NoStaleResurrection"
+  },
+  {
+    "name": "SplitMixedTail",
+    "module": "CrossStreamFrontier.tla",
+    "config": "SplitMixedTail.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "ExactRootTableSize"
+  },
+  {
+    "name": "FallbackMissingCarrier",
+    "module": "CrossStreamFrontier.tla",
+    "config": "FallbackMissingCarrier.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "NewestCommittedSealSelected"
+  },
+  {
+    "name": "IgnoreMissingCarrier",
+    "module": "CrossStreamFrontier.tla",
+    "config": "IgnoreMissingCarrier.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "MetadataAfterValidatedClosure"
+  },
+  {
+    "name": "FallbackDuplicateOrdinal",
+    "module": "CrossStreamFrontier.tla",
+    "config": "FallbackDuplicateOrdinal.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "NewestCommittedSealSelected"
+  },
+  {
+    "name": "IgnoreDuplicateOrdinal",
+    "module": "CrossStreamFrontier.tla",
+    "config": "IgnoreDuplicateOrdinal.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "MetadataAfterValidatedClosure"
+  },
+  {
+    "name": "FallbackBadDigest",
+    "module": "CrossStreamFrontier.tla",
+    "config": "FallbackBadDigest.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "NewestCommittedSealSelected"
+  },
+  {
+    "name": "IgnoreBadDigest",
+    "module": "CrossStreamFrontier.tla",
+    "config": "IgnoreBadDigest.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "MetadataAfterValidatedClosure"
+  },
+  {
+    "name": "FallbackWrongNonce",
+    "module": "CrossStreamFrontier.tla",
+    "config": "FallbackWrongNonce.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "NewestCommittedSealSelected"
+  },
+  {
+    "name": "IgnoreWrongNonce",
+    "module": "CrossStreamFrontier.tla",
+    "config": "IgnoreWrongNonce.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "MetadataAfterValidatedClosure"
+  },
+  {
+    "name": "FallbackRetryHole",
+    "module": "CrossStreamFrontier.tla",
+    "config": "FallbackRetryHole.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "NewestCommittedSealSelected"
+  },
+  {
+    "name": "IgnoreRetryHole",
+    "module": "CrossStreamFrontier.tla",
+    "config": "IgnoreRetryHole.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "MetadataAfterValidatedClosure"
+  },
+  {
+    "name": "FallbackMissingSealBody",
+    "module": "CrossStreamFrontier.tla",
+    "config": "FallbackMissingSealBody.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "NewestCommittedSealSelected"
+  },
+  {
+    "name": "IgnoreMissingSealBody",
+    "module": "CrossStreamFrontier.tla",
+    "config": "IgnoreMissingSealBody.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "MetadataAfterValidatedClosure"
+  },
+  {
+    "name": "FallbackBadSealBody",
+    "module": "CrossStreamFrontier.tla",
+    "config": "FallbackBadSealBody.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "NewestCommittedSealSelected"
+  },
+  {
+    "name": "IgnoreBadSealBody",
+    "module": "CrossStreamFrontier.tla",
+    "config": "IgnoreBadSealBody.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "MetadataAfterValidatedClosure"
+  },
+  {
+    "name": "WitnessIndependentCapture",
+    "module": "CrossStreamFrontier.tla",
+    "config": "WitnessIndependentCapture.cfg",
+    "expect": "invariant",
+    "category": "witness",
+    "invariant": "NoIndependentCaptureWitness"
+  },
+  {
+    "name": "WitnessResidualOldBytes",
+    "module": "CrossStreamFrontier.tla",
+    "config": "WitnessResidualOldBytes.cfg",
+    "expect": "invariant",
+    "category": "witness",
+    "invariant": "NoResidualOldBytesWitness"
+  },
+  {
+    "name": "WitnessRetryIsolation",
+    "module": "CrossStreamFrontier.tla",
+    "config": "WitnessRetryIsolation.cfg",
+    "expect": "invariant",
+    "category": "witness",
+    "invariant": "NoRetryIsolationWitness"
+  },
+  {
+    "name": "WitnessLostAckCommit",
+    "module": "CrossStreamFrontier.tla",
+    "config": "WitnessLostAckCommit.cfg",
+    "expect": "invariant",
+    "category": "witness",
+    "invariant": "NoLostAckCommitWitness"
+  },
+  {
+    "name": "WitnessRejectedAttempt",
+    "module": "CrossStreamFrontier.tla",
+    "config": "WitnessRejectedAttempt.cfg",
+    "expect": "invariant",
+    "category": "witness",
+    "invariant": "NoRejectedAttemptWitness"
+  },
+  {
+    "name": "WitnessRetryHoleError",
+    "module": "CrossStreamFrontier.tla",
+    "config": "WitnessRetryHoleError.cfg",
+    "expect": "invariant",
+    "category": "witness",
+    "invariant": "NoMissingCarrierErrorWitness"
+  },
+  {
+    "name": "WitnessTailWinner",
+    "module": "CrossStreamFrontier.tla",
+    "config": "WitnessTailWinner.cfg",
+    "expect": "invariant",
+    "category": "witness",
+    "invariant": "NoTailWinnerWitness"
+  },
+  {
+    "name": "WitnessRootClear",
+    "module": "CrossStreamFrontier.tla",
+    "config": "WitnessRootClear.cfg",
+    "expect": "invariant",
+    "category": "witness",
+    "invariant": "NoRootClearWitness"
+  },
+  {
+    "name": "ReusedObjectBodySafe",
+    "module": "CrossStreamFrontier.tla",
+    "config": "ReusedObjectBodySafe.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "ReusedObjectBodyLiveness",
+    "module": "CrossStreamFrontier.tla",
+    "config": "ReusedObjectBodyLiveness.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "ReuseLiveBody",
+    "module": "CrossStreamFrontier.tla",
+    "config": "ReuseLiveBody.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "WriterRequiredBodyGeneration"
+  },
+  {
+    "name": "ReusedBodyFallback",
+    "module": "CrossStreamFrontier.tla",
+    "config": "ReusedBodyFallback.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "NoStaleResurrection"
+  }
+]

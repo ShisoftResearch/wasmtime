@@ -785,3 +785,24 @@ pending and these counts do not substitute for them. No public integration or
 new scale measurements ran here. Two cleanup warnings remain (unused import and
 unused byte-base argument). Safe prefix retirement is still inactive.
 [Source hashes, exact commands and logs](gc-evidence/2026-10-26-ranged-copy-first-checkpoint.json).
+
+## Independent cross-stream frontier gate
+
+Parent independently ran the frozen cross-stream model: **78/78** outcomes
+matched (32 positive safety/termination checks, 38 named fault controls, eight
+reachability witnesses). All 81 executable inputs and 78 output log hashes were
+verified against the frozen snapshot. This joins two application-stream cuts,
+covered old ordinary/GC-proof exclusion, flat committed-copy evidence, keyed
+root/table clears, mixed tails, recorded scalar frontiers, retry nonce isolation,
+latest-seal selection, selected-body generation checks and lost acknowledgements.
+
+Writer snapshot completeness is an explicit obligation; the reader does not
+possess an oracle for omitted history. Batch count/ordinal/digest closure must
+succeed before candidate construction. The digest is an ideal abstraction, not
+a proof of an actual hash implementation. Actual GCRL2 eligibility is assumed:
+unrelocated ordinary records retain their original LP until a verified copy
+publication replaces it. No extra current-ID/location lookup list is authorized.
+Full evidence compaction rewrites carried proof metadata; its cost is not claimed
+minimal. This finite gate does not establish Rust refinement, arbitrary histories,
+physical flush behavior or permission for unrestricted trimming.
+[Independent commands, outcomes and hashes](gc-evidence/2026-10-26-cross-stream-frontier-tlc.json).
