@@ -81,6 +81,18 @@ struct Emitting {
     after: ReplayPosition,
     txid: u32,
     began: bool,
+    final_lp: ReplayPosition,
+    ordinal: u64,
+}
+
+/// Ordinary publication provenance, known before emitting any transaction
+/// entries. The ordinal counts all log entries in the committed transaction,
+/// including nonobject entries, and is independent of replay slice size.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct CommittedPublicationIdentity {
+    pub(crate) txid: u32,
+    pub(crate) final_lp: ReplayPosition,
+    pub(crate) ordinal: u64,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -92,6 +104,7 @@ pub(crate) enum CommittedScanEvent {
     Entry {
         entry: TxLogEntry,
         position: ReplayPosition,
+        publication: CommittedPublicationIdentity,
     },
     Commit {
         txid: u32,
@@ -232,7 +245,19 @@ impl CommittedStreamCursor {
                                 txid(entry) == output.txid,
                                 "transaction changed during committed scan emission"
                             );
-                            emit(CommittedScanEvent::Entry { entry, position })?;
+                            emit(CommittedScanEvent::Entry {
+                                entry,
+                                position,
+                                publication: CommittedPublicationIdentity {
+                                    txid: output.txid,
+                                    final_lp: output.final_lp,
+                                    ordinal: output.ordinal,
+                                },
+                            })?;
+                            output.ordinal = output
+                                .ordinal
+                                .checked_add(1)
+                                .context("committed publication ordinal overflow")?;
                         }
                         ReadResult::BlockEnd => {}
                         ReadResult::End => bail!("committed transaction disappeared during replay"),
@@ -272,6 +297,8 @@ impl CommittedStreamCursor {
                             },
                             txid: txid(entry),
                             began: false,
+                            final_lp: position,
+                            ordinal: 0,
                         });
                     }
                 }

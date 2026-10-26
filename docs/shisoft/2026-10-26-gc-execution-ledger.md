@@ -434,3 +434,14 @@ tests passed in each default/MVCC focused run. Full library validation is in
 progress. The current downstream old directory reducer still discards this
 new metadata; carrying it into the scan-native resident winner is remaining
 integration work, not completed by this event change.
+
+Full scanner-provenance qualification finished successfully before whole-directory
+removal began. Exact terminal results and log hashes:
+
+- default: `test result: ok. 1452 passed; 0 failed; 10 ignored; 0 measured; 0 filtered out; finished in 72.20s`; SHA-256 `553ba467bd655fd4811b375a10280a510b188af628c5c4ccf7aead1f2ad0caac`.
+- mvcc: `test result: ok. 1591 passed; 0 failed; 10 ignored; 0 measured; 0 filtered out; finished in 75.10s`; SHA-256 `ba992e1cda25fd4d1650799378d82faf21e563f12e1b416991a5ab1122b65a7c`.
+
+The user then requested removal of the durable directory subsystem as a whole.
+The next implementation removes its production path and format support, while
+retaining required evidence until scan-native replacement permits retirement.
+These pre-removal results are a preserved baseline, not validation of deletion.

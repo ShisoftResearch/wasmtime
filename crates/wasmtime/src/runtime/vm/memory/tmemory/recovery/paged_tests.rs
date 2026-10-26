@@ -174,6 +174,75 @@ fn bounded_scan_rereads_large_transaction_before_emitting() {
 }
 
 #[test]
+fn bounded_scan_preserves_origin_across_blocks_and_slice_sizes() {
+    let mut region = VMemoryBlockRegion::new_for_test(32).unwrap();
+    let first = region.alloc_log_block(7, 0).unwrap();
+    let second = region.alloc_log_block(7, 1).unwrap();
+    // Transaction 3 is abandoned. Transaction 4 crosses a block boundary;
+    // transaction 5 repeats the logical ID but must have a distinct origin.
+    write_entries(
+        &mut region,
+        first,
+        &[entry(99, 3, false), entry(42, 4, false)],
+    );
+    write_entries(
+        &mut region,
+        second,
+        &[entry(43, 4, true), entry(42, 5, true)],
+    );
+    let index = stream(vec![first, second]);
+    let generation = region.view().block_meta(second).unwrap().generation;
+    let mut expected = Vec::new();
+    for budget in [1, 2, 7, 128] {
+        let mut cursor = CommittedStreamCursor::new(INCARNATION, 7);
+        let mut observed = Vec::new();
+        loop {
+            let progress = cursor
+                .step(&region.view(), &index, budget, &mut |event| {
+                    if let CommittedScanEvent::Entry {
+                        entry, publication, ..
+                    } = event
+                    {
+                        observed.push((entry.logical_id, publication));
+                    }
+                    Ok(())
+                })
+                .unwrap();
+            if progress.status == ScanStatus::Exhausted {
+                break;
+            }
+            assert_eq!(progress.status, ScanStatus::More);
+        }
+        assert_eq!(observed.len(), 3);
+        assert_eq!(
+            observed.iter().map(|v| v.0).collect::<Vec<_>>(),
+            [42, 43, 42]
+        );
+        for (i, &(_, publication)) in observed.iter().enumerate() {
+            assert_eq!(
+                publication.final_lp,
+                ReplayPosition {
+                    incarnation: INCARNATION,
+                    stream: 7,
+                    block: second,
+                    generation,
+                    sequence: 1,
+                    entry: u32::from(i == 2),
+                }
+            );
+            assert_eq!(publication.txid, if i == 2 { 5 } else { 4 });
+            assert_eq!(publication.ordinal, if i == 1 { 1 } else { 0 });
+        }
+        assert_ne!(observed[0].1, observed[2].1);
+        if expected.is_empty() {
+            expected = observed;
+        } else {
+            assert_eq!(observed, expected);
+        }
+    }
+}
+
+#[test]
 fn bounded_scan_late_pending_commit_cannot_be_skipped() {
     let mut region = VMemoryBlockRegion::new_for_test(16).unwrap();
     let block = region.alloc_log_block(7, 0).unwrap();

@@ -181,7 +181,9 @@ fn replay_stream(
                             .context("application frontier count overflow")?;
                     }
                 }
-                CommittedScanEvent::Entry { entry, position } => {
+                CommittedScanEvent::Entry {
+                    entry, position, ..
+                } => {
                     let role = entry.role()?;
                     final_is_gc = role == TxLogEntryRole::Gc;
                     if role == TxLogEntryRole::TObjectPub
