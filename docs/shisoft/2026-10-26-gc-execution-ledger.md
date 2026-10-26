@@ -903,3 +903,79 @@ Normal production recovery still rejects the new authority pending semantic
 capture/discharge and replay integration. Decoded records do not mint certified
 starts or authorize retirement. No memory-bound or constant-step claim is made.
 [Exact source/command/log evidence](gc-evidence/2026-10-26-control-carrier-runtime.json).
+
+## Independent partial-retirement repair gate
+
+The parent independent frozen run matched **65/65**: **16 safety + 16 fair
+termination checks, 25 named fault controls and eight reachability witnesses**.
+Verification checked all **69 executable inputs** against current source and both
+local/parent snapshots, all **65 log hashes**, the current and frozen TLC jars,
+manifest order/names/categories/invariant targets, per-log state counts and exact
+expected return codes. Positive distinct counts match the local run; every
+positive queue drained. Parent reported terminal exit 0; summed TLC execution
+was **38.826 seconds**. No duplicate TLC run was launched for this verification.
+
+The main model has a three-span extent and a pinned two-span neighbor, generations
+0/1/2, two retirement/reuse cycles and at most two crashes. Independent per-span
+persistence covers both head-active/tail-retired and head-retired/tail-active
+images, including nonprefix persistence. It requires complete **global all-extents
+preflight before any mutation**, exact extent identity, uniform retired metadata
+and a completed fence before allocator rebuild/admission/reuse. Fixed Free,
+new-generation/stale-witness, owner, kind, extent, overlap, range, corrupt-state
+and later-extent conflicts reject without invented repair. Normal exploration
+found 2,533 distinct states; valid partial/already-retired fixtures found
+1,447–2,039; each malformed fixture found six.
+
+A separate one-span orphan component checks generations 0/1/2 with two crashes
+(46 distinct states each). Orphan cleanup must preserve generation when producing
+canonical Free metadata; resetting a reused generation to zero has both a
+preservation failure and an old-generation alias control. Witnesses separately
+reach two reuse cycles with two crashes, a crash mid-repair followed by successful
+completion, idempotent already-retired repair and fail-closed torn allocation.
+These eight witnesses are not counted as unsafe fault controls.
+
+Acceptance is limited to these finite protocols. A coherent retired marker is
+assumed to come from an already authorized retirement with required pins discharged
+and append-target exclusion; a reader has no oracle for a forged but fully
+coherent marker. Per-span metadata records are abstracted as coherent old/new
+records, not arbitrary intra-record tears or a 32-byte atomic-write guarantee.
+The two modules are component checks, not Rust refinement or a proof of the
+production orphan detector, filesystem/DAX flush behavior, concurrent mutation,
+unbounded histories or generation wrap. Allocation-torn conflicting identities
+may terminate with explicit error; fair progress does not imply that every torn
+allocation is repairable. Logical copy/root/layout/undo/receipt authority and
+production real-file repair tests remain separate obligations. No production
+repair, native collector, source model, config or runner was changed by this
+evidence update.
+
+Authoritative independent evidence directory:
+`/home/shisoft/.cache/wasmtime-gc-tlc/scan-retirement-repair-parent/`.
+Original report SHA-256:
+`1c5271b83624032a2b5ea425c29026279758ec4b2e24c758fa388f72a7b1b6bb`;
+freeze SHA-256:
+`5b0c8b4728518961f48d0721e07d8dd350b54f4471f2abd0ee63c0fc8d659750`.
+[Independent commands, all named outcomes, hashes and acceptance limits](gc-evidence/2026-10-26-retirement-repair-tlc.json).
+
+## Phase timing instrumentation and retirement reproducer baseline
+
+The measurement harness now emits strict schema 5 with disjoint sibling timing
+phases for setup, collection, validation, close/reopen, compilation and cleanup.
+Nested GC API time is not added twice. Explicit residual time and validation
+slot/guest-call counts expose work previously hidden outside the GC timer. No
+runtime optimization is included. Historical schema-4 evidence retains its saved
+validator; the current reader does not accept older schemas.
+
+The parent executed all six scenarios at size 2 with one measured round: the
+opt-in Rust test passed, the emitted ledger passed strict self-comparison, and
+all 13 Python integrity tests passed. These are instrumentation smoke tests, not
+performance or storage-bound evidence. Larger phase-attribution runs use a pinned
+binary and remain separate from the earlier MVCC matrix.
+
+Four file-backed retirement reproducer tests passed after correcting a test-only
+private-module import. They demonstrate the existing 17-block partial-retirement
+fault, test-only candidate repair, and rejection before mutation for conflicting
+extents. The baseline source is saved in
+`/tmp/transaction-gc-retirement-repro-baseline`; the production repair is subsequent
+work, not established by these tests.
+
+[Smoke source/log hashes](gc-evidence/2026-10-26-phase-instrumentation-smoke.json).

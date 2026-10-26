@@ -1,0 +1,27 @@
+{
+  "base_commit": "b73c402eea5ff4538d45dcd8f020c733e6d46c9d",
+  "sources": {
+    "crates/wasmtime/src/runtime/transaction/durable_gc_measurement_tests.rs": "8130c3654df6c57f324da3433b40f710f25900902c564f9c1429bca6939d1973",
+    "tests/transaction_gc_measurements/run.py": "de2291441d5af0af3c3ae3e802a073344e42b448aeef05b6772276469aeded23",
+    "tests/transaction_gc_measurements/test_schema.py": "3ef7a67c004e69f1827e96c5f21b313b19651a8018df68c8269776741cfa9708",
+    "tests/transaction_gc_measurements/README.md": "efe5bb401103025f5d2d0171ddc904e4197bc8594dd72dd6150e051dfd218e57",
+    "tests/transaction_gc_measurements/compare.py": "160d074ba75d3f4b2111f5730804e2eee92b94438f4523345b1ddfc2ae2e2487"
+  },
+  "artifacts": {
+    "/tmp/transaction-gc-schema5-small.log": "529294c01844e6a771bc4b5b21fd306f31636627c273b9486a614ae1dd3ca6f2",
+    "/tmp/transaction-gc-schema5-small.jsonl": "1cdd5bb4ff9ce1b5fe7aede2b09110a694868142b2142bcdc19c86fff8fe1ec0",
+    "/tmp/transaction-gc-schema5-selfcompare.json": "672b1a787d9bc49f3557d5b8236b6bdbb98fddb32b038e70d69893eca044c182",
+    "/tmp/transaction-gc-retirement-repro-second.log": "b62f1637237246b5b6eda6ea1dce61b3c6f15f8c8e0360c5829ca38d9a139520",
+    "/tmp/transaction-gc-retirement-repro.log": "47c2381245012bbfa1c3198d694ca86b2abfea283483611bd9a84766f752e9e9"
+  },
+  "measurement_result": "all six cases, size2, rounds1; one ignored opt-in test executed and passed; strict schema5 self-comparison accepted",
+  "python_result": "13 integrity tests pass",
+  "reproducer_result": "4 tests pass reproducing existing partial-retirement fault and test-only candidate repair; no production repair tested",
+  "initial_failure": "E0603 private test helper import; corrected to public reexport",
+  "limitations": [
+    "Small smoke only, no efficiency or storage bound claim",
+    "Model gate is finite and assumes coherent per-block metadata records",
+    "No original Wasmtime GC changes",
+    "No full suites run for this test-only checkpoint"
+  ]
+}

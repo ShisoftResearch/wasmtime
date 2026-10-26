@@ -27,17 +27,64 @@ def sha256(path):
         return hashlib.file_digest(source, "sha256").hexdigest()
 
 
+SETUP_PHASES = {
+    "graph_generate", "module_compile", "temporary_storage_and_observer_setup",
+    "store_construct", "storage_create", "instantiate", "seed", "expected_model",
+    "verify_before_gc", "collect_wall", "verify_after_gc",
+}
+ROUND_PHASES = {
+    "mutation_and_expected_model", "verify_before_gc", "collect_wall", "verify_after_gc",
+    "store_drop", "store_construct", "storage_open", "after_open_observations",
+    "instantiate", "verify_after_reopen",
+}
+SCENARIO_PHASES = {
+    "setup", "setup_ledger_emit", "rounds", "round_ledger_and_final_observations",
+    "final_store_drop", "final_observations", "temporary_storage_cleanup",
+}
+RUN_PHASES = {"header_and_settings", "engine_create", "cases_including_summary_emission"}
+
+
+def validate_timing(timing, phases):
+    if set(timing) != {"elapsed_ns", "phase_ns", "accounted_ns", "residual_ns"}:
+        raise ValueError("invalid timing fields")
+    components = timing["phase_ns"]
+    if set(components) != phases:
+        raise ValueError("invalid timing phase set")
+    if any(type(v) is not int or v < 0 for v in [
+            timing["elapsed_ns"], timing["accounted_ns"], timing["residual_ns"],
+            *components.values()]):
+        raise ValueError("invalid phase duration")
+    if sum(components.values()) != timing["accounted_ns"] or timing["accounted_ns"] + timing["residual_ns"] != timing["elapsed_ns"]:
+        raise ValueError("inconsistent disjoint phase accounting")
+
+
+def validate_counts(row):
+    stages = {"before_gc", "after_gc"}
+    if row["record"] == "measurement":
+        stages.add("after_reopen")
+    counts = row["validation_counts"]
+    if set(counts) != stages:
+        raise ValueError("invalid validation stage set")
+    length = row["array_length"]
+    non_null = (row["expected_live_objects"] - 1 + length - row["size"]
+                if row["record"] == "measurement" else length)
+    for count in counts.values():
+        if set(count) != {"slots_checked", "non_null_slots", "guest_calls"} or any(
+                type(v) is not int or v < 0 for v in count.values()):
+            raise ValueError("invalid validation counters")
+        if count != {"slots_checked": length, "non_null_slots": non_null,
+                     "guest_calls": length + non_null + 3}:
+            raise ValueError("validation work count differs from workload")
+
+
 def read_ledger(path, *, include_scenarios=False):
     with Path(path).open(encoding="utf-8") as source:
         records = [json.loads(line) for line in source if line.strip()]
-    if not records or records[0].get("record") != "run" or records[0].get("schema") != 4:
-        raise ValueError("missing supported schema-4 run header")
-    schema = records[0]["schema"]
+    if not records or records[0].get("record") != "run" or records[0].get("schema") != 5:
+        raise ValueError("missing supported schema-5 run header")
     if records[-1].get("record") != "complete":
         raise ValueError("ledger incomplete (a partial ledger is not a successful run)")
-    allowed = {"run", "setup", "measurement", "complete"}
-    if schema == 4:
-        allowed.add("scenario_complete")
+    allowed = {"run", "setup", "measurement", "complete", "scenario_complete"}
     if any(r.get("record") not in allowed for r in records):
         raise ValueError("unknown ledger record")
     if sum(r["record"] == "run" for r in records) != 1 or sum(r["record"] == "complete" for r in records) != 1:
@@ -56,63 +103,80 @@ def read_ledger(path, *, include_scenarios=False):
     if len(setups) != len(set(setups)) or set(setups) != {(case, size) for case in cases for size in settings["sizes"]}:
         raise ValueError("missing or duplicate setup rows")
     for row in [r for r in records if r["record"] in {"setup", "measurement"}]:
+        validate_timing(row["timing"], SETUP_PHASES if row["record"] == "setup" else ROUND_PHASES)
+        validate_counts(row)
+        if row["timing"]["phase_ns"]["collect_wall"] < row["gc"]["elapsed_ns"]:
+            raise ValueError("GC API time exceeds enclosing collection wall time")
+        if row["record"] == "measurement" and row["timing"]["phase_ns"]["storage_open"] != row["reopen_elapsed_ns"]:
+            raise ValueError("reopen timing differs from nested phase")
         calls = row["gc"]["calls"]
         if not calls or not calls[-1]["complete"] or any(c["complete"] for c in calls[:-1]):
             raise ValueError("invalid GC completion sequence")
-        if row["record"] == "measurement" and not all(row["semantic_checks"].values()):
+        if row["gc"]["elapsed_ns"] != sum(call["elapsed_ns"] for call in calls):
+            raise ValueError("GC API duration differs from summed invocation durations")
+        if row["record"] == "measurement" and (
+                set(row["semantic_checks"]) != {"before_gc", "after_gc", "after_reopen", "all_values", "self_identity", "root_aliases"}
+                or any(value is not True for value in row["semantic_checks"].values())):
             raise ValueError("semantic validation failed")
-        if schema >= 2:
-            totals = row["gc"]["application_io"]["counters"]
-            sums = dict.fromkeys(totals, 0)
-            overflowed = False
-            for call in calls:
-                observed = call["application_io"]
-                before, after, delta = observed["before"], observed["after"], observed["delta"]
-                if set(before["counters"]) != set(totals) or set(after["counters"]) != set(totals) or set(delta) != set(totals):
-                    raise ValueError("inconsistent I/O counter sets")
-                for name in totals:
-                    if not isinstance(delta[name], int) or delta[name] < 0 or delta[name] != after["counters"][name] - before["counters"][name]:
-                        raise ValueError(f"inconsistent I/O delta {name}")
-                    sums[name] += delta[name]
-                overflowed |= before["counter_overflowed"] or after["counter_overflowed"]
-            if sums != totals or overflowed != row["gc"]["application_io"]["counter_overflowed"]:
-                raise ValueError("inconsistent aggregate I/O counters/overflow status")
+        totals = row["gc"]["application_io"]["counters"]
+        sums = dict.fromkeys(totals, 0)
+        overflowed = False
+        for call in calls:
+            observed = call["application_io"]
+            before, after, delta = observed["before"], observed["after"], observed["delta"]
+            if set(before["counters"]) != set(totals) or set(after["counters"]) != set(totals) or set(delta) != set(totals):
+                raise ValueError("inconsistent I/O counter sets")
+            for name in totals:
+                if not isinstance(delta[name], int) or delta[name] < 0 or delta[name] != after["counters"][name] - before["counters"][name]:
+                    raise ValueError(f"inconsistent I/O delta {name}")
+                sums[name] += delta[name]
+            overflowed |= before["counter_overflowed"] or after["counter_overflowed"]
+        if sums != totals or overflowed != row["gc"]["application_io"]["counter_overflowed"]:
+            raise ValueError("inconsistent aggregate I/O counters/overflow status")
     scenarios = [r for r in records if r["record"] == "scenario_complete"]
-    if schema == 4:
-        wanted_scenarios = {(case, size) for case in cases for size in settings["sizes"]}
-        keys = [(r["case"], r["size"]) for r in scenarios]
-        if len(keys) != len(set(keys)) or set(keys) != wanted_scenarios or len(scenarios) != records[-1]["scenario_summaries"]:
-            raise ValueError("missing or duplicate whole-scenario summaries")
-        for summary in scenarios:
-            if summary["rounds"] != settings["rounds"]:
-                raise ValueError("scenario round count differs")
-            observed = summary["application_io"]
-            before, after, totals = observed["before"], observed["after"], observed["counters"]
-            if not totals or set(before["counters"]) != set(totals) or set(after["counters"]) != set(totals):
-                raise ValueError("inconsistent scenario I/O counter sets")
-            for name, total in totals.items():
-                if before["counters"][name] != 0 or not isinstance(total, int) or total < 0 or total != after["counters"][name] - before["counters"][name]:
-                    raise ValueError(f"inconsistent scenario I/O total {name}")
-            if observed["counter_overflowed"] != (before["counter_overflowed"] or after["counter_overflowed"]):
-                raise ValueError("inconsistent scenario overflow status")
-            previous = before["counters"]
-            closed = False
-            for record in records:
-                if (record.get("case"), record.get("size")) != (summary["case"], summary["size"]):
-                    continue
-                if record["record"] == "scenario_complete":
-                    closed = True
-                    continue
-                if closed:
-                    raise ValueError("scenario summary precedes its workload rows")
-                if record["array_length"] != summary["array_length"] or record["persistent_root_slots"] != summary["persistent_root_slots"]:
-                    raise ValueError("scenario workload dimensions differ")
-                for call in record["gc"]["calls"]:
-                    first = call["application_io"]["before"]["counters"]
-                    last = call["application_io"]["after"]["counters"]
-                    if set(first) != set(totals) or any(not previous[name] <= first[name] <= last[name] <= after["counters"][name] for name in totals):
-                        raise ValueError("GC I/O snapshots are outside the continuous scenario")
-                    previous = last
+    wanted_scenarios = {(case, size) for case in cases for size in settings["sizes"]}
+    keys = [(r["case"], r["size"]) for r in scenarios]
+    if len(keys) != len(set(keys)) or set(keys) != wanted_scenarios or len(scenarios) != records[-1]["scenario_summaries"]:
+        raise ValueError("missing or duplicate whole-scenario summaries")
+    for summary in scenarios:
+        validate_timing(summary["timing"], SCENARIO_PHASES)
+        members = [r for r in records if (r.get("case"), r.get("size")) == (summary["case"], summary["size"])]
+        setup_time = next(r["timing"]["elapsed_ns"] for r in members if r["record"] == "setup")
+        round_time = sum(r["timing"]["elapsed_ns"] for r in members if r["record"] == "measurement")
+        if summary["timing"]["phase_ns"]["setup"] != setup_time or summary["timing"]["phase_ns"]["rounds"] != round_time:
+            raise ValueError("scenario timing differs from child setup/round durations")
+        if summary["rounds"] != settings["rounds"]:
+            raise ValueError("scenario round count differs")
+        observed = summary["application_io"]
+        before, after, totals = observed["before"], observed["after"], observed["counters"]
+        if not totals or set(before["counters"]) != set(totals) or set(after["counters"]) != set(totals):
+            raise ValueError("inconsistent scenario I/O counter sets")
+        for name, total in totals.items():
+            if before["counters"][name] != 0 or not isinstance(total, int) or total < 0 or total != after["counters"][name] - before["counters"][name]:
+                raise ValueError(f"inconsistent scenario I/O total {name}")
+        if observed["counter_overflowed"] != (before["counter_overflowed"] or after["counter_overflowed"]):
+            raise ValueError("inconsistent scenario overflow status")
+        previous = before["counters"]
+        closed = False
+        for record in records:
+            if (record.get("case"), record.get("size")) != (summary["case"], summary["size"]):
+                continue
+            if record["record"] == "scenario_complete":
+                closed = True
+                continue
+            if closed:
+                raise ValueError("scenario summary precedes its workload rows")
+            if record["array_length"] != summary["array_length"] or record["persistent_root_slots"] != summary["persistent_root_slots"]:
+                raise ValueError("scenario workload dimensions differ")
+            for call in record["gc"]["calls"]:
+                first = call["application_io"]["before"]["counters"]
+                last = call["application_io"]["after"]["counters"]
+                if set(first) != set(totals) or any(not previous[name] <= first[name] <= last[name] <= after["counters"][name] for name in totals):
+                    raise ValueError("GC I/O snapshots are outside the continuous scenario")
+                previous = last
+    validate_timing(records[-1]["timing"], RUN_PHASES)
+    if records[-1]["timing"]["phase_ns"]["cases_including_summary_emission"] < sum(r["timing"]["elapsed_ns"] for r in scenarios):
+        raise ValueError("run case time excludes child scenario duration")
     result = (records[0], rows)
     return (*result, scenarios) if include_scenarios else result
 
@@ -185,7 +249,7 @@ def main():
         "binary_source_commit_user_label": args.binary_source_commit,
         "binary_sha256": sha256(binary) if args.test_binary else None,
         "rustc_version_at_execution": capture(["rustc", "--version", "--verbose"], cwd).decode(),
-        "cargo_version_at_execution": capture(["cargo", "--version"], cwd).decode(),
+        "cargo_version_at_execution": None if args.test_binary else capture(["cargo", "--version"], cwd).decode(),
         "build_environment": {name: os.environ.get(name) for name in [
             "RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "CARGO_BUILD_TARGET", "RUSTUP_TOOLCHAIN",
             "CARGO_PROFILE_RELEASE_LTO", "CARGO_PROFILE_RELEASE_CODEGEN_UNITS",

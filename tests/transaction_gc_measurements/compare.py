@@ -27,6 +27,23 @@ def compare_io(old_io, new_io):
             for field in old_io.get("counters", {})}
 
 
+def compare_timing(before, after):
+    if set(before["phase_ns"]) != set(after["phase_ns"]):
+        raise ValueError("timing phase sets differ")
+    return {**{name: difference(before[name], after[name])
+               for name in ("elapsed_ns", "accounted_ns", "residual_ns")},
+            "phase_ns": {name: difference(before["phase_ns"][name], after["phase_ns"][name])
+                         for name in before["phase_ns"]}}
+
+
+def timing_records(path):
+    # read_ledger has already validated the complete file before this extraction.
+    with open(path, encoding="utf-8") as source:
+        records = [json.loads(line) for line in source if line.strip()]
+    return ({(r["case"], r["size"]): r for r in records if r["record"] == "setup"},
+            records[-1]["timing"])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("baseline")
@@ -50,7 +67,9 @@ def main():
         for field in ["array_length", "persistent_root_slots", "expected_live_objects", "changes"]:
             if before[field] != after[field]:
                 raise ValueError(f"workload differs at {key(before)}: {field}")
-        metrics = {}
+        if before["validation_counts"] != after["validation_counts"]:
+            raise ValueError("validation work counts differ")
+        metrics = {"timing": compare_timing(before["timing"], after["timing"])}
         for field in ["durable_metadata_bytes", "copied_bytes", "copied_objects", "retired_chunk_events",
                       "slices", "durable_batches", "elapsed_ns"]:
             metrics[field] = difference(before["gc"].get(field), after["gc"].get(field))
@@ -74,10 +93,20 @@ def main():
     for before in old_scenarios:
         after = new_scenarios[(before["case"], before["size"])]
         metrics = compare_io(before["application_io"], after["application_io"])
+        metrics["timing"] = compare_timing(before["timing"], after["timing"])
         for field in ["logical_bytes", "allocated_bytes"]:
             metrics["storage_after_" + field] = difference(before["storage_after"][field], after["storage_after"][field])
         scenario_comparisons.append({"case": before["case"], "size": before["size"], "metrics": metrics})
-    print(json.dumps({"baseline_source_commit_at_execution": baseline["source_commit_at_execution"],
+    old_setup, old_run = timing_records(args.baseline)
+    new_setup, new_run = timing_records(args.candidate)
+    setup_comparisons = []
+    for key_, before in old_setup.items():
+        after = new_setup[key_]
+        if before["validation_counts"] != after["validation_counts"]:
+            raise ValueError("setup validation work counts differ")
+        setup_comparisons.append({"case": key_[0], "size": key_[1],
+                                  "timing": compare_timing(before["timing"], after["timing"])})
+    print(json.dumps({"schema": 5, "baseline_source_commit_at_execution": baseline["source_commit_at_execution"],
                       "candidate_source_commit_at_execution": candidate["source_commit_at_execution"],
                       "baseline_binary_source_commit_user_label": (baseline.get("runner_provenance") or {}).get("binary_source_commit_user_label"),
                       "candidate_binary_source_commit_user_label": (candidate.get("runner_provenance") or {}).get("binary_source_commit_user_label"),
@@ -85,6 +114,8 @@ def main():
                       "io_scope": "observed FileBackedMapping application requests/operations only; no device or other-backend I/O",
                       "gc_io_scope": "GC-call deltas in a continuous scenario guard; locality predecessors may be outside each call",
                       "scenario_io_scope": "Store creation, seed, setup GC, mutations, validation, reopens, all GC calls and final Store drop",
+                      "timing_scope": "sibling phases only; GC API time is nested in collect_wall; setup and round times are nested in scenario; final completion emission/process teardown excluded",
+                      "run_timing": compare_timing(old_run, new_run), "setup_comparisons": setup_comparisons,
                       "comparisons": comparisons, "scenario_comparisons": scenario_comparisons}, indent=2))
 
 

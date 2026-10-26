@@ -62,7 +62,7 @@ Selection retains the canonical case order and original PRNG case indices, so a
 selected cell has the same seed/mutation schedule as in an all-case run. Each
 invocation uses one test process; selecting several cases/sizes shares that
 process and its cumulative memory high-water mark. Single-cell runs still include
-compilation, setup, validation, and earlier rounds in the process high-water mark.
+engine/module compilation, setup, validation, and earlier rounds in the process high-water mark.
 
 A saved libtest binary can also be run without recompilation:
 
@@ -148,7 +148,7 @@ cache-flushing/device-reset protocol, and timing is descriptive and noisy.
 
 ## Ledger and measurement limits
 
-Schema 4 JSONL has a `run` header, one `setup` row per selected case/size, `measurement`
+Schema 5 JSONL has a `run` header, one `setup` row per selected case/size, `measurement`
 rows keyed by case/size/zero-based round, one `scenario_complete` row per selected
 case/size after all rounds and final Store closure, and a final `complete` sentinel. A
 partial ledger is failure evidence, never a successful benchmark. Files are
@@ -157,7 +157,7 @@ The default run requires exactly **36 measurement rows and 12 scenario summaries
 For a subset, required counts are cases × sizes × rounds and cases × sizes,
 respectively. The validator checks summary keys/counts, per-call deltas and
 aggregates, and that all GC snapshots progress monotonically within their
-scenario's before/after counters. Comparisons require schema 4 and the same
+scenario's before/after counters. Comparisons require schema 5 and the same
 effective configuration; historical schema readers are not retained.
 
 The header records seed, effective workload/GC config, execution-time commit and
@@ -177,8 +177,8 @@ records/bytes, and retired chunk **events**. Chunk IDs are preserved per call;
 counts are not converted to bytes or deduplicated across chunk reuse. Metadata
 bytes exclude framing, allocator/block metadata, relocation decisions, and object
 copies. Copy bytes are encoded object-record bytes. Neither is total I/O.
-Current schema 4 removes the obsolete object-directory counters together with
-that subsystem. The runner accepts schema 4 only. Historical measurements and
+Current schema 5 removes the obsolete object-directory counters together with
+that subsystem. The runner accepts schema 5 only. Historical measurements and
 their matching readers remain available in Git history; the current harness
 does not read or convert those older ledgers.
 
@@ -270,3 +270,70 @@ counts. Its `comparisons` contain the GC-only measurements;
 file capacity. It rejects observer registry/counter overflow and differing support flags.
 Unsupported memory metrics stay null. HWM comparisons are between cumulative
 process watermarks, never attributed to the current GC call or component.
+
+## Phase timing (schema 5 only)
+
+The current reader rejects every schema other than 5. Existing schema-4 evidence
+must use the frozen historical validator captured with that evidence; there is no
+conversion or compatibility reader in the current scripts. A saved schema-4 binary
+cannot produce a schema-5 measurement. Saved-binary execution records Cargo
+version as null and invokes no Cargo command.
+
+Every setup, measurement, scenario summary and final completion record has
+`timing = {elapsed_ns, phase_ns, accounted_ns, residual_ns}`. Sibling `phase_ns`
+values are disjoint; their sum is `accounted_ns`, and `elapsed_ns` equals that sum
+plus `residual_ns`. Residuals retain timing/bookkeeping gaps rather than assigning
+them to GC or validation. Timers surround whole phases; there are no per-element
+timers and no changes to workload checks or runtime array reads.
+
+Setup phases cover graph generation, module compilation, temporary storage and
+observer setup, Store construction, storage creation, instantiation, seed call,
+expected-model construction, validation before setup GC, the complete collection
+wrapper, and validation after setup GC. Each measured round separately covers
+mutation/model updates (including the empty case dispatch for unchanged cases),
+pre-GC validation, the complete collection wrapper, post-GC validation, Store
+destruction/construction, storage open, post-open observations, reinstantiation,
+and reopen validation.
+
+`gc.elapsed_ns` is the sum of GC API invocation durations, **nested inside** the
+`collect_wall` phase; never add the two. Collection-wrapper overhead includes
+storage/proc/object-table observations and report construction around those calls.
+`reopen_elapsed_ns` is exactly the round's `storage_open` phase; it excludes
+reinstantiation and validation.
+
+Scenario phases contain the entire setup, the sum of round durations, their
+separate ledger emission/remaining observation work, final Store destruction,
+final I/O/storage/memory observations, and temporary-directory cleanup. Scenario
+elapsed includes graph/module preparation and cleanup; its scope is wider than
+the continuous application-I/O guard, which still begins before Store creation
+and ends after final Store destruction. Final storage/memory snapshots are taken
+before cleanup. Cleanup uses the same best-effort `TempDir` destruction as before.
+The scenario's own summary emission is outside its timing and inside the run's
+`cases_including_summary_emission` phase. The run also times settings/header and
+engine creation. Its final completion-record construction/emission and process
+teardown are outside the reported run timing; external process wall time still
+includes them. Sum each level separately: setup/round details are nested within
+scenario totals, and scenario totals are nested within run totals.
+
+Each validation stage records `slots_checked`, `non_null_slots` and `guest_calls`.
+These count successful host-to-guest calls from `verify`, not internal Wasm calls,
+decoded elements or allocated bytes. Validation checks array length, each slot's
+nullness, each non-null value/self identity, and two root checks. Thus calls equal
+`slots_checked + non_null_slots + 3`; large-array alias slots are checked in full.
+For 512 nodes with factor 16 and three rounds, the 11 passes check 90,112 slots
+and make 180,257 guest calls. The reader checks these counts against workload
+dimensions, phase sums/residuals, nested GC/open timing and parent/child timing.
+The comparer reports setup, round, scenario and run phase differences separately
+and requires identical validation work counts.
+
+Script schema checks (no Cargo):
+
+```sh
+python3 -B -m unittest discover -s tests/transaction_gc_measurements -p 'test_*.py'
+```
+
+Validate a focused small saved-binary run before repeating the scale matrix:
+
+```sh
+python3 tests/transaction_gc_measurements/run.py --test-binary /absolute/path/to/new-schema5-binary --binary-source-commit BUILD_LABEL --ledger /tmp/gc-phase-small.jsonl --case large_array --sizes 2 --rounds 1
+```

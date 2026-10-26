@@ -5,6 +5,7 @@ use crate::prelude::*;
 use crate::runtime::vm::block_region::io_measurement;
 use crate::{Config, Engine, Instance, Module, Store, TransactionPersistentGcConfig};
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 use std::fs::{self, File, OpenOptions};
 use std::io::Write;
 use std::os::unix::fs::MetadataExt;
@@ -252,12 +253,15 @@ fn verify(
     instance: &Instance,
     expected: &[Option<i32>],
     length: usize,
-) -> Result<()> {
+) -> Result<Value> {
+    let mut guest_calls = 0usize;
+    let mut non_null_slots = 0usize;
     let len = instance.get_typed_func::<(), i32>(&mut *store, "length")?;
     ensure!(
         len.call(&mut *store, ())? == length as i32,
         "array length changed"
     );
+    guest_calls += 1;
     let null = instance.get_typed_func::<i32, i32>(&mut *store, "is_null")?;
     let read = instance.get_typed_func::<i32, (i32, i32)>(&mut *store, "read")?;
     for i in 0..length {
@@ -266,11 +270,14 @@ fn verify(
             null.call(&mut *store, i as i32)? == i32::from(value.is_none()),
             "null mismatch at {i}"
         );
+        guest_calls += 1;
         if let Some(value) = value {
+            non_null_slots += 1;
             ensure!(
                 read.call(&mut *store, i as i32)? == (value, 1),
                 "value/self-identity mismatch at {i}"
             );
+            guest_calls += 1;
         }
     }
     for export in ["alias", "check_roots"] {
@@ -279,8 +286,12 @@ fn verify(
             check.call(&mut *store, ())? == 1,
             "root alias mismatch: {export}"
         );
+        guest_calls += 1;
     }
-    Ok(())
+    Ok(
+        json!({"slots_checked": length, "non_null_slots": non_null_slots,
+        "guest_calls": guest_calls}),
+    )
 }
 
 fn storage(directory: &Path) -> Result<Value> {
@@ -321,6 +332,46 @@ fn nanos(start: Instant) -> Result<u64> {
     u64::try_from(start.elapsed().as_nanos())
         .ok()
         .context("elapsed nanoseconds overflow")
+}
+
+// Only sibling components are summed. Child timings (GC API calls, setup and
+// round breakdowns) are descriptive subsets, never additional parent components.
+struct PhaseTimes {
+    start: Instant,
+    phases: BTreeMap<String, u64>,
+}
+
+impl PhaseTimes {
+    fn new() -> Self {
+        Self {
+            start: Instant::now(),
+            phases: BTreeMap::new(),
+        }
+    }
+
+    fn add(&mut self, name: &str, elapsed: u64) -> Result<()> {
+        let value = self.phases.entry(name.to_owned()).or_default();
+        *value = value
+            .checked_add(elapsed)
+            .context("phase duration overflow")?;
+        Ok(())
+    }
+
+    fn record(&mut self, name: &str, start: Instant) -> Result<()> {
+        self.add(name, nanos(start)?)
+    }
+
+    fn finish(self) -> Result<Value> {
+        let elapsed = nanos(self.start)?;
+        let accounted = self.phases.values().try_fold(0u64, |sum, value| {
+            sum.checked_add(*value).context("phase total overflow")
+        })?;
+        let residual = elapsed
+            .checked_sub(accounted)
+            .context("overlapping phase durations")?;
+        Ok(json!({"elapsed_ns": elapsed, "phase_ns": self.phases,
+            "accounted_ns": accounted, "residual_ns": residual}))
+    }
 }
 
 fn process_memory() -> Value {
@@ -549,6 +600,8 @@ fn features() -> Vec<&'static str> {
 #[test]
 #[ignore = "opt-in file-backed GC measurements; see tests/transaction_gc_measurements/README.md"]
 fn durable_gc_measurements() -> Result<()> {
+    let mut run_times = PhaseTimes::new();
+    let start = Instant::now();
     let settings = Settings::read()?;
     let path = std::env::var_os(format!("{PREFIX}LEDGER"))
         .context("set WASMTIME_GC_MEASURE_LEDGER to a new JSONL file")?;
@@ -560,7 +613,7 @@ fn durable_gc_measurements() -> Result<()> {
     emit(
         &mut ledger,
         json!({
-            "record": "run", "schema": 4, "settings": settings.json(),
+            "record": "run", "schema": 5, "settings": settings.json(),
             "started_unix_seconds": SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs(),
             "source_commit_at_execution": git(&["rev-parse", "HEAD"]),
             "source_status_at_execution": git(&["status", "--porcelain=v1", "--untracked-files=normal"]),
@@ -578,6 +631,7 @@ fn durable_gc_measurements() -> Result<()> {
                 "reason": "no device, component-allocation, page-read, replay or payload-breakdown instrumentation; process RSS/HWM is recorded separately",
             },
             "sparse_id": {"status": "unsupported", "reason": "public API cannot select or inspect numeric object IDs; churn is not evidence of numeric sparsity"},
+            "timing_scope": "sibling phase_ns are disjoint; elapsed_ns = accounted_ns + residual_ns; GC API time is nested within collect_wall; setup/round timing is nested within scenario timing; scenario includes module preparation and temporary cleanup outside the I/O guard; run timing excludes its own completion emission and process teardown",
             "application_io_scope": "test-only FileBackedMapping boundary; one continuous guard per case/size from before Store creation through final Store drop; GC call deltas and whole-scenario summaries are separate; not device traffic",
             "application_io_limits": {"mapping_registry_capacity": io_measurement::MAPPING_REGISTRY_CAPACITY,
                 "worker_only_mappings": "unsupported unless first used on guard thread",
@@ -585,9 +639,12 @@ fn durable_gc_measurements() -> Result<()> {
                 "classification": "Unclassified; payload vs allocator/category attribution unavailable"},
         }),
     )?;
+    run_times.record("header_and_settings", start)?;
+    let start = Instant::now();
     let mut config = Config::new();
     config.wasm_gc(true).retain_wasm_bytecode(true);
     let engine = Engine::new(&config)?;
+    run_times.record("engine_create", start)?;
     let mut rows = 0;
     let mut scenarios = 0;
     for &size in &settings.sizes {
@@ -595,13 +652,22 @@ fn durable_gc_measurements() -> Result<()> {
             if !settings.cases.contains(case) {
                 continue;
             }
+            let case_start = Instant::now();
+            let mut case_times = PhaseTimes::new();
+            let mut setup_times = PhaseTimes::new();
             let root_count = if *case == "large_roots" { size } else { 0 };
             let length = if *case == "large_array" {
                 size * settings.array_factor
             } else {
                 size
             };
-            let module = Module::new(&engine, graph(root_count))?;
+            let start = Instant::now();
+            let text = graph(root_count);
+            setup_times.record("graph_generate", start)?;
+            let start = Instant::now();
+            let module = Module::new(&engine, text)?;
+            setup_times.record("module_compile", start)?;
+            let start = Instant::now();
             let directory = match std::env::var_os(format!("{PREFIX}STORAGE_DIR")) {
                 Some(path) => tempfile::tempdir_in(path)?,
                 None => tempfile::tempdir()?,
@@ -611,29 +677,53 @@ fn durable_gc_measurements() -> Result<()> {
             let storage_before_scenario = storage(directory.path())?;
             let io_guard = io_measurement::begin();
             let scenario_io_before = io_snapshot(&io_measurement::snapshot());
+            setup_times.record("temporary_storage_and_observer_setup", start)?;
+            let start = Instant::now();
             let mut store = Store::new(&engine, ());
+            setup_times.record("store_construct", start)?;
+            let start = Instant::now();
             store.create_transaction_storage(&module, &memory, &log, settings.log_blocks)?;
+            setup_times.record("storage_create", start)?;
+            let start = Instant::now();
             let mut instance = Instance::new(&mut store, &module, &[])?;
+            setup_times.record("instantiate", start)?;
+            let start = Instant::now();
             instance
                 .get_typed_func::<(i32, i32, i32), ()>(&mut store, "seed")?
                 .call(
                     &mut store,
                     (size as i32, length as i32, settings.seed as i32),
                 )?;
+            setup_times.record("seed", start)?;
+            let start = Instant::now();
             let mut expected: Vec<_> = (0..size)
                 .map(|i| Some(settings.seed as i32 ^ i as i32))
                 .collect();
-            verify(&mut store, &instance, &expected, length)?;
+            setup_times.record("expected_model", start)?;
+            let start = Instant::now();
+            let setup_verify_before = verify(&mut store, &instance, &expected, length)?;
+            setup_times.record("verify_before_gc", start)?;
             // One measured, separately labelled setup collection establishes a checkpoint.
+            let start = Instant::now();
             let setup = collect(&mut store, &settings, directory.path())?;
-            verify(&mut store, &instance, &expected, length)?;
+            setup_times.record("collect_wall", start)?;
+            let start = Instant::now();
+            let setup_verify_after = verify(&mut store, &instance, &expected, length)?;
+            setup_times.record("verify_after_gc", start)?;
+            let setup_timing = setup_times.finish()?;
+            case_times.add("setup", setup_timing["elapsed_ns"].as_u64().unwrap())?;
+            let start = Instant::now();
             emit(
                 &mut ledger,
                 json!({"record": "setup", "case": case, "size": size,
-                "array_length": length, "persistent_root_slots": root_count + 2, "gc": setup}),
+                "array_length": length, "persistent_root_slots": root_count + 2, "gc": setup,
+                "timing": setup_timing, "validation_counts": {"before_gc": setup_verify_before, "after_gc": setup_verify_after}}),
             )?;
+            case_times.record("setup_ledger_emit", start)?;
             let mut state = settings.seed ^ size as u64 ^ ((case_index as u64) << 32);
             for round in 0..settings.rounds {
+                let mut round_times = PhaseTimes::new();
+                let start = Instant::now();
                 let mut changes = Vec::new();
                 match *case {
                     "few_updates" => {
@@ -670,18 +760,39 @@ fn durable_gc_measurements() -> Result<()> {
                     }
                     _ => {}
                 }
-                verify(&mut store, &instance, &expected, length)?;
+                round_times.record("mutation_and_expected_model", start)?;
+                let start = Instant::now();
+                let verify_before = verify(&mut store, &instance, &expected, length)?;
+                round_times.record("verify_before_gc", start)?;
+                let start = Instant::now();
                 let measurement = collect(&mut store, &settings, directory.path())?;
-                verify(&mut store, &instance, &expected, length)?;
+                round_times.record("collect_wall", start)?;
+                let start = Instant::now();
+                let verify_after = verify(&mut store, &instance, &expected, length)?;
+                round_times.record("verify_after_gc", start)?;
+                let start = Instant::now();
                 drop(store);
+                round_times.record("store_drop", start)?;
+                let start = Instant::now();
                 store = Store::new(&engine, ());
+                round_times.record("store_construct", start)?;
                 let start = Instant::now();
                 store.open_transaction_storage(&module, &memory, &log)?;
                 let reopen_ns = nanos(start)?;
+                round_times.add("storage_open", reopen_ns)?;
+                let start = Instant::now();
                 let objects_after_open = store_objects(&store);
                 let memory_after_open = process_memory();
+                round_times.record("after_open_observations", start)?;
+                let start = Instant::now();
                 instance = Instance::new(&mut store, &module, &[])?;
-                verify(&mut store, &instance, &expected, length)?;
+                round_times.record("instantiate", start)?;
+                let start = Instant::now();
+                let verify_reopen = verify(&mut store, &instance, &expected, length)?;
+                round_times.record("verify_after_reopen", start)?;
+                let round_timing = round_times.finish()?;
+                case_times.add("rounds", round_timing["elapsed_ns"].as_u64().unwrap())?;
+                let start = Instant::now();
                 emit(
                     &mut ledger,
                     json!({
@@ -689,6 +800,8 @@ fn durable_gc_measurements() -> Result<()> {
                         "array_length": length, "persistent_root_slots": root_count + 2,
                         "expected_live_objects": expected.iter().filter(|v| v.is_some()).count() + 1,
                         "changes": changes, "gc": measurement, "reopen_elapsed_ns": reopen_ns,
+                        "timing": round_timing, "validation_counts": {"before_gc": verify_before,
+                            "after_gc": verify_after, "after_reopen": verify_reopen},
                         "store_objects_after_open": objects_after_open,
                         "store_objects_after_reopen_validation": store_objects(&store),
                         "process_memory_after_open": memory_after_open,
@@ -697,18 +810,30 @@ fn durable_gc_measurements() -> Result<()> {
                             "all_values": true, "self_identity": true, "root_aliases": true},
                     }),
                 )?;
+                case_times.record("round_ledger_and_final_observations", start)?;
                 rows += 1;
             }
             // Keep the same guard through all closes/reopens and the final close.
+            let start = Instant::now();
             drop(store);
+            case_times.record("final_store_drop", start)?;
+            let start = Instant::now();
             let scenario_io_after = io_snapshot(&io_measurement::snapshot());
             drop(io_guard);
             let scenario_io = io_delta(&scenario_io_before, &scenario_io_after)?;
+            let storage_after_scenario = storage(directory.path())?;
+            let memory_after_scenario = process_memory();
+            case_times.record("final_observations", start)?;
+            let start = Instant::now();
+            // Cleanup is timed but remains outside the continuous I/O guard.
+            drop(directory);
+            case_times.record("temporary_storage_cleanup", start)?;
+            let case_timing = case_times.finish()?;
             emit(
                 &mut ledger,
                 json!({
                     "record": "scenario_complete", "case": case, "size": size,
-                    "rounds": settings.rounds, "array_length": length,
+                    "rounds": settings.rounds, "array_length": length, "timing": case_timing,
                     "persistent_root_slots": root_count + 2,
                     "application_io": {"before": scenario_io_before, "after": scenario_io_after,
                         "counters": scenario_io,
@@ -717,16 +842,18 @@ fn durable_gc_measurements() -> Result<()> {
                         "write_classification": "Unclassified", "dax_supported": false,
                         "device_bytes_supported": false, "filesystem_operations_supported": false,
                         "device_bytes": null, "other_backend_bytes": null},
-                    "storage_before": storage_before_scenario, "storage_after": storage(directory.path())?,
-                    "process_memory_after_scenario": process_memory(),
+                    "storage_before": storage_before_scenario, "storage_after": storage_after_scenario,
+                    "process_memory_after_scenario": memory_after_scenario,
                 }),
             )?;
+            run_times.record("cases_including_summary_emission", case_start)?;
             scenarios += 1;
         }
     }
+    let run_timing = run_times.finish()?;
     emit(
         &mut ledger,
-        json!({"record": "complete", "measurement_rows": rows, "scenario_summaries": scenarios,
+        json!({"record": "complete", "timing": run_timing, "measurement_rows": rows, "scenario_summaries": scenarios,
             "process_memory_at_end": process_memory()}),
     )?;
     Ok(())

@@ -1,0 +1,490 @@
+[
+  {
+    "name": "RepairSafe",
+    "module": "RetirementRepair.tla",
+    "config": "RepairSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "RepairLiveness",
+    "module": "RetirementRepair.tla",
+    "config": "RepairLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "HeadActiveSafe",
+    "module": "RetirementRepair.tla",
+    "config": "HeadActiveSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "HeadActiveLiveness",
+    "module": "RetirementRepair.tla",
+    "config": "HeadActiveLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "HeadRetiredSafe",
+    "module": "RetirementRepair.tla",
+    "config": "HeadRetiredSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "HeadRetiredLiveness",
+    "module": "RetirementRepair.tla",
+    "config": "HeadRetiredLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "AlreadyRetiredSafe",
+    "module": "RetirementRepair.tla",
+    "config": "AlreadyRetiredSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "AlreadyRetiredLiveness",
+    "module": "RetirementRepair.tla",
+    "config": "AlreadyRetiredLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "MixedFreeSafe",
+    "module": "RetirementRepair.tla",
+    "config": "MixedFreeSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "MixedFreeLiveness",
+    "module": "RetirementRepair.tla",
+    "config": "MixedFreeLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "MixedNewGenerationSafe",
+    "module": "RetirementRepair.tla",
+    "config": "MixedNewGenerationSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "MixedNewGenerationLiveness",
+    "module": "RetirementRepair.tla",
+    "config": "MixedNewGenerationLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "WrongOwnerSafe",
+    "module": "RetirementRepair.tla",
+    "config": "WrongOwnerSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "WrongOwnerLiveness",
+    "module": "RetirementRepair.tla",
+    "config": "WrongOwnerLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "WrongKindSafe",
+    "module": "RetirementRepair.tla",
+    "config": "WrongKindSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "WrongKindLiveness",
+    "module": "RetirementRepair.tla",
+    "config": "WrongKindLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "WrongExtentSafe",
+    "module": "RetirementRepair.tla",
+    "config": "WrongExtentSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "WrongExtentLiveness",
+    "module": "RetirementRepair.tla",
+    "config": "WrongExtentLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "OverlapSafe",
+    "module": "RetirementRepair.tla",
+    "config": "OverlapSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "OverlapLiveness",
+    "module": "RetirementRepair.tla",
+    "config": "OverlapLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "OutOfRangeSafe",
+    "module": "RetirementRepair.tla",
+    "config": "OutOfRangeSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "OutOfRangeLiveness",
+    "module": "RetirementRepair.tla",
+    "config": "OutOfRangeLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "CorruptStateSafe",
+    "module": "RetirementRepair.tla",
+    "config": "CorruptStateSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "CorruptStateLiveness",
+    "module": "RetirementRepair.tla",
+    "config": "CorruptStateLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "LateConflictSafe",
+    "module": "RetirementRepair.tla",
+    "config": "LateConflictSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "LateConflictLiveness",
+    "module": "RetirementRepair.tla",
+    "config": "LateConflictLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "OrphanGeneration0Safe",
+    "module": "OrphanGeneration.tla",
+    "config": "OrphanGeneration0Safe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "OrphanGeneration0Liveness",
+    "module": "OrphanGeneration.tla",
+    "config": "OrphanGeneration0Liveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "OrphanGeneration1Safe",
+    "module": "OrphanGeneration.tla",
+    "config": "OrphanGeneration1Safe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "OrphanGeneration1Liveness",
+    "module": "OrphanGeneration.tla",
+    "config": "OrphanGeneration1Liveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "OrphanGeneration2Safe",
+    "module": "OrphanGeneration.tla",
+    "config": "OrphanGeneration2Safe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "OrphanGeneration2Liveness",
+    "module": "OrphanGeneration.tla",
+    "config": "OrphanGeneration2Liveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "UnauthorizedRetirement",
+    "module": "RetirementRepair.tla",
+    "config": "UnauthorizedRetirement.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "WriterRetirementAuthorized"
+  },
+  {
+    "name": "PinnedRetirement",
+    "module": "RetirementRepair.tla",
+    "config": "PinnedRetirement.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "WriterPinsDischarged"
+  },
+  {
+    "name": "LocalPreflightBeforeLateConflict",
+    "module": "RetirementRepair.tla",
+    "config": "LocalPreflightBeforeLateConflict.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "GlobalPreflightBeforeMutation"
+  },
+  {
+    "name": "HeadOnlyRepair",
+    "module": "RetirementRepair.tla",
+    "config": "HeadOnlyRepair.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "RepairUniformBeforeRebuild"
+  },
+  {
+    "name": "MissingRepairFence",
+    "module": "RetirementRepair.tla",
+    "config": "MissingRepairFence.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "RepairFenceBeforeRebuild"
+  },
+  {
+    "name": "AdmissionBeforeRepair",
+    "module": "RetirementRepair.tla",
+    "config": "AdmissionBeforeRepair.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "AdmissionAfterRepair"
+  },
+  {
+    "name": "AllocationBeforeRepair",
+    "module": "RetirementRepair.tla",
+    "config": "AllocationBeforeRepair.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "AllocationAfterRepair"
+  },
+  {
+    "name": "RepairBumpsGeneration",
+    "module": "RetirementRepair.tla",
+    "config": "RepairBumpsGeneration.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "RepairIdentityPreserved"
+  },
+  {
+    "name": "OrphanCleanupBeforeRepair",
+    "module": "RetirementRepair.tla",
+    "config": "OrphanCleanupBeforeRepair.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "OrphansAfterRepair"
+  },
+  {
+    "name": "ReuseOldGeneration",
+    "module": "RetirementRepair.tla",
+    "config": "ReuseOldGeneration.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "NoRetiredGenerationReactivated"
+  },
+  {
+    "name": "ReusePinnedNeighbor",
+    "module": "RetirementRepair.tla",
+    "config": "ReusePinnedNeighbor.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "PinnedNeighborUnchanged"
+  },
+  {
+    "name": "IgnoreFreeConflict",
+    "module": "RetirementRepair.tla",
+    "config": "IgnoreFreeConflict.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "GlobalPreflightBeforeMutation"
+  },
+  {
+    "name": "IgnoreNewGenerationConflict",
+    "module": "RetirementRepair.tla",
+    "config": "IgnoreNewGenerationConflict.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "GlobalPreflightBeforeMutation"
+  },
+  {
+    "name": "IgnoreOwnerConflict",
+    "module": "RetirementRepair.tla",
+    "config": "IgnoreOwnerConflict.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "GlobalPreflightBeforeMutation"
+  },
+  {
+    "name": "IgnoreKindConflict",
+    "module": "RetirementRepair.tla",
+    "config": "IgnoreKindConflict.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "GlobalPreflightBeforeMutation"
+  },
+  {
+    "name": "IgnoreExtentConflict",
+    "module": "RetirementRepair.tla",
+    "config": "IgnoreExtentConflict.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "GlobalPreflightBeforeMutation"
+  },
+  {
+    "name": "IgnoreOverlapConflict",
+    "module": "RetirementRepair.tla",
+    "config": "IgnoreOverlapConflict.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "GlobalPreflightBeforeMutation"
+  },
+  {
+    "name": "IgnoreRangeConflict",
+    "module": "RetirementRepair.tla",
+    "config": "IgnoreRangeConflict.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "GlobalPreflightBeforeMutation"
+  },
+  {
+    "name": "IgnoreCorruptStateConflict",
+    "module": "RetirementRepair.tla",
+    "config": "IgnoreCorruptStateConflict.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "GlobalPreflightBeforeMutation"
+  },
+  {
+    "name": "IgnoreLateConflictConflict",
+    "module": "RetirementRepair.tla",
+    "config": "IgnoreLateConflictConflict.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "GlobalPreflightBeforeMutation"
+  },
+  {
+    "name": "ResetOrphanGeneration",
+    "module": "OrphanGeneration.tla",
+    "config": "ResetOrphanGeneration.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "OrphanGenerationPreserved"
+  },
+  {
+    "name": "OrphanGenerationABA",
+    "module": "OrphanGeneration.tla",
+    "config": "OrphanGenerationABA.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "NoOldReferenceAlias"
+  },
+  {
+    "name": "OrphanBeforeGlobalRepair",
+    "module": "OrphanGeneration.tla",
+    "config": "OrphanBeforeGlobalRepair.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "OrphanAfterRepair"
+  },
+  {
+    "name": "OrphanReuseBeforeFence",
+    "module": "OrphanGeneration.tla",
+    "config": "OrphanReuseBeforeFence.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "ReuseAfterCleanupFence"
+  },
+  {
+    "name": "WitnessHeadActiveTailRetired",
+    "module": "RetirementRepair.tla",
+    "config": "WitnessHeadActiveTailRetired.cfg",
+    "category": "witness",
+    "expect": "invariant",
+    "invariant": "NoHeadActiveWitness"
+  },
+  {
+    "name": "WitnessHeadRetiredTailActive",
+    "module": "RetirementRepair.tla",
+    "config": "WitnessHeadRetiredTailActive.cfg",
+    "category": "witness",
+    "expect": "invariant",
+    "invariant": "NoHeadRetiredWitness"
+  },
+  {
+    "name": "WitnessRepeatedRepairCrash",
+    "module": "RetirementRepair.tla",
+    "config": "WitnessRepeatedRepairCrash.cfg",
+    "category": "witness",
+    "expect": "invariant",
+    "invariant": "NoRepeatedRepairCrashWitness"
+  },
+  {
+    "name": "WitnessTwoReuseCycles",
+    "module": "RetirementRepair.tla",
+    "config": "WitnessTwoReuseCycles.cfg",
+    "category": "witness",
+    "expect": "invariant",
+    "invariant": "NoTwoReuseCyclesWitness"
+  },
+  {
+    "name": "WitnessAllocationTornFailClosed",
+    "module": "RetirementRepair.tla",
+    "config": "WitnessAllocationTornFailClosed.cfg",
+    "category": "witness",
+    "expect": "invariant",
+    "invariant": "NoFailClosedAllocationWitness"
+  },
+  {
+    "name": "WitnessAlreadyRetiredIdempotence",
+    "module": "RetirementRepair.tla",
+    "config": "WitnessAlreadyRetiredIdempotence.cfg",
+    "category": "witness",
+    "expect": "invariant",
+    "invariant": "NoAlreadyRetiredIdempotenceWitness"
+  },
+  {
+    "name": "WitnessPreservedOrphan",
+    "module": "OrphanGeneration.tla",
+    "config": "WitnessPreservedOrphan.cfg",
+    "category": "witness",
+    "expect": "invariant",
+    "invariant": "NoPreservedOrphanWitness"
+  },
+  {
+    "name": "InventRetirementWithoutWitness",
+    "module": "RetirementRepair.tla",
+    "config": "InventRetirementWithoutWitness.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "RepairHasRetiredWitness"
+  },
+  {
+    "name": "WitnessCrashMidRepair",
+    "module": "RetirementRepair.tla",
+    "config": "WitnessCrashMidRepair.cfg",
+    "category": "witness",
+    "expect": "invariant",
+    "invariant": "NoMidRepairCrashWitness"
+  }
+]
