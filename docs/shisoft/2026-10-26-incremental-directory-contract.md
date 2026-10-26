@@ -1,5 +1,11 @@
 # Incremental directory checkpoint contract
 
+> Historical direction, superseded by the user's explicit request to drop the
+> radix directory and object-table caching, and to measure GC/recovery buffers
+> before imposing bounds. Follow the revised completion plan. This file preserves
+> prior evidence/design history; it is not the current implementation target.
+
+
 Status: milestone-2 implementation and qualification completed; see the
 [validation report](2026-10-26-incremental-directory-validation.md). The independent formal gate
 passed all 24 expected outcomes before dependent runtime implementation:

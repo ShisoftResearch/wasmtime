@@ -1,5 +1,4 @@
 use super::*;
-use crate::runtime::transaction::durable_gc::context::{ContextBuilder, ContextTag};
 use crate::runtime::transaction::durable_gc::directory::{
     DirectoryBuilder, DirectoryEntry, DirectoryRoot,
 };
@@ -87,27 +86,6 @@ fn checkpoint(
     entries: &[DirectorySourceRef],
     prior: Option<ClosedLogPosition>,
 ) -> CommittedDirectoryCheckpoint {
-    checkpoint_with_format(
-        log,
-        generation,
-        entries,
-        prior,
-        CheckpointFormat::Radix(None),
-    )
-}
-
-enum CheckpointFormat {
-    Radix(Option<DirectoryRoot>),
-    PositionalV1,
-}
-
-fn checkpoint_with_format(
-    log: &mut TxDurableLog,
-    generation: u64,
-    entries: &[DirectorySourceRef],
-    prior: Option<ClosedLogPosition>,
-    format: CheckpointFormat,
-) -> CommittedDirectoryCheckpoint {
     let mut session = log.begin_directory_checkpoint(generation).unwrap();
     let reader = log.gc_page_reader().unwrap();
     let mut capture = DirectoryCutsCaptureCursor::new(
@@ -138,40 +116,25 @@ fn checkpoint_with_format(
     log.certify_directory_capture(&mut session, &capture)
         .unwrap();
     let mut store = log.directory_page_store(&mut session).unwrap();
-    let previous = match format {
-        CheckpointFormat::Radix(previous) => previous,
-        CheckpointFormat::PositionalV1 => None,
-    };
-    let mut builder = DirectoryBuilder::with_previous(&mut store, previous).unwrap();
-    let mut positional = ContextBuilder::new(ContextTag::Directory);
+    let mut builder = DirectoryBuilder::new();
     for r in entries {
         let mut cursor = DirectorySourceValidationCursor::default();
         while !reader
             .validate_directory_source_step(*r, &mut cursor, 1)
             .unwrap()
         {}
-        let entry = DirectoryEntry {
-            directory_version: 1,
-            source: *r,
-        };
-        match format {
-            CheckpointFormat::Radix(_) => builder.push(&mut store, entry).unwrap(),
-            CheckpointFormat::PositionalV1 => {
-                positional
-                    .write(&mut store, &entry.encode().unwrap())
-                    .unwrap();
-            }
-        }
+        builder
+            .push(
+                &mut store,
+                DirectoryEntry {
+                    directory_version: 1,
+                    source: *r,
+                },
+            )
+            .unwrap();
     }
-    let directory = match format {
-        CheckpointFormat::Radix(_) => builder.finish(&mut store).unwrap(),
-        CheckpointFormat::PositionalV1 => DirectoryRoot {
-            root: positional.finish(&mut store).unwrap(),
-            count: entries.len() as u64,
-        },
-    };
+    let directory = builder.finish(&mut store).unwrap();
     drop(builder);
-    drop(positional);
     let mut builder = DirectoryCutBuilder::new();
     for c in cuts {
         builder.push(&mut store, c).unwrap();
@@ -236,7 +199,8 @@ fn retire(log: &mut TxDurableLog, a: &CommittedDirectoryCheckpoint) -> GcRetirem
                     if r.kind == 1 {
                         return Ok(r == a.anchor().reference);
                     }
-                    directory_checkpoint_contains_page(&mut pages, directory, cuts, r)
+                    Ok(directory.contains_page_ref(&mut pages, r)?
+                        || cuts.contains_page_ref(&mut pages, r)?)
                 },
                 &mut |r| directory.contains_source(&mut sources, r),
             )
@@ -251,222 +215,6 @@ fn retire(log: &mut TxDurableLog, a: &CommittedDirectoryCheckpoint) -> GcRetirem
     }
     assert!(total.done);
     total
-}
-
-fn assert_recovered_object(
-    log: &TxDurableLog,
-    manifest: DirectoryCheckpointManifest,
-    expected: DirectorySourceRef,
-) {
-    let recovered = log.recover_region_snapshot().unwrap().unwrap();
-    assert_eq!(recovered.directory_checkpoint, Some(manifest));
-    assert_eq!(recovered.application_frontier.get(&0x2000_0000), Some(&1));
-    let id = ObjectId { object_index: 1 };
-    let entry = recovered
-        .object_directory
-        .as_ref()
-        .unwrap()
-        .get(id)
-        .unwrap()
-        .unwrap();
-    assert_eq!(entry.object_id, id);
-    assert_eq!(entry.record_version, 1);
-    assert_eq!(entry.type_layout_id, 101);
-    let source = entry.record_source.unwrap();
-    assert_eq!(source.location.data_block, expected.block);
-    assert_eq!(source.location.data_offset, expected.offset);
-    let mut heap = crate::runtime::transaction::object_heap::ObjectHeap::default();
-    let handle = heap
-        .install_mapped_persistent_record_from_source(
-            id,
-            crate::runtime::transaction::ObjectKind::Struct,
-            1,
-            101,
-            &source.mapped_source,
-            &source.location,
-        )
-        .unwrap();
-    assert_eq!(
-        heap.payload(handle).unwrap(),
-        ObjectPayload::Struct(vec![ObjectValue::I32(7)])
-    );
-}
-
-#[test]
-fn directory_backend_unpublished_radix_chunk_physically_retires_reuses_and_reopens() {
-    let tmp = tempfile::tempdir().unwrap();
-    let path = tmp.path().join("unpublished-radix");
-    let mut log = TxDurableLog::create_file_backed(&path, 128).unwrap();
-    layout(&mut log);
-    let location = object(&mut log, 1, 1, true);
-    let current = log.describe_directory_source(location).unwrap();
-    // Build a complete v2 attempt but never publish a manifest or log pointer.
-    let orphan = {
-        let mut session = log.begin_directory_checkpoint(1).unwrap();
-        let mut store = log.directory_page_store(&mut session).unwrap();
-        let mut builder = DirectoryBuilder::new();
-        builder
-            .push(
-                &mut store,
-                DirectoryEntry {
-                    directory_version: 1,
-                    source: current,
-                },
-            )
-            .unwrap();
-        let root = builder.finish(&mut store).unwrap();
-        assert!(builder.bytes_written() < crate::runtime::vm::block_region::BLOCK_SIZE as u64);
-        root
-    };
-    log.storage.flush_gc_dependencies().unwrap();
-    assert!(
-        log.gc_page_reader()
-            .unwrap()
-            .read_page(orphan.root)
-            .unwrap()
-            .starts_with(b"DGI3")
-    );
-    let mut scan = GcManifestScanCursor::default();
-    while !scan.done {
-        assert!(
-            log.scan_directory_manifests_step(&mut scan, 1)
-                .unwrap()
-                .candidates
-                .is_empty()
-        );
-    }
-    // Put the unpublished pages in a separate noncurrent data chunk so they
-    // cannot be retained merely because they share the new manifest's chunk.
-    log.force_gc_stream_rollover_for_test(GC_DIRECTORY_STREAM, false, true)
-        .unwrap();
-    let authority = checkpoint(&mut log, 1, &[current], None);
-    assert_ne!(orphan.root.chunk, authority.manifest().directory_root.chunk);
-    assert_ne!(orphan.root, authority.manifest().directory_root);
-    let mut pages = log.gc_page_reader().unwrap();
-    assert!(
-        !directory_checkpoint_contains_page(
-            &mut pages,
-            DirectoryRoot {
-                root: authority.manifest().directory_root,
-                count: 1
-            },
-            DirectoryCutRoot {
-                root: authority.manifest().cuts_root,
-                count: authority.manifest().cuts_count
-            },
-            orphan.root,
-        )
-        .unwrap()
-    );
-    drop(pages);
-    let report = retire(&mut log, &authority);
-    assert!(report.retired_data_chunks.contains(&orphan.root.chunk));
-    let reader = log.gc_page_reader().unwrap();
-    reader
-        .with_region_view(0, |view| {
-            let meta = view.block_meta(orphan.root.chunk)?;
-            // A nonactive ObjectData descriptor is retired, rather than a
-            // never-allocated Free descriptor (which has kind Free).
-            assert!(!meta.is_active_or_sealed()?);
-            assert_eq!(meta.kind()?, BlockKind::ObjectData);
-            assert_eq!(meta.generation, orphan.root.generation);
-            Ok(())
-        })
-        .unwrap();
-    assert!(reader.read_page(orphan.root).is_err());
-    drop(reader);
-    // Exercise actual allocator reuse, not just a retention predicate/report.
-    log.force_gc_stream_rollover_for_test(GC_DIRECTORY_STREAM, false, true)
-        .unwrap();
-    let reader = log.gc_page_reader().unwrap();
-    reader
-        .with_region_view(0, |view| {
-            let meta = view.block_meta(orphan.root.chunk)?;
-            assert!(meta.is_active_or_sealed()?);
-            assert_eq!(meta.kind()?, BlockKind::ObjectData);
-            assert_eq!(meta.generation, orphan.root.generation + 1);
-            assert_eq!(meta.owner_thread, 0x4000_0000 | GC_DIRECTORY_STREAM);
-            Ok(())
-        })
-        .unwrap();
-    assert!(reader.read_page(orphan.root).is_err());
-    drop(reader);
-    let manifest = *authority.manifest();
-    drop(log);
-    let log = TxDurableLog::open_file_backed(&path).unwrap();
-    assert_recovered_object(&log, manifest, current);
-}
-
-#[test]
-fn directory_backend_positional_v1_migrates_to_radix_retires_and_reopens() {
-    let tmp = tempfile::tempdir().unwrap();
-    let path = tmp.path().join("v1-migration");
-    let mut log = TxDurableLog::create_file_backed(&path, 128).unwrap();
-    layout(&mut log);
-    let location = object(&mut log, 1, 1, true);
-    let current = log.describe_directory_source(location).unwrap();
-    let old = checkpoint_with_format(
-        &mut log,
-        1,
-        &[current],
-        None,
-        CheckpointFormat::PositionalV1,
-    );
-    let legacy = DirectoryRoot {
-        root: old.manifest().directory_root,
-        count: 1,
-    };
-    assert!(
-        log.gc_page_reader()
-            .unwrap()
-            .read_page(legacy.root)
-            .unwrap()
-            .starts_with(b"RGL5")
-    );
-    let old_manifest = *old.manifest();
-    drop(log);
-    // Verify the v1 fixture through real-file recovery before migration.
-    let mut log = TxDurableLog::open_file_backed(&path).unwrap();
-    assert_recovered_object(&log, old_manifest, current);
-    log.force_gc_stream_rollover_for_test(GC_DIRECTORY_STREAM, true, true)
-        .unwrap();
-    let authority = checkpoint_with_format(
-        &mut log,
-        2,
-        &[current],
-        None,
-        CheckpointFormat::Radix(Some(legacy)),
-    );
-    let manifest = *authority.manifest();
-    assert!(
-        log.gc_page_reader()
-            .unwrap()
-            .read_page(manifest.directory_root)
-            .unwrap()
-            .starts_with(b"DGI3")
-    );
-    assert_ne!(legacy.root.chunk, manifest.directory_root.chunk);
-    let report = retire(&mut log, &authority);
-    assert!(
-        report
-            .retired_log_blocks
-            .contains(&old.anchor().position.log_block)
-    );
-    assert!(report.retired_data_chunks.contains(&legacy.root.chunk));
-    let reader = log.gc_page_reader().unwrap();
-    reader
-        .with_region_view(0, |view| {
-            let meta = view.block_meta(legacy.root.chunk)?;
-            assert!(!meta.is_active_or_sealed()?);
-            assert_eq!(meta.kind()?, BlockKind::ObjectData);
-            Ok(())
-        })
-        .unwrap();
-    assert!(reader.read_page(legacy.root).is_err());
-    drop(reader);
-    drop(log);
-    let log = TxDurableLog::open_file_backed(&path).unwrap();
-    assert_recovered_object(&log, manifest, current);
 }
 #[test]
 fn directory_backend_two_moves_physically_retire_history_and_copy_then_reopen() {

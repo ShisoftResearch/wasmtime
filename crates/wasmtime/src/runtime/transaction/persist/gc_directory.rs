@@ -10,27 +10,6 @@ use crate::runtime::vm::block_region::{
 
 pub(crate) const GC_DIRECTORY_STREAM: u32 = 0x1fff_fffa;
 
-/// Typed union of current directory and cut-tree dependencies. The context
-/// reader conservatively retains unknown formats; a supported but obsolete
-/// radix page is known to be outside a positional cut tree and must not become
-/// retained merely by falling through that unknown-format rule.
-pub(crate) fn directory_checkpoint_contains_page(
-    store: &mut impl GcPageStore,
-    directory: crate::runtime::transaction::durable_gc::directory::DirectoryRoot,
-    cuts: DirectoryCutRoot,
-    candidate: GcPageRef,
-) -> Result<bool> {
-    cuts.validate(store)?;
-    if directory.contains_page_ref(store, candidate)? {
-        return Ok(true);
-    }
-    if crate::runtime::transaction::durable_gc::directory::is_stable_key_page_ref(store, candidate)?
-    {
-        return Ok(false);
-    }
-    cuts.contains_page_ref(store, candidate)
-}
-
 /// Runtime application leases occupy 0x20000000..=0x3fffffff, ABOVE the
 /// maintenance IDs. Exclude exact reserved identities, never a numeric suffix.
 pub(crate) fn is_directory_application_stream(stream: u32) -> bool {
@@ -736,11 +715,17 @@ impl TxDurableLog {
             }
             let mut reader = self.gc_page_reader()?;
             if c.index == 0 {
-                crate::runtime::transaction::durable_gc::directory::DirectoryRoot {
-                    root: m.directory_root,
-                    count: m.directory_count,
-                }
-                .validate(&mut reader)?;
+                ensure!(
+                    context::tagged_blob_len(
+                        &mut reader,
+                        m.directory_root,
+                        context::ContextTag::Directory
+                    )? == m
+                        .directory_count
+                        .checked_mul(128)
+                        .context("directory byte count overflow")?,
+                    "directory tree count mismatch"
+                );
                 DirectoryCutRoot {
                     root: m.cuts_root,
                     count: m.cuts_count,

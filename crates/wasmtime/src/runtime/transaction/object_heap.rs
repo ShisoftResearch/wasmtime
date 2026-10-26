@@ -5,11 +5,7 @@ use super::{
 };
 use crate::prelude::*;
 use crate::runtime::vm::TxDataRecordHeader;
-#[cfg(test)]
-use crate::runtime::vm::block_region::LINE_MARKED;
-use crate::runtime::vm::block_region::{
-    BLOCK_SIZE, IMMIX_LINE_SIZE, RegionChunk, VMemoryBlockRegion,
-};
+use crate::runtime::vm::block_region::{BLOCK_SIZE, IMMIX_LINE_SIZE};
 use alloc::collections::BTreeMap;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
@@ -20,6 +16,11 @@ use core::sync::atomic::{AtomicUsize, Ordering};
 
 mod cells;
 use cells::RecordCells;
+mod arena;
+use arena::{Allocation as ArenaAllocation, Arena as ObjectHeapRegion};
+#[cfg(test)]
+#[path = "object_heap/arena/heap_tests.rs"]
+mod arena_heap_tests;
 #[cfg(test)]
 #[path = "object_heap/cells/heap_tests.rs"]
 mod cell_heap_tests;
@@ -135,6 +136,7 @@ enum ObjectRecordStorage {
         offset: usize,
         location: ObjectRecordLocation,
         payload: ObjectPayload,
+        allocation: ArenaAllocation,
     },
     PersistentMapped {
         source: Arc<dyn crate::runtime::vm::block_region::MappedRegionSource>,
@@ -158,21 +160,45 @@ struct ObjectRecord {
 pub(crate) struct ObjectHeapLimits {
     pub(crate) max_record_cells: usize,
     pub(crate) max_cell_bytes: usize,
-    /// Raw VMemory region extent. Backend allocator capacity/metadata are not
-    /// reported as payload Vec capacity or as an isolated owner/process peak.
+    /// Retained fixed raw-body chunks. Arena metadata is capped separately;
+    /// allocator overhead and caller-owned payloads are not process-peak claims.
     pub(crate) max_volatile_bytes: usize,
     pub(crate) max_owned_payload_bytes: usize,
     pub(crate) max_transient_bytes: usize,
+    /// Arena fixed state, indexed nodes, free lists, chunk descriptors and history.
+    pub(crate) max_arena_metadata_bytes: usize,
+    /// Order/bitmap probes and intrusive split/coalesce/free-list work per op.
+    pub(crate) max_arena_work: usize,
+    /// Active allocation/admission byte work, including zeroing and copying;
+    /// this is not a maximum persisted-record or range-read size.
+    pub(crate) max_arena_admission_bytes: usize,
 }
 
 impl Default for ObjectHeapLimits {
     fn default() -> Self {
         Self {
-            max_record_cells: 262_144,
-            max_cell_bytes: 64 * 1024 * 1024,
-            max_volatile_bytes: 128 * 1024 * 1024,
-            max_owned_payload_bytes: 128 * 1024 * 1024,
-            max_transient_bytes: 64 * 1024 * 1024,
+            max_record_cells: u32::MAX as usize,
+            max_cell_bytes: usize::MAX,
+            max_volatile_bytes: (u32::MAX as usize)
+                .checked_mul(IMMIX_LINE_SIZE)
+                .and_then(|bytes| bytes.checked_sub(1))
+                .unwrap_or(usize::MAX),
+            max_owned_payload_bytes: usize::MAX,
+            max_transient_bytes: usize::MAX,
+            max_arena_metadata_bytes: usize::MAX,
+            max_arena_work: usize::MAX,
+            max_arena_admission_bytes: usize::MAX,
+        }
+    }
+}
+
+impl ObjectHeapLimits {
+    fn arena_policy(self) -> arena::Policy {
+        arena::Policy {
+            raw_bytes: self.max_volatile_bytes,
+            metadata_bytes: self.max_arena_metadata_bytes,
+            work: self.max_arena_work,
+            admission_bytes: self.max_arena_admission_bytes,
         }
     }
 }
@@ -194,6 +220,28 @@ pub(crate) struct ObjectHeapUsage {
     pub(crate) transient_reserved_bytes: usize,
     /// Reservation watermark for heap-controlled construction, not allocator RSS.
     pub(crate) transient_peak_reserved_bytes: usize,
+    pub(crate) arena_metadata_bytes: usize,
+    pub(crate) arena_metadata_overlap_peak_bytes: usize,
+    pub(crate) arena_admission_transient_peak_bytes: usize,
+    pub(crate) arena_free_bytes: usize,
+    pub(crate) arena_occupied_bytes: usize,
+    /// Live power-of-two spans minus encoded bytes; minimum span is 256 bytes.
+    pub(crate) arena_internal_slack_bytes: usize,
+    pub(crate) arena_reused_line_bytes: u64,
+    pub(crate) arena_freed_span_bytes: u64,
+    /// Zero without a deferred queue; rejected frees remain occupied/charged.
+    pub(crate) arena_reclamation_debt_bytes: usize,
+    pub(crate) arena_splits: u64,
+    pub(crate) arena_coalesces: u64,
+    pub(crate) arena_free_list_probes: u64,
+    pub(crate) arena_order_probes: u64,
+    pub(crate) arena_history_word_touches: u64,
+    pub(crate) arena_admitted_zeroed_bytes: u64,
+    pub(crate) arena_allocation_zeroed_bytes: u64,
+    pub(crate) arena_payload_copied_bytes: u64,
+    pub(crate) arena_metadata_written_bytes: u64,
+    pub(crate) arena_max_steps: usize,
+    pub(crate) arena_max_byte_work: usize,
 }
 
 #[derive(Debug)]
@@ -241,7 +289,7 @@ pub(crate) struct ObjectHeap {
     volatile_encoded_bytes: u64,
     volatile_records: usize,
     mapped_records: usize,
-    region: Option<ObjectHeapRegion>,
+    region: ObjectHeapRegion,
 }
 
 impl Default for ObjectHeap {
@@ -268,7 +316,7 @@ impl ObjectHeap {
             volatile_encoded_bytes: 0,
             volatile_records: 0,
             mapped_records: 0,
-            region: None,
+            region: ObjectHeapRegion::new(limits.arena_policy())?,
         })
     }
 
@@ -278,6 +326,7 @@ impl ObjectHeap {
 
     pub(crate) fn usage(&self) -> ObjectHeapUsage {
         let cells = self.records.usage();
+        let arena = self.region.usage();
         ObjectHeapUsage {
             record_cells: cells.cells,
             occupied_cells: cells.occupied,
@@ -292,6 +341,26 @@ impl ObjectHeap {
             owned_payload_bytes: self.owned_payload_bytes,
             transient_reserved_bytes: self.transient.current.load(Ordering::Relaxed),
             transient_peak_reserved_bytes: self.transient.peak.load(Ordering::Relaxed),
+            arena_metadata_bytes: arena.metadata_bytes,
+            arena_metadata_overlap_peak_bytes: arena.counters.metadata_overlap_peak_bytes,
+            arena_admission_transient_peak_bytes: arena.counters.admission_transient_peak_bytes,
+            arena_free_bytes: arena.free_bytes,
+            arena_occupied_bytes: arena.occupied_bytes,
+            arena_internal_slack_bytes: arena.slack_bytes,
+            arena_reused_line_bytes: arena.counters.reused_line_bytes,
+            arena_freed_span_bytes: arena.counters.freed_span_bytes,
+            arena_reclamation_debt_bytes: arena.debt_bytes,
+            arena_splits: arena.counters.splits,
+            arena_coalesces: arena.counters.coalesces,
+            arena_free_list_probes: arena.counters.free_list_probes,
+            arena_order_probes: arena.counters.order_probes,
+            arena_history_word_touches: arena.counters.history_word_touches,
+            arena_admitted_zeroed_bytes: arena.counters.admitted_zeroed_bytes,
+            arena_allocation_zeroed_bytes: arena.counters.allocation_zeroed_bytes,
+            arena_payload_copied_bytes: arena.counters.payload_copied_bytes,
+            arena_metadata_written_bytes: arena.counters.metadata_written_bytes,
+            arena_max_steps: arena.counters.max_steps,
+            arena_max_byte_work: arena.counters.max_byte_work,
         }
     }
 
@@ -322,29 +391,16 @@ impl ObjectHeap {
         )
     }
 
-    fn preflight_volatile(&self, bytes: usize) -> Result<()> {
-        let max_blocks = self.limits.max_volatile_bytes / BLOCK_SIZE;
-        match &self.region {
-            Some(region) => region.preflight(bytes, max_blocks),
-            None => {
-                ensure!(
-                    required_object_chunk_blocks(bytes)? <= max_blocks,
-                    "object heap volatile backing byte limit reached"
-                );
-                Ok(())
-            }
-        }
+    fn preflight_volatile(&self, bytes: usize) -> Result<arena::Plan> {
+        self.region.plan(bytes)
     }
 
-    fn allocate_volatile(&mut self, bytes: &[u8]) -> Result<ObjectRecordLocation> {
-        let max_blocks = self.limits.max_volatile_bytes / BLOCK_SIZE;
-        if self.region.is_none() {
-            let blocks = required_object_chunk_blocks(bytes.len())?
-                .max(DEFAULT_OBJECT_HEAP_BLOCKS)
-                .min(max_blocks);
-            self.region = Some(ObjectHeapRegion::new(blocks)?);
-        }
-        self.region.as_mut().unwrap().allocate(bytes, max_blocks)
+    fn allocate_volatile(
+        &mut self,
+        bytes: &[u8],
+        plan: arena::Plan,
+    ) -> Result<(ArenaAllocation, ObjectRecordLocation)> {
+        self.region.allocate(bytes, plan)
     }
 
     fn commit_record(&mut self, record: ObjectRecord) -> TxRecordHandle {
@@ -399,9 +455,7 @@ impl ObjectHeap {
     }
 
     pub(crate) fn volatile_capacity_bytes(&self) -> usize {
-        self.region
-            .as_ref()
-            .map_or(0, |region| region.backend.num_blocks() * BLOCK_SIZE)
+        self.region.usage().backing_bytes
     }
 
     pub(crate) fn volatile_record_bytes(&self) -> u64 {
@@ -431,8 +485,11 @@ impl ObjectHeap {
         };
         let record_len = logical_record_len(payload, array_length)?;
         let encoded_len = usize::try_from(record_len).context("object record length overflow")?;
-        self.preflight_volatile(encoded_len)?;
-        let _reservation = self.preflight_payload(payload_values(payload).len(), encoded_len)?;
+        let plan = self.preflight_volatile(encoded_len)?;
+        let overlap = encoded_len
+            .checked_add(plan.transient_bytes())
+            .context("arena allocation scratch overflow")?;
+        let _reservation = self.preflight_payload(payload_values(payload).len(), overlap)?;
         let header = TxObjectHeader {
             record_len,
             object_id: object_id.object_index,
@@ -443,7 +500,7 @@ impl ObjectHeap {
         };
         let bytes = serialize_record(&header, array_length, payload)?;
         let payload = clone_payload(payload)?;
-        let location = self.allocate_volatile(&bytes)?;
+        let (allocation, location) = self.allocate_volatile(&bytes, plan)?;
         Ok(self.commit_record(ObjectRecord {
             header,
             array_length,
@@ -451,6 +508,7 @@ impl ObjectHeap {
                 offset: location.absolute_offset()?,
                 location,
                 payload,
+                allocation,
             },
         }))
     }
@@ -458,11 +516,11 @@ impl ObjectHeap {
     pub(crate) fn install_record_bytes(&mut self, bytes: &[u8]) -> Result<TxRecordHandle> {
         self.prepare_record()?;
         let (header, array_length) = decode_record_metadata(bytes)?;
-        self.preflight_volatile(bytes.len())?;
+        let plan = self.preflight_volatile(bytes.len())?;
         let elements = (bytes.len() - payload_offset(array_length)) / OBJECT_VALUE_RECORD_LEN;
-        let _reservation = self.preflight_payload(elements, 0)?;
+        let _reservation = self.preflight_payload(elements, plan.transient_bytes())?;
         let payload = decode_payload_bytes(header, array_length, bytes)?;
-        let location = self.allocate_volatile(bytes)?;
+        let (allocation, location) = self.allocate_volatile(bytes, plan)?;
         Ok(self.commit_record(ObjectRecord {
             header,
             array_length,
@@ -470,6 +528,7 @@ impl ObjectHeap {
                 offset: location.absolute_offset()?,
                 location,
                 payload,
+                allocation,
             },
         }))
     }
@@ -946,9 +1005,15 @@ impl ObjectHeap {
     /// Requires caller proof that no current slot, reader, view, or recovery
     /// consumer holds this handle. Retired handles permanently fail reads.
     pub(crate) fn discard_unreferenced_record(&mut self, handle: TxRecordHandle) -> Result<bool> {
-        let Some(record) = self.records.remove(handle) else {
+        let Some(record) = self.records.get(handle) else {
             return Ok(false);
         };
+        // A rejected free retains both the charged record and its body. The
+        // arena validates the private allocation token before any mutation.
+        if let ObjectRecordStorage::Volatile { allocation, .. } = &record.storage {
+            self.region.release(*allocation)?;
+        }
+        let record = self.records.remove(handle).expect("validated live record");
         match &record.storage {
             ObjectRecordStorage::Volatile { payload, .. } => {
                 self.owned_payload_bytes -= payload_capacity_bytes(payload);
@@ -1047,9 +1112,7 @@ impl ObjectHeap {
     }
 
     fn region(&self) -> Result<&ObjectHeapRegion> {
-        self.region
-            .as_ref()
-            .context("object heap region has not been initialized")
+        Ok(&self.region)
     }
 
     #[cfg(test)]
@@ -1150,139 +1213,6 @@ pub(crate) fn encode_object_record_for_test(
         type_layout_id,
         payload,
     )
-}
-
-#[derive(Debug)]
-struct ObjectHeapRegion {
-    backend: VMemoryBlockRegion,
-    current_chunk: RegionChunk,
-    cursor: usize,
-    limit: usize,
-}
-
-impl ObjectHeapRegion {
-    fn new(block_count: usize) -> Result<Self> {
-        let mut backend = VMemoryBlockRegion::new(block_count)?;
-        let chunk = backend.alloc_chunk(block_count)?;
-        backend.reset_line_marks(chunk)?;
-        let range = chunk.byte_range();
-        Ok(Self {
-            backend,
-            current_chunk: chunk,
-            cursor: range.start,
-            limit: range.end,
-        })
-    }
-
-    fn preflight(&self, bytes: usize, max_blocks: usize) -> Result<()> {
-        if self.current_chunk_can_fit(bytes)? {
-            return Ok(());
-        }
-        let available = max_blocks.saturating_sub(self.backend.num_blocks());
-        ensure!(
-            required_object_chunk_blocks(bytes)? <= available,
-            "object heap volatile backing byte limit reached"
-        );
-        Ok(())
-    }
-
-    fn allocate(&mut self, bytes: &[u8], max_blocks: usize) -> Result<ObjectRecordLocation> {
-        ensure!(
-            !bytes.is_empty(),
-            "object heap cannot allocate an empty record"
-        );
-        if !self.current_chunk_can_fit(bytes.len())? {
-            self.allocate_next_chunk(bytes.len(), max_blocks)?;
-        }
-        let offset = align_up(self.cursor, OBJECT_RECORD_ALIGN)?;
-        let end = offset
-            .checked_add(bytes.len())
-            .context("object heap allocation range overflow")?;
-        ensure!(end <= self.limit, "object heap region is out of space");
-        self.backend.write(offset, bytes)?;
-        self.mark_allocated_lines(offset, bytes.len())?;
-        self.cursor = end;
-        let record_len = u64::try_from(bytes.len()).context("object record length overflow")?;
-        let chunk_start_block = u32::try_from(self.current_chunk.start_block())
-            .context("object heap chunk start block overflow")?;
-        let chunk_blocks = u32::try_from(self.current_chunk.block_count())
-            .context("object heap chunk block count overflow")?;
-        let data_block =
-            u32::try_from(offset / BLOCK_SIZE).context("object data block overflow")?;
-        let data_offset =
-            u32::try_from(offset % BLOCK_SIZE).context("object data block offset overflow")?;
-        Ok(ObjectRecordLocation {
-            chunk_start_block,
-            chunk_blocks,
-            data_block,
-            data_offset,
-            record_len,
-        })
-    }
-
-    fn read(&self, offset: usize, len: usize) -> Result<Vec<u8>> {
-        let end = offset
-            .checked_add(len)
-            .context("object heap read range overflow")?;
-        ensure!(end <= self.cursor, "object heap read range out of bounds");
-        self.backend.read(offset, len)
-    }
-
-    #[cfg(test)]
-    fn line_mark_for_offset(&self, offset: usize) -> Result<bool> {
-        Ok(self.backend.line_mark(offset / IMMIX_LINE_SIZE)? == LINE_MARKED)
-    }
-
-    fn mark_allocated_lines(&mut self, offset: usize, len: usize) -> Result<()> {
-        let end = offset
-            .checked_add(len)
-            .context("object heap line mark range overflow")?;
-        let last_byte = end
-            .checked_sub(1)
-            .context("object heap line mark range underflow")?;
-        let first_line = offset / IMMIX_LINE_SIZE;
-        let last_line = last_byte / IMMIX_LINE_SIZE;
-        for line in first_line..=last_line {
-            self.backend.mark_line(line)?;
-        }
-        Ok(())
-    }
-
-    fn current_chunk_can_fit(&self, bytes_len: usize) -> Result<bool> {
-        let offset = align_up(self.cursor, OBJECT_RECORD_ALIGN)?;
-        let end = offset
-            .checked_add(bytes_len)
-            .context("object heap allocation range overflow")?;
-        Ok(end <= self.limit)
-    }
-
-    fn allocate_next_chunk(&mut self, bytes_len: usize, max_blocks: usize) -> Result<()> {
-        self.preflight(bytes_len, max_blocks)?;
-        let required_blocks = required_object_chunk_blocks(bytes_len)?;
-        let available = max_blocks.saturating_sub(self.backend.num_blocks());
-        let chunk_blocks = required_blocks
-            .max(DEFAULT_OBJECT_HEAP_BLOCKS)
-            .min(available);
-        let chunk = match self.backend.alloc_chunk(chunk_blocks) {
-            Ok(chunk) => chunk,
-            Err(_) => {
-                let new_block_count = self
-                    .backend
-                    .num_blocks()
-                    .checked_add(chunk_blocks)
-                    .context("object heap block region growth overflow")?;
-                self.backend
-                    .grow_to_blocks(new_block_count)?
-                    .context("object heap block region did not grow")?
-            }
-        };
-        self.backend.reset_line_marks(chunk)?;
-        let range = chunk.byte_range();
-        self.current_chunk = chunk;
-        self.cursor = range.start;
-        self.limit = range.end;
-        Ok(())
-    }
 }
 
 impl ObjectRecordLocation {

@@ -1,0 +1,55 @@
+{
+  "base_commit": "7b1ecdfaef7e9b19ac96401a689d18e6b39571de",
+  "scope": "Transitional radix removal and reusable volatile arena; NOT scan-native recovery completion",
+  "full_suite_command": "CARGO_TARGET_DIR=/home/shisoft/Dropbox/Code/Research/wasmtime/target cargo test -p wasmtime --lib --offline -j4 [--features transaction-mvcc] -- --test-threads=4",
+  "ordering": "Full suites preceded addition of removed-radix rejection test; no production edits between them. Sources describe final fixture-inclusive state.",
+  "source_sha256": {
+    "crates/wasmtime/src/runtime/transaction/durable_gc/directory.rs": "487f1eaafb3c4b2442ad4483f3384696fb15b8680f03668180a7a5723a99978b",
+    "crates/wasmtime/src/runtime/transaction/durable_gc_integration_tests.rs": "98e767e2ca8f226b33d6662066be4c797d97744edb4aa8d2ec4c972f312c8a8d",
+    "crates/wasmtime/src/runtime/transaction/object_heap.rs": "1910fe9f1d830f479ea727a6af05f4b8fd8c61ea1359f4696322a65ed916c330",
+    "crates/wasmtime/src/runtime/transaction/object_heap/arena.rs": "c32747ab47817682f71f6c2252df30c94142e899072199612e40a228fd807c63",
+    "crates/wasmtime/src/runtime/transaction/object_heap/arena/heap_tests.rs": "1996ca4171c8d58b2987e2370b3ec344cba9957bf04afcb2853932c66be1b25f",
+    "crates/wasmtime/src/runtime/transaction/object_heap/arena/tests.rs": "98735188cb4eecf72ebfb7ae9cd1270f74c867add4dc5d7c184f025421348235",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_directory.rs": "07c38d38367cd38d0d81bf22b238290a69ccbbbb0af36ce8a9dd42c258cb2e50",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_directory/tests.rs": "b213728f6f8f130c383eb2b0df8f9184f563bf613e95fcd7adbff86932a71779",
+    "crates/wasmtime/src/runtime/transaction/state/directory_gc.rs": "9bc208839ef0f3ed289bd0ba637071de50de59eb59557e7f7b71e3518c425b56"
+  },
+  "logs": {
+    "/tmp/transaction-gc-simplified-volatile_arena.log": {
+      "sha256": "547b9c1a4a294520eb78f45c67c080c499b6b1ba04859b24c4be7b543ee40070",
+      "result": [
+        "test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 1441 filtered out; finished in 0.02s"
+      ]
+    },
+    "/tmp/transaction-gc-simplified-object_heap.log": {
+      "sha256": "ec1eefe0173006b668330b46b2131390fcf3c27ab76934dd9ea4b8e2b5389ecb",
+      "result": [
+        "test result: ok. 53 passed; 0 failed; 0 ignored; 0 measured; 1402 filtered out; finished in 0.03s"
+      ]
+    },
+    "/tmp/transaction-gc-simplified-directory.log": {
+      "sha256": "05145b144bfc68f23b22cc3bd46143620cd59a65bb87adf18f25d906dee049fc",
+      "result": [
+        "test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 1405 filtered out; finished in 0.41s"
+      ]
+    },
+    "/tmp/transaction-gc-simplified-default.log": {
+      "sha256": "f3238e95c39dac0b8f4932b567ae665bfb4e5391f8bfb3c64d2ccfc460763726",
+      "result": [
+        "test result: ok. 1445 passed; 0 failed; 10 ignored; 0 measured; 0 filtered out; finished in 72.67s"
+      ]
+    },
+    "/tmp/transaction-gc-simplified-mvcc.log": {
+      "sha256": "086a3f188b5c7b4df751c402e8f18f333fdd9d11daea59488033641095375170",
+      "result": [
+        "test result: ok. 1584 passed; 0 failed; 10 ignored; 0 measured; 0 filtered out; finished in 75.58s"
+      ]
+    },
+    "/tmp/transaction-gc-removed-radix-rejection.log": {
+      "sha256": "518b4c5c2b17bdb37472b9f93778408f087e95847c16968de9150b64eb0161b2",
+      "result": [
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1455 filtered out; finished in 0.00s"
+      ]
+    }
+  }
+}

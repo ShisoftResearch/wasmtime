@@ -1,5 +1,11 @@
 # Bounded object directory and recovery contract
 
+> Historical direction, superseded by the user's explicit request to drop the
+> radix directory and object-table caching, and to measure GC/recovery buffers
+> before imposing bounds. Follow the revised completion plan. This file preserves
+> prior evidence/design history; it is not the current implementation target.
+
+
 Date: 2026-10-26. Status: milestone 3 implementation in progress. The initial
 cache/lease gate independently passed all 32 expected outcomes before dependent
 runtime work. Separate component checks passed for proposed spill/reservation

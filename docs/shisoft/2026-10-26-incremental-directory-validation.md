@@ -1,5 +1,11 @@
 # Incremental directory validation
 
+> Historical direction, superseded by the user's explicit request to drop the
+> radix directory and object-table caching, and to measure GC/recovery buffers
+> before imposing bounds. Follow the revised completion plan. This file preserves
+> prior evidence/design history; it is not the current implementation target.
+
+
 Status: compact candidate `f6d3557109` has passed both full library suites and
 clean-checkout workload comparisons in both configurations. This report does not close the seven-milestone completion plan.
 

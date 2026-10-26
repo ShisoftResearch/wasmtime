@@ -4,6 +4,14 @@ Objective: implement every milestone in the
 [completion plan](2026-10-26-persistent-gc-completion-plan.md).
 Status: active; the objective is not complete.
 
+## Current acceptance contract
+
+Use the revised [completion plan](2026-10-26-persistent-gc-completion-plan.md):
+fully resident object table, scan recovery, no object-table cache/radix directory,
+and no newly imposed default GC/recovery buffer caps or spilling. Correctness
+and measurements come first. Earlier cache/radix/bounded-memory reports below
+are historical evidence; they are not current acceptance requirements.
+
 ## Baseline preservation
 
 The preceding coupled implementation, protocol models, regression tests, and
@@ -35,7 +43,7 @@ code. A design or passing narrow test alone cannot close a broader requirement.
 | Plan milestone | Required completion evidence | Current status |
 | --- | --- | --- |
 | 1. Preserve and measure baseline | Saved commit; clean-checkout tests; repeatable workload ledger; payload/physical-write and memory classifications | Commit saved and clean-checkout tests/formal checks passed; measurement harness and resource/write inventory in progress |
-| 2. Incremental directory | Stable-key format; positive/negative formal gate before dependent code; zero replacement directory pages for unchanged entries; bounded changed-page writes; crash/reopen regression suite | Implemented and validated at compact commit f6d3557109; 24-case formal gate, 67 focused tests, both full suites and clean identical-workload comparisons passed; measured framing regressions remain input to milestone 6 |
+| 2. Scan recovery authority | Reconstruct committed object/GC state after source/history retirement without a durable lookup map | In progress; radix runtime removed, legacy positional authority still transitional; replacement proof/model required |
 | 3. Bounded metadata/recovery | Demand-loaded slots; bounded overlays/version tracking/reconstruction; measured fixed-working-set memory; pin/exhaustion behavior | Incomplete; allocation/slot-access inventory and proposed bounded-access contract written; separate formal gates in progress |
 | 4. Sustained reclamation | Precise tail dependency tracking; remaining application checkpoints/retention; reserves/backpressure; bounded obsolete storage measurements | Incomplete |
 | 5. Resumable cleaner | Durable or boundedly reconstructible cleanup positions; larger-record range copies; multiple regions; crash/reuse tests and repeated-work measurements | Incomplete |
@@ -266,3 +274,56 @@ leaves the raw arena append-only, so bounded live churn can still exhaust its
 backing cap. These are concrete follow-ups, not resolved bounds. Startup still
 materializes every current object and may hit the new resident-cell cap; lazy
 startup remains required. The entire seven-milestone objective stays active.
+
+
+## User-directed simplification: revised acceptance contract
+
+The user explicitly dropped object-table caching and the radix directory, chose
+scan-based reconstruction with a fully resident object table, and deferred new
+GC/recovery working-buffer caps/spilling until performance measurements justify
+them. The completion plan now reflects these decisions. Previous milestone-2
+completion and initial bounded-access proof results are historical evidence,
+not completion of the revised scan-recovery milestone.
+
+Rejected uncommitted cache/facade/budget work was archived outside the repository
+at `/home/shisoft/.cache/wasmtime-gc-design-archive/rejected-object-cache-2026-10-26`.
+The radix runtime implementation and its dedicated tests are being removed.
+The older positional mapping checkpoint remains a transitional recovery authority;
+removing that remaining mapping publication/reclamation dependency requires the
+new scan-authority protocol and tests. It is explicitly not the final solution.
+
+The object table is allowed to use RAM proportional to resident objects. Existing
+identity/version/source-protection fixes and volatile body reclamation remain
+relevant. No whole-runtime or working-buffer memory bound is claimed. The full
+revised seven-milestone objective remains active and incomplete.
+
+
+### Simplification verification
+
+The pending radix removal restores only the pre-radix positional safety path;
+that still writes a mapping checkpoint and does not finish requested directory
+removal. The new scan-authority protocol must replace that dependency before
+removing it. No cache, eviction or lazy-loading implementation is enabled.
+
+Focused tests passed: 14 `volatile_arena`, 53 `object_heap`, 50 `directory`.
+The full default library suite passed 1,445 tests, zero failed, ten ignored,
+in 72.67 seconds (`/tmp/transaction-gc-simplified-default.log`). MVCC validation
+passed 1,584 tests, zero failed, ten ignored, in 75.58 seconds
+(`/tmp/transaction-gc-simplified-mvcc.log`). Default heap/arena limits now use checked representation/host limits,
+not new 32/64/128 MiB working-policy caps. Explicit small-limit fault tests remain.
+
+The retained arena patch reuses released volatile bodies without moving live
+bodies or remapping ObjectIds. The user requested simple correctness and actual
+measurements; counters remain observations, not a default memory-bound claim.
+
+The additional `directory_snapshot_rejects_removed_radix_formats` fixture passed
+after both full runs (one test; no subsequent production changes). Removed DGI2/
+DGI3 experimental formats fail explicitly; this patch does not migrate them.
+`rustfmt --check` on changed production modules and `git diff --check` passed.
+Exact source and test-log hashes are recorded in
+`2026-10-26-gc-simplification-evidence.json`.
+
+Safe rollover of the replacement GC control evidence is also required: retaining
+a new receipt stream forever is only an intermediate implementation, not final
+completion of storage reclamation. Publication must carry forward all necessary
+recovery/progress facts before old evidence is physically retired or reused.

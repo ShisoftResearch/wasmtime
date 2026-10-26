@@ -1,5 +1,5 @@
 //! Post-mark directory publication and dependency retirement under GC admission.
-//! The completed collector is dropped while either directory/cut builder is live.
+//! The completed collector is dropped while either positional builder is live.
 //! Only after both builders release their buffers is the collector recovered.
 
 use super::super::durable_gc::directory::{
@@ -9,7 +9,7 @@ use super::super::durable_gc::page_store::GcPageStore;
 use super::*;
 use crate::runtime::vm::block_region::DirectoryCutsCaptureCursor;
 
-// One bounded builder, the bounded cut scanner, and addressed page scratch.
+// One positional builder, the bounded cut scanner, and addressed page scratch.
 // The mark collector is absent while this reserve is in use.
 pub(super) const MIN_METADATA_CACHE_BYTES: usize =
     durable_gc::directory::MAX_BUILDER_BYTES + 64 * 1024;
@@ -383,12 +383,7 @@ impl RuntimeDirectoryGc {
                             .context("directory generation exhausted")
                     })?;
                     self.session = Some(state.durable_log.begin_directory_checkpoint(generation)?);
-                    let previous = self.previous_manifest.map(|manifest| DirectoryRoot {
-                        root: manifest.directory_root,
-                        count: manifest.directory_count,
-                    });
-                    let mut reader = state.durable_log.gc_page_reader()?;
-                    self.objects = Some(DirectoryBuilder::with_previous(&mut reader, previous)?);
+                    self.objects = Some(DirectoryBuilder::new());
                     self.phase = Phase::Objects;
                 }
             }
@@ -404,9 +399,7 @@ impl RuntimeDirectoryGc {
                     )),
                 };
                 let builder = self.objects.as_mut().context("directory builder missing")?;
-                let reused_before = builder.reused_pages();
                 self.directory = Some(builder.finish(&mut pages)?);
-                report.directory_pages_reused += builder.reused_pages() - reused_before;
                 builder.release_buffers()?;
                 self.objects = None;
                 self.cut_capture = Some(DirectoryCutsCaptureCursor::new(
@@ -592,10 +585,10 @@ impl RuntimeDirectoryGc {
                         &mut report.directory_payload_bytes,
                     )),
                 };
-                let builder = self.objects.as_mut().context("directory builder missing")?;
-                let reused_before = builder.reused_pages();
-                builder.push(&mut pages, *entry)?;
-                report.directory_pages_reused += builder.reused_pages() - reused_before;
+                self.objects
+                    .as_mut()
+                    .context("directory builder missing")?
+                    .push(&mut pages, *entry)?;
                 self.source = None;
                 if report.durable_metadata_bytes != before {
                     break;
@@ -704,7 +697,8 @@ impl RuntimeDirectoryGc {
                         if r.kind == 1 {
                             return Ok(r == authority.anchor().reference);
                         }
-                        persist::directory_checkpoint_contains_page(&mut reader, directory, cuts, r)
+                        Ok(directory.contains_page_ref(&mut reader, r)?
+                            || cuts.contains_page_ref(&mut reader, r)?)
                     },
                     &mut |source| directory.contains_source(&mut sources, source),
                 )?;
