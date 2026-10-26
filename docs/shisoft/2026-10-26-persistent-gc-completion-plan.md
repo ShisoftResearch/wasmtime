@@ -23,9 +23,11 @@ The user explicitly requested:
 The previous plan and implementations remain reviewable in git history. The
 whole durable object-directory subsystem has now been removed and both library
 configurations pass. This is not completion of scan-native authority transfer:
-the active relocation path still retains ordinary origin LPs and relocation
-history. GCRL2 publication/recovery, safe prefix retirement and control rollover
-must replace those dependencies before long-run reclamation is complete.
+the active relocation path now publishes and reads GCRL2 certificates, but still
+requires retained ordinary origin LPs and relocation history. Certificate-only
+winner reconstruction, safe prefix retirement and control rollover must replace
+those dependencies before long-run reclamation is complete. The old GCRL1 codec
+and publisher have been removed; older region images are explicitly rejected.
 
 ## Objective and scope
 

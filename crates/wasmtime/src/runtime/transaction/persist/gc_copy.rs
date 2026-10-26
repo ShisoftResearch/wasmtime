@@ -4,7 +4,7 @@
 //! blocks are retained. All copy-stream chunks and relocation log/data records
 //! remain protected, including logically dead endpoints: recovery resolves their
 //! final locations before applying completed liveness. Reclaiming this history
-//! requires a durable application/redirect checkpoint and dependency replacement
+//! requires a certified scan boundary and dependency replacement
 //! protocol. This implementation does not claim bounded long-run copy storage.
 use super::*;
 use crate::runtime::transaction::{PersistentObjectRecordLocation, PersistentObjectRecordSource};
@@ -102,53 +102,6 @@ impl GcObjectRecordRef {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct GcRelocationRecord {
-    pub(crate) expected: GcObjectRecordRef,
-    pub(crate) replacement: GcObjectRecordRef,
-}
-
-impl GcRelocationRecord {
-    pub(crate) const ENCODED_LEN: usize = 136;
-    pub(crate) fn encode(self) -> Result<[u8; 136]> {
-        self.validate()?;
-        let mut out = [0; 136];
-        out[..5].copy_from_slice(b"GCRL1");
-        out[8..72].copy_from_slice(&self.expected.encode());
-        out[72..136].copy_from_slice(&self.replacement.encode());
-        Ok(out)
-    }
-    pub(crate) fn decode(bytes: &[u8]) -> Result<Self> {
-        ensure!(
-            bytes.len() == 136 && &bytes[..5] == b"GCRL1" && bytes[5..8] == [0; 3],
-            "invalid GC relocation decision framing"
-        );
-        let r = Self {
-            expected: GcObjectRecordRef::decode(&bytes[8..72])?,
-            replacement: GcObjectRecordRef::decode(&bytes[72..136])?,
-        };
-        r.validate()?;
-        Ok(r)
-    }
-    pub(crate) fn validate(self) -> Result<()> {
-        self.expected.validate()?;
-        self.replacement.validate()?;
-        ensure!(
-            self.expected.object == self.replacement.object
-                && self.expected.version == self.replacement.version
-                && self.expected.region == self.replacement.region
-                && self.expected.incarnation_high == self.replacement.incarnation_high
-                && self.expected.incarnation_low == self.replacement.incarnation_low
-                && self.expected.layout == self.replacement.layout
-                && self.expected.len == self.replacement.len
-                && self.expected.checksum == self.replacement.checksum
-                && self.expected != self.replacement,
-            "GC relocation changes logical object contents or identity"
-        );
-        Ok(())
-    }
-}
-
 #[derive(Debug)]
 pub(crate) struct GcObjectCopy {
     pub(crate) source: GcObjectRecordRef,
@@ -234,16 +187,6 @@ impl TxDurableLog {
         self.storage
             .retire_mixed_object_chunk_step(cursor, work, retain)
     }
-    pub(crate) fn publish_gc_relocation_auto(
-        &mut self,
-        record: GcRelocationRecord,
-        epoch: u64,
-    ) -> Result<()> {
-        let txid = self
-            .storage
-            .gc_next_relocation_txid(record.expected.region)?;
-        self.publish_gc_relocation(record, epoch, txid as u64, txid)
-    }
     pub(crate) fn describe_gc_object_source(
         &self,
         location: PersistentRecoveredRecordLocation,
@@ -273,28 +216,6 @@ impl TxDurableLog {
         copy: &GcObjectCopy,
     ) -> Result<(GcObjectRecordRef, PersistentObjectRecordSource)> {
         self.storage.finish_gc_object_copy(copy)
-    }
-    /// Caller holds exclusive GC admission and validates the expected directory
-    /// source immediately before this durable decision. This is not an online CAS.
-    pub(crate) fn publish_gc_relocation(
-        &mut self,
-        record: GcRelocationRecord,
-        epoch: u64,
-        sequence: u64,
-        txid: u32,
-    ) -> Result<()> {
-        record.validate()?;
-        self.storage
-            .ensure_gc_relocation_region(record.expected.region)?;
-        self.storage.validate_gc_object_ref(record.expected)?;
-        self.storage.validate_gc_object_ref(record.replacement)?;
-        self.append_gc_record(
-            GC_RELOCATION_STREAM,
-            txid,
-            epoch,
-            sequence,
-            &record.encode()?,
-        )
     }
 }
 

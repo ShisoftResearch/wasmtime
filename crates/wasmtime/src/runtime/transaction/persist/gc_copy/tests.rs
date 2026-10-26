@@ -151,15 +151,28 @@ fn gc_copy_backend_relocation_replays_after_source_retired_and_reused() {
     let mut copy = log.begin_gc_object_copy(source).unwrap();
     while !log.gc_copy_object_step(&mut copy, 32).unwrap() {}
     let (replacement, _) = log.finish_gc_object_copy(&copy).unwrap();
-    let decision = GcRelocationRecord {
+    let ordinary = log
+        .gc_page_reader()
+        .unwrap()
+        .capture_ordinary_copy_origins()
+        .unwrap();
+    let origin = ordinary[0][&(1, 1)]
+        .bind(source, PackedGranuleDomain::TStruct as u32)
+        .unwrap();
+    let certificate = GcCopyCertificate {
+        serial: 1,
+        epoch: 1,
+        predecessor_serial: 0,
+        kind: PackedGranuleDomain::TStruct as u32,
+        origin,
         expected: source,
         replacement,
     };
     assert_eq!(
-        GcRelocationRecord::decode(&decision.encode().unwrap()).unwrap(),
-        decision
+        GcCopyCertificate::decode(&certificate.encode().unwrap()).unwrap(),
+        certificate
     );
-    log.publish_gc_relocation_auto(decision, 1).unwrap();
+    log.publish_gc_copy_certificate(certificate).unwrap();
     let mut scan = GcObjectChunkScanCursor::default();
     let mut selected = None;
     while !scan.done {

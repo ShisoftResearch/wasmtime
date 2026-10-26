@@ -108,6 +108,8 @@ pub(super) struct RuntimePagedGc {
     resident_done: bool,
     retirement: persist::GcObjectRetirementCursor,
     cleaner: durable_gc::cleaner::MixedChunkCleaner,
+    // Derived once per admitted cleaning cycle; discarded on uncertain writes.
+    copy_context: Option<persist::GcCopyContext>,
     anchor: Option<persist::GcManifestCandidate>,
     history: Option<persist::GcHistoryRetirementCursor>,
     cleanup_done: bool,
@@ -4716,6 +4718,7 @@ impl TransactionState {
             resident_done: false,
             retirement: Default::default(),
             cleaner: durable_gc::cleaner::MixedChunkCleaner::new(reference.epoch),
+            copy_context: None,
             anchor: None,
             history: None,
             // A reopened completed mark can start a fresh cycle. No completed
@@ -5033,6 +5036,7 @@ impl TransactionState {
                     resident_done: false,
                     retirement: Default::default(),
                     cleaner: durable_gc::cleaner::MixedChunkCleaner::new(capture.epoch),
+                    copy_context: None,
                     anchor: None,
                     history: None,
                     cleanup_done: false,
@@ -5270,10 +5274,22 @@ impl TransactionState {
                 }
             }
             PagedPostmark::Mixed => {
+                if cycle.copy_context.is_none() {
+                    // Capture log provenance and committed certificates together
+                    // under the same quiescent admission. Historical object
+                    // bodies are not read to populate this derived context.
+                    cycle.copy_context = Some(reader.capture_copy_context()?);
+                    report.slices += 1;
+                    return Ok(());
+                }
                 let cleaned = cycle.cleaner.step(
                     &mut self.durable_log,
                     objects,
                     runtime,
+                    cycle
+                        .copy_context
+                        .as_mut()
+                        .context("GC copy context missing")?,
                     1,
                     &mut |_, id| {
                         Ok(id >= cycle.collector.view().birth_frontier

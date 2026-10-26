@@ -30,9 +30,9 @@ mod object_table;
 mod object_value;
 pub(crate) mod persist;
 pub(crate) use persist::{
-    GC_COPY_STREAM, GC_RELOCATION_STREAM, GcManifestScanCursor, GcObjectRecordRef, GcPageRef,
-    GcRelocationRecord, PAGED_GC_STREAM, read_gc_object_ref_in_view, read_gc_record_in_view,
-    scan_gc_manifests_in_view,
+    GC_COPY_STREAM, GC_RELOCATION_STREAM, GcCopyCertificate, GcManifestScanCursor,
+    GcObjectRecordRef, GcPageRef, GcPublicationOrigin, PAGED_GC_STREAM, read_gc_object_ref_in_view,
+    read_gc_record_in_view, scan_gc_manifests_in_view,
 };
 mod persist_region_set;
 mod promotion;

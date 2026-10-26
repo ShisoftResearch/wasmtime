@@ -3,7 +3,10 @@ use super::super::durable_log::StorageIncarnation;
 use super::committed_scan::*;
 use super::winner_index::*;
 use super::*;
-use crate::runtime::transaction::{PAGED_GC_STREAM, read_gc_record_in_view};
+use crate::runtime::transaction::{
+    GcCopyCertificate, GcObjectRecordRef, GcPublicationOrigin, PAGED_GC_STREAM,
+    read_gc_record_in_view,
+};
 
 const INCARNATION: StorageIncarnation = StorageIncarnation { high: 1, low: 2 };
 
@@ -804,27 +807,44 @@ fn raw_object_bytes_for(object: u64, version: u32) -> Vec<u8> {
     .unwrap()
 }
 
-fn append_relocation(
-    region: &mut FileBackedMemoryBlockRegion,
-    decision: crate::runtime::transaction::GcRelocationRecord,
-    sequence: u64,
-) {
+fn ordinary_origin_for(
+    region: &FileBackedMemoryBlockRegion,
+    initial: GcObjectRecordRef,
+) -> GcPublicationOrigin {
+    let view = region.view();
+    let mut streams = discover_streams(&view).unwrap();
+    streams.retain(|stream| closed_cuts::is_application_log_stream(stream.stream_id));
+    let origins = copy_origins::capture_copy_origins(&view, 0, &streams).unwrap();
+    // These fixtures write and checksum raw_object_bytes(), whose body and
+    // outer publication header are independently known to be TStruct.
+    let origin = origins[&(initial.object, initial.version)]
+        .bind(initial, PackedGranuleDomain::TStruct as u32)
+        .unwrap();
+    assert_eq!(origin.stream, 3);
+    assert_eq!(origin.txid, 1);
+    assert_eq!(origin.publication_ordinal, 0);
+    origin
+}
+
+fn append_relocation(region: &mut FileBackedMemoryBlockRegion, decision: GcCopyCertificate) {
     use crate::runtime::transaction::GC_RELOCATION_STREAM;
     let stream = region.stream_cursor(GC_RELOCATION_STREAM);
+    let txid = u32::try_from(decision.serial).unwrap();
+    assert!(txid <= u32::MAX >> 1);
     let record = RecoveredGcRecord {
         stream_id: GC_RELOCATION_STREAM,
-        txid: sequence as u32,
-        epoch: 1,
-        sequence,
+        txid,
+        epoch: decision.epoch,
+        sequence: decision.serial,
         payload: decision.encode().unwrap().to_vec(),
     };
     let location = region
         .append_data_record(stream, &record.encode().unwrap())
         .unwrap();
     let mut entry = TxLogEntry::new(
-        1,
-        sequence as u32,
-        ((sequence as u32) << 1) | 1,
+        decision.epoch,
+        txid,
+        (txid << 1) | 1,
         location.data_block,
         location.data_offset,
     );
@@ -888,41 +908,55 @@ fn recovery_rejects_removed_directory_stream_without_fallback() {
 #[test]
 fn recovery_rejects_previous_region_format_even_without_directory_records() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("old-region-format");
-    let mut region = FileBackedMemoryBlockRegion::create_for_test(&path, 32).unwrap();
-    region.write(0, &0x5452_4547u32.to_le_bytes()).unwrap();
-    region.flush(0, 4).unwrap();
-    region.fence().unwrap();
-    drop(region);
-    assert!(FileBackedMemoryBlockRegion::open_for_test(&path).is_err());
+    for magic in [0x5452_4547u32, 0x5452_4732u32] {
+        let path = dir.path().join(format!("old-region-format-{magic:08x}"));
+        let mut region = FileBackedMemoryBlockRegion::create_for_test(&path, 32).unwrap();
+        region.write(0, &magic.to_le_bytes()).unwrap();
+        region.flush(0, 4).unwrap();
+        region.fence().unwrap();
+        drop(region);
+        assert!(
+            FileBackedMemoryBlockRegion::open_for_test(&path).is_err(),
+            "accepted unsupported region magic {magic:08x}"
+        );
+    }
 }
 
 #[test]
 fn relocation_chain_recovers_before_reading_retired_original_or_intermediate() {
-    use crate::runtime::transaction::GcRelocationRecord;
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("relocation");
     let mut region = FileBackedMemoryBlockRegion::create_for_test(&path, 64).unwrap();
     let bytes = raw_object_bytes();
     let original = append_raw_object(&mut region, 3, &bytes, true);
+    let origin = ordinary_origin_for(&region, original);
     let intermediate = append_raw_object(&mut region, 11, &bytes, false);
     let replacement = append_raw_object(&mut region, 12, &bytes, false);
     assert_ne!(original.chunk, intermediate.chunk);
     assert_ne!(intermediate.chunk, replacement.chunk);
     append_relocation(
         &mut region,
-        GcRelocationRecord {
+        GcCopyCertificate {
+            serial: 1,
+            epoch: 1,
+            predecessor_serial: 0,
+            kind: PackedGranuleDomain::TStruct as u32,
+            origin,
             expected: original,
             replacement: intermediate,
         },
-        1,
     );
-    let last = GcRelocationRecord {
+    let last = GcCopyCertificate {
+        serial: 2,
+        epoch: 1,
+        predecessor_serial: 1,
+        kind: PackedGranuleDomain::TStruct as u32,
+        origin,
         expected: intermediate,
         replacement,
     };
-    append_relocation(&mut region, last, 2);
-    append_relocation(&mut region, last, 2); // Exact repeated commit is idempotent.
+    append_relocation(&mut region, last);
+    append_relocation(&mut region, last); // Exact repeated commit is idempotent.
     for retired in [original, intermediate] {
         region
             .retire_chunk_for_gc(retired.chunk, BlockKind::ObjectData)
@@ -934,6 +968,23 @@ fn relocation_chain_recovers_before_reading_retired_original_or_intermediate() {
                 &[255; 24],
             )
             .unwrap();
+    }
+    // Actually reuse both physical extents with different, unpublished bodies
+    // and newer generations. Neither the origin nor intermediate is readable
+    // through its old identity, and high raw orphan versions are not winners.
+    for (stream, retired, orphan_id) in [(16, original, 900), (17, intermediate, 901)] {
+        let orphan = append_raw_object(
+            &mut region,
+            stream,
+            &raw_object_bytes_for(orphan_id, 999),
+            false,
+        );
+        assert_eq!(
+            (orphan.chunk, orphan.block, orphan.offset),
+            (retired.chunk, retired.block, retired.offset)
+        );
+        assert!(orphan.generation > retired.generation);
+        assert_ne!(orphan.checksum, retired.checksum);
     }
     region.flush(0, region.view().bytes_len()).unwrap();
     region.fence().unwrap();
@@ -953,30 +1004,47 @@ fn relocation_chain_recovers_before_reading_retired_original_or_intermediate() {
 
 #[test]
 fn relocation_rejects_stale_expected_source_and_keeps_duplicate_policy() {
-    use crate::runtime::transaction::GcRelocationRecord;
     let dir = tempfile::tempdir().unwrap();
     let mut region =
         FileBackedMemoryBlockRegion::create_for_test(&dir.path().join("relocation"), 64).unwrap();
     let bytes = raw_object_bytes();
     let original = append_raw_object(&mut region, 3, &bytes, true);
+    let origin = ordinary_origin_for(&region, original);
+    let intermediate = append_raw_object(&mut region, 11, &bytes, false);
     let replacement = append_raw_object(&mut region, 12, &bytes, false);
-    let wrong = crate::runtime::transaction::GcObjectRecordRef {
-        offset: original.offset + 8,
-        ..original
+    append_relocation(
+        &mut region,
+        GcCopyCertificate {
+            serial: 1,
+            epoch: 1,
+            predecessor_serial: 0,
+            kind: PackedGranuleDomain::TStruct as u32,
+            origin,
+            expected: original,
+            replacement: intermediate,
+        },
+    );
+    let wrong = GcObjectRecordRef {
+        offset: intermediate.offset + 8,
+        ..intermediate
     };
     append_relocation(
         &mut region,
-        GcRelocationRecord {
+        GcCopyCertificate {
+            serial: 2,
+            epoch: 1,
+            predecessor_serial: 1,
+            kind: PackedGranuleDomain::TStruct as u32,
+            origin,
             expected: wrong,
             replacement,
         },
-        1,
     );
     assert!(
         recover_region(&region.view(), TypeLayoutRegistry::default())
             .unwrap_err()
             .to_string()
-            .contains("no matching application publication")
+            .contains("GC copy predecessor belongs to a different origin, kind, or source")
     );
     // A raw equal-version publication at a different location remains a conflict.
     let mut ordinary =
@@ -987,26 +1055,140 @@ fn relocation_rejects_stale_expected_source_and_keeps_duplicate_policy() {
         recover_region(&ordinary.view(), TypeLayoutRegistry::default())
             .unwrap_err()
             .to_string()
-            .contains("duplicate committed object version")
+            .contains("distinct committed ordinary origins")
     );
 }
 
 #[test]
+fn recovery_without_gc_rejects_identical_ordinary_entries_at_distinct_final_lps() {
+    use crate::runtime::transaction::GC_RELOCATION_STREAM;
+    let dir = tempfile::tempdir().unwrap();
+    let mut region = FileBackedMemoryBlockRegion::create_for_test(
+        &dir.path().join("identical-ordinary-lps"),
+        32,
+    )
+    .unwrap();
+    let bytes = raw_object_bytes();
+    let source = append_raw_object(&mut region, 3, &bytes, true);
+    let baseline = recover_region(&region.view(), TypeLayoutRegistry::default()).unwrap();
+    assert_eq!(baseline.object_winners.len(), 1);
+    assert_eq!(
+        (
+            baseline.object_winners[0].object_id,
+            baseline.object_winners[0].version
+        ),
+        (41, 3)
+    );
+    let streams = discover_streams(&region.view()).unwrap();
+    assert!(streams.iter().all(|s| s.stream_id != GC_RELOCATION_STREAM));
+    let application = streams.iter().find(|s| s.stream_id == 3).unwrap();
+    assert_eq!(application.log_blocks.len(), 1);
+    let block = application.log_blocks[0];
+    let original = region.view().log_block_entry(block, 0).unwrap();
+    assert!(is_final_lp(original));
+    // Reuse the exact valid source, txid, version, CRC and entry bits. The
+    // second LP's position alone distinguishes the canonical publication.
+    let stream = region.stream_cursor(3);
+    assert_eq!(region.append_log_entry(stream, original).unwrap(), block);
+    assert_eq!(
+        region.view().log_block_header(block).unwrap().entry_count,
+        2
+    );
+    assert_eq!(region.view().log_block_entry(block, 0).unwrap(), original);
+    assert_eq!(region.view().log_block_entry(block, 1).unwrap(), original);
+    assert_eq!(
+        region
+            .read(
+                source.block as usize * BLOCK_SIZE + source.offset as usize,
+                source.len as usize,
+            )
+            .unwrap(),
+        bytes
+    );
+    assert!(
+        discover_streams(&region.view())
+            .unwrap()
+            .iter()
+            .all(|s| s.stream_id != GC_RELOCATION_STREAM)
+    );
+    let error = recover_region(&region.view(), TypeLayoutRegistry::default()).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("distinct committed ordinary origins"),
+        "identical physical source bypassed ordinary-origin validation: {error:#}"
+    );
+}
+
+#[test]
+fn relocation_rejects_forged_origin_and_kind_before_destination_read() {
+    let dir = tempfile::tempdir().unwrap();
+    for forged in ["ordinal", "txid", "final-lp", "kind"] {
+        let mut region =
+            FileBackedMemoryBlockRegion::create_for_test(&dir.path().join(forged), 64).unwrap();
+        let bytes = raw_object_bytes();
+        let original = append_raw_object(&mut region, 3, &bytes, true);
+        let origin = ordinary_origin_for(&region, original);
+        let replacement = append_raw_object(&mut region, 12, &bytes, false);
+        let mut certificate = GcCopyCertificate {
+            serial: 1,
+            epoch: 1,
+            predecessor_serial: 0,
+            kind: PackedGranuleDomain::TStruct as u32,
+            origin,
+            expected: original,
+            replacement,
+        };
+        match forged {
+            "ordinal" => certificate.origin.publication_ordinal += 1,
+            "txid" => certificate.origin.txid += 1,
+            "final-lp" => certificate.origin.final_log_entry += 1,
+            "kind" => certificate.kind = PackedGranuleDomain::TArray as u32,
+            _ => unreachable!(),
+        }
+        // Both physical refs are real and unchanged. The forgery is canonical
+        // transaction identity or body domain, not a different source address.
+        certificate.validate().unwrap();
+        append_relocation(&mut region, certificate);
+        // A payload read would fail a different invariant. The exact diagnostic
+        // below proves active recovery rejects the metadata join first.
+        region
+            .write(
+                replacement.block as usize * BLOCK_SIZE + replacement.offset as usize,
+                &[255; 24],
+            )
+            .unwrap();
+        let error = recover_region(&region.view(), TypeLayoutRegistry::default()).unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("GC certificate conflicts with retained ordinary origin"),
+            "{forged} bypassed prejoin rejection: {error:#}"
+        );
+    }
+}
+
+#[test]
 fn relocation_missing_final_destination_is_corruption_not_dead() {
-    use crate::runtime::transaction::{GC_COPY_STREAM, GcRelocationRecord};
+    use crate::runtime::transaction::GC_COPY_STREAM;
     let dir = tempfile::tempdir().unwrap();
     let mut region =
         FileBackedMemoryBlockRegion::create_for_test(&dir.path().join("missing"), 64).unwrap();
     let bytes = raw_object_bytes();
     let original = append_raw_object(&mut region, 3, &bytes, true);
+    let origin = ordinary_origin_for(&region, original);
     let replacement = append_raw_object(&mut region, GC_COPY_STREAM, &bytes, false);
     append_relocation(
         &mut region,
-        GcRelocationRecord {
+        GcCopyCertificate {
+            serial: 1,
+            epoch: 1,
+            predecessor_serial: 0,
+            kind: PackedGranuleDomain::TStruct as u32,
+            origin,
             expected: original,
             replacement,
         },
-        1,
     );
     region
         .retire_chunk_for_gc(original.chunk, BlockKind::ObjectData)

@@ -113,7 +113,7 @@ fn capture_with_budget(
     streams: &[RecoveredStream],
     operation_budget: usize,
 ) -> Result<BTreeMap<(u64, u32), OrdinaryCopyOrigin>> {
-    let incarnation = view.storage_incarnation()?;
+    let incarnation = view.replay_incarnation()?;
     let mut origins = BTreeMap::new();
     for stream in streams {
         let mut cursor = CommittedStreamCursor::new(incarnation, stream.stream_id);
@@ -128,9 +128,12 @@ fn capture_with_budget(
                     if entry.role()? != TxLogEntryRole::TObjectPub {
                         return Ok(());
                     }
+                    // Linear-memory publication IDs are raw granule addresses,
+                    // not necessarily packed object domains. Their validation
+                    // belongs to normal replay, not this object-only prepass.
                     if !matches!(
-                        packed_granule_domain(entry.logical_id)?,
-                        PackedGranuleDomain::TStruct | PackedGranuleDomain::TArray
+                        packed_granule_domain(entry.logical_id),
+                        Ok(PackedGranuleDomain::TStruct | PackedGranuleDomain::TArray)
                     ) {
                         return Ok(());
                     }
@@ -145,7 +148,7 @@ fn capture_with_budget(
                     if let Some(previous) = origins.get(&key) {
                         ensure!(
                             *previous == origin,
-                            "distinct committed ordinary origins for object {object} version {}",
+                            "duplicate committed object version {} for object id {object}: distinct committed ordinary origins",
                             entry.version
                         );
                     } else {
@@ -277,6 +280,26 @@ mod tests {
                 checksum: 0x12345678,
             },
         )
+    }
+
+    #[test]
+    fn copy_origins_capture_uses_explicit_volatile_identity_without_persistent_header() {
+        let mut region =
+            super::super::super::block_region::VMemoryBlockRegion::new_for_test(4).unwrap();
+        let stream_cursor = region.alloc_stream(7).unwrap();
+        let block = region
+            .append_log_entry(stream_cursor, object(2, 5, 4, true))
+            .unwrap();
+        let view = region.view();
+        assert!(view.storage_incarnation().is_err());
+        let streams = [stream(7, vec![block])];
+        let first = capture_copy_origins(&view, 12, &streams).unwrap();
+        let second = capture_copy_origins(&view, 12, &streams).unwrap();
+        assert_eq!(first, second);
+        assert_eq!(
+            first[&(2, 5)].publication.final_lp.incarnation,
+            view.replay_incarnation().unwrap()
+        );
     }
 
     #[test]

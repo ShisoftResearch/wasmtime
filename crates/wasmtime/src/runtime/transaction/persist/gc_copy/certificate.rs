@@ -46,11 +46,20 @@ impl GcCopyCertificate {
         );
         ensure!(self.origin.txid <= u32::MAX >> 1, "invalid GC origin txid");
         self.origin.initial.validate()?;
-        GcRelocationRecord {
-            expected: self.expected,
-            replacement: self.replacement,
-        }
-        .validate()?;
+        self.expected.validate()?;
+        self.replacement.validate()?;
+        ensure!(
+            self.expected.object == self.replacement.object
+                && self.expected.version == self.replacement.version
+                && self.expected.region == self.replacement.region
+                && self.expected.incarnation_high == self.replacement.incarnation_high
+                && self.expected.incarnation_low == self.replacement.incarnation_low
+                && self.expected.layout == self.replacement.layout
+                && self.expected.len == self.replacement.len
+                && self.expected.checksum == self.replacement.checksum
+                && self.expected != self.replacement,
+            "GC certificate changes logical object contents or identity"
+        );
         let original = self.origin.initial;
         let expected = self.expected;
         ensure!(

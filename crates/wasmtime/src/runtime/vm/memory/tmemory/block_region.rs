@@ -1832,6 +1832,12 @@ pub(crate) fn synthetic_recovered_winner_source_for_test(
 }
 
 pub(crate) trait BlockRegionBackend: Sync {
+    /// Explicit process-local identity for a backend without durable storage.
+    /// Persistent backends must leave this absent; corrupt headers cannot opt
+    /// into volatile replay or bypass strict storage-format validation.
+    fn volatile_replay_incarnation(&self) -> Option<StorageIncarnation> {
+        None
+    }
     fn block_size(&self) -> usize;
     fn num_blocks(&self) -> usize;
     fn bytes_len(&self) -> usize;
@@ -2202,6 +2208,19 @@ impl<'a> BlockRegionBackendView<'a> {
         self.backend.block_size()
     }
 
+    /// Ordinary replay supports an explicitly volatile backend. Persistent
+    /// incarnation failures propagate unchanged; there is no error fallback.
+    pub(crate) fn replay_incarnation(&self) -> Result<StorageIncarnation> {
+        if let Some(incarnation) = self.backend.volatile_replay_incarnation() {
+            ensure!(
+                incarnation.is_valid(),
+                "invalid volatile replay incarnation"
+            );
+            return Ok(incarnation);
+        }
+        self.storage_incarnation()
+    }
+
     pub(crate) fn storage_incarnation(&self) -> Result<StorageIncarnation> {
         let header = RegionHeader::from_bytes(self.read(0, size_of::<RegionHeader>())?)?;
         ensure!(
@@ -2407,8 +2426,8 @@ fn chunk_contains_retained_records(
     metadata_locations: &BTreeSet<(u32, u32)>,
 ) -> Result<bool> {
     let header = region.data_chunk_header(chunk_start)?;
-    // GCRL1 recovery resolves final destinations before liveness filtering.
-    // Until a redirect-history checkpoint supersedes those dependencies, even
+    // Recovery currently resolves final destinations before liveness filtering.
+    // Until scan-native liveness supersedes those dependencies, even
     // a logically dead copied object must remain physically readable.
     if header.stream_id == 0x5fff_fffb {
         return Ok(true);
@@ -2625,6 +2644,8 @@ impl ChunkList {
 
 #[derive(Debug)]
 pub(crate) struct VMemoryBlockRegion {
+    // Created once and never serialized; moves and repeated views preserve it.
+    replay_incarnation: StorageIncarnation,
     data: Vec<u8>,
     block_entries: Vec<BlockEntry>,
     block_metas: Vec<BlockMeta>,
@@ -2691,6 +2712,7 @@ impl VMemoryBlockRegion {
             .context("transactional block region size overflow")?;
         let line_count = bytes_len / IMMIX_LINE_SIZE;
         Ok(Self {
+            replay_incarnation: fresh_storage_incarnation(),
             data: vec![0; bytes_len],
             block_entries: vec![BlockEntry::default(); num_blocks],
             block_metas: vec![BlockMeta::free(); num_blocks],
@@ -3490,6 +3512,10 @@ impl VMemoryBlockRegion {
 }
 
 impl BlockRegionBackend for VMemoryBlockRegion {
+    fn volatile_replay_incarnation(&self) -> Option<StorageIncarnation> {
+        Some(self.replay_incarnation)
+    }
+
     fn block_size(&self) -> usize {
         self.block_size()
     }
@@ -7392,6 +7418,51 @@ mod tests {
             fingerprint,
             kind: PersistentTypeKind::Extern,
         }
+    }
+
+    #[test]
+    fn volatile_replay_identity_is_stable_distinct_and_not_persistent() {
+        let mut first = VMemoryBlockRegion::new_for_test(1).unwrap();
+        let second = VMemoryBlockRegion::new_for_test(1).unwrap();
+        let identity = first.view().replay_incarnation().unwrap();
+        assert!(identity.is_valid());
+        assert_eq!(first.volatile_replay_incarnation(), Some(identity));
+        assert_eq!(first.view().replay_incarnation().unwrap(), identity);
+        assert_ne!(second.view().replay_incarnation().unwrap(), identity);
+        assert!(first.view().storage_incarnation().is_err());
+        first.write(0, &[0xff; 48]).unwrap();
+        let moved = first;
+        assert_eq!(moved.view().replay_incarnation().unwrap(), identity);
+        assert!(moved.view().storage_incarnation().is_err());
+        let empty = VMemoryBlockRegion::new_for_test(0).unwrap();
+        assert!(empty.view().replay_incarnation().unwrap().is_valid());
+        assert!(empty.view().storage_incarnation().is_err());
+    }
+
+    #[test]
+    fn persistent_replay_identity_never_falls_back_on_corrupt_header() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut region = FileBackedMemoryBlockRegion::create_for_test(
+            &directory.path().join("replay-identity"),
+            32,
+        )
+        .unwrap();
+        let original = region.read(0, size_of::<RegionHeader>()).unwrap();
+        let identity = region.view().storage_incarnation().unwrap();
+        assert_eq!(region.volatile_replay_incarnation(), None);
+        assert_eq!(region.view().replay_incarnation().unwrap(), identity);
+        // Both a legacy magic and invalid current magic fail strictly.
+        for magic in [0x5452_4547u32, 0] {
+            region.write(0, &magic.to_le_bytes()).unwrap();
+            assert!(region.view().storage_incarnation().is_err());
+            assert!(region.view().replay_incarnation().is_err());
+        }
+        let mut header = RegionHeader::from_bytes(&original).unwrap();
+        header.storage_incarnation = StorageIncarnation { high: 0, low: 0 };
+        region.write(0, &header.as_bytes()).unwrap();
+        assert!(region.view().replay_incarnation().is_err());
+        region.write(0, &original).unwrap();
+        assert_eq!(region.view().replay_incarnation().unwrap(), identity);
     }
 
     #[test]

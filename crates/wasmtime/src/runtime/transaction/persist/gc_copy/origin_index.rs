@@ -10,7 +10,6 @@
 
 use super::{GcCopyCertificate, GcObjectRecordRef, GcPublicationOrigin};
 use crate::prelude::*;
-use crate::runtime::vm::block_region::is_application_log_stream;
 use alloc::collections::BTreeMap;
 
 /// Serial namespace shared by all objects in one physical storage region.

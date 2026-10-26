@@ -1,7 +1,7 @@
 //! Bounded evacuation of sealed object-only chunks under exclusive admission.
 //!
 //! This deliberately uses the real durable-log copy/relocation primitives. A
-//! copy is not a publication; only GCRL1 commits a same-version source redirect.
+//! copy is not a publication; only GCRL2 commits a same-version source redirect.
 //! Any error poisons the controller, including uncertain commit outcomes. The
 //! Store must recover committed redirects before constructing another instance.
 //!
@@ -12,14 +12,15 @@
 //! giant-object allocator, online reader protocol, or arbitrary metadata cleaner.
 
 use super::super::persist::{
-    GcMixedRetirementCursor, GcObjectChunkRead, GcObjectChunkRef, GcObjectChunkScanCursor,
-    GcObjectCopy, GcObjectRecordRef, GcRelocationRecord,
+    GcCopyCertificate, GcCopyContext, GcCopyScope, GcMixedRetirementCursor, GcObjectChunkRead,
+    GcObjectChunkRef, GcObjectChunkScanCursor, GcObjectCopy, GcObjectRecordRef,
 };
 use super::super::{
-    ObjectId, ObjectTable, PersistentObjectDirectoryEntry, PersistentObjectRecordSource,
-    TransactionRegionRuntime, TxDurableLog,
+    ObjectId, ObjectKind, ObjectTable, PersistentObjectDirectoryEntry,
+    PersistentObjectRecordSource, TransactionRegionRuntime, TxDurableLog,
 };
 use crate::prelude::*;
+use crate::runtime::vm::block_region::{GcBlockKind, GcDataRecordHeader, GcDataRecordRole};
 use alloc::vec::Vec;
 
 pub(crate) const COPY_INCREMENT: usize = 2048;
@@ -85,7 +86,7 @@ fn check_fault(point: FaultPoint) -> Result<()> {
 }
 
 /// Per-call progress; copied objects count only after durable publication AND
-/// directory/cache refresh. Staging, retries and rejected stale copies do not.
+/// resident source refresh. Staging, retries and rejected stale copies do not.
 #[derive(Debug, Default)]
 pub(crate) struct CleanerReport {
     pub(crate) work: usize,
@@ -129,7 +130,7 @@ enum Phase {
         chunk: GcObjectChunkRef,
         next: u64,
         expected: PersistentObjectDirectoryEntry,
-        decision: GcRelocationRecord,
+        decision: GcCopyCertificate,
         replacement: PersistentObjectRecordSource,
     },
     ReleaseCaches {
@@ -181,6 +182,7 @@ impl MixedChunkCleaner {
         log: &mut TxDurableLog,
         objects: &mut ObjectTable,
         runtime: &TransactionRegionRuntime,
+        context: &mut GcCopyContext,
         work: usize,
         is_live: &mut dyn FnMut(&mut TxDurableLog, u64) -> Result<bool>,
     ) -> Result<CleanerReport> {
@@ -344,7 +346,18 @@ impl MixedChunkCleaner {
                     copy,
                 } => {
                     let (reference, replacement) = log.finish_gc_object_copy(&copy)?;
-                    let decision = GcRelocationRecord {
+                    let kind = verified_source_kind(log, copy.source, expected.kind)?;
+                    let provenance = context.prepare_source(copy.source, kind)?;
+                    let serial = context
+                        .max_serial(GcCopyScope::of(copy.source))
+                        .checked_add(1)
+                        .context("GC copy certificate serial exhausted")?;
+                    let decision = GcCopyCertificate {
+                        serial,
+                        epoch: self.epoch,
+                        predecessor_serial: provenance.predecessor_serial,
+                        kind,
+                        origin: provenance.origin,
                         expected: copy.source,
                         replacement: reference,
                     };
@@ -374,12 +387,13 @@ impl MixedChunkCleaner {
                         same_expected_source(&current, &expected),
                         "cleaner expected source changed before durable publication"
                     );
-                    log.publish_gc_relocation_auto(decision, self.epoch)?;
+                    log.publish_gc_copy_certificate(decision)?;
                     #[cfg(test)]
                     check_fault(FaultPoint::AfterDurableCommit)?;
+                    context.note_committed(decision)?;
                     let installed = runtime
                         .apply_committed_persistent_relocation(&expected, replacement)?
-                        .context("committed relocation requires directory replay")?;
+                        .context("committed relocation requires resident source replay")?;
                     objects.install_persistent_object_directory_entry(installed)?;
                     report.copied_objects += 1;
                     report.copied_bytes += u64::from(decision.replacement.len);
@@ -460,6 +474,53 @@ impl MixedChunkCleaner {
         report.done = self.complete();
         Ok(report)
     }
+}
+
+/// Copy finalization has validated the full encoded record and CRC. Bind the
+/// actual outer kind to the resident kind before joining ordinary provenance;
+/// ObjectKind discriminants themselves are not persistent domain numbers.
+fn verified_source_kind(
+    log: &TxDurableLog,
+    source: GcObjectRecordRef,
+    expected: ObjectKind,
+) -> Result<u32> {
+    let reader = log.gc_page_reader()?;
+    reader.with_region_view(source.region, |view| {
+        let incarnation = view.storage_incarnation()?;
+        let meta = view.block_meta(source.block)?;
+        ensure!(
+            source.incarnation_high == incarnation.high
+                && source.incarnation_low == incarnation.low
+                && meta.is_active_or_sealed()?
+                && meta.kind()? == GcBlockKind::ObjectData
+                && meta.generation == source.generation
+                && meta.chunk_start == source.chunk,
+            "GC copy kind source identity changed"
+        );
+        let offset = (source.block as usize)
+            .checked_mul(view.block_size())
+            .and_then(|base| base.checked_add(source.offset as usize))
+            .context("GC copy kind header offset overflow")?;
+        let header = GcDataRecordHeader::from_bytes(&view.read(offset, 24)?)?;
+        let (domain, object) = crate::runtime::vm::unpack_object_granule_id(header.logical_id)?;
+        let kind = domain as u32;
+        let resident_kind = match expected {
+            ObjectKind::Struct => 6,
+            ObjectKind::Array => 7,
+            _ => bail!("GC copy source has nonpersistent resident kind"),
+        };
+        ensure!(
+            header.role()? == GcDataRecordRole::TObjectPub
+                && u32::from(header.kind) == kind
+                && kind == resident_kind
+                && object == source.object
+                && header.version == source.version
+                && header.type_info == source.layout
+                && header.payload_len.checked_add(24) == Some(source.len),
+            "GC copy source header or resident kind mismatch"
+        );
+        Ok(kind)
+    })
 }
 
 fn entry_names_record(

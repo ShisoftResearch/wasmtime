@@ -584,3 +584,53 @@ Commands used `cargo test -p wasmtime --lib --offline -j4`, shared target,
 `-- --test-threads=4`; MVCC adds `--features transaction-mvcc`, the final
 default focused run adds `gc_copy::`. Exact snapshots and log hashes:
 [copy foundation evidence](gc-evidence/2026-10-26-copy-foundation-runtime.json).
+
+## Active GCRL2 format switch
+
+Cleaner finalization joins exact current-source provenance and verifies the
+actual struct/array body kind, allocates a checked serial, publishes GCRL2, then
+updates the RAM provenance context and resident source. Uncertain commit errors
+still poison the cleaner and force scan-based maintenance recovery. Context is
+captured once while pending GC blocks mutation.
+
+Normal recovery now scans committed GCRL2 certificates before original bodies,
+checks canonical ordinary origin and retained predecessor consistency, and
+redirects to the selected final destination. Removed the GCRL1 type, codec,
+publisher and recovery cursor, with no dual-format reader. Region magic changed
+to `0x54524733`; both earlier region headers are rejected before admission.
+
+Canonical ordinary-publication validation now runs even without a GC stream.
+Two distinct final LP identities are conflicts even if their complete log
+entries and physical body pointers match. Exact replay of a committed copy
+certificate remains idempotent.
+
+The first full default run exposed volatile fixture identity requirements and
+diagnostic/duplicate-policy assertions (48 failures). Volatile replay must have
+an explicit process-local identity; persisted storage retains strict header
+validation. These failures are not accepted as a passing gate. Final rerun
+evidence is recorded below when available.
+
+This switch does not yet permit reclaiming ordinary or certificate log history.
+Recovery still requires the original LP and materializes redirected bodies
+before final liveness filtering. Certificate-only candidates, metadata-first
+selection/root tracing, closed-prefix receipt/bootstrap, control rollover and
+nonzero-region routed publication remain required.
+
+Recovery corrections after that run: an explicit stable volatile-backend replay
+identity supports in-memory regions without weakening persistent header checks;
+object-origin capture skips raw linear-memory IDs and leaves their validation
+to normal replay; serial/parallel fixtures now start their log sequences at zero
+without unexplained prefix gaps. Focused recovery rerun: 142 passed, 0 failed.
+The revised full default suite passed 1,468 tests, 0 failed, 10 ignored.
+
+A separate audit found an existing default recovery scratch sorter still spills
+after 4,096 records and then reconstructs a full winner vector. This must be
+removed in favor of resident candidate reduction to match the current user
+decision; it is not an accepted permanent buffer policy.
+
+Final active-switch verification: default **1,468 passed**, MVCC **1,607 passed**,
+zero failures and ten ignored in each. Both ran against the same frozen source
+snapshot. Exact commands, source and log hashes are in the
+[active GCRL2 runtime evidence](gc-evidence/2026-10-26-gcrl2-active-runtime.json).
+Earlier failing runs are superseded, not hidden. No default compatibility reader
+or origin-log retirement was introduced.

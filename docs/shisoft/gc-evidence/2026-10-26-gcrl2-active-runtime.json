@@ -1,0 +1,35 @@
+{
+  "scope": "Active GCRL2 cleaner and retained-origin recovery switch. Does not prove certificate-only winners, history trimming or control rollover. No native WasmGC changes.",
+  "source_sha256": {
+    "crates/wasmtime/src/runtime/transaction/durable_gc/cleaner.rs": "89898591a798dc16f5188349447fed8490ca9df212bdaebdaec83eaafaf2b844",
+    "crates/wasmtime/src/runtime/transaction/mod.rs": "069c1c8bb31b10e1c40ebe1a470308f1d0fbc7326f79a88ba1764c1ae3115af9",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_copy.rs": "7b9a8fa3ca2d97ab34e687bab43332c899eec285429ffbdebc4d0aaaa19cd6ac",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_copy/certificate.rs": "3a8b51fa63e10713d5ce408f1e7b44763e6839b1e12b580dd116e1bfbd2fbb0c",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_copy/origin_index.rs": "b972a93fb788860c4fa32471a6fe2a726fcd8aeea312e24c0ced2782f039f38f",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_copy/tests.rs": "67ec156b4253846c46de4e0a3880ec93c1bff126d6503c2271f67ca40ebf4de4",
+    "crates/wasmtime/src/runtime/transaction/state.rs": "1830da0f5826f15192230835f7e9dbb9ae83f64f6e400db84f375945a8218ac9",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory.rs": "c1cc2b48c79eff0883dc5cd626d4330c362f3c74ceb946f5511565aa94fa8af6",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs": "611e650cfe4d21ca90a7ed98e03abbde8b83ceedb25803fd2cff43752c70b85e",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/durable_log.rs": "837daf876d10604aa1b5914f68fc654af0c383e5e416d6ceef517329739934e4",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery.rs": "d0ad456af31f6315d6f5ac32142478649456dc112bc42662d520eb796e9a9ec4",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/copy_origins.rs": "186a596609310fbf56fdd059c3f66345cf9d85d615ea3518404eddc9d2de257b",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/paged_tests.rs": "9e1f43ac736e851ab9d4da20803b7730aba80676c71feef4696f7af159d02c6a",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/relocations.rs": "abc223026063a273e312a5a9cd0944a9c69a6b22907d44aa0489597ef630e13a"
+  },
+  "runs": [
+    {
+      "name": "gcrl2-final-default",
+      "command": "CARGO_TARGET_DIR=/home/shisoft/Dropbox/Code/Research/wasmtime/target CARGO_NET_OFFLINE=true cargo test -p wasmtime --lib --offline -j4 -- --test-threads=4",
+      "log": "/tmp/transaction-gc-gcrl2-final-default.log",
+      "sha256": "587a225e9bbbbe3539a8e1dbbd073787db3b776111b3a8946412d307f741940c",
+      "result": "test result: ok. 1468 passed; 0 failed; 10 ignored; 0 measured; 0 filtered out; finished in 42.14s"
+    },
+    {
+      "name": "gcrl2-final-mvcc",
+      "command": "CARGO_TARGET_DIR=/home/shisoft/Dropbox/Code/Research/wasmtime/target CARGO_NET_OFFLINE=true cargo test -p wasmtime --lib --offline -j4 --features transaction-mvcc -- --test-threads=4",
+      "log": "/tmp/transaction-gc-gcrl2-final-mvcc.log",
+      "sha256": "6bbbddb0dea21a50f122ebbb9457f1b125ef2583beaca53310b73e288866fcdb",
+      "result": "test result: ok. 1607 passed; 0 failed; 10 ignored; 0 measured; 0 filtered out; finished in 45.32s"
+    }
+  ]
+}

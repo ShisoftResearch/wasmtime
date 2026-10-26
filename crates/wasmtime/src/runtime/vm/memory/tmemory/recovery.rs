@@ -655,7 +655,7 @@ fn replay_streams_with_sink(
     options: RecoveryOptions,
     winner_sink: Option<&std::sync::Mutex<external_index::ExternalWinnerBuilder>>,
 ) -> Result<RecoveryPhaseResult<Vec<StreamReplay>>> {
-    let relocations = relocations::recover_relocations(region, streams)?;
+    let relocations = relocations::recover_relocations(region)?;
     let worker_count = recovery_worker_count(options, streams.len());
     let result = if worker_count == 1 {
         RecoveryPhaseResult {
@@ -2360,9 +2360,9 @@ mod tests {
         let stream_a_cursor = region.stream_cursor(stream_a);
         let stream_b_cursor = region.stream_cursor(stream_b);
 
-        append_publication_record(&mut region, stream_a, stream_a_cursor, 1, 0x1000, 1, 11);
-        append_publication_record(&mut region, stream_b, stream_b_cursor, 1, 0x1001, 1, 22);
-        append_publication_record(&mut region, stream_a, stream_a_cursor, 2, 0x1000, 2, 33);
+        append_publication_record(&mut region, stream_a, stream_a_cursor, 0, 0x1000, 1, 11);
+        append_publication_record(&mut region, stream_b, stream_b_cursor, 0, 0x1001, 1, 22);
+        append_publication_record(&mut region, stream_a, stream_a_cursor, 1, 0x1000, 2, 33);
 
         let default = recover_region(&region.view(), type_layouts.clone()).unwrap();
         let serial = recover_region_with_options(
@@ -2453,14 +2453,14 @@ mod tests {
         let stream4 = region.stream_cursor(4);
         let stream5 = region.stream_cursor(5);
 
-        append_publication_record(&mut region, 1, stream1, 1, 0x1000, 1, 11);
-        append_publication_record(&mut region, 2, stream2, 1, 0x1001, 1, 22);
-        append_publication_record(&mut region, 1, stream1, 2, 0x1000, 2, 44);
+        append_publication_record(&mut region, 1, stream1, 0, 0x1000, 1, 11);
+        append_publication_record(&mut region, 2, stream2, 0, 0x1001, 1, 22);
+        append_publication_record(&mut region, 1, stream1, 1, 0x1000, 2, 44);
         append_committed_object_update(
             &mut region,
             3,
             stream3,
-            1,
+            0,
             pack_object_granule_id(PackedGranuleDomain::TStruct, 41).unwrap(),
             1,
             TypeLayoutId::DEFAULT_STRUCT.get(),
@@ -2470,7 +2470,7 @@ mod tests {
             &mut region,
             4,
             stream4,
-            1,
+            0,
             pack_test_granule_id(PackedGranuleDomain::TGlobal, 1),
             1,
             &[Some(41)],
@@ -2479,7 +2479,7 @@ mod tests {
             &mut region,
             5,
             stream5,
-            1,
+            0,
             pack_test_granule_id(PackedGranuleDomain::TMemory, 7),
             3,
             &[9, 8, 7, 6],
@@ -2572,7 +2572,7 @@ mod tests {
             &mut region,
             1,
             stream,
-            1,
+            0,
             pack_object_granule_id(PackedGranuleDomain::TStruct, 41).unwrap(),
             1,
             TypeLayoutId::DEFAULT_STRUCT.get(),
@@ -2582,7 +2582,7 @@ mod tests {
             &mut region,
             1,
             stream,
-            2,
+            1,
             pack_object_granule_id(PackedGranuleDomain::TStruct, 42).unwrap(),
             2,
             TypeLayoutId::DEFAULT_STRUCT.get(),
@@ -2592,7 +2592,7 @@ mod tests {
             &mut region,
             1,
             stream,
-            3,
+            2,
             pack_test_granule_id(PackedGranuleDomain::TGlobal, 1),
             3,
             &[Some(41)],
@@ -2601,13 +2601,13 @@ mod tests {
             &mut region,
             1,
             stream,
-            4,
+            3,
             pack_test_granule_id(PackedGranuleDomain::TTable, 2),
             4,
             &[Some(42), Some(41), None],
         );
-        append_committed_tmemory_size_update(&mut region, 1, stream, 5, Some(7), 4, 5, 8);
-        append_committed_tmemory_size_update(&mut region, 1, stream, 6, Some(8), 2, 6, 16);
+        append_committed_tmemory_size_update(&mut region, 1, stream, 4, Some(7), 4, 5, 8);
+        append_committed_tmemory_size_update(&mut region, 1, stream, 5, Some(8), 2, 6, 16);
 
         let discovered = discover_region(&region.view()).unwrap();
         let replays = replay_streams(
@@ -2777,7 +2777,7 @@ mod tests {
     fn recovery_rejects_corrupt_non_final_log_entry() {
         let region = sample_region_with_corrupt_non_final_log_entry();
         let err = recover_region_for_test(&region).unwrap_err();
-        assert!(err.to_string().contains("corrupt log entry"));
+        assert!(err.to_string().contains("corrupt committed scan log entry"));
     }
 
     #[test]
@@ -3318,15 +3318,17 @@ mod tests {
     }
 
     #[test]
-    fn model_recovery_accepts_idempotent_lp_duplicate_pointer() {
+    fn model_recovery_rejects_distinct_publications_at_duplicate_pointer() {
         let region = sample_region_with_duplicate_lp_pointer();
-        let recovered = recover_region_for_test(&region).unwrap();
-        let objects = recovered.committed_object_winners().unwrap();
-
-        assert_eq!(recovered.winners.len(), 1);
-        assert_eq!(objects.len(), 1);
-        assert_eq!(objects[0].object_id, 41);
-        assert_eq!(objects[0].version, 9);
+        // Equal physical pointers do not make two different final LP positions
+        // the same canonical publication. Exact certificate replay is tested
+        // separately and remains idempotent.
+        let error = recover_region_for_test(&region).unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("distinct committed ordinary origins")
+        );
     }
 
     #[test]
@@ -3334,7 +3336,7 @@ mod tests {
         let region = sample_region_with_corrupt_non_final_log_entry();
         let err = recover_region_for_test(&region).unwrap_err();
 
-        assert!(err.to_string().contains("corrupt log entry"));
+        assert!(err.to_string().contains("corrupt committed scan log entry"));
     }
 
     #[test]
