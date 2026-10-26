@@ -747,6 +747,30 @@ impl ObjectHeap {
         Ok(self.record_location_from_record(self.record(handle)?))
     }
 
+    /// Clone mapped backing identity and addressing without reading record bytes.
+    pub(crate) fn mapped_record_source(
+        &self,
+        handle: TxRecordHandle,
+    ) -> Result<Option<super::PersistentObjectRecordSource>> {
+        Ok(match &self.record(handle)?.storage {
+            ObjectRecordStorage::PersistentMapped {
+                source,
+                data_record_offset,
+                record_len,
+                location,
+            } => Some(super::PersistentObjectRecordSource {
+                mapped_source: source.clone(),
+                location: super::PersistentObjectRecordLocation {
+                    data_block: location.data_block,
+                    data_offset: location.data_offset,
+                    data_record_offset: u64::try_from(*data_record_offset)?,
+                    record_len: *record_len,
+                },
+            }),
+            ObjectRecordStorage::Volatile { .. } => None,
+        })
+    }
+
     /// Physical identity comparison without decoding the object. Relocation
     /// can change backing storage while retaining every logical version field.
     pub(crate) fn record_matches_mapped_source(

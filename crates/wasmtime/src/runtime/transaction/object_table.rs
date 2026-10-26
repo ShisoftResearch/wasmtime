@@ -36,6 +36,10 @@ use super::{
 use wasmtime_environ::VMSharedTypeIndex;
 
 pub(crate) use super::object_heap::PersistentTraceSlot;
+mod chunk_cleanup;
+pub(crate) use chunk_cleanup::MappedChunkScope;
+#[cfg(test)]
+mod chunk_cleanup_tests;
 
 #[cfg(test)]
 use super::wasmtime_layout::wasmtime_struct_field_layouts_from_values;
@@ -1824,39 +1828,45 @@ impl ObjectTable {
     /// been conditionally redirected and refreshed. Current slots are checked
     /// individually; aliases continue to resolve through those stable slots.
     /// Holes and unrelated records consume work too. This cannot discharge
-    /// independent backend recovery, layout, or view dependencies.
+    /// independent backend recovery, layout, or view dependencies. Matching
+    /// source leases retain obsolete records; this probe grants no retirement
+    /// permission. A scope must name the current mapped chunk generation.
     pub(crate) fn discard_obsolete_chunk_records_step(
         &mut self,
         cursor: &mut usize,
         budget: usize,
-        chunk_start: u32,
-        chunk_blocks: u32,
+        scope: &MappedChunkScope,
     ) -> Result<ObsoleteRecordCleanup> {
         self.shared_region_runtime
             .as_ref()
             .context("mixed cleaner has no shared runtime")?
             .ensure_quiescent_cleaner_admission()?;
-        ensure!(
-            (1..=16).contains(&chunk_blocks),
-            "mixed cleaner chunk bound exceeded"
-        );
-        let end = chunk_start
-            .checked_add(chunk_blocks)
-            .context("mixed cleaner chunk range overflow")?;
+        ensure!(budget > 0, "chunk cleanup requires a positive work budget");
+        scope.validate_current()?;
+        let pinned = self
+            .shared_region_runtime
+            .as_ref()
+            .unwrap()
+            .source_span_is_pinned(scope.source_key())?;
         let mut result = ObsoleteRecordCleanup::default();
         while result.work < budget {
             let Some(candidate) = self.heap.record_candidate(*cursor) else {
                 result.done = true;
                 break;
             };
-            if let Some((handle, header, Some(location))) = candidate {
-                if location.data_block >= chunk_start && location.data_block < end {
+            if let Some((handle, header, Some(_))) = candidate {
+                let source = self
+                    .heap
+                    .mapped_record_source(handle)?
+                    .context("mapped cleanup candidate lost its source")?;
+                if scope.contains_source(&source)? {
                     let object = ObjectId {
                         object_index: header.object_id,
                     };
-                    if self
-                        .live_slot(object)
-                        .is_ok_and(|slot| slot.current_record == handle)
+                    if pinned
+                        || self
+                            .live_slot(object)
+                            .is_ok_and(|slot| slot.current_record == handle)
                     {
                         result.referenced += 1;
                     } else {

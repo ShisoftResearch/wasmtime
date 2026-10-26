@@ -10,6 +10,7 @@
 //! Backend allocation/retirement metadata scans are synchronous and excluded
 //! from any claim of bounded allocator latency. No original/copy body cache.
 
+use super::super::object_table::MappedChunkScope;
 use super::super::persist::{
     GcCopyCertificate, GcCopyContext, GcCopyScope, GcMixedRetirementCursor, GcObjectChunkRead,
     GcObjectChunkRef, GcObjectChunkScanCursor, GcObjectCopy, GcObjectRecordRef, GcObjectValidation,
@@ -166,6 +167,7 @@ pub(crate) struct MixedChunkCleaner {
     epoch: u64,
     chunks: GcObjectChunkScanCursor,
     phase: Phase,
+    cleanup_scope: Option<MappedChunkScope>,
 }
 
 impl MixedChunkCleaner {
@@ -174,6 +176,7 @@ impl MixedChunkCleaner {
             epoch,
             chunks: GcObjectChunkScanCursor::default(),
             phase: Phase::Select,
+            cleanup_scope: None,
         }
     }
 
@@ -235,6 +238,12 @@ impl MixedChunkCleaner {
                                 chunk.region == 0 && chunk.blocks > 0,
                                 "mixed cleaner requires a nonempty single-region chunk"
                             );
+                            self.cleanup_scope = Some(
+                                log.gc_page_reader()?
+                                    .with_region_view(chunk.region, |view| {
+                                        MappedChunkScope::new(view, chunk)
+                                    })?,
+                            );
                             Phase::Preflight { chunk, offset: 0 }
                         }
                         None if scan.done => Phase::Done,
@@ -280,7 +289,13 @@ impl MixedChunkCleaner {
                                     .context(
                                         "live cleaner object missing from authoritative directory",
                                     )?;
-                                if entry_names_record(&expected, reference)? {
+                                if entry_names_record(
+                                    &expected,
+                                    reference,
+                                    self.cleanup_scope
+                                        .as_ref()
+                                        .context("cleaner chunk scope missing")?,
+                                )? {
                                     Phase::ValidateSource {
                                         chunk,
                                         next: next_offset,
@@ -514,8 +529,9 @@ impl MixedChunkCleaner {
                     let released = objects.discard_obsolete_chunk_records_step(
                         &mut cursor,
                         remaining,
-                        chunk.chunk,
-                        chunk.blocks,
+                        self.cleanup_scope
+                            .as_ref()
+                            .context("cleaner chunk scope missing")?,
                     )?;
                     ensure!(
                         released.work <= remaining,
@@ -553,7 +569,15 @@ impl MixedChunkCleaner {
                             let current = runtime.persistent_object_directory_entry(ObjectId {
                                 object_index: reference.object,
                             })?;
-                            current.map_or(Ok(false), |entry| entry_names_record(&entry, reference))
+                            current.map_or(Ok(false), |entry| {
+                                entry_names_record(
+                                    &entry,
+                                    reference,
+                                    self.cleanup_scope
+                                        .as_ref()
+                                        .context("cleaner chunk scope missing")?,
+                                )
+                            })
                         },
                     )?;
                     ensure!(
@@ -583,6 +607,7 @@ impl MixedChunkCleaner {
 fn entry_names_record(
     entry: &PersistentObjectDirectoryEntry,
     reference: GcObjectRecordRef,
+    scope: &MappedChunkScope,
 ) -> Result<bool> {
     if entry.object_id.object_index != reference.object
         || entry.record_version != reference.version
@@ -594,9 +619,7 @@ fn entry_names_record(
         .record_source
         .as_ref()
         .context("authoritative cleaner object has no source")?;
-    Ok(source.location.data_block == reference.block
-        && source.location.data_offset == reference.offset
-        && source.location.record_len.checked_add(24) == Some(u64::from(reference.len)))
+    scope.names_record(source, reference)
 }
 
 fn same_expected_source(

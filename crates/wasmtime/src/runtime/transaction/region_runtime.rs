@@ -1155,6 +1155,24 @@ impl TransactionRegionRuntime {
             .transpose()
     }
 
+    /// A cleanup retention decision only. Physical retirement still requires
+    /// an exclusion token and its full authority/generation checks.
+    pub(crate) fn source_span_is_pinned(&self, key: SourceKey) -> Result<bool> {
+        key.validate()?;
+        let state = self.lock_gc_state()?;
+        ensure!(
+            state.gc_active
+                && state.durable_gc_pending
+                && state.attached_stores == 1
+                && state.active_user_commits == 0,
+            "source pin probe requires exclusive pending GC"
+        );
+        match &state.source_leases {
+            Some(registry) => registry.span_is_pinned(key),
+            None => Ok(false),
+        }
+    }
+
     pub(crate) fn begin_user_transaction_region(&self) -> Result<UserTransactionRegionPermit> {
         let mut inner = self.lock_gc_state()?;
         ensure!(!inner.gc_active, "persistent GC is active");
@@ -2969,17 +2987,27 @@ mod gc_access_tests {
         let object = original.object_id;
         let alias = table.transaction_ref_handle_for_object_id(object).unwrap();
         let old_handle = table.live_slot(object).unwrap().current_record;
+        let scope = super::super::object_table::MappedChunkScope::synthetic(
+            original
+                .record_source
+                .as_ref()
+                .unwrap()
+                .mapped_source
+                .clone(),
+            1,
+            1,
+        );
         let mut cursor = 0;
         // Mere absence of guest activity is not sufficient: require admission.
         assert!(
             table
-                .discard_obsolete_chunk_records_step(&mut cursor, 1, 1, 1)
+                .discard_obsolete_chunk_records_step(&mut cursor, 1, &scope)
                 .is_err()
         );
         runtime.set_durable_gc_pending(true).unwrap();
         let _admission = runtime.begin_durable_gc_with_policy().unwrap();
         let before = table
-            .discard_obsolete_chunk_records_step(&mut cursor, 2, 1, 1)
+            .discard_obsolete_chunk_records_step(&mut cursor, 2, &scope)
             .unwrap();
         assert_eq!(before.referenced, 1);
         assert_eq!(before.discarded, 0);
@@ -3011,7 +3039,7 @@ mod gc_access_tests {
         cursor = 0;
         assert_eq!(
             table
-                .discard_obsolete_chunk_records_step(&mut cursor, 2, 1, 1)
+                .discard_obsolete_chunk_records_step(&mut cursor, 2, &scope)
                 .unwrap()
                 .referenced,
             1
@@ -3021,7 +3049,7 @@ mod gc_access_tests {
             .unwrap();
         cursor = 0;
         let after = table
-            .discard_obsolete_chunk_records_step(&mut cursor, 3, 1, 1)
+            .discard_obsolete_chunk_records_step(&mut cursor, 3, &scope)
             .unwrap();
         assert_eq!(
             (after.work, after.discarded, after.referenced, after.done),

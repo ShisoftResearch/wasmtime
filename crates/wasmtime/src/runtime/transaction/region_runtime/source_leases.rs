@@ -270,6 +270,18 @@ impl SourceLeaseRegistry {
         })
     }
 
+    /// Conservative cleanup probe, not permission to retire. At most the
+    /// fixed lease capacity is scanned; generation cannot hide physical ABA.
+    pub(crate) fn span_is_pinned(&self, key: SourceKey) -> Result<bool> {
+        key.validate()?;
+        Ok(self
+            .lock()?
+            .leases
+            .iter()
+            .flatten()
+            .any(|lease| lease.key.overlaps_validated(key)))
+    }
+
     /// Register an exclusion before backend I/O. Existing live leases and
     /// retiring/quarantined spans block this transition regardless of generation.
     /// Parent checks all non-lease dependency authority under gc_state as well.
