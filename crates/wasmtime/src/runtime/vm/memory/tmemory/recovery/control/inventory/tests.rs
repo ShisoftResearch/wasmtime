@@ -246,3 +246,213 @@ fn inventory_capture_rejects_abandoned_transaction_even_with_committed_successor
         );
     }
 }
+
+fn capture_entry(id: u64, tx: u32, final_lp: bool) -> TxLogEntry {
+    let mut entry = TxLogEntry::new(id, 1, (tx << 1) | u32::from(final_lp), u32::MAX, 0);
+    entry.set_role(TxLogEntryRole::TMemoryUndo);
+    entry.seal_crc32();
+    entry
+}
+
+fn capture_write_entries(r: &mut FileBackedMemoryBlockRegion, block: u32, entries: &[TxLogEntry]) {
+    let mut header = r.view().log_block_header(block).unwrap();
+    header.entry_count = entries.len() as u32;
+    r.write(block as usize * BLOCK_SIZE, &header.as_bytes())
+        .unwrap();
+    for (index, entry) in entries.iter().enumerate() {
+        let mut encoded = [0u8; 32];
+        encoded[..8].copy_from_slice(&entry.logical_id.to_le_bytes());
+        for (i, value) in [
+            entry.version,
+            entry.tx_meta,
+            entry.data_block,
+            entry.data_offset,
+            entry.crc32,
+            entry.entry_meta,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            encoded[8 + i * 4..12 + i * 4].copy_from_slice(&value.to_le_bytes());
+        }
+        r.write(
+            block as usize * BLOCK_SIZE
+                + size_of::<super::super::super::super::durable_log::LogBlockHeader>()
+                + index * size_of::<TxLogEntry>(),
+            &encoded,
+        )
+        .unwrap();
+    }
+}
+
+fn capture_cut(
+    r: &FileBackedMemoryBlockRegion,
+    block: u32,
+    sequence: u32,
+) -> closed_cuts::ClosedLogPosition {
+    let incarnation = r.view().storage_incarnation().unwrap();
+    closed_cuts::ClosedLogPosition {
+        incarnation_high: incarnation.high,
+        incarnation_low: incarnation.low,
+        region: 0,
+        stream: 7,
+        log_block: block,
+        log_generation: 0,
+        block_sequence: sequence,
+        next_entry: 1,
+        final_txid: 3,
+    }
+}
+
+#[test]
+fn capture_after_certified_cut_ignores_covered_bytes_and_counts_only_new_commits() {
+    use super::super::{CertifiedResume, CertifiedStreamStart};
+    let (_dir, mut r) = fixture();
+    let block = r.alloc_log_block(7, 8).unwrap();
+    let mut covered = capture_entry(1, 3, true);
+    covered.crc32 ^= 1;
+    capture_write_entries(
+        &mut r,
+        block,
+        &[
+            covered,
+            capture_entry(2, 4, false),
+            capture_entry(3, 4, true),
+        ],
+    );
+    let old = capture_cut(&r, block, 8);
+    let start =
+        CertifiedStreamStart::for_test(old, 2, 21, CertifiedResume::RetainedBoundary).unwrap();
+    let inventory = PhysicalInventory::scan(&r.view(), 0).unwrap();
+    assert!(inventory.untrimmed_boundary(&r.view(), 7).is_err());
+    let (new, commits) = inventory
+        .boundary_after(&r.view(), 7, Some(&start))
+        .unwrap();
+    assert_eq!(commits, 1);
+    let new = new.unwrap();
+    assert_eq!(
+        (
+            new.log_block,
+            new.block_sequence,
+            new.next_entry,
+            new.final_txid
+        ),
+        (block, 8, 3, 4)
+    );
+}
+
+#[test]
+fn capture_after_certified_cut_rejects_abandoned_and_provisional_uncovered_transactions() {
+    use super::super::{CertifiedResume, CertifiedStreamStart};
+    for abandoned in [false, true] {
+        let (_dir, mut r) = fixture();
+        let block = r.alloc_log_block(7, 8).unwrap();
+        let mut entries = vec![capture_entry(1, 3, true), capture_entry(2, 4, false)];
+        if abandoned {
+            entries.push(capture_entry(3, 5, true));
+        }
+        capture_write_entries(&mut r, block, &entries);
+        let start = CertifiedStreamStart::for_test(
+            capture_cut(&r, block, 8),
+            2,
+            21,
+            CertifiedResume::RetainedBoundary,
+        )
+        .unwrap();
+        let inventory = PhysicalInventory::scan(&r.view(), 0).unwrap();
+        let error = inventory
+            .boundary_after(&r.view(), 7, Some(&start))
+            .unwrap_err();
+        assert!(
+            error.to_string().contains(if abandoned {
+                "abandoned transaction"
+            } else {
+                "unresolved transaction tail"
+            }),
+            "{error:#}"
+        );
+    }
+}
+
+#[test]
+fn capture_after_empty_authority_preserves_boundary_without_inventing_new_commit() {
+    use super::super::{CertifiedResume, CertifiedStreamStart};
+    let (_dir, r) = fixture();
+    let old = capture_cut(&r, u32::MAX, 8);
+    let start = CertifiedStreamStart::for_test(
+        old,
+        2,
+        21,
+        CertifiedResume::EmptyFrontier {
+            next_log_sequence: 9,
+            next_object_data_sequence: 10,
+            next_undo_data_sequence: 11,
+        },
+    )
+    .unwrap();
+    let inventory = PhysicalInventory::scan(&r.view(), 0).unwrap();
+    assert_eq!(
+        inventory
+            .boundary_after(&r.view(), 7, Some(&start))
+            .unwrap(),
+        (Some(old), 0)
+    );
+    assert!(inventory.boundary_after(&r.view(), 7, None).is_err());
+    assert!(
+        inventory
+            .boundary_after(&r.view(), 8, Some(&start))
+            .is_err()
+    );
+}
+
+#[test]
+fn capture_after_retired_prefix_reads_only_exact_successor_and_rejects_abandoned_tail() {
+    use super::super::{CertifiedResume, CertifiedStreamStart};
+    let (_dir, mut r) = fixture();
+    let tail = r.alloc_log_block(7, 9).unwrap();
+    let old = capture_cut(&r, u32::MAX, 8);
+    let first = super::super::super::committed_scan::ReplayPosition {
+        incarnation: r.view().storage_incarnation().unwrap(),
+        stream: 7,
+        block: tail,
+        generation: 0,
+        sequence: 9,
+        entry: 0,
+    };
+    let start =
+        CertifiedStreamStart::for_test(old, 2, 21, CertifiedResume::RequiredTail(first)).unwrap();
+    let inventory = PhysicalInventory::scan(&r.view(), 0).unwrap();
+    assert_eq!(
+        inventory
+            .boundary_after(&r.view(), 7, Some(&start))
+            .unwrap(),
+        (Some(old), 0)
+    );
+    capture_write_entries(
+        &mut r,
+        tail,
+        &[capture_entry(2, 4, false), capture_entry(3, 5, true)],
+    );
+    let inventory = PhysicalInventory::scan(&r.view(), 0).unwrap();
+    assert!(
+        inventory
+            .boundary_after(&r.view(), 7, Some(&start))
+            .unwrap_err()
+            .to_string()
+            .contains("abandoned transaction")
+    );
+}
+
+#[test]
+fn capture_strict_cursor_rechecks_owner_after_inventory_capture() {
+    let (_dir, mut r) = fixture();
+    let stream = r.stream_cursor(7);
+    let block = r
+        .append_log_entry(stream, capture_entry(1, 3, true))
+        .unwrap();
+    let inventory = PhysicalInventory::scan(&r.view(), 0).unwrap();
+    let mut meta = r.view().block_meta(block).unwrap();
+    meta.owner_thread = 8;
+    PersistentGcRegion::gc_write_block_meta(&mut r, block as usize, meta).unwrap();
+    assert!(inventory.untrimmed_boundary(&r.view(), 7).is_err());
+}

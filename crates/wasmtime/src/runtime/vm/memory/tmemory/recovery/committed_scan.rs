@@ -142,6 +142,7 @@ pub(crate) struct CommittedStreamCursor {
     certified_start: Option<CertifiedStreamStart>,
     initial_certified_start: Option<CertifiedStreamStart>,
     poisoned: bool,
+    reject_abandoned: bool,
 }
 
 enum ReadResult {
@@ -168,7 +169,17 @@ impl CommittedStreamCursor {
             certified_start: None,
             initial_certified_start: None,
             poisoned: false,
+            reject_abandoned: false,
         }
+    }
+
+    /// Strengthen a metadata scan for capture. Ordinary replay can skip an
+    /// abandoned provisional transaction; a capture has no durable rollback
+    /// discharge and must not include it in a new covered prefix. This changes
+    /// no commit eligibility and grants no prefix or retirement authority.
+    pub(crate) fn require_complete_transactions(mut self) -> Self {
+        self.reject_abandoned = true;
+        self
     }
 
     /// `boundary` must be a closed transaction position certified by a durable
@@ -370,6 +381,13 @@ impl CommittedStreamCursor {
             match result {
                 ReadResult::Entry(entry, position) => {
                     self.read = read;
+                    ensure!(
+                        !self.reject_abandoned
+                            || self
+                                .pending
+                                .is_none_or(|pending| pending.txid == txid(entry)),
+                        "capture contains an abandoned transaction without rollback discharge"
+                    );
                     if self
                         .pending
                         .is_none_or(|pending| pending.txid != txid(entry))
@@ -441,7 +459,7 @@ impl CommittedStreamCursor {
             }
             return Ok(ReadResult::End);
         };
-        if self.certified_start.is_some() {
+        if self.certified_start.is_some() || self.reject_abandoned {
             validate_certified_block(region, address, self.stream)?;
         }
         let meta = region.block_meta(address.block)?;
