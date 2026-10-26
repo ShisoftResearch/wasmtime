@@ -62,6 +62,48 @@ impl PhysicalInventory {
             index.logs.first().is_none_or(|log| log.sequence == 0),
             "capture requires previous authority for a removed prefix"
         );
+        // Ordinary replay abandons a provisional transaction when a later
+        // txid appears. Capture cannot silently cover that undo obligation:
+        // this staged policy has no durable rollback-discharge carrier yet.
+        // Reject both an abandoned earlier transaction and an unresolved tail.
+        let mut pending = None;
+        for log in &index.logs {
+            let header = view.log_block_header(log.block)?;
+            let meta = view.block_meta(log.block)?;
+            ensure!(
+                meta.is_active_or_sealed()?
+                    && meta.kind()? == BlockKind::Log
+                    && meta.generation == log.generation
+                    && meta.chunk_start == log.block
+                    && meta.chunk_blocks == 1
+                    && meta.owner_thread == stream
+                    && header.magic == LOG_BLOCK_MAGIC
+                    && header.stream_id == stream
+                    && header.block_seq == log.sequence,
+                "capture log identity changed during boundary scan"
+            );
+            ensure!(
+                header.entry_count as usize
+                    <= view
+                        .block_size()
+                        .checked_sub(size_of::<super::super::super::durable_log::LogBlockHeader>())
+                        .context("capture log block too small")?
+                        / size_of::<TxLogEntry>(),
+                "capture log entry count exceeds capacity"
+            );
+            for ordinal in 0..header.entry_count {
+                let entry = view.log_block_entry(log.block, ordinal)?;
+                ensure!(entry.validate_crc32(), "capture entry checksum mismatch");
+                entry.role()?;
+                let id = txid(entry);
+                ensure!(
+                    pending.is_none_or(|previous| previous == id),
+                    "capture contains an abandoned transaction without rollback discharge"
+                );
+                pending = if is_final_lp(entry) { None } else { Some(id) };
+            }
+        }
+        ensure!(pending.is_none(), "capture has unresolved transaction tail");
         let mut scan = CommittedStreamCursor::new(incarnation, stream);
         let mut boundary = None;
         let mut commits = 0u64;

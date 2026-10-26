@@ -193,3 +193,56 @@ fn inventory_boundary_distinguishes_genesis_missing_prefix_and_wrong_incarnation
     let (_other_dir, other) = fixture();
     assert!(inventory.untrimmed_boundary(&other.view(), 19).is_err());
 }
+
+#[test]
+fn inventory_capture_rejects_abandoned_transaction_even_with_committed_successor() {
+    for split_blocks in [false, true] {
+        let (_dir, mut r) = fixture();
+        let stream = r.stream_cursor(7);
+        let mut incomplete = TxLogEntry::new(1, 1, 2, u32::MAX, 0);
+        incomplete.set_role(TxLogEntryRole::TMemoryUndo);
+        incomplete.seal_crc32();
+        r.append_log_entry(stream, incomplete).unwrap();
+        let mut complete = TxLogEntry::new(2, 2, 5, u32::MAX, 0);
+        complete.set_role(TxLogEntryRole::Gc);
+        complete.seal_crc32();
+        if split_blocks {
+            let block = r.alloc_log_block(7, 1).unwrap();
+            // Construct a second physical block without changing the active
+            // stream cursor. The capture scan must carry pending txid across it.
+            let mut encoded = [0u8; 32];
+            encoded[..8].copy_from_slice(&complete.logical_id.to_le_bytes());
+            for (i, value) in [
+                complete.version,
+                complete.tx_meta,
+                complete.data_block,
+                complete.data_offset,
+                complete.crc32,
+                complete.entry_meta,
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                encoded[8 + 4 * i..12 + 4 * i].copy_from_slice(&value.to_le_bytes());
+            }
+            r.write(
+                block as usize * BLOCK_SIZE
+                    + size_of::<super::super::super::super::durable_log::LogBlockHeader>(),
+                &encoded,
+            )
+            .unwrap();
+            let mut header = r.view().log_block_header(block).unwrap();
+            header.entry_count = 1;
+            r.write(block as usize * BLOCK_SIZE, &header.as_bytes())
+                .unwrap();
+        } else {
+            r.append_log_entry(stream, complete).unwrap();
+        }
+        let inventory = PhysicalInventory::scan(&r.view(), 0).unwrap();
+        let error = inventory.untrimmed_boundary(&r.view(), 7).unwrap_err();
+        assert!(
+            error.to_string().contains("abandoned transaction"),
+            "{error}"
+        );
+    }
+}

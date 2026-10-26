@@ -1062,3 +1062,44 @@ unrooted publication was correctly omitted, and two unknown-schema fixtures
 accidentally named the new current format. No runtime checks were weakened.
 Original Wasmtime collectors remain unchanged.
 [Exact source, command, result and artifact evidence](gc-evidence/2026-10-26-stabilization-projection-capture-runtime.json).
+
+## Direct field-read measurements
+
+The saved default binary was compared with the earlier default phase-instrumented
+binary, using the same large-array workload, seed, settings, guest-call counts
+and semantic checks at sizes 32/128/512. The coordinator verified all 35 saved
+artifact hashes and all nine measurement rows with the frozen validator, then
+independently recomputed validation timing totals from both sets of ledgers.
+
+At size 512 (8,192 slots and 180,257 guest calls over eleven validation passes),
+validation fell from 106.396 seconds to 3.602 seconds, about 29.54x faster in
+these runs. With each 4x slot increase, candidate validation time grew about
+4.06x and 4.08x. Measured GC API time was about 2.74 seconds in both largest
+runs. One run per size is not statistical performance confidence. Recovery
+metadata stabilization also changed between binaries, so no isolated GC or
+whole-process optimization claim is inferred.
+
+Actual workload-level clone/decode counters were not emitted by this harness;
+they remain null in the comparison. Focused projection tests independently
+measure those operations with positive controls. Device I/O, component memory
+and a long-run storage envelope remain unmeasured here.
+[Comparison report](2026-10-26-gc-projection-measurements.md),
+[comparison data](gc-evidence/2026-10-26-projection-comparison.json),
+[artifact hashes](gc-evidence/2026-10-26-projection-measurement-artifacts.json).
+
+## Strict capture retains unresolved undo obligations
+
+Read-only review found that ordinary committed replay silently abandons a
+provisional transaction when a later txid appears. A final `Exhausted` status
+therefore does not prove every earlier undo obligation was discharged. The
+capture boundary helper now checks raw metadata for both abandoned earlier
+transactions and an unresolved final tail, rejecting either. Normal recovery
+replay is unchanged. Durable rollback-discharge carriers remain future work.
+
+The regression exercises `nonfinal(A), final(B)` within one block and across
+blocks; genuine consecutive committed transactions remain a positive control.
+Nine inventory tests pass, followed by **1,598 default and 1,740 MVCC** library
+tests (zero failures, ten ignored each), on unchanged source hashes. An initial
+test compile error used a nonexistent entry-encoding convenience method and was
+corrected to explicit existing wire fields.
+[Exact evidence](gc-evidence/2026-10-26-strict-capture-runtime.json).

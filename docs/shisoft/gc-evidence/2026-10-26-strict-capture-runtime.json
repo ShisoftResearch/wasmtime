@@ -1,0 +1,41 @@
+{
+  "base_commit": "6486bdd5b0",
+  "sources": {
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/inventory.rs": "466a4abe97714ed19c66a9d7e1d9da06c8536a478a2ff10e1f470e14ddc3d226",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/inventory/tests.rs": "05091a63cebec5f013b7507a0808e3e525550c4e0f0f428b2e6c8e84c4fbf7d2"
+  },
+  "environment": {
+    "CARGO_NET_OFFLINE": "true",
+    "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target"
+  },
+  "runs": [
+    {
+      "command": "cargo test --offline -j4 -p wasmtime --lib control::inventory -- --nocapture",
+      "log": "/tmp/transaction-gc-inventory-abandoned-focused-second.log",
+      "sha256": "489c9c7e3737cb44c0b41df92186560cd78f3d313bd5f5c6b22d0925b73687d6",
+      "result": "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 1599 filtered out; finished in 0.00s"
+    },
+    {
+      "command": "cargo test --offline -j4 -p wasmtime --lib -- --test-threads=4",
+      "log": "/tmp/transaction-gc-strict-capture-full-default.log",
+      "sha256": "4a5d51c65af80cba7753ce933294f961f719fe6e55c9ea6d41f592bbe0ccd5cc",
+      "result": "test result: ok. 1598 passed; 0 failed; 10 ignored; 0 measured; 0 filtered out; finished in 43.15s"
+    },
+    {
+      "command": "cargo test --offline -j4 -p wasmtime --lib --features transaction-mvcc -- --test-threads=4",
+      "log": "/tmp/transaction-gc-strict-capture-full-mvcc.log",
+      "sha256": "46888a178167c8fbf55a15252fce1f5c6b0e7327cd706f0f84d814be12033802",
+      "result": "test result: ok. 1740 passed; 0 failed; 10 ignored; 0 measured; 0 filtered out; finished in 46.75s"
+    }
+  ],
+  "initial_fixture_compile_error": {
+    "log": "/tmp/transaction-gc-inventory-abandoned-focused.log",
+    "sha256": "0463f2c153488367775e06acebe0338b99dba9e4494a984e7628f305bfacc9ae",
+    "reason": "TxLogEntry has no as_bytes method; test now explicitly encodes the existing 32-byte fields."
+  },
+  "scope": "Strict capture rejects abandoned earlier transactions as well as unresolved final tails; normal recovery replay unchanged.",
+  "limitations": [
+    "No durable rollback-discharge carriers yet; capture rejects these histories instead of treating ordinary replay skipping as proof.",
+    "Capture remains non-authoritative pending semantic writer/reader integration and formal inventory gate."
+  ]
+}

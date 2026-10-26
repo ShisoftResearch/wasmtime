@@ -1,0 +1,1169 @@
+{
+  "outcome": {
+    "status": "complete",
+    "cells": 3,
+    "measurement_rows": 9,
+    "scenario_summaries": 3,
+    "process_wall_seconds": 9.329315929673612
+  },
+  "baseline_binary_sha256": "70aa05637fcd20f3c019bd5ef41ab0cb4f8993cc126421ce3403577db2561238",
+  "candidate_binary_sha256": "80a9f9600181c0b4eac17fbceaae6781a610d8c0e4853cf2f98f984a2607599e",
+  "compiled_relevant_features": [
+    "std",
+    "runtime",
+    "cranelift",
+    "wat",
+    "gc",
+    "gc-copying",
+    "gc-drc",
+    "gc-null",
+    "transaction",
+    "transaction-cc-lockbased"
+  ],
+  "full_compiled_feature_list": null,
+  "confound": "Other changes include GC flush stabilization; do not attribute GC or entire-process differences solely to scalar projections. Harness source hashes differ; workload/check counts verified equal. Single descriptive observation per cell, no CPU affinity/cache-reset protocol or confidence interval.",
+  "actual_workload_copy_decode_counts": null,
+  "counter_limitation": "Neither ledger emits ObjectReadCounters. Focused tests are separate evidence, never substitutes for workload counters.",
+  "comparisons": [
+    {
+      "size": 32,
+      "baseline": {
+        "process_wall_seconds": 0.778983736410737,
+        "validation_ns": 631692324,
+        "validation_counts": {
+          "slots_checked": 5632,
+          "non_null_slots": 5632,
+          "guest_calls": 11297
+        },
+        "validation_ns_per_guest_call": 55916.82074887138,
+        "gc_api_ns_measured_rounds": 59643459,
+        "gc_api_ns_setup": 16592466,
+        "seed_ns": 6657315,
+        "reopen_ns": 30136505,
+        "max_sampled_process_hwm_bytes": 78843904,
+        "gc_component_peak_bytes": null,
+        "actual_device_bytes": null,
+        "actual_workload_copy_decode_counts": null,
+        "live_bytes": null,
+        "free_bytes": null,
+        "metadata_payload_bytes_measured_rounds": 76374,
+        "copied_bytes_gc_report_measured_rounds": 0,
+        "retired_chunk_events_measured_rounds": 0,
+        "storage_after_scenario": {
+          "allocated_bytes": 1712128,
+          "allocation_source": "Unix st_blocks * 512; filesystem allocation, not device writes",
+          "files": [
+            {
+              "allocated_bytes": 1708032,
+              "logical_bytes": 134217728,
+              "name": "log"
+            },
+            {
+              "allocated_bytes": 4096,
+              "logical_bytes": 659,
+              "name": "log.module"
+            }
+          ],
+          "logical_bytes": 134218387
+        },
+        "gc_application_io_measured_rounds": {
+          "dax_operations_excluded": 0,
+          "fence_all_attempted_calls": 0,
+          "fence_all_successful_calls": 0,
+          "fence_data_attempted_calls": 12,
+          "fence_data_successful_calls": 12,
+          "flush_attempted_calls": 12,
+          "flush_attempted_expanded_page_bytes": 6291456,
+          "flush_attempted_requested_bytes": 6291456,
+          "flush_expanded_page_bytes": 6291456,
+          "flush_msync_attempted_argument_bytes": 6291456,
+          "flush_msync_attempted_calls": 12,
+          "flush_msync_successful_argument_bytes": 6291456,
+          "flush_msync_successful_calls": 12,
+          "flush_successful_calls": 12,
+          "flush_successful_requested_bytes": 6291456,
+          "mapping_registry_overflow_calls": 0,
+          "read_attempted_bytes": 9283968,
+          "read_attempted_calls": 30276,
+          "read_successful_bytes": 9283968,
+          "read_successful_calls": 30276,
+          "registered_mappings": 0,
+          "write_adjacent_transitions": 0,
+          "write_attempted_bytes": 80790,
+          "write_attempted_calls": 126,
+          "write_backward_transitions": 67,
+          "write_mapping_switches": 2,
+          "write_nonadjacent_transitions": 124,
+          "write_overlap_previous_calls": 0,
+          "write_successful_bytes": 80790,
+          "write_successful_calls": 126
+        },
+        "whole_scenario_application_io": {
+          "dax_operations_excluded": 0,
+          "fence_all_attempted_calls": 0,
+          "fence_all_successful_calls": 0,
+          "fence_data_attempted_calls": 25,
+          "fence_data_successful_calls": 25,
+          "flush_attempted_calls": 27,
+          "flush_attempted_expanded_page_bytes": 13131776,
+          "flush_attempted_requested_bytes": 13115520,
+          "flush_expanded_page_bytes": 13131776,
+          "flush_msync_attempted_argument_bytes": 13116224,
+          "flush_msync_attempted_calls": 27,
+          "flush_msync_successful_argument_bytes": 13116224,
+          "flush_msync_successful_calls": 27,
+          "flush_successful_calls": 27,
+          "flush_successful_requested_bytes": 13115520,
+          "mapping_registry_overflow_calls": 0,
+          "read_attempted_bytes": 141458023,
+          "read_attempted_calls": 76334,
+          "read_successful_bytes": 141458023,
+          "read_successful_calls": 76334,
+          "registered_mappings": 4,
+          "write_adjacent_transitions": 263,
+          "write_attempted_bytes": 2229736,
+          "write_attempted_calls": 582,
+          "write_backward_transitions": 164,
+          "write_mapping_switches": 2,
+          "write_nonadjacent_transitions": 316,
+          "write_overlap_previous_calls": 2,
+          "write_successful_bytes": 2229736,
+          "write_successful_calls": 582
+        }
+      },
+      "candidate": {
+        "process_wall_seconds": 0.36380331590771675,
+        "validation_ns": 217664444,
+        "validation_counts": {
+          "slots_checked": 5632,
+          "non_null_slots": 5632,
+          "guest_calls": 11297
+        },
+        "validation_ns_per_guest_call": 19267.455430645303,
+        "gc_api_ns_measured_rounds": 59356344,
+        "gc_api_ns_setup": 16327025,
+        "seed_ns": 6245924,
+        "reopen_ns": 30336992,
+        "max_sampled_process_hwm_bytes": 79699968,
+        "gc_component_peak_bytes": null,
+        "actual_device_bytes": null,
+        "actual_workload_copy_decode_counts": null,
+        "live_bytes": null,
+        "free_bytes": null,
+        "metadata_payload_bytes_measured_rounds": 76374,
+        "copied_bytes_gc_report_measured_rounds": 0,
+        "retired_chunk_events_measured_rounds": 0,
+        "storage_after_scenario": {
+          "allocated_bytes": 1712128,
+          "allocation_source": "Unix st_blocks * 512; filesystem allocation, not device writes",
+          "files": [
+            {
+              "allocated_bytes": 1708032,
+              "logical_bytes": 134217728,
+              "name": "log"
+            },
+            {
+              "allocated_bytes": 4096,
+              "logical_bytes": 659,
+              "name": "log.module"
+            }
+          ],
+          "logical_bytes": 134218387
+        },
+        "gc_application_io_measured_rounds": {
+          "dax_operations_excluded": 0,
+          "fence_all_attempted_calls": 0,
+          "fence_all_successful_calls": 0,
+          "fence_data_attempted_calls": 12,
+          "fence_data_successful_calls": 12,
+          "flush_attempted_calls": 12,
+          "flush_attempted_expanded_page_bytes": 6291456,
+          "flush_attempted_requested_bytes": 6291456,
+          "flush_expanded_page_bytes": 6291456,
+          "flush_msync_attempted_argument_bytes": 6291456,
+          "flush_msync_attempted_calls": 12,
+          "flush_msync_successful_argument_bytes": 6291456,
+          "flush_msync_successful_calls": 12,
+          "flush_successful_calls": 12,
+          "flush_successful_requested_bytes": 6291456,
+          "mapping_registry_overflow_calls": 0,
+          "read_attempted_bytes": 9283968,
+          "read_attempted_calls": 30276,
+          "read_successful_bytes": 9283968,
+          "read_successful_calls": 30276,
+          "registered_mappings": 0,
+          "write_adjacent_transitions": 0,
+          "write_attempted_bytes": 80790,
+          "write_attempted_calls": 126,
+          "write_backward_transitions": 67,
+          "write_mapping_switches": 2,
+          "write_nonadjacent_transitions": 124,
+          "write_overlap_previous_calls": 0,
+          "write_successful_bytes": 80790,
+          "write_successful_calls": 126
+        },
+        "whole_scenario_application_io": {
+          "dax_operations_excluded": 0,
+          "fence_all_attempted_calls": 0,
+          "fence_all_successful_calls": 0,
+          "fence_data_attempted_calls": 37,
+          "fence_data_successful_calls": 37,
+          "flush_attempted_calls": 39,
+          "flush_attempted_expanded_page_bytes": 13230080,
+          "flush_attempted_requested_bytes": 13211328,
+          "flush_expanded_page_bytes": 13230080,
+          "flush_msync_attempted_argument_bytes": 13214528,
+          "flush_msync_attempted_calls": 39,
+          "flush_msync_successful_argument_bytes": 13214528,
+          "flush_msync_successful_calls": 39,
+          "flush_successful_calls": 39,
+          "flush_successful_requested_bytes": 13211328,
+          "mapping_registry_overflow_calls": 0,
+          "read_attempted_bytes": 25077759,
+          "read_attempted_calls": 76334,
+          "read_successful_bytes": 25077759,
+          "read_successful_calls": 76334,
+          "registered_mappings": 4,
+          "write_adjacent_transitions": 263,
+          "write_attempted_bytes": 2229736,
+          "write_attempted_calls": 582,
+          "write_backward_transitions": 164,
+          "write_mapping_switches": 2,
+          "write_nonadjacent_transitions": 316,
+          "write_overlap_previous_calls": 2,
+          "write_successful_bytes": 2229736,
+          "write_successful_calls": 582
+        }
+      },
+      "validation_speedup": 2.9021383207631284,
+      "validation_reduction_percent": 65.54264857585954,
+      "process_speedup_descriptive_only": 2.1412221998777383,
+      "baseline_run_timing": {
+        "accounted_ns": 772558161,
+        "elapsed_ns": 772780351,
+        "phase_ns": {
+          "cases_including_summary_emission": 762033490,
+          "engine_create": 402340,
+          "header_and_settings": 10122331
+        },
+        "residual_ns": 222190
+      },
+      "candidate_run_timing": {
+        "accounted_ns": 357574372,
+        "elapsed_ns": 357816582,
+        "phase_ns": {
+          "cases_including_summary_emission": 346650133,
+          "engine_create": 425109,
+          "header_and_settings": 10499130
+        },
+        "residual_ns": 242210
+      },
+      "baseline_setup_timing": {
+        "accounted_ns": 150200040,
+        "elapsed_ns": 150229940,
+        "phase_ns": {
+          "collect_wall": 16951426,
+          "expected_model": 3690,
+          "graph_generate": 9000,
+          "instantiate": 253349,
+          "module_compile": 8449222,
+          "seed": 6657315,
+          "storage_create": 1704839,
+          "store_construct": 149450,
+          "temporary_storage_and_observer_setup": 93580,
+          "verify_after_gc": 57606290,
+          "verify_before_gc": 58321879
+        },
+        "residual_ns": 29900
+      },
+      "candidate_setup_timing": {
+        "accounted_ns": 73685761,
+        "elapsed_ns": 73703621,
+        "phase_ns": {
+          "collect_wall": 16665315,
+          "expected_model": 3170,
+          "graph_generate": 11150,
+          "instantiate": 236280,
+          "module_compile": 8090283,
+          "seed": 6245924,
+          "storage_create": 1728579,
+          "store_construct": 145949,
+          "temporary_storage_and_observer_setup": 107800,
+          "verify_after_gc": 20058481,
+          "verify_before_gc": 20392830
+        },
+        "residual_ns": 17860
+      },
+      "baseline_round_timings": [
+        {
+          "accounted_ns": 200365647,
+          "elapsed_ns": 200388817,
+          "phase_ns": {
+            "after_open_observations": 43000,
+            "collect_wall": 18147194,
+            "instantiate": 231909,
+            "mutation_and_expected_model": 180,
+            "storage_open": 10087082,
+            "store_construct": 81820,
+            "store_drop": 484679,
+            "verify_after_gc": 57170731,
+            "verify_after_reopen": 57216341,
+            "verify_before_gc": 56902711
+          },
+          "residual_ns": 23170
+        },
+        {
+          "accounted_ns": 202367555,
+          "elapsed_ns": 202391005,
+          "phase_ns": {
+            "after_open_observations": 42970,
+            "collect_wall": 20155763,
+            "instantiate": 221840,
+            "mutation_and_expected_model": 170,
+            "storage_open": 9945281,
+            "store_construct": 91410,
+            "store_drop": 310240,
+            "verify_after_gc": 57231200,
+            "verify_after_reopen": 57453820,
+            "verify_before_gc": 56914861
+          },
+          "residual_ns": 23450
+        },
+        {
+          "accounted_ns": 206097942,
+          "elapsed_ns": 206121102,
+          "phase_ns": {
+            "after_open_observations": 46059,
+            "collect_wall": 22451751,
+            "instantiate": 223290,
+            "mutation_and_expected_model": 170,
+            "storage_open": 10104142,
+            "store_construct": 81260,
+            "store_drop": 316779,
+            "verify_after_gc": 57065941,
+            "verify_after_reopen": 57549481,
+            "verify_before_gc": 58259069
+          },
+          "residual_ns": 23160
+        }
+      ],
+      "candidate_round_timings": [
+        {
+          "accounted_ns": 88750136,
+          "elapsed_ns": 88766856,
+          "phase_ns": {
+            "after_open_observations": 39510,
+            "collect_wall": 18124373,
+            "instantiate": 216089,
+            "mutation_and_expected_model": 290,
+            "storage_open": 10147781,
+            "store_construct": 76920,
+            "store_drop": 559569,
+            "verify_after_gc": 19899821,
+            "verify_after_reopen": 20149811,
+            "verify_before_gc": 19535972
+          },
+          "residual_ns": 16720
+        },
+        {
+          "accounted_ns": 89639365,
+          "elapsed_ns": 89654715,
+          "phase_ns": {
+            "after_open_observations": 37000,
+            "collect_wall": 20150191,
+            "instantiate": 208410,
+            "mutation_and_expected_model": 290,
+            "storage_open": 10033500,
+            "store_construct": 73810,
+            "store_drop": 317050,
+            "verify_after_gc": 19789321,
+            "verify_after_reopen": 19797681,
+            "verify_before_gc": 19232112
+          },
+          "residual_ns": 15350
+        },
+        {
+          "accounted_ns": 91700203,
+          "elapsed_ns": 91716123,
+          "phase_ns": {
+            "after_open_observations": 48180,
+            "collect_wall": 22052149,
+            "instantiate": 244769,
+            "mutation_and_expected_model": 270,
+            "storage_open": 10155711,
+            "store_construct": 73480,
+            "store_drop": 317229,
+            "verify_after_gc": 19633722,
+            "verify_after_reopen": 19754002,
+            "verify_before_gc": 19420691
+          },
+          "residual_ns": 15920
+        }
+      ]
+    },
+    {
+      "size": 128,
+      "baseline": {
+        "process_wall_seconds": 7.827137218788266,
+        "validation_ns": 7440073503,
+        "validation_counts": {
+          "slots_checked": 22528,
+          "non_null_slots": 22528,
+          "guest_calls": 45089
+        },
+        "validation_ns_per_guest_call": 165008.61635875714,
+        "gc_api_ns_measured_rounds": 183786852,
+        "gc_api_ns_setup": 59231708,
+        "seed_ns": 13070499,
+        "reopen_ns": 94611049,
+        "max_sampled_process_hwm_bytes": 79302656,
+        "gc_component_peak_bytes": null,
+        "actual_device_bytes": null,
+        "actual_workload_copy_decode_counts": null,
+        "live_bytes": null,
+        "free_bytes": null,
+        "metadata_payload_bytes_measured_rounds": 76374,
+        "copied_bytes_gc_report_measured_rounds": 0,
+        "retired_chunk_events_measured_rounds": 0,
+        "storage_after_scenario": {
+          "allocated_bytes": 1757184,
+          "allocation_source": "Unix st_blocks * 512; filesystem allocation, not device writes",
+          "files": [
+            {
+              "allocated_bytes": 1753088,
+              "logical_bytes": 134217728,
+              "name": "log"
+            },
+            {
+              "allocated_bytes": 4096,
+              "logical_bytes": 659,
+              "name": "log.module"
+            }
+          ],
+          "logical_bytes": 134218387
+        },
+        "gc_application_io_measured_rounds": {
+          "dax_operations_excluded": 0,
+          "fence_all_attempted_calls": 0,
+          "fence_all_successful_calls": 0,
+          "fence_data_attempted_calls": 12,
+          "fence_data_successful_calls": 12,
+          "flush_attempted_calls": 12,
+          "flush_attempted_expanded_page_bytes": 6291456,
+          "flush_attempted_requested_bytes": 6291456,
+          "flush_expanded_page_bytes": 6291456,
+          "flush_msync_attempted_argument_bytes": 6291456,
+          "flush_msync_attempted_calls": 12,
+          "flush_msync_successful_argument_bytes": 6291456,
+          "flush_msync_successful_calls": 12,
+          "flush_successful_calls": 12,
+          "flush_successful_requested_bytes": 6291456,
+          "mapping_registry_overflow_calls": 0,
+          "read_attempted_bytes": 25446528,
+          "read_attempted_calls": 84420,
+          "read_successful_bytes": 25446528,
+          "read_successful_calls": 84420,
+          "registered_mappings": 0,
+          "write_adjacent_transitions": 0,
+          "write_attempted_bytes": 80790,
+          "write_attempted_calls": 126,
+          "write_backward_transitions": 67,
+          "write_mapping_switches": 2,
+          "write_nonadjacent_transitions": 124,
+          "write_overlap_previous_calls": 0,
+          "write_successful_bytes": 80790,
+          "write_successful_calls": 126
+        },
+        "whole_scenario_application_io": {
+          "dax_operations_excluded": 0,
+          "fence_all_attempted_calls": 0,
+          "fence_all_successful_calls": 0,
+          "fence_data_attempted_calls": 25,
+          "fence_data_successful_calls": 25,
+          "flush_attempted_calls": 27,
+          "flush_attempted_expanded_page_bytes": 13131776,
+          "flush_attempted_requested_bytes": 13115520,
+          "flush_expanded_page_bytes": 13131776,
+          "flush_msync_attempted_argument_bytes": 13116224,
+          "flush_msync_attempted_calls": 27,
+          "flush_msync_successful_argument_bytes": 13116224,
+          "flush_msync_successful_calls": 27,
+          "flush_successful_calls": 27,
+          "flush_successful_requested_bytes": 13115520,
+          "mapping_registry_overflow_calls": 0,
+          "read_attempted_bytes": 1907085991,
+          "read_attempted_calls": 258158,
+          "read_successful_bytes": 1907085991,
+          "read_successful_calls": 258158,
+          "registered_mappings": 4,
+          "write_adjacent_transitions": 263,
+          "write_attempted_bytes": 2277352,
+          "write_attempted_calls": 966,
+          "write_backward_transitions": 356,
+          "write_mapping_switches": 2,
+          "write_nonadjacent_transitions": 700,
+          "write_overlap_previous_calls": 2,
+          "write_successful_bytes": 2277352,
+          "write_successful_calls": 966
+        }
+      },
+      "candidate": {
+        "process_wall_seconds": 1.2689999304711819,
+        "validation_ns": 882872374,
+        "validation_counts": {
+          "slots_checked": 22528,
+          "non_null_slots": 22528,
+          "guest_calls": 45089
+        },
+        "validation_ns_per_guest_call": 19580.65989487458,
+        "gc_api_ns_measured_rounds": 182749558,
+        "gc_api_ns_setup": 57509706,
+        "seed_ns": 13237627,
+        "reopen_ns": 95752899,
+        "max_sampled_process_hwm_bytes": 79929344,
+        "gc_component_peak_bytes": null,
+        "actual_device_bytes": null,
+        "actual_workload_copy_decode_counts": null,
+        "live_bytes": null,
+        "free_bytes": null,
+        "metadata_payload_bytes_measured_rounds": 76374,
+        "copied_bytes_gc_report_measured_rounds": 0,
+        "retired_chunk_events_measured_rounds": 0,
+        "storage_after_scenario": {
+          "allocated_bytes": 1757184,
+          "allocation_source": "Unix st_blocks * 512; filesystem allocation, not device writes",
+          "files": [
+            {
+              "allocated_bytes": 1753088,
+              "logical_bytes": 134217728,
+              "name": "log"
+            },
+            {
+              "allocated_bytes": 4096,
+              "logical_bytes": 659,
+              "name": "log.module"
+            }
+          ],
+          "logical_bytes": 134218387
+        },
+        "gc_application_io_measured_rounds": {
+          "dax_operations_excluded": 0,
+          "fence_all_attempted_calls": 0,
+          "fence_all_successful_calls": 0,
+          "fence_data_attempted_calls": 12,
+          "fence_data_successful_calls": 12,
+          "flush_attempted_calls": 12,
+          "flush_attempted_expanded_page_bytes": 6291456,
+          "flush_attempted_requested_bytes": 6291456,
+          "flush_expanded_page_bytes": 6291456,
+          "flush_msync_attempted_argument_bytes": 6291456,
+          "flush_msync_attempted_calls": 12,
+          "flush_msync_successful_argument_bytes": 6291456,
+          "flush_msync_successful_calls": 12,
+          "flush_successful_calls": 12,
+          "flush_successful_requested_bytes": 6291456,
+          "mapping_registry_overflow_calls": 0,
+          "read_attempted_bytes": 25446528,
+          "read_attempted_calls": 84420,
+          "read_successful_bytes": 25446528,
+          "read_successful_calls": 84420,
+          "registered_mappings": 0,
+          "write_adjacent_transitions": 0,
+          "write_attempted_bytes": 80790,
+          "write_attempted_calls": 126,
+          "write_backward_transitions": 67,
+          "write_mapping_switches": 2,
+          "write_nonadjacent_transitions": 124,
+          "write_overlap_previous_calls": 0,
+          "write_successful_bytes": 80790,
+          "write_successful_calls": 126
+        },
+        "whole_scenario_application_io": {
+          "dax_operations_excluded": 0,
+          "fence_all_attempted_calls": 0,
+          "fence_all_successful_calls": 0,
+          "fence_data_attempted_calls": 37,
+          "fence_data_successful_calls": 37,
+          "flush_attempted_calls": 39,
+          "flush_attempted_expanded_page_bytes": 13230080,
+          "flush_attempted_requested_bytes": 13211328,
+          "flush_expanded_page_bytes": 13230080,
+          "flush_msync_attempted_argument_bytes": 13214528,
+          "flush_msync_attempted_calls": 39,
+          "flush_msync_successful_argument_bytes": 13214528,
+          "flush_msync_successful_calls": 39,
+          "flush_successful_calls": 39,
+          "flush_successful_requested_bytes": 13211328,
+          "mapping_registry_overflow_calls": 0,
+          "read_attempted_bytes": 57446463,
+          "read_attempted_calls": 258158,
+          "read_successful_bytes": 57446463,
+          "read_successful_calls": 258158,
+          "registered_mappings": 4,
+          "write_adjacent_transitions": 263,
+          "write_attempted_bytes": 2277352,
+          "write_attempted_calls": 966,
+          "write_backward_transitions": 356,
+          "write_mapping_switches": 2,
+          "write_nonadjacent_transitions": 700,
+          "write_overlap_previous_calls": 2,
+          "write_successful_bytes": 2277352,
+          "write_successful_calls": 966
+        }
+      },
+      "validation_speedup": 8.427122336257403,
+      "validation_reduction_percent": 88.13355306713024,
+      "process_speedup_descriptive_only": 6.167957169140299,
+      "baseline_run_timing": {
+        "accounted_ns": 7821131304,
+        "elapsed_ns": 7821334214,
+        "phase_ns": {
+          "cases_including_summary_emission": 7810157304,
+          "engine_create": 252770,
+          "header_and_settings": 10721230
+        },
+        "residual_ns": 202910
+      },
+      "candidate_run_timing": {
+        "accounted_ns": 1262306056,
+        "elapsed_ns": 1262528286,
+        "phase_ns": {
+          "cases_including_summary_emission": 1250778977,
+          "engine_create": 365000,
+          "header_and_settings": 11162079
+        },
+        "residual_ns": 222230
+      },
+      "baseline_setup_timing": {
+        "accounted_ns": 1429600484,
+        "elapsed_ns": 1429627514,
+        "phase_ns": {
+          "collect_wall": 59659408,
+          "expected_model": 3420,
+          "graph_generate": 8270,
+          "instantiate": 214560,
+          "module_compile": 8529743,
+          "seed": 13070499,
+          "storage_create": 1627928,
+          "store_construct": 117900,
+          "temporary_storage_and_observer_setup": 91890,
+          "verify_after_gc": 672485259,
+          "verify_before_gc": 673791607
+        },
+        "residual_ns": 27030
+      },
+      "candidate_setup_timing": {
+        "accounted_ns": 241846711,
+        "elapsed_ns": 241873261,
+        "phase_ns": {
+          "collect_wall": 57920936,
+          "expected_model": 3840,
+          "graph_generate": 9470,
+          "instantiate": 225390,
+          "module_compile": 7806542,
+          "seed": 13237627,
+          "storage_create": 1685699,
+          "store_construct": 127090,
+          "temporary_storage_and_observer_setup": 72450,
+          "verify_after_gc": 80658043,
+          "verify_before_gc": 80099624
+        },
+        "residual_ns": 26550
+      },
+      "baseline_round_timings": [
+        {
+          "accounted_ns": 2120783515,
+          "elapsed_ns": 2120813975,
+          "phase_ns": {
+            "after_open_observations": 56870,
+            "collect_wall": 59523198,
+            "instantiate": 278570,
+            "mutation_and_expected_model": 360,
+            "storage_open": 31277883,
+            "store_construct": 87680,
+            "store_drop": 1046909,
+            "verify_after_gc": 675929765,
+            "verify_after_reopen": 677013344,
+            "verify_before_gc": 675568936
+          },
+          "residual_ns": 30460
+        },
+        {
+          "accounted_ns": 2129645687,
+          "elapsed_ns": 2129677077,
+          "phase_ns": {
+            "after_open_observations": 57070,
+            "collect_wall": 61847737,
+            "instantiate": 267039,
+            "mutation_and_expected_model": 200,
+            "storage_open": 31577213,
+            "store_construct": 89050,
+            "store_drop": 723319,
+            "verify_after_gc": 672689408,
+            "verify_after_reopen": 686620696,
+            "verify_before_gc": 675773955
+          },
+          "residual_ns": 31390
+        },
+        {
+          "accounted_ns": 2126764380,
+          "elapsed_ns": 2126796150,
+          "phase_ns": {
+            "after_open_observations": 53050,
+            "collect_wall": 63666385,
+            "instantiate": 266580,
+            "mutation_and_expected_model": 270,
+            "storage_open": 31755953,
+            "store_construct": 84959,
+            "store_drop": 736650,
+            "verify_after_gc": 675208606,
+            "verify_after_reopen": 679349482,
+            "verify_before_gc": 675642445
+          },
+          "residual_ns": 31770
+        }
+      ],
+      "candidate_round_timings": [
+        {
+          "accounted_ns": 333076935,
+          "elapsed_ns": 333106935,
+          "phase_ns": {
+            "after_open_observations": 55060,
+            "collect_wall": 58741694,
+            "instantiate": 261870,
+            "mutation_and_expected_model": 270,
+            "storage_open": 33044719,
+            "store_construct": 86960,
+            "store_drop": 1011839,
+            "verify_after_gc": 80417864,
+            "verify_after_reopen": 80247204,
+            "verify_before_gc": 79209455
+          },
+          "residual_ns": 30000
+        },
+        {
+          "accounted_ns": 335581003,
+          "elapsed_ns": 335613003,
+          "phase_ns": {
+            "after_open_observations": 62920,
+            "collect_wall": 62216291,
+            "instantiate": 315590,
+            "mutation_and_expected_model": 360,
+            "storage_open": 31326630,
+            "store_construct": 93960,
+            "store_drop": 735470,
+            "verify_after_gc": 80388744,
+            "verify_after_reopen": 81108913,
+            "verify_before_gc": 79332125
+          },
+          "residual_ns": 32000
+        },
+        {
+          "accounted_ns": 336907942,
+          "elapsed_ns": 336939212,
+          "phase_ns": {
+            "after_open_observations": 55830,
+            "collect_wall": 62988610,
+            "instantiate": 265590,
+            "mutation_and_expected_model": 370,
+            "storage_open": 31381550,
+            "store_construct": 85820,
+            "store_drop": 719770,
+            "verify_after_gc": 80917593,
+            "verify_after_reopen": 81218473,
+            "verify_before_gc": 79274336
+          },
+          "residual_ns": 31270
+        }
+      ],
+      "growth": {
+        "previous_size": 32,
+        "slot_factor": 4.0,
+        "baseline_validation_factor": 11.778002075263464,
+        "candidate_validation_factor": 4.056116643469799
+      }
+    },
+    {
+      "size": 512,
+      "baseline": {
+        "process_wall_seconds": 110.5004762839526,
+        "validation_ns": 106395796466,
+        "validation_counts": {
+          "slots_checked": 90112,
+          "non_null_slots": 90112,
+          "guest_calls": 180257
+        },
+        "validation_ns_per_guest_call": 590245.0194222693,
+        "gc_api_ns_measured_rounds": 2739671381,
+        "gc_api_ns_setup": 898346783,
+        "seed_ns": 74584736,
+        "reopen_ns": 349973227,
+        "max_sampled_process_hwm_bytes": 81285120,
+        "gc_component_peak_bytes": null,
+        "actual_device_bytes": null,
+        "actual_workload_copy_decode_counts": null,
+        "live_bytes": null,
+        "free_bytes": null,
+        "metadata_payload_bytes_measured_rounds": 446028,
+        "copied_bytes_gc_report_measured_rounds": 0,
+        "retired_chunk_events_measured_rounds": 0,
+        "storage_after_scenario": {
+          "allocated_bytes": 2437120,
+          "allocation_source": "Unix st_blocks * 512; filesystem allocation, not device writes",
+          "files": [
+            {
+              "allocated_bytes": 2433024,
+              "logical_bytes": 134217728,
+              "name": "log"
+            },
+            {
+              "allocated_bytes": 4096,
+              "logical_bytes": 659,
+              "name": "log.module"
+            }
+          ],
+          "logical_bytes": 134218387
+        },
+        "gc_application_io_measured_rounds": {
+          "dax_operations_excluded": 0,
+          "fence_all_attempted_calls": 0,
+          "fence_all_successful_calls": 0,
+          "fence_data_attempted_calls": 19,
+          "fence_data_successful_calls": 19,
+          "flush_attempted_calls": 20,
+          "flush_attempted_expanded_page_bytes": 9965568,
+          "flush_attempted_requested_bytes": 9961504,
+          "flush_expanded_page_bytes": 9965568,
+          "flush_msync_attempted_argument_bytes": 9961760,
+          "flush_msync_attempted_calls": 20,
+          "flush_msync_successful_argument_bytes": 9961760,
+          "flush_msync_successful_calls": 20,
+          "flush_successful_calls": 20,
+          "flush_successful_requested_bytes": 9961504,
+          "mapping_registry_overflow_calls": 0,
+          "read_attempted_bytes": 389513925,
+          "read_attempted_calls": 838418,
+          "read_successful_bytes": 389513925,
+          "read_successful_calls": 838418,
+          "registered_mappings": 0,
+          "write_adjacent_transitions": 0,
+          "write_attempted_bytes": 467104,
+          "write_attempted_calls": 591,
+          "write_backward_transitions": 304,
+          "write_mapping_switches": 2,
+          "write_nonadjacent_transitions": 589,
+          "write_overlap_previous_calls": 0,
+          "write_successful_bytes": 467104,
+          "write_successful_calls": 591
+        },
+        "whole_scenario_application_io": {
+          "dax_operations_excluded": 0,
+          "fence_all_attempted_calls": 0,
+          "fence_all_successful_calls": 0,
+          "fence_data_attempted_calls": 34,
+          "fence_data_successful_calls": 34,
+          "flush_attempted_calls": 37,
+          "flush_attempted_expanded_page_bytes": 17854464,
+          "flush_attempted_requested_bytes": 17834144,
+          "flush_expanded_page_bytes": 17854464,
+          "flush_msync_attempted_argument_bytes": 17835104,
+          "flush_msync_attempted_calls": 37,
+          "flush_msync_successful_argument_bytes": 17835104,
+          "flush_msync_successful_calls": 37,
+          "flush_successful_calls": 37,
+          "flush_successful_requested_bytes": 17834144,
+          "mapping_registry_overflow_calls": 0,
+          "read_attempted_bytes": 30127315400,
+          "read_attempted_calls": 1690768,
+          "read_successful_bytes": 30127315400,
+          "read_successful_calls": 1690768,
+          "registered_mappings": 4,
+          "write_adjacent_transitions": 263,
+          "write_attempted_bytes": 2982872,
+          "write_attempted_calls": 3121,
+          "write_backward_transitions": 1439,
+          "write_mapping_switches": 2,
+          "write_nonadjacent_transitions": 2855,
+          "write_overlap_previous_calls": 2,
+          "write_successful_bytes": 2982872,
+          "write_successful_calls": 3121
+        }
+      },
+      "candidate": {
+        "process_wall_seconds": 7.6965126832947135,
+        "validation_ns": 3601620155,
+        "validation_counts": {
+          "slots_checked": 90112,
+          "non_null_slots": 90112,
+          "guest_calls": 180257
+        },
+        "validation_ns_per_guest_call": 19980.47318550736,
+        "gc_api_ns_measured_rounds": 2741662738,
+        "gc_api_ns_setup": 885820292,
+        "seed_ns": 73795720,
+        "reopen_ns": 351690848,
+        "max_sampled_process_hwm_bytes": 81481728,
+        "gc_component_peak_bytes": null,
+        "actual_device_bytes": null,
+        "actual_workload_copy_decode_counts": null,
+        "live_bytes": null,
+        "free_bytes": null,
+        "metadata_payload_bytes_measured_rounds": 446028,
+        "copied_bytes_gc_report_measured_rounds": 0,
+        "retired_chunk_events_measured_rounds": 0,
+        "storage_after_scenario": {
+          "allocated_bytes": 2437120,
+          "allocation_source": "Unix st_blocks * 512; filesystem allocation, not device writes",
+          "files": [
+            {
+              "allocated_bytes": 2433024,
+              "logical_bytes": 134217728,
+              "name": "log"
+            },
+            {
+              "allocated_bytes": 4096,
+              "logical_bytes": 659,
+              "name": "log.module"
+            }
+          ],
+          "logical_bytes": 134218387
+        },
+        "gc_application_io_measured_rounds": {
+          "dax_operations_excluded": 0,
+          "fence_all_attempted_calls": 0,
+          "fence_all_successful_calls": 0,
+          "fence_data_attempted_calls": 20,
+          "fence_data_successful_calls": 20,
+          "flush_attempted_calls": 21,
+          "flush_attempted_expanded_page_bytes": 9973760,
+          "flush_attempted_requested_bytes": 9969440,
+          "flush_expanded_page_bytes": 9973760,
+          "flush_msync_attempted_argument_bytes": 9969952,
+          "flush_msync_attempted_calls": 21,
+          "flush_msync_successful_argument_bytes": 9969952,
+          "flush_msync_successful_calls": 21,
+          "flush_successful_calls": 21,
+          "flush_successful_requested_bytes": 9969440,
+          "mapping_registry_overflow_calls": 0,
+          "read_attempted_bytes": 389513925,
+          "read_attempted_calls": 838418,
+          "read_successful_bytes": 389513925,
+          "read_successful_calls": 838418,
+          "registered_mappings": 0,
+          "write_adjacent_transitions": 0,
+          "write_attempted_bytes": 467104,
+          "write_attempted_calls": 591,
+          "write_backward_transitions": 304,
+          "write_mapping_switches": 2,
+          "write_nonadjacent_transitions": 589,
+          "write_overlap_previous_calls": 0,
+          "write_successful_bytes": 467104,
+          "write_successful_calls": 591
+        },
+        "whole_scenario_application_io": {
+          "dax_operations_excluded": 0,
+          "fence_all_attempted_calls": 0,
+          "fence_all_successful_calls": 0,
+          "fence_data_attempted_calls": 47,
+          "fence_data_successful_calls": 47,
+          "flush_attempted_calls": 50,
+          "flush_attempted_expanded_page_bytes": 17960960,
+          "flush_attempted_requested_bytes": 17937824,
+          "flush_expanded_page_bytes": 17960960,
+          "flush_msync_attempted_argument_bytes": 17941600,
+          "flush_msync_attempted_calls": 50,
+          "flush_msync_successful_argument_bytes": 17941600,
+          "flush_msync_successful_calls": 50,
+          "flush_successful_calls": 50,
+          "flush_successful_requested_bytes": 17937824,
+          "mapping_registry_overflow_calls": 0,
+          "read_attempted_bytes": 582834016,
+          "read_attempted_calls": 1690768,
+          "read_successful_bytes": 582834016,
+          "read_successful_calls": 1690768,
+          "registered_mappings": 4,
+          "write_adjacent_transitions": 263,
+          "write_attempted_bytes": 2982872,
+          "write_attempted_calls": 3121,
+          "write_backward_transitions": 1439,
+          "write_mapping_switches": 2,
+          "write_nonadjacent_transitions": 2855,
+          "write_overlap_previous_calls": 2,
+          "write_successful_bytes": 2982872,
+          "write_successful_calls": 3121
+        }
+      },
+      "validation_speedup": 29.541093143399515,
+      "validation_reduction_percent": 96.61488491591777,
+      "process_speedup_descriptive_only": 14.35721356294182,
+      "baseline_run_timing": {
+        "accounted_ns": 110493751741,
+        "elapsed_ns": 110493950691,
+        "phase_ns": {
+          "cases_including_summary_emission": 110482510710,
+          "engine_create": 278400,
+          "header_and_settings": 10962631
+        },
+        "residual_ns": 198950
+      },
+      "candidate_run_timing": {
+        "accounted_ns": 7689856500,
+        "elapsed_ns": 7690066220,
+        "phase_ns": {
+          "cases_including_summary_emission": 7678702410,
+          "engine_create": 233450,
+          "header_and_settings": 10920640
+        },
+        "residual_ns": 209720
+      },
+      "baseline_setup_timing": {
+        "accounted_ns": 20421488923,
+        "elapsed_ns": 20421523433,
+        "phase_ns": {
+          "collect_wall": 898789822,
+          "expected_model": 7300,
+          "graph_generate": 9650,
+          "instantiate": 209400,
+          "module_compile": 7815303,
+          "seed": 74584736,
+          "storage_create": 1641168,
+          "store_construct": 129030,
+          "temporary_storage_and_observer_setup": 112620,
+          "verify_after_gc": 9715299596,
+          "verify_before_gc": 9722890298
+        },
+        "residual_ns": 34510
+      },
+      "candidate_setup_timing": {
+        "accounted_ns": 1622244456,
+        "elapsed_ns": 1622274156,
+        "phase_ns": {
+          "collect_wall": 886240842,
+          "expected_model": 7450,
+          "graph_generate": 8270,
+          "instantiate": 198780,
+          "module_compile": 7475563,
+          "seed": 73795720,
+          "storage_create": 1642099,
+          "store_construct": 97229,
+          "temporary_storage_and_observer_setup": 80650,
+          "verify_after_gc": 326974291,
+          "verify_before_gc": 325723562
+        },
+        "residual_ns": 29700
+      },
+      "baseline_round_timings": [
+        {
+          "accounted_ns": 29917841678,
+          "elapsed_ns": 29917873988,
+          "phase_ns": {
+            "after_open_observations": 47960,
+            "collect_wall": 902978949,
+            "instantiate": 260009,
+            "mutation_and_expected_model": 200,
+            "storage_open": 115456870,
+            "store_construct": 97900,
+            "store_drop": 2802958,
+            "verify_after_gc": 9604166371,
+            "verify_after_reopen": 9618882709,
+            "verify_before_gc": 9673147752
+          },
+          "residual_ns": 32310
+        },
+        {
+          "accounted_ns": 30045898667,
+          "elapsed_ns": 30045929017,
+          "phase_ns": {
+            "after_open_observations": 45830,
+            "collect_wall": 914681079,
+            "instantiate": 270569,
+            "mutation_and_expected_model": 250,
+            "storage_open": 116989999,
+            "store_construct": 85070,
+            "store_drop": 2167238,
+            "verify_after_gc": 9667313297,
+            "verify_after_reopen": 9698168500,
+            "verify_before_gc": 9646176835
+          },
+          "residual_ns": 30350
+        },
+        {
+          "accounted_ns": 30093262686,
+          "elapsed_ns": 30093300496,
+          "phase_ns": {
+            "after_open_observations": 70990,
+            "collect_wall": 923300232,
+            "instantiate": 349590,
+            "mutation_and_expected_model": 440,
+            "storage_open": 117526358,
+            "store_construct": 86900,
+            "store_drop": 2177068,
+            "verify_after_gc": 9608992987,
+            "verify_after_reopen": 9715690925,
+            "verify_before_gc": 9725067196
+          },
+          "residual_ns": 37810
+        }
+      ],
+      "candidate_round_timings": [
+        {
+          "accounted_ns": 2002848646,
+          "elapsed_ns": 2002884146,
+          "phase_ns": {
+            "after_open_observations": 68020,
+            "collect_wall": 903675606,
+            "instantiate": 346369,
+            "mutation_and_expected_model": 280,
+            "storage_open": 117217910,
+            "store_construct": 101369,
+            "store_drop": 2858038,
+            "verify_after_gc": 327584160,
+            "verify_after_reopen": 329538389,
+            "verify_before_gc": 321458505
+          },
+          "residual_ns": 35500
+        },
+        {
+          "accounted_ns": 2019738541,
+          "elapsed_ns": 2019777901,
+          "phase_ns": {
+            "after_open_observations": 71390,
+            "collect_wall": 914888635,
+            "instantiate": 347710,
+            "mutation_and_expected_model": 280,
+            "storage_open": 116873889,
+            "store_construct": 89270,
+            "store_drop": 2157048,
+            "verify_after_gc": 328200720,
+            "verify_after_reopen": 333600565,
+            "verify_before_gc": 323509034
+          },
+          "residual_ns": 39360
+        },
+        {
+          "accounted_ns": 2029898351,
+          "elapsed_ns": 2029937741,
+          "phase_ns": {
+            "after_open_observations": 70490,
+            "collect_wall": 924455986,
+            "instantiate": 408319,
+            "mutation_and_expected_model": 280,
+            "storage_open": 117599049,
+            "store_construct": 99390,
+            "store_drop": 2233908,
+            "verify_after_gc": 329516548,
+            "verify_after_reopen": 330372948,
+            "verify_before_gc": 325141433
+          },
+          "residual_ns": 39390
+        }
+      ],
+      "growth": {
+        "previous_size": 128,
+        "slot_factor": 4.0,
+        "baseline_validation_factor": 14.30036899811526,
+        "candidate_validation_factor": 4.079434651106208
+      }
+    }
+  ]
+}
