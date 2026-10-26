@@ -1779,51 +1779,6 @@ impl ObjectTable {
         Ok(result)
     }
 
-    /// Release obsolete mapped backing after current resident slots are updated.
-    /// Work counts every
-    /// heap position, including holes and volatile records. Current handles and
-    /// all volatile backing survive; independent backend/view pins remain the
-    /// caller's retirement obligation.
-    pub(crate) fn discard_obsolete_directory_records_step(
-        &mut self,
-        cursor: &mut usize,
-        budget: usize,
-    ) -> Result<ObsoleteRecordCleanup> {
-        self.shared_region_runtime
-            .as_ref()
-            .context("directory cleanup has no runtime")?
-            .ensure_quiescent_cleaner_admission()?;
-        ensure!(
-            budget > 0,
-            "directory record cleanup requires a positive budget"
-        );
-        let mut result = ObsoleteRecordCleanup::default();
-        while result.work < budget {
-            let Some(candidate) = self.heap.record_candidate(*cursor) else {
-                result.done = true;
-                break;
-            };
-            if let Some((handle, header, Some(_))) = candidate {
-                if self
-                    .live_slot(ObjectId {
-                        object_index: header.object_id,
-                    })
-                    .is_ok_and(|slot| slot.current_record == handle)
-                {
-                    result.referenced += 1;
-                } else {
-                    self.heap.discard_unreferenced_record(handle)?;
-                    result.discarded += 1;
-                }
-            }
-            *cursor = cursor
-                .checked_add(1)
-                .context("directory heap cursor overflow")?;
-            result.work += 1;
-        }
-        Ok(result)
-    }
-
     /// Release obsolete heap-record backing only AFTER current mappings have
     /// been conditionally redirected and refreshed. Current slots are checked
     /// individually; aliases continue to resolve through those stable slots.

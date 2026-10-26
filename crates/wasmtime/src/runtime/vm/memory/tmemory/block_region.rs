@@ -7,6 +7,8 @@ mod gc_copy;
 mod gc_retirement_recovery_tests;
 mod retirement_repair;
 #[cfg(test)]
+mod terminal_tail_tests;
+#[cfg(test)]
 pub(crate) use super::durable_log::BlockMeta as GcBlockMeta;
 pub(crate) use super::recovery::{
     certificates::capture_copy_certificates,
@@ -2697,7 +2699,8 @@ fn data_chunk_is_current_stream_tail(
     current_meta: BlockMeta,
     header: DataChunkHeader,
 ) -> Result<bool> {
-    Ok(cached_meta == current_meta
+    Ok(state.current_data_chunk_start == Some(start_block)
+        && cached_meta == current_meta
         && current_meta.is_active_or_sealed()?
         && current_meta.kind()? == kind
         && current_meta.chunk_start == start_block
@@ -2705,6 +2708,7 @@ fn data_chunk_is_current_stream_tail(
         && header.magic == DATA_CHUNK_MAGIC
         && header.stream_id == stream_id
         && header.chunk_seq.checked_add(1) == Some(state.next_data_chunk_seq)
+        && header.next_chunk == NO_NEXT_BLOCK
         && header.chunk_blocks == current_meta.chunk_blocks)
 }
 
@@ -2716,14 +2720,16 @@ fn log_block_is_current_stream_tail(
     current_meta: BlockMeta,
     header: LogBlockHeader,
 ) -> Result<bool> {
-    Ok(cached_meta == current_meta
+    Ok(state.current_log_block_start == Some(start_block)
+        && cached_meta == current_meta
         && current_meta.is_active_or_sealed()?
         && current_meta.kind()? == BlockKind::Log
         && current_meta.chunk_start == start_block
         && current_meta.chunk_blocks == 1
         && header.magic == LOG_BLOCK_MAGIC
         && header.stream_id == stream_id
-        && header.block_seq.checked_add(1) == Some(state.next_log_block_seq))
+        && header.block_seq.checked_add(1) == Some(state.next_log_block_seq)
+        && header.next_block == NO_NEXT_BLOCK)
 }
 
 impl VMemoryBlockRegion {
@@ -2899,7 +2905,23 @@ impl VMemoryBlockRegion {
 
         let chunk_start_block = if let Some(start_block) = state.current_data_chunk_start {
             let header = self.data_chunk_header(start_block)?;
-            let current_kind = self.block_meta(start_block)?.kind()?;
+            let cached_meta = self.block_meta(start_block)?;
+            let current_kind = cached_meta.kind()?;
+            // A stale predecessor must neither receive bytes nor be relinked.
+            // Validate its existing kind so a legitimate kind rollover can
+            // still allocate a successor after this terminal-tail check.
+            ensure!(
+                data_chunk_is_current_stream_tail(
+                    &state,
+                    stream.stream_id,
+                    start_block,
+                    current_kind,
+                    cached_meta,
+                    self.current_block_meta(start_block)?,
+                    header,
+                )?,
+                "transactional data stream tail is stale; refresh before append"
+            );
             if current_kind == kind && self.chunk_remaining_capacity(header)? >= bytes.len() {
                 start_block
             } else {
@@ -2981,6 +3003,17 @@ impl VMemoryBlockRegion {
 
         let log_block = if let Some(start_block) = state.current_log_block_start {
             let header = self.log_block_header(start_block)?;
+            ensure!(
+                log_block_is_current_stream_tail(
+                    &state,
+                    stream.stream_id,
+                    start_block,
+                    self.block_meta(start_block)?,
+                    self.current_block_meta(start_block)?,
+                    header,
+                )?,
+                "transactional log stream tail is stale; refresh before append"
+            );
             if usize::try_from(header.entry_count)
                 .context("transactional log entry count overflow")?
                 < self.log_entry_capacity()
@@ -3959,7 +3992,23 @@ impl DaxPmemBlockRegion {
 
         let chunk_start_block = if let Some(start_block) = state.current_data_chunk_start {
             let header = self.data_chunk_header(start_block)?;
-            let current_kind = self.block_meta(start_block)?.kind()?;
+            let cached_meta = self.block_meta(start_block)?;
+            let current_kind = cached_meta.kind()?;
+            // A stale predecessor must neither receive bytes nor be relinked.
+            // Validate its existing kind so a legitimate kind rollover can
+            // still allocate a successor after this terminal-tail check.
+            ensure!(
+                data_chunk_is_current_stream_tail(
+                    &state,
+                    stream.stream_id,
+                    start_block,
+                    current_kind,
+                    cached_meta,
+                    self.current_block_meta(start_block)?,
+                    header,
+                )?,
+                "transactional data stream tail is stale; refresh before append"
+            );
             if current_kind == kind && self.chunk_remaining_capacity(header)? >= bytes.len() {
                 start_block
             } else {
@@ -4041,6 +4090,17 @@ impl DaxPmemBlockRegion {
 
         let log_block = if let Some(start_block) = state.current_log_block_start {
             let header = self.log_block_header(start_block)?;
+            ensure!(
+                log_block_is_current_stream_tail(
+                    &state,
+                    stream.stream_id,
+                    start_block,
+                    self.block_meta(start_block)?,
+                    self.current_block_meta(start_block)?,
+                    header,
+                )?,
+                "transactional log stream tail is stale; refresh before append"
+            );
             if usize::try_from(header.entry_count)
                 .context("transactional log entry count overflow")?
                 < self.log_entry_capacity()
@@ -5601,7 +5661,23 @@ impl FileBackedMemoryBlockRegion {
 
         let chunk_start_block = if let Some(start_block) = state.current_data_chunk_start {
             let header = self.data_chunk_header(start_block)?;
-            let current_kind = self.block_meta(start_block)?.kind()?;
+            let cached_meta = self.block_meta(start_block)?;
+            let current_kind = cached_meta.kind()?;
+            // A stale predecessor must neither receive bytes nor be relinked.
+            // Validate its existing kind so a legitimate kind rollover can
+            // still allocate a successor after this terminal-tail check.
+            ensure!(
+                data_chunk_is_current_stream_tail(
+                    &state,
+                    stream.stream_id,
+                    start_block,
+                    current_kind,
+                    cached_meta,
+                    self.current_block_meta(start_block)?,
+                    header,
+                )?,
+                "transactional data stream tail is stale; refresh before append"
+            );
             if current_kind == kind && self.chunk_remaining_capacity(header)? >= bytes.len() {
                 start_block
             } else {
@@ -5683,6 +5759,17 @@ impl FileBackedMemoryBlockRegion {
 
         let log_block = if let Some(start_block) = state.current_log_block_start {
             let header = self.log_block_header(start_block)?;
+            ensure!(
+                log_block_is_current_stream_tail(
+                    &state,
+                    stream.stream_id,
+                    start_block,
+                    self.block_meta(start_block)?,
+                    self.current_block_meta(start_block)?,
+                    header,
+                )?,
+                "transactional log stream tail is stale; refresh before append"
+            );
             if usize::try_from(header.entry_count)
                 .context("transactional log entry count overflow")?
                 < self.log_entry_capacity()

@@ -1296,3 +1296,27 @@ capture-inventory gate remains unchanged. Production control recovery is still
 disabled; reader classification, allocator restoration and capture publication
 must be integrated and tested before activation. Original Wasmtime/WasmGC
 collector directories were checked against the task baseline and are unchanged.
+
+### Reject stale append tails before mutation
+
+Both data/log tail predicates now require the current stream pointer and a
+terminal successor link, in addition to generation/owner/sequence checks. All
+six File/DAX/VMemory direct append paths enforce the same condition before
+writes or cursor changes. Legitimate capacity/kind rollover still works.
+DurableRegionLog callers hold the allocator lock across precheck, conditional
+refresh and append; stale linked predecessors trigger that existing refresh.
+Raw-copy reservation and commit-LP patching are separate paths under audit.
+
+Eight focused tests passed, including actual two-handle file snapshots,
+generation mutation, zero-write refusal and successor adoption. Full default:
+**1661 passed, 0 failed, 11 ignored** (43.45s). Full MVCC: **1803 passed,
+0 failed, 11 ignored** (47.12s). The first build failed only because a DAX
+fixture called a nonexistent convenience helper; the corrected fixture uses
+the existing allocation API. [Exact source/log hashes and commands](gc-evidence/2026-10-26-terminal-tail-runtime.json)
+are recorded. DAX tests are not device power-loss evidence.
+
+The same tested snapshot removes the unused directory-specific resident cleanup
+method; no call sites remained. Mapping-aware chunk cleanup and volatile record
+compaction remain. Native Wasmtime/WasmGC collectors are unchanged. This is a
+prerequisite for exact successor reservation, not completion of captured-floor
+installation or safe history/control rollover.

@@ -1,0 +1,47 @@
+{
+  "base": "fbc6094e210f6c4d2392654f49ea6a3934b1b74b",
+  "sources": {
+    "crates/wasmtime/src/runtime/transaction/object_table.rs": "7dce80dbcdca5142ebfa38488fd3ec00a2dd647d4430bce428e9e98ed220aad2",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs": "c545e2191a568f246faf358cfd42aa88fda3bf475ec006e13f66b40d3c6a96af",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/terminal_tail_tests.rs": "d6e9ca2d5b93e0ab45985decd7eca7f9a605e83fc06b115c87666df885c58a9d"
+  },
+  "environment": {
+    "CARGO_NET_OFFLINE": "true",
+    "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target"
+  },
+  "runs": [
+    {
+      "command": "cargo test --offline -j4 -p wasmtime --lib terminal_tail_ -- --nocapture",
+      "log": "/tmp/transaction-gc-terminal-tail-focused-fixed.log",
+      "sha256": "10f6e1150db187f504338187b8d3292807944874c40586512967b6661564bbbe",
+      "passed": 8,
+      "ignored": 0,
+      "seconds": 0.01
+    },
+    {
+      "command": "cargo test --offline -j4 -p wasmtime --lib -- --test-threads=4",
+      "log": "/tmp/transaction-gc-terminal-tail-full-default.log",
+      "sha256": "bd93cb99a258487b1f9a5b00c1697efdfca3c726d249809bd808a71ca05e9ccc",
+      "passed": 1661,
+      "ignored": 11,
+      "seconds": 43.45
+    },
+    {
+      "command": "cargo test --offline -j4 -p wasmtime --lib --features transaction-mvcc -- --test-threads=4",
+      "log": "/tmp/transaction-gc-terminal-tail-full-mvcc.log",
+      "sha256": "1b5726109bb2910f4463eaa259d3938719e3b0dae660c2820446000567640de1",
+      "passed": 1803,
+      "ignored": 11,
+      "seconds": 47.12
+    }
+  ],
+  "initial_failure": {
+    "log": "/tmp/transaction-gc-terminal-tail-focused.log",
+    "sha256": "87a3e1b5d96008a7271202fe118549e141d1690ec1cc6df1052eb009487fca29",
+    "cause": "DAX test fixture called nonexistent alloc_data_chunk helper; changed macro to alloc_data_chunk_for_kind, no runtime relaxation."
+  },
+  "limits": [
+    "DAX tests use the existing test backend, not actual device power-loss testing.",
+    "Terminal links and metadata checks do not install captured floors or provide production history retirement authority."
+  ]
+}
