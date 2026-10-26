@@ -1,0 +1,143 @@
+[
+  {
+    "name": "CopySafe",
+    "module": "CopyCertificate.tla",
+    "config": "CopySafe.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "CopyLiveness",
+    "module": "CopyCertificate.tla",
+    "config": "CopyLiveness.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "ConflictingOrdinarySafe",
+    "module": "CopyCertificate.tla",
+    "config": "ConflictingOrdinarySafe.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "EarlyPublish",
+    "module": "CopyCertificate.tla",
+    "config": "EarlyPublish.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "PublishedCopyComplete"
+  },
+  {
+    "name": "LostCanonicalOrigin",
+    "module": "CopyCertificate.tla",
+    "config": "LostCanonicalOrigin.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "CanonicalOriginalStable"
+  },
+  {
+    "name": "WrongPrevious",
+    "module": "CopyCertificate.tla",
+    "config": "WrongPrevious.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "PreviousSourceExact"
+  },
+  {
+    "name": "ChangedContent",
+    "module": "CopyCertificate.tla",
+    "config": "ChangedContent.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "LogicalContentStable"
+  },
+  {
+    "name": "ChangedLayout",
+    "module": "CopyCertificate.tla",
+    "config": "ChangedLayout.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "LogicalLayoutStable"
+  },
+  {
+    "name": "ReadRetiredOrigin",
+    "module": "CopyCertificate.tla",
+    "config": "ReadRetiredOrigin.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "RecoveryReadSafe"
+  },
+  {
+    "name": "RequireOldProof",
+    "module": "CopyCertificate.tla",
+    "config": "RequireOldProof.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "CleanRecoverySucceeds"
+  },
+  {
+    "name": "AcceptUncommittedCopy",
+    "module": "CopyCertificate.tla",
+    "config": "AcceptUncommittedCopy.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "OnlyCommittedAdmission"
+  },
+  {
+    "name": "IgnoreOrdinaryConflict",
+    "module": "CopyCertificate.tla",
+    "config": "IgnoreOrdinaryConflict.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "OrdinaryConflictRejected"
+  },
+  {
+    "name": "ReuseLiveSource",
+    "module": "CopyCertificate.tla",
+    "config": "ReuseLiveSource.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "CurrentSourceReadable"
+  },
+  {
+    "name": "RetireWithoutReceipt",
+    "module": "CopyCertificate.tla",
+    "config": "RetireWithoutReceipt.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "RetirementHasReceipt"
+  },
+  {
+    "name": "LostAckAssumeAbsent",
+    "module": "CopyCertificate.tla",
+    "config": "LostAckAssumeAbsent.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "CurrentProofKept"
+  },
+  {
+    "name": "WitnessIndependentRecovery",
+    "module": "CopyCertificate.tla",
+    "config": "WitnessIndependentRecovery.cfg",
+    "expect": "invariant",
+    "category": "witness",
+    "invariant": "NoIndependentRecoveryWitness"
+  },
+  {
+    "name": "WitnessLostAckCommit",
+    "module": "CopyCertificate.tla",
+    "config": "WitnessLostAckCommit.cfg",
+    "expect": "invariant",
+    "category": "witness",
+    "invariant": "NoLostAckCommitWitness"
+  },
+  {
+    "name": "WitnessLostAckAbsent",
+    "module": "CopyCertificate.tla",
+    "config": "WitnessLostAckAbsent.cfg",
+    "expect": "invariant",
+    "category": "witness",
+    "invariant": "NoLostAckAbsentWitness"
+  }
+]

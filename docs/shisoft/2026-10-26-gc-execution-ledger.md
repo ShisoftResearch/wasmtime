@@ -414,3 +414,23 @@ representation tests rather than end-to-end scan-recovery evidence.
 - `crates/wasmtime/src/runtime/transaction/persist/gc_copy/certificate.rs` SHA-256 `43af2017b26e13da9b44a5e3e3cd6f1c05f98c0e430713df48db1a242f4c473e`.
 - `/tmp/transaction-gc-certificate-codec.log` SHA-256 `1379142558e7c3e3eec3df096ccc94131bee381b29a4566d626f9b521d07a40f`.
 - `/tmp/transaction-gc-certificate-codec-mvcc.log` SHA-256 `96ddfe6f693987d2fa11ca7495db177f69e2b33d92ea394f1763fe46413f86d3`.
+
+### Full copy-component gate and scanner provenance
+
+Coordinator independently executed the frozen copy-component suite: **18/18**
+outcomes matched (three positive, twelve fault controls, three reachability
+witnesses), with each positive exploring 2,015 states. All executed input hashes
+were compared to worktree sources before preserving
+`gc-evidence/2026-10-26-scan-copy-tlc.json`. The runner now snapshots model,
+configs, manifest, itself and the TLC jar and executes those exact bytes.
+Graph liveness and physical receipt/rollover composition remain open.
+
+`CommittedStreamCursor` now emits `CommittedPublicationIdentity` with scoped
+transaction ID, exact final LP address/generation/sequence/entry, and ordinal
+counting every transaction entry. The final LP is known before any entry is
+emitted. A new test spans blocks, abandons an uncommitted prefix, repeats a
+logical ID in a later transaction and compares four slice sizes. Five scanner
+tests passed in each default/MVCC focused run. Full library validation is in
+progress. The current downstream old directory reducer still discards this
+new metadata; carrying it into the scan-native resident winner is remaining
+integration work, not completed by this event change.
