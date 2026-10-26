@@ -1,4 +1,5 @@
 use super::*;
+use crate::runtime::transaction::persist::gc_control::{ControlBatchAccumulator, ControlBatchId};
 use crate::runtime::vm::memory::tmemory::block_region::{
     FileBackedMemoryBlockRegion, PersistentGcRegion,
 };
@@ -8,13 +9,47 @@ fn append(
     serial: u64,
     committed: bool,
 ) -> (TxLogEntry, u32) {
+    let payload = envelope(region, 0, serial).encode().unwrap();
+    append_payload(region, serial, committed, serial, serial, payload)
+}
+
+fn envelope(
+    region: &FileBackedMemoryBlockRegion,
+    region_index: u32,
+    serial: u64,
+) -> ControlEnvelope {
+    let incarnation = region.view().storage_incarnation().unwrap();
+    // Fixture-only nonce assignment. Runtime must scan its durable high-water.
+    ControlBatchAccumulator::new(ControlBatchId {
+        scope: ControlScope {
+            incarnation_high: incarnation.high,
+            incarnation_low: incarnation.low,
+            region: region_index,
+        },
+        serial,
+        nonce: serial,
+    })
+    .unwrap()
+    .finish()
+    .unwrap()
+    .0
+}
+
+fn append_payload(
+    region: &mut FileBackedMemoryBlockRegion,
+    serial: u64,
+    committed: bool,
+    epoch: u64,
+    sequence: u64,
+    payload: Vec<u8>,
+) -> (TxLogEntry, u32) {
     let txid = (serial % 1000) as u32;
     let record = RecoveredGcRecord {
         stream_id: GC_CONTROL_STREAM,
         txid,
-        epoch: serial,
-        sequence: serial,
-        payload: b"GCB1test-payload".to_vec(),
+        epoch,
+        sequence,
+        payload,
     };
     let stream = region.stream_cursor(GC_CONTROL_STREAM);
     let data_stream = region.stream_cursor(0x4000_0000 | GC_CONTROL_STREAM);
@@ -132,7 +167,7 @@ fn control_selects_newest_committed_before_missing_corrupt_or_reused_body() {
             }
             _ => unreachable!(),
         }
-        assert_eq!(old.read_envelope(&region.view(), 0).unwrap().epoch, 1);
+        assert_eq!(old.read_envelope(&region.view(), 0).unwrap().id.serial, 1);
         let selected = latest(&region);
         assert_eq!(selected.serial(), 2);
         assert!(selected.read_envelope(&region.view(), 0).is_err());
@@ -158,7 +193,7 @@ fn control_ignores_obsolete_body_and_uncommitted_higher_serial() {
     let selected = latest(&region);
     assert_eq!(selected.serial(), 2);
     assert_eq!(
-        selected.read_envelope(&region.view(), 0).unwrap().sequence,
+        selected.read_envelope(&region.view(), 0).unwrap().id.serial,
         2
     );
 }
@@ -200,7 +235,7 @@ fn control_bootstrap_survives_prefix_removal_and_physical_reuse() {
     let selected = latest(&region);
     assert_eq!(selected.serial(), 2);
     assert_eq!(
-        selected.read_envelope(&region.view(), 0).unwrap().sequence,
+        selected.read_envelope(&region.view(), 0).unwrap().id.serial,
         2
     );
     region.flush(0, region.view().bytes_len()).unwrap();
@@ -214,7 +249,8 @@ fn control_bootstrap_survives_prefix_removal_and_physical_reuse() {
         recovered
             .read_envelope(&reopened.view(), 0)
             .unwrap()
-            .sequence,
+            .id
+            .serial,
         2
     );
     // Discovery independence alone does not authorize prefix retirement. These
@@ -324,7 +360,7 @@ fn control_serial_is_u64_independent_of_transaction_id() {
     let selected = latest(&region);
     assert_eq!(selected.serial(), high);
     assert_eq!(
-        selected.read_envelope(&region.view(), 0).unwrap().sequence,
+        selected.read_envelope(&region.view(), 0).unwrap().id.serial,
         high
     );
 }
@@ -405,4 +441,82 @@ fn control_selected_envelope_binds_companion_data_stream() {
             .to_string()
             .contains("data stream mismatch")
     );
+}
+
+#[test]
+fn control_typed_envelope_rejects_mismatch_and_unknown_schema_without_fallback() {
+    let directory = tempfile::tempdir().unwrap();
+    for damage in [
+        "inner-serial",
+        "inner-region",
+        "incarnation-high",
+        "incarnation-low",
+        "outer-epoch",
+        "outer-sequence",
+        "old-gcb1",
+        "unknown-schema",
+        "zero-nonce",
+        "class-count",
+        "extra-bytes",
+    ] {
+        let mut region =
+            FileBackedMemoryBlockRegion::create_for_test(&directory.path().join(damage), 128)
+                .unwrap();
+        append(&mut region, 1, true);
+        let old = latest(&region);
+        let mut current = envelope(&region, 0, 2);
+        let mut epoch = 2;
+        let mut sequence = 2;
+        match damage {
+            "inner-serial" => current.id.serial = 3,
+            "inner-region" => current.id.scope.region = 1,
+            "incarnation-high" => current.id.scope.incarnation_high ^= 1,
+            "incarnation-low" => current.id.scope.incarnation_low ^= 1,
+            "outer-epoch" => epoch = 3,
+            "outer-sequence" => sequence = 3,
+            _ => {}
+        }
+        let mut payload = current.encode().unwrap();
+        match damage {
+            // Keep the frame length correct so rejection must inspect schema.
+            "old-gcb1" => payload[..8].copy_from_slice(b"GCB1test"),
+            "unknown-schema" => payload[7] = b'2',
+            "zero-nonce" => payload[40..48].fill(0),
+            "class-count" => payload[56..64].copy_from_slice(&1u64.to_le_bytes()),
+            "extra-bytes" => payload.push(0),
+            _ => {}
+        }
+        // Re-encode the outer GC record so its CRC is valid. These are typed
+        // identity/framing failures, not incidental outer checksum failures.
+        append_payload(&mut region, 2, true, epoch, sequence, payload);
+        let selected = latest(&region);
+        assert_eq!(selected.serial(), 2);
+        assert_eq!(old.read_envelope(&region.view(), 0).unwrap().id.serial, 1);
+        assert!(
+            selected.read_envelope(&region.view(), 0).is_err(),
+            "{damage}"
+        );
+        assert_eq!(
+            latest(&region),
+            selected,
+            "invalid newest body must not change selection"
+        );
+    }
+}
+
+#[test]
+fn control_typed_envelope_binds_nonzero_region_and_returns_structural_metadata() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut region =
+        FileBackedMemoryBlockRegion::create_for_test(&directory.path().join("region-seven"), 128)
+            .unwrap();
+    let expected = envelope(&region, 7, 9);
+    append_payload(&mut region, 9, true, 9, 9, expected.encode().unwrap());
+    let mut cursor = ControlSealCursor::default();
+    while !cursor.step(&region.view(), 7, 1).unwrap() {}
+    let selected = cursor.latest().unwrap().unwrap();
+    assert_eq!(selected.read_envelope(&region.view(), 7).unwrap(), expected);
+    assert!(selected.read_envelope(&region.view(), 0).is_err());
+    // No carrier scan/semantic validation or certified-start construction is
+    // performed by this bootstrap API.
 }

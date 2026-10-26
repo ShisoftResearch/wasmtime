@@ -509,3 +509,59 @@ fn no_64k_limit_and_root_abi_is_checked() {
         );
     }
 }
+
+#[test]
+fn empty_resume_rejects_skipped_sequence_and_exhaustion_on_encode_and_decode() {
+    let mut base = cut();
+    base.closed.generation = 0; // Generation zero is a valid stored identity.
+    base.resume = ControlResume::FullyRetiredEmpty {
+        next_log_sequence: base.closed.sequence + 1,
+        next_data_sequence: 7,
+    };
+    let valid = ControlCarrier {
+        id: id(),
+        ordinal: 1,
+        payload: ControlPayload::Cut(base.clone()),
+    };
+    let bytes = valid.encode().unwrap();
+    assert_eq!(ControlCarrier::decode(&bytes).unwrap(), valid);
+    let next_at = CARRIER_BYTES + 56;
+    let sequence_at = CARRIER_BYTES + 32;
+    for next in [base.closed.sequence, base.closed.sequence + 2, u32::MAX] {
+        let mut invalid = base.clone();
+        invalid.resume = ControlResume::FullyRetiredEmpty {
+            next_log_sequence: next,
+            next_data_sequence: 7,
+        };
+        assert!(
+            ControlCarrier {
+                id: id(),
+                ordinal: 1,
+                payload: ControlPayload::Cut(invalid)
+            }
+            .encode()
+            .is_err()
+        );
+        let mut bad = bytes.clone();
+        bad[next_at..next_at + 4].copy_from_slice(&next.to_le_bytes());
+        assert!(ControlCarrier::decode(&bad).is_err());
+    }
+    base.closed.sequence = u32::MAX;
+    base.resume = ControlResume::FullyRetiredEmpty {
+        next_log_sequence: 0,
+        next_data_sequence: 7,
+    };
+    assert!(
+        ControlCarrier {
+            id: id(),
+            ordinal: 1,
+            payload: ControlPayload::Cut(base)
+        }
+        .encode()
+        .is_err()
+    );
+    let mut overflow = bytes;
+    overflow[sequence_at..sequence_at + 4].copy_from_slice(&u32::MAX.to_le_bytes());
+    overflow[next_at..next_at + 4].fill(0);
+    assert!(ControlCarrier::decode(&overflow).is_err());
+}

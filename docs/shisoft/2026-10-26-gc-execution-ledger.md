@@ -861,3 +861,45 @@ repair before claiming crash-resumable physical retirement/storage bounds.
 This checkpoint does not claim that issue solved. Semantic control publication,
 all-class replay, true history removal, genesis-stream capture and allocator
 floor seeding also remain required before activation.
+
+## Increasing-scale saved-MVCC matrix
+
+All 18 supported workload/size cells passed at 32, 128 and 512 nodes, three
+measured rounds each: unchanged heaps, few updates, root removal, churn, large
+roots and large arrays. Parent independently revalidated 54 measurement rows,
+18 semantic/reopen summaries and all 71 artifact hashes. The saved executable
+matches the preceding MVCC runtime evidence. Source changes made after its build
+are not attributed to this measurement.
+
+The backend used tmpfs, not an SSD or DAX device. Counts distinguish metadata,
+copy payload, application write calls, file allocation and process high-water
+memory. Missing component RAM, device traffic, free/obsolete byte accounting and
+other-backend measurements remain unsupported. No long-run storage bound is
+claimed. At size512 the array scenario took 102.5 seconds overall but only 2.8
+seconds in measured GC; phase attribution is needed before choosing an
+optimization. Sparse-ID and dedicated multi-node-cycle measurements are still
+missing. [Report and matrix](2026-10-26-gc-scale-matrix.md).
+
+## Strict control envelope and flat carrier scan
+
+Bootstrap now decodes the typed GCSL envelope, checks its exact encoded length,
+selected LP serial, physical scope and outer wrapper identity, and rejects the
+old placeholder GCB1 format without fallback. Empty-prefix resume descriptors
+require exact checked successor sequence. A separate reserved main-log carrier
+stream is explicitly excluded from ordinary application origins/replay.
+
+The inactive carrier scanner discovers committed singleton LPs in logical order,
+reads only the selected attempt nonce, rechecks selected log identity, validates
+body scope/wrapper ordinals and verifies complete SHA-256 batch closure before
+returning any records. Tests cover missing/provisional/duplicate records, old
+corrupt bodies, mixed transactions across blocks, scope changes, explicit empty
+batches and actual old-prefix removal/reuse/reopen. A changed-generation fixture
+was corrected to update the allocator's resident metadata view as well as storage;
+no validation check was relaxed. Native Wasmtime collectors remain unchanged.
+
+Focused control checks passed **36/36**; full library suites passed **1,562 default
+and 1,701 MVCC**, zero failures and ten ignored each, on the same source hashes.
+Normal production recovery still rejects the new authority pending semantic
+capture/discharge and replay integration. Decoded records do not mint certified
+starts or authorize retirement. No memory-bound or constant-step claim is made.
+[Exact source/command/log evidence](gc-evidence/2026-10-26-control-carrier-runtime.json).

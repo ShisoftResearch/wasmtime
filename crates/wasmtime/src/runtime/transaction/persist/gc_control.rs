@@ -185,8 +185,8 @@ impl ControlCut {
             ControlResume::FullyRetiredEmpty {
                 next_log_sequence, ..
             } => ensure!(
-                next_log_sequence > self.closed.sequence,
-                "empty control boundary regresses log sequence"
+                self.closed.sequence.checked_add(1) == Some(next_log_sequence),
+                "empty control boundary lacks exact next log sequence"
             ),
         }
         Ok(())
@@ -601,6 +601,7 @@ pub(crate) struct ControlEnvelope {
     pub(crate) digest: [u8; 32],
 }
 impl ControlEnvelope {
+    pub(crate) const ENCODED_LEN: usize = ENVELOPE_BYTES;
     fn validate(&self) -> Result<()> {
         self.id.validate()?;
         let sum = self.counts.iter().try_fold(0u64, |sum, n| {

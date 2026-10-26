@@ -7,6 +7,10 @@
 
 use super::committed_scan::ReplayPosition;
 use super::*;
+use crate::runtime::transaction::persist::gc_control::{ControlEnvelope, ControlScope};
+
+mod carriers;
+pub(crate) use carriers::GC_CARRIER_STREAM;
 
 mod certified_start;
 pub(crate) use certified_start::{CertifiedResume, CertifiedStreamStart};
@@ -32,7 +36,7 @@ impl ControlSeal {
         self,
         view: &BlockRegionBackendView<'_>,
         region: u32,
-    ) -> Result<RecoveredGcRecord> {
+    ) -> Result<ControlEnvelope> {
         ensure!(
             region == self.region && view.storage_incarnation()? == self.position.incarnation,
             "control seal storage scope mismatch"
@@ -70,16 +74,33 @@ impl ControlSeal {
             self.entry.data_block,
             self.entry.data_offset,
             &mut |header, _, payload| {
+                // The selected seal has a fixed-size typed envelope. Check
+                // this before the GC decoder copies its payload into a Vec.
+                ensure!(
+                    payload.len() == ControlEnvelope::ENCODED_LEN + 16,
+                    "selected control envelope has invalid encoded length"
+                );
                 validate_gc_record_blocks(view, self.entry, payload.len())?;
                 let record =
                     RecoveredGcRecord::decode(header, payload, GC_CONTROL_STREAM, self.entry)?;
                 ensure!(
-                    record.epoch == self.serial()
-                        && record.sequence == self.serial()
-                        && record.payload.starts_with(b"GCB1"),
+                    record.epoch == self.serial() && record.sequence == self.serial(),
                     "selected control bundle envelope identity mismatch"
                 );
-                result = Some(record);
+                let envelope = ControlEnvelope::decode(&record.payload)?;
+                ensure!(
+                    envelope.id.serial == self.serial()
+                        && envelope.id.scope
+                            == ControlScope {
+                                incarnation_high: self.position.incarnation.high,
+                                incarnation_low: self.position.incarnation.low,
+                                region,
+                            },
+                    "selected control envelope scope or serial mismatch"
+                );
+                // Structural decoding alone does not validate carrier closure,
+                // captured semantics, or authorize a certified replay start.
+                result = Some(envelope);
                 Ok(())
             },
         )?;

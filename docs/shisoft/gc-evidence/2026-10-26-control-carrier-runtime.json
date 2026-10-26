@@ -1,0 +1,52 @@
+{
+  "base_commit": "3afb30f730babdca67c3973a1ad5a3e50621e4d7",
+  "sources": {
+    "crates/wasmtime/src/runtime/transaction/persist/gc_control.rs": "ec88854188a5afea2460c85b2db6f4d5ea78305bed4c463fc5ca762821def34f",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_control/tests.rs": "7a0cb486e00e3ffbafadb588f7a34a27c4902e162bb5900d2931330c711efcc0",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_copy/origin_index.rs": "e4419c16646c3201be449dfd53cb119a1558f6e2886af9d5345fe81a3f64370c",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery.rs": "86853ea5301a42628f2e01a01b6f016eadc68032906b2a778caadf9b2d4cfae7",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/closed_cuts.rs": "037c363752fb4be2884212f23714fba515df5c132cd17d2e9d9a333c6ad556fe",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control.rs": "d87d7fc415ec07e6dda893f3d1974f41e9960bb2721b5cbdfe8cd2574d2a1f08",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/carriers.rs": "875a0d16be793642f0c554cdacd7b536a3bb67ef7c6e467bc3d162c450aefdec",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/carriers/tests.rs": "309d05942fd562e0092e03abca3365dd74a67107ec2a5a1311d98820ea181101",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/tests.rs": "af95db01a5dbb55fec662b5f2287ca0a6334aba354e0773e11a1128aeb71589c"
+  },
+  "scope": "Strict typed control envelope bootstrap and flat committed carrier scanning. These remain inactive structural foundations, not semantic trim authority. Original Wasmtime GC unchanged.",
+  "environment": {
+    "CARGO_NET_OFFLINE": "true",
+    "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target"
+  },
+  "runs": [
+    {
+      "feature": "default",
+      "command": "cargo test -p wasmtime --lib --offline -j4 -- --test-threads=4",
+      "log": "/tmp/transaction-gc-carrier-full-default.log",
+      "sha256": "83e204042b9bdc622f42343dc75183b4fe97f78f42be19c70246d1544af5e688",
+      "result": "test result: ok. 1562 passed; 0 failed; 10 ignored; 0 measured; 0 filtered out; finished in 42.35s"
+    },
+    {
+      "feature": "mvcc",
+      "command": "cargo test -p wasmtime --lib --features transaction-mvcc --offline -j4 -- --test-threads=4",
+      "log": "/tmp/transaction-gc-carrier-full-mvcc.log",
+      "sha256": "c08de92522915f8fa1188424ff94323a985fbc017dca3cb688eb0c73654ab0a6",
+      "result": "test result: ok. 1701 passed; 0 failed; 10 ignored; 0 measured; 0 filtered out; finished in 46.10s"
+    }
+  ],
+  "focused": {
+    "log": "/tmp/transaction-gc-control-carriers-second.log",
+    "sha256": "ef8eef06d8b50a47133880fa1da40c8fddf8b12cf2f8d982fa89e7b5f3260f3d",
+    "result": "36 passed; 0 failed"
+  },
+  "superseded_fixture_failure": {
+    "log": "/tmp/transaction-gc-control-carriers-first.log",
+    "sha256": "aac80202c507830f47f3f8274851cf89dff1c7fd95f9287e422b8933303ab016",
+    "reason": "Raw mapped metadata change did not update backend resident metadata; fixture now uses allocator metadata write so the scanned view observes the changed generation."
+  },
+  "limitations": [
+    "No semantic batch completeness/provenance/cut validation or production carrier writer/admission.",
+    "No history retirement authorization, no source body eligibility from a decoded carrier alone.",
+    "Carrier setup/decoding buffers scale with retained metadata and batch bytes; one operation may decode a full carrier.",
+    "Physical partial-retirement crash/reuse repair and its formal gate remain pending.",
+    "No external integration or device-performance measurements at this runtime checkpoint."
+  ]
+}

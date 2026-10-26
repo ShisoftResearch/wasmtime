@@ -336,10 +336,10 @@ pub(crate) fn recover_region_with_region_index(
         "unsupported durable object-directory storage format"
     );
     ensure!(
-        !discovered
-            .streams
-            .iter()
-            .any(|stream| (stream.stream_id & 0x3fff_ffff) == control::GC_CONTROL_STREAM),
+        !discovered.streams.iter().any(|stream| matches!(
+            stream.stream_id & 0x3fff_ffff,
+            control::GC_CONTROL_STREAM | control::GC_CARRIER_STREAM
+        )),
         "unsupported GC control authority: semantic bundle recovery is not implemented"
     );
     let gc_manifest = if discovered
@@ -1621,6 +1621,7 @@ fn discover_streams_impl(
                     crate::runtime::transaction::PAGED_GC_STREAM
                         | closed_cuts::REMOVED_DIRECTORY_STREAM
                         | control::GC_CONTROL_STREAM
+                        | control::GC_CARRIER_STREAM
                 ) || (header.stream_id == crate::runtime::transaction::GC_RELOCATION_STREAM
                     && data_chunk_index.is_some())
                 {
@@ -1650,6 +1651,7 @@ fn discover_streams_impl(
                         | crate::runtime::transaction::GC_COPY_STREAM
                         | closed_cuts::REMOVED_DIRECTORY_STREAM
                         | control::GC_CONTROL_STREAM
+                        | control::GC_CARRIER_STREAM
                 ) {
                     retain_latest_gc_part(chunks, header.chunk_seq, start_block)?;
                     // Addressed GC pages use their own validated reader. They
@@ -1744,6 +1746,7 @@ fn replay_stream(
             | crate::runtime::transaction::GC_RELOCATION_STREAM
             | closed_cuts::REMOVED_DIRECTORY_STREAM
             | control::GC_CONTROL_STREAM
+            | control::GC_CARRIER_STREAM
     ) {
         return Ok(replay);
     }
