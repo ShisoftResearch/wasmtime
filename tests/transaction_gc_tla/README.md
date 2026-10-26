@@ -15,13 +15,19 @@ python3 tests/transaction_gc_tla/check.py --jar /path/to/tla2tools.jar
 ```
 
 The runner also accepts `TLA2TOOLS` or defaults to
-`~/.local/lib/tla2tools.jar`. Each process has a 1 GiB Java heap and two TLC
-workers by default. Use `--suite progress`, `--suite checkpoint`,
-`--suite relocation`, or `--suite directory_checkpoint` for a subset.
-`--timeout` limits each configuration;
+`~/.local/lib/tla2tools.jar`. Processes use a 1 GiB Java heap, or 2 GiB for
+`incremental_directory`, and two TLC workers by default. Use `--suite progress`,
+`--suite checkpoint`, `--suite relocation`, `--suite directory_checkpoint`, or
+`--suite incremental_directory` for a subset. The larger new suite benefits from
+`--workers 8`. `--timeout` limits each configuration (default 300 seconds, or
+1800 for the incremental-directory suite);
 timeouts are failures, not successful checks. Logs, counterexamples, commands,
 source hashes, state counts, and `report.json` go to a temporary directory or
-the supplied `--output-dir`. No simulator, depth cutoff, or symmetry reduction
+the supplied `--output-dir`, which must be outside the repository. Generated
+state caches are removed after each terminal check; `--keep-states` retains them.
+Logs and counterexamples remain. For large checks, use an output directory on a
+filesystem with enough quota; a full or quota-limited temporary filesystem is
+a failed check, not protocol evidence. No simulator, depth cutoff, or symmetry reduction
 is used. Positive configurations exhaust their reachable finite state spaces;
 negative configurations stop at an expected counterexample.
 
@@ -72,8 +78,21 @@ A separate two-generation model added four matched checks before the changed
 runtime phase order was authorized. Safety and finite-crash liveness each
 exhausted 62 distinct states; both negative controls produced the required
 `CrashBaseReadable` violation. Independent coordinator evidence is in
-`/tmp/transaction-gc-replacement-parent/report.json`. The combined suite has
+`/tmp/transaction-gc-replacement-parent/report.json`. At that point the suite had
 **51 expectations: fourteen positive and thirty-seven negative**.
+
+The October 26 [incremental-directory suite](incremental_directory/README.md)
+adds **24 matched outcomes** before dependent runtime edits: four positive
+checks, fifteen unsafe controls, and five separately labelled reachability
+witnesses. Its main safety and fair-progress checks each exhaust 10,474,280
+distinct states; the stable-range structural quotient has five states. The
+independent gate is recorded in
+`/home/shisoft/.cache/wasmtime-gc-tlc/incremental-directory-parent/report.json`
+and preserved in
+[`gc-evidence/2026-10-26-incremental-directory-tlc.json`](../../docs/shisoft/gc-evidence/2026-10-26-incremental-directory-tlc.json).
+The combined runner now has **75 expectations: eighteen positive checks,
+fifty-two unsafe controls, and five reachability witnesses**. These are finite
+protocol checks with the bounds documented in each suite.
 
 ## Protocol obligations carried into implementation
 
@@ -84,6 +103,7 @@ exhausted 62 distinct states; both negative controls produced the required
 | [Committed cuts](checkpoint/README.md) | Advance recovery positions only across resolved committed boundaries; publish derived information with its covered frontier before deleting source logs/images/layouts. |
 | [Relocation](relocation/README.md) | Persist the complete copy, conditionally publish against the expected source, preserve logical identity/version/time, wait for all pins, and durably advance generations before reuse. |
 | [Directory checkpoint](directory_checkpoint/README.md) | Publish a complete object base with exact closed transaction cuts; replay newer application and relocation tails; skip covered object payloads before reading reclaimed storage; retain nonobject history, boundary blocks, and allocation high-water state. |
+| [Incremental directory](incremental_directory/README.md) | Reuse pages only at the same stable identity prefix/level with exact immutable contents; publish complete roots and cuts after dependencies; preserve shared pages across generations, prune deleted ranges, and distinguish previous from attempted publication after errors. |
 
 The insufficient-budget control demonstrates that fair scheduling alone does
 not guarantee progress when one operation cannot fit. Runtime validation or

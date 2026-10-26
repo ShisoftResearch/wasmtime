@@ -4,20 +4,37 @@
 //! must not validate its source: post-checkpoint relocation may already have
 //! retired that source. Recovery resolves the protected tail first.
 //!
-//! Each checkpoint rebuilds the full sorted snapshot: memory is bounded, but
-//! reads and persisted bytes grow with the live-object count. There is no
-//! unchanged-page reuse or dirty-only persistence as in the PGC mark tree.
+//! Current writers stream a complete sorted snapshot through a stable-key
+//! radix tree, reusing exact unchanged page references. Reads still grow with
+//! current entries; persisted directory pages follow changed ranges/paths.
+//! Version-one positional trees remain readable and migrate on the next capture.
 
-use super::context::{self, ContextBuilder, ContextTag};
+use super::context::{self, ContextTag};
 use super::page_store::{GcPageRef, GcPageStore};
 use crate::prelude::*;
 use crate::runtime::transaction::persist::{DirectorySourceRef, GcPageReader};
 use crate::runtime::transaction::region_runtime::PersistentWinnerDirectory;
 use crate::runtime::transaction::{ObjectId, PersistentObjectDirectoryEntry};
 
+mod radix;
+
 pub(crate) const ENTRY_BYTES: usize = 128;
 pub(crate) const MAX_BUILDER_BYTES: usize = context::MAX_BUILDER_BYTES;
 pub(crate) const MAX_STEP_BYTES: usize = context::MAX_STEP_BYTES;
+const MAX_ROOT_BYTES: usize = 32 + 64 * GcPageRef::ENCODED_LEN + 8 + 44;
+
+/// Recognize the supported radix namespace without forcing large unknown
+/// candidates into a read buffer. Required references are validated by lookup.
+pub(crate) fn is_stable_key_page_ref(
+    store: &mut impl GcPageStore,
+    reference: GcPageRef,
+) -> Result<bool> {
+    if reference.kind != 0 || reference.len as usize > MAX_ROOT_BYTES {
+        return Ok(false);
+    }
+    reference.validate()?;
+    Ok(radix::is_page(&store.read_page(reference)?))
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct DirectoryEntry {
@@ -120,9 +137,35 @@ impl PersistentWinnerDirectory for SnapshotDirectory {
 }
 
 impl DirectoryRoot {
+    fn is_radix(self, store: &mut impl GcPageStore) -> Result<bool> {
+        // Both supported root schemas fit this fixed bound. Check before the
+        // backend allocates its addressed payload buffer, including corruption.
+        self.root.validate()?;
+        ensure!(
+            self.root.kind == 0 && (84..=MAX_ROOT_BYTES).contains(&(self.root.len as usize)),
+            "directory root exceeds supported framing bounds"
+        );
+        let bytes = store.read_page(self.root)?;
+        if radix::is_page(&bytes) {
+            return Ok(true);
+        }
+        ensure!(
+            context::is_context_page(&bytes),
+            "unknown directory page format"
+        );
+        Ok(false)
+    }
+
     /// Checks the declared byte coverage, including the explicit empty tree.
     /// Integrity failures are errors, never evidence that an object is absent.
     pub(crate) fn validate(self, store: &mut impl GcPageStore) -> Result<()> {
+        if self.is_radix(store)? {
+            return radix::validate(store, self);
+        }
+        self.validate_legacy(store)
+    }
+
+    fn validate_legacy(self, store: &mut impl GcPageStore) -> Result<()> {
         let bytes = self
             .count
             .checked_mul(ENTRY_BYTES as u64)
@@ -141,7 +184,18 @@ impl DirectoryRoot {
         store: &mut impl GcPageStore,
         ordinal: u64,
     ) -> Result<Option<DirectoryEntry>> {
-        self.validate(store)?;
+        if self.is_radix(store)? {
+            return radix::entry_at(store, self, ordinal);
+        }
+        self.entry_at_legacy(store, ordinal)
+    }
+
+    fn entry_at_legacy(
+        self,
+        store: &mut impl GcPageStore,
+        ordinal: u64,
+    ) -> Result<Option<DirectoryEntry>> {
+        self.validate_legacy(store)?;
         if ordinal >= self.count {
             return Ok(None);
         }
@@ -167,7 +221,7 @@ impl DirectoryRoot {
         key: u64,
         strict: bool,
     ) -> Result<Option<DirectoryEntry>> {
-        self.validate(store)?;
+        self.validate_legacy(store)?;
         let (mut lo, mut hi) = (0, self.count);
         // At most 57 ordinal probes because count*128 must fit u64. Including
         // the final ordinal and root checks, <=639 addressed reads per lookup.
@@ -175,7 +229,7 @@ impl DirectoryRoot {
         while lo < hi {
             let mid = lo + (hi - lo) / 2;
             let entry = self
-                .entry_at(store, mid)?
+                .entry_at_legacy(store, mid)?
                 .context("missing directory ordinal")?;
             if entry.source.object < key || (strict && entry.source.object == key) {
                 lo = mid + 1;
@@ -183,7 +237,7 @@ impl DirectoryRoot {
                 hi = mid;
             }
         }
-        self.entry_at(store, lo)
+        self.entry_at_legacy(store, lo)
     }
 
     pub(crate) fn get_raw(
@@ -191,6 +245,9 @@ impl DirectoryRoot {
         store: &mut impl GcPageStore,
         object: u64,
     ) -> Result<Option<DirectoryEntry>> {
+        if self.is_radix(store)? {
+            return radix::get_raw(store, self, object);
+        }
         Ok(self
             .lower_bound(store, object, false)?
             .filter(|entry| entry.source.object == object))
@@ -201,8 +258,11 @@ impl DirectoryRoot {
         store: &mut impl GcPageStore,
         after: Option<u64>,
     ) -> Result<Option<DirectoryEntry>> {
+        if self.is_radix(store)? {
+            return radix::next_raw(store, self, after);
+        }
         match after {
-            None => self.entry_at(store, 0),
+            None => self.entry_at_legacy(store, 0),
             Some(key) => self.lower_bound(store, key, true),
         }
     }
@@ -223,7 +283,14 @@ impl DirectoryRoot {
         store: &mut impl GcPageStore,
         candidate: GcPageRef,
     ) -> Result<bool> {
-        self.validate(store)?;
+        if self.is_radix(store)? {
+            return radix::contains_page_ref(store, self, candidate);
+        }
+        self.validate_legacy(store)?;
+        if is_stable_key_page_ref(store, candidate)? {
+            // A positional v1 tree cannot contain a v2 radix child.
+            return Ok(false);
+        }
         context::contains_tagged_page_ref(store, self.root, ContextTag::Directory, candidate)
     }
 }
@@ -231,73 +298,42 @@ impl DirectoryRoot {
 /// One fixed leaf and a bounded ancestor stack; no directory-sized map/vector.
 /// Any failed append poisons the builder. Staged pages never grant authority.
 pub(crate) struct DirectoryBuilder {
-    tree: ContextBuilder,
-    last: Option<u64>,
-    count: u64,
-    finished: Option<DirectoryRoot>,
-    poisoned: bool,
+    tree: radix::RadixBuilder,
 }
 
 impl DirectoryBuilder {
     pub(crate) fn new() -> Self {
         Self {
-            tree: ContextBuilder::new(ContextTag::Directory),
-            last: None,
-            count: 0,
-            finished: None,
-            poisoned: false,
+            tree: radix::RadixBuilder::new(None),
         }
+    }
+
+    /// Positional v1 roots remain authoritative until this v2 replacement
+    /// commits, but their pages cannot be children of the new radix format.
+    pub(crate) fn with_previous(
+        store: &mut impl GcPageStore,
+        previous: Option<DirectoryRoot>,
+    ) -> Result<Self> {
+        let previous = match previous {
+            Some(root) => {
+                root.validate(store)?;
+                root.is_radix(store)?.then_some(root)
+            }
+            None => None,
+        };
+        Ok(Self {
+            tree: radix::RadixBuilder::new(previous),
+        })
     }
     pub(crate) fn push(
         &mut self,
         store: &mut impl GcPageStore,
         entry: DirectoryEntry,
     ) -> Result<()> {
-        ensure!(
-            !self.poisoned && self.finished.is_none(),
-            "directory builder is sealed or poisoned"
-        );
-        let result = (|| {
-            ensure!(
-                self.last.is_none_or(|id| id < entry.source.object),
-                "directory entries must have strictly increasing unique IDs"
-            );
-            let count = self
-                .count
-                .checked_add(1)
-                .context("directory count overflow")?;
-            count
-                .checked_mul(ENTRY_BYTES as u64)
-                .context("directory length overflow")?;
-            self.tree.write(store, &entry.encode()?)?;
-            self.count = count;
-            self.last = Some(entry.source.object);
-            Ok(())
-        })();
-        if result.is_err() {
-            self.poisoned = true;
-        }
-        result
+        self.tree.push(store, entry)
     }
     pub(crate) fn finish(&mut self, store: &mut impl GcPageStore) -> Result<DirectoryRoot> {
-        ensure!(!self.poisoned, "directory builder is poisoned");
-        if let Some(root) = self.finished {
-            return Ok(root);
-        }
-        match self.tree.finish(store) {
-            Ok(root) => {
-                let root = DirectoryRoot {
-                    root,
-                    count: self.count,
-                };
-                self.finished = Some(root);
-                Ok(root)
-            }
-            Err(e) => {
-                self.poisoned = true;
-                Err(e)
-            }
-        }
+        self.tree.finish(store)
     }
     pub(crate) fn release_buffers(&mut self) -> Result<()> {
         self.tree.release_buffers()
@@ -306,7 +342,10 @@ impl DirectoryBuilder {
         self.tree.buffered_bytes()
     }
     pub(crate) fn bytes_written(&self) -> u64 {
-        self.tree.bytes_written
+        self.tree.bytes_written()
+    }
+    pub(crate) fn reused_pages(&self) -> u64 {
+        self.tree.reused_pages()
     }
 }
 
@@ -352,6 +391,7 @@ impl DirectoryCursor {
 
 #[cfg(test)]
 mod tests {
+    use super::super::context::ContextBuilder;
     use super::*;
     use crate::runtime::vm::PackedGranuleDomain;
     use alloc::collections::BTreeMap;
@@ -521,7 +561,9 @@ mod tests {
         for page in current_pages {
             store.reads = 0;
             assert!(root.contains_page_ref(&mut store, page).unwrap());
-            assert!(store.reads <= 12);
+            // Format dispatch plus one fixed-height radix path and candidate
+            // validation remain bounded independently of directory cardinality.
+            assert!(store.reads <= 20);
         }
         assert!(!root.contains_page_ref(&mut store, orphan.root).unwrap());
         let empty = build(&mut store, []);
@@ -539,6 +581,117 @@ mod tests {
             }
             .validate(&mut store)
             .is_err()
+        );
+    }
+
+    #[test]
+    fn directory_snapshot_reads_positional_v1_and_migrates_once() {
+        let mut store = Store::default();
+        let ids = [0, 17, 1u64 << 55];
+        let mut old = ContextBuilder::new(ContextTag::Directory);
+        for id in ids {
+            old.write(&mut store, &entry(id).encode().unwrap()).unwrap();
+        }
+        let legacy = DirectoryRoot {
+            root: old.finish(&mut store).unwrap(),
+            count: 3,
+        };
+        let old_pages = store.pages.keys().copied().collect::<Vec<_>>();
+        assert!(!legacy.is_radix(&mut store).unwrap());
+        for (ordinal, id) in ids.into_iter().enumerate() {
+            assert_eq!(
+                legacy
+                    .entry_at(&mut store, ordinal as u64)
+                    .unwrap()
+                    .unwrap()
+                    .source
+                    .object,
+                id
+            );
+        }
+        let mut builder = DirectoryBuilder::with_previous(&mut store, Some(legacy)).unwrap();
+        for id in ids {
+            builder.push(&mut store, entry(id)).unwrap();
+        }
+        let current = builder.finish(&mut store).unwrap();
+        assert!(current.is_radix(&mut store).unwrap());
+        assert_eq!(current.count, legacy.count);
+        for old_page in old_pages {
+            assert!(!current.contains_page_ref(&mut store, old_page).unwrap());
+            store.pages.remove(&old_page);
+        }
+        for id in ids {
+            assert_eq!(current.get_raw(&mut store, id).unwrap(), Some(entry(id)));
+        }
+        let before = store.pages.len();
+        let mut unchanged = DirectoryBuilder::with_previous(&mut store, Some(current)).unwrap();
+        for id in ids {
+            unchanged.push(&mut store, entry(id)).unwrap();
+        }
+        assert_eq!(unchanged.finish(&mut store).unwrap(), current);
+        assert!(unchanged.reused_pages() > 0);
+        assert_eq!(store.pages.len(), before);
+    }
+
+    #[test]
+    fn directory_snapshot_typed_cut_union_reclaims_old_and_orphan_radix_pages() {
+        use crate::runtime::transaction::persist::{
+            DirectoryCutRoot, directory_checkpoint_contains_page,
+        };
+        let mut store = Store::default();
+        let ids = [0, 1, 32, 1024];
+        let previous = build(&mut store, ids);
+        let previous_pages = store.pages.keys().copied().collect::<Vec<_>>();
+        let mut builder = DirectoryBuilder::with_previous(&mut store, Some(previous)).unwrap();
+        for id in ids {
+            let mut e = entry(id);
+            if id == 0 {
+                e.directory_version += 1;
+            }
+            builder.push(&mut store, e).unwrap();
+        }
+        let current = builder.finish(&mut store).unwrap();
+        let before_orphan = store.pages.len();
+        let orphan = build(&mut store, ids);
+        assert!(store.pages.len() > before_orphan);
+        let mut cuts = ContextBuilder::new(ContextTag::DirectoryCuts);
+        let cuts = DirectoryCutRoot {
+            root: cuts.finish(&mut store).unwrap(),
+            count: 0,
+        };
+        let mut retained = 0;
+        let mut obsolete = 0;
+        for page in previous_pages {
+            let expected = current.contains_page_ref(&mut store, page).unwrap();
+            assert_eq!(
+                directory_checkpoint_contains_page(&mut store, current, cuts, page).unwrap(),
+                expected
+            );
+            if expected {
+                retained += 1;
+            } else {
+                obsolete += 1;
+            }
+        }
+        assert!(retained > 0 && obsolete > 0);
+        assert!(
+            !directory_checkpoint_contains_page(&mut store, current, cuts, orphan.root).unwrap()
+        );
+        assert!(directory_checkpoint_contains_page(&mut store, current, cuts, cuts.root).unwrap());
+        let unknown = store.append_page(b"future-directory-page-format").unwrap();
+        assert!(directory_checkpoint_contains_page(&mut store, current, cuts, unknown).unwrap());
+        let oversized_unknown = GcPageRef {
+            len: MAX_ROOT_BYTES as u32 + 1,
+            ..unknown
+        };
+        assert!(
+            directory_checkpoint_contains_page(&mut store, current, cuts, oversized_unknown)
+                .unwrap()
+        );
+        let bad_cuts = DirectoryCutRoot { count: 1, ..cuts };
+        assert!(
+            directory_checkpoint_contains_page(&mut store, current, bad_cuts, current.root)
+                .is_err()
         );
     }
 

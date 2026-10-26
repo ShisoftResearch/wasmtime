@@ -25,7 +25,7 @@ target directory; dependencies come from the local offline Cargo cache.
 The durable [baseline evidence artifact](gc-evidence/2026-10-26-baseline.json)
 records source/tool hashes, test summaries, commands, tool versions, and the
 clean-checkout check. This closes baseline preservation/reproduction; milestone
-1's measurement harness and full accounting remain in progress.
+1's full resource accounting remains in progress.
 
 ## Requirement tracking
 
@@ -35,7 +35,7 @@ code. A design or passing narrow test alone cannot close a broader requirement.
 | Plan milestone | Required completion evidence | Current status |
 | --- | --- | --- |
 | 1. Preserve and measure baseline | Saved commit; clean-checkout tests; repeatable workload ledger; payload/physical-write and memory classifications | Commit saved and clean-checkout tests/formal checks passed; measurement harness and resource/write inventory in progress |
-| 2. Incremental directory | Stable-key format; positive/negative formal gate before dependent code; zero replacement directory pages for unchanged entries; bounded changed-page writes; crash/reopen regression suite | Contract in preparation; formal worker active; runtime not implemented |
+| 2. Incremental directory | Stable-key format; positive/negative formal gate before dependent code; zero replacement directory pages for unchanged entries; bounded changed-page writes; crash/reopen regression suite | Contract specified; independent 24-case gate passed and hashes verified; runtime implementation underway; new real-Store unchanged-write regression reproduces baseline failure |
 | 3. Bounded metadata/recovery | Demand-loaded slots; bounded overlays/version tracking/reconstruction; measured fixed-working-set memory; pin/exhaustion behavior | Incomplete; allocation and slot-access inventory underway |
 | 4. Sustained reclamation | Precise tail dependency tracking; remaining application checkpoints/retention; reserves/backpressure; bounded obsolete storage measurements | Incomplete |
 | 5. Resumable cleaner | Durable or boundedly reconstructible cleanup positions; larger-record range copies; multiple regions; crash/reuse tests and repeated-work measurements | Incomplete |
@@ -54,3 +54,45 @@ code. A design or passing narrow test alone cannot close a broader requirement.
   measurement as bytes written, and a cache reservation is not measured RSS.
 - Keep the full seven-milestone objective active until requirement-by-requirement
   verification proves it complete.
+
+## Instrumented baseline and incremental-directory verification
+
+Commit `13a7ea3b952df7eca088624dd7b0574b6908a81b` adds the file-backed
+I/O observer and deterministic measurement harness. A clean detached checkout
+passed 1,397 default and 1,536 MVCC library tests (zero failures; ten ignored
+in each configuration). Both measurement runs completed 36 GC rows and twelve
+whole-scenario summaries. The [instrumented baseline artifact](gc-evidence/2026-10-26-instrumented-baseline.json)
+records exact commands, hashes, storage location, and results.
+
+The six measured scenarios cover unchanged heaps, few updates, root removal,
+churn, large root sets, and large arrays, at sizes 32 and 128 for three rounds.
+Sparse numeric identities are covered by directory correctness tests, not by
+this public harness. The observer counts successful mapping writes and requested
+flush coverage; those are not device-write bytes. Process RSS/high-water values
+include application and JIT state and do not establish component memory bounds.
+Live/obsolete/pinned byte classification and component peak accounting remain
+open requirements for subsequent milestones.
+
+The independent incremental-directory formal gate passed all 24 expected
+outcomes before dependent runtime implementation. Its model/config hashes are
+preserved in the [formal evidence](gc-evidence/2026-10-26-incremental-directory-tlc.json).
+The prior relocation suite also passed all fourteen expectations using the
+updated driver, whose terminal state-cache cleanup preserves logs and reports.
+
+The new real-Store unchanged-directory regression failed against the old writer
+(one replacement page, 424 payload bytes) and passes with stable-key reuse.
+The focused command `cargo test -p wasmtime --lib --offline -j4 directory -- --test-threads=4`
+passed **63 tests**, zero failed, in 2.18 seconds. Evidence:
+`/tmp/transaction-gc-incremental-directory-targeted-2.log`.
+Coverage includes fixed-path updates, sparse identities, constant-depth root
+validation, format migration, shared-page preservation, obsolete/orphan page
+retirement, actual chunk generation reuse, and reopening after physical removal.
+
+Integration review caught a typed-membership bug: the cut-tree reader's unknown
+format fallback would retain every obsolete version-two directory page. The
+combined predicate now recognizes supported directory pages before falling
+through to cut membership. A memory-store regression and real-file retirement
+fixtures cover this behavior. The full default library suite subsequently passed **1,414 tests**, zero failed,
+ten ignored, in 44.28 seconds (`/tmp/transaction-gc-incremental-directory-default.log`).
+The MVCC suite and identical-workload comparisons remain required before closing
+milestone 2.

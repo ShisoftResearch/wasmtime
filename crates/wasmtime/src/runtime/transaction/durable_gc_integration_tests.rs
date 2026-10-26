@@ -52,6 +52,75 @@ fn small_slices(max_slices: Option<u64>) -> TransactionPersistentGcConfig {
 }
 
 #[test]
+fn durable_gc_public_reuses_unchanged_directory_pages() -> Result<()> {
+    let directory = tempfile::tempdir()?;
+    let memory = directory.path().join("memory");
+    let log = directory.path().join("log");
+    let (engine, module) = engine_and_module()?;
+    {
+        let mut store = Store::new(&engine, ());
+        store.create_transaction_storage(&module, &memory, &log, 256)?;
+        let instance = Instance::new(&mut store, &module, &[])?;
+        instance
+            .get_typed_func::<i32, ()>(&mut store, "seed")?
+            .call(&mut store, 42)?;
+        let first = store.transaction_persistent_gc(small_slices(None))?;
+        assert!(first.complete && first.directory_pages_written > 0);
+        assert_eq!(
+            first.copied_objects, 0,
+            "fixture must have stable physical sources"
+        );
+        let unchanged = store.transaction_persistent_gc(small_slices(None))?;
+        assert!(unchanged.complete);
+        assert_eq!(
+            unchanged.directory_pages_written, 0,
+            "unchanged directory was rewritten: {unchanged:?}"
+        );
+        assert_eq!(unchanged.directory_payload_bytes, 0);
+        assert!(unchanged.directory_pages_reused > 0);
+        instance
+            .get_typed_func::<i32, ()>(&mut store, "set")?
+            .call(&mut store, 99)?;
+        let changed = store.transaction_persistent_gc(small_slices(None))?;
+        assert!(changed.complete);
+        assert!(
+            (1..=16).contains(&changed.directory_pages_written),
+            "one leaf update exceeded its fixed radix path: {changed:?}"
+        );
+        assert!(changed.directory_payload_bytes <= 64 * 1024);
+        assert_eq!(
+            instance
+                .get_typed_func::<(), i32>(&mut store, "value")?
+                .call(&mut store, ())?,
+            99
+        );
+        assert_eq!(
+            instance
+                .get_typed_func::<(), i32>(&mut store, "alias")?
+                .call(&mut store, ())?,
+            1
+        );
+    }
+    let mut store = Store::new(&engine, ());
+    store.open_transaction_storage(&module, &memory, &log)?;
+    let instance = Instance::new(&mut store, &module, &[])?;
+    assert_eq!(
+        instance
+            .get_typed_func::<(), i32>(&mut store, "value")?
+            .call(&mut store, ())?,
+        99
+    );
+    let unchanged = store.transaction_persistent_gc(small_slices(None))?;
+    assert!(unchanged.complete);
+    assert_eq!(
+        unchanged.directory_pages_written, 0,
+        "reopening lost page sharing"
+    );
+    assert_eq!(unchanged.directory_payload_bytes, 0);
+    Ok(())
+}
+
+#[test]
 fn durable_gc_public_batches_slices_and_blocks_mutation_until_complete() -> Result<()> {
     let directory = tempfile::tempdir()?;
     let memory = directory.path().join("memory");

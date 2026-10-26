@@ -91,8 +91,8 @@ pub struct TransactionPersistentGcReport {
     /// Legacy DGC1 progress records count as batches on the compatibility path.
     pub durable_batches: u64,
     /// Mark, context, directory-tree, cut-tree, and manifest payload bytes appended,
-    /// excluding framing and backend metadata. Directory snapshots rebuild all
-    /// current entries; their write cost is proportional to the live directory.
+    /// excluding framing and backend metadata. Directory capture reads current
+    /// entries and reuses unchanged stable-key pages; legacy roots migrate once.
     /// Relocation decisions and object copies are not included in this counter.
     pub durable_metadata_bytes: u64,
     /// Immutable object-directory pages appended by this invocation, excluding

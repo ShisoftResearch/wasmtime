@@ -1,7 +1,10 @@
 # Incremental directory checkpoint contract
 
-Status: design for completion-plan milestone 2. Runtime implementation waits
-for the new formal gate. The full completion objective remains in the
+Status: milestone-2 implementation in progress. The independent formal gate
+passed all 24 expected outcomes before dependent runtime implementation:
+four positive checks, fifteen fault controls, and five reachability witnesses.
+The [gate evidence](gc-evidence/2026-10-26-incremental-directory-tlc.json)
+records hashes and commands. The full completion objective remains in the
 [execution ledger](2026-10-26-gc-execution-ledger.md).
 
 ## Preserved publication protocol
@@ -74,8 +77,8 @@ scratch, and scalar progress. Its reservation fits within the existing 128 KiB
 builder allowance. The marking collector remains released while the builder
 and cut builder run in separate phases.
 
-One input step can finish at most a leaf and fifteen index pages. The encoded
-append-byte ceiling remains 64 KiB; validate this against concrete page sizes.
+One input step can finish at most a leaf and fifteen index pages. The maximum encoded append burst is 24,448 bytes: one 2,128-byte leaf and
+fifteen 1,488-byte indexes. This fits the existing 64 KiB capture ceiling.
 Capture breaks its input loop after an append burst, retaining its source/cursor
 for the next slice. Failed writes poison the builder.
 

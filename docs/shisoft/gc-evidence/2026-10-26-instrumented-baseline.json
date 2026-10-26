@@ -1,0 +1,144 @@
+{
+  "commit": "13a7ea3b952df7eca088624dd7b0574b6908a81b",
+  "clean_checkout": true,
+  "phases": [
+    {
+      "name": "default-tests",
+      "argv": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--",
+        "--test-threads=4"
+      ],
+      "status": "passed",
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/baseline-13a7ea3b/default-tests.log",
+      "returncode": 0,
+      "elapsed_seconds": 98.369
+    },
+    {
+      "name": "default-measurements",
+      "argv": [
+        "python3",
+        "tests/transaction_gc_measurements/run.py",
+        "--ledger",
+        "/home/shisoft/.cache/wasmtime-gc-measurements/baseline-13a7ea3b/default.jsonl",
+        "--storage-dir",
+        "/home/shisoft/.cache/wasmtime-gc-storage",
+        "--sizes",
+        "32,128",
+        "--rounds",
+        "3"
+      ],
+      "status": "passed",
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/baseline-13a7ea3b/default-measurements.log",
+      "returncode": 0,
+      "elapsed_seconds": 162.693
+    },
+    {
+      "name": "mvcc-tests",
+      "argv": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--features",
+        "transaction-mvcc",
+        "--offline",
+        "-j4",
+        "--",
+        "--test-threads=4"
+      ],
+      "status": "passed",
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/baseline-13a7ea3b/mvcc-tests.log",
+      "returncode": 0,
+      "elapsed_seconds": 99.84
+    },
+    {
+      "name": "mvcc-measurements",
+      "argv": [
+        "python3",
+        "tests/transaction_gc_measurements/run.py",
+        "--ledger",
+        "/home/shisoft/.cache/wasmtime-gc-measurements/baseline-13a7ea3b/mvcc.jsonl",
+        "--features",
+        "transaction-mvcc",
+        "--storage-dir",
+        "/home/shisoft/.cache/wasmtime-gc-storage",
+        "--sizes",
+        "32,128",
+        "--rounds",
+        "3"
+      ],
+      "status": "passed",
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/baseline-13a7ea3b/mvcc-measurements.log",
+      "returncode": 0,
+      "elapsed_seconds": 144.256
+    }
+  ],
+  "features": {
+    "default": {
+      "passed": 1397,
+      "failed": 0,
+      "ignored": 10,
+      "seconds": 71.87,
+      "measurement_rows": 36,
+      "scenario_summaries": 12,
+      "harness_sha256": "5642485097294e11608b06577b62c659de6358939d692ef8cdc8506dfb4689de",
+      "ledger_sha256": "da886b5a88870c105a2156c5acdb4ac74933bbb1cb0403af0f09f6adf8929024",
+      "ledger_path": "/home/shisoft/.cache/wasmtime-gc-measurements/baseline-13a7ea3b/default.jsonl",
+      "unchanged_last_round": [
+        {
+          "case": "unchanged_heap",
+          "size": 32,
+          "round": 2,
+          "directory_pages_written": 3,
+          "directory_payload_bytes": 4504,
+          "successful_mapping_write_bytes": 32270
+        },
+        {
+          "case": "unchanged_heap",
+          "size": 128,
+          "round": 2,
+          "directory_pages_written": 6,
+          "directory_payload_bytes": 17152,
+          "successful_mapping_write_bytes": 45134
+        }
+      ]
+    },
+    "transaction-mvcc": {
+      "passed": 1536,
+      "failed": 0,
+      "ignored": 10,
+      "seconds": 75.06,
+      "measurement_rows": 36,
+      "scenario_summaries": 12,
+      "harness_sha256": "5642485097294e11608b06577b62c659de6358939d692ef8cdc8506dfb4689de",
+      "ledger_sha256": "f8d48037bb774fc7b2ddfd11df5248f6342906cd213b9e96d9c21cc4d685e96f",
+      "ledger_path": "/home/shisoft/.cache/wasmtime-gc-measurements/baseline-13a7ea3b/mvcc.jsonl",
+      "unchanged_last_round": [
+        {
+          "case": "unchanged_heap",
+          "size": 32,
+          "round": 2,
+          "directory_pages_written": 3,
+          "directory_payload_bytes": 4504,
+          "successful_mapping_write_bytes": 32270
+        },
+        {
+          "case": "unchanged_heap",
+          "size": 128,
+          "round": 2,
+          "directory_pages_written": 6,
+          "directory_payload_bytes": 17152,
+          "successful_mapping_write_bytes": 45134
+        }
+      ]
+    }
+  }
+}

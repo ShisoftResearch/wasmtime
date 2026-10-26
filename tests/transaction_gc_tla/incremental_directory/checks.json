@@ -1,0 +1,166 @@
+[
+  {
+    "name": "Safe",
+    "module": "IncrementalDirectory.tla",
+    "config": "Safe.cfg",
+    "expect": "pass"
+  },
+  {
+    "name": "Liveness",
+    "module": "IncrementalDirectory.tla",
+    "config": "Liveness.cfg",
+    "expect": "pass"
+  },
+  {
+    "name": "EarlySharedDelete",
+    "module": "IncrementalDirectory.tla",
+    "config": "EarlySharedDelete.cfg",
+    "expect": "invariant",
+    "invariant": "SharedDependenciesDurable"
+  },
+  {
+    "name": "EarlyPublish",
+    "module": "IncrementalDirectory.tla",
+    "config": "EarlyPublish.cfg",
+    "expect": "invariant",
+    "invariant": "CheckpointDependenciesDurable"
+  },
+  {
+    "name": "DropCut",
+    "module": "IncrementalDirectory.tla",
+    "config": "DropCut.cfg",
+    "expect": "invariant",
+    "invariant": "CutDependencyDurable"
+  },
+  {
+    "name": "LateCut",
+    "module": "IncrementalDirectory.tla",
+    "config": "LateCut.cfg",
+    "expect": "invariant",
+    "invariant": "ExactSnapshotCut"
+  },
+  {
+    "name": "DropTail",
+    "module": "IncrementalDirectory.tla",
+    "config": "DropTail.cfg",
+    "expect": "invariant",
+    "invariant": "TailRetained"
+  },
+  {
+    "name": "DropPending",
+    "module": "IncrementalDirectory.tla",
+    "config": "DropPending.cfg",
+    "expect": "invariant",
+    "invariant": "PendingDependenciesDurable"
+  },
+  {
+    "name": "ReuseLive",
+    "module": "IncrementalDirectory.tla",
+    "config": "ReuseLive.cfg",
+    "expect": "invariant",
+    "invariant": "GenerationSafe"
+  },
+  {
+    "name": "RetryStaleRoot",
+    "module": "IncrementalDirectory.tla",
+    "config": "RetryStaleRoot.cfg",
+    "expect": "invariant",
+    "invariant": "PublicationAttemptExact"
+  },
+  {
+    "name": "WitnessThreeGenerations",
+    "module": "IncrementalDirectory.tla",
+    "config": "WitnessThreeGenerations.cfg",
+    "expect": "invariant",
+    "invariant": "NoThreeSharedGenerations"
+  },
+  {
+    "name": "WitnessSameEpochRetry",
+    "module": "IncrementalDirectory.tla",
+    "config": "WitnessSameEpochRetry.cfg",
+    "expect": "invariant",
+    "invariant": "NoSameEpochRetry"
+  },
+  {
+    "name": "WitnessRejectedPublish",
+    "module": "IncrementalDirectory.tla",
+    "config": "WitnessRejectedPublish.cfg",
+    "expect": "invariant",
+    "invariant": "NoRejectedPublish"
+  },
+  {
+    "name": "WitnessSlotReuse",
+    "module": "IncrementalDirectory.tla",
+    "config": "WitnessSlotReuse.cfg",
+    "expect": "invariant",
+    "invariant": "NoRetiredSlotReuse"
+  },
+  {
+    "name": "WitnessRecoveredTail",
+    "module": "IncrementalDirectory.tla",
+    "config": "WitnessRecoveredTail.cfg",
+    "expect": "invariant",
+    "invariant": "NoRecoveredTail"
+  },
+  {
+    "name": "PartialCapture",
+    "module": "IncrementalDirectory.tla",
+    "config": "PartialCapture.cfg",
+    "expect": "invariant",
+    "invariant": "CompleteSnapshot"
+  },
+  {
+    "name": "LateCutRecovery",
+    "module": "IncrementalDirectory.tla",
+    "config": "LateCutRecovery.cfg",
+    "expect": "invariant",
+    "invariant": "RecoveryExact"
+  },
+  {
+    "name": "DropTailRecovery",
+    "module": "IncrementalDirectory.tla",
+    "config": "DropTailRecovery.cfg",
+    "expect": "invariant",
+    "invariant": "RecoveryExact"
+  },
+  {
+    "name": "RangesSafe",
+    "module": "StableRanges.tla",
+    "config": "RangesSafe.cfg",
+    "expect": "pass"
+  },
+  {
+    "name": "RangesLiveness",
+    "module": "StableRanges.tla",
+    "config": "RangesLiveness.cfg",
+    "expect": "pass"
+  },
+  {
+    "name": "PositionalShift",
+    "module": "StableRanges.tla",
+    "config": "PositionalShift.cfg",
+    "expect": "invariant",
+    "invariant": "UnchangedBranchShared"
+  },
+  {
+    "name": "KeepDeletedLeaf",
+    "module": "StableRanges.tla",
+    "config": "KeepDeletedLeaf.cfg",
+    "expect": "invariant",
+    "invariant": "EmptyBranchPruned"
+  },
+  {
+    "name": "RewriteUnchanged",
+    "module": "StableRanges.tla",
+    "config": "RewriteUnchanged.cfg",
+    "expect": "invariant",
+    "invariant": "UnchangedRootReused"
+  },
+  {
+    "name": "WrongCount",
+    "module": "StableRanges.tla",
+    "config": "WrongCount.cfg",
+    "expect": "invariant",
+    "invariant": "RootCountExact"
+  }
+]
