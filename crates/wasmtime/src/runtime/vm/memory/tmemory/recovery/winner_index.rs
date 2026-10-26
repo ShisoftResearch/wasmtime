@@ -1,13 +1,12 @@
-//! Winner iteration behind an index interface. Existing recovery still builds
-//! its application winner vector; this adapter does not make that path bounded.
-//! A persistent index can implement the same one-key lookup without a full set.
+//! Cursor iteration over recovered winners. Recovery builds a sorted resident
+//! winner vector without a policy cap or spill files. The cursor limits callback
+//! count per step; it does not bound the memory used by the recovered vector.
 
 use super::*;
 
 pub(crate) trait RecoveryWinnerIndex {
     /// Return the least logical id strictly after `after`, or the first if None.
-    /// The backing index must bound the work of one lookup independently of the
-    /// number of winners (e.g. a paged tree with a bounded page cache).
+    /// The resident-vector implementation uses binary search over sorted winners.
     fn next_after(&self, after: Option<u64>) -> Result<Option<RecoveryWinner>>;
 }
 

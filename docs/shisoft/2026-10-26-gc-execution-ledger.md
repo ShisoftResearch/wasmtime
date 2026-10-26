@@ -634,3 +634,20 @@ snapshot. Exact commands, source and log hashes are in the
 [active GCRL2 runtime evidence](gc-evidence/2026-10-26-gcrl2-active-runtime.json).
 Earlier failing runs are superseded, not hidden. No default compatibility reader
 or origin-log retirement was introduced.
+
+## Remove default recovery spill storage
+
+Deleted `external_index.rs` and the active 4,096-record scratch sorter, merge
+files, file-backed index and second paging/materialization pass. A resident
+BTreeMap keeps all committed logical-ID/version groups until conflict checking
+finishes, then consumes its nodes into sorted latest winners. Exact replay stays
+idempotent; newer versions cannot conceal conflicting older publications, and
+differing ordinary sources cannot merge merely because destinations match.
+An insertion error poisons the builder, preventing partial-success recovery.
+
+There is no memory-policy cap or spill fallback in this reducer. RAM grows with
+candidate groups; no heap-independent bound is claimed. Serial/parallel replay,
+application counters, roots, undo and canonical provenance checks are preserved.
+Independent source review found no defects. Both default and MVCC focused
+recovery suites passed **149 tests**, including the 4,200-version real-log fixture.
+[Commands and hashes](gc-evidence/2026-10-26-resident-recovery-runtime.json).

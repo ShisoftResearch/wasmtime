@@ -1,6 +1,6 @@
 //! Scan committed application records and GC evidence to rebuild resident state.
 //! Durable object-directory checkpoints are unsupported and rejected before replay.
-//! The existing winner sorter is derived scratch only, never recovery authority.
+//! Winner reduction uses resident metadata with no configured cap or spill files.
 //! Missing required committed source data is corruption, never evidence of death.
 
 use super::block_region::{BLOCK_SIZE, BlockRegionBackendView, MappedRegionSource};
@@ -31,11 +31,11 @@ pub(crate) mod certificates;
 pub(crate) mod closed_cuts;
 pub(crate) mod committed_scan;
 pub(crate) mod copy_origins;
-pub(crate) mod external_index;
 pub(crate) mod manifests;
 #[cfg(test)]
 mod paged_tests;
 pub(crate) mod relocations;
+pub(crate) mod resident_winners;
 pub(crate) mod winner_index;
 
 #[derive(Debug)]
@@ -332,12 +332,11 @@ pub(crate) fn recover_region_with_options(
     } else {
         None
     };
-    let mut winners = Vec::new();
     let mut gc_records = Vec::new();
     let mut application_frontier = BTreeMap::new();
     let mut tmemory_undo_rollbacks = Vec::new();
 
-    let (replays, winner_index) = replay_streams_into_index(
+    let (replays, winners) = replay_streams_into_resident_winners(
         region,
         &discovered.streams,
         &discovered.data_chunk_index,
@@ -352,13 +351,6 @@ pub(crate) fn recover_region_with_options(
         gc_records.extend(replay.gc_records);
         tmemory_undo_rollbacks.extend(replay.tmemory_undo_rollbacks);
     }
-    // Compatibility output is O(current winners), not O(all publications).
-    // Consumers can instead retain the external index and iterate bounded pages.
-    let mut winner_cursor = winner_index::WinnerPageCursor::default();
-    while !winner_cursor.step(winner_index.as_ref(), 1024, &mut |winner| {
-        winners.push(winner);
-        Ok(())
-    })? {}
     validate_gc_record_identities(&gc_records)?;
     let classified =
         classify_recovered_winners(region, &discovered.data_chunk_index, &winners, options)?;
@@ -622,30 +614,20 @@ fn replay_streams(
     replay_streams_with_sink(region, streams, data_chunk_index, options, None)
 }
 
-fn replay_streams_into_index(
+fn replay_streams_into_resident_winners(
     region: &BlockRegionBackendView<'_>,
     streams: &[RecoveredStream],
     data_chunk_index: &DataChunkIndex,
     options: RecoveryOptions,
-) -> Result<(
-    RecoveryPhaseResult<Vec<StreamReplay>>,
-    Arc<external_index::FileWinnerIndex>,
-)> {
-    let builder = std::sync::Mutex::new(external_index::ExternalWinnerBuilder::new(
-        &std::env::temp_dir(),
-        4096,
-    )?);
+) -> Result<(RecoveryPhaseResult<Vec<StreamReplay>>, Vec<RecoveryWinner>)> {
+    let builder = std::sync::Mutex::new(resident_winners::ResidentWinnerBuilder::new());
     let replays =
         replay_streams_with_sink(region, streams, data_chunk_index, options, Some(&builder))?;
-    let mut merge = builder
+    let winners = builder
         .into_inner()
         .map_err(|_| format_err!("recovery winner builder mutex poisoned"))?
         .finish()?;
-    while !merge.step(1024)? {}
-    let index = merge
-        .index()
-        .context("external recovery winner construction incomplete")?;
-    Ok((replays, index))
+    Ok((replays, winners))
 }
 
 fn replay_streams_with_sink(
@@ -653,7 +635,7 @@ fn replay_streams_with_sink(
     streams: &[RecoveredStream],
     data_chunk_index: &DataChunkIndex,
     options: RecoveryOptions,
-    winner_sink: Option<&std::sync::Mutex<external_index::ExternalWinnerBuilder>>,
+    winner_sink: Option<&std::sync::Mutex<resident_winners::ResidentWinnerBuilder>>,
 ) -> Result<RecoveryPhaseResult<Vec<StreamReplay>>> {
     let relocations = relocations::recover_relocations(region)?;
     let worker_count = recovery_worker_count(options, streams.len());
@@ -688,7 +670,7 @@ fn replay_streams_parallel(
     data_chunk_index: &DataChunkIndex,
     worker_count: usize,
     relocations: &relocations::RelocationIndex,
-    winner_sink: Option<&std::sync::Mutex<external_index::ExternalWinnerBuilder>>,
+    winner_sink: Option<&std::sync::Mutex<resident_winners::ResidentWinnerBuilder>>,
 ) -> Result<RecoveryPhaseResult<Vec<StreamReplay>>> {
     let phase = std::thread::scope(
         |scope| -> Result<RecoveryPhaseResult<Vec<(usize, StreamReplay)>>> {
@@ -823,7 +805,7 @@ impl RecoveredRegion {
             adjust_recovered_region_offsets(&mut input.recovered, byte_base, block_base)?;
             if let Some(mut reference) = input.recovered.gc_manifest {
                 // Addressed refs remain region-local; composite byte offsets
-                // apply only to the compatibility application winner vectors.
+                // apply only to the resident application winner vectors.
                 reference.region = u32::try_from(region_index)?;
                 manifests::select_latest_ref(&mut gc_manifest, reference)?;
             }
@@ -1745,12 +1727,12 @@ fn replay_stream(
     stream: &RecoveredStream,
     data_chunk_index: &DataChunkIndex,
     relocations: &relocations::RelocationIndex,
-    winner_sink: Option<&std::sync::Mutex<external_index::ExternalWinnerBuilder>>,
+    winner_sink: Option<&std::sync::Mutex<resident_winners::ResidentWinnerBuilder>>,
 ) -> Result<StreamReplay> {
     let mut replay = StreamReplay::default();
     // PGC owns an exclusive stream of independent full-snapshot publications.
     // Its latest committed manifest is validated by the bounded manifest scan
-    // before this compatibility replay. Never decode its superseded payloads
+    // before application replay. Never decode its superseded payloads
     // into DGC1 history, winners, or application commit counts.
     if matches!(
         stream.stream_id,

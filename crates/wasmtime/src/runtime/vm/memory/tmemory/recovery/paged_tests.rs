@@ -563,11 +563,9 @@ fn pgc_duplicate_manifest_identity_conflict_rejected() {
 }
 
 #[test]
-fn external_winner_index_spills_merges_reduces_and_shares_without_full_vector() {
-    use super::external_index::ExternalWinnerBuilder;
-    let dir = tempfile::tempdir().unwrap();
-    let mut builder = ExternalWinnerBuilder::new(dir.path(), 3).unwrap();
-    // Far more candidates than the buffer, with older versions across runs.
+fn resident_winner_builder_reduces_versions_and_exact_duplicates_in_logical_order() {
+    use super::resident_winners::ResidentWinnerBuilder;
+    let mut builder = ResidentWinnerBuilder::new();
     for version in 1..=3 {
         for logical_id in (0..70).rev() {
             let winner = RecoveryWinner {
@@ -582,90 +580,61 @@ fn external_winner_index_spills_merges_reduces_and_shares_without_full_vector() 
             }
         }
     }
-    let mut merge = builder.finish().unwrap();
-    let mut steps = 0;
-    while !merge.step(1).unwrap() {
-        steps += 1;
-        assert!(steps < 10_000);
-    }
-    assert!(steps > 210);
-    let index = merge.index().unwrap();
-    assert_eq!(index.len(), 70);
-    drop(merge);
-    let clone = index.clone();
-    assert!(Arc::ptr_eq(&index, &clone));
-    for logical_id in 0..70 {
-        let winner = clone.get(logical_id).unwrap().unwrap();
+    let winners = builder.finish().unwrap();
+    assert_eq!(winners.len(), 70);
+    for (logical_id, winner) in winners.iter().enumerate() {
+        assert_eq!(winner.logical_id, logical_id as u64);
         assert_eq!(winner.version, 3);
+        assert_eq!(winner.data_block, 30);
         assert_eq!(winner.data_offset, logical_id as u32);
     }
-    assert!(index.get(100).unwrap().is_none());
-    let mut cursor = WinnerPageCursor::default();
-    let mut count = 0;
-    while !cursor
-        .step(index.as_ref(), 7, &mut |winner| {
-            assert_eq!(winner.logical_id, count);
-            count += 1;
-            Ok(())
-        })
-        .unwrap()
-    {}
-    assert_eq!(count, 70);
-    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
-    drop(index);
-    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
-    drop(clone);
-    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+    assert!(winners.iter().all(|winner| winner.logical_id != 100));
 }
 
 #[test]
-fn external_winner_index_rejects_conflicting_duplicates_across_runs() {
-    use super::external_index::ExternalWinnerBuilder;
-    let dir = tempfile::tempdir().unwrap();
-    let mut builder = ExternalWinnerBuilder::new(dir.path(), 1).unwrap();
-    for data_block in [2, 3] {
-        builder
-            .push(RecoveryWinner {
-                logical_id: 4,
-                version: 1,
-                data_block,
-                data_offset: 0,
-            })
-            .unwrap();
-    }
-    let mut merge = builder.finish().unwrap();
-    let error = loop {
-        match merge.step(1) {
-            Ok(false) => {}
-            Ok(true) => panic!("conflicting same-version publication accepted"),
-            Err(error) => break error,
-        }
+fn resident_winner_builder_rejects_equal_version_conflicts_even_below_latest() {
+    use super::resident_winners::ResidentWinnerBuilder;
+    let older = RecoveryWinner {
+        logical_id: 4,
+        version: 1,
+        data_block: 2,
+        data_offset: 0,
     };
-    assert!(error.to_string().contains("duplicate committed version"));
-    assert!(merge.step(1).is_err());
-    assert!(merge.index().is_none());
+    let newer = RecoveryWinner {
+        version: 2,
+        data_block: 4,
+        ..older
+    };
+    let conflict = RecoveryWinner {
+        data_block: 3,
+        ..older
+    };
+    for input in [[older, newer], [newer, older]] {
+        let mut builder = ResidentWinnerBuilder::new();
+        for winner in input {
+            builder.push(winner).unwrap();
+        }
+        let error = builder.push(conflict).unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("duplicate committed version 1 for logical id 4")
+        );
+        assert!(builder.push(newer).is_err());
+        assert!(builder.finish().is_err());
+    }
 }
 
 #[test]
-fn external_winner_index_empty_input_is_empty_and_releases_scratch() {
-    use super::external_index::ExternalWinnerBuilder;
-    let dir = tempfile::tempdir().unwrap();
-    let mut merge = ExternalWinnerBuilder::new(dir.path(), 1)
-        .unwrap()
-        .finish()
-        .unwrap();
-    while !merge.step(1).unwrap() {}
-    let index = merge.index().unwrap();
-    assert_eq!(index.len(), 0);
-    assert!(index.get(0).unwrap().is_none());
-    assert!(index.next_after(None).unwrap().is_none());
-    drop(merge);
-    drop(index);
-    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+fn resident_winner_builder_empty_input_is_empty() {
+    use super::resident_winners::ResidentWinnerBuilder;
+    let winners = ResidentWinnerBuilder::new().finish().unwrap();
+    assert!(winners.is_empty());
+    assert!(winners.first().is_none());
 }
 
 #[test]
-fn production_recovery_spills_history_and_returns_only_current_winners() {
+fn production_recovery_resident_reduction_returns_only_current_winners() {
     let dir = tempfile::tempdir().unwrap();
     let mut region =
         FileBackedMemoryBlockRegion::create_for_test(&dir.path().join("history"), 32).unwrap();
@@ -701,7 +670,7 @@ fn production_recovery_spills_history_and_returns_only_current_winners() {
         region.append_log_entry(stream, entry).unwrap();
     }
     let discovered = discover_region(&region.view()).unwrap();
-    let (replays, index) = replay_streams_into_index(
+    let (replays, winners) = replay_streams_into_resident_winners(
         &region.view(),
         &discovered.streams,
         &discovered.data_chunk_index,
@@ -711,36 +680,38 @@ fn production_recovery_spills_history_and_returns_only_current_winners() {
     )
     .unwrap();
     assert!(replays.value.iter().all(|replay| replay.winners.is_empty()));
-    assert_eq!(index.len(), 1);
-    assert_eq!(index.get(logical_id).unwrap().unwrap().version, 4200);
+    assert_eq!(winners.len(), 1);
+    assert_eq!(winners[0].logical_id, logical_id);
+    assert_eq!(winners[0].version, 4200);
     let recovered = recover_region(&region.view(), TypeLayoutRegistry::default()).unwrap();
     assert_eq!(recovered.winners.len(), 1);
+    assert_eq!(recovered.winners[0].logical_id, logical_id);
     assert_eq!(recovered.winners[0].version, 4200);
+    assert_eq!(recovered.winners, winners);
     assert_eq!(recovered.application_frontier, BTreeMap::from([(3, 4200)]));
 }
 
 #[test]
 fn redirected_destinations_do_not_hide_distinct_publication_origins() {
-    use super::external_index::ExternalWinnerBuilder;
-    let dir = tempfile::tempdir().unwrap();
-    let mut builder = ExternalWinnerBuilder::new(dir.path(), 1).unwrap();
+    use super::resident_winners::ResidentWinnerBuilder;
     let winner = RecoveryWinner {
         logical_id: 4,
         version: 7,
         data_block: 30,
         data_offset: 40,
     };
-    builder.push_with_origin(winner, 10, 20).unwrap();
-    builder.push_with_origin(winner, 30, 40).unwrap();
-    let mut merge = builder.finish().unwrap();
-    let error = loop {
-        match merge.step(1) {
-            Ok(false) => {}
-            Ok(true) => panic!("distinct origins collapsed"),
-            Err(e) => break e,
-        }
-    };
-    assert!(error.to_string().contains("duplicate committed version"));
+    for (block, offset) in [(30, 40), (10, 40), (30, 20)] {
+        let mut builder = ResidentWinnerBuilder::new();
+        builder.push_with_origin(winner, 10, 20).unwrap();
+        builder.push_with_origin(winner, 10, 20).unwrap();
+        let error = builder.push_with_origin(winner, block, offset).unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("duplicate committed version 7 for logical id 4")
+        );
+        assert!(builder.finish().is_err());
+    }
 }
 
 fn append_raw_object(

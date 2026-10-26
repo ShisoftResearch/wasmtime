@@ -1,0 +1,28 @@
+{
+  "scope": "Resident recovery reducer and active recovery wiring only; full library suites not rerun for this isolated change. No scratch sorter or spill files.",
+  "sources": {
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery.rs": "5120462be0f61789e3ca100ab86875af2382637eefd80fbd3f37c3f70b56f9e3",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/paged_tests.rs": "e4f1858d65d804a22e890b06cd4fa86efd1ea8ad97474297897ee1943bd94720",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/winner_index.rs": "1f6f23aabc61502d900a0e434f74d929b748a6df8d93bfd67162ce7a23258a84",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/resident_winners.rs": "01dc24f6454d42637b68d2dd0e5c294f35122c00fb551807459926589c8c1e2f"
+  },
+  "deleted": [
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/external_index.rs"
+  ],
+  "runs": [
+    {
+      "feature": "default",
+      "command": "cargo test -p wasmtime --lib --offline -j4 recovery:: -- --test-threads=4",
+      "log": "/tmp/transaction-gc-resident-recovery-default.log",
+      "sha256": "586a827bba88a5a052609a324f904a39c137c5dd87cf4bf65e191095ab7edc2c",
+      "result": "test result: ok. 149 passed; 0 failed; 0 ignored; 0 measured; 1336 filtered out; finished in 0.21s"
+    },
+    {
+      "feature": "mvcc",
+      "command": "cargo test -p wasmtime --lib --offline -j4 --features transaction-mvcc recovery:: -- --test-threads=4",
+      "log": "/tmp/transaction-gc-resident-recovery-mvcc.log",
+      "sha256": "bb0dc49dce2fb6881e6922e98f8caf43c39db44c6d2a44036f8fcf43a07f9676",
+      "result": "test result: ok. 149 passed; 0 failed; 0 ignored; 0 measured; 1475 filtered out; finished in 0.21s"
+    }
+  ]
+}
