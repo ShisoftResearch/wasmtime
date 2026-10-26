@@ -3,6 +3,8 @@
 #![allow(dead_code)]
 
 mod gc_copy;
+#[cfg(test)]
+pub(crate) mod io_measurement;
 pub(crate) use super::recovery::closed_cuts::{ClosedLogPosition, DirectoryCutsCaptureCursor};
 
 use super::{
@@ -177,6 +179,8 @@ pub(crate) struct FileBackedMapping {
 
 #[derive(Debug)]
 struct FileBackedMappingInner {
+    #[cfg(test)]
+    measurement: io_measurement::Mapping,
     file: File,
     path: PathBuf,
     unlink_on_drop: AtomicBool,
@@ -272,6 +276,13 @@ impl FileBackedMapping {
         len: usize,
         f: &mut dyn FnMut(&[u8]) -> Result<()>,
     ) -> Result<()> {
+        #[cfg(test)]
+        let measurement = io_measurement::attempt(
+            &self.inner.measurement,
+            io_measurement::Kind::Read,
+            offset,
+            len,
+        );
         let memory = self.inner.memory.read();
         let end = offset
             .checked_add(len)
@@ -281,6 +292,8 @@ impl FileBackedMapping {
             "file-backed mapping read range out of bounds"
         );
         let slice = unsafe { memory.as_ref() };
+        #[cfg(test)]
+        measurement.success(0);
         f(&slice[offset..end])
     }
 
@@ -294,6 +307,13 @@ impl FileBackedMapping {
     }
 
     pub(crate) fn write(&mut self, offset: usize, bytes: &[u8]) -> Result<()> {
+        #[cfg(test)]
+        let measurement = io_measurement::attempt(
+            &self.inner.measurement,
+            io_measurement::Kind::Write,
+            offset,
+            bytes.len(),
+        );
         let mut memory = self.inner.memory.write();
         let end = offset
             .checked_add(bytes.len())
@@ -304,10 +324,19 @@ impl FileBackedMapping {
         );
         let slice = unsafe { memory.as_mut() };
         slice[offset..end].copy_from_slice(bytes);
+        #[cfg(test)]
+        measurement.success(0);
         Ok(())
     }
 
     pub(crate) fn flush(&self, offset: usize, len: usize) -> Result<()> {
+        #[cfg(test)]
+        let mut measurement = io_measurement::attempt(
+            &self.inner.measurement,
+            io_measurement::Kind::Flush,
+            offset,
+            len,
+        );
         let memory = self.inner.memory.read();
         let end = offset
             .checked_add(len)
@@ -317,23 +346,64 @@ impl FileBackedMapping {
             "file-backed mapping flush range out of bounds"
         );
         if len == 0 {
+            #[cfg(test)]
+            measurement.success(0);
             return Ok(());
         }
-        flush_file_backed_mapping(*memory, offset, len)
+        #[cfg(test)]
+        let (_, argument_bytes) =
+            file_backed_flush_range(memory.len(), offset, len, rustix::param::page_size())?;
+        #[cfg(test)]
+        let expanded =
+            argument_bytes.div_ceil(rustix::param::page_size()) * rustix::param::page_size();
+        #[cfg(test)]
+        measurement.msync_attempt(argument_bytes, expanded);
+        let result = flush_file_backed_mapping(*memory, offset, len);
+        #[cfg(test)]
+        if result.is_ok() {
+            measurement.success(expanded);
+        }
+        result
     }
 
     pub(crate) fn fence_data(&self) -> Result<()> {
-        self.inner
+        #[cfg(test)]
+        let measurement = io_measurement::attempt(
+            &self.inner.measurement,
+            io_measurement::Kind::FenceData,
+            0,
+            0,
+        );
+        let result = self
+            .inner
             .file
             .sync_data()
-            .context("failed to sync_data file-backed tmemory")
+            .context("failed to sync_data file-backed tmemory");
+        #[cfg(test)]
+        if result.is_ok() {
+            measurement.success(0);
+        }
+        result
     }
 
     pub(crate) fn fence_all(&self) -> Result<()> {
-        self.inner
+        #[cfg(test)]
+        let measurement = io_measurement::attempt(
+            &self.inner.measurement,
+            io_measurement::Kind::FenceAll,
+            0,
+            0,
+        );
+        let result = self
+            .inner
             .file
             .sync_all()
-            .context("failed to sync_all file-backed tmemory")
+            .context("failed to sync_all file-backed tmemory");
+        #[cfg(test)]
+        if result.is_ok() {
+            measurement.success(0);
+        }
+        result
     }
 
     pub(crate) fn remap_len(&mut self, new_len: usize) -> Result<()> {
@@ -503,8 +573,11 @@ pub(crate) struct DaxPmemMapping {
 
 impl DaxPmemMapping {
     pub(crate) fn new_research_temp(len: usize) -> Result<Self> {
+        let mapping = FileBackedMapping::new_temp(len)?;
+        #[cfg(test)]
+        mapping.inner.measurement.exclude_dax();
         Ok(Self {
-            mapping: FileBackedMapping::new_temp(len)?,
+            mapping,
             persist: PersistEngine::for_mode(PersistenceMode::ResearchPretendDaxPmem)?,
             require_fsdax: false,
         })
@@ -512,6 +585,8 @@ impl DaxPmemMapping {
 
     pub(crate) fn new_fsdax_path(path: PathBuf, len: usize) -> Result<Self> {
         let mapping = create_fsdax_file_backed_mapping(path.clone(), len)?;
+        #[cfg(test)]
+        mapping.inner.measurement.exclude_dax();
         mapping.fence_all()?;
         sync_parent_dir(&path)?;
         let persist = PersistEngine::for_mode(PersistenceMode::RequireDaxPmem)?;
@@ -530,6 +605,8 @@ impl DaxPmemMapping {
         window: MappedAddressWindow,
     ) -> Result<Self> {
         let mapping = create_fsdax_file_backed_mapping_in_window(path.clone(), len, window)?;
+        #[cfg(test)]
+        mapping.inner.measurement.exclude_dax();
         mapping.fence_all()?;
         sync_parent_dir(&path)?;
         let persist = PersistEngine::for_mode(PersistenceMode::RequireDaxPmem)?;
@@ -543,6 +620,8 @@ impl DaxPmemMapping {
 
     pub(crate) fn open_existing_fsdax_path(path: PathBuf) -> Result<Self> {
         let mapping = open_existing_fsdax_file_backed_mapping(path.clone())?;
+        #[cfg(test)]
+        mapping.inner.measurement.exclude_dax();
         Ok(Self {
             mapping,
             persist: PersistEngine::for_mode(PersistenceMode::RequireDaxPmem)?,
@@ -556,6 +635,8 @@ impl DaxPmemMapping {
         window: MappedAddressWindow,
     ) -> Result<Self> {
         let mapping = open_existing_fsdax_file_backed_mapping_in_window(path.clone(), window)?;
+        #[cfg(test)]
+        mapping.inner.measurement.exclude_dax();
         Ok(Self {
             mapping,
             persist: PersistEngine::for_mode(PersistenceMode::RequireDaxPmem)?,
@@ -902,6 +983,8 @@ fn finish_existing_file_backed_mapping(file: File, path: PathBuf) -> Result<File
     let memory = unsafe { map_shared_file(&file, len)? };
     Ok(FileBackedMapping {
         inner: Arc::new(FileBackedMappingInner {
+            #[cfg(test)]
+            measurement: io_measurement::Mapping::new(),
             file,
             path,
             unlink_on_drop: AtomicBool::new(false),
@@ -927,6 +1010,8 @@ fn finish_existing_file_backed_mapping_in_window(
     let memory = unsafe { map_new_shared_file_in_window(&file, len, window)? };
     Ok(FileBackedMapping {
         inner: Arc::new(FileBackedMappingInner {
+            #[cfg(test)]
+            measurement: io_measurement::Mapping::new(),
             file,
             path,
             unlink_on_drop: AtomicBool::new(false),
@@ -968,6 +1053,8 @@ fn finish_file_backed_mapping(
     };
     Ok(FileBackedMapping {
         inner: Arc::new(FileBackedMappingInner {
+            #[cfg(test)]
+            measurement: io_measurement::Mapping::new(),
             file,
             path,
             unlink_on_drop: AtomicBool::new(unlink_on_drop),
@@ -1016,6 +1103,8 @@ fn finish_file_backed_mapping_in_window(
     };
     Ok(FileBackedMapping {
         inner: Arc::new(FileBackedMappingInner {
+            #[cfg(test)]
+            measurement: io_measurement::Mapping::new(),
             file,
             path,
             unlink_on_drop: AtomicBool::new(unlink_on_drop),
@@ -7146,6 +7235,111 @@ mod tests {
     const SMALL_DATA_RECORD_BYTES: usize = IMMIX_LINE_SIZE;
     const MEDIUM_DATA_RECORD_BYTES: usize = BLOCK_SIZE - size_of::<DataChunkHeader>();
     const LARGE_DATA_RECORD_BYTES: usize = MEDIUM_DATA_RECORD_BYTES + 1;
+
+    #[cfg(unix)]
+    #[test]
+    fn io_measurement_file_backed_actual_ranges_flushes_and_fences() {
+        // Created before begin: enrollment is by first use, not constructor.
+        let page = rustix::param::page_size();
+        let mut mapping = FileBackedMapping::new_temp(page * 3).unwrap();
+        let run = io_measurement::begin();
+        mapping.write(8, &[1; 8]).unwrap();
+        mapping.write(12, &[2; 8]).unwrap(); // overlap with preceding write
+        mapping.write(4, &[3; 4]).unwrap(); // backward, no overlap
+        mapping.write(8, &[4; 4]).unwrap(); // adjacent
+        assert!(mapping.write(page * 3, &[9]).is_err());
+        assert!(mapping.write(usize::MAX, &[9]).is_err());
+        mapping.write(page * 3, &[]).unwrap();
+        assert_eq!(mapping.read(4, 4).unwrap(), [3; 4]);
+        assert!(mapping.read(page * 3, 1).is_err());
+        // Valid range exposure counts even if the consumer rejects its data.
+        assert!(
+            mapping
+                .with_mapped_slice(4, 4, &mut |_| {
+                    bail!("consumer rejected valid mapped bytes")
+                })
+                .is_err()
+        );
+        mapping.flush(1, 1).unwrap();
+        mapping.flush(page - 1, 2).unwrap();
+        mapping.flush(page * 3, 0).unwrap(); // no msync
+        assert!(mapping.flush(page * 3, 1).is_err());
+        assert!(mapping.flush(usize::MAX, 1).is_err());
+        mapping.fence_data().unwrap();
+        mapping.fence_all().unwrap();
+        let c = io_measurement::snapshot();
+        assert_eq!((c.write_attempted_calls, c.write_attempted_bytes), (7, 26));
+        assert_eq!(
+            (c.write_successful_calls, c.write_successful_bytes),
+            (5, 24)
+        );
+        assert_eq!((c.read_attempted_calls, c.read_attempted_bytes), (3, 9));
+        assert_eq!((c.read_successful_calls, c.read_successful_bytes), (2, 8));
+        assert_eq!(
+            (c.flush_attempted_calls, c.flush_attempted_requested_bytes),
+            (5, 5)
+        );
+        assert_eq!(
+            (c.flush_successful_calls, c.flush_successful_requested_bytes),
+            (3, 3)
+        );
+        assert_eq!(c.flush_msync_attempted_calls, 2);
+        assert_eq!(c.flush_msync_successful_calls, 2);
+        assert_eq!(c.flush_expanded_page_bytes, (3 * page) as u64);
+        assert_eq!(c.flush_attempted_expanded_page_bytes, (3 * page) as u64);
+        assert_eq!(c.flush_msync_successful_argument_bytes, (page + 3) as u64);
+        assert_eq!(c.fence_data_attempted_calls, 1);
+        assert_eq!(c.fence_data_successful_calls, 1);
+        assert_eq!(c.fence_all_attempted_calls, 1);
+        assert_eq!(c.fence_all_successful_calls, 1);
+        assert_eq!(c.write_adjacent_transitions, 1);
+        assert_eq!(c.write_nonadjacent_transitions, 2);
+        assert_eq!(c.write_backward_transitions, 1);
+        assert_eq!(c.write_overlap_previous_calls, 1);
+        assert_eq!(c.write_classification, "Unclassified");
+        assert!(
+            !c.dax_supported && !c.device_bytes_supported && !c.filesystem_operations_supported
+        );
+        assert!(!c.counter_overflowed);
+        drop(run);
+        let _next = io_measurement::begin();
+        assert_eq!(io_measurement::snapshot().write_attempted_calls, 0);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn io_measurement_tracks_clones_threads_and_excludes_dax() {
+        let page = rustix::param::page_size();
+        let mut mapping = FileBackedMapping::new_temp(page).unwrap();
+        let _run = io_measurement::begin();
+        mapping.write(0, &[1; 4]).unwrap();
+        let mut clone = mapping.clone();
+        std::thread::spawn(move || {
+            clone.write(4, &[2; 4]).unwrap();
+            // An unrelated worker mapping is not attributed to this run.
+            FileBackedMapping::new_temp(page)
+                .unwrap()
+                .write(0, &[9; 100])
+                .unwrap();
+        })
+        .join()
+        .unwrap();
+        let mut other = FileBackedMapping::new_temp(page).unwrap();
+        other.write(0, &[3; 4]).unwrap();
+        mapping.write(8, &[4; 4]).unwrap();
+        let mut dax = DaxPmemMapping::new_research_temp(page).unwrap();
+        dax.write(0, &[9; 100]).unwrap();
+        dax.flush(0, 100).unwrap();
+        dax.fence().unwrap();
+        let c = io_measurement::snapshot();
+        assert_eq!(c.write_successful_bytes, 16);
+        assert_eq!(c.write_successful_calls, 4);
+        assert_eq!(c.registered_mappings, 2);
+        assert_eq!(c.write_adjacent_transitions, 2);
+        assert_eq!(c.write_mapping_switches, 2);
+        assert!(c.dax_operations_excluded >= 1);
+        assert_eq!(c.flush_attempted_calls, 0);
+    }
 
     fn assert_sync<T: Sync>() {}
 

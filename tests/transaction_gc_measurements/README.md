@@ -1,0 +1,273 @@
+# Persistent GC milestone 1 measurements
+
+This sidecar drives the **existing public Store API** and config/report, adds
+test-only mapping I/O and internal object-table observations, and uses the existing
+`serde_json` and `tempfile` dev-dependencies. It changes no collector, storage
+format, or Cargo manifest. It is an ignored measurement
+test, not a performance assertion in the normal suite. Python scripts require
+Python 3.11+ and use subprocess argument arrays with no shell evaluation.
+
+## Parent module hook
+
+After preserving the baseline, add precisely this beside the existing integration
+test declaration in `crates/wasmtime/src/runtime/transaction/mod.rs`:
+
+```rust
+#[cfg(all(test, feature = "cranelift", feature = "gc", feature = "wat", unix))]
+mod durable_gc_measurement_tests;
+```
+
+The enclosing transaction module is already feature gated. The exact test name is
+`runtime::transaction::durable_gc_measurement_tests::durable_gc_measurements`.
+The sidecar deliberately does not install that hook itself.
+
+## Run the saved baseline, then the candidate
+
+From the worktree root, with a new output filename each time:
+
+```sh
+python3 tests/transaction_gc_measurements/run.py --ledger /tmp/gc-baseline.jsonl
+python3 tests/transaction_gc_measurements/run.py --ledger /tmp/gc-baseline-mvcc.jsonl --features transaction-mvcc
+```
+
+After the parent's next implementation, run the same command and settings with
+`--ledger /tmp/gc-candidate.jsonl`, then compare:
+
+```sh
+python3 tests/transaction_gc_measurements/compare.py /tmp/gc-baseline.jsonl /tmp/gc-candidate.jsonl
+```
+
+The runner invokes the equivalent argument array for:
+
+```sh
+cargo test -p wasmtime --lib --features transaction,cranelift,wat,gc-copying -- runtime::transaction::durable_gc_measurement_tests::durable_gc_measurements --ignored --exact --nocapture --test-threads=1
+```
+
+`--release` selects release builds. Keep build flags, toolchain, environment,
+filesystem, machine, and storage capacity consistent across runs. `--dry-run`
+prints the command and environment overrides as JSON without running it. An
+unwired module may yield a successful zero-test libtest exit; the runner rejects
+that outcome because there is no complete matching ledger.
+
+Select a subset with repeated `--case` flags or a comma-separated list. To run
+one workload/size cell in a fresh process, invoke the runner with one case and
+one size, using a different output path for each invocation:
+
+```sh
+python3 tests/transaction_gc_measurements/run.py --ledger /tmp/gc-unchanged-32.jsonl --case unchanged_heap --sizes 32
+python3 tests/transaction_gc_measurements/run.py --ledger /tmp/gc-churn-128.jsonl --case churn --sizes 128
+```
+
+Selection retains the canonical case order and original PRNG case indices, so a
+selected cell has the same seed/mutation schedule as in an all-case run. Each
+invocation uses one test process; selecting several cases/sizes shares that
+process and its cumulative memory high-water mark. Single-cell runs still include
+compilation, setup, validation, and earlier rounds in the process high-water mark.
+
+A saved libtest binary can also be run without recompilation:
+
+```sh
+python3 tests/transaction_gc_measurements/run.py --ledger /tmp/gc-saved.jsonl --test-binary /absolute/path/to/wasmtime-test-binary --binary-source-commit SAVED_BASELINE_COMMIT
+```
+
+That commit is explicitly a **user-supplied build label**. Execution-time HEAD
+and tool versions do not prove which source/toolchain built a saved executable.
+The runner records its binary hash and the harness records its compiled relevant
+features. Keep the executable and its original build command/commit together.
+
+## Workloads and semantics
+
+One entry point runs six cases at each default size **32 and 128**, with one
+separately recorded setup collection followed by three measured rounds. Every
+case gets fresh storage and one seed transaction. There are `size` distinct
+self-linked nodes, one persistent reference array, and an anchor alias to node
+zero. Node zero survives all rounds. All values, null slots, self identities,
+array length, and persistent root aliases are checked before/after each measured
+collection and after closing and reopening the Store. Reopen time covers only
+`open_transaction_storage`; instantiation/validation are outside that timer.
+
+| Case | Change before each measured collection |
+| --- | --- |
+| `unchanged_heap` | None; repeat collection of the same live graph |
+| `few_updates` | Update two distinct seeded indices by default, preserving identities |
+| `root_removal` | Clear successive disjoint groups of array references; by the last round only node zero remains |
+| `churn` | Replace every node except zero; stable live count, accumulating allocation history |
+| `large_roots` | No mutation; add `size` actual persistent globals aliasing the array's nodes |
+| `large_array` | No mutation; array length is `size * 16`, with extra slots aliasing node zero |
+
+All non-large-array cases have array length `size`. Persistent root slots number
+two normally, or `size + 2` for large roots. Removed/replaced nodes contain self
+cycles, so dropping an array edge exercises reachability. Read-only guest
+validation and reopening happen outside the GC timer but may affect caches and
+backend state; keep this protocol identical in comparisons. No host object
+references are retained by the harness. A completed row is emitted only after
+reopen checks pass. The PRNG is SplitMix64 with fixed wrapping arithmetic; initial
+values use the low 32 seed bits XOR the index, and each mutation is in the ledger.
+
+**Sparse numeric IDs are unsupported** through the current public API: it
+neither selects nor exposes durable numeric IDs. The header records that status
+explicitly. Churn exercises allocation history but does not assert ID sparsity.
+This remains a milestone-1 qualification gap; a future private-backend fixture
+must supply and validate genuinely sparse numeric identities.
+
+## Scale and budgets
+
+All environment variables have prefix `WASMTIME_GC_MEASURE_`. Runner flags such
+as `--array-factor` override the corresponding variable `ARRAY_FACTOR`.
+Unspecified flags inherit the environment; the effective settings are recorded.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `SIZES` | `32,128` | Comma-separated distinct node counts, each >= 2 |
+| `CASES` | All six cases | Comma-separated distinct case names; runner `--case`/`--cases` may repeat |
+| `ROUNDS` | `3` | Measured collections per case after setup |
+| `SEED` | `1` | Unsigned 64-bit deterministic workload seed |
+| `UPDATES` | `2` | Few-update count, capped at `size - 1` |
+| `ARRAY_FACTOR` | `16` | Large-array length multiplier |
+| `LOG_BLOCKS` | `256` | Initial log capacity in 512 KiB blocks; current API does not grow it |
+| `SLICE_BYTES`, `SLICE_WORK` | API defaults | Per-slice budgets |
+| `SLICES_PER_BATCH` | API default | Scan slices per durable batch |
+| `METADATA_CACHE_BYTES`, `METADATA_WORK` | API defaults | Public collector metadata budgets |
+| `MAX_SLICES` | `0` | Per-invocation slice limit; zero means unlimited |
+| `MAX_CALLS` | `100000` | Fail if a collection needs more invocations |
+| `STORAGE_DIR` | OS temporary directory | Existing parent for per-case temporary storage |
+| `LEDGER` | Required for direct test execution | New JSONL output path |
+
+For example, scale node counts, array length, and log capacity together:
+
+```sh
+python3 tests/transaction_gc_measurements/run.py --ledger /tmp/gc-large.jsonl --sizes 1024,4096 --array-factor 64 --log-blocks 2048 --max-slices 64 --release
+```
+
+These are opt-in sizes, not promised capacity/performance bounds. Huge generated
+root modules can hit engine limits or compile slowly; fixed-capacity logs can
+exhaust. Storage is temporary and removed when each case finishes or unwinds.
+Use `--storage-dir` to select the filesystem being measured. There is no
+cache-flushing/device-reset protocol, and timing is descriptive and noisy.
+
+## Ledger and measurement limits
+
+Schema 3 JSONL has a `run` header, one `setup` row per selected case/size, `measurement`
+rows keyed by case/size/zero-based round, one `scenario_complete` row per selected
+case/size after all rounds and final Store closure, and a final `complete` sentinel. A
+partial ledger is failure evidence, never a successful benchmark. Files are
+created exclusively and never appended to or overwritten.
+The default run requires exactly **36 measurement rows and 12 scenario summaries**.
+For a subset, required counts are cases × sizes × rounds and cases × sizes,
+respectively. The validator checks summary keys/counts, per-call deltas and
+aggregates, and that all GC snapshots progress monotonically within their
+scenario's before/after counters. The reader also accepts historical schema 1/2
+ledgers, but comparisons require the same schema and effective configuration.
+
+The header records seed, effective workload/GC config, execution-time commit and
+dirty status, relevant compiled features (including MVCC and CC policy), debug
+assertions, OS/architecture, and binary path. The runner adds exact argv, requested
+features/default-feature choice, execution-time tool versions, tracked diff hash,
+harness/runner hashes, selected build environment overrides, and optional
+saved-binary hash/build label. Full compiled
+feature enumeration is unavailable and explicitly null. Untracked source file
+contents other than the harness/runner are not covered by the tracked diff hash.
+Build environment provenance includes `CARGO_NET_OFFLINE`, `CARGO_BUILD_JOBS`,
+and `CARGO_TARGET_DIR`, as well as the recorded Rust flags/profile overrides.
+
+Every collection records each public API report and the sum of invocation times,
+slices, manifest publication batches, metadata payload bytes, copied object
+records/bytes, and retired chunk **events**. Chunk IDs are preserved per call;
+counts are not converted to bytes or deduplicated across chunk reuse. Metadata
+bytes exclude framing, allocator/block metadata, relocation decisions, and object
+copies. Copy bytes are encoded object-record bytes. Neither is total I/O.
+`directory_pages_written`, `directory_payload_bytes`, and `directory_pages_reused`
+are preserved per call and summed per collection. The directory counters cover
+object-directory pages only, excluding cut/mark pages, manifests, framing, and
+allocator metadata. The baseline full rewrite reports zero reused pages; future
+page-reference reuse is counted independently. Directory payload is a subset of
+the combined metadata payload, so those two byte counts must not be added.
+
+One `io_measurement::begin()` guard spans each complete case/size scenario,
+starting before Store creation and ending after the final Store is dropped.
+It stays active through seeding, setup collection, all mutations, validation,
+measured GC calls, Store closure and reopening. Module compilation and temporary
+directory setup precede the guard; temporary storage removal follows it. Each GC
+invocation takes cumulative snapshots without opening a nested guard.
+`application_io.before/after` preserves
+the snapshots; `delta` is their difference, and the collection's
+`application_io.counters` sums only these **GC-call deltas**. The additional
+`scenario_complete.application_io` has whole-scenario `before/after` snapshots
+and `counters` equal to their difference, including setup, mutations, validation
+and reopen activity. GC-call totals are a subset of whole-scenario totals and
+must not be added to them. These measure actual
+**FileBackedMapping application requests and operation completions**, separately
+from encoded payload and file-size/allocation snapshots. Both attempts and
+successes are recorded, including requested write/read bytes, requested flush
+bytes, page-expanded flush bytes, actual msync calls, and data/all fence calls.
+Exact msync syscall argument bytes are also preserved separately from rounded
+effective page coverage.
+Flush page expansion is repeated coverage, not unique dirty bytes or device
+writes. Successful mapped reads mean range exposure, not callback success or
+device reads. Overlapping writes count repeatedly. All writes are `Unclassified`;
+there is no claimed allocator-versus-payload attribution.
+
+The fixed observer registry enrolls mappings first touched on the guard thread,
+including mappings created before the guard, and follows those mappings across
+threads. Unrelated mappings are excluded; worker-only mappings never first used
+on the owner thread are unsupported. Registry capacity/overflow and counter
+overflow are explicit. DAX operations are excluded and counted as exclusions;
+device bytes, other backends, and filesystem operations such as create/truncate,
+directory sync, or scratch-file I/O remain unsupported. These counters are not
+total application/filesystem/device traffic. Registration and locality history
+are **continuous throughout each scenario**, resetting only between scenarios.
+Adjacent/nonadjacent/backward/previous-overlap transitions and mapping switches
+in a GC-call delta count events whose current operation is inside that call;
+their predecessor may be in setup, a mutation, validation, or a reopen outside
+the call. These are not isolated intra-GC locality statistics. Whole-scenario
+registrations count enrolled mapping identities; repeated reopens can create
+new mappings of the same file. The observer adds
+locking/counter overhead to the API timer, so compare runs with the same observer.
+
+File snapshots immediately before/after a complete collection list all regular
+files in its private storage directory, including the module manifest. Logical
+bytes are `st_size`; allocated bytes are Unix `st_blocks * 512`. An unused,
+lazily created memory file may be absent. These are filesystem capacity snapshots,
+**not writes**, device traffic, required live data, or retained obsolete data.
+Copy-on-write, compression, delayed allocation, and sparse-file behavior depend
+on the filesystem. Scratch files outside the storage directory are not counted.
+
+Linux memory snapshots read `/proc/self/status` `VmRSS` and `VmHWM`, converting
+the kernel's kB to bytes with a factor of 1024. They bracket each GC API call and
+also follow reopening, with initial/final snapshots in the ledger. `VmRSS` is a
+point-in-time, kernel-reported process resident-set estimate; `VmHWM` is the
+**cumulative process high-water mark since process start**. They include JIT
+compilation, application data, mapped files, setup/validation, harness allocations,
+prior cases, and other threads. A difference in HWM is only a change in that
+cumulative watermark, never the current call's isolated peak. No GC-component
+peak or allocator attribution is claimed. On non-Linux systems or inaccessible
+`/proc`, these metrics are null/unsupported; absent fields remain null.
+
+`store_objects_before/after` and reopen observations read the internal
+`ObjectTable::live_count()` and `slot_count()` without scanning or materializing
+objects. `resident_object_table_live_count` counts installed live object-table
+slots in this Store, including volatile/workspace objects if present. It does not
+count the entire durable directory or other Stores. `object_table_slot_length`
+includes the table's historical/dead slot address space, so it is not a resident
+object count. Both are counts, not heap allocation bytes or RSS. The configured
+metadata cache budget is recorded only as configuration and never substituted
+for measured process memory.
+
+Device write bytes, GC-component peak memory, page reads, replay counts, retired
+bytes, required live bytes, obsolete retained bytes, and separate mark/cut
+payload counters remain explicit **null/unsupported** in the header. No file-growth,
+cache budget, or allocation delta substitutes for those measurements.
+The comparison script requires identical effective settings, compiled relevant
+features, build mode, platform, and mutation schedules, and reports per-round
+payload/copy/work/timing changes and final storage capacity differences. It does
+not impose performance thresholds or claim a statistically significant speedup.
+When runner provenance is present, the harness hash and recorded build environment
+must also match. Custom Cargo configuration and unrecorded environment remain the
+operator's responsibility; preserve the original build command with saved binaries.
+The comparer also reports directory page/payload/reuse deltas, all application
+I/O counter deltas, last-call process RSS/cumulative HWM, and installed live-slot
+counts. Its `comparisons` contain the GC-only measurements;
+`scenario_comparisons` separately compare the whole-scenario I/O totals and final
+file capacity. It rejects observer registry/counter overflow and differing support flags.
+Unsupported memory metrics stay null. HWM comparisons are between cumulative
+process watermarks, never attributed to the current GC call or component.

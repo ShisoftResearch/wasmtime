@@ -1,0 +1,736 @@
+//! Opt-in milestone 1 measurements of the public Store API and test-only observers.
+//! See tests/transaction_gc_measurements/README.md for the module hook and schema.
+
+use crate::prelude::*;
+use crate::runtime::vm::block_region::io_measurement;
+use crate::{Config, Engine, Instance, Module, Store, TransactionPersistentGcConfig};
+use serde_json::{Value, json};
+use std::fs::{self, File, OpenOptions};
+use std::io::Write;
+use std::os::unix::fs::MetadataExt;
+use std::path::Path;
+use std::process::Command;
+use std::str::FromStr;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
+
+const PREFIX: &str = "WASMTIME_GC_MEASURE_";
+const CASES: [&str; 6] = [
+    "unchanged_heap",
+    "few_updates",
+    "root_removal",
+    "churn",
+    "large_roots",
+    "large_array",
+];
+
+fn setting<T: FromStr>(name: &str, default: &str) -> Result<T> {
+    let key = format!("{PREFIX}{name}");
+    let text = match std::env::var(&key) {
+        Ok(text) => text,
+        Err(std::env::VarError::NotPresent) => default.to_owned(),
+        Err(error) => bail!("{key}: {error}"),
+    };
+    text.parse()
+        .ok()
+        .with_context(|| format!("invalid {key}={text:?}"))
+}
+
+struct Settings {
+    sizes: Vec<usize>,
+    cases: Vec<&'static str>,
+    rounds: usize,
+    seed: u64,
+    updates: usize,
+    array_factor: usize,
+    log_blocks: u32,
+    max_calls: usize,
+    gc: TransactionPersistentGcConfig,
+}
+
+impl Settings {
+    fn read() -> Result<Self> {
+        let sizes: String = setting("SIZES", "32,128")?;
+        let sizes = sizes
+            .split(',')
+            .map(|s| {
+                s.trim()
+                    .parse::<usize>()
+                    .ok()
+                    .context("invalid SIZES entry")
+            })
+            .collect::<Result<Vec<_>>>()?;
+        ensure!(
+            !sizes.is_empty() && sizes.iter().all(|&n| n >= 2),
+            "sizes must be >= 2"
+        );
+        ensure!(
+            sizes
+                .iter()
+                .enumerate()
+                .all(|(i, n)| !sizes[..i].contains(n)),
+            "sizes must be distinct"
+        );
+        let defaults = TransactionPersistentGcConfig::default();
+        let max_slices: u64 = setting("MAX_SLICES", "0")?;
+        let selected: String = setting("CASES", &CASES.join(","))?;
+        let requested: Vec<_> = selected.split(',').map(str::trim).collect();
+        ensure!(
+            !requested.is_empty()
+                && requested.iter().all(|case| CASES.contains(case))
+                && requested
+                    .iter()
+                    .enumerate()
+                    .all(|(i, case)| !requested[..i].contains(case)),
+            "CASES must contain distinct supported case names"
+        );
+        let settings = Self {
+            sizes,
+            cases: CASES
+                .into_iter()
+                .filter(|case| requested.contains(case))
+                .collect(),
+            rounds: setting("ROUNDS", "3")?,
+            seed: setting("SEED", "1")?,
+            updates: setting("UPDATES", "2")?,
+            array_factor: setting("ARRAY_FACTOR", "16")?,
+            log_blocks: setting("LOG_BLOCKS", "256")?,
+            max_calls: setting("MAX_CALLS", "100000")?,
+            gc: TransactionPersistentGcConfig {
+                slice_bytes: setting("SLICE_BYTES", &defaults.slice_bytes.to_string())?,
+                slice_work: setting("SLICE_WORK", &defaults.slice_work.to_string())?,
+                slices_per_batch: setting(
+                    "SLICES_PER_BATCH",
+                    &defaults.slices_per_batch.to_string(),
+                )?,
+                metadata_cache_bytes: setting(
+                    "METADATA_CACHE_BYTES",
+                    &defaults.metadata_cache_bytes.to_string(),
+                )?,
+                metadata_work: setting("METADATA_WORK", &defaults.metadata_work.to_string())?,
+                max_slices: (max_slices != 0).then_some(max_slices),
+            },
+        };
+        ensure!(
+            settings.rounds > 0
+                && settings.array_factor > 0
+                && settings.log_blocks > 0
+                && settings.max_calls > 0
+                && settings.updates > 0,
+            "counts must be positive"
+        );
+        for &size in &settings.sizes {
+            let length = size
+                .checked_mul(settings.array_factor)
+                .context("array length overflow")?;
+            ensure!(length <= i32::MAX as usize, "array length must fit i32");
+        }
+        Ok(settings)
+    }
+
+    fn json(&self) -> Value {
+        json!({
+            "sizes": self.sizes, "cases": self.cases, "rounds": self.rounds, "seed": self.seed,
+            "updates": self.updates, "array_factor": self.array_factor,
+            "log_blocks": self.log_blocks, "log_block_bytes": 512 * 1024,
+            "max_calls": self.max_calls,
+            "gc": {
+                "slice_bytes": self.gc.slice_bytes, "slice_work": self.gc.slice_work,
+                "slices_per_batch": self.gc.slices_per_batch,
+                "metadata_cache_bytes": self.gc.metadata_cache_bytes,
+                "metadata_work": self.gc.metadata_work, "max_slices": self.gc.max_slices,
+            },
+        })
+    }
+}
+
+// SplitMix64: explicit wrapping arithmetic keeps the workload stable across hosts.
+fn random(state: &mut u64) -> u64 {
+    *state = state.wrapping_add(0x9e3779b97f4a7c15);
+    let mut n = *state;
+    n = (n ^ (n >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+    n = (n ^ (n >> 27)).wrapping_mul(0x94d049bb133111eb);
+    n ^ (n >> 31)
+}
+
+const GRAPH: &str = r#"
+(module
+  (rec
+    (type $N (tstruct (field $value (mut i32)) (field $self (mut (tref null $N)))))
+    (type $A (tarray (mut (tref null $N)))))
+  (pglobal $array (mut (tref null $A)) (tref.null $A))
+  (pglobal $anchor (mut (tref null $N)) (tref.null $N))
+  ROOT_DECLS
+  (tfunc $node (param $value i32) (result (tref $N))
+    (local $n (tref null $N))
+    (local.set $n (tstruct.new $N (local.get $value) (tref.null $N)))
+    (tstruct.set $N $self (tref.cast_write (local.get $n)) (local.get $n))
+    (tref.as_non_null (local.get $n)))
+  (tfunc (export "seed") (param $count i32) (param $length i32) (param $seed i32)
+    (local $i i32)
+    (tglobal.set $anchor (tcall $node (local.get $seed)))
+    (tglobal.set $array (tarray.new $A (tglobal.get $anchor) (local.get $length)))
+    (local.set $i (i32.const 1))
+    (loop $again
+      (tarray.set $A (tref.cast_write (tglobal.get $array)) (local.get $i)
+        (tcall $node (i32.xor (local.get $seed) (local.get $i))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br_if $again (i32.lt_u (local.get $i) (local.get $count))))
+    (tcall $install_roots))
+  (tfunc (export "set") (param $i i32) (param $v i32)
+    (tstruct.set $N $value
+      (tref.cast_write (tarray.get $A (tref.cast_read (tglobal.get $array)) (local.get $i)))
+      (local.get $v)))
+  (tfunc (export "replace") (param $i i32) (param $v i32)
+    (tarray.set $A (tref.cast_write (tglobal.get $array)) (local.get $i)
+      (tcall $node (local.get $v))))
+  (tfunc (export "remove") (param $i i32)
+    (tarray.set $A (tref.cast_write (tglobal.get $array)) (local.get $i) (tref.null $N)))
+  (tfunc (export "is_null") (param $i i32) (result i32)
+    (tref.is_null (tarray.get $A (tref.cast_read (tglobal.get $array)) (local.get $i))))
+  (tfunc (export "read") (param $i i32) (result i32 i32)
+    (local $n (tref null $N))
+    (local.set $n (tarray.get $A (tref.cast_read (tglobal.get $array)) (local.get $i)))
+    (tstruct.get $N $value (tref.cast_read (local.get $n)))
+    (tref.eq (local.get $n) (tstruct.get $N $self (tref.cast_read (local.get $n)))))
+  (tfunc (export "length") (result i32)
+    (tarray.len (tref.cast_read (tglobal.get $array))))
+  (tfunc (export "alias") (result i32)
+    (tref.eq (tglobal.get $anchor)
+      (tarray.get $A (tref.cast_read (tglobal.get $array)) (i32.const 0))))
+  ROOT_FUNCTIONS)
+"#;
+
+fn graph(roots: usize) -> String {
+    let mut declarations = String::new();
+    let mut functions = String::new();
+    // Chunk generated functions to avoid large native frames at larger sizes.
+    const CHUNK: usize = 64;
+    for i in 0..roots {
+        declarations.push_str(&format!(
+            "(pglobal $r{i} (mut (tref null $N)) (tref.null $N))"
+        ));
+    }
+    for part in 0..roots.div_ceil(CHUNK) {
+        functions.push_str(&format!("(tfunc $install{part}"));
+        for i in part * CHUNK..((part + 1) * CHUNK).min(roots) {
+            functions.push_str(&format!("(tglobal.set $r{i} (tarray.get $A (tref.cast_read (tglobal.get $array)) (i32.const {i})))"));
+        }
+        functions.push_str(&format!(
+            ") (tfunc $check{part} (result i32) (local $ok i32) (local.set $ok (i32.const 1))"
+        ));
+        for i in part * CHUNK..((part + 1) * CHUNK).min(roots) {
+            functions.push_str(&format!("(local.set $ok (i32.and (local.get $ok) (tref.eq (tglobal.get $r{i}) (tarray.get $A (tref.cast_read (tglobal.get $array)) (i32.const {i})))))"));
+        }
+        functions.push_str("(local.get $ok))");
+    }
+    functions.push_str("(tfunc $install_roots");
+    for part in 0..roots.div_ceil(CHUNK) {
+        functions.push_str(&format!("(tcall $install{part})"));
+    }
+    functions.push_str(") (tfunc (export \"check_roots\") (result i32) (local $ok i32) (local.set $ok (i32.const 1))");
+    for part in 0..roots.div_ceil(CHUNK) {
+        functions.push_str(&format!(
+            "(local.set $ok (i32.and (local.get $ok) (tcall $check{part})))"
+        ));
+    }
+    functions.push_str("(local.get $ok))");
+    GRAPH
+        .replace("ROOT_DECLS", &declarations)
+        .replace("ROOT_FUNCTIONS", &functions)
+}
+
+fn verify(
+    store: &mut Store<()>,
+    instance: &Instance,
+    expected: &[Option<i32>],
+    length: usize,
+) -> Result<()> {
+    let len = instance.get_typed_func::<(), i32>(&mut *store, "length")?;
+    ensure!(
+        len.call(&mut *store, ())? == length as i32,
+        "array length changed"
+    );
+    let null = instance.get_typed_func::<i32, i32>(&mut *store, "is_null")?;
+    let read = instance.get_typed_func::<i32, (i32, i32)>(&mut *store, "read")?;
+    for i in 0..length {
+        let value = expected[if i < expected.len() { i } else { 0 }];
+        ensure!(
+            null.call(&mut *store, i as i32)? == i32::from(value.is_none()),
+            "null mismatch at {i}"
+        );
+        if let Some(value) = value {
+            ensure!(
+                read.call(&mut *store, i as i32)? == (value, 1),
+                "value/self-identity mismatch at {i}"
+            );
+        }
+    }
+    for export in ["alias", "check_roots"] {
+        let check = instance.get_typed_func::<(), i32>(&mut *store, export)?;
+        ensure!(
+            check.call(&mut *store, ())? == 1,
+            "root alias mismatch: {export}"
+        );
+    }
+    Ok(())
+}
+
+fn storage(directory: &Path) -> Result<Value> {
+    let mut paths = fs::read_dir(directory)?
+        .map(|entry| Ok(entry?.path()))
+        .collect::<Result<Vec<_>>>()?;
+    paths.sort();
+    let mut files = Vec::new();
+    let mut logical = 0u64;
+    let mut allocated = 0u64;
+    for path in paths {
+        let metadata = fs::symlink_metadata(&path)?;
+        ensure!(
+            metadata.is_file(),
+            "unexpected non-file in storage: {}",
+            path.display()
+        );
+        let blocks = metadata
+            .blocks()
+            .checked_mul(512)
+            .context("allocated size overflow")?;
+        logical = logical
+            .checked_add(metadata.len())
+            .context("logical size overflow")?;
+        allocated = allocated
+            .checked_add(blocks)
+            .context("allocated size overflow")?;
+        files.push(json!({"name": path.file_name().unwrap().to_string_lossy(),
+            "logical_bytes": metadata.len(), "allocated_bytes": blocks}));
+    }
+    Ok(
+        json!({"files": files, "logical_bytes": logical, "allocated_bytes": allocated,
+        "allocation_source": "Unix st_blocks * 512; filesystem allocation, not device writes"}),
+    )
+}
+
+fn nanos(start: Instant) -> Result<u64> {
+    u64::try_from(start.elapsed().as_nanos())
+        .ok()
+        .context("elapsed nanoseconds overflow")
+}
+
+fn process_memory() -> Value {
+    let unsupported = |reason: String| {
+        json!({
+            "status": "unsupported", "rss_bytes": null, "hwm_bytes": null,
+            "gc_component_peak_bytes": null,
+            "scope": "whole process; HWM is cumulative since process start", "reason": reason,
+        })
+    };
+    if !cfg!(target_os = "linux") {
+        return unsupported("/proc/self/status measurements require Linux".to_owned());
+    }
+    let status = match fs::read_to_string("/proc/self/status") {
+        Ok(status) => status,
+        Err(error) => return unsupported(error.to_string()),
+    };
+    let bytes = |key: &str| {
+        let mut words = status
+            .lines()
+            .find_map(|line| line.strip_prefix(key))?
+            .split_whitespace();
+        let kib = words.next()?.parse::<u64>().ok()?;
+        if words.next()? != "kB" || words.next().is_some() {
+            return None;
+        }
+        kib.checked_mul(1024)
+    };
+    let rss = bytes("VmRSS:");
+    let hwm = bytes("VmHWM:");
+    json!({
+        "status": if rss.is_some() && hwm.is_some() { "supported" } else { "partial_or_unsupported" },
+        "source": "/proc/self/status VmRSS and VmHWM; kernel kB multiplied by 1024",
+        "scope": "whole process; HWM is cumulative since process start",
+        "rss_bytes": rss, "hwm_bytes": hwm,
+        "gc_component_peak_bytes": null,
+    })
+}
+
+fn store_objects(store: &Store<()>) -> Value {
+    let table = store.transaction_object_table();
+    json!({
+        "resident_object_table_live_count": table.live_count(),
+        "object_table_slot_length": table.slot_count(),
+        "source": "Store internal ObjectTable; live_count and slot_count; counts, not bytes or RSS",
+    })
+}
+
+fn io_snapshot(snapshot: &io_measurement::Snapshot) -> Value {
+    let mut counters = serde_json::Map::new();
+    macro_rules! fields {
+        ($($field:ident),* $(,)?) => { $(counters.insert(stringify!($field).to_owned(), json!(snapshot.$field));)* };
+    }
+    fields!(
+        write_attempted_calls,
+        write_attempted_bytes,
+        write_successful_calls,
+        write_successful_bytes,
+        read_attempted_calls,
+        read_attempted_bytes,
+        read_successful_calls,
+        read_successful_bytes,
+        flush_attempted_calls,
+        flush_attempted_requested_bytes,
+        flush_successful_calls,
+        flush_successful_requested_bytes,
+        flush_attempted_expanded_page_bytes,
+        flush_expanded_page_bytes,
+        flush_msync_attempted_calls,
+        flush_msync_successful_calls,
+        flush_msync_attempted_argument_bytes,
+        flush_msync_successful_argument_bytes,
+        fence_data_attempted_calls,
+        fence_data_successful_calls,
+        fence_all_attempted_calls,
+        fence_all_successful_calls,
+        write_adjacent_transitions,
+        write_nonadjacent_transitions,
+        write_backward_transitions,
+        write_overlap_previous_calls,
+        write_mapping_switches,
+        registered_mappings,
+        mapping_registry_overflow_calls,
+        dax_operations_excluded,
+    );
+    json!({
+        "counters": counters, "counter_overflowed": snapshot.counter_overflowed,
+        "write_classification": snapshot.write_classification,
+        "dax_supported": snapshot.dax_supported, "device_bytes_supported": snapshot.device_bytes_supported,
+        "filesystem_operations_supported": snapshot.filesystem_operations_supported,
+    })
+}
+
+fn io_delta(before: &Value, after: &Value) -> Result<Value> {
+    let mut delta = serde_json::Map::new();
+    for (name, after) in after["counters"]
+        .as_object()
+        .context("invalid I/O snapshot")?
+    {
+        let before = before["counters"][name]
+            .as_u64()
+            .context("invalid I/O counter")?;
+        let value = after
+            .as_u64()
+            .and_then(|value| value.checked_sub(before))
+            .context("I/O counter regressed")?;
+        delta.insert(name.clone(), json!(value));
+    }
+    Ok(Value::Object(delta))
+}
+
+fn add_io(total: &mut serde_json::Map<String, Value>, delta: &Value) -> Result<()> {
+    for (name, value) in delta.as_object().context("invalid I/O delta")? {
+        let previous = total.get(name).and_then(Value::as_u64).unwrap_or(0);
+        let next = previous
+            .checked_add(value.as_u64().context("invalid I/O counter")?)
+            .context("I/O aggregate overflow")?;
+        total.insert(name.clone(), json!(next));
+    }
+    Ok(())
+}
+
+fn collect(store: &mut Store<()>, settings: &Settings, directory: &Path) -> Result<Value> {
+    let before = storage(directory)?;
+    let mut calls = Vec::new();
+    let (mut slices, mut batches, mut payload, mut copies, mut objects, mut retired, mut elapsed) =
+        (0u64, 0u64, 0u64, 0u64, 0u64, 0u64, 0u64);
+    let (mut directory_pages_written, mut directory_payload_bytes, mut directory_pages_reused) =
+        (0u64, 0u64, 0u64);
+    let mut io_total = serde_json::Map::new();
+    let mut io_counter_overflowed = false;
+    for _ in 0..settings.max_calls {
+        let memory_before = process_memory();
+        let objects_before = store_objects(store);
+        let io_before = io_measurement::snapshot();
+        let start = Instant::now();
+        let result = store.transaction_persistent_gc(settings.gc);
+        let ns = nanos(start)?;
+        let io_after = io_measurement::snapshot();
+        let memory_after = process_memory();
+        let objects_after = store_objects(store);
+        let report = result?;
+        io_counter_overflowed |= io_before.counter_overflowed || io_after.counter_overflowed;
+        let io_before = io_snapshot(&io_before);
+        let io_after = io_snapshot(&io_after);
+        let io_change = io_delta(&io_before, &io_after)?;
+        add_io(&mut io_total, &io_change)?;
+        elapsed += ns;
+        slices += report.slices;
+        batches += report.durable_batches;
+        payload += report.durable_metadata_bytes;
+        copies += report.copied_bytes;
+        objects += report.copied_objects;
+        retired += report.reclaimed_chunks.len() as u64;
+        directory_pages_written += report.directory_pages_written;
+        directory_payload_bytes += report.directory_payload_bytes;
+        directory_pages_reused += report.directory_pages_reused;
+        let complete = report.complete;
+        calls.push(json!({
+            "epoch": report.epoch, "complete": complete, "slices": report.slices,
+            "durable_batches": report.durable_batches,
+            "durable_metadata_bytes": report.durable_metadata_bytes,
+            "directory_pages_written": report.directory_pages_written,
+            "directory_payload_bytes": report.directory_payload_bytes,
+            "directory_pages_reused": report.directory_pages_reused,
+            "copied_bytes": report.copied_bytes, "copied_objects": report.copied_objects,
+            "reclaimed_chunks": report.reclaimed_chunks,
+            "marked_objects": report.marked_objects,
+            "retained_oversize_chunks": report.retained_oversize_chunks,
+            "recovery_retraced": report.recovery_retraced, "elapsed_ns": ns,
+            "process_memory_before": memory_before, "process_memory_after": memory_after,
+            "store_objects_before": objects_before, "store_objects_after": objects_after,
+            "application_io": {"before": io_before, "after": io_after, "delta": io_change},
+        }));
+        if complete {
+            return Ok(
+                json!({"calls": calls, "slices": slices, "durable_batches": batches,
+                "durable_metadata_bytes": payload, "copied_bytes": copies, "copied_objects": objects,
+                "retired_chunk_events": retired, "elapsed_ns": elapsed,
+                "directory_pages_written": directory_pages_written,
+                "directory_payload_bytes": directory_payload_bytes,
+                "directory_pages_reused": directory_pages_reused,
+                "application_io": {"counters": io_total, "counter_overflowed": io_counter_overflowed,
+                    "scope": "sum of GC-call deltas within one continuous scenario guard; locality predecessors may be outside the GC call",
+                    "write_classification": "Unclassified", "dax_supported": false,
+                    "device_bytes_supported": false, "filesystem_operations_supported": false,
+                    "device_bytes": null, "other_backend_bytes": null},
+                "storage_before": before, "storage_after": storage(directory)?}),
+            );
+        }
+    }
+    bail!("GC did not finish within MAX_CALLS={}", settings.max_calls)
+}
+
+fn emit(file: &mut File, value: Value) -> Result<()> {
+    serde_json::to_writer(&mut *file, &value)?;
+    file.write_all(b"\n")?;
+    file.flush()?;
+    Ok(())
+}
+
+fn git(args: &[&str]) -> Option<String> {
+    let output = Command::new("git").args(args).output().ok()?;
+    output
+        .status
+        .success()
+        .then(|| String::from_utf8_lossy(&output.stdout).trim().to_owned())
+}
+
+fn features() -> Vec<&'static str> {
+    let mut enabled = Vec::new();
+    macro_rules! feature {
+        ($($name:literal),* $(,)?) => { $(if cfg!(feature = $name) { enabled.push($name); })* };
+    }
+    feature!(
+        "std",
+        "runtime",
+        "cranelift",
+        "wat",
+        "gc",
+        "gc-copying",
+        "gc-drc",
+        "gc-null",
+        "transaction",
+        "transaction-mvcc",
+        "transaction-cc-lockbased",
+        "transaction-cc-nowait-abort",
+        "transaction-cc-optimistic-validation",
+        "transaction-cc-strict-2pl",
+        "transaction-cc-timestamp-ordering",
+        "transaction-cc-wait-die",
+        "transaction-cc-wound-wait"
+    );
+    enabled
+}
+
+#[test]
+#[ignore = "opt-in file-backed GC measurements; see tests/transaction_gc_measurements/README.md"]
+fn durable_gc_measurements() -> Result<()> {
+    let settings = Settings::read()?;
+    let path = std::env::var_os(format!("{PREFIX}LEDGER"))
+        .context("set WASMTIME_GC_MEASURE_LEDGER to a new JSONL file")?;
+    let mut ledger = OpenOptions::new().write(true).create_new(true).open(path)?;
+    let provenance = std::env::var(format!("{PREFIX}PROVENANCE"))
+        .ok()
+        .map(|text| serde_json::from_str::<Value>(&text))
+        .transpose()?;
+    emit(
+        &mut ledger,
+        json!({
+            "record": "run", "schema": 3, "settings": settings.json(),
+            "started_unix_seconds": SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs(),
+            "source_commit_at_execution": git(&["rev-parse", "HEAD"]),
+            "source_status_at_execution": git(&["status", "--porcelain=v1", "--untracked-files=normal"]),
+            "compiled_relevant_features": features(), "full_compiled_feature_list": null,
+            "crate_version": env!("CARGO_PKG_VERSION"), "debug_assertions": cfg!(debug_assertions),
+            "os": std::env::consts::OS, "arch": std::env::consts::ARCH,
+            "test_binary": std::env::current_exe()?.to_string_lossy(), "runner_provenance": provenance,
+            "process_id": std::process::id(), "process_memory_at_start": process_memory(),
+            "memory_scope": "VmHWM includes compilation, setup, previous cases, application and harness; no GC component peak is claimed",
+            "unsupported": {
+                "actual_device_bytes": null, "gc_component_peak_bytes": null,
+                "page_reads": null, "replay_records": null,
+                "retired_bytes": null, "required_live_bytes": null, "retained_obsolete_bytes": null,
+                "mark_payload_bytes": null, "cut_payload_bytes": null,
+                "reason": "no device, component-allocation, page-read, replay or payload-breakdown instrumentation; process RSS/HWM is recorded separately",
+            },
+            "sparse_id": {"status": "unsupported", "reason": "public API cannot select or inspect numeric object IDs; churn is not evidence of numeric sparsity"},
+            "application_io_scope": "test-only FileBackedMapping boundary; one continuous guard per case/size from before Store creation through final Store drop; GC call deltas and whole-scenario summaries are separate; not device traffic",
+            "application_io_limits": {"mapping_registry_capacity": io_measurement::MAPPING_REGISTRY_CAPACITY,
+                "worker_only_mappings": "unsupported unless first used on guard thread",
+                "other_backends": null, "device_bytes": null, "filesystem_operations": null,
+                "classification": "Unclassified; payload vs allocator/category attribution unavailable"},
+        }),
+    )?;
+    let mut config = Config::new();
+    config.wasm_gc(true).retain_wasm_bytecode(true);
+    let engine = Engine::new(&config)?;
+    let mut rows = 0;
+    let mut scenarios = 0;
+    for &size in &settings.sizes {
+        for (case_index, case) in CASES.iter().enumerate() {
+            if !settings.cases.contains(case) {
+                continue;
+            }
+            let root_count = if *case == "large_roots" { size } else { 0 };
+            let length = if *case == "large_array" {
+                size * settings.array_factor
+            } else {
+                size
+            };
+            let module = Module::new(&engine, graph(root_count))?;
+            let directory = match std::env::var_os(format!("{PREFIX}STORAGE_DIR")) {
+                Some(path) => tempfile::tempdir_in(path)?,
+                None => tempfile::tempdir()?,
+            };
+            let memory = directory.path().join("memory");
+            let log = directory.path().join("log");
+            let storage_before_scenario = storage(directory.path())?;
+            let io_guard = io_measurement::begin();
+            let scenario_io_before = io_snapshot(&io_measurement::snapshot());
+            let mut store = Store::new(&engine, ());
+            store.create_transaction_storage(&module, &memory, &log, settings.log_blocks)?;
+            let mut instance = Instance::new(&mut store, &module, &[])?;
+            instance
+                .get_typed_func::<(i32, i32, i32), ()>(&mut store, "seed")?
+                .call(
+                    &mut store,
+                    (size as i32, length as i32, settings.seed as i32),
+                )?;
+            let mut expected: Vec<_> = (0..size)
+                .map(|i| Some(settings.seed as i32 ^ i as i32))
+                .collect();
+            verify(&mut store, &instance, &expected, length)?;
+            // One measured, separately labelled setup collection establishes a checkpoint.
+            let setup = collect(&mut store, &settings, directory.path())?;
+            verify(&mut store, &instance, &expected, length)?;
+            emit(
+                &mut ledger,
+                json!({"record": "setup", "case": case, "size": size,
+                "array_length": length, "persistent_root_slots": root_count + 2, "gc": setup}),
+            )?;
+            let mut state = settings.seed ^ size as u64 ^ ((case_index as u64) << 32);
+            for round in 0..settings.rounds {
+                let mut changes = Vec::new();
+                match *case {
+                    "few_updates" => {
+                        let first = (random(&mut state) % (size - 1) as u64) as usize;
+                        let update =
+                            instance.get_typed_func::<(i32, i32), ()>(&mut store, "set")?;
+                        for offset in 0..settings.updates.min(size - 1) {
+                            let i = 1 + (first + offset) % (size - 1);
+                            let value = random(&mut state) as i32;
+                            update.call(&mut store, (i as i32, value))?;
+                            expected[i] = Some(value);
+                            changes.push(json!({"index": i, "value": value}));
+                        }
+                    }
+                    "root_removal" => {
+                        let remove = instance.get_typed_func::<i32, ()>(&mut store, "remove")?;
+                        for i in 1..size {
+                            if (i - 1) % settings.rounds == round {
+                                remove.call(&mut store, i as i32)?;
+                                expected[i] = None;
+                                changes.push(json!({"index": i, "value": null}));
+                            }
+                        }
+                    }
+                    "churn" => {
+                        let replace =
+                            instance.get_typed_func::<(i32, i32), ()>(&mut store, "replace")?;
+                        for i in 1..size {
+                            let value = random(&mut state) as i32;
+                            replace.call(&mut store, (i as i32, value))?;
+                            expected[i] = Some(value);
+                            changes.push(json!({"index": i, "value": value}));
+                        }
+                    }
+                    _ => {}
+                }
+                verify(&mut store, &instance, &expected, length)?;
+                let measurement = collect(&mut store, &settings, directory.path())?;
+                verify(&mut store, &instance, &expected, length)?;
+                drop(store);
+                store = Store::new(&engine, ());
+                let start = Instant::now();
+                store.open_transaction_storage(&module, &memory, &log)?;
+                let reopen_ns = nanos(start)?;
+                let objects_after_open = store_objects(&store);
+                let memory_after_open = process_memory();
+                instance = Instance::new(&mut store, &module, &[])?;
+                verify(&mut store, &instance, &expected, length)?;
+                emit(
+                    &mut ledger,
+                    json!({
+                        "record": "measurement", "case": case, "size": size, "round": round,
+                        "array_length": length, "persistent_root_slots": root_count + 2,
+                        "expected_live_objects": expected.iter().filter(|v| v.is_some()).count() + 1,
+                        "changes": changes, "gc": measurement, "reopen_elapsed_ns": reopen_ns,
+                        "store_objects_after_open": objects_after_open,
+                        "store_objects_after_reopen_validation": store_objects(&store),
+                        "process_memory_after_open": memory_after_open,
+                        "process_memory_after_reopen_validation": process_memory(),
+                        "semantic_checks": {"before_gc": true, "after_gc": true, "after_reopen": true,
+                            "all_values": true, "self_identity": true, "root_aliases": true},
+                    }),
+                )?;
+                rows += 1;
+            }
+            // Keep the same guard through all closes/reopens and the final close.
+            drop(store);
+            let scenario_io_after = io_snapshot(&io_measurement::snapshot());
+            drop(io_guard);
+            let scenario_io = io_delta(&scenario_io_before, &scenario_io_after)?;
+            emit(
+                &mut ledger,
+                json!({
+                    "record": "scenario_complete", "case": case, "size": size,
+                    "rounds": settings.rounds, "array_length": length,
+                    "persistent_root_slots": root_count + 2,
+                    "application_io": {"before": scenario_io_before, "after": scenario_io_after,
+                        "counters": scenario_io,
+                        "counter_overflowed": scenario_io_after["counter_overflowed"],
+                        "scope": "continuous case/size guard: Store creation, seed, setup GC, mutations, all GC calls, validation, reopens, final Store drop",
+                        "write_classification": "Unclassified", "dax_supported": false,
+                        "device_bytes_supported": false, "filesystem_operations_supported": false,
+                        "device_bytes": null, "other_backend_bytes": null},
+                    "storage_before": storage_before_scenario, "storage_after": storage(directory.path())?,
+                    "process_memory_after_scenario": process_memory(),
+                }),
+            )?;
+            scenarios += 1;
+        }
+    }
+    emit(
+        &mut ledger,
+        json!({"record": "complete", "measurement_rows": rows, "scenario_summaries": scenarios,
+            "process_memory_at_end": process_memory()}),
+    )?;
+    Ok(())
+}

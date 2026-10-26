@@ -95,6 +95,13 @@ pub struct TransactionPersistentGcReport {
     /// current entries; their write cost is proportional to the live directory.
     /// Relocation decisions and object copies are not included in this counter.
     pub durable_metadata_bytes: u64,
+    /// Immutable object-directory pages appended by this invocation, excluding
+    /// cut pages, marking pages, manifests, framing, and allocator metadata.
+    pub directory_pages_written: u64,
+    /// Payload bytes in the appended object-directory pages.
+    pub directory_payload_bytes: u64,
+    /// Existing object-directory page references reused during construction.
+    pub directory_pages_reused: u64,
     /// Whether tracing, directory publication/rebase, and reclamation finished.
     pub complete: bool,
     /// Durable identities marked in the current cycle.

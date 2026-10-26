@@ -256,6 +256,7 @@ impl core::fmt::Debug for RuntimeDirectoryGc {
 struct CountedPages<'a, T> {
     inner: T,
     payload: &'a mut u64,
+    directory: Option<(&'a mut u64, &'a mut u64)>,
 }
 impl<T: GcPageStore> GcPageStore for CountedPages<'_, T> {
     fn read_page(&mut self, r: GcPageRef) -> Result<Vec<u8>> {
@@ -264,6 +265,10 @@ impl<T: GcPageStore> GcPageStore for CountedPages<'_, T> {
     fn append_page(&mut self, bytes: &[u8]) -> Result<GcPageRef> {
         let reference = self.inner.append_page(bytes)?;
         *self.payload += bytes.len() as u64;
+        if let Some((pages, payload)) = &mut self.directory {
+            **pages += 1;
+            **payload += bytes.len() as u64;
+        }
         Ok(reference)
     }
     fn publish(&mut self, bytes: &[u8]) -> Result<GcPageRef> {
@@ -388,6 +393,10 @@ impl RuntimeDirectoryGc {
                 let mut pages = CountedPages {
                     inner: state.durable_log.directory_page_store(session)?,
                     payload: &mut report.durable_metadata_bytes,
+                    directory: Some((
+                        &mut report.directory_pages_written,
+                        &mut report.directory_payload_bytes,
+                    )),
                 };
                 let builder = self.objects.as_mut().context("directory builder missing")?;
                 self.directory = Some(builder.finish(&mut pages)?);
@@ -410,6 +419,7 @@ impl RuntimeDirectoryGc {
                 let mut pages = CountedPages {
                     inner: state.durable_log.directory_page_store(session)?,
                     payload: &mut report.durable_metadata_bytes,
+                    directory: None,
                 };
                 let builder = self.cut_builder.as_mut().context("cut builder missing")?;
                 let capture = self.cut_capture.as_mut().context("cut capture missing")?;
@@ -430,6 +440,7 @@ impl RuntimeDirectoryGc {
                 let mut pages = CountedPages {
                     inner: state.durable_log.directory_page_store(session)?,
                     payload: &mut report.durable_metadata_bytes,
+                    directory: None,
                 };
                 let builder = self.cut_builder.as_mut().context("cut builder missing")?;
                 let cuts = builder.finish(&mut pages)?;
@@ -569,6 +580,10 @@ impl RuntimeDirectoryGc {
                         self.session.as_mut().context("directory session missing")?,
                     )?,
                     payload: &mut report.durable_metadata_bytes,
+                    directory: Some((
+                        &mut report.directory_pages_written,
+                        &mut report.directory_payload_bytes,
+                    )),
                 };
                 self.objects
                     .as_mut()

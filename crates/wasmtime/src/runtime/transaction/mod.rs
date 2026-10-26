@@ -23,6 +23,8 @@ mod object_gc;
 pub use object_gc::TransactionGcReport;
 #[cfg(all(test, feature = "cranelift", feature = "gc", feature = "wat", unix))]
 mod durable_gc_integration_tests;
+#[cfg(all(test, feature = "cranelift", feature = "gc", feature = "wat", unix))]
+mod durable_gc_measurement_tests;
 mod object_heap;
 mod object_table;
 mod object_value;
