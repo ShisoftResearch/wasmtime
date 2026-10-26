@@ -576,6 +576,10 @@ impl TxDurableLog {
         bytes: usize,
         blocks: usize,
     ) -> Result<GcValidationProgress> {
+        ensure!(
+            bytes >= 56 && blocks > 0,
+            "GC validation needs fixed header and block budget"
+        );
         self.storage
             .gc_validate_object_step(validation, bytes, blocks)
     }
@@ -585,6 +589,10 @@ impl TxDurableLog {
         bytes: usize,
         blocks: usize,
     ) -> Result<GcValidationProgress> {
+        ensure!(
+            bytes >= 56 && blocks > 0,
+            "GC readback needs fixed header and block budget"
+        );
         ensure!(
             copy.written == copy.source.len as usize,
             "GC raw copy incomplete before readback"

@@ -1,0 +1,46 @@
+{
+  "scope": "Initial ordinary-only real-file scan oracle adapter, saved default binary before retirement cap fix and control codec/cursor integration. No complete GC/reclamation claim.",
+  "build_snapshot": {
+    "head": "67c466ef20c8816d7b97862f19814eb582812ac2",
+    "sources": {
+      "crates/wasmtime/Cargo.toml": "711c7ad85a484aaaea1fc94e65de63c9b240a07993686e84896724c683028bec",
+      "crates/wasmtime/src/runtime/transaction/persist.rs": "3c1d41c5610495c3ee0b7ea709bd828e4ab095dd3b2be4f9d4d3105d043cc7e0",
+      "crates/wasmtime/src/runtime/transaction/persist/gc_copy.rs": "115bb897e92478adfb1c3a99a2c28dfab858dbb53308d3bf4aaf3f97c3776b22",
+      "crates/wasmtime/src/runtime/transaction/persist/gc_copy/tests.rs": "907644726538d28471fc8cfeacdacc24ca81d1ebf8476508e52e6b8c54df013b",
+      "crates/wasmtime/src/runtime/transaction/state.rs": "b5d68d15351961066a2fd1e9e52cee5c361db9240b4401dca1fee3c80be82a7a",
+      "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery.rs": "5de0570fe1a77b9fa03c5fb4122af71997b308b8679dab1ec3d0fb5924f77030",
+      "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/scan_oracle_tests.rs": "fbc485926f0c21d90ff66821ebd4aecffa22048b931063d2ed695530ae0da16c",
+      "tests/transaction_gc_scan_oracle/adapter_fixtures.jsonl": "dd5dcc1c5158f01abec69d5786011a0c6596db2ed15b93aa0ca916cfac400b52"
+    }
+  },
+  "binary": {
+    "path": "/home/shisoft/Dropbox/Code/Research/wasmtime/target/debug/build/wasmtime/a5b5994cc8517458/out/wasmtime-a5b5994cc8517458",
+    "sha256": "aa6b4d309e71474fae5e9fbd354ca075a6ac5cdf7bb75ff534afe6da7751c721"
+  },
+  "artifacts": {
+    "/tmp/transaction-gc-adapter-rust-first.log": "83b5fc2f63e6cb5f8b7574d1d8c53ee6265192116f358707869ec7e7f9d0b0d3",
+    "/tmp/transaction-gc-adapter-python-expanded.log": "a95dff797a5dc677c2be8fa95ad6c79fe91e2ee45fdc3d3859cc92e0c4f872e4",
+    "/tmp/transaction-gc-adapter-expanded-257-seeds.jsonl": "b17b3130c5d25e206f297456dde5dd31d9ab0df74b5f224360061a7ec1949d82",
+    "/tmp/transaction-gc-adapter-expanded-default.jsonl": "7358d0902c0cfe363ca01d8e9264fbd762d852f33eb44a2e445e509b3dad4548",
+    "/tmp/transaction-gc-adapter-expanded-default.log": "88dc834d71daa98740059a9845a4c30d19eb45014567418c3131f48f9a7ce5d4",
+    "/tmp/transaction-gc-adapter-expanded-default-compare.json": "60faff0a5f4b2d9b0c04bae9035f9694ff31d6157279ff7d81b2f19e27b0b034",
+    "/tmp/transaction-gc-large-copy-first.log": "64ee5dc4d39dab60dbf22534868c23409959317ae3966d59f59fe8bef3e1b483"
+  },
+  "export_command": "WASMTIME_SCAN_ORACLE_FIXTURES=/tmp/transaction-gc-adapter-expanded-257-seeds.jsonl WASMTIME_SCAN_ORACLE_RESULTS=/tmp/transaction-gc-adapter-expanded-default.jsonl /home/shisoft/Dropbox/Code/Research/wasmtime/target/debug/build/wasmtime/a5b5994cc8517458/out/wasmtime-a5b5994cc8517458 scan_oracle_real_file_ordinary_histories --test-threads=1",
+  "compare_command": "python3 tests/transaction_gc_scan_oracle/adapter_compare.py /tmp/transaction-gc-adapter-expanded-257-seeds.jsonl /tmp/transaction-gc-adapter-expanded-default.jsonl",
+  "fixtures": {
+    "literal_cases": 13,
+    "seeded_cases": 257,
+    "seeds": "0..255 inclusive plus 18446744073709551615",
+    "compared": 270,
+    "generator": "tests/transaction_gc_scan_oracle/adapter_fixtures.py",
+    "generator_sha256": "0709ca28359df57dcdaf39754baa7089bd0477eca5b61ea232618ccc3b9ff8b4"
+  },
+  "limitations": [
+    "No MVCC run for adapter yet.",
+    "No copy certificate/prefix retirement/control authority/multi-region or active view oracle coverage yet.",
+    "Source/LP bindings are writer translations, not independent recovered canonical-provenance assertions.",
+    "Missing-body removal is corruption injection, not authorized reclamation.",
+    "Large-copy focused suite had 11 successes and one real retirement cap failure; fix and rerun pending."
+  ]
+}

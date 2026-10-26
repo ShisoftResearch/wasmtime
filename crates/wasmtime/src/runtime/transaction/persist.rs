@@ -32,6 +32,7 @@ mod gc_retirement;
 pub(crate) use gc_retirement::*;
 mod gc_copy;
 pub(crate) use gc_copy::*;
+pub(crate) mod gc_control;
 
 #[cfg(test)]
 use super::persist_region_set::MultiRegionDurableLogBackend;
@@ -2138,7 +2139,12 @@ where
             "GC validation region mismatch"
         );
         self.with_shared_storage_lock_ref(|this| {
-            validation.step(&this.region.view(), bytes, blocks)
+            // Read actual span metadata, not the allocator's cached entries.
+            // Only this selected region is mapped; no all-region Vec is built.
+            let mapped = crate::runtime::vm::block_region::MappedGcReadBackend::from_view(
+                &this.region.view(),
+            )?;
+            validation.step(&BlockRegionBackendView::new(&mapped), bytes, blocks)
         })
     }
     fn begin_gc_object_copy(&mut self, r: GcValidatedObject) -> Result<GcObjectCopy> {

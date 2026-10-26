@@ -126,7 +126,7 @@ the last such fact is `lost_allocation_frontier`. Version floors use only retain
 eligible metadata, not raw orphan versions or process-local burns lost at restart.
 The oracle does not invent durable-before-return reservations.
 
-## Future Rust integration
+## Broader Rust integration
 
 1. Generate named fixtures and preserve their seeds/files. For negative fixtures,
    author a literal `expected_error` code instead of `expected_logical`.
@@ -176,7 +176,91 @@ root/layout facts remain; this is not a proof that the Rust prefix can be trimme
 Sparse logical IDs are modeled directly. Integer ABI overflow and source-length
 validation remain the adapter/runtime's responsibility.
 
-There is no runtime adapter yet. A passing unittest suite establishes only the
-reference artifact's tested semantics. Both real default/MVCC scan integration,
-actual file deletion/generation reuse/reopen, fault injection and independent
-protocol gates remain required before claiming runtime correctness.
+The initial ordinary-only adapter below does not qualify the full history space.
+A passing Python unittest suite establishes only the reference artifact's tested
+semantics. Real default/MVCC adapter execution, certificate/prefix retirement and
+generation reuse, wider fault injection and independent protocol gates remain
+required before claiming completion of scan-recovery qualification.
+
+
+## Initial ordinary-only real-file adapter
+
+`recovery/scan_oracle_tests.rs` implements scope `ordinary-file-v1`. It creates
+actual file-backed storage and writes object/root publications as provisional
+log entries. Committed fixture transactions invoke the real
+`mark_last_log_entry_committed` operation after data/log flushes and fences;
+uncommitted fixtures persist provisional entries without installing an LP. The
+adapter closes and reopens the file, runs `recover_region`, traces actual roots,
+and decodes the installed `ObjectTable` payloads. Expected states enter only the
+outer assertions after recovery. No oracle call produces Rust result rows.
+
+The adapter's writer translates abstract `node`/`array` layouts to the existing
+builtin generic struct/array layouts, encoding integer slots as I64 and nullable
+object references in their original order. Layout declarations are written to
+the region's type metadata, not fabricated as object log entries. Symbolic LP
+positions are input labels; output `transaction_bindings` records the actual LP
+addresses. `source_bindings` records actual incarnation/region/address/generation.
+These diagnostic bindings are not a persistence format or a copy certificate.
+
+Root keys retain their class: `global:name` uses a real global-root publication
+with exactly one nullable slot; `table:name` uses a real table-root publication
+with all slots and their order intact. A global clear is `[null]`, while an empty
+table replacement is `[]`. They are not interchanged or projected to a flattened
+set. The runtime's union is used for graph traversal; output root values come
+from the selected actual root records, including version and empty replacements.
+
+The checked-in `adapter_fixtures.jsonl` contains 17 cases: literal ordinary
+updates and provisional tails; both root classes and clears; struct/array cycles,
+shared children and aliases; malformed/missing reached versus dead bodies;
+committed high-dead-ID/version floors; missing children; missing-newest no
+fallback; an uncommitted higher version of the same live ID; malformed and
+missing obsolete bodies with a valid newer rooted winner; equal-version origins
+at an identical physical source; and four
+ordinary-only deterministic seed histories. Positive seed expectations come
+from the application writer's graph before body damage; negative codes are
+literal. Existing broader copy/retirement histories remain unchanged.
+
+Every symbolic object source receives a separate real data chunk. Missing-body
+cases retire that physical chunk as **corruption injection**, while ordinary LPs
+stay retained. Malformed-body cases overwrite the data-record header. Neither
+operation claims authorized production reclamation. A well-formed payload bit
+change is outside this subset: it is not silently treated as detectable CRC
+corruption. Missing-body and corruption injection are also not evidence that a
+prefix, original LP or copy proof can safely retire.
+
+Regenerate to a new path and run Python checks:
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 python3 tests/transaction_gc_scan_oracle/adapter_fixtures.py --output /tmp/ordinary-scan-fixtures.jsonl
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests/transaction_gc_scan_oracle -v
+```
+
+The parent/shared build owner runs the Rust test under default and MVCC features.
+Without environment variables it consumes the checked-in fixture file. Optional
+input and JSONL result export use these variables; the output file is created
+exclusively and an existing file is never overwritten:
+
+```sh
+WASMTIME_SCAN_ORACLE_FIXTURES=/tmp/ordinary-scan-fixtures.jsonl \
+WASMTIME_SCAN_ORACLE_RESULTS=/tmp/ordinary-scan-results.jsonl \
+cargo test -p wasmtime --lib scan_oracle_real_file_ordinary_histories -- --nocapture --test-threads=1
+python3 tests/transaction_gc_scan_oracle/adapter_compare.py /tmp/ordinary-scan-fixtures.jsonl /tmp/ordinary-scan-results.jsonl
+```
+
+`adapter_compare.py` wraps the original logical comparator and additionally
+requires the complete committed version-floor list. Rust output includes fixture
+name/seed, feature mode, actual source/LP bindings and fault actions. Only four
+known runtime diagnostic categories are mapped: `ordinary_version_conflict`,
+`missing_reachable_object`, `missing_reachable_body`, and malformed selected-header
+`body_mismatch`. Unexpected errors fail the Rust test; they are not broadly
+caught and assigned a matching expected category.
+
+Unsupported features are enumerated by `adapter_fixtures.UNSUPPORTED` and rejected
+by this adapter: copy certificates; retired origin/proof authority; generation
+reuse; prefix receipts/control bundles; scalar frontier carriers; multiple
+regions; mixed undo/linear memory; active host or MVCC views; arbitrary layouts;
+and well-formed payload bit changes. Running the same subset with the MVCC build
+checks configuration integration, not retained MVCC-view semantics. Those cases
+remain required in the broader plan after their authority gates are implemented.
+A source implementation and Python self-checks alone do not establish that the
+Rust adapter passed; execution evidence belongs in the parent's ledger.

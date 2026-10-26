@@ -288,7 +288,7 @@ pub(super) fn retire_history_in_region<R: DurableRegionStorage>(
             }
             continue;
         }
-        if meta.kind()? != BlockKind::ObjectData || meta.chunk_blocks > 16 {
+        if meta.kind()? != BlockKind::ObjectData {
             cursor.next_block(1)?;
             continue;
         }

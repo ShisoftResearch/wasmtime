@@ -806,3 +806,58 @@ Full evidence compaction rewrites carried proof metadata; its cost is not claime
 minimal. This finite gate does not establish Rust refinement, arbitrary histories,
 physical flush behavior or permission for unrestricted trimming.
 [Independent commands, outcomes and hashes](gc-evidence/2026-10-26-cross-stream-frontier-tlc.json).
+
+## Initial real-file ordinary scan oracle adapter
+
+The first compiled Rust adapter passed its two focused tests. A saved default
+binary then executed 270 histories (13 literal cases and 257 deterministic
+seeds: 0..255 plus u64::MAX); the independent comparator matched all complete
+logical states/errors and version floors. The expanded Python artifact suite
+passed 34 tests. Expected values do not enter recovery: the workload writes real
+provisional LPs, installs actual commit LPs, closes/reopens, scans and decodes
+actual recovered bodies/root slots before the outer expectation comparison.
+
+This is ordinary-only coverage, not certificate/prefix-retirement authority.
+Physical missing-body faults deliberately corrupt retained-LP images. Actual
+source/LP bindings are writer translations, not independent recovered provenance
+assertions. MVCC and broader runtime integration are still pending for this
+adapter checkpoint. The separately executed large-copy suite exposed the old
+16-block physical retirement cap (11 passed, one failed); fixes and rerun are
+pending. Initial results must not be described as an entirely green checkpoint.
+[Exact binary/source/artifact hashes and export/comparison commands](gc-evidence/2026-10-26-ordinary-scan-adapter-initial.json).
+
+## Large records, structural control batches and real-file oracle checkpoint
+
+The >8 MiB/17-block copy regression exposed and removed the remaining physical
+retirement cap. Retirement now checks every block's kind, generation, owner and
+extent before the first metadata/free-list write, and rejects zero extents.
+Late-span mismatch tests verify zero write/flush attempts and unchanged metadata.
+Thirteen copy-backend tests pass, including short ranges, cross-block headers,
+late CRC/generation failures, unpublished failed readback and partial-copy reopen.
+Allocator and retirement metadata scans remain synchronous.
+
+The new flat control codec binds scope, serial, attempt nonce, ordinal, class and
+encoded lengths with ordered SHA-256 closure. It rejects duplicate semantic keys,
+holes and conflicting attempts; roots include keyed empty replacements. Eleven
+codec tests pass. It is structural validation only, with no production trim
+permission, per-object locator index, spill or 64 KiB policy cap. The inactive
+certified replay-start API supports retained boundaries, required successors and
+explicit empty frontiers, without dereferencing retired closing LPs. Thirteen
+cursor tests pass. An initial invalid nonzero-generation assumption was corrected:
+fresh allocated generation zero is valid and must still match exactly.
+
+Full frozen library suites passed **1,547 default / 1,686 MVCC**, zero failures,
+ten ignored each. Independent real-file adapter comparison matched **270 cases
+per configuration** (13 literal cases plus 257 seeds); Python artifact checks
+passed 34 tests. The previous failure logs are preserved. Two post-test rustfmt
+changes only reorder reexports/collapse a signature; before/after hashes are
+recorded. No external integration or new performance matrix ran in this checkpoint.
+[Commands, hashes, results and limitations](gc-evidence/2026-10-26-control-copy-oracle-runtime.json).
+
+Remaining retirement edge identified by source inspection: a crash partway through
+writing a chunk's block metadata can leave a retired head and active suffix;
+reopen's orphan cleanup and uniform-extent reuse rules need dedicated tests and
+repair before claiming crash-resumable physical retirement/storage bounds.
+This checkpoint does not claim that issue solved. Semantic control publication,
+all-class replay, true history removal, genesis-stream capture and allocator
+floor seeding also remain required before activation.

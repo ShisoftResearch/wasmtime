@@ -1960,6 +1960,7 @@ impl BlockRegionBackend for MappedGcReadBackend {
 pub(crate) trait PersistentGcRegion {
     fn gc_view(&self) -> BlockRegionBackendView<'_>;
     fn gc_num_blocks(&self) -> usize;
+    /// Read current physical allocation metadata, not only allocator caches.
     fn gc_block_meta(&self, block: u32) -> Result<BlockMeta>;
     fn gc_mark_block_large_free(&mut self, block: usize);
     fn gc_write_block_meta(&mut self, block: usize, meta: BlockMeta) -> Result<()>;
@@ -1994,11 +1995,9 @@ pub(crate) trait PersistentGcRegion {
         {
             return Ok(false);
         }
-        // Bound the physical metadata update too; larger chunks require the
-        // later resumable lifecycle protocol and are conservatively retained.
-        if meta.chunk_blocks > 16 {
-            return Ok(false);
-        }
+        // Retirement updates the entire checked chunk metadata synchronously.
+        // There is no arbitrary block-count cutoff; callers must not claim a
+        // bounded allocator/retirement latency from object-byte slice budgets.
         self.retire_chunk_for_gc(block, kind)?;
         self.gc_fence()?;
         Ok(true)
@@ -2030,10 +2029,27 @@ pub(crate) trait PersistentGcRegion {
             .checked_add(chunk_blocks)
             .context("persistent GC retired chunk block range overflow")?;
         ensure!(
-            chunk_end <= self.gc_num_blocks(),
+            chunk_blocks > 0 && chunk_end <= self.gc_num_blocks(),
             "persistent GC retired chunk metadata range is out of bounds"
         );
 
+        // Validate EVERY span before changing even one free-list entry or
+        // metadata byte. A stale head proof must not retire a reused/corrupt
+        // suffix. Admission keeps this allocation cut stable through mutation.
+        for block in chunk_start..chunk_end {
+            let span = self.gc_block_meta_at(block)?;
+            ensure!(
+                span.is_active_or_sealed()?
+                    && span.kind == meta.kind
+                    && span.generation == meta.generation
+                    && span.chunk_start == chunk_start_block
+                    && span.chunk_blocks == meta.chunk_blocks
+                    && span.owner_thread == meta.owner_thread,
+                "persistent GC retirement span identity or generation mismatch"
+            );
+        }
+        // Mutation/flush errors can still leave a torn retirement. This is
+        // inherited synchronous behavior, not a crash-resumable free protocol.
         let retired_meta = BlockMeta {
             state: BlockState::Retired as u8,
             kind: meta.kind,
@@ -5141,7 +5157,7 @@ impl PersistentGcRegion for DaxPmemBlockRegion {
     }
 
     fn gc_block_meta(&self, block: u32) -> Result<BlockMeta> {
-        self.block_meta(block)
+        self.current_block_meta(block)
     }
 
     fn gc_mark_block_large_free(&mut self, block: usize) {
@@ -6448,7 +6464,7 @@ impl PersistentGcRegion for FileBackedMemoryBlockRegion {
     }
 
     fn gc_block_meta(&self, block: u32) -> Result<BlockMeta> {
-        self.block_meta(block)
+        self.current_block_meta(block)
     }
 
     fn gc_mark_block_large_free(&mut self, block: usize) {

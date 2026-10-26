@@ -8000,9 +8000,7 @@ mod recovery_snapshot_tests {
 
     #[test]
     fn corrupt_deep_completed_snapshot_is_rejected_before_fresh_body_trace() -> Result<()> {
-        use crate::runtime::vm::block_region::{
-            BLOCK_SIZE, BlockRegionBackend, FileBackedMemoryBlockRegion,
-        };
+        use crate::runtime::vm::block_region::{BLOCK_SIZE, FileBackedMemoryBlockRegion};
         let (directory, mut state, manifest, leaf) = published_snapshot(true)?;
         let mut region = FileBackedMemoryBlockRegion::open_for_test(&directory.path().join("gc"))?;
         // Corrupt a referenced mark leaf, not the manifest/root index. The

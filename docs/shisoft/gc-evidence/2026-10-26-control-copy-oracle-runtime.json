@@ -1,0 +1,95 @@
+{
+  "scope": "Large-object range and retirement validation, ordinary real-file oracle adapter, inactive control-batch codec and certified prefix-start cursor. Native Wasmtime GC unchanged.",
+  "base_commit": "67c466ef20c8816d7b97862f19814eb582812ac2",
+  "sources": {
+    "Cargo.lock": "5d6c80a53a08f63f062efce840896e2d045babb86951f1b4554c6b73b05df1f3",
+    "crates/wasmtime/Cargo.toml": "711c7ad85a484aaaea1fc94e65de63c9b240a07993686e84896724c683028bec",
+    "crates/wasmtime/src/runtime/transaction/persist.rs": "abff9f4ba3a7334d44a61eaed809e31046f6eda36be14e6973719a0396ecebd9",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_control.rs": "1f807cac1a904f29d06fd2792d780943a79a1430c2a5479344ea2aab0337f176",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_control/tests.rs": "90276584d9be467189d45bc15c31856c0e0e4fa4656918e3172d8a2a05cc2d96",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_copy.rs": "115bb897e92478adfb1c3a99a2c28dfab858dbb53308d3bf4aaf3f97c3776b22",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_copy/tests.rs": "b4106dc7664657b298ce4fbedb105745cd308a99445bfe862810f25659c0bd2e",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_retirement.rs": "98771718661e7bdb2238dc9e3d252b9baa3ebd4c196d2bfe4941e00a4c240b21",
+    "crates/wasmtime/src/runtime/transaction/state.rs": "b5d68d15351961066a2fd1e9e52cee5c361db9240b4401dca1fee3c80be82a7a",
+    "crates/wasmtime/src/runtime/vm.rs": "5d6240cac9824393c7386f9b880c1905f3d41b8abe5d51f78e214655eb8be00a",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs": "d531e24dec29a8216a4b931f46ef62aef172943dfcf841bf523704344a309981",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery.rs": "5de0570fe1a77b9fa03c5fb4122af71997b308b8679dab1ec3d0fb5924f77030",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/committed_scan.rs": "e5c214568140d91693b243c9d0f40239bd41e2bc9874178d75700f01998ab85d",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/committed_scan/certified_tests.rs": "3bb59f3e3b3815856c311177ce37a2e2387bc745beb02236dd7dc08528706e17",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control.rs": "f5ea2945e3a554b37de0422d641727f4408b263b0d51dcf4ae62a4d084039dfe",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/certified_start.rs": "b53413cbcf193e490ccbba53ae739729c5e6cf7af6da3d1e10b412584e1abe18",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/scan_oracle_tests.rs": "fbc485926f0c21d90ff66821ebd4aecffa22048b931063d2ed695530ae0da16c",
+    "tests/transaction_gc_scan_oracle/adapter_compare.py": "ba839a29128bea16aa44581fe67c827da0ad216b36fddd12d3c484ca4810446a",
+    "tests/transaction_gc_scan_oracle/adapter_fixtures.jsonl": "f42e1699117f46c47f89357480a50ed0b7ee0c9db6092096690e1e4365d2940a",
+    "tests/transaction_gc_scan_oracle/adapter_fixtures.py": "0709ca28359df57dcdaf39754baa7089bd0477eca5b61ea232618ccc3b9ff8b4",
+    "tests/transaction_gc_scan_oracle/test_adapter_fixtures.py": "9eea58ef93f943b69026b0c1bab2a2217151821b718600ac0f70872fc63e4e6b"
+  },
+  "format_only_after_tests": {
+    "crates/wasmtime/src/runtime/vm.rs": {
+      "tested": "5d6240cac9824393c7386f9b880c1905f3d41b8abe5d51f78e214655eb8be00a",
+      "formatted": "20ce59e0507b415abd86d147aa60984f2092f3254bf3d55f9b57404eefb6c624"
+    },
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery.rs": {
+      "tested": "5de0570fe1a77b9fa03c5fb4122af71997b308b8679dab1ec3d0fb5924f77030",
+      "formatted": "eaffd1c956a9f242da2b94c550782f4f837a6af1d7c498544c3d28d63198e830"
+    }
+  },
+  "format_note": "rustfmt only reordered size-ID reexports in vm.rs and collapsed a function signature in recovery.rs; all other recorded source hashes remain exact. Changed-file rustfmt check passed.",
+  "environment": {
+    "CARGO_NET_OFFLINE": "true",
+    "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target"
+  },
+  "full_library_runs": [
+    {
+      "feature": "default",
+      "command": "cargo test -p wasmtime --lib --offline -j4 -- --test-threads=4",
+      "log": "/tmp/transaction-gc-control-adapter-full-default.log",
+      "sha256": "d654e9ca5919f9b2cd574ab4bfca28a0e75ed419bec9942aeadaa62bfc0cf9d6",
+      "result": "test result: ok. 1547 passed; 0 failed; 10 ignored; 0 measured; 0 filtered out; finished in 42.68s"
+    },
+    {
+      "feature": "mvcc",
+      "command": "cargo test -p wasmtime --lib --features transaction-mvcc --offline -j4 -- --test-threads=4",
+      "log": "/tmp/transaction-gc-control-adapter-full-mvcc.log",
+      "sha256": "4afba0448b65127d29258f1c3ee84ef7b9a412654f481f02550d11048c86961f",
+      "result": "test result: ok. 1686 passed; 0 failed; 10 ignored; 0 measured; 0 filtered out; finished in 45.64s"
+    }
+  ],
+  "artifacts": {
+    "/tmp/transaction-gc-large-copy-third.log": "acd223548cbd161f6e138e1e1a9f4cf5ae9e61150382607c11cce70680c5c3e6",
+    "/tmp/transaction-gc-control-codec-first.log": "e8641f822e40085bfeb6a86c081b32a07a9c8db40a496937b6d187375cf6b276",
+    "/tmp/transaction-gc-certified-start-second.log": "32354464672ef7f0d9d033e1eded3000098c5c500ce5e3f97cb92cc7c096ee53",
+    "/tmp/transaction-gc-adapter-python-expanded.log": "a95dff797a5dc677c2be8fa95ad6c79fe91e2ee45fdc3d3859cc92e0c4f872e4",
+    "/tmp/transaction-gc-adapter-expanded-257-seeds.jsonl": "b17b3130c5d25e206f297456dde5dd31d9ab0df74b5f224360061a7ec1949d82",
+    "/tmp/transaction-gc-adapter-final-default.jsonl": "7cabdce68bee790cb1f88c1719201d662b7a54bcf1227c55cb93d380a28ede76",
+    "/tmp/transaction-gc-adapter-final-default.log": "13832bcc551ed72383b5ae5000c08c923d36d80f4c51bdaf663e7e3bed3a44e0",
+    "/tmp/transaction-gc-adapter-final-default-compare.json": "60faff0a5f4b2d9b0c04bae9035f9694ff31d6157279ff7d81b2f19e27b0b034",
+    "/tmp/transaction-gc-adapter-final-mvcc.jsonl": "43060a92a03ecdde8a020354f504ecf4e728c58596d880e5189b75b94b018c47",
+    "/tmp/transaction-gc-adapter-final-mvcc.log": "529be60dcfbd3f3e76da8c7429e60bb12ac83cc5904b5067288015f4618b9d67",
+    "/tmp/transaction-gc-adapter-final-mvcc-compare.json": "60faff0a5f4b2d9b0c04bae9035f9694ff31d6157279ff7d81b2f19e27b0b034"
+  },
+  "oracle": {
+    "cases_per_configuration": 270,
+    "literal_cases": 13,
+    "seeded_cases": 257,
+    "seeds": "0..255 and u64::MAX",
+    "scope": "ordinary committed/provisional publications, roots, cycles, aliases, missing/corrupt bodies, floors; no copy authority or active views",
+    "mvcc_binary": {
+      "path": "/home/shisoft/Dropbox/Code/Research/wasmtime/target/debug/build/wasmtime/5ca35f043b5f674a/out/wasmtime-5ca35f043b5f674a",
+      "sha256": "eeb4be9fdbf47836fa135fd59b7da048d7aae7c08098c6407ee1ed7f1ab608d4"
+    },
+    "compare_command": "python3 tests/transaction_gc_scan_oracle/adapter_compare.py /tmp/transaction-gc-adapter-expanded-257-seeds.jsonl /tmp/transaction-gc-adapter-final-{default,mvcc}.jsonl"
+  },
+  "superseded_failures": {
+    "/tmp/transaction-gc-large-copy-first.log": "64ee5dc4d39dab60dbf22534868c23409959317ae3966d59f59fe8bef3e1b483",
+    "/tmp/transaction-gc-large-copy-second.log": "9eeb32f2809886341dfaef7512614bec3f267d945cf60d680b18434bbac5746c",
+    "/tmp/transaction-gc-certified-start-first.log": "ca58028baf00ddca99833a835576d56f60c28cb4ed5387399dbd2449e4a0a59d"
+  },
+  "remaining": [
+    "Control codec/certified cursor do not mint production retirement authority; semantic capture/writer/discovery/admission and all replay paths remain unintegrated.",
+    "Physical partial metadata-retirement crash/reuse semantics require dedicated tests; synchronous allocator/retirement scans remain.",
+    "No external integration or new scaling/write-footprint matrix in this checkpoint.",
+    "Ordinary oracle adapter lacks copy/prefix retirement, reuse, multi-region and active MVCC-view scenarios.",
+    "Genesis/no-final-LP stream capture and exact allocation-floor seeding remain before control activation."
+  ]
+}

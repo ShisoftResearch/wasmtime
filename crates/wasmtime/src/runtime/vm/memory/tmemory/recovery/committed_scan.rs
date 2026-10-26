@@ -9,6 +9,7 @@
 //! tail after the writer has resolved it under the store's admission barrier.
 
 use super::super::durable_log::{LogBlockHeader, StorageIncarnation};
+use super::control::{CertifiedResume, CertifiedStreamStart};
 use super::*;
 
 /// An address at a transaction boundary, not a count or a raw append frontier.
@@ -138,6 +139,8 @@ pub(crate) struct CommittedStreamCursor {
     emitting: Option<Emitting>,
     safe_position: Option<ReplayPosition>,
     initial_boundary: Option<ReplayPosition>,
+    certified_start: Option<CertifiedStreamStart>,
+    initial_certified_start: Option<CertifiedStreamStart>,
     poisoned: bool,
 }
 
@@ -162,6 +165,8 @@ impl CommittedStreamCursor {
             emitting: None,
             safe_position: None,
             initial_boundary: None,
+            certified_start: None,
+            initial_certified_start: None,
             poisoned: false,
         }
     }
@@ -192,6 +197,90 @@ impl CommittedStreamCursor {
         self.safe_position
     }
 
+    /// Inactive until control semantic validation can mint `start`. The index
+    /// must enumerate this entire stream, in sequence order, under the same
+    /// stable view as subsequent steps. Covered blocks may still be present;
+    /// their entries are not read. Index ordinals are resolved here, not granted
+    /// by an unchecked caller offset. This metadata-only setup scans the index;
+    /// it is not an O(1)-work constructor or a proof of index completeness.
+    pub(crate) fn from_certified_start(
+        view: &BlockRegionBackendView<'_>,
+        region: u32,
+        index: &dyn RecoveryLogIndex,
+        start: &CertifiedStreamStart,
+    ) -> Result<Self> {
+        start.validate_scope(view, region)?;
+        let cut = start.closed();
+        let first_sequence = match start.resume() {
+            CertifiedResume::RetainedBoundary => cut.block_sequence,
+            CertifiedResume::RequiredTail(first) => first.sequence,
+            CertifiedResume::EmptyFrontier {
+                next_log_sequence, ..
+            } => next_log_sequence,
+        };
+        let mut ordinal = 0usize;
+        let mut first = None;
+        let mut previous = None;
+        while let Some(address) = index.block_at(view, ordinal)? {
+            if let Some(sequence) = previous {
+                ensure!(
+                    address.sequence > sequence,
+                    "certified replay index is not strictly ordered"
+                );
+                if sequence >= first_sequence {
+                    ensure!(
+                        sequence.checked_add(1) == Some(address.sequence),
+                        "certified replay index has an uncovered gap"
+                    );
+                }
+            }
+            validate_certified_block(view, address, cut.stream)?;
+            if address.sequence == cut.block_sequence {
+                ensure!(
+                    address.block == cut.log_block && address.generation == cut.log_generation,
+                    "certified cut block identity mismatch"
+                );
+                if !matches!(start.resume(), CertifiedResume::RetainedBoundary) {
+                    ensure!(
+                        view.log_block_header(address.block)?.entry_count == cut.next_entry,
+                        "certified retired cut block still contains an uncovered tail"
+                    );
+                }
+            }
+            if address.sequence >= first_sequence && first.is_none() {
+                first = Some((ordinal, address));
+            }
+            previous = Some(address.sequence);
+            ordinal = ordinal
+                .checked_add(1)
+                .context("certified replay index ordinal overflow")?;
+        }
+        let entry = match start.resume() {
+            CertifiedResume::RetainedBoundary => cut.next_entry,
+            _ => 0,
+        };
+        if let Some((_, address)) = first {
+            validate_certified_first(*start, address, entry)?;
+            let header = view.log_block_header(address.block)?;
+            ensure!(
+                entry <= header.entry_count,
+                "certified replay boundary exceeds retained tail"
+            );
+        } else {
+            ensure!(
+                matches!(start.resume(), CertifiedResume::EmptyFrontier { .. }),
+                "certified replay required tail is missing"
+            );
+        }
+        let mut cursor = Self::new(cut.replay_position().incarnation, cut.stream);
+        cursor.read.ordinal = first.map_or(ordinal, |(at, _)| at);
+        cursor.read.entry = entry;
+        cursor.safe_position = Some(cut.replay_position());
+        cursor.certified_start = Some(*start);
+        cursor.initial_certified_start = Some(*start);
+        Ok(cursor)
+    }
+
     pub(crate) fn step(
         &mut self,
         region: &BlockRegionBackendView<'_>,
@@ -207,6 +296,14 @@ impl CommittedStreamCursor {
             operation_budget > 0,
             "committed scan budget must be positive"
         );
+        if let Some(start) = self.certified_start {
+            // Region/index stability is the same contract as ordinary replay;
+            // additionally refuse a different persistent incarnation per step.
+            if let Err(error) = start.validate_scope(region, start.closed().region) {
+                self.poisoned = true;
+                return Err(error);
+            }
+        }
         let result = self.step_inner(region, index, operation_budget, emit);
         if result.is_err() {
             self.poisoned = true;
@@ -332,8 +429,21 @@ impl CommittedStreamCursor {
         read: &mut ReadCursor,
     ) -> Result<ReadResult> {
         let Some(address) = index.block_at(region, read.ordinal)? else {
+            ensure!(
+                self.certified_start.is_none() || read.previous_sequence.is_none(),
+                "certified replay tail disappeared from its index"
+            );
+            if let Some(start) = self.initial_certified_start {
+                ensure!(
+                    matches!(start.resume(), CertifiedResume::EmptyFrontier { .. }),
+                    "certified replay required tail is missing"
+                );
+            }
             return Ok(ReadResult::End);
         };
+        if self.certified_start.is_some() {
+            validate_certified_block(region, address, self.stream)?;
+        }
         let meta = region.block_meta(address.block)?;
         ensure!(
             meta.is_active_or_sealed()?
@@ -361,6 +471,11 @@ impl CommittedStreamCursor {
             sequence: address.sequence,
             entry: read.entry,
         };
+        if let Some(start) = self.initial_certified_start {
+            validate_certified_first(start, address, read.entry)?;
+            self.initial_certified_start = None;
+            self.initial_boundary = Some(position);
+        }
         if let Some(boundary) = self.initial_boundary {
             ensure!(
                 position == boundary,
@@ -420,3 +535,72 @@ impl CommittedStreamCursor {
         Ok(ReadResult::Entry(entry, position))
     }
 }
+
+fn validate_certified_block(
+    view: &BlockRegionBackendView<'_>,
+    address: IndexedLogBlock,
+    stream: u32,
+) -> Result<()> {
+    let meta = view.block_meta(address.block)?;
+    let header = view.log_block_header(address.block)?;
+    // Fresh allocations have generation zero; only exact equality establishes
+    // identity, together with active allocation state, kind, scope and geometry.
+    ensure!(
+        meta.is_active_or_sealed()?
+            && meta.kind()? == BlockKind::Log
+            && meta.generation == address.generation
+            && meta.chunk_start == address.block
+            && meta.chunk_blocks == 1
+            && meta.owner_thread == stream
+            && header.magic == LOG_BLOCK_MAGIC
+            && header.stream_id == stream
+            && header.block_seq == address.sequence,
+        "certified replay log identity or generation mismatch"
+    );
+    let capacity = view
+        .block_size()
+        .checked_sub(size_of::<LogBlockHeader>())
+        .context("certified replay block is smaller than its log header")?
+        / size_of::<TxLogEntry>();
+    ensure!(
+        header.entry_count as usize <= capacity,
+        "certified replay log count exceeds capacity"
+    );
+    Ok(())
+}
+
+fn validate_certified_first(
+    start: CertifiedStreamStart,
+    address: IndexedLogBlock,
+    entry: u32,
+) -> Result<()> {
+    let cut = start.closed();
+    let actual = ReplayPosition {
+        incarnation: cut.replay_position().incarnation,
+        stream: cut.stream,
+        block: address.block,
+        generation: address.generation,
+        sequence: address.sequence,
+        entry,
+    };
+    match start.resume() {
+        CertifiedResume::RetainedBoundary => ensure!(
+            actual == cut.replay_position(),
+            "certified retained boundary identity mismatch"
+        ),
+        CertifiedResume::RequiredTail(expected) => ensure!(
+            actual == expected,
+            "certified required successor identity mismatch"
+        ),
+        CertifiedResume::EmptyFrontier {
+            next_log_sequence, ..
+        } => ensure!(
+            actual.sequence == next_log_sequence && actual.entry == 0,
+            "certified empty frontier has an unexpected first tail"
+        ),
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod certified_tests;

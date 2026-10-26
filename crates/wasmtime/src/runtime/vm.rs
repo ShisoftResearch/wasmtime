@@ -128,8 +128,6 @@ pub(crate) use crate::runtime::vm::memory::tmemory::numa::{
     CpuSet, NumaNode, current_cpu, node_for_cpu, pin_current_thread,
 };
 #[cfg(has_virtual_memory)]
-pub(crate) use crate::runtime::vm::memory::tmemory::pack_tmemory_size_logical_id;
-#[cfg(has_virtual_memory)]
 pub(crate) use crate::runtime::vm::memory::tmemory::recovery::RecoveredObjectWinner;
 #[cfg(has_virtual_memory)]
 pub(crate) use crate::runtime::vm::memory::tmemory::recovery::RecoveredRegion;
@@ -149,6 +147,10 @@ pub(crate) use crate::runtime::vm::memory::tmemory::region::{
 };
 #[cfg(has_virtual_memory)]
 pub(crate) use crate::runtime::vm::memory::tmemory::unpack_object_granule_id;
+#[cfg(has_virtual_memory)]
+pub(crate) use crate::runtime::vm::memory::tmemory::{
+    pack_tmemory_size_logical_id, unpack_tmemory_size_logical_id,
+};
 
 #[cfg(all(has_virtual_memory, test))]
 pub(crate) fn tmemory_reserved_metadata_blocks(num_blocks: usize) -> Result<usize> {

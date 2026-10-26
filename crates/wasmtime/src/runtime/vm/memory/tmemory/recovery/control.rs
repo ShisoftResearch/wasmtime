@@ -8,6 +8,9 @@
 use super::committed_scan::ReplayPosition;
 use super::*;
 
+mod certified_start;
+pub(crate) use certified_start::{CertifiedResume, CertifiedStreamStart};
+
 pub(crate) const GC_CONTROL_STREAM: u32 = 0x1fff_fff9;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

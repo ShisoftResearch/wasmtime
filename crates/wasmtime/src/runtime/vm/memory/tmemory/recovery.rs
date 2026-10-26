@@ -39,6 +39,8 @@ mod paged_tests;
 pub(crate) mod relocations;
 pub(crate) mod resident_winners;
 #[cfg(test)]
+mod scan_oracle_tests;
+#[cfg(test)]
 mod selection_tests;
 pub(crate) mod winner_index;
 
@@ -531,11 +533,7 @@ fn adjust_block_id(block: &mut u32, block_base: u32, what: &str) -> Result<()> {
     Ok(())
 }
 
-fn adjust_recovered_region_offsets(
-    recovered: &mut RecoveredRegion,
-    byte_base: usize,
-    block_base: u32,
-) -> Result<()> {
+fn adjust_recovered_region_offsets(recovered: &mut RecoveredRegion, block_base: u32) -> Result<()> {
     for stream in &mut recovered.streams {
         for block in &mut stream.log_blocks {
             adjust_block_id(block, block_base, "merged recovered stream log block")?;
@@ -784,7 +782,7 @@ impl RecoveredRegion {
                 u32::try_from(region_index)?,
                 byte_base,
             )?;
-            adjust_recovered_region_offsets(&mut input.recovered, byte_base, block_base)?;
+            adjust_recovered_region_offsets(&mut input.recovered, block_base)?;
             if let Some(mut reference) = input.recovered.gc_manifest {
                 // Addressed refs remain region-local; composite byte offsets
                 // apply only to the resident application winner vectors.
