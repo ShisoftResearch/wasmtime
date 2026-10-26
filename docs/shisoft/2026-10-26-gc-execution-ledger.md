@@ -36,7 +36,7 @@ code. A design or passing narrow test alone cannot close a broader requirement.
 | --- | --- | --- |
 | 1. Preserve and measure baseline | Saved commit; clean-checkout tests; repeatable workload ledger; payload/physical-write and memory classifications | Commit saved and clean-checkout tests/formal checks passed; measurement harness and resource/write inventory in progress |
 | 2. Incremental directory | Stable-key format; positive/negative formal gate before dependent code; zero replacement directory pages for unchanged entries; bounded changed-page writes; crash/reopen regression suite | Contract specified; independent 24-case gate passed and hashes verified; runtime implementation underway; new real-Store unchanged-write regression reproduces baseline failure |
-| 3. Bounded metadata/recovery | Demand-loaded slots; bounded overlays/version tracking/reconstruction; measured fixed-working-set memory; pin/exhaustion behavior | Incomplete; allocation and slot-access inventory underway |
+| 3. Bounded metadata/recovery | Demand-loaded slots; bounded overlays/version tracking/reconstruction; measured fixed-working-set memory; pin/exhaustion behavior | Incomplete; allocation/slot-access inventory and proposed bounded-access contract written; separate formal gates in progress |
 | 4. Sustained reclamation | Precise tail dependency tracking; remaining application checkpoints/retention; reserves/backpressure; bounded obsolete storage measurements | Incomplete |
 | 5. Resumable cleaner | Durable or boundedly reconstructible cleanup positions; larger-record range copies; multiple regions; crash/reuse tests and repeated-work measurements | Incomplete |
 | 6. Sequential writes | Complete write ledger; append-based metadata replacements; read/replay cost accounting; measured write/flush reduction | Incomplete; initial write-path inventory underway |
@@ -157,3 +157,20 @@ compared with 23,744 payload bytes in the measured fixed-width candidate.
 These are different evidence scopes: the core byte test is not a new end-to-end
 benchmark. Full default/MVCC runs and identical-workload measurements for this
 follow-up remain pending, so milestone 2 stays open.
+
+
+## Next implementation contract
+
+The [bounded object-directory contract](2026-10-26-bounded-object-directory-contract.md)
+is a proposal for milestone 3, not implemented behavior. It covers demand reads,
+real cache eviction, stable aliases and rooted types, source-generation leases,
+MVCC predecessors, bounded overlays and reconstruction, aggregate budgets and
+capacity errors. It requires a coherent caller migration before removing eager
+startup installation.
+
+Its formal gates are deliberately separate: initial cache/lease changes preserve
+existing process-epoch version reservations, while proposed durable reservation
+blocks and floor checkpoints require a later new protocol gate. Existing
+process-local burned-version maps do not establish a restart guarantee. The
+formal worker is developing separate cache, derived-spill and durable-floor
+models; none has yet passed the independent implementation gate.
