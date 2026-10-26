@@ -35,9 +35,14 @@ pub(crate) struct OrdinaryCopyOrigin {
 
 impl OrdinaryCopyOrigin {
     /// Join captured log provenance with a caller-validated original body ref.
-    /// This checks their shared identity; it neither reads body bytes nor
-    /// establishes the supplied layout, length or content checksum itself.
-    pub(crate) fn bind(self, initial: GcObjectRecordRef) -> Result<GcPublicationOrigin> {
+    /// `body_kind` must be independently verified by the caller against the
+    /// body. This checks its agreement with the log domain; it neither reads
+    /// body bytes nor establishes the supplied kind, layout, length or checksum.
+    pub(crate) fn bind(
+        self,
+        initial: GcObjectRecordRef,
+        body_kind: u32,
+    ) -> Result<GcPublicationOrigin> {
         initial.validate()?;
         ensure!(
             self.entry.validate_crc32(),
@@ -47,7 +52,11 @@ impl OrdinaryCopyOrigin {
             self.entry.role()? == TxLogEntryRole::TObjectPub,
             "ordinary origin is not an object publication"
         );
-        let (_, object) = unpack_object_granule_id(self.entry.logical_id)?;
+        let (domain, object) = unpack_object_granule_id(self.entry.logical_id)?;
+        ensure!(
+            domain as u32 == body_kind,
+            "ordinary origin log domain does not match independently verified body kind"
+        );
         let final_lp = self.publication.final_lp;
         ensure!(
             self.position.incarnation == final_lp.incarnation
@@ -273,7 +282,9 @@ mod tests {
     #[test]
     fn copy_origins_bind_retains_exact_publication_and_supplied_body_identity() {
         let (origin, initial) = binding_fixture();
-        let bound = origin.bind(initial).unwrap();
+        let bound = origin
+            .bind(initial, PackedGranuleDomain::TStruct as u32)
+            .unwrap();
         assert_eq!(
             bound,
             GcPublicationOrigin {
@@ -290,7 +301,12 @@ mod tests {
         let mut array = origin;
         array.entry.logical_id = pack_object_granule_id(PackedGranuleDomain::TArray, 2).unwrap();
         array.entry.seal_crc32();
-        assert_eq!(array.bind(initial).unwrap(), bound);
+        assert_eq!(
+            array
+                .bind(initial, PackedGranuleDomain::TArray as u32)
+                .unwrap(),
+            bound
+        );
         // Layout/content are supplied by the body validator, not derived from a log address.
         let supplied = GcObjectRecordRef {
             layout: 102,
@@ -298,7 +314,36 @@ mod tests {
             len: 80,
             ..initial
         };
-        assert_eq!(origin.bind(supplied).unwrap().initial, supplied);
+        assert_eq!(
+            origin
+                .bind(supplied, PackedGranuleDomain::TStruct as u32)
+                .unwrap()
+                .initial,
+            supplied
+        );
+    }
+
+    #[test]
+    fn copy_origins_bind_rejects_both_log_and_body_domain_mismatch_directions() {
+        let (struct_log, initial) = binding_fixture();
+        let mut array_log = struct_log;
+        array_log.entry.logical_id =
+            pack_object_granule_id(PackedGranuleDomain::TArray, 2).unwrap();
+        array_log.entry.seal_crc32();
+        // Each body ref is otherwise identical, including its caller-supplied
+        // checksum/layout. No backing access occurs in either mismatch check.
+        let struct_to_array = struct_log
+            .bind(initial, PackedGranuleDomain::TArray as u32)
+            .unwrap_err();
+        assert!(struct_to_array.to_string().contains("body kind"));
+        let array_to_struct = array_log
+            .bind(initial, PackedGranuleDomain::TStruct as u32)
+            .unwrap_err();
+        assert!(array_to_struct.to_string().contains("body kind"));
+        for invalid in [0, PackedGranuleDomain::TGlobal as u32, u32::MAX] {
+            assert!(struct_log.bind(initial, invalid).is_err());
+            assert!(array_log.bind(initial, invalid).is_err());
+        }
     }
 
     #[test]
@@ -378,7 +423,12 @@ mod tests {
                 },
             ),
         ] {
-            assert!(origin.bind(bad).is_err(), "accepted mismatching {name}");
+            assert!(
+                origin
+                    .bind(bad, PackedGranuleDomain::TStruct as u32)
+                    .is_err(),
+                "accepted mismatching {name}"
+            );
         }
     }
 
@@ -389,27 +439,48 @@ mod tests {
             let mut bad = origin;
             bad.entry.set_role(role);
             bad.entry.seal_crc32();
-            assert!(bad.bind(initial).is_err());
+            assert!(
+                bad.bind(initial, PackedGranuleDomain::TStruct as u32)
+                    .is_err()
+            );
         }
         let mut bad = origin;
         bad.entry.logical_id = (PackedGranuleDomain::TGlobal as u64) << 60;
         bad.entry.seal_crc32();
-        assert!(bad.bind(initial).is_err());
+        assert!(
+            bad.bind(initial, PackedGranuleDomain::TStruct as u32)
+                .is_err()
+        );
         bad.entry.logical_id = 0;
         bad.entry.seal_crc32();
-        assert!(bad.bind(initial).is_err());
+        assert!(
+            bad.bind(initial, PackedGranuleDomain::TStruct as u32)
+                .is_err()
+        );
         let mut bad = origin;
         bad.entry.crc32 ^= 1;
-        assert!(bad.bind(initial).is_err());
+        assert!(
+            bad.bind(initial, PackedGranuleDomain::TStruct as u32)
+                .is_err()
+        );
         let mut bad = origin;
         bad.publication.txid += 1;
-        assert!(bad.bind(initial).is_err());
+        assert!(
+            bad.bind(initial, PackedGranuleDomain::TStruct as u32)
+                .is_err()
+        );
         let mut bad = origin;
         bad.position.stream += 1;
-        assert!(bad.bind(initial).is_err());
+        assert!(
+            bad.bind(initial, PackedGranuleDomain::TStruct as u32)
+                .is_err()
+        );
         let mut bad = origin;
         bad.position.incarnation.high += 1;
-        assert!(bad.bind(initial).is_err());
+        assert!(
+            bad.bind(initial, PackedGranuleDomain::TStruct as u32)
+                .is_err()
+        );
     }
 
     #[test]

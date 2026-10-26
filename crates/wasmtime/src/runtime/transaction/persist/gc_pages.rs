@@ -7,7 +7,8 @@ use crate::runtime::transaction::durable_gc::page_store::{
 };
 use crate::runtime::vm::block_region::{
     GcBlockKind as BlockKind, GcDataRecordHeader as TxDataRecordHeader,
-    GcDataRecordRole as TxDataRecordRole, MappedGcReadBackend,
+    GcDataRecordRole as TxDataRecordRole, MappedGcReadBackend, OrdinaryCopyOrigin,
+    capture_copy_origins, discover_streams, is_application_log_stream,
 };
 
 /// PGC owns this stream exclusively; DGC1 keeps its original stream.
@@ -55,6 +56,53 @@ pub(crate) struct GcPageReader {
 }
 
 impl GcPageReader {
+    /// Capture one quiescent GC cycle's provenance without reading historical
+    /// object bodies. Discovery runs once per mapped region; only committed
+    /// certificate payloads and ordinary publication metadata enter the join.
+    pub(crate) fn capture_copy_context(&self) -> Result<GcCopyContext> {
+        let count = self.region_count()?;
+        let mut ordinary = Vec::with_capacity(count as usize);
+        let mut certificates = Vec::new();
+        for region in 0..count {
+            let (origins, copies) = self.with_region_view(region, |view| {
+                let mut streams = discover_streams(view)?;
+                let copies = crate::runtime::vm::block_region::capture_copy_certificates(
+                    view, region, &streams,
+                )?;
+                streams.retain(|stream| is_application_log_stream(stream.stream_id));
+                Ok((capture_copy_origins(view, region, &streams)?, copies))
+            })?;
+            ordinary.push(origins);
+            certificates.extend(copies);
+        }
+        GcCopyContext::from_scans(ordinary, certificates)
+    }
+
+    pub(crate) fn region_count(&self) -> Result<u32> {
+        u32::try_from(self.regions.len()).context("GC reader region count exceeds u32")
+    }
+
+    /// Capture ordinary publication provenance once under quiescent admission.
+    /// The caller must keep every mapped region stable throughout this scan.
+    /// Vector indices are global region indices, including empty regions; equal
+    /// object/version keys in different regions remain separate for the join.
+    /// Only log metadata is read, never original object bodies. Any error drops
+    /// the partial result. This is derived RAM state, not reclamation authority.
+    pub(crate) fn capture_ordinary_copy_origins(
+        &self,
+    ) -> Result<Vec<BTreeMap<(u64, u32), OrdinaryCopyOrigin>>> {
+        let count = self.region_count()?;
+        let mut origins = Vec::with_capacity(self.regions.len());
+        for region in 0..count {
+            origins.push(self.with_region_view(region, |view| {
+                let mut streams = discover_streams(view)?;
+                streams.retain(|stream| is_application_log_stream(stream.stream_id));
+                capture_copy_origins(view, region, &streams)
+            })?);
+        }
+        Ok(origins)
+    }
+
     pub(crate) fn with_region_view<T>(
         &self,
         region: u32,
@@ -574,5 +622,7 @@ pub(crate) fn scan_gc_manifests_for_stream_in_view(
     Ok(result)
 }
 
+#[cfg(test)]
+mod origin_tests;
 #[cfg(test)]
 mod tests;

@@ -1,0 +1,289 @@
+//! One-cycle provenance join. Ordinary capture is log-only; it must not load
+//! all historical bodies. Certificates contribute their canonical initial refs,
+//! and an uncopied source is bound only when selected and validated by caller.
+//! Neither this derived RAM context nor its serial floors authorize retirement.
+
+use super::{
+    GcCopyCertificate, GcCopyOriginIndex, GcCopyProvenance, GcCopyScope, GcObjectRecordRef,
+};
+use crate::prelude::*;
+use crate::runtime::vm::block_region::OrdinaryCopyOrigin;
+use alloc::collections::BTreeMap;
+use alloc::vec::Vec;
+
+/// Vector positions are global region indices, including empty regions.
+pub(crate) type OrdinaryCopyOriginMaps = Vec<BTreeMap<(u64, u32), OrdinaryCopyOrigin>>;
+
+#[derive(Debug)]
+pub(crate) struct GcCopyContext {
+    ordinary: OrdinaryCopyOriginMaps,
+    copies: GcCopyOriginIndex,
+}
+
+impl GcCopyContext {
+    /// Caller supplies complete, stable ordinary scans and certificates whose
+    /// committed LP/envelope/scope the scanner has already validated. Order
+    /// must increase per object's retained chain, apart from exact replays.
+    /// Missing predecessors are identities, never physical read requests.
+    pub(crate) fn from_scans(
+        ordinary: OrdinaryCopyOriginMaps,
+        committed: Vec<GcCopyCertificate>,
+    ) -> Result<Self> {
+        let mut context = Self {
+            ordinary,
+            copies: GcCopyOriginIndex::new(),
+        };
+        for certificate in committed {
+            context.note_committed(certificate)?;
+        }
+        Ok(context)
+    }
+
+    /// `expected` and its outer kind must already be validated against the
+    /// selected current body. No backend read occurs here. An existing binding
+    /// to a different physical source is an error, never an ordinary fallback.
+    pub(crate) fn prepare_source(
+        &mut self,
+        expected: GcObjectRecordRef,
+        kind: u32,
+    ) -> Result<GcCopyProvenance> {
+        if let Some((bound_kind, provenance)) = self.copies.maybe_lookup(expected)? {
+            ensure!(bound_kind == kind, "GC copy selected source kind mismatch");
+            return Ok(provenance);
+        }
+        let raw = self
+            .ordinary_for(expected)?
+            .context("selected uncopied source has no ordinary publication")?;
+        let origin = raw.bind(expected, kind)?;
+        self.copies.bind_ordinary(kind, origin)?;
+        self.copies.lookup(expected)
+    }
+
+    /// Call ONLY after acknowledgment of the exact certificate's durable
+    /// append. On an uncertain append, discard/rebuild this context under held
+    /// admission; do not guess whether the old or replacement source won.
+    pub(crate) fn note_committed(&mut self, certificate: GcCopyCertificate) -> Result<()> {
+        certificate.validate()?;
+        if let Some(raw) = self.ordinary_for(certificate.origin.initial)? {
+            ensure!(
+                raw.bind(certificate.origin.initial, certificate.kind)? == certificate.origin,
+                "GC copy certificate differs from retained ordinary origin"
+            );
+        }
+        // An absent ordinary entry is not synthesized by reading an old body.
+        // Completeness of supplied scans and any future certified prefix cut
+        // remain scanner/caller obligations, not authority supplied by this join.
+        self.copies.admit_committed(certificate)
+    }
+
+    pub(crate) fn max_serial(&self, scope: GcCopyScope) -> u64 {
+        self.copies.max_serial(scope)
+    }
+
+    /// Caller establishes this floor from durable evidence, not an append guess.
+    pub(crate) fn observe_serial_floor(&mut self, scope: GcCopyScope, floor: u64) -> Result<()> {
+        self.copies.observe_serial_floor(scope, floor)
+    }
+
+    fn ordinary_for(&self, source: GcObjectRecordRef) -> Result<Option<OrdinaryCopyOrigin>> {
+        let region = self
+            .ordinary
+            .get(source.region as usize)
+            .context("GC copy source region absent from ordinary capture")?;
+        Ok(region.get(&(source.object, source.version)).copied())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::runtime::vm::TxLogEntry;
+    use crate::runtime::vm::block_region::{
+        FileBackedMemoryBlockRegion, capture_copy_origins, discover_streams,
+    };
+
+    // A real committed log with an intentionally unreadable original source.
+    // Only capture touches this mapping; all subsequent context calls are pure.
+    fn fixture() -> (OrdinaryCopyOriginMaps, GcCopyCertificate) {
+        let dir = tempfile::tempdir().unwrap();
+        let mut region =
+            FileBackedMemoryBlockRegion::create_for_test(&dir.path().join("context-origins"), 32)
+                .unwrap();
+        let stream = region.alloc_stream(3).unwrap();
+        let initial_block = u32::MAX - 1;
+        let mut entry = TxLogEntry::new((6u64 << 60) | 42, 7, (8 << 1) | 1, initial_block, 32);
+        entry.set_data_block_generation(3).unwrap();
+        entry.seal_crc32();
+        region.append_log_entry(stream, entry).unwrap();
+        let view = region.view();
+        let incarnation = view.storage_incarnation().unwrap();
+        let ordinary = capture_copy_origins(&view, 0, &discover_streams(&view).unwrap()).unwrap();
+        let initial = GcObjectRecordRef {
+            incarnation_high: incarnation.high,
+            incarnation_low: incarnation.low,
+            region: 0,
+            chunk: initial_block,
+            block: initial_block,
+            generation: 3,
+            offset: 32,
+            len: 64,
+            object: 42,
+            version: 7,
+            layout: 19,
+            checksum: 1234,
+        };
+        let origin = ordinary[&(42, 7)].bind(initial, 6).unwrap();
+        let certificate = GcCopyCertificate {
+            serial: 3,
+            epoch: 5,
+            predecessor_serial: 0,
+            kind: 6,
+            origin,
+            expected: initial,
+            replacement: GcObjectRecordRef {
+                chunk: 20,
+                block: 20,
+                ..initial
+            },
+        };
+        (vec![ordinary], certificate)
+    }
+
+    fn next(a: GcCopyCertificate) -> GcCopyCertificate {
+        GcCopyCertificate {
+            serial: 19,
+            predecessor_serial: a.serial,
+            expected: a.replacement,
+            replacement: GcObjectRecordRef {
+                chunk: 30,
+                block: 30,
+                ..a.replacement
+            },
+            ..a
+        }
+    }
+
+    #[test]
+    fn binds_only_selected_uncopied_source_and_checks_kind() {
+        let (ordinary, a) = fixture();
+        let mut context = GcCopyContext::from_scans(ordinary, vec![]).unwrap();
+        assert!(context.prepare_source(a.expected, 7).is_err());
+        let provenance = context.prepare_source(a.expected, 6).unwrap();
+        assert_eq!(provenance.origin, a.origin);
+        assert_eq!(provenance.predecessor_serial, 0);
+        assert!(context.prepare_source(a.expected, 7).is_err());
+        assert_eq!(context.prepare_source(a.expected, 6).unwrap(), provenance);
+        assert_eq!(context.max_serial(GcCopyScope::of(a.expected)), 0);
+    }
+
+    #[test]
+    fn copied_suffix_joins_retired_initial_without_body_reads_or_stale_fallback() {
+        let (ordinary, a) = fixture();
+        let b = next(a);
+        let mut context = GcCopyContext::from_scans(ordinary, vec![b]).unwrap();
+        assert_eq!(
+            context.prepare_source(b.replacement, 6).unwrap(),
+            GcCopyProvenance {
+                origin: a.origin,
+                predecessor_serial: 19,
+            }
+        );
+        // Raw ordinary metadata exists, but cannot resurrect this stale source.
+        assert!(context.prepare_source(a.expected, 6).is_err());
+        assert!(context.prepare_source(a.replacement, 6).is_err());
+        assert!(context.prepare_source(b.replacement, 7).is_err());
+    }
+
+    #[test]
+    fn retained_ordinary_origin_and_kind_conflicts_reject_constructor() {
+        let (ordinary, a) = fixture();
+        let mut bad = a;
+        bad.origin.publication_ordinal += 1;
+        assert!(GcCopyContext::from_scans(ordinary.clone(), vec![bad]).is_err());
+        let mut bad = a;
+        bad.kind = 7;
+        assert!(GcCopyContext::from_scans(ordinary.clone(), vec![bad]).is_err());
+        let mut bad = a;
+        bad.origin.initial.generation += 1;
+        bad.expected = bad.origin.initial;
+        assert!(GcCopyContext::from_scans(ordinary, vec![bad]).is_err());
+    }
+
+    #[test]
+    fn note_committed_moves_current_and_rejects_conflicts_atomically() {
+        let (ordinary, a) = fixture();
+        let mut context = GcCopyContext::from_scans(ordinary, vec![]).unwrap();
+        context.prepare_source(a.expected, 6).unwrap();
+        context.note_committed(a).unwrap();
+        let b = next(a);
+        let mut bad = b;
+        bad.origin.final_log_entry += 1;
+        assert!(context.note_committed(bad).is_err());
+        assert_eq!(context.max_serial(GcCopyScope::of(a.expected)), 3);
+        assert_eq!(
+            context
+                .prepare_source(a.replacement, 6)
+                .unwrap()
+                .predecessor_serial,
+            3
+        );
+        context.note_committed(b).unwrap();
+        context.note_committed(a).unwrap();
+        assert_eq!(
+            context
+                .prepare_source(b.replacement, 6)
+                .unwrap()
+                .predecessor_serial,
+            19
+        );
+        assert!(context.prepare_source(a.expected, 6).is_err());
+    }
+
+    #[test]
+    fn missing_uncopied_origin_and_unmapped_region_are_errors() {
+        let (ordinary, a) = fixture();
+        let mut context = GcCopyContext::from_scans(vec![BTreeMap::new()], vec![]).unwrap();
+        assert!(context.prepare_source(a.expected, 6).is_err());
+        let mut wrong_region = a.expected;
+        wrong_region.region = 1;
+        assert!(context.prepare_source(wrong_region, 6).is_err());
+        assert!(GcCopyContext::from_scans(vec![], vec![a]).is_err());
+        let mut context = GcCopyContext::from_scans(ordinary, vec![]).unwrap();
+        let mut wrong_scope = a.expected;
+        wrong_scope.incarnation_high ^= 1;
+        assert!(context.prepare_source(wrong_scope, 6).is_err());
+    }
+
+    #[test]
+    fn certificates_can_supply_initial_identity_without_retained_ordinary_body() {
+        let (_, a) = fixture();
+        let mut context = GcCopyContext::from_scans(vec![BTreeMap::new()], vec![a]).unwrap();
+        assert_eq!(
+            context.prepare_source(a.replacement, 6).unwrap().origin,
+            a.origin
+        );
+        let scope = GcCopyScope::of(a.expected);
+        context.observe_serial_floor(scope, 99).unwrap();
+        assert_eq!(context.max_serial(scope), 99);
+        assert!(context.prepare_source(a.expected, 6).is_err());
+    }
+
+    #[test]
+    fn constructor_rejects_retained_internal_gap() {
+        let (ordinary, a) = fixture();
+        let b = next(a);
+        let c = GcCopyCertificate {
+            serial: 37,
+            predecessor_serial: b.serial,
+            expected: b.replacement,
+            replacement: GcObjectRecordRef {
+                chunk: 40,
+                block: 40,
+                ..b.replacement
+            },
+            ..b
+        };
+        assert!(GcCopyContext::from_scans(ordinary.clone(), vec![a, c]).is_err());
+        assert!(GcCopyContext::from_scans(ordinary, vec![a, b, c]).is_ok());
+    }
+}

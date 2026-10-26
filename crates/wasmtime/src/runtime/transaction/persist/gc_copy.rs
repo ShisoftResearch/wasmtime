@@ -14,6 +14,11 @@ use crate::runtime::vm::block_region::{
 
 mod certificate;
 pub(crate) use certificate::{GcCopyCertificate, GcPublicationOrigin};
+mod context;
+pub(crate) use context::GcCopyContext;
+mod origin_index;
+pub(crate) use origin_index::{GcCopyOriginIndex, GcCopyProvenance, GcCopyScope};
+mod publisher;
 
 pub(crate) const GC_RELOCATION_STREAM: u32 = 0x1fff_fffc;
 pub(crate) const GC_COPY_STREAM: u32 = 0x1fff_fffb;

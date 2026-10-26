@@ -27,6 +27,7 @@ use super::block_region::{StreamCursor, VMemoryBlockRegion};
 use super::{DataRecordLocation, LogBlockHeader, TMemory};
 use core::mem::size_of;
 
+pub(crate) mod certificates;
 pub(crate) mod closed_cuts;
 pub(crate) mod committed_scan;
 pub(crate) mod copy_origins;
@@ -1590,8 +1591,30 @@ impl DataChunkIndex {
 }
 
 fn discover_region(region: &BlockRegionBackendView<'_>) -> Result<DiscoveredRegion> {
-    let mut streams = BTreeMap::<u32, DiscoveredStreamParts>::new();
     let mut data_chunk_index = DataChunkIndex::new(region.num_blocks());
+    let streams = discover_streams_impl(region, Some(&mut data_chunk_index))?;
+    Ok(DiscoveredRegion {
+        streams,
+        data_chunk_index,
+    })
+}
+
+/// Discover streams using allocation metadata and log/data-chunk headers only.
+/// The caller holds the region stable throughout discovery and subsequent scan.
+/// No object record, publication address or data-tail index is inspected here;
+/// this is not commit evidence or validation of a stream's payloads. Callers
+/// selecting application logs should use `closed_cuts::is_application_log_stream`.
+pub(crate) fn discover_streams(
+    region: &BlockRegionBackendView<'_>,
+) -> Result<Vec<RecoveredStream>> {
+    discover_streams_impl(region, None)
+}
+
+fn discover_streams_impl(
+    region: &BlockRegionBackendView<'_>,
+    mut data_chunk_index: Option<&mut DataChunkIndex>,
+) -> Result<Vec<RecoveredStream>> {
+    let mut streams = BTreeMap::<u32, DiscoveredStreamParts>::new();
     let mut block = 0usize;
 
     while block < region.num_blocks() {
@@ -1612,11 +1635,15 @@ fn discover_region(region: &BlockRegionBackendView<'_>) -> Result<DiscoveredRegi
                 if matches!(
                     header.stream_id,
                     crate::runtime::transaction::PAGED_GC_STREAM
-                        | crate::runtime::transaction::GC_RELOCATION_STREAM
                         | closed_cuts::REMOVED_DIRECTORY_STREAM
-                ) {
+                ) || (header.stream_id == crate::runtime::transaction::GC_RELOCATION_STREAM
+                    && data_chunk_index.is_some())
+                {
                     // PGC discovery scans physical headers independently and
                     // needs no vector of historical log blocks for replay.
+                    // The full recovery path still uses its existing relocation
+                    // reader; metadata-only certificate scanning needs ALL
+                    // relocation log blocks for committed transaction grouping.
                     retain_latest_gc_part(blocks, header.block_seq, start_block)?;
                 } else {
                     blocks.push((header.block_seq, start_block));
@@ -1643,13 +1670,9 @@ fn discover_region(region: &BlockRegionBackendView<'_>) -> Result<DiscoveredRegi
                     // are never application publications or DGC1 replay data.
                 } else {
                     chunks.push((header.chunk_seq, start_block));
-                    data_chunk_index.push_chunk(
-                        region,
-                        block,
-                        start_block,
-                        chunk_blocks,
-                        header,
-                    )?;
+                    if let Some(index) = data_chunk_index.as_deref_mut() {
+                        index.push_chunk(region, block, start_block, chunk_blocks, header)?;
+                    }
                 }
                 block += chunk_blocks;
             }
@@ -1659,29 +1682,26 @@ fn discover_region(region: &BlockRegionBackendView<'_>) -> Result<DiscoveredRegi
         }
     }
 
-    Ok(DiscoveredRegion {
-        streams: streams
-            .into_iter()
-            .map(|(stream_id, mut parts)| {
-                parts.log_blocks.sort_unstable();
-                parts.data_chunks.sort_unstable();
-                RecoveredStream {
-                    stream_id,
-                    log_blocks: parts
-                        .log_blocks
-                        .into_iter()
-                        .map(|(_, start_block)| start_block)
-                        .collect(),
-                    data_chunks: parts
-                        .data_chunks
-                        .into_iter()
-                        .map(|(_, start_block)| start_block)
-                        .collect(),
-                }
-            })
-            .collect(),
-        data_chunk_index,
-    })
+    Ok(streams
+        .into_iter()
+        .map(|(stream_id, mut parts)| {
+            parts.log_blocks.sort_unstable();
+            parts.data_chunks.sort_unstable();
+            RecoveredStream {
+                stream_id,
+                log_blocks: parts
+                    .log_blocks
+                    .into_iter()
+                    .map(|(_, start_block)| start_block)
+                    .collect(),
+                data_chunks: parts
+                    .data_chunks
+                    .into_iter()
+                    .map(|(_, start_block)| start_block)
+                    .collect(),
+            }
+        })
+        .collect())
 }
 
 fn retain_latest_gc_part(parts: &mut Vec<(u32, u32)>, sequence: u32, block: u32) -> Result<()> {
@@ -2216,6 +2236,96 @@ mod tests {
                 .to_string()
                 .contains("logical id does not match")
         );
+    }
+
+    #[test]
+    fn recovery_stream_discovery_matches_full_discovery_without_body_validation() {
+        let region = sample_region_with_two_streams();
+        let metadata = discover_streams(&region.view()).unwrap();
+        let full = discover_region(&region.view()).unwrap().streams;
+        assert_eq!(metadata.len(), full.len());
+        for (metadata, full) in metadata.iter().zip(&full) {
+            assert_eq!(metadata.stream_id, full.stream_id);
+            assert_eq!(metadata.log_blocks, full.log_blocks);
+            assert_eq!(metadata.data_chunks, full.data_chunks);
+        }
+        assert_eq!(
+            metadata.iter().map(|s| s.stream_id).collect::<Vec<_>>(),
+            [1, 2]
+        );
+    }
+
+    #[test]
+    fn recovery_stream_discovery_keeps_complete_relocation_log_sequence() {
+        use crate::runtime::transaction::{GC_RELOCATION_STREAM, PAGED_GC_STREAM};
+        let mut region = VMemoryBlockRegion::new_for_test(32).unwrap();
+        // Allocate out of sequence order to check logical ordering too.
+        let later = region.alloc_log_block(GC_RELOCATION_STREAM, 1).unwrap();
+        let earlier = region.alloc_log_block(GC_RELOCATION_STREAM, 0).unwrap();
+        let paged_old = region.alloc_log_block(PAGED_GC_STREAM, 0).unwrap();
+        let paged_latest = region.alloc_log_block(PAGED_GC_STREAM, 1).unwrap();
+        let metadata = discover_streams(&region.view()).unwrap();
+        let relocation = metadata
+            .iter()
+            .find(|s| s.stream_id == GC_RELOCATION_STREAM)
+            .unwrap();
+        assert_eq!(relocation.log_blocks, [earlier, later]);
+        let paged = metadata
+            .iter()
+            .find(|s| s.stream_id == PAGED_GC_STREAM)
+            .unwrap();
+        assert_eq!(paged.log_blocks, [paged_latest]);
+        assert!(!paged.log_blocks.contains(&paged_old));
+        // Preserve existing full recovery's separate relocation-reader policy.
+        let full = discover_region(&region.view()).unwrap();
+        let relocation = full
+            .streams
+            .iter()
+            .find(|s| s.stream_id == GC_RELOCATION_STREAM)
+            .unwrap();
+        assert_eq!(relocation.log_blocks, [later]);
+    }
+
+    #[test]
+    fn recovery_stream_discovery_does_not_build_object_data_index() {
+        let mut region = sample_region_with_multiblock_publication_pointer_in_later_block();
+        let streams = discover_streams(&region.view()).unwrap();
+        let chunk = streams
+            .iter()
+            .flat_map(|s| &s.data_chunks)
+            .copied()
+            .next()
+            .unwrap();
+        let mut header = region.view().data_chunk_header(chunk).unwrap();
+        // The extent is still valid, but the publication tail is unusable.
+        // Origin capture must not index/validate this possibly obsolete data.
+        header.tail_block_delta = header.chunk_blocks;
+        header.tail_in_block = 1;
+        region
+            .write(chunk as usize * BLOCK_SIZE, &header.as_bytes())
+            .unwrap();
+        let metadata = discover_streams(&region.view()).unwrap();
+        assert_eq!(metadata.len(), streams.len());
+        assert_eq!(metadata[0].log_blocks, streams[0].log_blocks);
+        assert_eq!(metadata[0].data_chunks, streams[0].data_chunks);
+        assert!(
+            discover_region(&region.view())
+                .unwrap_err()
+                .to_string()
+                .contains("tail exceeds")
+        );
+        // Structural chunk extents still must be valid on both paths.
+        header.chunk_blocks = 0;
+        region
+            .write(chunk as usize * BLOCK_SIZE, &header.as_bytes())
+            .unwrap();
+        assert!(
+            discover_streams(&region.view())
+                .unwrap_err()
+                .to_string()
+                .contains("zero blocks")
+        );
+        assert!(discover_region(&region.view()).is_err());
     }
 
     #[test]

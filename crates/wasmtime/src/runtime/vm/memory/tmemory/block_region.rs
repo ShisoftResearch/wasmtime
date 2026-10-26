@@ -3,6 +3,12 @@
 #![allow(dead_code)]
 
 mod gc_copy;
+pub(crate) use super::recovery::{
+    certificates::capture_copy_certificates,
+    closed_cuts::is_application_log_stream,
+    copy_origins::{OrdinaryCopyOrigin, capture_copy_origins},
+    discover_streams,
+};
 #[cfg(test)]
 pub(crate) mod io_measurement;
 

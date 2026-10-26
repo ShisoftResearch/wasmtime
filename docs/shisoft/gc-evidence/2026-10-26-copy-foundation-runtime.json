@@ -1,0 +1,46 @@
+{
+  "scope": "Default full suite before context addition; default gc_copy30 after context/publisher join addition; full MVCC on final snapshot. Active cleaner and normal recovery format switch remains incomplete.",
+  "final_source_sha256": {
+    "crates/wasmtime/src/runtime/transaction/persist/gc_copy.rs": "88a46cbbc95d04e63121ec7ad715dbdca31175c72fa8d2668cabb6d451566edd",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_copy/context.rs": "a83febc7ab6464ee023b1e8c8b7badbeea5faf7ab1843f3c25d9340a60e14150",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_copy/origin_index.rs": "fa03f2532acfa7ee1289bd547cb791f73057e646e75ca4843e7c0001941f4a60",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_copy/publisher.rs": "e16cfd71cec495960197eb8592658a3255928a9b7db52fc8e72143dd3953d282",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_pages.rs": "16ba12fe6d6ac962facb8810c522935d5c44a992903b7ae486ea1006883dc977",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_pages/origin_tests.rs": "62f59d59c3ca52113739d998e9e34178db6645ea6e11099b0cb45f580fc558aa",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs": "6d589097e671eeb22913562c56ec42c9df473ddaa48798b85af9c03477801664",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery.rs": "6690a3c7419773f4c5aaf31b39ba54beb15a166041c7074c599c6c88828c7f44",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/certificates.rs": "27ee30d3b3539b88963953a5f2ea860551dc02cc1362e39ef094106964b0ea77",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/copy_origins.rs": "2892f8c4a677b4dfe82a278f1d8450bdaa77bbce09dbabf48d5e6c09f0b5b911"
+  },
+  "default_full_source_sha256": {
+    "crates/wasmtime/src/runtime/transaction/persist/gc_copy.rs": "d3fb890edb1a7b7e572545d18b74cafb272090a0f22cd86f2d62001672eeea53",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_copy/origin_index.rs": "fa03f2532acfa7ee1289bd547cb791f73057e646e75ca4843e7c0001941f4a60",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_copy/publisher.rs": "1baab9e60c7cce1d7bdb6c5ccd04cfe387f27ef1aedd672a4c8bca2a60fb7455",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_pages.rs": "c363e8125f757516cd73f36d2c7c3c7333a50396bd2844d0a5ae903438765477",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_pages/origin_tests.rs": "62f59d59c3ca52113739d998e9e34178db6645ea6e11099b0cb45f580fc558aa",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs": "6d589097e671eeb22913562c56ec42c9df473ddaa48798b85af9c03477801664",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery.rs": "6690a3c7419773f4c5aaf31b39ba54beb15a166041c7074c599c6c88828c7f44",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/certificates.rs": "27ee30d3b3539b88963953a5f2ea860551dc02cc1362e39ef094106964b0ea77",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/copy_origins.rs": "2892f8c4a677b4dfe82a278f1d8450bdaa77bbce09dbabf48d5e6c09f0b5b911"
+  },
+  "runs": [
+    {
+      "name": "copy-foundation-default",
+      "log": "/tmp/transaction-gc-copy-foundation-default.log",
+      "sha256": "99a10d0486bfeefd40b23fd34aa1f1676d4c76b3bcffc9d0110f6223ea596385",
+      "result": "test result: ok. 1456 passed; 0 failed; 10 ignored; 0 measured; 0 filtered out; finished in 41.80s"
+    },
+    {
+      "name": "copy-context-default",
+      "log": "/tmp/transaction-gc-copy-context-default.log",
+      "sha256": "59b53d36e29ce034998e4fdb7051afa46640bd416a098986481369d97febed2f",
+      "result": "test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 1443 filtered out; finished in 0.01s"
+    },
+    {
+      "name": "copy-foundation-mvcc",
+      "log": "/tmp/transaction-gc-copy-foundation-mvcc.log",
+      "sha256": "4f271bacfeb962412d832d660de69c178a589f04ee4eb32b604967b3279a515b",
+      "result": "test result: ok. 1602 passed; 0 failed; 10 ignored; 0 measured; 0 filtered out; finished in 45.25s"
+    }
+  ]
+}

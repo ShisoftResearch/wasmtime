@@ -549,3 +549,38 @@ progress preservation and predecessor retirement. Carriers and seals are
 semantic/atomic assumptions; byte parsing, physical allocation, root/undo carrier
 construction, arbitrary histories and runtime refinement remain unproved. This
 gate permits implementing those protocols, not claiming runtime reclamation done.
+
+## Copy-certificate foundation and provenance join
+
+Implemented the GCRL2 writer and metadata-only committed-certificate scanner,
+complete relocation-log discovery for that scanner, and all-region ordinary
+origin capture. A one-cycle RAM context joins retained ordinary origins and
+committed certificates. It binds uncopied sources only when selected, avoiding
+reads of dead or retired historical bodies. Physical source comparison remains
+exact; a stale copy cannot fall back to an ordinary source.
+
+Review found and fixed two defects before integration: ordinary binding now
+requires the independently validated body kind to equal the log's struct/array
+kind; retained predecessor serials are checked against known certificates and
+reverse successor claims, including cross-object insertion in either order.
+Rejection does not change the selected binding or serial floor. Independent
+source review found no additional defects in these fixes and the join.
+
+File-backed tests cover multiblock certificate logs, incomplete transactions,
+invalid wrappers/CRC/scope, missing committed certificate bytes, mapped region
+slots, real copies and reopen, serials larger than LP transaction IDs, repeated
+copy identity, and invalid current sources rejected before publication.
+
+This remains preparation for the active format switch: normal cleaner/recovery
+still use GCRL1. The new writer, scanner and context have no GCRL1 fallback;
+remove the old path atomically with cleaner/recovery fixture migration next.
+No prefix retirement is enabled. Certificate-only winners, closed-prefix
+receipts, control rollover, large objects and routed multi-region publication
+remain open. Original Wasmtime/WasmGC collectors are unchanged.
+
+Verification: copy-foundation-default: test result: ok. 1456 passed; 0 failed; 10 ignored; 0 measured; 0 filtered out; finished in 41.80s; copy-context-default: test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 1443 filtered out; finished in 0.01s; copy-foundation-mvcc: test result: ok. 1602 passed; 0 failed; 10 ignored; 0 measured; 0 filtered out; finished in 45.25s
+
+Commands used `cargo test -p wasmtime --lib --offline -j4`, shared target,
+`-- --test-threads=4`; MVCC adds `--features transaction-mvcc`, the final
+default focused run adds `gc_copy::`. Exact snapshots and log hashes:
+[copy foundation evidence](gc-evidence/2026-10-26-copy-foundation-runtime.json).
