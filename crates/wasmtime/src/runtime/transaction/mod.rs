@@ -25,6 +25,8 @@ pub use object_gc::TransactionGcReport;
 mod durable_gc_integration_tests;
 #[cfg(all(test, feature = "cranelift", feature = "gc", feature = "wat", unix))]
 mod durable_gc_measurement_tests;
+#[cfg(all(test, feature = "cranelift", feature = "gc", feature = "wat", unix))]
+mod durable_gc_sparse_measurement_tests;
 mod object_heap;
 mod object_table;
 mod object_value;
