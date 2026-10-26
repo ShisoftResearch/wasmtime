@@ -1,9 +1,10 @@
 //! Committed object metadata and root-driven materialization.
 //!
-//! Ordinary LPs, complete relocation logs/certificates, root replacements and
-//! layouts remain retained in this stage. No missing-prefix or certificate-only
-//! authority is inferred. Callers hold recovery admission and keep every source
-//! region stable until the complete traced table has been installed.
+//! Active replay still retains ordinary LPs. Inactive candidate APIs accept
+//! certificate-only evidence solely through opaque selected-control witnesses.
+//! Root/layout authority and production recovery activation belong to callers.
+//! Callers hold admission and keep all source regions stable until the complete
+//! traced table has been installed.
 
 use super::relocations::ObjectCandidate;
 use super::*;
@@ -68,21 +69,27 @@ impl RecoveredObjectMetadata {
     /// Includes every committed version, before selection or liveness filtering.
     /// This also validates cross-region ordinary conflicts in older versions.
     fn groups(&self) -> Result<BTreeMap<(u64, u32), (usize, &ObjectCandidate)>> {
-        let mut groups = BTreeMap::new();
+        super::relocations::validate_candidate_certificates(
+            self.regions
+                .iter()
+                .flat_map(|region| region.candidates.iter()),
+        )?;
+        let mut groups: BTreeMap<(u64, u32), (usize, &ObjectCandidate)> = BTreeMap::new();
         for (region_index, region) in self.regions.iter().enumerate() {
             for candidate in &region.candidates {
                 ensure!(
-                    candidate.ordinary.region == region.index,
+                    candidate.region() == region.index,
                     "object candidate region mismatch"
                 );
-                let (_, object) = unpack_object_granule_id(candidate.ordinary.entry.logical_id)?;
-                let key = (object, candidate.ordinary.entry.version);
-                if let Some((_, previous)) = groups.get(&key) {
-                    ensure!(
-                        *previous == candidate,
-                        "distinct committed ordinary origins for object {object} version {} across regions",
-                        key.1
-                    );
+                let key = candidate.key()?;
+                if let Some(&(previous_region, previous)) = groups.get(&key) {
+                    let joined = previous.join(candidate)?;
+                    let selected_region = if core::ptr::eq(joined, previous) {
+                        previous_region
+                    } else {
+                        region_index
+                    };
+                    groups.insert(key, (selected_region, joined));
                 } else {
                     groups.insert(key, (region_index, candidate));
                 }
@@ -234,3 +241,6 @@ impl RecoveredObjectMetadata {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod carried_tests;

@@ -1,43 +1,184 @@
 //! Active GCRL2 physical redirects, captured before original bodies are read.
 //!
 //! Canonical ordinary identities and retained certificate chains are checked
-//! from committed metadata. This stage still requires retained application LPs:
-//! certificate-only winner reconstruction and certified prefix retirement are
-//! separate work. No former relocation format is accepted.
+//! from committed metadata. Active replay still requires retained application
+//! LPs. The inactive candidate API also accepts opaque selected-control witnesses;
+//! it grants neither prefix retirement nor production control activation.
+//! No former relocation format is accepted.
 
 use super::*;
 use crate::runtime::transaction::persist::{
-    GcCopyCertificate, GcCopyOriginIndex, GcObjectValidation, MAX_GC_COPY_INCREMENT,
+    GcCopyCertificate, GcCopyOriginIndex, GcCopyScope, GcObjectValidation, MAX_GC_COPY_INCREMENT,
 };
+use crate::runtime::vm::pack_object_granule_id;
 use core::sync::atomic::{AtomicBool, Ordering};
 
-/// One committed ordinary object/version and its optional latest copy. This is
-/// metadata, not a validated body. Keep every version through global conflict
-/// checks and floor observation, then materialize only selected reachable IDs.
+/// Publication authority is either a retained ordinary LP or a genuine witness
+/// minted by selected-control validation. A physical descriptor is never proof
+/// that an ordinary application transaction committed.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum CandidateEvidence {
+    Ordinary {
+        origin: copy_origins::OrdinaryCopyOrigin,
+        certificate: Option<GcCopyCertificate>,
+    },
+    Carried(control::semantic::CarriedCopyWitness),
+}
+
+/// Metadata only. Keep every version through conflict/floor validation, and
+/// materialize only selected records. All evidence construction stays private.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct ObjectCandidate {
-    pub(crate) ordinary: copy_origins::OrdinaryCopyOrigin,
-    pub(crate) certificate: Option<GcCopyCertificate>,
+    evidence: CandidateEvidence,
 }
 
 impl ObjectCandidate {
-    fn selected_entry(&self) -> Result<TxLogEntry> {
-        let mut entry = self.ordinary.entry;
+    pub(crate) fn from_ordinary(
+        origin: copy_origins::OrdinaryCopyOrigin,
+        certificate: Option<GcCopyCertificate>,
+    ) -> Result<Self> {
+        let candidate = Self {
+            evidence: CandidateEvidence::Ordinary {
+                origin,
+                certificate,
+            },
+        };
+        candidate.selected_entry()?;
+        Ok(candidate)
+    }
+
+    pub(crate) fn from_carried(witness: control::semantic::CarriedCopyWitness) -> Result<Self> {
+        let candidate = Self {
+            evidence: CandidateEvidence::Carried(witness),
+        };
+        candidate.selected_entry()?;
+        Ok(candidate)
+    }
+
+    pub(crate) fn ordinary_origin(&self) -> Option<&copy_origins::OrdinaryCopyOrigin> {
+        match &self.evidence {
+            CandidateEvidence::Ordinary { origin, .. } => Some(origin),
+            CandidateEvidence::Carried(_) => None,
+        }
+    }
+
+    pub(crate) fn carried_witness(&self) -> Option<&control::semantic::CarriedCopyWitness> {
+        match &self.evidence {
+            CandidateEvidence::Carried(witness) => Some(witness),
+            CandidateEvidence::Ordinary { .. } => None,
+        }
+    }
+
+    pub(crate) fn certificate(&self) -> Option<&GcCopyCertificate> {
+        match &self.evidence {
+            CandidateEvidence::Ordinary { certificate, .. } => certificate.as_ref(),
+            CandidateEvidence::Carried(witness) => Some(witness.certificate()),
+        }
+    }
+
+    pub(crate) fn region(&self) -> u32 {
+        match &self.evidence {
+            CandidateEvidence::Ordinary { origin, .. } => origin.region,
+            CandidateEvidence::Carried(witness) => witness.certificate().origin.initial.region,
+        }
+    }
+
+    pub(crate) fn key(&self) -> Result<(u64, u32)> {
+        let entry = self.selected_entry()?;
+        Ok((unpack_object_granule_id(entry.logical_id)?.1, entry.version))
+    }
+
+    /// Join canonical identity before choosing a physical copy. Batch identities
+    /// may differ; the original LP + ordinal + full initial ref may not. Keep
+    /// references into the existing metadata instead of copying a whole map.
+    pub(super) fn join<'a>(&'a self, other: &'a Self) -> Result<&'a Self> {
+        self.selected_entry()?;
+        other.selected_entry()?;
+        let (object, version) = self.key()?;
         ensure!(
-            entry.validate_crc32() && entry.role()? == TxLogEntryRole::TObjectPub,
-            "invalid ordinary object candidate entry"
+            (object, version) == other.key()?,
+            "object candidate key mismatch"
         );
-        let (kind, _) = unpack_object_granule_id(entry.logical_id)?;
-        if let Some(certificate) = self.certificate {
-            certificate.validate()?;
+        match (self.ordinary_origin(), other.ordinary_origin()) {
+            (Some(a), Some(b)) => ensure!(
+                a == b,
+                "distinct committed ordinary origins for object {object} version {version}"
+            ),
+            (Some(a), None) => {
+                let b = other.certificate().expect("carried certificate");
+                ensure!(
+                    a.bind(b.origin.initial, b.kind)? == b.origin,
+                    "distinct committed ordinary origins for object {object} version {version}"
+                );
+            }
+            (None, Some(b)) => {
+                let a = self.certificate().expect("carried certificate");
+                ensure!(
+                    b.bind(a.origin.initial, a.kind)? == a.origin,
+                    "distinct committed ordinary origins for object {object} version {version}"
+                );
+            }
+            (None, None) => {}
+        }
+        match (self.certificate(), other.certificate()) {
+            (Some(a), Some(b)) => {
+                ensure!(
+                    a.origin == b.origin && a.kind == b.kind,
+                    "distinct committed ordinary origins for object {object} version {version}"
+                );
+                if a.serial == b.serial {
+                    ensure!(a == b, "conflicting GC copy certificate serial");
+                }
+                Ok(if b.serial > a.serial { other } else { self })
+            }
+            (None, Some(_)) => Ok(other),
+            _ => Ok(self),
+        }
+    }
+
+    /// An adapter for existing body validators ONLY. For carried evidence this
+    /// entry is deliberately non-final (tx_meta=0): it cannot stand in for an
+    /// application LP or be used to capture an OrdinaryCopyOrigin.
+    fn selected_entry(&self) -> Result<TxLogEntry> {
+        let mut entry = if let Some(origin) = self.ordinary_origin() {
+            let entry = origin.entry;
             ensure!(
-                kind as u32 == certificate.kind
-                    && self
-                        .ordinary
-                        .bind(certificate.origin.initial, certificate.kind)?
-                        == certificate.origin,
-                "object candidate certificate differs from canonical ordinary publication"
+                entry.validate_crc32() && entry.role()? == TxLogEntryRole::TObjectPub,
+                "invalid ordinary object candidate entry"
             );
+            let (kind, _) = unpack_object_granule_id(entry.logical_id)?;
+            ensure!(
+                matches!(
+                    kind,
+                    PackedGranuleDomain::TStruct | PackedGranuleDomain::TArray
+                ),
+                "ordinary candidate is not a typed object"
+            );
+            entry
+        } else {
+            let certificate = self.certificate().expect("carried certificate");
+            let domain = match certificate.kind {
+                6 => PackedGranuleDomain::TStruct,
+                7 => PackedGranuleDomain::TArray,
+                _ => bail!("invalid carried object kind"),
+            };
+            TxLogEntry::new(
+                pack_object_granule_id(domain, certificate.origin.initial.object)?,
+                certificate.origin.initial.version,
+                0,
+                certificate.replacement.block,
+                certificate.replacement.offset,
+            )
+        };
+        if let Some(certificate) = self.certificate() {
+            certificate.validate()?;
+            if let Some(origin) = self.ordinary_origin() {
+                ensure!(
+                    origin.bind(certificate.origin.initial, certificate.kind)?
+                        == certificate.origin,
+                    "object candidate certificate differs from canonical ordinary publication"
+                );
+            }
             entry.data_block = certificate.replacement.block;
             entry.data_offset = certificate.replacement.offset;
             entry.set_data_block_generation(certificate.replacement.generation)?;
@@ -66,13 +207,25 @@ impl ObjectCandidate {
         view: &BlockRegionBackendView<'_>,
     ) -> Result<RecoveredObjectWinner> {
         ensure!(
-            view.replay_incarnation()? == self.ordinary.publication.final_lp.incarnation,
+            match self.ordinary_origin() {
+                Some(origin) =>
+                    view.replay_incarnation()? == origin.publication.final_lp.incarnation,
+                None => {
+                    let inc = view.replay_incarnation()?;
+                    let initial = self
+                        .certificate()
+                        .expect("carried certificate")
+                        .origin
+                        .initial;
+                    inc.high == initial.incarnation_high && inc.low == initial.incarnation_low
+                }
+            },
             "object candidate storage incarnation mismatch"
         );
         let selected = self.selected_entry()?;
         let winner = self.winner()?;
         let (kind, object) = unpack_object_granule_id(winner.logical_id)?;
-        if let Some(certificate) = self.certificate {
+        if let Some(certificate) = self.certificate() {
             // Validate the complete checksum with fixed-size range reads. The
             // proof binds both headers and every source block without retaining
             // an object-sized temporary during reachable-object admission.
@@ -107,6 +260,65 @@ impl ObjectCandidate {
     }
 }
 
+/// Check the union of observed evidence, including superseded/dead versions.
+/// Self-contained suffixes may lack predecessors; every predecessor that IS
+/// observed must agree, and two observed successors may not fork one serial.
+/// This does not reconstruct or grant commitment to an unobserved certificate.
+pub(super) fn validate_candidate_certificates<'a>(
+    candidates: impl Iterator<Item = &'a ObjectCandidate>,
+) -> Result<()> {
+    let mut serials: BTreeMap<(GcCopyScope, u64), &GcCopyCertificate> = BTreeMap::new();
+    let mut successors: BTreeMap<(GcCopyScope, u64), &GcCopyCertificate> = BTreeMap::new();
+    for candidate in candidates {
+        candidate.selected_entry()?;
+        let Some(certificate) = candidate.certificate() else {
+            continue;
+        };
+        let scope = GcCopyScope::of(certificate.origin.initial);
+        if let Some(previous) = serials.insert((scope, certificate.serial), certificate) {
+            ensure!(
+                previous == certificate,
+                "conflicting GC copy certificate serial"
+            );
+        }
+        if certificate.predecessor_serial != 0 {
+            if let Some(previous) =
+                successors.insert((scope, certificate.predecessor_serial), certificate)
+            {
+                ensure!(previous == certificate, "forked GC copy successor");
+            }
+        }
+    }
+    let mut latest = BTreeMap::new();
+    for ((scope, _), certificate) in &serials {
+        let key = (
+            *scope,
+            certificate.origin.initial.object,
+            certificate.origin.initial.version,
+        );
+        if let Some(previous) = latest.insert(key, *certificate) {
+            let previous: &GcCopyCertificate = previous;
+            ensure!(
+                certificate.origin == previous.origin && certificate.kind == previous.kind,
+                "distinct committed ordinary origins for equal object version"
+            );
+            ensure!(
+                certificate.predecessor_serial >= previous.serial,
+                "GC copy certificate bypasses an observed predecessor"
+            );
+        }
+        if let Some(previous) = serials.get(&(*scope, certificate.predecessor_serial)) {
+            ensure!(
+                certificate.origin == previous.origin
+                    && certificate.kind == previous.kind
+                    && certificate.expected == previous.replacement,
+                "GC copy predecessor belongs to a different origin, kind, or source"
+            );
+        }
+    }
+    Ok(())
+}
+
 #[derive(Debug)]
 struct Chain {
     original_entry: TxLogEntry,
@@ -125,8 +337,10 @@ impl RelocationIndex {
     /// copy. No filtering by physical presence or liveness is performed here.
     pub(crate) fn candidates(&self) -> impl Iterator<Item = ObjectCandidate> + '_ {
         self.ordinary.iter().map(|(key, ordinary)| ObjectCandidate {
-            ordinary: *ordinary,
-            certificate: self.chains.get(key).map(|chain| chain.certificate),
+            evidence: CandidateEvidence::Ordinary {
+                origin: *ordinary,
+                certificate: self.chains.get(key).map(|chain| chain.certificate),
+            },
         })
     }
 
