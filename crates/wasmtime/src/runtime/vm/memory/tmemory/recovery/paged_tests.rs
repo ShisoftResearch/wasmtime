@@ -682,7 +682,10 @@ fn production_recovery_resident_reduction_returns_only_current_winners() {
     assert_eq!(default.application_frontier, serial.application_frontier);
     assert_eq!(default.next_stream_id, serial.next_stream_id);
     assert_eq!(default.root_object_ids, serial.root_object_ids);
-    assert_eq!(default.object_winners, serial.object_winners);
+    assert_eq!(
+        default.committed_object_floors().unwrap(),
+        serial.committed_object_floors().unwrap()
+    );
     assert_eq!(default.tmemory_size_winners, serial.tmemory_size_winners);
     assert_eq!(
         default.tmemory_undo_rollbacks,
@@ -697,7 +700,12 @@ fn production_recovery_resident_reduction_returns_only_current_winners() {
         assert_eq!(recovered.streams.len(), 1);
         assert_eq!(recovered.streams[0].stream_id, 3);
         assert!(recovered.root_object_ids.is_empty());
-        assert!(recovered.object_winners.is_empty());
+        assert!(
+            recovered
+                .materialize_reachable_objects()
+                .unwrap()
+                .is_empty()
+        );
         assert!(recovered.tmemory_size_winners.is_empty());
         assert!(recovered.tmemory_undo_rollbacks.is_empty());
         assert!(recovered.gc_records.is_empty());

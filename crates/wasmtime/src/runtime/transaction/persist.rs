@@ -567,7 +567,7 @@ pub(crate) trait TxDurableLogBackend: core::fmt::Debug + Send + Sync {
         &mut self,
         _: &mut GcMixedRetirementCursor,
         _: usize,
-        _: &mut dyn FnMut(GcObjectRecordRef) -> Result<bool>,
+        _: &mut dyn FnMut(GcObjectExtent) -> Result<bool>,
     ) -> Result<GcMixedRetirementReport> {
         bail!("durable backend does not support bounded mixed chunk retirement")
     }
@@ -583,7 +583,15 @@ pub(crate) trait TxDurableLogBackend: core::fmt::Debug + Send + Sync {
     fn validate_gc_object_ref(&self, _: GcObjectRecordRef) -> Result<()> {
         bail!("durable backend does not support object copy validation")
     }
-    fn begin_gc_object_copy(&mut self, _: GcObjectRecordRef) -> Result<GcObjectCopy> {
+    fn gc_validate_object_step(
+        &self,
+        _: &mut GcObjectValidation,
+        _: usize,
+        _: usize,
+    ) -> Result<GcValidationProgress> {
+        bail!("durable backend does not support ranged object validation")
+    }
+    fn begin_gc_object_copy(&mut self, _: GcValidatedObject) -> Result<GcObjectCopy> {
         bail!("durable backend does not support object copy allocation")
     }
     fn gc_copy_object_step(&mut self, _: &mut GcObjectCopy, _: usize) -> Result<bool> {
@@ -591,8 +599,8 @@ pub(crate) trait TxDurableLogBackend: core::fmt::Debug + Send + Sync {
     }
     fn finish_gc_object_copy(
         &mut self,
-        _: &GcObjectCopy,
-    ) -> Result<(GcObjectRecordRef, super::PersistentObjectRecordSource)> {
+        _: &mut GcObjectCopy,
+    ) -> Result<(GcValidatedObject, super::PersistentObjectRecordSource)> {
         bail!("durable backend does not support object copy publication")
     }
     fn verify_gc_manifest_candidate(&self, _candidate: GcManifestCandidate) -> Result<()> {
@@ -2078,7 +2086,7 @@ where
         &mut self,
         c: &mut GcMixedRetirementCursor,
         n: usize,
-        retain: &mut dyn FnMut(GcObjectRecordRef) -> Result<bool>,
+        retain: &mut dyn FnMut(GcObjectExtent) -> Result<bool>,
     ) -> Result<GcMixedRetirementReport> {
         self.with_shared_storage_lock(|this| gc_copy::retire_mixed_in_region(this, c, n, retain))
     }
@@ -2111,12 +2119,30 @@ where
     fn validate_gc_object_ref(&self, r: GcObjectRecordRef) -> Result<()> {
         ensure!(r.region == 0, "GC raw copy region mismatch");
         self.with_shared_storage_lock_ref(|this| {
-            read_gc_object_ref_in_view(&this.region.view(), this.storage_incarnation, r, false)
-                .map(|_| ())
+            let mut validation = GcObjectValidation::from_reference(r, false)?;
+            while !validation
+                .step(&this.region.view(), MAX_GC_COPY_INCREMENT, 1)?
+                .done
+            {}
+            validation.finish().map(|_| ())
         })
     }
-    fn begin_gc_object_copy(&mut self, r: GcObjectRecordRef) -> Result<GcObjectCopy> {
-        ensure!(r.region == 0, "GC raw copy region mismatch");
+    fn gc_validate_object_step(
+        &self,
+        validation: &mut GcObjectValidation,
+        bytes: usize,
+        blocks: usize,
+    ) -> Result<GcValidationProgress> {
+        ensure!(
+            validation.reference().region == 0,
+            "GC validation region mismatch"
+        );
+        self.with_shared_storage_lock_ref(|this| {
+            validation.step(&this.region.view(), bytes, blocks)
+        })
+    }
+    fn begin_gc_object_copy(&mut self, r: GcValidatedObject) -> Result<GcObjectCopy> {
+        ensure!(r.reference().region == 0, "GC raw copy region mismatch");
         self.with_shared_storage_lock(|this| gc_copy::begin_in_region(this, r))
     }
     fn gc_copy_object_step(&mut self, c: &mut GcObjectCopy, n: usize) -> Result<bool> {
@@ -2124,8 +2150,8 @@ where
     }
     fn finish_gc_object_copy(
         &mut self,
-        c: &GcObjectCopy,
-    ) -> Result<(GcObjectRecordRef, super::PersistentObjectRecordSource)> {
+        c: &mut GcObjectCopy,
+    ) -> Result<(GcValidatedObject, super::PersistentObjectRecordSource)> {
         self.with_shared_storage_lock(|this| gc_copy::finish_in_region(this, c))
     }
     fn verify_gc_manifest_candidate(&self, candidate: GcManifestCandidate) -> Result<()> {

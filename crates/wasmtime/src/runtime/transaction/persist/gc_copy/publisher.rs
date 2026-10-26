@@ -12,6 +12,8 @@ impl TxDurableLog {
     pub(crate) fn publish_gc_copy_certificate(
         &mut self,
         certificate: GcCopyCertificate,
+        source: &GcValidatedObject,
+        replacement: &GcValidatedObject,
     ) -> Result<()> {
         certificate.validate()?;
         self.storage
@@ -25,25 +27,20 @@ impl TxDurableLog {
                 && certificate.expected.incarnation_low == incarnation.low,
             "GC certificate storage incarnation mismatch"
         );
-        self.storage.validate_gc_object_ref(certificate.expected)?;
-        self.storage
-            .validate_gc_object_ref(certificate.replacement)?;
-        // The raw reference does not include kind. Bind the certificate's kind
-        // to both validated publication headers rather than trusting its enum.
+        ensure!(
+            source.reference() == certificate.expected
+                && replacement.reference() == certificate.replacement
+                && source.kind() == certificate.kind
+                && replacement.kind() == certificate.kind
+                && !source.unpublished
+                && !replacement.unpublished,
+            "GC certificate differs from verified source/destination proofs"
+        );
+        // Caller retains quiescent admission from ranged CRC through this LP.
+        // Recheck fixed identity/generation/extent metadata, never rehash bodies.
         let reader = self.gc_page_reader()?;
-        for reference in [certificate.expected, certificate.replacement] {
-            reader.with_region_view(reference.region, |view| {
-                let offset = (reference.block as usize)
-                    .checked_mul(view.block_size())
-                    .and_then(|base| base.checked_add(reference.offset as usize))
-                    .context("GC certificate body address overflow")?;
-                let header = DataHeader::from_bytes(view.read(offset, 24)?)?;
-                ensure!(
-                    u32::from(header.kind) == certificate.kind,
-                    "GC certificate kind does not match current body"
-                );
-                Ok(())
-            })?;
+        for proof in [source, replacement] {
+            reader.with_region_view(proof.reference().region, |view| proof.check(view))?;
         }
         // LP transaction identity is independent of the certificate serial.
         let txid = self
@@ -65,6 +62,29 @@ mod tests {
     use crate::runtime::transaction::object_heap::encode_object_record_for_test;
     use crate::runtime::transaction::{ObjectId, ObjectPayload, ObjectValue};
     use crate::runtime::vm::block_region::{capture_copy_certificates, discover_streams};
+
+    fn validated(log: &TxDurableLog, reference: GcObjectRecordRef) -> Result<GcValidatedObject> {
+        let mut validation = GcObjectValidation::from_reference(reference, false)?;
+        while !log.validate_gc_object_step(&mut validation, 4096, 1)?.done {}
+        validation.finish()
+    }
+    fn begin_copy(log: &mut TxDurableLog, reference: GcObjectRecordRef) -> GcObjectCopy {
+        let proof = validated(log, reference).unwrap();
+        log.begin_gc_object_copy(proof).unwrap()
+    }
+    fn finish_copy(
+        log: &mut TxDurableLog,
+        copy: &mut GcObjectCopy,
+    ) -> (GcObjectRecordRef, PersistentObjectRecordSource) {
+        while !log.verify_gc_copy_step(copy, 4096, 1).unwrap().done {}
+        let (proof, source) = log.finish_gc_object_copy(copy).unwrap();
+        (proof.reference(), source)
+    }
+    fn publish_copy(log: &mut TxDurableLog, certificate: GcCopyCertificate) -> Result<()> {
+        let source = validated(log, certificate.expected)?;
+        let replacement = validated(log, certificate.replacement)?;
+        log.publish_gc_copy_certificate(certificate, &source, &replacement)
+    }
 
     fn fixture(path: &Path) -> (TxDurableLog, GcCopyCertificate) {
         let mut log = TxDurableLog::create_file_backed(path, 64).unwrap();
@@ -110,9 +130,9 @@ mod tests {
         let origin = origins[0][&(42, 1)]
             .bind(source, PackedGranuleDomain::TStruct as u32)
             .unwrap();
-        let mut copy = log.begin_gc_object_copy(source).unwrap();
+        let mut copy = begin_copy(&mut log, source);
         while !log.gc_copy_object_step(&mut copy, 32).unwrap() {}
-        let (replacement, _) = log.finish_gc_object_copy(&copy).unwrap();
+        let (replacement, _) = finish_copy(&mut log, &mut copy);
         let certificate = GcCopyCertificate {
             serial: u64::from(u32::MAX) + 17,
             epoch: 9,
@@ -152,11 +172,11 @@ mod tests {
                 .origin,
             first.origin
         );
-        log.publish_gc_copy_certificate(first).unwrap();
+        publish_copy(&mut log, first).unwrap();
         assert_eq!(log.storage.gc_next_relocation_txid(0).unwrap(), 2);
-        let mut copy = log.begin_gc_object_copy(first.replacement).unwrap();
+        let mut copy = begin_copy(&mut log, first.replacement);
         while !log.gc_copy_object_step(&mut copy, 32).unwrap() {}
-        let (replacement, _) = log.finish_gc_object_copy(&copy).unwrap();
+        let (replacement, _) = finish_copy(&mut log, &mut copy);
         let second = GcCopyCertificate {
             serial: first.serial + 1,
             predecessor_serial: first.serial,
@@ -164,7 +184,7 @@ mod tests {
             replacement,
             ..first
         };
-        log.publish_gc_copy_certificate(second).unwrap();
+        publish_copy(&mut log, second).unwrap();
         assert_eq!(log.storage.gc_next_relocation_txid(0).unwrap(), 3);
         assert_eq!(captured(&log), vec![first, second]);
         let mut context = log
@@ -223,11 +243,11 @@ mod tests {
                 5 => bad.replacement.generation += 1,
                 _ => unreachable!(),
             }
-            assert!(log.publish_gc_copy_certificate(bad).is_err(), "case {case}");
+            assert!(publish_copy(&mut log, bad).is_err(), "case {case}");
             assert!(captured(&log).is_empty());
             assert_eq!(log.storage.gc_next_relocation_txid(0).unwrap(), 1);
         }
-        log.publish_gc_copy_certificate(good).unwrap();
+        publish_copy(&mut log, good).unwrap();
         assert_eq!(captured(&log), vec![good]);
     }
 }

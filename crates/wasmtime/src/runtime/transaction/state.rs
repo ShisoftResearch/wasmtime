@@ -5441,6 +5441,7 @@ impl TransactionState {
                         .as_mut()
                         .context("GC copy context missing")?,
                     1,
+                    usize::try_from(config.slice_bytes).unwrap_or(usize::MAX),
                     &mut |_, id| {
                         Ok(id >= cycle.collector.view().birth_frontier
                             || cycle.collector.contains_live(&mut reader, id)?)

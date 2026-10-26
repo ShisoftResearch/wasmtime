@@ -65,7 +65,6 @@ pub(crate) struct RecoveredRegion {
     pub(crate) gc_manifest: Option<GcPageRef>,
     pub(crate) streams: Vec<RecoveredStream>,
     pub(crate) winners: Vec<RecoveryWinner>,
-    pub(crate) object_winners: Vec<RecoveredObjectWinner>,
     pub(crate) object_metadata: object_metadata::RecoveredObjectMetadata,
     pub(crate) tmemory_size_winners: Vec<RecoveredTMemorySizeWinner>,
     pub(crate) type_layouts: TypeLayoutRegistry,
@@ -111,14 +110,12 @@ pub(crate) struct RecoveredObjectWinner {
 
 #[derive(Debug, Default)]
 struct RecoveredClassifiedWinners {
-    object_winners: Vec<RecoveredObjectWinner>,
     tmemory_size_winners: Vec<RecoveredTMemorySizeWinner>,
     root_object_ids: Vec<u64>,
 }
 
 #[derive(Debug)]
 enum RecoveredWinnerClassification {
-    Object(RecoveredObjectWinner),
     TMemorySize(RecoveredTMemorySizeWinner),
     Roots(Vec<u64>),
     Ignored,
@@ -412,7 +409,6 @@ pub(crate) fn recover_region_with_region_index(
             + 1,
         streams: discovered.streams,
         winners,
-        object_winners: classified.object_winners,
         object_metadata,
         tmemory_size_winners: classified.tmemory_size_winners,
         type_layouts,
@@ -503,39 +499,6 @@ fn reduce_recovery_winners_vec(mut winners: Vec<RecoveryWinner>) -> Result<Vec<R
     Ok(out)
 }
 
-fn reduce_recovered_object_winners_vec(
-    mut winners: Vec<RecoveredObjectWinner>,
-) -> Result<Vec<RecoveredObjectWinner>> {
-    winners.sort_unstable_by_key(|winner| winner.object_id);
-    let mut out = Vec::<RecoveredObjectWinner>::with_capacity(winners.len());
-    for update in winners {
-        let Some(current) = out.last_mut() else {
-            out.push(update);
-            continue;
-        };
-        if current.object_id != update.object_id {
-            out.push(update);
-            continue;
-        }
-
-        if current.version > update.version {
-            continue;
-        }
-        if current.version == update.version && current == &update {
-            continue;
-        }
-        if current.version == update.version {
-            bail!(
-                "duplicate committed object version {} for object id {}",
-                update.version,
-                update.object_id
-            );
-        }
-        *current = update;
-    }
-    Ok(out)
-}
-
 fn merge_type_layout_registries(
     merged: &mut TypeLayoutRegistry,
     incoming: &TypeLayoutRegistry,
@@ -591,22 +554,6 @@ fn adjust_recovered_region_offsets(
             block_base,
             "merged recovered winner data block",
         )?;
-    }
-    for winner in &mut recovered.object_winners {
-        adjust_block_id(
-            &mut winner.data_block,
-            block_base,
-            "merged recovered object winner data block",
-        )?;
-        winner.data_record_offset = winner
-            .data_record_offset
-            .checked_add(byte_base)
-            .context("merged recovered object winner data record offset overflow")?;
-        ensure!(
-            winner.data_record_offset
-                == data_record_offset_for_location(winner.data_block, winner.data_offset)?,
-            "recovered object winner data record offset does not match data location"
-        );
     }
     for rollback in &mut recovered.tmemory_undo_rollbacks {
         adjust_block_id(
@@ -816,7 +763,6 @@ impl RecoveredRegion {
         let mut gc_manifest = None;
         let mut application_frontier = BTreeMap::<u32, u64>::new();
         let mut winners = Vec::new();
-        let mut object_winners = Vec::new();
         let mut object_metadata = object_metadata::RecoveredObjectMetadata::default();
         let mut type_layouts = TypeLayoutRegistry::default();
         let mut tmemory_undo_rollbacks = Vec::new();
@@ -861,7 +807,6 @@ impl RecoveredRegion {
                     .checked_add(commits)
                     .context("merged application frontier count overflow")?;
             }
-            object_winners.extend(input.recovered.object_winners);
             merge_type_layout_registries(&mut type_layouts, &input.recovered.type_layouts)?;
             streams.extend(input.recovered.streams);
             tmemory_undo_rollbacks.extend(input.recovered.tmemory_undo_rollbacks);
@@ -886,7 +831,6 @@ impl RecoveredRegion {
         object_metadata.validate_global_origins()?;
         let winners = reduce_recovery_winners_vec(winners)?;
         validate_gc_record_identities(&gc_records)?;
-        let object_winners = reduce_recovered_object_winners_vec(object_winners)?;
         let classified =
             classify_recovered_winners_from_source(composite_source.as_ref(), &winners)?;
 
@@ -896,7 +840,6 @@ impl RecoveredRegion {
             gc_manifest,
             streams,
             winners,
-            object_winners,
             object_metadata,
             tmemory_size_winners: classified.tmemory_size_winners,
             type_layouts,
@@ -1051,12 +994,6 @@ fn classify_recovered_winner(
     data_chunk_index: &DataChunkIndex,
     winner: &RecoveryWinner,
 ) -> Result<RecoveredWinnerClassification> {
-    if let Ok((domain, object_id)) = unpack_object_granule_id(winner.logical_id) {
-        return Ok(RecoveredWinnerClassification::Object(
-            classify_object_winner(region, data_chunk_index, winner, domain, object_id)?,
-        ));
-    }
-
     let Ok(domain) = packed_granule_domain(winner.logical_id) else {
         return Ok(RecoveredWinnerClassification::Ignored);
     };
@@ -1145,27 +1082,11 @@ fn classify_recovered_winners_parallel(
 fn merge_classified_winners(
     classifications: Vec<RecoveredWinnerClassification>,
 ) -> Result<RecoveredClassifiedWinners> {
-    let mut object_winners = BTreeMap::<u64, RecoveredObjectWinner>::new();
     let mut tmemory_size_winners = Vec::new();
     let mut root_object_ids = Vec::new();
 
     for item in classifications {
         match item {
-            RecoveredWinnerClassification::Object(candidate) => {
-                match object_winners.get(&candidate.object_id) {
-                    Some(current) if current.version > candidate.version => {}
-                    Some(current) if current.version == candidate.version => {
-                        bail!(
-                            "duplicate committed object version {} for object id {}",
-                            candidate.version,
-                            candidate.object_id
-                        );
-                    }
-                    _ => {
-                        object_winners.insert(candidate.object_id, candidate);
-                    }
-                }
-            }
             RecoveredWinnerClassification::TMemorySize(winner) => {
                 tmemory_size_winners.push(winner);
             }
@@ -1179,7 +1100,6 @@ fn merge_classified_winners(
     root_object_ids.sort_unstable();
     root_object_ids.dedup();
     Ok(RecoveredClassifiedWinners {
-        object_winners: object_winners.into_values().collect(),
         tmemory_size_winners,
         root_object_ids,
     })
@@ -2191,7 +2111,12 @@ mod tests {
         let recovered = recover_region_for_test(&region).unwrap();
         assert_eq!(recovered.gc_records, vec![first, second]);
         assert!(recovered.winners.is_empty());
-        assert!(recovered.object_winners.is_empty());
+        assert!(
+            recovered
+                .materialize_reachable_objects()
+                .unwrap()
+                .is_empty()
+        );
         assert!(recovered.application_frontier.is_empty());
     }
 
@@ -2538,8 +2463,9 @@ mod tests {
                 .collect::<Vec<_>>()
         );
         assert_eq!(
-            default.object_winners, serial.object_winners,
-            "serial recovery object winners should match default recovery"
+            default.committed_object_floors().unwrap(),
+            serial.committed_object_floors().unwrap(),
+            "serial recovery object metadata should match default recovery"
         );
         assert_eq!(
             default.tmemory_size_winners, serial.tmemory_size_winners,
@@ -2662,7 +2588,10 @@ mod tests {
                 ))
                 .collect::<Vec<_>>()
         );
-        assert_eq!(serial.object_winners, parallel.object_winners);
+        assert_eq!(
+            serial.committed_object_floors().unwrap(),
+            parallel.committed_object_floors().unwrap()
+        );
         assert_eq!(serial.tmemory_size_winners, parallel.tmemory_size_winners);
         assert_eq!(serial.root_object_ids, parallel.root_object_ids);
         assert_eq!(
@@ -2764,7 +2693,6 @@ mod tests {
         );
         let parallel = parallel.value;
 
-        assert_eq!(serial.object_winners, parallel.object_winners);
         assert_eq!(serial.root_object_ids, parallel.root_object_ids);
         assert_eq!(serial.tmemory_size_winners, parallel.tmemory_size_winners);
 
@@ -2786,8 +2714,12 @@ mod tests {
         .unwrap();
 
         assert_eq!(
-            recovered_serial.object_winners,
-            recovered_parallel.object_winners
+            recovered_serial
+                .materialize_objects_for_diagnostics(&region.view())
+                .unwrap(),
+            recovered_parallel
+                .materialize_objects_for_diagnostics(&region.view())
+                .unwrap()
         );
         assert_eq!(
             recovered_serial.application_frontier,
@@ -2968,7 +2900,7 @@ mod tests {
             gc_manifest: None,
             streams: Vec::new(),
             winners: Vec::new(),
-            object_winners: Vec::new(),
+
             object_metadata: Default::default(),
             tmemory_size_winners: vec![
                 RecoveredTMemorySizeWinner {
@@ -3042,29 +2974,6 @@ mod tests {
         ])
         .unwrap_err();
         assert!(err.to_string().contains("duplicate committed version"));
-    }
-
-    #[test]
-    fn reduce_recovered_object_winners_vec_keeps_highest_versions_and_rejects_conflicts() {
-        let mut reduced = reduce_recovered_object_winners_vec(vec![
-            recovered_object_winner_for_test(41, 1, 1, 8),
-            recovered_object_winner_for_test(41, 3, 2, 16),
-            recovered_object_winner_for_test(41, 3, 2, 16),
-        ])
-        .unwrap();
-
-        assert_eq!(reduced.len(), 1);
-        assert_eq!(reduced.remove(0).version, 3);
-
-        let err = reduce_recovered_object_winners_vec(vec![
-            recovered_object_winner_for_test(41, 4, 3, 24),
-            recovered_object_winner_for_test(41, 4, 4, 32),
-        ])
-        .unwrap_err();
-        assert!(
-            err.to_string()
-                .contains("duplicate committed object version")
-        );
     }
 
     #[test]
@@ -3183,25 +3092,15 @@ mod tests {
     }
 
     #[test]
-    fn merged_recovered_regions_equal_version_conflicting_object_winners_reject() {
-        let input1 = synthetic_object_region_input(
-            41,
-            7,
-            TypeLayoutId::DEFAULT_STRUCT.get(),
-            ObjectPayload::Struct(vec![ObjectValue::I32(11)]),
-        );
-        let input2 = synthetic_object_region_input(
-            41,
-            7,
-            TypeLayoutId::DEFAULT_STRUCT.get(),
-            ObjectPayload::Struct(vec![ObjectValue::I32(22)]),
-        );
-
-        let err = RecoveredRegion::merge_region_set(vec![input1, input2]).unwrap_err();
-
+    fn merged_recovered_regions_equal_version_conflicting_origins_reject() {
+        let dir = tempfile::tempdir().unwrap();
+        let (first, _) = rooted_file_object_input(&dir.path().join("first"), 0, 7, 11);
+        let (second, _) = rooted_file_object_input(&dir.path().join("second"), 1, 7, 22);
+        let error = RecoveredRegion::merge_region_set(vec![first, second]).unwrap_err();
         assert!(
-            err.to_string()
-                .contains("duplicate committed object version 7 for object id 41")
+            error
+                .to_string()
+                .contains("distinct committed ordinary origins for object 41 version 7")
         );
     }
 
@@ -3242,85 +3141,37 @@ mod tests {
 
     #[test]
     fn merged_recovered_regions_composite_mapped_source_rejects_slice_spanning_multiple_inputs() {
-        let input1 = synthetic_object_region_input(
-            41,
-            1,
-            TypeLayoutId::DEFAULT_STRUCT.get(),
-            ObjectPayload::Struct(vec![ObjectValue::I32(11)]),
-        );
-        let input2 = synthetic_object_region_input(
-            42,
-            1,
-            TypeLayoutId::DEFAULT_STRUCT.get(),
-            ObjectPayload::Struct(vec![ObjectValue::I32(22)]),
-        );
-
-        let merged = RecoveredRegion::merge_region_set(vec![input1, input2]).unwrap();
-        let mapped_source = merged.cloned_mapped_region_source().unwrap();
-        let err = mapped_source
-            .with_mapped_slice(BLOCK_SIZE - 1, 2, &mut |_: &[u8]| Ok(()))
+        let dir = tempfile::tempdir().unwrap();
+        let (first, _) = rooted_file_object_input(&dir.path().join("first"), 0, 1, 11);
+        let (second, _) = rooted_file_object_input(&dir.path().join("second"), 1, 3, 33);
+        let boundary = first.mapped_len;
+        let merged = RecoveredRegion::merge_region_set(vec![first, second]).unwrap();
+        let source = merged.cloned_mapped_region_source().unwrap();
+        let error = source
+            .with_mapped_slice(boundary - 1, 2, &mut |_| Ok(()))
             .unwrap_err();
-
-        assert!(err.to_string().contains("spans multiple source regions"));
+        assert!(error.to_string().contains("spans multiple source regions"));
     }
 
     #[test]
-    fn merged_recovered_regions_reuses_classified_object_winners_without_source_reads() {
-        #[derive(Debug)]
-        struct PanicOnObjectReadSource;
-
-        impl MappedRegionSource for PanicOnObjectReadSource {
-            fn with_mapped_slice(
-                &self,
-                _offset: usize,
-                _len: usize,
-                _f: &mut dyn FnMut(&[u8]) -> Result<()>,
-            ) -> Result<()> {
-                bail!("merge should not re-read classified object payload bytes");
-            }
-        }
-
-        let logical_id = pack_object_granule_id(PackedGranuleDomain::TStruct, 41).unwrap();
-        let input = RecoveredRegionInput {
-            recovered: RecoveredRegion {
-                application_frontier: BTreeMap::new(),
-                gc_records: Vec::new(),
-                gc_manifest: None,
-                streams: Vec::new(),
-                winners: vec![RecoveryWinner {
-                    logical_id,
-                    version: 7,
-                    data_block: 0,
-                    data_offset: 0,
-                }],
-                object_winners: vec![RecoveredObjectWinner {
-                    object_id: 41,
-                    version: 7,
-                    kind: ObjectKind::Struct as u16,
-                    type_layout_id: TypeLayoutId::DEFAULT_STRUCT.get(),
-                    data_block: 0,
-                    data_offset: 0,
-                    data_record_offset: 0,
-                    record_len: 32,
-                }],
-                object_metadata: Default::default(),
-                tmemory_size_winners: Vec::new(),
-                type_layouts: TypeLayoutRegistry::default(),
-                root_object_ids: Vec::new(),
-                tmemory_undo_rollbacks: Vec::new(),
-                next_stream_id: 1,
-                mapped_region_source: None,
-                recovery_worker_nodes_for_test: Vec::new(),
-            },
-            mapped_source: Arc::new(PanicOnObjectReadSource),
-            mapped_len: BLOCK_SIZE,
-        };
-
+    fn merged_recovered_regions_defer_body_validation_until_root_materialization() {
+        use super::super::block_region::FileBackedMemoryBlockRegion;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("corrupt-selected-body");
+        let (input, location) = rooted_file_object_input(&path, 0, 7, 11);
+        let mut writer = FileBackedMemoryBlockRegion::open_for_test(&path).unwrap();
+        writer
+            .write(
+                location.data_block as usize * BLOCK_SIZE + location.data_offset as usize,
+                &[255; 24],
+            )
+            .unwrap();
+        // Ordinary origins and root bytes are retained; merging their metadata
+        // must not dereference this corrupt selected object body.
         let merged = RecoveredRegion::merge_region_set(vec![input]).unwrap();
-
-        assert_eq!(merged.object_winners.len(), 1);
-        assert_eq!(merged.object_winners[0].object_id, 41);
-        assert_eq!(merged.object_winners[0].version, 7);
+        assert_eq!(merged.root_object_ids, [41]);
+        assert_eq!(merged.committed_object_floors().unwrap().1[&41], 7);
+        assert!(merged.materialize_reachable_objects().is_err());
     }
 
     #[test]
@@ -3524,7 +3375,12 @@ mod tests {
                 .materialize_objects_for_diagnostics(&region.view())
                 .is_err()
         );
-        assert!(recovered.object_winners.is_empty());
+        assert!(
+            recovered
+                .materialize_reachable_objects()
+                .unwrap()
+                .is_empty()
+        );
     }
 
     #[test]
@@ -4712,67 +4568,6 @@ mod tests {
         region.write(record_offset, &header.as_bytes()).unwrap();
     }
 
-    fn recovered_object_winner_for_test(
-        object_id: u64,
-        version: u32,
-        data_block: u32,
-        data_offset: u32,
-    ) -> RecoveredObjectWinner {
-        RecoveredObjectWinner {
-            object_id,
-            version,
-            kind: ObjectKind::Struct as u16,
-            type_layout_id: TypeLayoutId::DEFAULT_STRUCT.get(),
-            data_block,
-            data_offset,
-            data_record_offset: data_record_offset_for_location(data_block, data_offset).unwrap(),
-            record_len: 0,
-        }
-    }
-
-    fn synthetic_object_region_input(
-        object_id: u64,
-        version: u32,
-        type_layout_id: u32,
-        payload: ObjectPayload,
-    ) -> RecoveredRegionInput {
-        let source =
-            crate::runtime::vm::block_region::new_synthetic_recovered_winner_source_for_test();
-        let record =
-            encode_object_record_for_test(object_id, version, type_layout_id, &payload).unwrap();
-        let winner = synthetic_object_winner(
-            &source,
-            object_id,
-            version,
-            object_kind_for_payload(&payload) as u16,
-            type_layout_id,
-            &record,
-        );
-        RecoveredRegionInput {
-            recovered: RecoveredRegion {
-                application_frontier: BTreeMap::new(),
-                gc_records: Vec::new(),
-                gc_manifest: None,
-                streams: Vec::new(),
-                winners: Vec::new(),
-                object_winners: vec![winner],
-                object_metadata: Default::default(),
-                tmemory_size_winners: Vec::new(),
-                type_layouts: TypeLayoutRegistry::default(),
-                root_object_ids: Vec::new(),
-                tmemory_undo_rollbacks: Vec::new(),
-                next_stream_id: 1,
-                mapped_region_source: None,
-                recovery_worker_nodes_for_test: Vec::new(),
-            },
-            mapped_source:
-                crate::runtime::vm::block_region::synthetic_recovered_winner_source_for_test(
-                    &source,
-                ),
-            mapped_len: BLOCK_SIZE,
-        }
-    }
-
     fn synthetic_type_layout_region_input(layout: PersistentTypeLayout) -> RecoveredRegionInput {
         let source =
             crate::runtime::vm::block_region::new_synthetic_recovered_winner_source_for_test();
@@ -4785,7 +4580,7 @@ mod tests {
                 gc_manifest: None,
                 streams: Vec::new(),
                 winners: Vec::new(),
-                object_winners: Vec::new(),
+
                 object_metadata: Default::default(),
                 tmemory_size_winners: Vec::new(),
                 type_layouts,
@@ -4838,7 +4633,7 @@ mod tests {
                 gc_manifest: None,
                 streams: Vec::new(),
                 winners: vec![root_winner, tmemory_size_winner],
-                object_winners: Vec::new(),
+
                 object_metadata: Default::default(),
                 tmemory_size_winners: stale_tmemory_size_winners,
                 type_layouts: TypeLayoutRegistry::default(),
@@ -4877,52 +4672,6 @@ mod tests {
             version,
             data_block: u32::try_from(offset / BLOCK_SIZE).unwrap(),
             data_offset: u32::try_from(offset % BLOCK_SIZE).unwrap(),
-        }
-    }
-
-    fn synthetic_object_winner(
-        source: &crate::runtime::vm::block_region::SyntheticRecoveredWinnerSourceHandle,
-        object_id: u64,
-        version: u32,
-        kind: u16,
-        type_layout_id: u32,
-        record: &[u8],
-    ) -> RecoveredObjectWinner {
-        let domain = match kind {
-            value if value == ObjectKind::Struct as u16 => PackedGranuleDomain::TStruct,
-            value if value == ObjectKind::Array as u16 => PackedGranuleDomain::TArray,
-            _ => unreachable!("unsupported object kind {kind}"),
-        };
-        let logical_id = pack_object_granule_id(domain, object_id).unwrap();
-        let data_record = TMemory::encode_publication_data_record(
-            logical_id,
-            version,
-            domain as u16,
-            type_layout_id,
-            record,
-        )
-        .unwrap();
-        let offset =
-            crate::runtime::vm::block_region::register_synthetic_recovered_winner_data_record_for_test(
-                source,
-                &data_record,
-            );
-        RecoveredObjectWinner {
-            object_id,
-            version,
-            kind,
-            type_layout_id,
-            data_block: u32::try_from(offset / BLOCK_SIZE).unwrap(),
-            data_offset: u32::try_from(offset % BLOCK_SIZE).unwrap(),
-            data_record_offset: offset,
-            record_len: u64::try_from(record.len()).unwrap(),
-        }
-    }
-
-    fn object_kind_for_payload(payload: &ObjectPayload) -> ObjectKind {
-        match payload {
-            ObjectPayload::Struct(_) => ObjectKind::Struct,
-            ObjectPayload::Array(_) => ObjectKind::Array,
         }
     }
 }

@@ -157,7 +157,6 @@ fn assert_selected(
     expected_bytes: &[u8],
 ) {
     assert_eq!(recovered.winners.len(), 1);
-    assert!(recovered.object_winners.is_empty());
     // Explicit test-only root injection: this fixture isolates object selection.
     recovered.root_object_ids = vec![41];
     let live = recovered.materialize_reachable_objects().unwrap();
@@ -192,7 +191,6 @@ fn assert_selected(
 
 fn assert_dead_latest_then_reached_error(recovered: &mut RecoveredRegion, message: &str) {
     assert!(recovered.root_object_ids.is_empty());
-    assert!(recovered.object_winners.is_empty());
     assert_eq!(recovered.winners.len(), 1);
     assert_eq!(recovered.winners[0].version, 2);
     assert!(

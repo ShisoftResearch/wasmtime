@@ -734,3 +734,54 @@ class-aware receipts and control rollover, large-object range copying, more than
 region-zero routed copying, physical long-run history reclamation, the Rust oracle
 adapter, and the full scaling/write-footprint matrix. No completion or bounded
 storage/RAM claim is made.
+
+## Recovery RAM audit and pending range-copy checkpoint
+
+Source inspection found the following retained and temporary allocations. These
+are complexity classifications, not measured byte counts: C is the number of
+committed object/version candidates, U the distinct committed IDs, L the reached
+live objects, and E the traced reference edges.
+
+- Retained candidate vectors scale with C and include canonical origin and latest
+  certificate metadata. Mapped readers share backing mappings through Arcs;
+  mapped pages must be reported separately from allocated metadata.
+- Global origin grouping builds a temporary map proportional to C. Validation,
+  floor computation and selection rebuild this map; selected and version-floor
+  maps scale with U and can overlap the grouping map. Dead IDs retain version
+  floors. This is not yet optimized or measured.
+- Root traversal retains selection, layout metadata, discovered IDs, a pending
+  vector and live results. Scheduling now deduplicates IDs before enqueueing,
+  avoiding O(E) pending entries from shared references; pending/discovered state
+  still grows with the graph. Child decoding and output/table installation add
+  temporary overlap. The existing root-wrapper copies remain.
+- Relocation scanning can overlap origin/certificate maps and a collected
+  candidate vector. Parallel region scans multiply scratch allocations.
+- The obsolete eager recovered-object vector and its separate reduction path
+  have been removed in the pending checkpoint. Public diagnostic result vectors
+  remain intentional. Incremental copied-record validation is under review and
+  has not yet passed this checkpoint's full suites.
+
+No buffer cap, spill mechanism, object-table cache or persistent directory was
+introduced. Next measurements must distinguish allocation capacities, mapped
+pages, resident table/application bodies and peak installation overlap. The
+previous checkpoint's test counts do not validate these pending changes.
+
+## First incremental-copy integration checkpoint
+
+Source span/generation and CRC validation now advance in explicit ranges before
+copy allocation. Destination readback must complete before tail publication;
+certificate publication consumes checked source/destination proofs under quiescent
+admission. Fixed headers also check inner/outer object-kind agreement. Validation
+routes directly to the selected region rather than building every region reader
+per range. Arbitrary 64 KiB object and 16-block eligibility caps are removed;
+encoded-format and checked extent limits remain. Allocator/retirement metadata
+scans still run synchronously, so this is not a total latency-bound claim.
+
+The same frozen source passed 31 focused copy tests and full library suites:
+**1,511 default / 1,650 MVCC**, zero failures and ten ignored each. One obsolete
+eager-reducer test was removed with that implementation; remaining tests passed.
+New large-object, late-corruption and budget-instrumentation regressions are still
+pending and these counts do not substitute for them. No public integration or
+new scale measurements ran here. Two cleanup warnings remain (unused import and
+unused byte-base argument). Safe prefix retirement is still inactive.
+[Source hashes, exact commands and logs](gc-evidence/2026-10-26-ranged-copy-first-checkpoint.json).

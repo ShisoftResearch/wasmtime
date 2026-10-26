@@ -1,7 +1,9 @@
 //! Bounded raw-object evacuation and explicit same-version relocation decisions.
 //!
-//! Initial progress limits: encoded objects above 64 KiB and chunks above sixteen
-//! blocks are retained. All copy-stream chunks and relocation log/data records
+//! Object bytes, checksums and span validation advance in explicit ranges.
+//! Allocation and physical chunk retirement still use synchronous backend
+//! metadata scans; this is not a bounded allocator latency claim.
+//! All copy-stream chunks and relocation log/data records
 //! remain protected, including logically dead endpoints: recovery resolves their
 //! final locations before applying completed liveness. Reclaiming this history
 //! requires a certified scan boundary and dependency replacement
@@ -22,7 +24,6 @@ mod publisher;
 
 pub(crate) const GC_RELOCATION_STREAM: u32 = 0x1fff_fffc;
 pub(crate) const GC_COPY_STREAM: u32 = 0x1fff_fffb;
-pub(crate) const MAX_GC_OBJECT_COPY_BYTES: usize = 64 * 1024;
 pub(crate) const MAX_GC_COPY_INCREMENT: usize = 4096;
 
 /// A physical raw TObject publication, including its 24-byte data header.
@@ -94,7 +95,8 @@ impl GcObjectRecordRef {
     pub(crate) fn validate(self) -> Result<()> {
         ensure!(
             (self.incarnation_high != 0 || self.incarnation_low != 0)
-                && (56..=MAX_GC_OBJECT_COPY_BYTES).contains(&(self.len as usize))
+                && self.len >= 56
+                && self.object < (1u64 << 60)
                 && self.layout != 0,
             "invalid GC object reference identity or size"
         );
@@ -102,11 +104,363 @@ impl GcObjectRecordRef {
     }
 }
 
+/// Header/extent description only. No checksum or backing validity is implied.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct GcObjectExtent {
+    reference: GcObjectRecordRef,
+}
+impl GcObjectExtent {
+    pub(crate) fn address(self) -> GcObjectRecordRef {
+        self.reference
+    }
+}
+
+/// Private-constructor proof of a complete ranged validation under the caller's
+/// held quiescent admission. This is neither a root nor a durable authority.
+#[derive(Clone, Debug)]
+pub(crate) struct GcValidatedObject {
+    reference: GcObjectRecordRef,
+    kind: u32,
+    chunk_blocks: u32,
+    unpublished: bool,
+}
+impl GcValidatedObject {
+    pub(crate) fn reference(&self) -> GcObjectRecordRef {
+        self.reference
+    }
+    pub(crate) fn kind(&self) -> u32 {
+        self.kind
+    }
+    pub(crate) fn remap_region(&mut self, region: u32) {
+        self.reference.region = region;
+    }
+    fn check(&self, view: &BlockRegionBackendView<'_>) -> Result<()> {
+        let geometry = checked_object_extent(view, self.reference, self.unpublished)?;
+        ensure!(
+            geometry.chunk_blocks == self.chunk_blocks,
+            "GC verified extent changed"
+        );
+        ensure!(
+            checked_object_prefix(view, self.reference, geometry.absolute)? == self.kind,
+            "GC verified object kind changed"
+        );
+        Ok(())
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+struct ObjectGeometry {
+    absolute: usize,
+    last_block: u32,
+    chunk_blocks: u32,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct GcValidationProgress {
+    pub(crate) bytes: usize,
+    pub(crate) blocks: usize,
+    pub(crate) done: bool,
+}
+
+/// Resumable physical extent/generation scan followed by ranged CRC. Validation
+/// reads at most `max_bytes` and checks at most `max_blocks` span/range blocks
+/// per step, plus fixed chunk metadata. No whole-object Vec is allocated.
+#[derive(Debug)]
+pub(crate) struct GcObjectValidation {
+    reference: GcObjectRecordRef,
+    expected_checksum: Option<u32>,
+    unpublished: bool,
+    geometry: Option<ObjectGeometry>,
+    kind: u32,
+    next_block: u64,
+    read: usize,
+    crc: crc32fast::Hasher,
+    poisoned: bool,
+}
+impl GcObjectValidation {
+    pub(crate) fn from_reference(reference: GcObjectRecordRef, unpublished: bool) -> Result<Self> {
+        Self::new(reference, Some(reference.checksum), unpublished)
+    }
+    pub(crate) fn from_extent(extent: GcObjectExtent) -> Result<Self> {
+        Self::new(extent.reference, None, false)
+    }
+    fn new(
+        reference: GcObjectRecordRef,
+        expected_checksum: Option<u32>,
+        unpublished: bool,
+    ) -> Result<Self> {
+        reference.validate()?;
+        Ok(Self {
+            reference,
+            expected_checksum,
+            unpublished,
+            geometry: None,
+            kind: 0,
+            next_block: u64::from(reference.block),
+            read: 0,
+            crc: crc32fast::Hasher::new(),
+            poisoned: false,
+        })
+    }
+    pub(crate) fn reference(&self) -> GcObjectRecordRef {
+        self.reference
+    }
+    pub(crate) fn step(
+        &mut self,
+        view: &BlockRegionBackendView<'_>,
+        max_bytes: usize,
+        max_blocks: usize,
+    ) -> Result<GcValidationProgress> {
+        ensure!(!self.poisoned, "GC validation requires restart");
+        let result = self.step_inner(view, max_bytes, max_blocks);
+        if result.is_err() {
+            self.poisoned = true;
+        }
+        result
+    }
+    fn step_inner(
+        &mut self,
+        view: &BlockRegionBackendView<'_>,
+        max_bytes: usize,
+        max_blocks: usize,
+    ) -> Result<GcValidationProgress> {
+        ensure!(
+            max_bytes >= 56 && max_blocks > 0,
+            "GC validation needs fixed header and block budget"
+        );
+        let mut used = GcValidationProgress::default();
+        let geometry = checked_object_extent(view, self.reference, self.unpublished)?;
+        if let Some(previous) = self.geometry {
+            ensure!(
+                previous.absolute == geometry.absolute
+                    && previous.chunk_blocks == geometry.chunk_blocks,
+                "GC validation extent changed"
+            );
+        } else {
+            self.kind = checked_object_prefix(view, self.reference, geometry.absolute)?;
+            used.bytes = 56;
+            self.geometry = Some(geometry);
+        }
+        // Validate ALL source blocks before allocation can receive a proof.
+        while self.next_block <= u64::from(geometry.last_block) && used.blocks < max_blocks {
+            check_object_block(
+                view,
+                self.reference,
+                self.next_block as u32,
+                geometry.chunk_blocks,
+            )?;
+            self.next_block += 1;
+            used.blocks += 1;
+        }
+        if self.next_block <= u64::from(geometry.last_block) {
+            return Ok(used);
+        }
+        if self.read < self.reference.len as usize
+            && used.blocks < max_blocks
+            && used.bytes < max_bytes
+        {
+            let at = geometry
+                .absolute
+                .checked_add(self.read)
+                .context("GC range offset overflow")?;
+            let block = u32::try_from(at / view.block_size())?;
+            check_object_block(view, self.reference, block, geometry.chunk_blocks)?;
+            let count = (max_bytes - used.bytes)
+                .min(MAX_GC_COPY_INCREMENT)
+                .min(self.reference.len as usize - self.read)
+                .min(view.block_size() - at % view.block_size());
+            let bytes = view.read(at, count)?;
+            self.crc.update(&bytes);
+            self.read += count;
+            used.bytes += count;
+            used.blocks += 1;
+        }
+        used.done = self.read == self.reference.len as usize;
+        if used.done {
+            let checksum = self.crc.clone().finalize();
+            ensure!(
+                self.expected_checksum
+                    .is_none_or(|expected| expected == checksum),
+                "GC raw object checksum mismatch"
+            );
+        }
+        Ok(used)
+    }
+    pub(crate) fn finish(self) -> Result<GcValidatedObject> {
+        ensure!(
+            !self.poisoned && self.geometry.is_some() && self.read == self.reference.len as usize,
+            "GC object validation incomplete"
+        );
+        let reference = GcObjectRecordRef {
+            checksum: self.crc.finalize(),
+            ..self.reference
+        };
+        Ok(GcValidatedObject {
+            reference,
+            kind: self.kind,
+            chunk_blocks: self.geometry.unwrap().chunk_blocks,
+            unpublished: self.unpublished,
+        })
+    }
+    pub(crate) fn remap_region(&mut self, region: u32) {
+        self.reference.region = region;
+    }
+}
+
+/// Check all arithmetic and chunk/tail bounds before reading object bytes or
+/// allocating a destination. Per-block generations are checked by the cursor.
+fn checked_object_extent(
+    view: &BlockRegionBackendView<'_>,
+    reference: GcObjectRecordRef,
+    unpublished: bool,
+) -> Result<ObjectGeometry> {
+    reference.validate()?;
+    let incarnation = view.storage_incarnation()?;
+    ensure!(
+        incarnation.high == reference.incarnation_high
+            && incarnation.low == reference.incarnation_low,
+        "GC object storage incarnation mismatch"
+    );
+    let block_size = view.block_size();
+    ensure!(
+        block_size != 0
+            && reference.block >= reference.chunk
+            && (reference.offset as usize) < block_size,
+        "GC object address outside chunk"
+    );
+    let meta = view.block_meta(reference.chunk)?;
+    ensure!(
+        meta.is_active_or_sealed()?
+            && meta.kind()? == BlockKind::ObjectData
+            && meta.chunk_start == reference.chunk
+            && meta.generation == reference.generation
+            && meta.chunk_blocks > 0,
+        "GC object chunk generation or extent mismatch"
+    );
+    let chunk_end = u64::from(reference.chunk)
+        .checked_add(u64::from(meta.chunk_blocks))
+        .context("GC chunk block extent overflow")?;
+    ensure!(
+        chunk_end <= view.num_blocks() as u64,
+        "GC chunk exceeds storage"
+    );
+    let capacity = (meta.chunk_blocks as usize)
+        .checked_mul(block_size)
+        .context("GC chunk capacity overflow")?;
+    let relative = ((reference.block - reference.chunk) as usize)
+        .checked_mul(block_size)
+        .and_then(|n| n.checked_add(reference.offset as usize))
+        .context("GC object offset overflow")?;
+    let end = relative
+        .checked_add(reference.len as usize)
+        .context("GC object extent overflow")?;
+    let header = view.data_chunk_header(reference.chunk)?;
+    let tail = (header.tail_block_delta as usize)
+        .checked_mul(block_size)
+        .and_then(|n| n.checked_add(header.tail_in_block as usize))
+        .context("GC object tail overflow")?;
+    ensure!(
+        header.chunk_blocks == meta.chunk_blocks
+            && tail <= capacity
+            && relative >= core::mem::size_of_val(&header)
+            && end <= capacity
+            && (unpublished || end <= tail),
+        "GC object extends beyond durable data tail"
+    );
+    let absolute = (reference.chunk as usize)
+        .checked_mul(block_size)
+        .and_then(|n| n.checked_add(relative))
+        .context("GC object absolute offset overflow")?;
+    let absolute_end = absolute
+        .checked_add(reference.len as usize)
+        .context("GC object absolute extent overflow")?;
+    ensure!(
+        absolute_end <= view.bytes_len(),
+        "GC object exceeds mapped storage"
+    );
+    let last_block = u32::try_from((absolute_end - 1) / block_size)?;
+    Ok(ObjectGeometry {
+        absolute,
+        last_block,
+        chunk_blocks: meta.chunk_blocks,
+    })
+}
+
+fn check_object_block(
+    view: &BlockRegionBackendView<'_>,
+    reference: GcObjectRecordRef,
+    block: u32,
+    chunk_blocks: u32,
+) -> Result<()> {
+    let span = view.block_meta(block)?;
+    ensure!(
+        span.is_active_or_sealed()?
+            && span.kind()? == BlockKind::ObjectData
+            && span.chunk_start == reference.chunk
+            && span.generation == reference.generation
+            && span.chunk_blocks == chunk_blocks,
+        "GC object span generation mismatch"
+    );
+    Ok(())
+}
+
+fn checked_object_prefix(
+    view: &BlockRegionBackendView<'_>,
+    reference: GcObjectRecordRef,
+    absolute: usize,
+) -> Result<u32> {
+    let bytes = view.read(absolute, 56)?;
+    let header = DataHeader::from_bytes(&bytes[..24])?;
+    let (domain, object) = crate::runtime::vm::unpack_object_granule_id(header.logical_id)?;
+    ensure!(
+        header.role()? == DataRole::TObjectPub
+            && object == reference.object
+            && header.version == reference.version
+            && header.kind == domain as u16
+            && header.type_info == reference.layout
+            && header.payload_len.checked_add(24) == Some(reference.len),
+        "GC raw object publication identity mismatch"
+    );
+    let inner =
+        crate::runtime::transaction::object_heap::TxObjectHeader::read_from_prefix(&bytes[24..])?;
+    ensure!(
+        ((domain == PackedGranuleDomain::TStruct
+            && inner.kind == crate::runtime::transaction::ObjectKind::Struct as u16)
+            || (domain == PackedGranuleDomain::TArray
+                && inner.kind == crate::runtime::transaction::ObjectKind::Array as u16))
+            && inner.object_id == reference.object
+            && inner.version == reference.version
+            && inner.type_layout_id == reference.layout
+            && inner.record_len == u64::from(reference.len) - 24,
+        "GC raw object header mismatch"
+    );
+    Ok(domain as u32)
+}
+
 #[derive(Debug)]
 pub(crate) struct GcObjectCopy {
     pub(crate) source: GcObjectRecordRef,
     pub(crate) destination: GcObjectRecordRef,
     pub(crate) written: usize,
+    source_proof: GcValidatedObject,
+    readback: Option<GcObjectValidation>,
+    destination_proof: Option<GcValidatedObject>,
+}
+impl GcObjectCopy {
+    pub(crate) fn source_proof(&self) -> &GcValidatedObject {
+        &self.source_proof
+    }
+    pub(crate) fn remap_region(&mut self, region: u32) {
+        self.source.region = region;
+        self.destination.region = region;
+        self.source_proof.remap_region(region);
+        if let Some(cursor) = &mut self.readback {
+            cursor.remap_region(region);
+        }
+        if let Some(proof) = &mut self.destination_proof {
+            proof.remap_region(region);
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -133,7 +487,7 @@ pub(crate) struct GcObjectChunkScan {
 #[derive(Debug)]
 pub(crate) enum GcObjectChunkRead {
     Record {
-        reference: GcObjectRecordRef,
+        extent: GcObjectExtent,
         next_offset: u64,
     },
     End,
@@ -182,7 +536,7 @@ impl TxDurableLog {
         &mut self,
         cursor: &mut GcMixedRetirementCursor,
         work: usize,
-        retain: &mut dyn FnMut(GcObjectRecordRef) -> Result<bool>,
+        retain: &mut dyn FnMut(GcObjectExtent) -> Result<bool>,
     ) -> Result<GcMixedRetirementReport> {
         self.storage
             .retire_mixed_object_chunk_step(cursor, work, retain)
@@ -195,9 +549,8 @@ impl TxDurableLog {
     }
     pub(crate) fn begin_gc_object_copy(
         &mut self,
-        source: GcObjectRecordRef,
+        source: GcValidatedObject,
     ) -> Result<GcObjectCopy> {
-        source.validate()?;
         self.storage.begin_gc_object_copy(source)
     }
     pub(crate) fn gc_copy_object_step(
@@ -213,9 +566,44 @@ impl TxDurableLog {
     }
     pub(crate) fn finish_gc_object_copy(
         &mut self,
-        copy: &GcObjectCopy,
-    ) -> Result<(GcObjectRecordRef, PersistentObjectRecordSource)> {
+        copy: &mut GcObjectCopy,
+    ) -> Result<(GcValidatedObject, PersistentObjectRecordSource)> {
         self.storage.finish_gc_object_copy(copy)
+    }
+    pub(crate) fn validate_gc_object_step(
+        &self,
+        validation: &mut GcObjectValidation,
+        bytes: usize,
+        blocks: usize,
+    ) -> Result<GcValidationProgress> {
+        self.storage
+            .gc_validate_object_step(validation, bytes, blocks)
+    }
+    pub(crate) fn verify_gc_copy_step(
+        &self,
+        copy: &mut GcObjectCopy,
+        bytes: usize,
+        blocks: usize,
+    ) -> Result<GcValidationProgress> {
+        ensure!(
+            copy.written == copy.source.len as usize,
+            "GC raw copy incomplete before readback"
+        );
+        if copy.destination_proof.is_some() {
+            return Ok(GcValidationProgress {
+                done: true,
+                ..Default::default()
+            });
+        }
+        if copy.readback.is_none() {
+            copy.readback = Some(GcObjectValidation::from_reference(copy.destination, true)?);
+        }
+        let progress =
+            self.validate_gc_object_step(copy.readback.as_mut().unwrap(), bytes, blocks)?;
+        if progress.done {
+            copy.destination_proof = Some(copy.readback.take().unwrap().finish()?);
+        }
+        Ok(progress)
     }
 }
 
@@ -225,60 +613,18 @@ pub(crate) fn read_gc_object_ref_in_view(
     reference: GcObjectRecordRef,
     unpublished: bool,
 ) -> Result<Vec<u8>> {
-    reference.validate()?;
     ensure!(
         incarnation.high == reference.incarnation_high
             && incarnation.low == reference.incarnation_low,
         "GC object storage incarnation mismatch"
     );
-    let meta = view.block_meta(reference.chunk)?;
-    ensure!(
-        meta.is_active_or_sealed()?
-            && meta.kind()? == BlockKind::ObjectData
-            && meta.generation == reference.generation
-            && meta.chunk_start == reference.chunk
-            && meta.chunk_blocks <= 16,
-        "GC object chunk generation or extent mismatch"
-    );
-    ensure!(
-        reference.block >= reference.chunk && (reference.offset as usize) < view.block_size(),
-        "GC object address outside chunk"
-    );
-    let relative = (reference.block - reference.chunk) as usize * view.block_size()
-        + reference.offset as usize;
-    let header = view.data_chunk_header(reference.chunk)?;
-    let tail = header.tail_block_delta as usize * view.block_size() + header.tail_in_block as usize;
-    let end = relative
-        .checked_add(reference.len as usize)
-        .context("GC object extent overflow")?;
-    ensure!(
-        relative >= core::mem::size_of_val(&header)
-            && end <= meta.chunk_blocks as usize * view.block_size()
-            && (unpublished || end <= tail),
-        "GC object extends beyond durable data tail"
-    );
-    let last = reference
-        .block
-        .checked_add(
-            ((reference.offset as usize + reference.len as usize - 1) / view.block_size()) as u32,
-        )
-        .context("GC object block span overflow")?;
-    for block in reference.block..=last {
-        let span = view.block_meta(block)?;
-        ensure!(
-            span.is_active_or_sealed()?
-                && span.kind()? == BlockKind::ObjectData
-                && span.chunk_start == reference.chunk
-                && span.generation == reference.generation,
-            "GC object span generation mismatch"
-        );
-    }
-    let bytes = view.read(
-        reference.block as usize * view.block_size() + reference.offset as usize,
-        reference.len as usize,
-    )?;
-    validate_gc_object_bytes(reference, &bytes)?;
-    Ok(bytes)
+    let mut validation = GcObjectValidation::from_reference(reference, unpublished)?;
+    while !validation.step(view, MAX_GC_COPY_INCREMENT, 1)?.done {}
+    validation.finish()?;
+    // Explicit materializing reader for callers that requested owned bytes.
+    // Maintenance uses the ranged validator/proofs, never this allocation.
+    let geometry = checked_object_extent(view, reference, unpublished)?;
+    view.read(geometry.absolute, reference.len as usize)
 }
 
 pub(crate) fn read_gc_object_record_in_view(
@@ -289,34 +635,6 @@ pub(crate) fn read_gc_object_record_in_view(
     read_gc_object_ref_in_view(view, incarnation, reference, false)
 }
 
-fn validate_gc_object_bytes(reference: GcObjectRecordRef, bytes: &[u8]) -> Result<()> {
-    ensure!(
-        bytes.len() == reference.len as usize && crc32fast::hash(bytes) == reference.checksum,
-        "GC raw object checksum mismatch"
-    );
-    let header = DataHeader::from_bytes(&bytes[..24])?;
-    let (domain, object) = crate::runtime::vm::unpack_object_granule_id(header.logical_id)?;
-    ensure!(
-        header.role()? == DataRole::TObjectPub
-            && object == reference.object
-            && header.version == reference.version
-            && header.kind == domain as u16
-            && header.type_info == reference.layout
-            && header.payload_len as usize + 24 == bytes.len(),
-        "GC raw object publication identity mismatch"
-    );
-    let object =
-        crate::runtime::transaction::object_heap::TxObjectHeader::read_from_prefix(&bytes[24..])?;
-    ensure!(
-        object.object_id == reference.object
-            && object.version == reference.version
-            && object.type_layout_id == reference.layout
-            && object.record_len as usize == bytes.len() - 24,
-        "GC raw object header mismatch"
-    );
-    Ok(())
-}
-
 pub(super) fn describe_in_region<R: DurableRegionStorage>(
     log: &DurableRegionLog<R>,
     location: PersistentRecoveredRecordLocation,
@@ -325,17 +643,18 @@ pub(super) fn describe_in_region<R: DurableRegionStorage>(
         .record_len
         .checked_add(24)
         .context("GC object encoded length overflow")?;
-    ensure!(
-        total <= MAX_GC_OBJECT_COPY_BYTES as u64,
-        "GC mixed cleaner retains oversized objects"
-    );
+    let total = u32::try_from(total).context("GC object length exceeds encoded u32 format")?;
     let view = log.region.view();
+    ensure!(
+        (location.data_offset as usize) < view.block_size(),
+        "GC source offset outside block"
+    );
     let meta = view.block_meta(location.data_block)?;
-    let bytes = view.read(
-        location.data_block as usize * view.block_size() + location.data_offset as usize,
-        total as usize,
-    )?;
-    let header = DataHeader::from_bytes(bytes.get(..24).context("truncated GC object source")?)?;
+    let at = (location.data_block as usize)
+        .checked_mul(view.block_size())
+        .and_then(|n| n.checked_add(location.data_offset as usize))
+        .context("GC source address overflow")?;
+    let header = DataHeader::from_bytes(view.read(at, 24)?)?;
     let r = GcObjectRecordRef {
         incarnation_high: log.storage_incarnation.high,
         incarnation_low: log.storage_incarnation.low,
@@ -344,21 +663,28 @@ pub(super) fn describe_in_region<R: DurableRegionStorage>(
         block: location.data_block,
         generation: meta.generation,
         offset: location.data_offset,
-        len: u32::try_from(total)?,
+        len: total,
         object: location.object_id.object_index,
         version: location.version,
         layout: header.type_info,
-        checksum: crc32fast::hash(&bytes),
+        checksum: 0,
     };
-    read_gc_object_ref_in_view(&view, log.storage_incarnation, r, false)?;
-    Ok(r)
+    // Explicit synchronous descriptor API for non-maintenance callers. It
+    // hashes ranges without allocating a record-sized temporary buffer.
+    let mut validation = GcObjectValidation::from_extent(GcObjectExtent { reference: r })?;
+    while !validation.step(&view, MAX_GC_COPY_INCREMENT, 1)?.done {}
+    Ok(validation.finish()?.reference())
 }
 
 pub(super) fn begin_in_region<R: DurableRegionStorage>(
     log: &mut DurableRegionLog<R>,
-    source: GcObjectRecordRef,
+    source_proof: GcValidatedObject,
 ) -> Result<GcObjectCopy> {
-    read_gc_object_ref_in_view(&log.region.view(), log.storage_incarnation, source, false)?;
+    ensure!(!source_proof.unpublished, "GC copy source is unpublished");
+    source_proof.check(&log.region.view())?;
+    let source = source_proof.reference();
+    // This allocation may scan/update chunk metadata synchronously. All source
+    // span generations and CRC have already passed BEFORE this call.
     let (chunk, block, offset, generation) = log.region.gc_reserve_raw_copy(source.len)?;
     let destination = GcObjectRecordRef {
         chunk,
@@ -371,6 +697,9 @@ pub(super) fn begin_in_region<R: DurableRegionStorage>(
         source,
         destination,
         written: 0,
+        source_proof,
+        readback: None,
+        destination_proof: None,
     })
 }
 
@@ -379,28 +708,35 @@ pub(super) fn copy_in_region<R: DurableRegionStorage>(
     copy: &mut GcObjectCopy,
     max_bytes: usize,
 ) -> Result<bool> {
-    copy.source.validate()?;
-    copy.destination.validate()?;
     ensure!(
-        copy.written <= copy.source.len as usize,
-        "GC raw copy cursor overflow"
+        max_bytes > 0 && max_bytes <= MAX_GC_COPY_INCREMENT,
+        "GC raw copy increment exceeds 4 KiB"
+    );
+    ensure!(
+        copy.source == copy.source_proof.reference
+            && copy.destination.len == copy.source.len
+            && copy.written <= copy.source.len as usize,
+        "GC raw copy identity or cursor changed"
     );
     if copy.written == copy.source.len as usize {
         return Ok(true);
     }
     let view = log.region.view();
-    let meta = view.block_meta(copy.source.block)?;
-    ensure!(
-        meta.is_active_or_sealed()?
-            && meta.generation == copy.source.generation
-            && meta.chunk_start == copy.source.chunk,
-        "GC raw copy source generation changed"
-    );
-    let count = max_bytes.min(copy.source.len as usize - copy.written);
-    let bytes = view.read(
-        copy.source.block as usize * view.block_size() + copy.source.offset as usize + copy.written,
-        count,
+    let geometry = checked_object_extent(&view, copy.source, false)?;
+    let at = geometry
+        .absolute
+        .checked_add(copy.written)
+        .context("GC copy range overflow")?;
+    let count = max_bytes
+        .min(copy.source.len as usize - copy.written)
+        .min(view.block_size() - at % view.block_size());
+    check_object_block(
+        &view,
+        copy.source,
+        u32::try_from(at / view.block_size())?,
+        geometry.chunk_blocks,
     )?;
+    let bytes = view.read(at, count)?;
     log.region
         .gc_write_raw_copy(copy.destination, copy.written, &bytes)?;
     copy.written += count;
@@ -409,20 +745,24 @@ pub(super) fn copy_in_region<R: DurableRegionStorage>(
 
 pub(super) fn finish_in_region<R: DurableRegionStorage>(
     log: &mut DurableRegionLog<R>,
-    copy: &GcObjectCopy,
-) -> Result<(GcObjectRecordRef, PersistentObjectRecordSource)> {
+    copy: &mut GcObjectCopy,
+) -> Result<(GcValidatedObject, PersistentObjectRecordSource)> {
     ensure!(
         copy.written == copy.source.len as usize,
-        "GC raw copy is incomplete"
+        "GC raw copy incomplete"
     );
-    read_gc_object_ref_in_view(
-        &log.region.view(),
-        log.storage_incarnation,
-        copy.destination,
-        true,
-    )?;
+    let mut proof = copy
+        .destination_proof
+        .clone()
+        .context("GC copy readback verification incomplete")?;
+    ensure!(
+        proof.reference == copy.destination && copy.source == copy.source_proof.reference,
+        "GC copy verification identity changed"
+    );
+    proof.check(&log.region.view())?;
     log.region.gc_finish_raw_copy(copy.destination)?;
-    let reference = copy.destination;
+    proof.unpublished = false;
+    let reference = proof.reference;
     let view = log.region.view();
     let source = PersistentObjectRecordSource {
         mapped_source: view
@@ -431,12 +771,14 @@ pub(super) fn finish_in_region<R: DurableRegionStorage>(
         location: PersistentObjectRecordLocation {
             data_block: reference.block,
             data_offset: reference.offset,
-            data_record_offset: reference.block as u64 * view.block_size() as u64
-                + reference.offset as u64,
-            record_len: reference.len as u64 - 24,
+            data_record_offset: u64::from(reference.block)
+                .checked_mul(view.block_size() as u64)
+                .and_then(|n| n.checked_add(u64::from(reference.offset)))
+                .context("GC mapped source offset overflow")?,
+            record_len: u64::from(reference.len) - 24,
         },
     };
-    Ok((reference, source))
+    Ok((proof, source))
 }
 
 pub(super) fn next_chunk_in_region<R: DurableRegionStorage>(
@@ -461,7 +803,6 @@ pub(super) fn next_chunk_in_region<R: DurableRegionStorage>(
         if !meta.is_active_or_sealed()?
             || meta.kind()? != BlockKind::ObjectData
             || meta.chunk_start != block
-            || meta.chunk_blocks > 16
         {
             continue;
         }
@@ -506,7 +847,7 @@ pub(super) fn chunk_record_in_region<R: DurableRegionStorage>(
             && meta.chunk_start == chunk.chunk
             && meta.generation == chunk.generation
             && meta.chunk_blocks == chunk.blocks
-            && chunk.blocks <= 16,
+            && chunk.blocks > 0,
         "GC candidate chunk generation changed"
     );
     let header = view.data_chunk_header(chunk.chunk)?;
@@ -515,9 +856,15 @@ pub(super) fn chunk_record_in_region<R: DurableRegionStorage>(
     {
         return Ok(GcObjectChunkRead::RetainChunk { oversize: false });
     }
-    let tail = header.tail_block_delta as usize * view.block_size() + header.tail_in_block as usize;
+    let tail = (header.tail_block_delta as usize)
+        .checked_mul(view.block_size())
+        .and_then(|n| n.checked_add(header.tail_in_block as usize))
+        .context("GC candidate tail overflow")?;
+    let capacity = (chunk.blocks as usize)
+        .checked_mul(view.block_size())
+        .context("GC candidate capacity overflow")?;
     ensure!(
-        tail <= chunk.blocks as usize * view.block_size(),
+        header.chunk_blocks == chunk.blocks && tail <= capacity,
         "GC candidate tail exceeds chunk"
     );
     let offset = if offset == 0 {
@@ -529,8 +876,14 @@ pub(super) fn chunk_record_in_region<R: DurableRegionStorage>(
     if offset == tail {
         return Ok(GcObjectChunkRead::End);
     }
-    ensure!(offset + 24 <= tail, "truncated GC candidate data header");
-    let at = chunk.chunk as usize * view.block_size() + offset;
+    ensure!(
+        offset.checked_add(24).is_some_and(|end| end <= tail),
+        "truncated GC candidate data header"
+    );
+    let at = (chunk.chunk as usize)
+        .checked_mul(view.block_size())
+        .and_then(|n| n.checked_add(offset))
+        .context("GC candidate address overflow")?;
     let bytes = view.read(at, 24)?;
     let h = DataHeader::from_bytes(bytes)?;
     let len = 24usize
@@ -546,27 +899,26 @@ pub(super) fn chunk_record_in_region<R: DurableRegionStorage>(
     let Ok((_, object)) = crate::runtime::vm::unpack_object_granule_id(h.logical_id) else {
         return Ok(GcObjectChunkRead::RetainChunk { oversize: false });
     };
-    if len > MAX_GC_OBJECT_COPY_BYTES {
-        return Ok(GcObjectChunkRead::RetainChunk { oversize: true });
-    }
-    let bytes = view.read(at, len)?;
     let reference = GcObjectRecordRef {
         incarnation_high: log.storage_incarnation.high,
         incarnation_low: log.storage_incarnation.low,
         region: chunk.region,
         chunk: chunk.chunk,
-        block: chunk.chunk + (offset / view.block_size()) as u32,
+        block: chunk
+            .chunk
+            .checked_add(u32::try_from(offset / view.block_size())?)
+            .context("GC candidate block overflow")?,
         generation: chunk.generation,
-        offset: (offset % view.block_size()) as u32,
-        len: len as u32,
+        offset: u32::try_from(offset % view.block_size())?,
+        len: u32::try_from(len).context("GC candidate exceeds encoded u32 length")?,
         object,
         version: h.version,
         layout: h.type_info,
-        checksum: crc32fast::hash(&bytes),
+        checksum: 0,
     };
-    validate_gc_object_bytes(reference, &bytes)?;
+    reference.validate()?;
     Ok(GcObjectChunkRead::Record {
-        reference,
+        extent: GcObjectExtent { reference },
         next_offset: (offset + len) as u64,
     })
 }
@@ -575,17 +927,17 @@ pub(super) fn retire_mixed_in_region<R: DurableRegionStorage>(
     log: &mut DurableRegionLog<R>,
     cursor: &mut GcMixedRetirementCursor,
     work: usize,
-    retain: &mut dyn FnMut(GcObjectRecordRef) -> Result<bool>,
+    retain: &mut dyn FnMut(GcObjectExtent) -> Result<bool>,
 ) -> Result<GcMixedRetirementReport> {
     let mut report = GcMixedRetirementReport::default();
     while !cursor.done && report.work < work {
         report.work += 1;
         match chunk_record_in_region(log, cursor.chunk, cursor.offset)? {
             GcObjectChunkRead::Record {
-                reference,
+                extent,
                 next_offset,
             } => {
-                if retain(reference)? {
+                if retain(extent)? {
                     cursor.done = true;
                     break;
                 }

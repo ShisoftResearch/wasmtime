@@ -6,8 +6,9 @@
 //! separate work. No former relocation format is accepted.
 
 use super::*;
-use crate::runtime::transaction::persist::{GcCopyCertificate, GcCopyOriginIndex};
-use crate::runtime::transaction::read_gc_object_ref_in_view;
+use crate::runtime::transaction::persist::{
+    GcCopyCertificate, GcCopyOriginIndex, GcObjectValidation, MAX_GC_COPY_INCREMENT,
+};
 use core::sync::atomic::{AtomicBool, Ordering};
 
 /// One committed ordinary object/version and its optional latest copy. This is
@@ -72,20 +73,25 @@ impl ObjectCandidate {
         let winner = self.winner()?;
         let (kind, object) = unpack_object_granule_id(winner.logical_id)?;
         if let Some(certificate) = self.certificate {
-            let bytes = read_gc_object_ref_in_view(
-                view,
-                view.storage_incarnation()?,
-                certificate.replacement,
-                false,
-            )?;
-            let header = TxDataRecordHeader::from_bytes(&bytes[..24])?;
+            // Validate the complete checksum with fixed-size range reads. The
+            // proof binds both headers and every source block without retaining
+            // an object-sized temporary during reachable-object admission.
+            let mut validation =
+                GcObjectValidation::from_reference(certificate.replacement, false)?;
+            while !validation.step(view, MAX_GC_COPY_INCREMENT, 1)?.done {}
+            let proof = validation.finish()?;
+            let reference = proof.reference();
             ensure!(
-                header.logical_id == winner.logical_id
-                    && header.version == winner.version
-                    && u32::from(header.kind) == certificate.kind,
+                reference.object == object
+                    && reference.version == winner.version
+                    && proof.kind() == kind as u32
+                    && proof.kind() == certificate.kind,
                 "GC relocation changed publication kind or logical version"
             );
-            validate_gc_record_blocks(view, selected, bytes.len() - 24)?;
+            let payload_len = usize::try_from(reference.len)?
+                .checked_sub(size_of::<TxDataRecordHeader>())
+                .context("GC object encoded length is shorter than its header")?;
+            validate_gc_record_blocks(view, selected, payload_len)?;
         } else {
             ensure!(
                 validate_entry_data_block(view, selected)?,

@@ -198,13 +198,17 @@ impl RecoveredObjectMetadata {
         let selected = self.selected()?;
         let mut layout_table = ObjectTable::default();
         layout_table.install_recovered_type_layouts(layouts)?;
-        let mut visited = BTreeSet::new();
-        let mut pending = roots.to_vec();
+        // Deduplicate when scheduling, so shared edges cannot accumulate an
+        // entry per edge while waiting for the same child to be visited.
+        let mut discovered = BTreeSet::new();
+        let mut pending = Vec::new();
+        for &object in roots {
+            if discovered.insert(object) {
+                pending.push(object);
+            }
+        }
         let mut live = BTreeMap::new();
         while let Some(object) = pending.pop() {
-            if !visited.insert(object) {
-                continue;
-            }
             let &(region_index, candidate) = selected
                 .get(&object)
                 .with_context(|| format!("missing reachable committed object {object}"))?;
@@ -218,7 +222,9 @@ impl RecoveredObjectMetadata {
                 &winner,
                 source,
             )? {
-                pending.push(child.object_index);
+                if discovered.insert(child.object_index) {
+                    pending.push(child.object_index);
+                }
             }
             live.insert(object, winner);
         }

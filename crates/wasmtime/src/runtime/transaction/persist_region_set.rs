@@ -3,7 +3,8 @@ use super::persist::MultiRegionRecoveryTimingForTest;
 use super::persist::{
     DurableDataRecordPointer, DurableDataStream, DurableRegionLog, DurableRegionStorage,
     GcMixedRetirementCursor, GcMixedRetirementReport, GcObjectChunkRead, GcObjectChunkRef,
-    GcObjectChunkScan, GcObjectChunkScanCursor, GcObjectCopy, GcObjectRecordRef, LinearUndoChunkId,
+    GcObjectChunkScan, GcObjectChunkScanCursor, GcObjectCopy, GcObjectExtent, GcObjectRecordRef,
+    GcObjectValidation, GcValidatedObject, GcValidationProgress, LinearUndoChunkId,
     PendingCommitLogEntry, TxDurableLogBackend,
 };
 #[cfg(test)]
@@ -480,70 +481,72 @@ where
         r.region = 0;
         region.validate_gc_object_ref(r)
     }
-    fn begin_gc_object_copy(&mut self, mut r: GcObjectRecordRef) -> Result<GcObjectCopy> {
-        let index = r.region;
-        self.ensure_gc_relocation_region(index)?;
-        r.region = 0;
-        let mut c = self.regions[index as usize].begin_gc_object_copy(r)?;
-        c.source.region = index;
-        c.destination.region = index;
-        Ok(c)
+    fn gc_validate_object_step(
+        &self,
+        validation: &mut GcObjectValidation,
+        bytes: usize,
+        blocks: usize,
+    ) -> Result<GcValidationProgress> {
+        let index = validation.reference().region;
+        let region = self
+            .regions
+            .get(index as usize)
+            .context("GC validation region missing")?;
+        validation.remap_region(0);
+        let result = region.gc_validate_object_step(validation, bytes, blocks);
+        validation.remap_region(index);
+        result
     }
-    fn gc_copy_object_step(&mut self, c: &mut GcObjectCopy, n: usize) -> Result<bool> {
+    fn begin_gc_object_copy(&mut self, mut proof: GcValidatedObject) -> Result<GcObjectCopy> {
+        let index = proof.reference().region;
+        self.ensure_gc_relocation_region(index)?;
+        proof.remap_region(0);
+        let mut copy = self
+            .regions
+            .get_mut(index as usize)
+            .context("GC copy region missing")?
+            .begin_gc_object_copy(proof)?;
+        copy.remap_region(index);
+        Ok(copy)
+    }
+    fn gc_copy_object_step(&mut self, copy: &mut GcObjectCopy, bytes: usize) -> Result<bool> {
         ensure!(
-            c.source.region == c.destination.region,
+            copy.source.region == copy.destination.region,
             "GC copy crosses storage regions"
         );
-        let index = c.source.region as usize;
-        let mut local = GcObjectCopy {
-            source: GcObjectRecordRef {
-                region: 0,
-                ..c.source
-            },
-            destination: GcObjectRecordRef {
-                region: 0,
-                ..c.destination
-            },
-            written: c.written,
-        };
-        let result = self
+        let index = copy.source.region;
+        let region = self
             .regions
-            .get_mut(index)
-            .context("GC copy region missing")?
-            .gc_copy_object_step(&mut local, n);
-        c.written = local.written;
+            .get_mut(index as usize)
+            .context("GC copy region missing")?;
+        copy.remap_region(0);
+        let result = region.gc_copy_object_step(copy, bytes);
+        // Restore all proof/cursor routing state even after a backend error.
+        copy.remap_region(index);
         result
     }
     fn finish_gc_object_copy(
         &mut self,
-        c: &GcObjectCopy,
+        copy: &mut GcObjectCopy,
     ) -> Result<(
-        GcObjectRecordRef,
+        GcValidatedObject,
         crate::runtime::transaction::PersistentObjectRecordSource,
     )> {
         ensure!(
-            c.source.region == c.destination.region,
+            copy.source.region == copy.destination.region,
             "GC copy crosses storage regions"
         );
-        let index = c.source.region;
-        let local = GcObjectCopy {
-            source: GcObjectRecordRef {
-                region: 0,
-                ..c.source
-            },
-            destination: GcObjectRecordRef {
-                region: 0,
-                ..c.destination
-            },
-            written: c.written,
-        };
-        let (mut r, s) = self
+        let index = copy.source.region;
+        let region = self
             .regions
             .get_mut(index as usize)
-            .context("GC copy region missing")?
-            .finish_gc_object_copy(&local)?;
-        r.region = index;
-        Ok((r, s))
+            .context("GC copy region missing")?;
+        copy.remap_region(0);
+        let result = region.finish_gc_object_copy(copy);
+        copy.remap_region(index);
+        let (mut proof, source) = result?;
+        proof.remap_region(index);
+        Ok((proof, source))
     }
     fn next_gc_object_chunk(
         &self,
@@ -585,7 +588,7 @@ where
         &mut self,
         c: &mut GcMixedRetirementCursor,
         n: usize,
-        retain: &mut dyn FnMut(GcObjectRecordRef) -> Result<bool>,
+        retain: &mut dyn FnMut(GcObjectExtent) -> Result<bool>,
     ) -> Result<GcMixedRetirementReport> {
         self.regions
             .get_mut(c.chunk.region as usize)

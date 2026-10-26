@@ -143,7 +143,6 @@ fn metadata_root_trace_skips_dead_missing_and_corrupt_bodies_but_rejects_reached
             drop(region);
             let region = FileBackedMemoryBlockRegion::open_for_test(&path).unwrap();
             let recovered = scan(&region, 0); // Metadata never reads the damaged object.
-            assert!(recovered.object_winners.is_empty());
             let (frontier, floors) = recovered.committed_object_floors().unwrap();
             assert_eq!(frontier, 91);
             assert_eq!(floors[&90], 19);

@@ -1,0 +1,55 @@
+{
+  "base_commit": "9bbe28062412802fc03783150b4dfa6d0eebdb6f",
+  "scope": "Incremental source span/CRC validation, copy/readback and proof-bound publication; direct selected-region validation; eager recovery vector removal and enqueue deduplication. Original Wasmtime collectors unchanged.",
+  "sources": {
+    "crates/wasmtime/src/runtime/transaction/durable_gc/cleaner.rs": "1db4df91266103fe2c8d2d24c34e90c675c1e130284c96d15d6edf3c7f0025fa",
+    "crates/wasmtime/src/runtime/transaction/persist.rs": "23b548d1e8e24358edf1fc60228d57597751dd45ebef94e3da95d0c226e4e6be",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_copy.rs": "fd8655784f5045013e15f2f4bb38eef48b90ec52d95aab4837949f6a7d36db0a",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_copy/publisher.rs": "9a4bb6f91e504e3050962416e30274f48300e27234b43d11082cfd25c2b9cef2",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_copy/tests.rs": "d6f8414ef93f554284988183121b0e77a837404b4ecac44bafd487c28198c413",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_retirement.rs": "323f33b7bb1a15ae7351f5ceb5d64de2a4e728de3ace054197b75a0b9aecd175",
+    "crates/wasmtime/src/runtime/transaction/persist_region_set.rs": "28ef81899659fe93c9b3fc7e01710b413906424245d0542794fc4777e9c9c9ce",
+    "crates/wasmtime/src/runtime/transaction/state.rs": "4ec57c1855c93e9aacbef38eaa7246afe03ab1660b8bb295f99e3db68431ae4d",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/gc_copy.rs": "a867a9858e4b5548e3411d537a270c9828af4238085876f04b386aca6f1f8e41",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery.rs": "f089e1021b067edbfaa0e705c503b5025f28a4d7ef0a545e39d8ba39db7e9154",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/object_metadata.rs": "07931fe2ff028fd63bb76baba8ac74f54731d37d4de79b0be140f62ca1b6d9fe",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/object_metadata/tests.rs": "76c4f600d4cdd28afe84be225dca8ae0c7d235faecedd0a0fd375b3642f56edf",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/paged_tests.rs": "dfeccde1b1f23de1fc44aab9b921d2db215fdf72fbb653264f6aba8d00d495fa",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/relocations.rs": "f5171c426e2f7a41f51076367add79f003abc46afc9e05fb521975ec30c0a844",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/selection_tests.rs": "a1299940b5e714c0f0d414fcab85f08c5b787dc6c33b6bb61a70d923974f2768"
+  },
+  "environment": {
+    "CARGO_NET_OFFLINE": "true",
+    "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target"
+  },
+  "runs": [
+    {
+      "mode": "focused",
+      "command": "cargo test -p wasmtime --lib --offline -j4 gc_copy -- --test-threads=4",
+      "log": "/tmp/transaction-gc-ranged-first.log",
+      "sha256": "b69b937a4f5207b27e36d327ccebbc3a4ff26051c90ff98ae8f89cbcb79bc75e",
+      "result": "test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 1490 filtered out; finished in 0.01s"
+    },
+    {
+      "mode": "default",
+      "command": "cargo test -p wasmtime --lib --offline -j4 -- --test-threads=4",
+      "log": "/tmp/transaction-gc-ranged-full-default-first.log",
+      "sha256": "8dae3e179b96146c82ac4d3d3b3ef95f6cb73dd27fb3396062d7491b672361f9",
+      "result": "test result: ok. 1511 passed; 0 failed; 10 ignored; 0 measured; 0 filtered out; finished in 42.14s"
+    },
+    {
+      "mode": "mvcc",
+      "command": "cargo test -p wasmtime --lib --features transaction-mvcc --offline -j4 -- --test-threads=4",
+      "log": "/tmp/transaction-gc-ranged-full-mvcc-first.log",
+      "sha256": "9f6841e418ebf2262af06747d424b852a7f4ae9d088485d05952d0e012517b08",
+      "result": "test result: ok. 1650 passed; 0 failed; 10 ignored; 0 measured; 0 filtered out; finished in 46.77s"
+    }
+  ],
+  "limitations": [
+    "New >64KiB and >16-block, late corruption, inner-kind and per-step budget regression tests still pending.",
+    "Synchronous allocator/retirement metadata scans remain; no total step latency bound.",
+    "Certificate-only recovery, safe history retirement and cross-stream formal gate not activated.",
+    "No public integration or performance matrix run at this checkpoint.",
+    "Unused import in state.rs and unused byte_base argument in recovery.rs remain for cleanup."
+  ]
+}

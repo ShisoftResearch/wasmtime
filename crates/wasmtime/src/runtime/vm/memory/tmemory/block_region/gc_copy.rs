@@ -47,8 +47,8 @@ macro_rules! raw_copy_methods {
                 len: u32,
             ) -> Result<(u32, u32, u32, u32)> {
                 ensure!(
-                    (56..=65536).contains(&len),
-                    "GC raw copy exceeds 64 KiB encoded-record cap"
+                    len >= 56,
+                    "GC raw copy record is shorter than fixed headers"
                 );
                 let mut state = self
                     .streams
@@ -91,8 +91,10 @@ macro_rules! raw_copy_methods {
                 self.fence()?;
                 Ok((
                     chunk,
-                    chunk + (at / BLOCK_SIZE) as u32,
-                    (at % BLOCK_SIZE) as u32,
+                    chunk
+                        .checked_add(u32::try_from(at / BLOCK_SIZE)?)
+                        .context("GC copy block address overflow")?,
+                    u32::try_from(at % BLOCK_SIZE)?,
                     generation,
                 ))
             }
@@ -106,7 +108,7 @@ macro_rules! raw_copy_methods {
                 len: u32,
             ) -> Result<(DataChunkHeader, usize)> {
                 ensure!(
-                    len <= 65536 && block >= chunk && (offset as usize) < BLOCK_SIZE,
+                    len >= 56 && block >= chunk && (offset as usize) < BLOCK_SIZE,
                     "invalid GC copy extent"
                 );
                 let meta = self.block_meta(chunk)?;
@@ -116,14 +118,26 @@ macro_rules! raw_copy_methods {
                         && meta.kind()? == BlockKind::ObjectData
                         && meta.generation == generation
                         && meta.chunk_start == chunk
-                        && meta.chunk_blocks <= 16
+                        && meta.chunk_blocks > 0
+                        && header.chunk_blocks == meta.chunk_blocks
                         && header.stream_id == COPY_DATA_STREAM,
                     "GC copy destination generation mismatch"
                 );
-                let at = (block - chunk) as usize * BLOCK_SIZE + offset as usize;
+                let at = ((block - chunk) as usize)
+                    .checked_mul(BLOCK_SIZE)
+                    .and_then(|n| n.checked_add(offset as usize))
+                    .context("GC copy extent offset overflow")?;
+                let end = at
+                    .checked_add(len as usize)
+                    .context("GC copy extent end overflow")?;
+                let chunk_end = u64::from(chunk) + u64::from(meta.chunk_blocks);
+                ensure!(
+                    chunk_end <= self.num_blocks() as u64,
+                    "GC copy chunk exceeds region"
+                );
                 ensure!(
                     at == self.chunk_tail_offset(header)?
-                        && at + len as usize <= self.chunk_capacity_bytes(header)?,
+                        && end <= self.chunk_capacity_bytes(header)?,
                     "GC copy destination tail changed"
                 );
                 Ok((header, at))
@@ -148,7 +162,27 @@ macro_rules! raw_copy_methods {
                             .is_some_and(|end| end <= len as usize),
                     "GC raw copy increment exceeds range"
                 );
-                let absolute = block as usize * BLOCK_SIZE + offset as usize + at;
+                let absolute = (block as usize)
+                    .checked_mul(BLOCK_SIZE)
+                    .and_then(|n| n.checked_add(offset as usize))
+                    .and_then(|n| n.checked_add(at))
+                    .context("GC copy write offset overflow")?;
+                // Each increment validates the one or two destination blocks
+                // it touches. The readback cursor later checks the entire span.
+                let last = absolute
+                    .checked_add(bytes.len() - 1)
+                    .context("GC copy write extent overflow")?
+                    / BLOCK_SIZE;
+                for index in absolute / BLOCK_SIZE..=last {
+                    let meta = self.block_meta(u32::try_from(index)?)?;
+                    ensure!(
+                        meta.is_active_or_sealed()?
+                            && meta.kind()? == BlockKind::ObjectData
+                            && meta.chunk_start == chunk
+                            && meta.generation == generation,
+                        "GC copy destination span generation mismatch"
+                    );
+                }
                 self.write(absolute, bytes)?;
                 self.flush(absolute, bytes.len())?;
                 self.fence()
@@ -164,9 +198,11 @@ macro_rules! raw_copy_methods {
             ) -> Result<()> {
                 let (mut header, at) =
                     self.gc_check_copy_extent(chunk, generation, block, offset, len)?;
-                let end = at + len as usize;
-                header.tail_block_delta = (end / BLOCK_SIZE) as u32;
-                header.tail_in_block = (end % BLOCK_SIZE) as u32;
+                let end = at
+                    .checked_add(len as usize)
+                    .context("GC copy tail overflow")?;
+                header.tail_block_delta = u32::try_from(end / BLOCK_SIZE)?;
+                header.tail_in_block = u32::try_from(end % BLOCK_SIZE)?;
                 self.write_data_chunk_header(chunk, header)?;
                 self.flush(chunk as usize * BLOCK_SIZE, size_of::<DataChunkHeader>())?;
                 self.fence()

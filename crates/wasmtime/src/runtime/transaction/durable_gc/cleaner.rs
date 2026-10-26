@@ -5,22 +5,21 @@
 //! Any error poisons the controller, including uncertain commit outcomes. The
 //! Store must recover committed redirects before constructing another instance.
 //!
-//! The first implementation caps the COMPLETE raw record (including its data
-//! header) at 64 KiB and source chunks at 16 blocks. An oversized record retains
-//! its entire chunk. Allocation and CRC validation have these fixed bounds;
-//! individual copy increments are at most 2048 bytes. This does not implement a
-//! giant-object allocator, online reader protocol, or arbitrary metadata cleaner.
+//! Source generations and CRC, copy bytes, and destination readback advance in
+//! resumable ranges. Record lengths retain their checked u32 format limit.
+//! Backend allocation/retirement metadata scans are synchronous and excluded
+//! from any claim of bounded allocator latency. No original/copy body cache.
 
 use super::super::persist::{
     GcCopyCertificate, GcCopyContext, GcCopyScope, GcMixedRetirementCursor, GcObjectChunkRead,
-    GcObjectChunkRef, GcObjectChunkScanCursor, GcObjectCopy, GcObjectRecordRef,
+    GcObjectChunkRef, GcObjectChunkScanCursor, GcObjectCopy, GcObjectRecordRef, GcObjectValidation,
+    GcValidatedObject,
 };
 use super::super::{
     ObjectId, ObjectKind, ObjectTable, PersistentObjectDirectoryEntry,
     PersistentObjectRecordSource, TransactionRegionRuntime, TxDurableLog,
 };
 use crate::prelude::*;
-use crate::runtime::vm::block_region::{GcBlockKind, GcDataRecordHeader, GcDataRecordRole};
 use alloc::vec::Vec;
 
 pub(crate) const COPY_INCREMENT: usize = 2048;
@@ -90,6 +89,8 @@ fn check_fault(point: FaultPoint) -> Result<()> {
 #[derive(Debug, Default)]
 pub(crate) struct CleanerReport {
     pub(crate) work: usize,
+    /// Bulk validation/copy/readback bytes; fixed scan headers are separate.
+    pub(crate) bytes_processed: usize,
     pub(crate) copied_objects: u64,
     pub(crate) copied_bytes: u64,
     pub(crate) retained_oversize_chunks: u64,
@@ -108,13 +109,25 @@ enum Phase {
         chunk: GcObjectChunkRef,
         offset: u64,
     },
+    ValidateSource {
+        chunk: GcObjectChunkRef,
+        next: u64,
+        expected: PersistentObjectDirectoryEntry,
+        validation: GcObjectValidation,
+    },
     Allocate {
         chunk: GcObjectChunkRef,
         next: u64,
         expected: PersistentObjectDirectoryEntry,
-        source: GcObjectRecordRef,
+        source: GcValidatedObject,
     },
     Copy {
+        chunk: GcObjectChunkRef,
+        next: u64,
+        expected: PersistentObjectDirectoryEntry,
+        copy: GcObjectCopy,
+    },
+    VerifyDestination {
         chunk: GcObjectChunkRef,
         next: u64,
         expected: PersistentObjectDirectoryEntry,
@@ -131,6 +144,8 @@ enum Phase {
         next: u64,
         expected: PersistentObjectDirectoryEntry,
         decision: GcCopyCertificate,
+        source: GcValidatedObject,
+        destination: GcValidatedObject,
         replacement: PersistentObjectRecordSource,
     },
     ReleaseCaches {
@@ -184,6 +199,7 @@ impl MixedChunkCleaner {
         runtime: &TransactionRegionRuntime,
         context: &mut GcCopyContext,
         work: usize,
+        byte_budget: usize,
         is_live: &mut dyn FnMut(&mut TxDurableLog, u64) -> Result<bool>,
     ) -> Result<CleanerReport> {
         ensure!(
@@ -192,7 +208,14 @@ impl MixedChunkCleaner {
         );
         runtime.ensure_quiescent_cleaner_admission()?;
         let mut report = CleanerReport::default();
-        while report.work < work && !self.complete() {
+        // The fixed outer/inner prefix is 56 bytes. Small public slice budgets
+        // still permit that constant-size header validation; bulk work uses
+        // this explicit range limit instead of whole-record operations.
+        let byte_budget = byte_budget.max(56);
+        while report.work < work
+            && byte_budget.saturating_sub(report.bytes_processed) >= 56
+            && !self.complete()
+        {
             // Leave Poisoned installed on EVERY error. In particular a failed
             // publish may already have reached durable commit, so it is unsafe
             // to reuse/delete its destination or continue source retirement.
@@ -209,8 +232,8 @@ impl MixedChunkCleaner {
                     self.phase = match scan.chunk {
                         Some(chunk) => {
                             ensure!(
-                                chunk.region == 0 && (1..=16).contains(&chunk.blocks),
-                                "mixed cleaner requires a bounded single-region chunk"
+                                chunk.region == 0 && chunk.blocks > 0,
+                                "mixed cleaner requires a nonempty single-region chunk"
                             );
                             Phase::Preflight { chunk, offset: 0 }
                         }
@@ -244,9 +267,10 @@ impl MixedChunkCleaner {
                     report.work += 1;
                     self.phase = match record {
                         GcObjectChunkRead::Record {
-                            reference,
+                            extent,
                             next_offset,
                         } => {
+                            let reference = extent.address();
                             ensure!(next_offset > offset, "mixed chunk record cursor regressed");
                             if is_live(log, reference.object)? {
                                 let expected = runtime
@@ -257,11 +281,11 @@ impl MixedChunkCleaner {
                                         "live cleaner object missing from authoritative directory",
                                     )?;
                                 if entry_names_record(&expected, reference)? {
-                                    Phase::Allocate {
+                                    Phase::ValidateSource {
                                         chunk,
                                         next: next_offset,
                                         expected,
-                                        source: reference,
+                                        validation: GcObjectValidation::from_extent(extent)?,
                                     }
                                 } else {
                                     // This immutable version is superseded by a
@@ -289,6 +313,46 @@ impl MixedChunkCleaner {
                         }
                     };
                 }
+                Phase::ValidateSource {
+                    chunk,
+                    next,
+                    expected,
+                    mut validation,
+                } => {
+                    let progress = log.validate_gc_object_step(
+                        &mut validation,
+                        (byte_budget - report.bytes_processed).min(COPY_INCREMENT),
+                        1,
+                    )?;
+                    report.work += 1;
+                    report.bytes_processed += progress.bytes;
+                    self.phase = if progress.done {
+                        let source = validation.finish()?;
+                        let kind = match expected.kind {
+                            ObjectKind::Struct => 6,
+                            ObjectKind::Array => 7,
+                            _ => bail!("cleaner selected nonpersistent kind"),
+                        };
+                        ensure!(
+                            source.kind() == kind,
+                            "cleaner source/resident kind mismatch"
+                        );
+                        context.prepare_source(source.reference(), kind)?;
+                        Phase::Allocate {
+                            chunk,
+                            next,
+                            expected,
+                            source,
+                        }
+                    } else {
+                        Phase::ValidateSource {
+                            chunk,
+                            next,
+                            expected,
+                            validation,
+                        }
+                    };
+                }
                 Phase::Allocate {
                     chunk,
                     next,
@@ -311,7 +375,10 @@ impl MixedChunkCleaner {
                     mut copy,
                 } => {
                     let before = copy.written;
-                    let done = log.gc_copy_object_step(&mut copy, COPY_INCREMENT)?;
+                    let done = log.gc_copy_object_step(
+                        &mut copy,
+                        (byte_budget - report.bytes_processed).min(COPY_INCREMENT),
+                    )?;
                     #[cfg(test)]
                     check_fault(FaultPoint::AfterCopyIncrement)?;
                     ensure!(
@@ -323,8 +390,9 @@ impl MixedChunkCleaner {
                         "mixed cleaner copy made no progress"
                     );
                     report.work += 1;
+                    report.bytes_processed += copy.written - before;
                     self.phase = if done {
-                        Phase::Finalize {
+                        Phase::VerifyDestination {
                             chunk,
                             next,
                             expected,
@@ -339,14 +407,45 @@ impl MixedChunkCleaner {
                         }
                     };
                 }
+                Phase::VerifyDestination {
+                    chunk,
+                    next,
+                    expected,
+                    mut copy,
+                } => {
+                    let progress = log.verify_gc_copy_step(
+                        &mut copy,
+                        (byte_budget - report.bytes_processed).min(COPY_INCREMENT),
+                        1,
+                    )?;
+                    report.work += 1;
+                    report.bytes_processed += progress.bytes;
+                    self.phase = if progress.done {
+                        Phase::Finalize {
+                            chunk,
+                            next,
+                            expected,
+                            copy,
+                        }
+                    } else {
+                        Phase::VerifyDestination {
+                            chunk,
+                            next,
+                            expected,
+                            copy,
+                        }
+                    };
+                }
                 Phase::Finalize {
                     chunk,
                     next,
                     expected,
-                    copy,
+                    mut copy,
                 } => {
-                    let (reference, replacement) = log.finish_gc_object_copy(&copy)?;
-                    let kind = verified_source_kind(log, copy.source, expected.kind)?;
+                    let (destination, replacement) = log.finish_gc_object_copy(&mut copy)?;
+                    let reference = destination.reference();
+                    let source = copy.source_proof().clone();
+                    let kind = source.kind();
                     let provenance = context.prepare_source(copy.source, kind)?;
                     let serial = context
                         .max_serial(GcCopyScope::of(copy.source))
@@ -368,6 +467,8 @@ impl MixedChunkCleaner {
                         next,
                         expected,
                         decision,
+                        source,
+                        destination,
                         replacement,
                     };
                 }
@@ -376,6 +477,8 @@ impl MixedChunkCleaner {
                     next,
                     expected,
                     decision,
+                    source,
+                    destination,
                     replacement,
                 } => {
                     // Exclusive admission spans this check, durable publication,
@@ -387,7 +490,7 @@ impl MixedChunkCleaner {
                         same_expected_source(&current, &expected),
                         "cleaner expected source changed before durable publication"
                     );
-                    log.publish_gc_copy_certificate(decision)?;
+                    log.publish_gc_copy_certificate(decision, &source, &destination)?;
                     #[cfg(test)]
                     check_fault(FaultPoint::AfterDurableCommit)?;
                     context.note_committed(decision)?;
@@ -442,7 +545,8 @@ impl MixedChunkCleaner {
                     let retired = log.retire_mixed_object_chunk_step(
                         &mut cursor,
                         remaining,
-                        &mut |reference| {
+                        &mut |extent| {
+                            let reference = extent.address();
                             // Errors retain/abort, never become "no pin".
                             // Each record already passed completed-live proof
                             // and conditional relocation (or supersession).
@@ -474,53 +578,6 @@ impl MixedChunkCleaner {
         report.done = self.complete();
         Ok(report)
     }
-}
-
-/// Copy finalization has validated the full encoded record and CRC. Bind the
-/// actual outer kind to the resident kind before joining ordinary provenance;
-/// ObjectKind discriminants themselves are not persistent domain numbers.
-fn verified_source_kind(
-    log: &TxDurableLog,
-    source: GcObjectRecordRef,
-    expected: ObjectKind,
-) -> Result<u32> {
-    let reader = log.gc_page_reader()?;
-    reader.with_region_view(source.region, |view| {
-        let incarnation = view.storage_incarnation()?;
-        let meta = view.block_meta(source.block)?;
-        ensure!(
-            source.incarnation_high == incarnation.high
-                && source.incarnation_low == incarnation.low
-                && meta.is_active_or_sealed()?
-                && meta.kind()? == GcBlockKind::ObjectData
-                && meta.generation == source.generation
-                && meta.chunk_start == source.chunk,
-            "GC copy kind source identity changed"
-        );
-        let offset = (source.block as usize)
-            .checked_mul(view.block_size())
-            .and_then(|base| base.checked_add(source.offset as usize))
-            .context("GC copy kind header offset overflow")?;
-        let header = GcDataRecordHeader::from_bytes(&view.read(offset, 24)?)?;
-        let (domain, object) = crate::runtime::vm::unpack_object_granule_id(header.logical_id)?;
-        let kind = domain as u32;
-        let resident_kind = match expected {
-            ObjectKind::Struct => 6,
-            ObjectKind::Array => 7,
-            _ => bail!("GC copy source has nonpersistent resident kind"),
-        };
-        ensure!(
-            header.role()? == GcDataRecordRole::TObjectPub
-                && u32::from(header.kind) == kind
-                && kind == resident_kind
-                && object == source.object
-                && header.version == source.version
-                && header.type_info == source.layout
-                && header.payload_len.checked_add(24) == Some(source.len),
-            "GC copy source header or resident kind mismatch"
-        );
-        Ok(kind)
-    })
 }
 
 fn entry_names_record(

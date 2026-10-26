@@ -4,6 +4,29 @@ use crate::runtime::transaction::type_layout::{StructTraceField, TraceSlotKind};
 use crate::runtime::transaction::{ObjectId, ObjectPayload, ObjectValue};
 use crate::runtime::vm::block_region::BLOCK_SIZE;
 
+fn validated(log: &TxDurableLog, reference: GcObjectRecordRef) -> Result<GcValidatedObject> {
+    let mut validation = GcObjectValidation::from_reference(reference, false)?;
+    while !log.validate_gc_object_step(&mut validation, 4096, 1)?.done {}
+    validation.finish()
+}
+fn begin_copy(log: &mut TxDurableLog, reference: GcObjectRecordRef) -> GcObjectCopy {
+    let proof = validated(log, reference).unwrap();
+    log.begin_gc_object_copy(proof).unwrap()
+}
+fn finish_copy(
+    log: &mut TxDurableLog,
+    copy: &mut GcObjectCopy,
+) -> (GcObjectRecordRef, PersistentObjectRecordSource) {
+    while !log.verify_gc_copy_step(copy, 4096, 1).unwrap().done {}
+    let (proof, source) = log.finish_gc_object_copy(copy).unwrap();
+    (proof.reference(), source)
+}
+fn publish_copy(log: &mut TxDurableLog, certificate: GcCopyCertificate) -> Result<()> {
+    let source = validated(log, certificate.expected)?;
+    let replacement = validated(log, certificate.replacement)?;
+    log.publish_gc_copy_certificate(certificate, &source, &replacement)
+}
+
 fn publish_object(
     log: &mut TxDurableLog,
     id: u64,
@@ -63,14 +86,14 @@ fn layout(log: &mut TxDurableLog) {
 }
 
 #[test]
-fn gc_copy_backend_unpublished_tail_and_exact_encoded_cap() {
+fn gc_copy_backend_unpublished_tail_at_former_encoded_cap() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("copy");
     let mut log = TxDurableLog::create_file_backed(&path, 64).unwrap();
     // 24 outer bytes + 32 object header + 3274 * 20 scalar bytes = 65536.
     let location = publish_object(&mut log, 1, 3274);
     let source = log.describe_gc_object_source(location).unwrap();
-    assert_eq!(source.len as usize, MAX_GC_OBJECT_COPY_BYTES);
+    assert_eq!(source.len as usize, 65536);
     assert!(
         log.describe_gc_object_source(PersistentRecoveredRecordLocation {
             record_len: location.record_len + 1,
@@ -78,8 +101,8 @@ fn gc_copy_backend_unpublished_tail_and_exact_encoded_cap() {
         })
         .is_err()
     );
-    let mut copy = log.begin_gc_object_copy(source).unwrap();
-    assert!(log.finish_gc_object_copy(&copy).is_err());
+    let mut copy = begin_copy(&mut log, source);
+    assert!(log.finish_gc_object_copy(&mut copy).is_err());
     let region = FileBackedMemoryBlockRegion::open_for_test(&path).unwrap();
     let initial = region.data_chunk_header(copy.destination.chunk).unwrap();
     assert_eq!(
@@ -111,9 +134,9 @@ fn gc_copy_backend_unpublished_tail_and_exact_encoded_cap() {
     assert_eq!(objects[0].data_offset, source.offset);
     drop(region);
     // The unpublished extent can be overwritten/restarted from the original.
-    let mut copy = log.begin_gc_object_copy(source).unwrap();
+    let mut copy = begin_copy(&mut log, source);
     while !log.gc_copy_object_step(&mut copy, 2048).unwrap() {}
-    let (destination, mapped) = log.finish_gc_object_copy(&copy).unwrap();
+    let (destination, mapped) = finish_copy(&mut log, &mut copy);
     assert_eq!(mapped.location.record_len + 24, destination.len as u64);
     assert_eq!(destination.checksum, source.checksum);
     let region = FileBackedMemoryBlockRegion::open_for_test(&path).unwrap();
@@ -125,7 +148,7 @@ fn gc_copy_backend_unpublished_tail_and_exact_encoded_cap() {
         )
         .unwrap()
         .len(),
-        MAX_GC_OBJECT_COPY_BYTES
+        65536
     );
     let mut recovered = log
         .scan_gc_manifests_step(&mut GcManifestScanCursor::default(), 64)
@@ -151,9 +174,9 @@ fn gc_copy_backend_relocation_replays_after_source_retired_and_reused() {
     drop(log);
     rotate_source(&path);
     let mut log = TxDurableLog::open_file_backed(&path).unwrap();
-    let mut copy = log.begin_gc_object_copy(source).unwrap();
+    let mut copy = begin_copy(&mut log, source);
     while !log.gc_copy_object_step(&mut copy, 32).unwrap() {}
-    let (replacement, _) = log.finish_gc_object_copy(&copy).unwrap();
+    let (replacement, _) = finish_copy(&mut log, &mut copy);
     let ordinary = log
         .gc_page_reader()
         .unwrap()
@@ -175,7 +198,7 @@ fn gc_copy_backend_relocation_replays_after_source_retired_and_reused() {
         GcCopyCertificate::decode(&certificate.encode().unwrap()).unwrap(),
         certificate
     );
-    log.publish_gc_copy_certificate(certificate).unwrap();
+    publish_copy(&mut log, certificate).unwrap();
     let mut scan = GcObjectChunkScanCursor::default();
     let mut selected = None;
     while !scan.done {
@@ -277,7 +300,7 @@ fn gc_copy_backend_known_corrupt_tail_is_an_error_not_new_allocation() {
     let mut region =
         FileBackedMemoryBlockRegion::create_for_test(&dir.path().join("copy"), 64).unwrap();
     let (chunk, _, _, _) = region.gc_reserve_copy_extent(65536).unwrap();
-    assert!(region.gc_reserve_copy_extent(65537).is_err());
+    assert!(region.gc_reserve_copy_extent(65537).is_ok());
     region
         .write(chunk as usize * BLOCK_SIZE + 20, &u32::MAX.to_le_bytes())
         .unwrap();

@@ -386,7 +386,6 @@ pub(super) fn retire_objects_in_region<R: DurableRegionStorage>(
         if !meta.is_active_or_sealed()?
             || meta.chunk_start != cursor.block
             || meta.kind()? != BlockKind::ObjectData
-            || meta.chunk_blocks > 16
         {
             cursor.block += 1;
             cursor.offset = 0;
