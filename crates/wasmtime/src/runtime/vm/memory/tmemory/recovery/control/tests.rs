@@ -454,6 +454,7 @@ fn control_typed_envelope_rejects_mismatch_and_unknown_schema_without_fallback()
         "outer-epoch",
         "outer-sequence",
         "old-gcb1",
+        "old-gcsl1",
         "unknown-schema",
         "zero-nonce",
         "class-count",
@@ -480,7 +481,8 @@ fn control_typed_envelope_rejects_mismatch_and_unknown_schema_without_fallback()
         match damage {
             // Keep the frame length correct so rejection must inspect schema.
             "old-gcb1" => payload[..8].copy_from_slice(b"GCB1test"),
-            "unknown-schema" => payload[7] = b'2',
+            "old-gcsl1" => payload[..8].copy_from_slice(b"GCSL0001"),
+            "unknown-schema" => payload[..8].copy_from_slice(b"GCSL9999"),
             "zero-nonce" => payload[40..48].fill(0),
             "class-count" => payload[56..64].copy_from_slice(&1u64.to_le_bytes()),
             "extra-bytes" => payload.push(0),

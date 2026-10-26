@@ -25,7 +25,8 @@ pub(crate) enum CertifiedResume {
     /// next_log_sequence; this does not detect illegal erasure of every later LP.
     EmptyFrontier {
         next_log_sequence: u32,
-        next_data_sequence: u32,
+        next_object_data_sequence: u32,
+        next_undo_data_sequence: u32,
     },
 }
 

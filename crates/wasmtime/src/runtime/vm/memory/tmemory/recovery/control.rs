@@ -10,6 +10,7 @@ use super::*;
 use crate::runtime::transaction::persist::gc_control::{ControlEnvelope, ControlScope};
 
 mod carriers;
+mod inventory;
 pub(crate) use carriers::GC_CARRIER_STREAM;
 
 mod certified_start;

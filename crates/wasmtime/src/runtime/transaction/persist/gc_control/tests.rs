@@ -140,7 +140,7 @@ fn exact_certificate_and_all_typed_payloads_round_trip() {
     }
     let (e, records) = accumulate(carriers()).finish().unwrap();
     assert_eq!(e.total, 6);
-    assert_eq!(e.counts, [1; 6]);
+    assert_eq!(e.counts, [1, 1, 1, 1, 1, 1, 0]);
     assert_eq!(ControlEnvelope::decode(&e.encode().unwrap()).unwrap(), e);
     assert_eq!(accumulate(records.clone()).verify(&e).unwrap(), records);
 }
@@ -169,9 +169,9 @@ fn empty_batch_sha256_has_independent_known_answer() {
     assert_eq!(
         e.digest,
         [
-            0xf5, 0x7e, 0x44, 0x35, 0x4e, 0x5a, 0x66, 0x8a, 0xdc, 0x53, 0x76, 0xf4, 0xff, 0x22,
-            0x36, 0x4d, 0xe6, 0x44, 0x19, 0xc6, 0xa4, 0x50, 0xbc, 0x50, 0xea, 0xbc, 0x52, 0x1b,
-            0x9a, 0x04, 0x09, 0xed
+            0x27, 0x65, 0xad, 0xac, 0x49, 0xbe, 0x4e, 0x24, 0x03, 0xb2, 0x40, 0x4f, 0xc2, 0x89,
+            0x05, 0x29, 0x7b, 0x0c, 0x14, 0xc9, 0xa9, 0x38, 0x04, 0x22, 0x24, 0xca, 0xc9, 0x48,
+            0xd4, 0x43, 0xea, 0x95
         ]
     );
     assert!(accumulate(vec![]).verify(&e).is_ok());
@@ -232,6 +232,7 @@ fn normalized_keys_reject_duplicate_versions_cuts_and_floor_scopes() {
             | ControlPayload::Size { version, .. } => *version += 1,
             ControlPayload::Cut(c) => c.application_commits += 1,
             ControlPayload::Floors(f) => f.next_object_id += 1,
+            ControlPayload::CaptureContract(_) => unreachable!("fixture has no capture contract"),
             _ => {}
         }
         let mut acc = accumulate(core::mem::take(&mut records));
@@ -282,6 +283,7 @@ fn digest_covers_semantic_payloads_counts_and_all_envelope_identity() {
             | ControlPayload::Size { version, .. } => *version += 1,
             ControlPayload::Cut(c) => c.application_commits += 1,
             ControlPayload::Floors(f) => f.next_object_id += 1,
+            ControlPayload::CaptureContract(_) => unreachable!("fixture has no capture contract"),
         }
         assert!(accumulate(records).verify(&seal).is_err());
     }
@@ -333,7 +335,7 @@ fn lengths_checked_before_count_directed_allocation_and_unknown_schema_rejected(
         assert!(ControlEnvelope::decode(&bytes[..n]).is_err());
     }
     let mut bad = bytes;
-    bad[7] = b'2';
+    bad[..8].copy_from_slice(b"GCSL9999");
     assert!(ControlEnvelope::decode(&bad).is_err());
 }
 
@@ -381,7 +383,8 @@ fn all_resume_modes_round_trip_but_invalid_required_tail_is_not_empty() {
         },
         ControlResume::FullyRetiredEmpty {
             next_log_sequence: 4,
-            next_data_sequence: 7,
+            next_object_data_sequence: 7,
+            next_undo_data_sequence: 11,
         },
     ];
     for resume in resumes {
@@ -416,7 +419,8 @@ fn all_resume_modes_round_trip_but_invalid_required_tail_is_not_empty() {
         },
         ControlResume::FullyRetiredEmpty {
             next_log_sequence: 3,
-            next_data_sequence: 7,
+            next_object_data_sequence: 7,
+            next_undo_data_sequence: 11,
         },
     ] {
         assert!(
@@ -516,7 +520,8 @@ fn empty_resume_rejects_skipped_sequence_and_exhaustion_on_encode_and_decode() {
     base.closed.generation = 0; // Generation zero is a valid stored identity.
     base.resume = ControlResume::FullyRetiredEmpty {
         next_log_sequence: base.closed.sequence + 1,
-        next_data_sequence: 7,
+        next_object_data_sequence: 7,
+        next_undo_data_sequence: 11,
     };
     let valid = ControlCarrier {
         id: id(),
@@ -531,7 +536,8 @@ fn empty_resume_rejects_skipped_sequence_and_exhaustion_on_encode_and_decode() {
         let mut invalid = base.clone();
         invalid.resume = ControlResume::FullyRetiredEmpty {
             next_log_sequence: next,
-            next_data_sequence: 7,
+            next_object_data_sequence: 7,
+            next_undo_data_sequence: 11,
         };
         assert!(
             ControlCarrier {
@@ -549,7 +555,8 @@ fn empty_resume_rejects_skipped_sequence_and_exhaustion_on_encode_and_decode() {
     base.closed.sequence = u32::MAX;
     base.resume = ControlResume::FullyRetiredEmpty {
         next_log_sequence: 0,
-        next_data_sequence: 7,
+        next_object_data_sequence: 7,
+        next_undo_data_sequence: 11,
     };
     assert!(
         ControlCarrier {
@@ -564,4 +571,253 @@ fn empty_resume_rejects_skipped_sequence_and_exhaustion_on_encode_and_decode() {
     overflow[sequence_at..sequence_at + 4].copy_from_slice(&u32::MAX.to_le_bytes());
     overflow[next_at..next_at + 4].fill(0);
     assert!(ControlCarrier::decode(&overflow).is_err());
+}
+
+fn capture_contract() -> CaptureContract {
+    CaptureContract {
+        regions: vec![id().scope],
+        streams: vec![CapturedStream {
+            scope: id().scope,
+            stream: 17,
+            state: CapturedStreamState::GenesisRetained {
+                first_log: None,
+                next_log_sequence: 0,
+                next_object_data_sequence: 7,
+                next_undo_data_sequence: 11,
+            },
+        }],
+        dependencies: CaptureDependencyPolicy::RetainImmutableLayoutsAndPgc,
+    }
+}
+fn contract_carrier(contract: CaptureContract) -> ControlCarrier {
+    ControlCarrier {
+        id: id(),
+        ordinal: 1,
+        payload: ControlPayload::CaptureContract(contract),
+    }
+}
+
+#[test]
+fn capture_inventory_round_trips_all_states_and_distinct_data_floors() {
+    let mut contract = capture_contract();
+    for first_log in [
+        None,
+        Some(ControlLogPosition {
+            block: 3,
+            generation: 0,
+            sequence: 0,
+            entry: 0,
+        }),
+    ] {
+        contract.streams[0].state = CapturedStreamState::GenesisRetained {
+            first_log,
+            next_log_sequence: u32::from(first_log.is_some()),
+            next_object_data_sequence: 7,
+            next_undo_data_sequence: 11,
+        };
+        let carrier = contract_carrier(contract.clone());
+        assert_eq!(
+            ControlCarrier::decode(&carrier.encode().unwrap()).unwrap(),
+            carrier
+        );
+    }
+    let mut closed = cut();
+    closed.scope = id().scope;
+    closed.stream = 17;
+    contract.streams[0].state = CapturedStreamState::Closed(closed);
+    let carrier = contract_carrier(contract);
+    assert_eq!(
+        ControlCarrier::decode(&carrier.encode().unwrap()).unwrap(),
+        carrier
+    );
+}
+
+#[test]
+fn capture_inventory_rejects_duplicate_region_stream_and_unmapped_scope() {
+    let base = capture_contract();
+    for fault in 0..7 {
+        let mut c = base.clone();
+        match fault {
+            0 => c.regions.clear(),
+            1 => c.regions.push(c.regions[0]),
+            2 => {
+                let mut other = c.regions[0];
+                other.incarnation_high += 1;
+                c.regions.push(other);
+            }
+            3 => c.streams.push(c.streams[0].clone()),
+            4 => c.streams[0].scope.incarnation_low += 1,
+            5 => c.streams[0].stream |= 0x4000_0000,
+            _ => {
+                let mut closed = cut();
+                closed.scope = id().scope;
+                closed.stream = 18;
+                c.streams[0].state = CapturedStreamState::Closed(closed);
+            }
+        }
+        assert!(contract_carrier(c).encode().is_err(), "fault {fault}");
+    }
+}
+
+#[test]
+fn capture_genesis_never_encodes_nonzero_start_or_unallocated_skip() {
+    for fault in 0..3 {
+        let mut c = capture_contract();
+        c.streams[0].state = CapturedStreamState::GenesisRetained {
+            first_log: if fault == 0 {
+                None
+            } else {
+                Some(ControlLogPosition {
+                    block: 4,
+                    generation: 0,
+                    sequence: u32::from(fault == 1),
+                    entry: u32::from(fault == 2),
+                })
+            },
+            next_log_sequence: 1,
+            next_object_data_sequence: 0,
+            next_undo_data_sequence: 0,
+        };
+        assert!(contract_carrier(c).encode().is_err());
+    }
+}
+
+#[test]
+fn capture_contract_is_singleton_and_digest_binds_both_data_namespaces() {
+    let carrier = contract_carrier(capture_contract());
+    let mut acc = ControlBatchAccumulator::new(id()).unwrap();
+    acc.push(carrier.clone()).unwrap();
+    let (envelope, _) = acc.finish().unwrap();
+    assert_eq!(envelope.counts, [0, 0, 0, 0, 0, 0, 1]);
+    for object in [true, false] {
+        let mut c = capture_contract();
+        if let CapturedStreamState::GenesisRetained {
+            next_object_data_sequence,
+            next_undo_data_sequence,
+            ..
+        } = &mut c.streams[0].state
+        {
+            if object {
+                *next_object_data_sequence += 1;
+            } else {
+                *next_undo_data_sequence += 1;
+            }
+        }
+        let mut acc = ControlBatchAccumulator::new(id()).unwrap();
+        acc.push(contract_carrier(c)).unwrap();
+        assert!(acc.verify(&envelope).is_err());
+    }
+    let mut acc = ControlBatchAccumulator::new(id()).unwrap();
+    acc.push(carrier.clone()).unwrap();
+    let mut duplicate = carrier;
+    duplicate.ordinal = 2;
+    assert!(acc.push(duplicate).is_err());
+}
+
+#[test]
+fn capture_decoder_checks_counts_frames_policy_and_tags_before_allocation() {
+    let original = contract_carrier(capture_contract()).encode().unwrap();
+    // Payload: policy, region count, region[20], stream count, stream frame len,
+    // then scope[20], stream, state, optional-anchor tag, three floors.
+    for (at, value) in [
+        (0, 1),
+        (4, u32::MAX),
+        (28, u32::MAX),
+        (32, u32::MAX),
+        (60, 99),
+        (64, 99),
+    ] {
+        let mut bytes = original.clone();
+        bytes[CARRIER_BYTES + at..CARRIER_BYTES + at + 4].copy_from_slice(&value.to_le_bytes());
+        assert!(ControlCarrier::decode(&bytes).is_err(), "offset {at}");
+    }
+    for end in CARRIER_BYTES..original.len() {
+        assert!(ControlCarrier::decode(&original[..end]).is_err());
+    }
+    let mut old = original;
+    old[..8].copy_from_slice(b"GCCR0001");
+    assert!(ControlCarrier::decode(&old).is_err());
+    let (e, _) = ControlBatchAccumulator::new(id())
+        .unwrap()
+        .finish()
+        .unwrap();
+    let mut old = e.encode().unwrap();
+    old[..8].copy_from_slice(b"GCSL0001");
+    assert!(ControlEnvelope::decode(&old).is_err());
+}
+
+#[test]
+fn contract_closure_requires_publisher_scope_and_exact_duplicate_cut() {
+    let mut contract = capture_contract();
+    let mut closed = cut();
+    closed.scope = id().scope;
+    closed.stream = contract.streams[0].stream;
+    contract.streams[0].state = CapturedStreamState::Closed(closed.clone());
+    for different in [false, true] {
+        let mut acc = ControlBatchAccumulator::new(id()).unwrap();
+        acc.push(contract_carrier(contract.clone())).unwrap();
+        let mut standalone = closed.clone();
+        if different {
+            standalone.application_commits += 1;
+        }
+        acc.push(ControlCarrier {
+            id: id(),
+            ordinal: 2,
+            payload: ControlPayload::Cut(standalone),
+        })
+        .unwrap();
+        assert_eq!(acc.finish().is_err(), different);
+    }
+    let mut contract = capture_contract();
+    contract.regions[0].incarnation_high += 1;
+    contract.streams[0].scope = contract.regions[0];
+    let mut acc = ControlBatchAccumulator::new(id()).unwrap();
+    acc.push(contract_carrier(contract)).unwrap();
+    assert!(acc.finish().is_err());
+}
+
+#[test]
+fn empty_cut_binds_both_data_floors_and_rejects_single_floor_encoding() {
+    let mut closed = cut();
+    closed.resume = ControlResume::FullyRetiredEmpty {
+        next_log_sequence: closed.closed.sequence + 1,
+        next_object_data_sequence: 7,
+        next_undo_data_sequence: 11,
+    };
+    let carrier = ControlCarrier {
+        id: id(),
+        ordinal: 1,
+        payload: ControlPayload::Cut(closed.clone()),
+    };
+    let bytes = carrier.encode().unwrap();
+    for object in [false, true] {
+        let mut changed = closed.clone();
+        if let ControlResume::FullyRetiredEmpty {
+            next_object_data_sequence,
+            next_undo_data_sequence,
+            ..
+        } = &mut changed.resume
+        {
+            if object {
+                *next_object_data_sequence += 1;
+            } else {
+                *next_undo_data_sequence += 1;
+            }
+        }
+        assert_ne!(
+            ControlCarrier {
+                payload: ControlPayload::Cut(changed),
+                ..carrier.clone()
+            }
+            .encode()
+            .unwrap(),
+            bytes
+        );
+    }
+    let mut missing = bytes;
+    missing.truncate(missing.len() - 4);
+    let len = missing.len() as u32;
+    missing[8..12].copy_from_slice(&len.to_le_bytes());
+    missing[60..64].copy_from_slice(&(len - CARRIER_BYTES as u32).to_le_bytes());
+    assert!(ControlCarrier::decode(&missing).is_err());
 }

@@ -291,7 +291,8 @@ fn certified_empty_frontier_exhausts_then_admits_only_exact_future_sequence() {
         missing_cut(&r),
         CertifiedResume::EmptyFrontier {
             next_log_sequence: 9,
-            next_data_sequence: 12,
+            next_object_data_sequence: 12,
+            next_undo_data_sequence: 19,
         },
     );
     let mut c =
@@ -311,7 +312,8 @@ fn certified_empty_frontier_exhausts_then_admits_only_exact_future_sequence() {
         start.resume(),
         CertifiedResume::EmptyFrontier {
             next_log_sequence: 9,
-            next_data_sequence: 12
+            next_object_data_sequence: 12,
+            next_undo_data_sequence: 19
         }
     );
 }
@@ -329,7 +331,8 @@ fn certified_empty_frontier_skips_present_covered_prefix_and_rejects_gap() {
         missing_cut(&r),
         CertifiedResume::EmptyFrontier {
             next_log_sequence: 9,
-            next_data_sequence: 12,
+            next_object_data_sequence: 12,
+            next_undo_data_sequence: 19,
         },
     );
     let idx = index(vec![old]);
@@ -360,7 +363,8 @@ fn certified_retirement_cannot_skip_a_partial_cut_block_tail() {
         CertifiedResume::RequiredTail(position(&r, tail, 0)),
         CertifiedResume::EmptyFrontier {
             next_log_sequence: 9,
-            next_data_sequence: 12,
+            next_object_data_sequence: 12,
+            next_undo_data_sequence: 19,
         },
     ] {
         let start = grant(closed, resume);
@@ -427,7 +431,8 @@ fn certified_scope_and_authority_shape_are_checked_without_old_block_read() {
     let closed = missing_cut(&r);
     let resume = CertifiedResume::EmptyFrontier {
         next_log_sequence: 9,
-        next_data_sequence: 12,
+        next_object_data_sequence: 12,
+        next_undo_data_sequence: 19,
     };
     assert!(CertifiedStreamStart::for_test(closed, 0, 21, resume).is_err());
     assert!(CertifiedStreamStart::for_test(closed, 2, 0, resume).is_err());

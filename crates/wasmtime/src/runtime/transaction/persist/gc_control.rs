@@ -23,12 +23,12 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec::Vec;
 use sha2::{Digest, Sha256};
 
-const SEAL_MAGIC: &[u8; 8] = b"GCSL0001";
-const CARRIER_MAGIC: &[u8; 8] = b"GCCR0001";
-const DIGEST_DOMAIN: &[u8] = b"wasmtime-transaction-control-closure-v1\0";
+const SEAL_MAGIC: &[u8; 8] = b"GCSL0002";
+const CARRIER_MAGIC: &[u8; 8] = b"GCCR0002";
+const DIGEST_DOMAIN: &[u8] = b"wasmtime-transaction-control-closure-v2\0";
 const COMMON_BYTES: usize = 48;
 const CARRIER_BYTES: usize = COMMON_BYTES + 16;
-pub(crate) const CONTROL_CLASS_COUNT: usize = 6;
+pub(crate) const CONTROL_CLASS_COUNT: usize = 7;
 const ENVELOPE_BYTES: usize = COMMON_BYTES + 8 + CONTROL_CLASS_COUNT * 8 + 32;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
@@ -101,6 +101,7 @@ pub(crate) enum ControlClass {
     Size = 3,
     Cut = 4,
     Floors = 5,
+    CaptureContract = 6,
 }
 impl ControlClass {
     fn decode(n: u32) -> Result<Self> {
@@ -111,6 +112,7 @@ impl ControlClass {
             3 => Self::Size,
             4 => Self::Cut,
             5 => Self::Floors,
+            6 => Self::CaptureContract,
             _ => bail!("unknown control carrier class"),
         })
     }
@@ -148,7 +150,8 @@ pub(crate) enum ControlResume {
     },
     FullyRetiredEmpty {
         next_log_sequence: u32,
-        next_data_sequence: u32,
+        next_object_data_sequence: u32,
+        next_undo_data_sequence: u32,
     },
 }
 
@@ -198,7 +201,7 @@ impl ControlCut {
             + 8
             + 4
             + match self.resume {
-                ControlResume::FullyRetiredEmpty { .. } => 8,
+                ControlResume::FullyRetiredEmpty { .. } => 12,
                 _ => 16,
             }
     }
@@ -219,11 +222,13 @@ impl ControlCut {
             }
             ControlResume::FullyRetiredEmpty {
                 next_log_sequence,
-                next_data_sequence,
+                next_object_data_sequence,
+                next_undo_data_sequence,
             } => {
                 put32(out, 2);
                 put32(out, next_log_sequence);
-                put32(out, next_data_sequence);
+                put32(out, next_object_data_sequence);
+                put32(out, next_undo_data_sequence);
             }
         }
     }
@@ -240,7 +245,8 @@ impl ControlCut {
             },
             2 => ControlResume::FullyRetiredEmpty {
                 next_log_sequence: r.u32()?,
-                next_data_sequence: r.u32()?,
+                next_object_data_sequence: r.u32()?,
+                next_undo_data_sequence: r.u32()?,
             },
             _ => bail!("unknown control resume mode"),
         };
@@ -254,6 +260,256 @@ impl ControlCut {
         };
         cut.validate()?;
         Ok(cut)
+    }
+}
+
+/// Structural capture inventory, never permission to skip a prefix. The sole
+/// dependency mode pins immutable layouts and PGC authority. Full completed-
+/// epoch replacement and PGC/control rollover remain required future work.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct CaptureContract {
+    pub(crate) regions: Vec<ControlScope>,
+    pub(crate) streams: Vec<CapturedStream>,
+    pub(crate) dependencies: CaptureDependencyPolicy,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum CaptureDependencyPolicy {
+    RetainImmutableLayoutsAndPgc,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct CapturedStream {
+    pub(crate) scope: ControlScope,
+    /// Base transaction stream ID. Object and undo data namespaces are separate
+    /// physical streams, tagged 0x40000000 and 0x80000000 respectively.
+    pub(crate) stream: u32,
+    pub(crate) state: CapturedStreamState,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum CapturedStreamState {
+    /// For retained maintenance namespaces this is an observation, not a cut
+    /// permission. The semantic namespace policy must check it before use.
+    Closed(ControlCut),
+    /// No covered prefix. Recovery must start at sequence zero and retain all
+    /// genesis history. None records explicitly unallocated log state; it never
+    /// means an omitted stream is new. These are captured allocation floors,
+    /// not an instruction to skip retained log/data bytes.
+    GenesisRetained {
+        first_log: Option<ControlLogPosition>,
+        next_log_sequence: u32,
+        next_object_data_sequence: u32,
+        next_undo_data_sequence: u32,
+    },
+}
+
+impl CapturedStream {
+    fn validate(&self) -> Result<()> {
+        self.scope.validate()?;
+        ensure!(
+            self.stream <= 0x3fff_ffff,
+            "capture stream is not a base log namespace"
+        );
+        match &self.state {
+            CapturedStreamState::Closed(cut) => {
+                cut.validate()?;
+                ensure!(
+                    cut.scope == self.scope && cut.stream == self.stream,
+                    "capture closed scope/stream mismatch"
+                );
+            }
+            CapturedStreamState::GenesisRetained {
+                first_log,
+                next_log_sequence,
+                ..
+            } => match first_log {
+                Some(p) => ensure!(
+                    p.sequence == 0 && p.entry == 0 && *next_log_sequence > 0,
+                    "capture genesis anchor must start at sequence zero"
+                ),
+                None => ensure!(
+                    *next_log_sequence == 0,
+                    "unallocated genesis log has a nonzero sequence floor"
+                ),
+            },
+        }
+        Ok(())
+    }
+    fn encoded_len(&self) -> usize {
+        28 + match &self.state {
+            CapturedStreamState::Closed(c) => c.encoded_len(),
+            CapturedStreamState::GenesisRetained { first_log, .. } => {
+                16 + if first_log.is_some() { 16 } else { 0 }
+            }
+        }
+    }
+    fn encode(&self, out: &mut Vec<u8>) {
+        self.scope.encode(out);
+        put32(out, self.stream);
+        match &self.state {
+            CapturedStreamState::Closed(c) => {
+                put32(out, 0);
+                c.encode(out);
+            }
+            CapturedStreamState::GenesisRetained {
+                first_log,
+                next_log_sequence,
+                next_object_data_sequence,
+                next_undo_data_sequence,
+            } => {
+                put32(out, 1);
+                put32(out, u32::from(first_log.is_some()));
+                if let Some(p) = first_log {
+                    p.encode(out);
+                }
+                put32(out, *next_log_sequence);
+                put32(out, *next_object_data_sequence);
+                put32(out, *next_undo_data_sequence);
+            }
+        }
+    }
+    fn decode(r: &mut Reader<'_>) -> Result<Self> {
+        let scope = ControlScope::decode(r)?;
+        let stream = r.u32()?;
+        let state = match r.u32()? {
+            0 => CapturedStreamState::Closed(ControlCut::decode(r)?),
+            1 => {
+                let first_log = match r.u32()? {
+                    0 => None,
+                    1 => Some(ControlLogPosition::decode(r)?),
+                    _ => bail!("unknown capture genesis anchor tag"),
+                };
+                CapturedStreamState::GenesisRetained {
+                    first_log,
+                    next_log_sequence: r.u32()?,
+                    next_object_data_sequence: r.u32()?,
+                    next_undo_data_sequence: r.u32()?,
+                }
+            }
+            _ => bail!("unknown captured stream state"),
+        };
+        let value = Self {
+            scope,
+            stream,
+            state,
+        };
+        value.validate()?;
+        Ok(value)
+    }
+}
+
+impl CaptureContract {
+    fn validate(&self) -> Result<()> {
+        ensure!(!self.regions.is_empty(), "empty capture region inventory");
+        for scope in &self.regions {
+            scope.validate()?;
+        }
+        ensure!(
+            self.regions.windows(2).all(|p| p[0].region < p[1].region),
+            "capture regions must have unique ordered indices"
+        );
+        ensure!(
+            self.streams
+                .windows(2)
+                .all(|p| (p[0].scope, p[0].stream) < (p[1].scope, p[1].stream)),
+            "capture streams must be unique and ordered"
+        );
+        for stream in &self.streams {
+            stream.validate()?;
+            ensure!(
+                self.regions.contains(&stream.scope),
+                "capture stream scope is not inventoried"
+            );
+        }
+        Ok(())
+    }
+    fn encoded_len(&self) -> Result<usize> {
+        self.validate()?;
+        u32::try_from(self.regions.len())?;
+        u32::try_from(self.streams.len())?;
+        let mut len = 12usize
+            .checked_add(
+                self.regions
+                    .len()
+                    .checked_mul(20)
+                    .context("capture region length overflow")?,
+            )
+            .context("capture length overflow")?;
+        for stream in &self.streams {
+            len = len
+                .checked_add(4)
+                .and_then(|n| n.checked_add(stream.encoded_len()))
+                .context("capture length overflow")?;
+        }
+        u32::try_from(len)?;
+        Ok(len)
+    }
+    fn encode(&self, out: &mut Vec<u8>) {
+        match self.dependencies {
+            CaptureDependencyPolicy::RetainImmutableLayoutsAndPgc => put32(out, 0),
+        }
+        put32(out, self.regions.len() as u32);
+        for scope in &self.regions {
+            scope.encode(out);
+        }
+        put32(out, self.streams.len() as u32);
+        for stream in &self.streams {
+            put32(out, stream.encoded_len() as u32);
+            stream.encode(out);
+        }
+    }
+    fn decode(r: &mut Reader<'_>) -> Result<Self> {
+        let dependencies = match r.u32()? {
+            0 => CaptureDependencyPolicy::RetainImmutableLayoutsAndPgc,
+            _ => bail!("unknown capture dependency policy"),
+        };
+        let region_count = r.u32()? as usize;
+        let region_bytes = r.take(
+            region_count
+                .checked_mul(20)
+                .context("capture region length overflow")?,
+        )?;
+        let stream_count = r.u32()? as usize;
+        // Validate every variable frame BEFORE count-directed allocation. This
+        // also rejects malformed later entries without allocating earlier ones.
+        let stream_bytes = r.take(r.remaining())?;
+        let mut check = Reader::new(stream_bytes);
+        ensure!(
+            stream_count <= stream_bytes.len() / 48,
+            "capture stream count/length mismatch"
+        );
+        for _ in 0..stream_count {
+            let n = check.u32()? as usize;
+            let mut item = Reader::new(check.take(n)?);
+            CapturedStream::decode(&mut item)?;
+            item.end()?;
+        }
+        check.end()?;
+        let mut regions = Vec::new();
+        regions
+            .try_reserve_exact(region_count)
+            .context("capture region allocation failed")?;
+        let mut rr = Reader::new(region_bytes);
+        for _ in 0..region_count {
+            regions.push(ControlScope::decode(&mut rr)?);
+        }
+        let mut streams = Vec::new();
+        streams
+            .try_reserve_exact(stream_count)
+            .context("capture stream allocation failed")?;
+        let mut sr = Reader::new(stream_bytes);
+        for _ in 0..stream_count {
+            let n = sr.u32()? as usize;
+            streams.push(CapturedStream::decode(&mut Reader::new(sr.take(n)?))?);
+        }
+        let contract = Self {
+            regions,
+            streams,
+            dependencies,
+        };
+        contract.validate()?;
+        Ok(contract)
     }
 }
 
@@ -336,6 +592,7 @@ pub(crate) enum ControlPayload {
     },
     Cut(ControlCut),
     Floors(ControlFloors),
+    CaptureContract(CaptureContract),
 }
 
 #[derive(Debug, Eq, PartialEq, Ord, PartialOrd)]
@@ -345,6 +602,7 @@ enum PayloadKey {
     Size(u64),
     Cut(ControlScope, u32),
     Floors(ControlScope),
+    CaptureContract,
 }
 impl ControlPayload {
     pub(crate) fn class(&self) -> ControlClass {
@@ -355,6 +613,7 @@ impl ControlPayload {
             Self::Size { .. } => ControlClass::Size,
             Self::Cut(_) => ControlClass::Cut,
             Self::Floors(_) => ControlClass::Floors,
+            Self::CaptureContract(_) => ControlClass::CaptureContract,
         }
     }
     fn key(&self) -> Result<PayloadKey> {
@@ -394,6 +653,7 @@ impl ControlPayload {
             } => PayloadKey::Size(pack_tmemory_size_logical_id(*instance, *memory)?),
             Self::Cut(c) => PayloadKey::Cut(c.scope, c.stream),
             Self::Floors(f) => PayloadKey::Floors(f.scope),
+            Self::CaptureContract(_) => PayloadKey::CaptureContract,
         })
     }
     fn validate(&self) -> Result<()> {
@@ -411,6 +671,7 @@ impl ControlPayload {
             }
             Self::Cut(c) => c.validate()?,
             Self::Floors(f) => f.validate()?,
+            Self::CaptureContract(c) => c.validate()?,
             _ => {}
         }
         Ok(())
@@ -430,6 +691,7 @@ impl ControlPayload {
             Self::Size { .. } => 20,
             Self::Cut(c) => c.encoded_len(),
             Self::Floors(_) => 72,
+            Self::CaptureContract(c) => c.encoded_len()?,
         };
         u32::try_from(n).context("control payload exceeds u32 framing")?;
         Ok(n)
@@ -476,6 +738,7 @@ impl ControlPayload {
             }
             Self::Cut(c) => c.encode(out),
             Self::Floors(f) => f.encode(out),
+            Self::CaptureContract(c) => c.encode(out),
         }
         Ok(())
     }
@@ -546,6 +809,9 @@ impl ControlPayload {
             }
             ControlClass::Cut => Self::Cut(ControlCut::decode(&mut r)?),
             ControlClass::Floors => Self::Floors(ControlFloors::decode(&mut r)?),
+            ControlClass::CaptureContract => {
+                Self::CaptureContract(CaptureContract::decode(&mut r)?)
+            }
         };
         r.end()?;
         payload.validate()?;
@@ -700,6 +966,25 @@ impl ControlBatchAccumulator {
     /// scopes, nonce and class counts are included. No native-layout hashing.
     pub(crate) fn finish(self) -> Result<(ControlEnvelope, Vec<ControlCarrier>)> {
         ensure!(!self.poisoned, "control batch requires restart");
+        if let Some(contract) = self.records.values().find_map(|c| match &c.payload {
+            ControlPayload::CaptureContract(contract) => Some(contract),
+            _ => None,
+        }) {
+            ensure!(
+                contract.regions.contains(&self.id.scope),
+                "capture publisher scope is not inventoried"
+            );
+            for record in self.records.values() {
+                if let ControlPayload::Cut(cut) = &record.payload {
+                    ensure!(
+                        contract.streams.iter().any(
+                            |s| matches!(&s.state, CapturedStreamState::Closed(c) if c == cut)
+                        ),
+                        "standalone cut differs from capture inventory"
+                    );
+                }
+            }
+        }
         let mut counts = [0u64; CONTROL_CLASS_COUNT];
         let mut total = 0u64;
         for (&ordinal, c) in &self.records {
