@@ -1,0 +1,812 @@
+{
+  "scope": "real-file sparse numeric-ID measurement and qualification of custom transactional/persistent GC; native WasmGC unchanged",
+  "format": "transaction-gc-sparse-v1",
+  "audit_utc": "2026-10-26T23:09:57.966952+00:00",
+  "report": {
+    "path": "docs/shisoft/2026-10-26-gc-sparse-id-measurements.md",
+    "sha256": "d3130b40d183f218d02a9212245deed9cf65b4baaea1b7fdbfe887989789b1d2"
+  },
+  "build_source": {
+    "base_commit": "ef78d88c44b157adc0e00796c8296927cbfedb2d",
+    "frozen_source_manifest": "/tmp/transaction-gc-semantic-cleanup-sources.json",
+    "frozen_source_manifest_sha256": "294db29bcf8d5f196d3949603c6d774be8ebca9e5344437ad06f817989256082",
+    "frozen_manifest_contents": {
+      "base_commit": "ef78d88c44b157adc0e00796c8296927cbfedb2d",
+      "sources": {
+        "crates/wasmtime/src/runtime/transaction/durable_gc/cleaner.rs": "b9ef970b99ce21832761880a579215a509371e4bf7963e2df05f3f7b73525d8b",
+        "crates/wasmtime/src/runtime/transaction/durable_gc_sparse_measurement_tests.rs": "cb49f4522aef7735a53baad85f075f43d99c1162e5970f301b6022e61eb7b634",
+        "crates/wasmtime/src/runtime/transaction/mod.rs": "5653127e5f5eade42b0fc6a220b001892382438248561c7dd41809419c797134",
+        "crates/wasmtime/src/runtime/transaction/object_heap.rs": "507d81ab77df8c3699e5e445b973e7f56111d78381385193e1f1409379e9da04",
+        "crates/wasmtime/src/runtime/transaction/object_table.rs": "643a4ea868979068d31a90597fe884c630747e033b74fe5fba0918a1d38e5aa3",
+        "crates/wasmtime/src/runtime/transaction/object_table/chunk_cleanup.rs": "c449a91ade21afab9eed994a0bebd773a5fba4cdf2776ac80a7ab806adf3c9c9",
+        "crates/wasmtime/src/runtime/transaction/object_table/chunk_cleanup_tests.rs": "33de5a0cf2ac41429c552a7b8b93eeded3dd2fa683c16f4f1d09d2df21489d61",
+        "crates/wasmtime/src/runtime/transaction/persist/gc_control.rs": "f69eaf6068a1075f4fb70e045b5a58eb82a34fc50745068201c885605ee18212",
+        "crates/wasmtime/src/runtime/transaction/persist/gc_control/tests.rs": "693f6f9171624dccae233efc84c87d7523e7e1502a6877110262bf6b8439e8e7",
+        "crates/wasmtime/src/runtime/transaction/region_runtime.rs": "5310cf84f7a43fd1ce0b19de530cadd3fd88ef070854c6b593e3228f39c68baa",
+        "crates/wasmtime/src/runtime/transaction/region_runtime/source_leases.rs": "2dbf7e6c7e909fa97e92a8ded45ef89db553e9194c7cafb57e57704022f486f7",
+        "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery.rs": "d8ee398664f5fd664a7010ce72d687d3dcac534db7cb5171b7dc2dc06cf53101",
+        "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control.rs": "9e4f11ee3444ed764d53ca7557b7eb701b358f57c4480267c188acd801261635",
+        "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/certified_start.rs": "c84ecff666a0813bacf5703f5020f52730b92fca25e59f7220e0749ae2d1ad6b",
+        "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/semantic.rs": "0425908d9c8e12182033dde935ad76d038d298c17dc6c16bbcb69364d0ea2aba",
+        "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/semantic/tests.rs": "7e07c716c6cc07f60c6c679362ed5324761ca8bbd49c2c35b3c479acec6c6af8"
+      }
+    },
+    "current_frozen_source_hash_checks": {
+      "crates/wasmtime/src/runtime/transaction/durable_gc/cleaner.rs": {
+        "recorded_sha256": "b9ef970b99ce21832761880a579215a509371e4bf7963e2df05f3f7b73525d8b",
+        "current_sha256": "b9ef970b99ce21832761880a579215a509371e4bf7963e2df05f3f7b73525d8b",
+        "current_sha256_matches_frozen": true
+      },
+      "crates/wasmtime/src/runtime/transaction/durable_gc_sparse_measurement_tests.rs": {
+        "recorded_sha256": "cb49f4522aef7735a53baad85f075f43d99c1162e5970f301b6022e61eb7b634",
+        "current_sha256": "cb49f4522aef7735a53baad85f075f43d99c1162e5970f301b6022e61eb7b634",
+        "current_sha256_matches_frozen": true
+      },
+      "crates/wasmtime/src/runtime/transaction/mod.rs": {
+        "recorded_sha256": "5653127e5f5eade42b0fc6a220b001892382438248561c7dd41809419c797134",
+        "current_sha256": "5653127e5f5eade42b0fc6a220b001892382438248561c7dd41809419c797134",
+        "current_sha256_matches_frozen": true
+      },
+      "crates/wasmtime/src/runtime/transaction/object_heap.rs": {
+        "recorded_sha256": "507d81ab77df8c3699e5e445b973e7f56111d78381385193e1f1409379e9da04",
+        "current_sha256": "507d81ab77df8c3699e5e445b973e7f56111d78381385193e1f1409379e9da04",
+        "current_sha256_matches_frozen": true
+      },
+      "crates/wasmtime/src/runtime/transaction/object_table.rs": {
+        "recorded_sha256": "643a4ea868979068d31a90597fe884c630747e033b74fe5fba0918a1d38e5aa3",
+        "current_sha256": "643a4ea868979068d31a90597fe884c630747e033b74fe5fba0918a1d38e5aa3",
+        "current_sha256_matches_frozen": true
+      },
+      "crates/wasmtime/src/runtime/transaction/object_table/chunk_cleanup.rs": {
+        "recorded_sha256": "c449a91ade21afab9eed994a0bebd773a5fba4cdf2776ac80a7ab806adf3c9c9",
+        "current_sha256": "c449a91ade21afab9eed994a0bebd773a5fba4cdf2776ac80a7ab806adf3c9c9",
+        "current_sha256_matches_frozen": true
+      },
+      "crates/wasmtime/src/runtime/transaction/object_table/chunk_cleanup_tests.rs": {
+        "recorded_sha256": "33de5a0cf2ac41429c552a7b8b93eeded3dd2fa683c16f4f1d09d2df21489d61",
+        "current_sha256": "33de5a0cf2ac41429c552a7b8b93eeded3dd2fa683c16f4f1d09d2df21489d61",
+        "current_sha256_matches_frozen": true
+      },
+      "crates/wasmtime/src/runtime/transaction/persist/gc_control.rs": {
+        "recorded_sha256": "f69eaf6068a1075f4fb70e045b5a58eb82a34fc50745068201c885605ee18212",
+        "current_sha256": "f69eaf6068a1075f4fb70e045b5a58eb82a34fc50745068201c885605ee18212",
+        "current_sha256_matches_frozen": true
+      },
+      "crates/wasmtime/src/runtime/transaction/persist/gc_control/tests.rs": {
+        "recorded_sha256": "693f6f9171624dccae233efc84c87d7523e7e1502a6877110262bf6b8439e8e7",
+        "current_sha256": "693f6f9171624dccae233efc84c87d7523e7e1502a6877110262bf6b8439e8e7",
+        "current_sha256_matches_frozen": true
+      },
+      "crates/wasmtime/src/runtime/transaction/region_runtime.rs": {
+        "recorded_sha256": "5310cf84f7a43fd1ce0b19de530cadd3fd88ef070854c6b593e3228f39c68baa",
+        "current_sha256": "91e1dcca050a8335b7bed7293bc61d01994b1999e05434c2b303689dc44761d0",
+        "current_sha256_matches_frozen": false
+      },
+      "crates/wasmtime/src/runtime/transaction/region_runtime/source_leases.rs": {
+        "recorded_sha256": "2dbf7e6c7e909fa97e92a8ded45ef89db553e9194c7cafb57e57704022f486f7",
+        "current_sha256": "2dbf7e6c7e909fa97e92a8ded45ef89db553e9194c7cafb57e57704022f486f7",
+        "current_sha256_matches_frozen": true
+      },
+      "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery.rs": {
+        "recorded_sha256": "d8ee398664f5fd664a7010ce72d687d3dcac534db7cb5171b7dc2dc06cf53101",
+        "current_sha256": "d8ee398664f5fd664a7010ce72d687d3dcac534db7cb5171b7dc2dc06cf53101",
+        "current_sha256_matches_frozen": true
+      },
+      "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control.rs": {
+        "recorded_sha256": "9e4f11ee3444ed764d53ca7557b7eb701b358f57c4480267c188acd801261635",
+        "current_sha256": "9e4f11ee3444ed764d53ca7557b7eb701b358f57c4480267c188acd801261635",
+        "current_sha256_matches_frozen": true
+      },
+      "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/certified_start.rs": {
+        "recorded_sha256": "c84ecff666a0813bacf5703f5020f52730b92fca25e59f7220e0749ae2d1ad6b",
+        "current_sha256": "c84ecff666a0813bacf5703f5020f52730b92fca25e59f7220e0749ae2d1ad6b",
+        "current_sha256_matches_frozen": true
+      },
+      "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/semantic.rs": {
+        "recorded_sha256": "0425908d9c8e12182033dde935ad76d038d298c17dc6c16bbcb69364d0ea2aba",
+        "current_sha256": "0425908d9c8e12182033dde935ad76d038d298c17dc6c16bbcb69364d0ea2aba",
+        "current_sha256_matches_frozen": true
+      },
+      "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/semantic/tests.rs": {
+        "recorded_sha256": "7e07c716c6cc07f60c6c679362ed5324761ca8bbd49c2c35b3c479acec6c6af8",
+        "current_sha256": "7e07c716c6cc07f60c6c679362ed5324761ca8bbd49c2c35b3c479acec6c6af8",
+        "current_sha256_matches_frozen": true
+      }
+    },
+    "checkout_head_at_audit": "96eb2540eb34b64087c3f9443a14422dc31fbf0a",
+    "measured_build_commit": null,
+    "explanation": "Both executable runs used base plus dirty/untracked sources recorded in the frozen manifest. Execution HEAD alone, staging state and later checkpoint do not identify the compiled build."
+  },
+  "configurations": {
+    "default": {
+      "binary_path": "/home/shisoft/Dropbox/Code/Research/wasmtime/target/debug/build/wasmtime/a5b5994cc8517458/out/wasmtime-a5b5994cc8517458",
+      "binary_sha256": "4efa1cc1fab4492e5d9d038b91d23dbe2a9f8c5577dd49e8f728c2a9643d37c5",
+      "current_binary_hash_matches_saved": true,
+      "binary_size_bytes": 544560832,
+      "ledger": "/tmp/transaction-gc-sparse-default.jsonl",
+      "log": "/tmp/transaction-gc-sparse-default.log",
+      "started_unix_seconds": 1793055879,
+      "started_utc": "2026-10-26T23:04:39+00:00",
+      "execution_time_head": "ef78d88c44b157adc0e00796c8296927cbfedb2d",
+      "execution_time_source_status": "M crates/wasmtime/src/runtime/transaction/durable_gc/cleaner.rs\n M crates/wasmtime/src/runtime/transaction/mod.rs\n M crates/wasmtime/src/runtime/transaction/object_heap.rs\n M crates/wasmtime/src/runtime/transaction/object_table.rs\n M crates/wasmtime/src/runtime/transaction/persist/gc_control.rs\n M crates/wasmtime/src/runtime/transaction/persist/gc_control/tests.rs\n M crates/wasmtime/src/runtime/transaction/region_runtime.rs\n M crates/wasmtime/src/runtime/transaction/region_runtime/source_leases.rs\n M crates/wasmtime/src/runtime/vm/memory/tmemory/recovery.rs\n M crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control.rs\n M crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/certified_start.rs\n M docs/shisoft/2026-10-26-gc-execution-ledger.md\n?? crates/wasmtime/src/runtime/transaction/durable_gc_sparse_measurement_tests.rs\n?? crates/wasmtime/src/runtime/transaction/object_table/\n?? crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/semantic.rs\n?? crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/semantic/\n?? docs/shisoft/gc-evidence/2026-10-26-capture-inventory-tlc.json\n?? tests/transaction_gc_tla/scan_capture_inventory/",
+      "compiled_relevant_features": [
+        "std",
+        "runtime",
+        "cranelift",
+        "wat",
+        "gc",
+        "gc-copying",
+        "gc-drc",
+        "gc-null",
+        "transaction",
+        "transaction-cc-lockbased"
+      ],
+      "full_compiled_feature_list": null,
+      "debug_assertions": true,
+      "execution_environment": {
+        "CARGO_BUILD_JOBS": null,
+        "CARGO_NET_OFFLINE": "true",
+        "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target"
+      },
+      "original_build_command": null,
+      "reproduction_argv": [
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/target/debug/build/wasmtime/a5b5994cc8517458/out/wasmtime-a5b5994cc8517458",
+        "runtime::transaction::durable_gc_sparse_measurement_tests::durable_gc_sparse_numeric_id_measurements",
+        "--ignored",
+        "--exact",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "reproduction_environment": {
+        "WASMTIME_GC_SPARSE_LEDGER": "NEW_JSONL_PATH",
+        "WASMTIME_GC_SPARSE_CASES": "compact,sparse",
+        "WASMTIME_GC_SPARSE_IDS": "0,1048576,1099511627776",
+        "WASMTIME_GC_SPARSE_ROUNDS": "3",
+        "WASMTIME_GC_SPARSE_LOG_BLOCKS": "256",
+        "WASMTIME_GC_SPARSE_STORAGE_DIR": "/tmp"
+      },
+      "completed_record_counts": {
+        "records": 12,
+        "measurement_rows": 6,
+        "scenario_summaries": 2
+      }
+    },
+    "mvcc": {
+      "binary_path": "/home/shisoft/Dropbox/Code/Research/wasmtime/target/debug/build/wasmtime/5ca35f043b5f674a/out/wasmtime-5ca35f043b5f674a",
+      "binary_sha256": "211d5db741cca3f1e81f8b9cd85f59dca9fdefa7728beb3984a22c2f02b69480",
+      "current_binary_hash_matches_saved": true,
+      "binary_size_bytes": 570432656,
+      "ledger": "/tmp/transaction-gc-sparse-mvcc.jsonl",
+      "log": "/tmp/transaction-gc-sparse-mvcc.log",
+      "started_unix_seconds": 1793055969,
+      "started_utc": "2026-10-26T23:06:09+00:00",
+      "execution_time_head": "ef78d88c44b157adc0e00796c8296927cbfedb2d",
+      "execution_time_source_status": "M crates/wasmtime/src/runtime/transaction/durable_gc/cleaner.rs\n M crates/wasmtime/src/runtime/transaction/mod.rs\n M crates/wasmtime/src/runtime/transaction/object_heap.rs\n M crates/wasmtime/src/runtime/transaction/object_table.rs\n M crates/wasmtime/src/runtime/transaction/persist/gc_control.rs\n M crates/wasmtime/src/runtime/transaction/persist/gc_control/tests.rs\n M crates/wasmtime/src/runtime/transaction/region_runtime.rs\n M crates/wasmtime/src/runtime/transaction/region_runtime/source_leases.rs\n M crates/wasmtime/src/runtime/vm/memory/tmemory/recovery.rs\n M crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control.rs\n M crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/certified_start.rs\n M docs/shisoft/2026-10-26-gc-execution-ledger.md\n?? crates/wasmtime/src/runtime/transaction/durable_gc_sparse_measurement_tests.rs\n?? crates/wasmtime/src/runtime/transaction/object_table/\n?? crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/semantic.rs\n?? crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/semantic/\n?? docs/shisoft/gc-evidence/2026-10-26-capture-inventory-tlc.json\n?? tests/transaction_gc_tla/scan_capture_inventory/",
+      "compiled_relevant_features": [
+        "std",
+        "runtime",
+        "cranelift",
+        "wat",
+        "gc",
+        "gc-copying",
+        "gc-drc",
+        "gc-null",
+        "transaction",
+        "transaction-mvcc",
+        "transaction-cc-lockbased"
+      ],
+      "full_compiled_feature_list": null,
+      "debug_assertions": true,
+      "execution_environment": {
+        "CARGO_BUILD_JOBS": null,
+        "CARGO_NET_OFFLINE": "true",
+        "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target"
+      },
+      "original_build_command": null,
+      "reproduction_argv": [
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/target/debug/build/wasmtime/5ca35f043b5f674a/out/wasmtime-5ca35f043b5f674a",
+        "runtime::transaction::durable_gc_sparse_measurement_tests::durable_gc_sparse_numeric_id_measurements",
+        "--ignored",
+        "--exact",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "reproduction_environment": {
+        "WASMTIME_GC_SPARSE_LEDGER": "NEW_JSONL_PATH",
+        "WASMTIME_GC_SPARSE_CASES": "compact,sparse",
+        "WASMTIME_GC_SPARSE_IDS": "0,1048576,1099511627776",
+        "WASMTIME_GC_SPARSE_ROUNDS": "3",
+        "WASMTIME_GC_SPARSE_LOG_BLOCKS": "256",
+        "WASMTIME_GC_SPARSE_STORAGE_DIR": "/tmp"
+      },
+      "completed_record_counts": {
+        "records": 12,
+        "measurement_rows": 6,
+        "scenario_summaries": 2
+      }
+    }
+  },
+  "workload": {
+    "compact_ids": [
+      0,
+      1,
+      2
+    ],
+    "sparse_ids": [
+      0,
+      1048576,
+      1099511627776
+    ],
+    "live_nodes": 3,
+    "resident_slot_candidates": 3,
+    "logical_high_water": {
+      "compact": 3,
+      "sparse": 1099511627777
+    },
+    "rounds": 3,
+    "values": [
+      10,
+      20,
+      30
+    ],
+    "graph": "three-node directed cycle, two root aliases, third root null",
+    "seed": null,
+    "allocation": "existing private runtime frontier before normal guest publications; no production API addition",
+    "log_blocks": 256,
+    "log_block_bytes": 524288,
+    "gc": {
+      "max_calls": 100000,
+      "max_slices": 64,
+      "metadata_cache_bytes": null,
+      "metadata_work": 16384,
+      "slice_bytes": 65536,
+      "slice_work": 1024,
+      "slices_per_batch": 8
+    }
+  },
+  "metrics": [
+    {
+      "case": "compact",
+      "numeric_ids": [
+        0,
+        1,
+        2
+      ],
+      "live_objects": 3,
+      "resident_slot_candidates": 3,
+      "logical_slot_high_water": 3,
+      "gc_api_ns": 14109586,
+      "metadata_scan_ns": 6713835,
+      "root_materialization_ns": 279928,
+      "store_open_ns": 9428922,
+      "copied_bytes_gc_report": 0,
+      "durable_metadata_bytes": 76350,
+      "retired_chunk_events": 0,
+      "device_bytes": null,
+      "gc_component_peak_bytes": null,
+      "resident_metadata_bytes": null,
+      "final_storage": {
+        "allocated_bytes": 1675264,
+        "files": [
+          {
+            "allocated_bytes": 1671168,
+            "logical_bytes": 134217728,
+            "name": "log"
+          },
+          {
+            "allocated_bytes": 4096,
+            "logical_bytes": 452,
+            "name": "log.module"
+          }
+        ],
+        "logical_bytes": 134218180,
+        "scope": "file length and Unix st_blocks * 512; neither is write traffic"
+      },
+      "configuration": "default",
+      "metadata_scan_observations": 4,
+      "store_open_observations": 3,
+      "gc_collections": 3,
+      "slices": 840,
+      "durable_batches": 6,
+      "max_sampled_process_hwm_bytes": 75390976,
+      "max_sampled_process_rss_bytes": 75390976,
+      "per_round_metadata_bytes": [
+        25450,
+        25450,
+        25450
+      ],
+      "per_entry_memory_estimate_bytes": null
+    },
+    {
+      "case": "sparse",
+      "numeric_ids": [
+        0,
+        1048576,
+        1099511627776
+      ],
+      "live_objects": 3,
+      "resident_slot_candidates": 3,
+      "logical_slot_high_water": 1099511627777,
+      "gc_api_ns": 27373214,
+      "metadata_scan_ns": 6400934,
+      "root_materialization_ns": 258409,
+      "store_open_ns": 10655060,
+      "copied_bytes_gc_report": 0,
+      "durable_metadata_bytes": 223770,
+      "retired_chunk_events": 0,
+      "device_bytes": null,
+      "gc_component_peak_bytes": null,
+      "resident_metadata_bytes": null,
+      "final_storage": {
+        "allocated_bytes": 1826816,
+        "files": [
+          {
+            "allocated_bytes": 1822720,
+            "logical_bytes": 134217728,
+            "name": "log"
+          },
+          {
+            "allocated_bytes": 4096,
+            "logical_bytes": 452,
+            "name": "log.module"
+          }
+        ],
+        "logical_bytes": 134218180,
+        "scope": "file length and Unix st_blocks * 512; neither is write traffic"
+      },
+      "configuration": "default",
+      "metadata_scan_observations": 4,
+      "store_open_observations": 3,
+      "gc_collections": 3,
+      "slices": 844,
+      "durable_batches": 6,
+      "max_sampled_process_hwm_bytes": 76320768,
+      "max_sampled_process_rss_bytes": 76320768,
+      "per_round_metadata_bytes": [
+        74590,
+        74590,
+        74590
+      ],
+      "per_entry_memory_estimate_bytes": null
+    },
+    {
+      "case": "compact",
+      "numeric_ids": [
+        0,
+        1,
+        2
+      ],
+      "live_objects": 3,
+      "resident_slot_candidates": 3,
+      "logical_slot_high_water": 3,
+      "gc_api_ns": 14401256,
+      "metadata_scan_ns": 7074235,
+      "root_materialization_ns": 281670,
+      "store_open_ns": 9236723,
+      "copied_bytes_gc_report": 0,
+      "durable_metadata_bytes": 76350,
+      "retired_chunk_events": 0,
+      "device_bytes": null,
+      "gc_component_peak_bytes": null,
+      "resident_metadata_bytes": null,
+      "final_storage": {
+        "allocated_bytes": 1675264,
+        "files": [
+          {
+            "allocated_bytes": 1671168,
+            "logical_bytes": 134217728,
+            "name": "log"
+          },
+          {
+            "allocated_bytes": 4096,
+            "logical_bytes": 452,
+            "name": "log.module"
+          }
+        ],
+        "logical_bytes": 134218180,
+        "scope": "file length and Unix st_blocks * 512; neither is write traffic"
+      },
+      "configuration": "mvcc",
+      "metadata_scan_observations": 4,
+      "store_open_observations": 3,
+      "gc_collections": 3,
+      "slices": 840,
+      "durable_batches": 6,
+      "max_sampled_process_hwm_bytes": 78024704,
+      "max_sampled_process_rss_bytes": 78024704,
+      "per_round_metadata_bytes": [
+        25450,
+        25450,
+        25450
+      ],
+      "per_entry_memory_estimate_bytes": null
+    },
+    {
+      "case": "sparse",
+      "numeric_ids": [
+        0,
+        1048576,
+        1099511627776
+      ],
+      "live_objects": 3,
+      "resident_slot_candidates": 3,
+      "logical_slot_high_water": 1099511627777,
+      "gc_api_ns": 28555993,
+      "metadata_scan_ns": 6585384,
+      "root_materialization_ns": 242810,
+      "store_open_ns": 10583731,
+      "copied_bytes_gc_report": 0,
+      "durable_metadata_bytes": 223770,
+      "retired_chunk_events": 0,
+      "device_bytes": null,
+      "gc_component_peak_bytes": null,
+      "resident_metadata_bytes": null,
+      "final_storage": {
+        "allocated_bytes": 1826816,
+        "files": [
+          {
+            "allocated_bytes": 1822720,
+            "logical_bytes": 134217728,
+            "name": "log"
+          },
+          {
+            "allocated_bytes": 4096,
+            "logical_bytes": 452,
+            "name": "log.module"
+          }
+        ],
+        "logical_bytes": 134218180,
+        "scope": "file length and Unix st_blocks * 512; neither is write traffic"
+      },
+      "configuration": "mvcc",
+      "metadata_scan_observations": 4,
+      "store_open_observations": 3,
+      "gc_collections": 3,
+      "slices": 844,
+      "durable_batches": 6,
+      "max_sampled_process_hwm_bytes": 78409728,
+      "max_sampled_process_rss_bytes": 78409728,
+      "per_round_metadata_bytes": [
+        74590,
+        74590,
+        74590
+      ],
+      "per_entry_memory_estimate_bytes": null
+    }
+  ],
+  "metadata_amplification_explanation": {
+    "status": "source-derived accounting matches measured payload delta exactly; not separately instrumented page-count telemetry",
+    "leaf_width_identities": 256,
+    "index_levels": 14,
+    "index_fanout": 16,
+    "encoded_page_ref_bytes": 80,
+    "leaf_encoded_bytes": 2324,
+    "index_encoded_bytes": 1589,
+    "leaf_plus_full_ancestor_path_payload_bytes": 24570,
+    "compact_leaf_keys": [
+      0
+    ],
+    "sparse_leaf_keys": [
+      0,
+      4096,
+      4294967296
+    ],
+    "full_paths_appended_per_dirty_leaf": 1,
+    "additional_paths_per_round": 2,
+    "additional_payload_bytes_per_round": 49140,
+    "additional_payload_bytes_three_rounds": 147420,
+    "measured_compact_payload_bytes_per_round": 25450,
+    "measured_sparse_payload_bytes_per_round": 74590,
+    "common_payload_remainder_per_round": 880,
+    "common_remainder_scope": "algebraic shared remainder; no uninstrumented breakdown by manifest/root/frontier subtype is claimed",
+    "metadata_ratio_sparse_over_compact": 2.930844793713163,
+    "tree_depth_change": false,
+    "application_payload_framing_bytes_excluded_per_page": 44,
+    "sources": {
+      "crates/wasmtime/src/runtime/transaction/durable_gc/paged.rs": {
+        "sha256": "6799af3ce90fb6bd36e3e25371e38ff2e9daddf52e9de53e7f70a1b49d24cd02",
+        "unchanged_from_tested_base": "ef78d88c44b157adc0e00796c8296927cbfedb2d"
+      },
+      "crates/wasmtime/src/runtime/transaction/durable_gc/page_store.rs": {
+        "sha256": "0a852916e5734cabd3dfea3b28c20f2ece182962a1cdbfc4cea2fcf38a977762",
+        "unchanged_from_tested_base": "ef78d88c44b157adc0e00796c8296927cbfedb2d"
+      },
+      "crates/wasmtime/src/runtime/transaction/state.rs": {
+        "sha256": "0950fd4ae78b1c27cb14064f4f23aeeea95dd3400828cc8eb3d8e9e7d3f0c5b4",
+        "unchanged_from_tested_base": "ef78d88c44b157adc0e00796c8296927cbfedb2d"
+      }
+    }
+  },
+  "validation": {
+    "independent_paired_audit": {
+      "verified": true,
+      "ledgers": [
+        {
+          "ledger": "/tmp/transaction-gc-sparse-default.jsonl",
+          "format": "transaction-gc-sparse-v1",
+          "verified_measurement_rows": 6,
+          "verified_scenario_summaries": 2,
+          "compiled_relevant_features": [
+            "std",
+            "runtime",
+            "cranelift",
+            "wat",
+            "gc",
+            "gc-copying",
+            "gc-drc",
+            "gc-null",
+            "transaction",
+            "transaction-cc-lockbased"
+          ],
+          "source_commit_at_execution": "ef78d88c44b157adc0e00796c8296927cbfedb2d",
+          "verified_binary_build_commit": null,
+          "scope": "ledger integrity and recorded assertions; not independent replay of physical storage",
+          "scenarios": [
+            {
+              "case": "compact",
+              "numeric_ids": [
+                0,
+                1,
+                2
+              ],
+              "live_objects": 3,
+              "resident_slot_candidates": 3,
+              "logical_slot_high_water": 3,
+              "gc_api_ns": 14109586,
+              "metadata_scan_ns": 6713835,
+              "root_materialization_ns": 279928,
+              "store_open_ns": 9428922,
+              "copied_bytes_gc_report": 0,
+              "durable_metadata_bytes": 76350,
+              "retired_chunk_events": 0,
+              "device_bytes": null,
+              "gc_component_peak_bytes": null,
+              "resident_metadata_bytes": null,
+              "final_storage": {
+                "allocated_bytes": 1675264,
+                "files": [
+                  {
+                    "allocated_bytes": 1671168,
+                    "logical_bytes": 134217728,
+                    "name": "log"
+                  },
+                  {
+                    "allocated_bytes": 4096,
+                    "logical_bytes": 452,
+                    "name": "log.module"
+                  }
+                ],
+                "logical_bytes": 134218180,
+                "scope": "file length and Unix st_blocks * 512; neither is write traffic"
+              }
+            },
+            {
+              "case": "sparse",
+              "numeric_ids": [
+                0,
+                1048576,
+                1099511627776
+              ],
+              "live_objects": 3,
+              "resident_slot_candidates": 3,
+              "logical_slot_high_water": 1099511627777,
+              "gc_api_ns": 27373214,
+              "metadata_scan_ns": 6400934,
+              "root_materialization_ns": 258409,
+              "store_open_ns": 10655060,
+              "copied_bytes_gc_report": 0,
+              "durable_metadata_bytes": 223770,
+              "retired_chunk_events": 0,
+              "device_bytes": null,
+              "gc_component_peak_bytes": null,
+              "resident_metadata_bytes": null,
+              "final_storage": {
+                "allocated_bytes": 1826816,
+                "files": [
+                  {
+                    "allocated_bytes": 1822720,
+                    "logical_bytes": 134217728,
+                    "name": "log"
+                  },
+                  {
+                    "allocated_bytes": 4096,
+                    "logical_bytes": 452,
+                    "name": "log.module"
+                  }
+                ],
+                "logical_bytes": 134218180,
+                "scope": "file length and Unix st_blocks * 512; neither is write traffic"
+              }
+            }
+          ]
+        },
+        {
+          "ledger": "/tmp/transaction-gc-sparse-mvcc.jsonl",
+          "format": "transaction-gc-sparse-v1",
+          "verified_measurement_rows": 6,
+          "verified_scenario_summaries": 2,
+          "compiled_relevant_features": [
+            "std",
+            "runtime",
+            "cranelift",
+            "wat",
+            "gc",
+            "gc-copying",
+            "gc-drc",
+            "gc-null",
+            "transaction",
+            "transaction-mvcc",
+            "transaction-cc-lockbased"
+          ],
+          "source_commit_at_execution": "ef78d88c44b157adc0e00796c8296927cbfedb2d",
+          "verified_binary_build_commit": null,
+          "scope": "ledger integrity and recorded assertions; not independent replay of physical storage",
+          "scenarios": [
+            {
+              "case": "compact",
+              "numeric_ids": [
+                0,
+                1,
+                2
+              ],
+              "live_objects": 3,
+              "resident_slot_candidates": 3,
+              "logical_slot_high_water": 3,
+              "gc_api_ns": 14401256,
+              "metadata_scan_ns": 7074235,
+              "root_materialization_ns": 281670,
+              "store_open_ns": 9236723,
+              "copied_bytes_gc_report": 0,
+              "durable_metadata_bytes": 76350,
+              "retired_chunk_events": 0,
+              "device_bytes": null,
+              "gc_component_peak_bytes": null,
+              "resident_metadata_bytes": null,
+              "final_storage": {
+                "allocated_bytes": 1675264,
+                "files": [
+                  {
+                    "allocated_bytes": 1671168,
+                    "logical_bytes": 134217728,
+                    "name": "log"
+                  },
+                  {
+                    "allocated_bytes": 4096,
+                    "logical_bytes": 452,
+                    "name": "log.module"
+                  }
+                ],
+                "logical_bytes": 134218180,
+                "scope": "file length and Unix st_blocks * 512; neither is write traffic"
+              }
+            },
+            {
+              "case": "sparse",
+              "numeric_ids": [
+                0,
+                1048576,
+                1099511627776
+              ],
+              "live_objects": 3,
+              "resident_slot_candidates": 3,
+              "logical_slot_high_water": 1099511627777,
+              "gc_api_ns": 28555993,
+              "metadata_scan_ns": 6585384,
+              "root_materialization_ns": 242810,
+              "store_open_ns": 10583731,
+              "copied_bytes_gc_report": 0,
+              "durable_metadata_bytes": 223770,
+              "retired_chunk_events": 0,
+              "device_bytes": null,
+              "gc_component_peak_bytes": null,
+              "resident_metadata_bytes": null,
+              "final_storage": {
+                "allocated_bytes": 1826816,
+                "files": [
+                  {
+                    "allocated_bytes": 1822720,
+                    "logical_bytes": 134217728,
+                    "name": "log"
+                  },
+                  {
+                    "allocated_bytes": 4096,
+                    "logical_bytes": 452,
+                    "name": "log.module"
+                  }
+                ],
+                "logical_bytes": 134218180,
+                "scope": "file length and Unix st_blocks * 512; neither is write traffic"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "checker_synthetic_self_tests": {
+      "passed": 10,
+      "scope": "checker only, not runtime behavior"
+    },
+    "rust_exact_test_results": {
+      "default": "1 passed; 0 failed",
+      "mvcc": "1 passed; 0 failed"
+    },
+    "scope": "ledger integrity and runtime assertions, not independent physical-storage oracle replay"
+  },
+  "filesystem_at_audit": {
+    "filesystems": [
+      {
+        "target": "/tmp",
+        "source": "tmpfs",
+        "fstype": "tmpfs"
+      }
+    ]
+  },
+  "unsupported": {
+    "actual_device_bytes": null,
+    "application_request_bytes": null,
+    "gc_component_peak_bytes": null,
+    "resident_metadata_bytes": null,
+    "per_entry_memory_estimate_bytes": null,
+    "live_bytes": null,
+    "free_bytes": null,
+    "actual_workload_copy_decode_counts": null,
+    "full_compiled_feature_list": null
+  },
+  "limits": {
+    "retirement_history_bounded": false,
+    "process_memory_scope": "whole-process RSS and cumulative HWM; compact runs first in same process; no component peak or per-entry attribution",
+    "timing_scope": "one descriptive run per config/case; no confidence intervals/cache reset/device throughput claims",
+    "storage_scope": "logical file sizes and st_blocks*512 allocation; not write traffic",
+    "coverage": "all three nodes remain live; no dead-graph retirement qualification"
+  },
+  "artifacts": {
+    "/tmp/transaction-gc-semantic-cleanup-sources.json": {
+      "sha256": "294db29bcf8d5f196d3949603c6d774be8ebca9e5344437ad06f817989256082",
+      "bytes": 2350
+    },
+    "/tmp/transaction-gc-sparse-paired-verification.json": {
+      "sha256": "762e43b249a61e37730a317ff584d01dbdfdebe5aff06845b2ff243ed7af28dd",
+      "bytes": 6237
+    },
+    "/tmp/transaction-gc-sparse-verification/paired-independent-audit.json": {
+      "sha256": "762e43b249a61e37730a317ff584d01dbdfdebe5aff06845b2ff243ed7af28dd",
+      "bytes": 6237
+    },
+    "/tmp/transaction-gc-sparse-verification/verify_sparse_ledgers.py": {
+      "sha256": "0da284019a167a3c75fe6b8417b39b34a4aae633f5e916cb6be004d06f5ead46",
+      "bytes": 13225
+    },
+    "/tmp/transaction-gc-sparse-verification/test_checker.py": {
+      "sha256": "bcc6b09099da31aa9046203d8fe35cc5f9175a98d8b84db93337caf2a9c6a8be",
+      "bytes": 5354
+    },
+    "/tmp/transaction-gc-sparse-verification/CHECKLIST.md": {
+      "sha256": "8fc794f420438647a1587cb12d93a6a03bed3d399d4607a14f372ceb4c501841",
+      "bytes": 3546
+    },
+    "/tmp/transaction-gc-sparse-default.jsonl": {
+      "sha256": "21143c3a75714bdc260f60a2bf1594b6c9079b5799ba835a1926644e6ce95fdf",
+      "bytes": 40720
+    },
+    "/tmp/transaction-gc-sparse-default.log": {
+      "sha256": "a1bc4ca8b3f6dbc161d13b13431da12bac3b1ecd952969117253c0e60119cab1",
+      "bytes": 1253
+    },
+    "/tmp/transaction-gc-semantic-default-binary.sha256": {
+      "sha256": "c85da00b096edec4ffccded92becb8fba477c980c2066e0cc56bede9acbc4ab0",
+      "bytes": 186
+    },
+    "/tmp/transaction-gc-sparse-mvcc.jsonl": {
+      "sha256": "7e4e1e29ca8c9a8a10eaa7d45ce83e11f1be1fdb86109e54b2861e9d863fe90b",
+      "bytes": 40741
+    },
+    "/tmp/transaction-gc-sparse-mvcc.log": {
+      "sha256": "24b8614034358e9b0eb259dbb3f88641f1f4f37622b5edd87129ae6b1e7fe096",
+      "bytes": 1253
+    },
+    "/tmp/transaction-gc-semantic-mvcc-binary.sha256": {
+      "sha256": "c257cd8632f5b6747bad1dc9f7df9115c901a0e9464f8a63d78383a451d0e148",
+      "bytes": 186
+    }
+  }
+}
