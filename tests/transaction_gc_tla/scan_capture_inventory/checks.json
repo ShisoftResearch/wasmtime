@@ -1,0 +1,788 @@
+[
+  {
+    "name": "InventorySafe",
+    "module": "CaptureInventory.tla",
+    "config": "InventorySafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "InventoryLiveness",
+    "module": "CaptureInventory.tla",
+    "config": "InventoryLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "ObjectOnlySafe",
+    "module": "CaptureInventory.tla",
+    "config": "ObjectOnlySafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "ObjectOnlyLiveness",
+    "module": "CaptureInventory.tla",
+    "config": "ObjectOnlyLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "UndoOnlySafe",
+    "module": "CaptureInventory.tla",
+    "config": "UndoOnlySafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "UndoOnlyLiveness",
+    "module": "CaptureInventory.tla",
+    "config": "UndoOnlyLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "OmittedObjectOnlySafe",
+    "module": "CaptureInventory.tla",
+    "config": "OmittedObjectOnlySafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "OmittedObjectOnlyLiveness",
+    "module": "CaptureInventory.tla",
+    "config": "OmittedObjectOnlyLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "OmittedUndoOnlySafe",
+    "module": "CaptureInventory.tla",
+    "config": "OmittedUndoOnlySafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "OmittedUndoOnlyLiveness",
+    "module": "CaptureInventory.tla",
+    "config": "OmittedUndoOnlyLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "PendingCaptureSafe",
+    "module": "CaptureInventory.tla",
+    "config": "PendingCaptureSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "PendingCaptureLiveness",
+    "module": "CaptureInventory.tla",
+    "config": "PendingCaptureLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "AbandonedCaptureSafe",
+    "module": "CaptureInventory.tla",
+    "config": "AbandonedCaptureSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "AbandonedCaptureLiveness",
+    "module": "CaptureInventory.tla",
+    "config": "AbandonedCaptureLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "ResolvedCaptureSafe",
+    "module": "CaptureInventory.tla",
+    "config": "ResolvedCaptureSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "ResolvedCaptureLiveness",
+    "module": "CaptureInventory.tla",
+    "config": "ResolvedCaptureLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "MissingAnchorSafe",
+    "module": "CaptureInventory.tla",
+    "config": "MissingAnchorSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "MissingAnchorLiveness",
+    "module": "CaptureInventory.tla",
+    "config": "MissingAnchorLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "ReusedAnchorSafe",
+    "module": "CaptureInventory.tla",
+    "config": "ReusedAnchorSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "ReusedAnchorLiveness",
+    "module": "CaptureInventory.tla",
+    "config": "ReusedAnchorLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "NonzeroGenesisSafe",
+    "module": "CaptureInventory.tla",
+    "config": "NonzeroGenesisSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "NonzeroGenesisLiveness",
+    "module": "CaptureInventory.tla",
+    "config": "NonzeroGenesisLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "UnknownStreamSafe",
+    "module": "CaptureInventory.tla",
+    "config": "UnknownStreamSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "UnknownStreamLiveness",
+    "module": "CaptureInventory.tla",
+    "config": "UnknownStreamLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "MissingGenesisObjectSafe",
+    "module": "CaptureInventory.tla",
+    "config": "MissingGenesisObjectSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "MissingGenesisObjectLiveness",
+    "module": "CaptureInventory.tla",
+    "config": "MissingGenesisObjectLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "MissingGenesisUndoSafe",
+    "module": "CaptureInventory.tla",
+    "config": "MissingGenesisUndoSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "MissingGenesisUndoLiveness",
+    "module": "CaptureInventory.tla",
+    "config": "MissingGenesisUndoLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "MissingClosedObjectSafe",
+    "module": "CaptureInventory.tla",
+    "config": "MissingClosedObjectSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "MissingClosedObjectLiveness",
+    "module": "CaptureInventory.tla",
+    "config": "MissingClosedObjectLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "MissingClosedUndoSafe",
+    "module": "CaptureInventory.tla",
+    "config": "MissingClosedUndoSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "MissingClosedUndoLiveness",
+    "module": "CaptureInventory.tla",
+    "config": "MissingClosedUndoLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "OverflowObjectSafe",
+    "module": "CaptureInventory.tla",
+    "config": "OverflowObjectSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "OverflowObjectLiveness",
+    "module": "CaptureInventory.tla",
+    "config": "OverflowObjectLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "OverflowUndoSafe",
+    "module": "CaptureInventory.tla",
+    "config": "OverflowUndoSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "OverflowUndoLiveness",
+    "module": "CaptureInventory.tla",
+    "config": "OverflowUndoLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "OverflowClosedLogSafe",
+    "module": "CaptureInventory.tla",
+    "config": "OverflowClosedLogSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "OverflowClosedLogLiveness",
+    "module": "CaptureInventory.tla",
+    "config": "OverflowClosedLogLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "BadScopeSafe",
+    "module": "CaptureInventory.tla",
+    "config": "BadScopeSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "BadScopeLiveness",
+    "module": "CaptureInventory.tla",
+    "config": "BadScopeLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "MissingNewestSafe",
+    "module": "CaptureInventory.tla",
+    "config": "MissingNewestSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "MissingNewestLiveness",
+    "module": "CaptureInventory.tla",
+    "config": "MissingNewestLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "MissingLayoutSafe",
+    "module": "CaptureInventory.tla",
+    "config": "MissingLayoutSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "MissingLayoutLiveness",
+    "module": "CaptureInventory.tla",
+    "config": "MissingLayoutLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "MissingPgcSafe",
+    "module": "CaptureInventory.tla",
+    "config": "MissingPgcSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "MissingPgcLiveness",
+    "module": "CaptureInventory.tla",
+    "config": "MissingPgcLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "GenesisCutSafe",
+    "module": "CaptureInventory.tla",
+    "config": "GenesisCutSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "GenesisCutLiveness",
+    "module": "CaptureInventory.tla",
+    "config": "GenesisCutLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "RetainedControlSafe",
+    "module": "CaptureInventory.tla",
+    "config": "RetainedControlSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "RetainedControlLiveness",
+    "module": "CaptureInventory.tla",
+    "config": "RetainedControlLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "RetainedCarrierSafe",
+    "module": "CaptureInventory.tla",
+    "config": "RetainedCarrierSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "RetainedCarrierLiveness",
+    "module": "CaptureInventory.tla",
+    "config": "RetainedCarrierLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "RetainedCopySafe",
+    "module": "CaptureInventory.tla",
+    "config": "RetainedCopySafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "RetainedCopyLiveness",
+    "module": "CaptureInventory.tla",
+    "config": "RetainedCopyLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "OmitUnchangedStream",
+    "module": "CaptureInventory.tla",
+    "config": "OmitUnchangedStream.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "WriterInventoryComplete"
+  },
+  {
+    "name": "DropRegion",
+    "module": "CaptureInventory.tla",
+    "config": "DropRegion.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "WriterRegionInventoryComplete"
+  },
+  {
+    "name": "ForgeGenesisFromClosed",
+    "module": "CaptureInventory.tla",
+    "config": "ForgeGenesisFromClosed.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "WriterCutsNonRegressing"
+  },
+  {
+    "name": "RegressClosedCut",
+    "module": "CaptureInventory.tla",
+    "config": "RegressClosedCut.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "WriterCutsNonRegressing"
+  },
+  {
+    "name": "RegressPairedFloor",
+    "module": "CaptureInventory.tla",
+    "config": "RegressPairedFloor.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "WriterFloorsNonRegressing"
+  },
+  {
+    "name": "SkipUncommittedCapture",
+    "module": "CaptureInventory.tla",
+    "config": "SkipUncommittedCapture.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "WriterCaptureResolved"
+  },
+  {
+    "name": "SkipAbandonedCapture",
+    "module": "CaptureInventory.tla",
+    "config": "SkipAbandonedCapture.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "WriterCaptureResolved"
+  },
+  {
+    "name": "CloseWithoutFinalLp",
+    "module": "CaptureInventory.tla",
+    "config": "CloseWithoutFinalLp.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "ClosedRequiresCommittedLP"
+  },
+  {
+    "name": "GrantGenesisPrefixCoverage",
+    "module": "CaptureInventory.tla",
+    "config": "GrantGenesisPrefixCoverage.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "GenesisHasNoPrefixAuthority"
+  },
+  {
+    "name": "TrimGenesisAnchor",
+    "module": "CaptureInventory.tla",
+    "config": "TrimGenesisAnchor.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "GenesisHistoryRetained"
+  },
+  {
+    "name": "DropGenesisObjectFloor",
+    "module": "CaptureInventory.tla",
+    "config": "DropGenesisObjectFloor.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "WriterPairedFloorsPresent"
+  },
+  {
+    "name": "DropGenesisUndoFloor",
+    "module": "CaptureInventory.tla",
+    "config": "DropGenesisUndoFloor.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "WriterPairedFloorsPresent"
+  },
+  {
+    "name": "DropClosedObjectFloor",
+    "module": "CaptureInventory.tla",
+    "config": "DropClosedObjectFloor.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "WriterPairedFloorsPresent"
+  },
+  {
+    "name": "DropClosedUndoFloor",
+    "module": "CaptureInventory.tla",
+    "config": "DropClosedUndoFloor.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "WriterPairedFloorsPresent"
+  },
+  {
+    "name": "RetireLayoutRegistry",
+    "module": "CaptureInventory.tla",
+    "config": "RetireLayoutRegistry.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "PinnedDependenciesRetained"
+  },
+  {
+    "name": "RetirePgcHistory",
+    "module": "CaptureInventory.tla",
+    "config": "RetirePgcHistory.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "PinnedDependenciesRetained"
+  },
+  {
+    "name": "InferUnknownStreamBirth",
+    "module": "CaptureInventory.tla",
+    "config": "InferUnknownStreamBirth.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "ReaderSemanticInventoryCovered"
+  },
+  {
+    "name": "InferOmittedObjectOnlyBirth",
+    "module": "CaptureInventory.tla",
+    "config": "InferOmittedObjectOnlyBirth.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "ReaderSemanticInventoryCovered"
+  },
+  {
+    "name": "InferOmittedUndoOnlyBirth",
+    "module": "CaptureInventory.tla",
+    "config": "InferOmittedUndoOnlyBirth.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "ReaderSemanticInventoryCovered"
+  },
+  {
+    "name": "IgnoreMissingAnchor",
+    "module": "CaptureInventory.tla",
+    "config": "IgnoreMissingAnchor.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "ReaderExactGenesisAnchor"
+  },
+  {
+    "name": "IgnoreReusedAnchor",
+    "module": "CaptureInventory.tla",
+    "config": "IgnoreReusedAnchor.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "ReaderExactGenesisAnchor"
+  },
+  {
+    "name": "IgnoreNonzeroGenesis",
+    "module": "CaptureInventory.tla",
+    "config": "IgnoreNonzeroGenesis.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "ReaderExactGenesisAnchor"
+  },
+  {
+    "name": "IgnoreScope",
+    "module": "CaptureInventory.tla",
+    "config": "IgnoreScope.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "AdmissionRequiresValidContract"
+  },
+  {
+    "name": "WrapObjectFloor",
+    "module": "CaptureInventory.tla",
+    "config": "WrapObjectFloor.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "NoAllocationBeforeCheckedSuccessor"
+  },
+  {
+    "name": "WrapUndoFloor",
+    "module": "CaptureInventory.tla",
+    "config": "WrapUndoFloor.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "NoAllocationBeforeCheckedSuccessor"
+  },
+  {
+    "name": "FallbackOldSeal",
+    "module": "CaptureInventory.tla",
+    "config": "FallbackOldSeal.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "NewestSealSelected"
+  },
+  {
+    "name": "UseObjectFloorForUndo",
+    "module": "CaptureInventory.tla",
+    "config": "UseObjectFloorForUndo.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "RestoredPairedFloorsExact"
+  },
+  {
+    "name": "UndoObjectFloorAliases",
+    "module": "CaptureInventory.tla",
+    "config": "UndoObjectFloorAliases.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "NoDataSequenceAlias"
+  },
+  {
+    "name": "ZeroClosedEmptyFloors",
+    "module": "CaptureInventory.tla",
+    "config": "ZeroClosedEmptyFloors.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "RestoredPairedFloorsExact"
+  },
+  {
+    "name": "SkipProvisionalRollback",
+    "module": "CaptureInventory.tla",
+    "config": "SkipProvisionalRollback.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "NoUnresolvedUndoAdmission"
+  },
+  {
+    "name": "CutRetainedPgc",
+    "module": "CaptureInventory.tla",
+    "config": "CutRetainedPgc.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "MaintenanceHasNoCutAuthority"
+  },
+  {
+    "name": "CutRetainedControl",
+    "module": "CaptureInventory.tla",
+    "config": "CutRetainedControl.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "MaintenanceHasNoCutAuthority"
+  },
+  {
+    "name": "CutRetainedCarrier",
+    "module": "CaptureInventory.tla",
+    "config": "CutRetainedCarrier.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "MaintenanceHasNoCutAuthority"
+  },
+  {
+    "name": "CutRetainedCopy",
+    "module": "CaptureInventory.tla",
+    "config": "CutRetainedCopy.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "MaintenanceHasNoCutAuthority"
+  },
+  {
+    "name": "AcceptBadGenesisObject",
+    "module": "CaptureInventory.tla",
+    "config": "AcceptBadGenesisObject.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "AdmissionRequiresValidContract"
+  },
+  {
+    "name": "AcceptBadGenesisUndo",
+    "module": "CaptureInventory.tla",
+    "config": "AcceptBadGenesisUndo.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "AdmissionRequiresValidContract"
+  },
+  {
+    "name": "AcceptBadClosedObject",
+    "module": "CaptureInventory.tla",
+    "config": "AcceptBadClosedObject.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "AdmissionRequiresValidContract"
+  },
+  {
+    "name": "AcceptBadClosedUndo",
+    "module": "CaptureInventory.tla",
+    "config": "AcceptBadClosedUndo.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "AdmissionRequiresValidContract"
+  },
+  {
+    "name": "AcceptBadClosedOverflow",
+    "module": "CaptureInventory.tla",
+    "config": "AcceptBadClosedOverflow.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "AdmissionRequiresValidContract"
+  },
+  {
+    "name": "AcceptBadLayout",
+    "module": "CaptureInventory.tla",
+    "config": "AcceptBadLayout.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "AdmissionRequiresValidContract"
+  },
+  {
+    "name": "AcceptBadPgc",
+    "module": "CaptureInventory.tla",
+    "config": "AcceptBadPgc.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "AdmissionRequiresValidContract"
+  },
+  {
+    "name": "AcceptBadGenesisCut",
+    "module": "CaptureInventory.tla",
+    "config": "AcceptBadGenesisCut.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "AdmissionRequiresValidContract"
+  },
+  {
+    "name": "WitnessFirstCommitBeforeSeal",
+    "module": "CaptureInventory.tla",
+    "config": "WitnessFirstCommitBeforeSeal.cfg",
+    "category": "witness",
+    "expect": "invariant",
+    "invariant": "NoBeforeSealFirstCommitWitness"
+  },
+  {
+    "name": "WitnessFirstProvisionalRollback",
+    "module": "CaptureInventory.tla",
+    "config": "WitnessFirstProvisionalRollback.cfg",
+    "category": "witness",
+    "expect": "invariant",
+    "invariant": "NoProvisionalRollbackWitness"
+  },
+  {
+    "name": "WitnessRepeatedSealInventory",
+    "module": "CaptureInventory.tla",
+    "config": "WitnessRepeatedSealInventory.cfg",
+    "category": "witness",
+    "expect": "invariant",
+    "invariant": "NoRepeatedSealInventoryWitness"
+  },
+  {
+    "name": "WitnessGenesisToClosed",
+    "module": "CaptureInventory.tla",
+    "config": "WitnessGenesisToClosed.cfg",
+    "category": "witness",
+    "expect": "invariant",
+    "invariant": "NoGenesisToClosedWitness"
+  },
+  {
+    "name": "WitnessPairedClosedEmptyFloors",
+    "module": "CaptureInventory.tla",
+    "config": "WitnessPairedClosedEmptyFloors.cfg",
+    "category": "witness",
+    "expect": "invariant",
+    "invariant": "NoPairedEmptyFloorsWitness"
+  },
+  {
+    "name": "WitnessDataOnlyGenesis",
+    "module": "CaptureInventory.tla",
+    "config": "WitnessDataOnlyGenesis.cfg",
+    "category": "witness",
+    "expect": "invariant",
+    "invariant": "NoDataOnlyGenesisWitness"
+  },
+  {
+    "name": "WitnessEmptyGenesisAnchor",
+    "module": "CaptureInventory.tla",
+    "config": "WitnessEmptyGenesisAnchor.cfg",
+    "category": "witness",
+    "expect": "invariant",
+    "invariant": "NoEmptyGenesisAnchorWitness"
+  },
+  {
+    "name": "WitnessOverflowRejected",
+    "module": "CaptureInventory.tla",
+    "config": "WitnessOverflowRejected.cfg",
+    "category": "witness",
+    "expect": "invariant",
+    "invariant": "NoOverflowRejectionWitness"
+  },
+  {
+    "name": "WitnessMissingAnchorRejected",
+    "module": "CaptureInventory.tla",
+    "config": "WitnessMissingAnchorRejected.cfg",
+    "category": "witness",
+    "expect": "invariant",
+    "invariant": "NoMissingAnchorRejectionWitness"
+  }
+]

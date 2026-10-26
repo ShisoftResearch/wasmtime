@@ -1103,3 +1103,64 @@ tests (zero failures, ten ignored each), on unchanged source hashes. An initial
 test compile error used a nonexistent entry-encoding convenience method and was
 corrected to explicit existing wire fields.
 [Exact evidence](gc-evidence/2026-10-26-strict-capture-runtime.json).
+
+## Independent scoped capture-inventory gate
+
+The parent independent frozen run matched **105/105**: **27 safety + 27 fair
+termination checks, 42 named fault controls and nine reachability witnesses**.
+A second audit verified all **108 executable inputs** against current source and
+both parent/local snapshots, all **105 log hashes**, current/frozen TLC jars,
+exact manifest names/order/categories/invariant targets, reparsed state counts
+and report-to-freeze binding. Every positive queue drained and positive distinct
+counts matched the local run. Parent session **39288** was terminal, exit 0;
+summed TLC execution was **62.818 seconds**. No duplicate TLC run was launched
+for this audit.
+
+The finite model has two region scopes, five named scoped streams, three seal
+identities, two replacement captures and at most one crash. Writer inventory is
+explicitly the union of the previous contract and raw physical log/object-data/
+undo-data keys. Unchanged physically absent streams, scopes, cumulative closed
+cuts and allocation floors survive replacement and old-head removal. This hidden
+previous inventory is a **writer obligation**, not a reader oracle after the old
+head disappears. Readers check current mapped scopes and visible physical keys;
+unknown/omitted keys are not inferred to be newly created.
+
+Genesis retention grants no prefix coverage. A captured empty-log anchor must
+remain at its exact sequence-zero address/generation. A captured explicit log
+absence may accept a later complete contiguous chain starting at sequence zero,
+using current metadata and genuine ordinary final-LP proof. A positive witness
+recovers the first committed append at **generation 1**, after a crash **before
+the replacement seal**; another rolls back the provisional first append without
+applying its uncommitted effect. No birth LP or generation-zero-only rule is
+invented. Incomplete and abandoned unresolved transactions reject capture rather
+than being skipped.
+
+Paired object/undo floors are independent of resume mode for **all Closed
+states**, including retained boundaries, as well as genesis. Checks cover exact
+capture maxima, non-regression, restoration from selected floors plus current
+same-namespace physical state, empty-history preservation and checked overflow
+before allocation. Object-only/undo-only physical discovery is explicit; using
+an object floor for undo has a separate alias control. The normal/retained-role
+searches found 48 distinct states, unresolved-capture searches eight,
+future-allocation overflow cases 12 and malformed-authority fixtures six.
+
+Acceptance remains finite and conditional: prevalidated complete physical
+metadata, committed-seal/nonce/closure provenance, actual LP validation and normal
+verified rollback are prerequisites. This is not Rust refinement, a byte-tear/
+flush/allocator proof, arbitrary namespace-growth or unbounded-history coverage.
+All-class GCRL2/root/table/size/undo discharge is not established by an inventory
+alone. Maintenance Closed observations remain observations, never trim grants.
+**RetainImmutableLayoutsAndPgc is only an intermediate stage**: self-contained
+completed-epoch and GC-progress/control replacement, and safe PGC/control history
+rollover/reclamation, remain required within the overall goal. No production
+semantic constructor or unrestricted reclamation is activated by this evidence.
+The accepted previous gates, model/config/runner sources, Rust runtime and cycle
+measurement harness were unchanged by this documentation update.
+
+Authoritative independent directory:
+`/home/shisoft/.cache/wasmtime-gc-tlc/scan-capture-inventory-parent/`.
+Original report SHA-256:
+`7c9e14c52892491aac971dbce85b670fc9dc0a5205ffdc55423f186af9d6f11f`;
+freeze SHA-256:
+`2c5a140997fba94901a02acbc698a8f93773c9ce4d31aa33dd03946b4a5099b9`.
+[Independent commands, all named outcomes, hashes and acceptance limits](gc-evidence/2026-10-26-capture-inventory-tlc.json).
