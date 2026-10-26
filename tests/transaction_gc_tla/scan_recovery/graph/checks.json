@@ -1,0 +1,162 @@
+[
+  {
+    "name": "LiveSafe",
+    "module": "ScanGraph.tla",
+    "config": "LiveSafe.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "LiveLiveness",
+    "module": "ScanGraph.tla",
+    "config": "LiveLiveness.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "DeadSafe",
+    "module": "ScanGraph.tla",
+    "config": "DeadSafe.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "DeadLiveness",
+    "module": "ScanGraph.tla",
+    "config": "DeadLiveness.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "EdgeSafe",
+    "module": "ScanGraph.tla",
+    "config": "EdgeSafe.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "EdgeLiveness",
+    "module": "ScanGraph.tla",
+    "config": "EdgeLiveness.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "MissingSafe",
+    "module": "ScanGraph.tla",
+    "config": "MissingSafe.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "MissingLiveness",
+    "module": "ScanGraph.tla",
+    "config": "MissingLiveness.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "RawOrphanSelected",
+    "module": "ScanGraph.tla",
+    "config": "RawOrphanSelected.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "LatestCommittedSelection"
+  },
+  {
+    "name": "NewRootIgnored",
+    "module": "ScanGraph.tla",
+    "config": "NewRootIgnored.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "CommittedRootsExact"
+  },
+  {
+    "name": "RootClearIgnored",
+    "module": "ScanGraph.tla",
+    "config": "RootClearIgnored.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "CommittedRootsExact"
+  },
+  {
+    "name": "HighestRemainingIsLive",
+    "module": "ScanGraph.tla",
+    "config": "HighestRemainingIsLive.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "FinalTableExact"
+  },
+  {
+    "name": "OlderDeadResurrected",
+    "module": "ScanGraph.tla",
+    "config": "OlderDeadResurrected.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "FinalTableExact"
+  },
+  {
+    "name": "MissingBodyAsAbsence",
+    "module": "ScanGraph.tla",
+    "config": "MissingBodyAsAbsence.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "MissingReachableBodyErrors"
+  },
+  {
+    "name": "FallbackToOlderBody",
+    "module": "ScanGraph.tla",
+    "config": "FallbackToOlderBody.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "MissingReachableBodyErrors"
+  },
+  {
+    "name": "EarlyAdmission",
+    "module": "ScanGraph.tla",
+    "config": "EarlyAdmission.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "AdmissionAfterComplete"
+  },
+  {
+    "name": "ReadDeadBeforeTrace",
+    "module": "ScanGraph.tla",
+    "config": "ReadDeadBeforeTrace.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "NoDeadPayloadReads"
+  },
+  {
+    "name": "DirectRootsOnly",
+    "module": "ScanGraph.tla",
+    "config": "DirectRootsOnly.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "ValidRecoverySucceeds"
+  },
+  {
+    "name": "WitnessDeadFiltered",
+    "module": "ScanGraph.tla",
+    "config": "WitnessDeadFiltered.cfg",
+    "expect": "invariant",
+    "category": "witness",
+    "invariant": "NoDeadFilterWitness"
+  },
+  {
+    "name": "WitnessMissingError",
+    "module": "ScanGraph.tla",
+    "config": "WitnessMissingError.cfg",
+    "expect": "invariant",
+    "category": "witness",
+    "invariant": "NoMissingErrorWitness"
+  },
+  {
+    "name": "WitnessEdgeClosure",
+    "module": "ScanGraph.tla",
+    "config": "WitnessEdgeClosure.cfg",
+    "expect": "invariant",
+    "category": "witness",
+    "invariant": "NoEdgeClosureWitness"
+  }
+]

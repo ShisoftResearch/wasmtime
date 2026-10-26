@@ -1,0 +1,13 @@
+{
+  "scope": "Semantic oracle self-tests only; no Rust adapter yet",
+  "command": "python3 -m unittest discover -s tests/transaction_gc_scan_oracle -v",
+  "source_sha256": {
+    "histories.py": "5b2cb1da5245455a673db835a5faae28f8ebc449f00cc72c82fbe77e7ddfaa77",
+    "test_oracle.py": "3abb7bc28e51e1d21ce8165872c8bf051494696ca1b3344b234363369ae799bb",
+    "oracle.py": "99cafc93fd56d0d95acde9880dcddc3af546edb45ae1c1e280215b376db2a6d0",
+    "compare.py": "7e990bfdb07f0857b25213817aa83f6ac80b5d06c0b1d4d0e1295c10eac67a91"
+  },
+  "log": "/tmp/transaction-gc-scan-oracle-parent-final.log",
+  "log_sha256": "876880baec9f3e0627887a8b25cdf0da34114d3e4cf5a16da4ff9362fb262d1d",
+  "result": "30 tests passed"
+}
