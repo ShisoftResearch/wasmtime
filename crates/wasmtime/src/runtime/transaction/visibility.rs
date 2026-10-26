@@ -1,3 +1,4 @@
+use super::object_value::{ObjectRead, ObjectReadResult};
 use super::{GlobalSnapshot, GranuleId, ObjectId, ObjectPayload, TableGranuleSnapshot};
 use crate::prelude::*;
 
@@ -62,6 +63,16 @@ pub(crate) trait TransactionVisibility: Clone + core::fmt::Debug + Default {
     ) -> Result<Option<ObjectPayload>>
     where
         F: FnOnce() -> Result<Option<ObjectPayload>>;
+
+    fn read_object_request<F>(
+        &self,
+        snapshot: CommitTimestamp,
+        object: ObjectId,
+        request: ObjectRead,
+        current: F,
+    ) -> Result<Option<ObjectReadResult>>
+    where
+        F: FnOnce() -> Result<Option<ObjectReadResult>>;
 }
 
 /// A timestamp assigned to an MVCC commit.
@@ -163,6 +174,19 @@ impl TransactionVisibility for SingleVersionVisibility {
     ) -> Result<Option<ObjectPayload>>
     where
         F: FnOnce() -> Result<Option<ObjectPayload>>,
+    {
+        current()
+    }
+
+    fn read_object_request<F>(
+        &self,
+        _snapshot: CommitTimestamp,
+        _object: ObjectId,
+        _request: ObjectRead,
+        current: F,
+    ) -> Result<Option<ObjectReadResult>>
+    where
+        F: FnOnce() -> Result<Option<ObjectReadResult>>,
     {
         current()
     }

@@ -1,3 +1,4 @@
+use super::object_value::{ObjectRead, ObjectReadResult};
 use crate::prelude::*;
 use crate::runtime::store::InstanceId;
 use crate::runtime::vm::block_region::{BLOCK_SIZE, MappedRegionSource};
@@ -1911,8 +1912,16 @@ impl ObjectTable {
     }
 
     pub(crate) fn payload(&self, object_id: ObjectId) -> Result<ObjectPayload> {
+        self.read(object_id, ObjectRead::Payload)?.into_payload()
+    }
+
+    pub(crate) fn read(
+        &self,
+        object_id: ObjectId,
+        request: ObjectRead,
+    ) -> Result<ObjectReadResult> {
         let slot = self.live_slot(object_id)?;
-        self.heap.payload(slot.current_record)
+        self.heap.read(slot.current_record, request)
     }
 
     pub(crate) fn refreshed_payload(&mut self, object_id: ObjectId) -> Result<ObjectPayload> {
@@ -1924,12 +1933,22 @@ impl ObjectTable {
         &mut self,
         object_id: ObjectId,
     ) -> Result<Option<ObjectPayload>> {
+        self.current_read_snapshot(object_id, ObjectRead::Payload)?
+            .map(ObjectReadResult::into_payload)
+            .transpose()
+    }
+
+    pub(crate) fn current_read_snapshot(
+        &mut self,
+        object_id: ObjectId,
+        request: ObjectRead,
+    ) -> Result<Option<ObjectReadResult>> {
         self.refresh_persistent_object_from_shared_directory(object_id)?;
         let index = object_slot_index(object_id)?;
         let Some(slot) = self.slots.get(index).and_then(Option::as_ref) else {
             return Ok(None);
         };
-        self.heap.payload(slot.current_record).map(Some)
+        self.heap.read(slot.current_record, request).map(Some)
     }
 
     pub(crate) fn install_current_payload_snapshot(

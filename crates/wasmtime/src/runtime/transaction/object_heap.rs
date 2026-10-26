@@ -1,3 +1,4 @@
+use super::object_value::{ObjectRead, ObjectReadResult};
 use super::type_layout::{PersistentTypeLayout, TraceSlotKind};
 use super::{
     ObjectId, ObjectKind, ObjectPayload, ObjectValue, ObjectValueAbi,
@@ -558,6 +559,17 @@ impl ObjectHeap {
                 && header.record_len == winner.record_len,
             "mapped object record does not match winner"
         );
+        // Published mapped records are immutable. Validate every ABI value at
+        // admission, including fields a later projection will never select.
+        for bytes in
+            record_bytes[payload_offset(array_length)..].chunks_exact(OBJECT_VALUE_RECORD_LEN)
+        {
+            decode_object_value(bytes)?;
+            #[cfg(test)]
+            super::object_value::update_object_read_counters_for_test(|c| {
+                c.admission_validated_values += 1
+            });
+        }
         let location = ObjectRecordLocation {
             chunk_start_block: winner.data_block,
             chunk_blocks: 0,
@@ -772,6 +784,87 @@ impl ObjectHeap {
     ) -> Result<(TxObjectHeader, Vec<u8>)> {
         let header = self.record(handle)?.header;
         Ok((header, self.record_bytes(handle)?))
+    }
+
+    pub(crate) fn read(
+        &self,
+        handle: TxRecordHandle,
+        request: ObjectRead,
+    ) -> Result<ObjectReadResult> {
+        if matches!(request, ObjectRead::Payload) {
+            return self.payload(handle).map(ObjectReadResult::Payload);
+        }
+        let record = self.record(handle)?;
+        if let ObjectRecordStorage::Volatile { payload, .. } = &record.storage {
+            return request.project(payload);
+        }
+        let elements = record_payload_elements(record)?;
+        let (index, bounds_error) = match request {
+            ObjectRead::StructField(index) => {
+                ensure!(
+                    record.header.kind == ObjectKind::Struct as u16,
+                    "object is not a struct"
+                );
+                (index, "out of bounds struct access")
+            }
+            ObjectRead::ArrayElement(index) => {
+                ensure!(
+                    record.header.kind == ObjectKind::Array as u16,
+                    "object is not an array"
+                );
+                (index, "out of bounds array access")
+            }
+            ObjectRead::ArrayLen => {
+                ensure!(
+                    record.header.kind == ObjectKind::Array as u16,
+                    "object is not an array"
+                );
+                let length = usize::try_from(
+                    record
+                        .array_length
+                        .context("serialized array record is missing length")?,
+                )?;
+                ensure!(
+                    length == elements,
+                    "serialized array payload length does not match array length"
+                );
+                // Keep mapped source/incarnation validation on metadata-only
+                // reads too. A length read exposes just the four-byte header
+                // field through the same guarded source as element projections.
+                return self.with_record_range(
+                    handle,
+                    TxObjectHeader::BYTE_LEN,
+                    size_of::<u32>(),
+                    |bytes| {
+                        ensure!(
+                            usize::try_from(u32::from_le_bytes(bytes.try_into().unwrap()))?
+                                == length,
+                            "mapped array length changed after admission"
+                        );
+                        #[cfg(test)]
+                        super::object_value::update_object_read_counters_for_test(|c| {
+                            c.projected_mapped_bytes += bytes.len()
+                        });
+                        Ok(ObjectReadResult::Len(length))
+                    },
+                );
+            }
+            ObjectRead::Payload => unreachable!(),
+        };
+        ensure!(index < elements, "{bounds_error}");
+        let offset = index
+            .checked_mul(OBJECT_VALUE_RECORD_LEN)
+            .and_then(|offset| payload_offset(record.array_length).checked_add(offset))
+            .context("object value projection offset overflow")?;
+        self.with_record_range(handle, offset, OBJECT_VALUE_RECORD_LEN, |bytes| {
+            let value = decode_object_value(bytes)?;
+            #[cfg(test)]
+            super::object_value::update_object_read_counters_for_test(|c| {
+                c.projected_mapped_slots += 1;
+                c.projected_mapped_bytes += bytes.len();
+            });
+            Ok(ObjectReadResult::Value(value))
+        })
     }
 
     pub(crate) fn payload(&self, handle: TxRecordHandle) -> Result<ObjectPayload> {
@@ -1247,6 +1340,8 @@ fn clone_payload(payload: &ObjectPayload) -> Result<ObjectPayload> {
         "payload allocator exceeded reserved capacity"
     );
     values.extend_from_slice(source);
+    #[cfg(test)]
+    super::object_value::record_payload_clone_for_test(&values);
     Ok(match payload {
         ObjectPayload::Struct(_) => ObjectPayload::Struct(values),
         ObjectPayload::Array(_) => ObjectPayload::Array(values),
@@ -1482,8 +1577,17 @@ fn decode_object_values(bytes: &[u8]) -> Result<Vec<ObjectValue>> {
         values.capacity() == elements,
         "decode allocator exceeded reserved capacity"
     );
+    #[cfg(test)]
+    super::object_value::update_object_read_counters_for_test(|c| {
+        c.payload_decode_allocations += usize::from(values.capacity() != 0);
+        c.payload_decode_capacity_bytes += values.capacity() * size_of::<ObjectValue>();
+    });
     for bytes in bytes.chunks_exact(abi_size) {
         values.push(decode_object_value(bytes)?);
+        #[cfg(test)]
+        super::object_value::update_object_read_counters_for_test(|c| {
+            c.payload_decoded_values += 1
+        });
     }
     Ok(values)
 }
@@ -1689,9 +1793,17 @@ mod tests {
     }
 
     fn mapped_slot_heap(record: &[u8]) -> (ObjectHeap, super::TxRecordHandle, Arc<SlotReadSource>) {
+        mapped_slot_heap_with_source(record, record)
+    }
+
+    // A different source image simulates corruption after trusted admission.
+    fn mapped_slot_heap_with_source(
+        record: &[u8],
+        source_record: &[u8],
+    ) -> (ObjectHeap, super::TxRecordHandle, Arc<SlotReadSource>) {
         let header = TxObjectHeader::read_from_prefix(record).unwrap();
         let mut bytes = vec![0; size_of::<crate::runtime::vm::TxDataRecordHeader>()];
-        bytes.extend_from_slice(record);
+        bytes.extend_from_slice(source_record);
         let source = Arc::new(SlotReadSource {
             bytes,
             reads: Mutex::new(Vec::new()),
@@ -1794,9 +1906,10 @@ mod tests {
                 &ObjectPayload::Struct(vec![ObjectValue::Ref(None)]),
             )
             .unwrap();
+            let admitted = record.clone();
             let start = super::payload_offset(None) + offset;
             record[start..start + corrupt.len()].copy_from_slice(&corrupt);
-            let (heap, handle, source) = mapped_slot_heap(&record);
+            let (heap, handle, source) = mapped_slot_heap_with_source(&admitted, &record);
             assert!(heap.trace_slot(handle, Some(&layout), 0, 20).is_err());
             assert_eq!(source.reads.lock().unwrap().len(), 1);
             assert!(heap.trace_slot(handle, None, 0, 20).is_err());
@@ -2144,3 +2257,7 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "object_heap/projection_tests.rs"]
+mod projection_tests;

@@ -1,3 +1,4 @@
+use super::super::object_value::{ObjectRead, ObjectReadResult};
 use super::super::visibility::CommitTimestamp;
 use super::{CommitRecord, CommitState, MvccCoordinator, PendingCommitRegistration, VersionChain};
 use crate::prelude::*;
@@ -370,9 +371,28 @@ impl MvccRuntime {
         object: ObjectId,
         current: impl FnOnce() -> Result<Option<ObjectPayload>>,
     ) -> Result<Option<ObjectPayload>> {
+        self.read_object_request(snapshot, object, ObjectRead::Payload, || {
+            current().map(|payload| payload.map(ObjectReadResult::Payload))
+        })?
+        .map(ObjectReadResult::into_payload)
+        .transpose()
+    }
+
+    pub(crate) fn read_object_request(
+        &self,
+        snapshot: CommitTimestamp,
+        object: ObjectId,
+        request: ObjectRead,
+        current: impl FnOnce() -> Result<Option<ObjectReadResult>>,
+    ) -> Result<Option<ObjectReadResult>> {
         let state = self.domains.lock()?;
         match state.objects.chains.get(&object) {
-            Some(chain) => Ok(chain.read_visible(snapshot).cloned()),
+            // A present chain with no visible version stays missing; do not use
+            // a newer current heap body as a fallback for an old snapshot.
+            Some(chain) => chain
+                .read_visible(snapshot)
+                .map(|payload| request.project(payload))
+                .transpose(),
             None => current(),
         }
     }

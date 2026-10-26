@@ -1,3 +1,4 @@
+use super::object_value::{ObjectRead, ObjectReadResult};
 use crate::runtime::transaction::concurrency::TransactionConflictAction;
 use alloc::sync::Arc;
 use core::sync::atomic::{AtomicU64, Ordering};
@@ -728,6 +729,16 @@ impl VisibilityReadContext {
     ) -> Result<Option<ObjectPayload>> {
         self.visibility
             .read_object(self.snapshot, object_id, current)
+    }
+
+    fn read_object_request(
+        &self,
+        object_id: ObjectId,
+        request: ObjectRead,
+        current: impl FnOnce() -> Result<Option<ObjectReadResult>>,
+    ) -> Result<Option<ObjectReadResult>> {
+        self.visibility
+            .read_object_request(self.snapshot, object_id, request, current)
     }
 }
 
@@ -3882,11 +3893,29 @@ impl TransactionState {
         object_table: &mut ObjectTable,
         object_id: ObjectId,
     ) -> Result<ObjectPayload> {
+        self.read_object_request(object_table, object_id, ObjectRead::Payload)?
+            .into_payload()
+    }
+
+    // One source-priority and authority path for full payloads and projections.
+    // Never route a projection around refresh, permissions, or snapshot selection.
+    fn read_object_request(
+        &mut self,
+        object_table: &mut ObjectTable,
+        object_id: ObjectId,
+        request: ObjectRead,
+    ) -> Result<ObjectReadResult> {
         if let Some(record) = self.staged_objects.get(&object_id) {
-            return Ok(record.payload().clone());
+            return request.project(record.payload());
         }
         if self.local_object_table.contains(object_id) {
-            return self.local_object_table.payload(object_id);
+            return request.project(
+                &self
+                    .local_object_table
+                    .slot(object_id)
+                    .context("transaction-local object is not live")?
+                    .payload,
+            );
         }
         object_table.refresh_persistent_object_from_shared_directory(object_id)?;
         let granule = GranuleId::Object { object_id };
@@ -3904,7 +3933,7 @@ impl TransactionState {
                     self.validate_granule_read_authority(transaction, granule, version)?;
                 }
             }
-            return object_table.payload(object_id);
+            return object_table.read(object_id, request);
         }
         if persistent == Some(true) {
             ensure!(
@@ -3915,8 +3944,8 @@ impl TransactionState {
             self.validate_active_read(granule, version)?;
         }
         self.active_visibility_read_context()?
-            .read_object(object_id, || {
-                object_table.current_payload_snapshot(object_id)
+            .read_object_request(object_id, request, || {
+                object_table.current_read_snapshot(object_id, request)
             })?
             .with_context(|| {
                 format!("object is not visible at transaction snapshot: {object_id:?}")
@@ -3962,14 +3991,12 @@ impl TransactionState {
         object_id: ObjectId,
         field_index: usize,
     ) -> Result<ObjectValue> {
-        let payload = self.read_object_payload(object_table, object_id)?;
-        let ObjectPayload::Struct(fields) = payload else {
-            bail!("object is not a struct");
-        };
-        fields
-            .get(field_index)
-            .cloned()
-            .context("out of bounds struct access")
+        self.read_object_request(
+            object_table,
+            object_id,
+            ObjectRead::StructField(field_index),
+        )?
+        .into_value()
     }
 
     pub(crate) fn stage_struct_field(
@@ -3996,11 +4023,8 @@ impl TransactionState {
         object_table: &mut ObjectTable,
         object_id: ObjectId,
     ) -> Result<usize> {
-        let payload = self.read_object_payload(object_table, object_id)?;
-        let ObjectPayload::Array(elements) = payload else {
-            bail!("object is not an array");
-        };
-        Ok(elements.len())
+        self.read_object_request(object_table, object_id, ObjectRead::ArrayLen)?
+            .into_len()
     }
 
     pub(crate) fn read_array_element(
@@ -4009,14 +4033,12 @@ impl TransactionState {
         object_id: ObjectId,
         element_index: usize,
     ) -> Result<ObjectValue> {
-        let payload = self.read_object_payload(object_table, object_id)?;
-        let ObjectPayload::Array(elements) = payload else {
-            bail!("object is not an array");
-        };
-        elements
-            .get(element_index)
-            .cloned()
-            .context("out of bounds array access")
+        self.read_object_request(
+            object_table,
+            object_id,
+            ObjectRead::ArrayElement(element_index),
+        )?
+        .into_value()
     }
 
     pub(crate) fn stage_array_element(
@@ -8014,3 +8036,7 @@ mod recovery_snapshot_tests {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "state/projection_tests.rs"]
+mod projection_tests;

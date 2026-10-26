@@ -280,10 +280,140 @@ impl ObjectValueAbi {
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Debug, PartialEq)]
 pub(crate) enum ObjectPayload {
     Struct(Vec<ObjectValue>),
     Array(Vec<ObjectValue>),
+}
+
+/// Full payload requests share exactly the same visibility/authority selection as
+/// scalar projections. Owned payloads remain necessary for mutation and commits.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum ObjectRead {
+    Payload,
+    StructField(usize),
+    ArrayElement(usize),
+    ArrayLen,
+}
+
+#[derive(Debug, PartialEq)]
+pub(crate) enum ObjectReadResult {
+    Payload(ObjectPayload),
+    Value(ObjectValue),
+    Len(usize),
+}
+
+impl ObjectReadResult {
+    pub(crate) fn into_payload(self) -> Result<ObjectPayload> {
+        match self {
+            Self::Payload(payload) => Ok(payload),
+            _ => bail!("object read did not return a payload"),
+        }
+    }
+
+    pub(crate) fn into_value(self) -> Result<ObjectValue> {
+        match self {
+            Self::Value(value) => Ok(value),
+            _ => bail!("object read did not return a value"),
+        }
+    }
+
+    pub(crate) fn into_len(self) -> Result<usize> {
+        match self {
+            Self::Len(length) => Ok(length),
+            _ => bail!("object read did not return a length"),
+        }
+    }
+}
+
+impl ObjectRead {
+    pub(crate) fn project(self, payload: &ObjectPayload) -> Result<ObjectReadResult> {
+        Ok(match (self, payload) {
+            (Self::Payload, _) => ObjectReadResult::Payload(payload.clone()),
+            (Self::StructField(index), ObjectPayload::Struct(values)) => ObjectReadResult::Value(
+                values
+                    .get(index)
+                    .cloned()
+                    .context("out of bounds struct access")?,
+            ),
+            (Self::ArrayElement(index), ObjectPayload::Array(values)) => ObjectReadResult::Value(
+                values
+                    .get(index)
+                    .cloned()
+                    .context("out of bounds array access")?,
+            ),
+            (Self::ArrayLen, ObjectPayload::Array(values)) => ObjectReadResult::Len(values.len()),
+            (Self::StructField(_), _) => bail!("object is not a struct"),
+            (Self::ArrayElement(_) | Self::ArrayLen, _) => bail!("object is not an array"),
+        })
+    }
+}
+
+impl Clone for ObjectPayload {
+    fn clone(&self) -> Self {
+        let (Self::Struct(source) | Self::Array(source)) = self;
+        let values = source.clone();
+        #[cfg(test)]
+        record_payload_clone_for_test(&values);
+        match self {
+            Self::Struct(_) => Self::Struct(values),
+            Self::Array(_) => Self::Array(values),
+        }
+    }
+}
+
+/// Test-only operation counters, not process allocation/RSS measurements.
+#[cfg(test)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct ObjectReadCounters {
+    pub(crate) payload_clone_calls: usize,
+    pub(crate) payload_cloned_values: usize,
+    pub(crate) payload_clone_capacity_bytes: usize,
+    pub(crate) payload_decode_allocations: usize,
+    pub(crate) payload_decoded_values: usize,
+    pub(crate) payload_decode_capacity_bytes: usize,
+    pub(crate) projected_mapped_slots: usize,
+    pub(crate) projected_mapped_bytes: usize,
+    pub(crate) admission_validated_values: usize,
+}
+
+#[cfg(test)]
+std::thread_local! {
+    static OBJECT_READ_COUNTERS: core::cell::Cell<ObjectReadCounters> = const {
+        core::cell::Cell::new(ObjectReadCounters {
+            payload_clone_calls: 0, payload_cloned_values: 0, payload_clone_capacity_bytes: 0,
+            payload_decode_allocations: 0, payload_decoded_values: 0,
+            payload_decode_capacity_bytes: 0, projected_mapped_slots: 0,
+            projected_mapped_bytes: 0, admission_validated_values: 0,
+        })
+    };
+}
+
+#[cfg(test)]
+pub(crate) fn object_read_counters_for_test() -> ObjectReadCounters {
+    OBJECT_READ_COUNTERS.get()
+}
+
+#[cfg(test)]
+pub(crate) fn reset_object_read_counters_for_test() {
+    OBJECT_READ_COUNTERS.set(ObjectReadCounters::default());
+}
+
+#[cfg(test)]
+pub(super) fn update_object_read_counters_for_test(update: impl FnOnce(&mut ObjectReadCounters)) {
+    let mut counters = OBJECT_READ_COUNTERS.get();
+    update(&mut counters);
+    OBJECT_READ_COUNTERS.set(counters);
+}
+
+#[cfg(test)]
+pub(super) fn record_payload_clone_for_test(values: &Vec<ObjectValue>) {
+    update_object_read_counters_for_test(|counters| {
+        counters.payload_clone_calls += 1;
+        counters.payload_cloned_values += values.len();
+        counters.payload_clone_capacity_bytes +=
+            values.capacity() * core::mem::size_of::<ObjectValue>();
+    });
 }
 
 impl ObjectPayload {

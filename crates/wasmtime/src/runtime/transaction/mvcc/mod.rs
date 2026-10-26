@@ -1,3 +1,4 @@
+use super::object_value::{ObjectRead, ObjectReadResult};
 use super::visibility::{CommitTimestamp, TransactionVisibility};
 use super::{GlobalSnapshot, GranuleId, ObjectId, ObjectPayload, TableGranuleSnapshot};
 use crate::prelude::*;
@@ -195,5 +196,19 @@ impl TransactionVisibility for MvccVisibility {
         F: FnOnce() -> Result<Option<ObjectPayload>>,
     {
         self.0.read_object(snapshot, object, current)
+    }
+
+    fn read_object_request<F>(
+        &self,
+        snapshot: CommitTimestamp,
+        object: ObjectId,
+        request: ObjectRead,
+        current: F,
+    ) -> Result<Option<ObjectReadResult>>
+    where
+        F: FnOnce() -> Result<Option<ObjectReadResult>>,
+    {
+        self.0
+            .read_object_request(snapshot, object, request, current)
     }
 }
