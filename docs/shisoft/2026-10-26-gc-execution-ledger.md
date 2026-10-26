@@ -1164,3 +1164,57 @@ Original report SHA-256:
 freeze SHA-256:
 `2c5a140997fba94901a02acbc698a8f93773c9ce4d31aa33dd03946b4a5099b9`.
 [Independent commands, all named outcomes, hashes and acceptance limits](gc-evidence/2026-10-26-capture-inventory-tlc.json).
+
+### Selected control semantics, mapped cleanup and decoded roots checkpoint
+
+Verified source checkpoint `1c5dd957e9`; runtime evidence and exact source/log/
+binary hashes: [semantic/cleanup/root report](gc-evidence/2026-10-26-semantic-cleanup-roots-runtime.json).
+The frozen combined snapshot was built from `ef78d88c44` plus the recorded
+16 changed/new source files, before the component commits were made.
+
+- `d77b1573c8`: preserve independently reproduced 105/105 capture-inventory
+  model outcomes and evidence; 108 current executable inputs match the record.
+- `fa2b0fb287`: schema 3 independently retains object/undo sequence floors
+  for every closed resume form. Selected semantic bundles read their own newest
+  seal, verify carrier closure, scoped physical inventory and canonical copy
+  origins, then expose opaque copy witnesses and typed root/size facts. Only
+  this validator constructs certified replay starts. Transition checks prevent
+  reopening an old empty append path and advancing application cuts without
+  additional commits. Twelve semantic tests are included.
+- `4a5bc81e26`: mapped obsolete-record cleanup distinguishes separate files
+  (including cloned incarnation IDs) and actual mapping ranges. It preserves
+  overlapping pinned records, validates stale scope generations and removes the
+  old 16-block cleanup cap. Five focused tests exercise 17-block extents,
+  mapping aliases and final lease release. This probe is not physical retirement
+  authorization, and region-zero cleaner routing remains gated.
+- `ec074623eb`: decoded root winners preserve null globals and empty table
+  replacements independently of physical root records. Malformed globals with
+  zero or multiple encoded references fail. A new negative regression first
+  reproduced object 41 being resurrected after loss of a committed null root.
+  Missing nonobject publications now remain in version reduction: a selected
+  missing record fails, while genuinely superseded/reclaimed metadata is allowed.
+- `1c5dd957e9`: real-file sparse-ID workload with three live nodes, an actual
+  cycle and aliased persistent roots; compact IDs versus 0, 2^20, 2^40.
+
+Final full default suite: **1619 passed, 0 failed, 11 ignored**, 42.40s.
+Final full MVCC suite: **1761 passed, 0 failed, 11 ignored**, 47.17s.
+The additional ignored sparse workload was executed explicitly in both builds:
+**one test passed per build**, three rounds each for compact/sparse cases,
+12 total measurement rows. Both ledgers passed the independent structural/
+semantic-assertion checker. Process RSS/HWM and file allocation are not component
+RAM or device-write measurements. Sparse IDs generated more GC metadata despite
+holding the live object count at three; no flat storage-cost claim is made.
+
+The initial combined default run had three failures: a schema3 test corrupted
+an old wire offset, and the first root fix rejected superseded missing roots too
+early. Both corrections are covered by the final full suites; failing logs are
+preserved. Native Wasmtime/WasmGC collector paths remain unchanged.
+
+This is not completion of scan-only history reclamation. Production recovery
+still rejects control authority until the capture writer and all replay paths
+are integrated. Canonical nonobject provenance and cross-cut root/size joins,
+full history/PGC/control rollover, reserves and multi-region routing remain open.
+A separate audit found that whole-dead-chunk retirement needs source-pin review;
+the current green suites do not settle that lifetime obligation. Candidate and
+whole-dead-pin implementation workers were released only after the checkpoint
+suites and sparse runs completed.

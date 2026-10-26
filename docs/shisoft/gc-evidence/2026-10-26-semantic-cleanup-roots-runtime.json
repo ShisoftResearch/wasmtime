@@ -1,0 +1,106 @@
+{
+  "base_commit": "ef78d88c44b157adc0e00796c8296927cbfedb2d",
+  "sources": {
+    "crates/wasmtime/src/runtime/transaction/durable_gc/cleaner.rs": "b9ef970b99ce21832761880a579215a509371e4bf7963e2df05f3f7b73525d8b",
+    "crates/wasmtime/src/runtime/transaction/durable_gc_sparse_measurement_tests.rs": "cb49f4522aef7735a53baad85f075f43d99c1162e5970f301b6022e61eb7b634",
+    "crates/wasmtime/src/runtime/transaction/mod.rs": "5653127e5f5eade42b0fc6a220b001892382438248561c7dd41809419c797134",
+    "crates/wasmtime/src/runtime/transaction/object_heap.rs": "507d81ab77df8c3699e5e445b973e7f56111d78381385193e1f1409379e9da04",
+    "crates/wasmtime/src/runtime/transaction/object_table.rs": "643a4ea868979068d31a90597fe884c630747e033b74fe5fba0918a1d38e5aa3",
+    "crates/wasmtime/src/runtime/transaction/object_table/chunk_cleanup.rs": "c449a91ade21afab9eed994a0bebd773a5fba4cdf2776ac80a7ab806adf3c9c9",
+    "crates/wasmtime/src/runtime/transaction/object_table/chunk_cleanup_tests.rs": "33de5a0cf2ac41429c552a7b8b93eeded3dd2fa683c16f4f1d09d2df21489d61",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_control.rs": "f69eaf6068a1075f4fb70e045b5a58eb82a34fc50745068201c885605ee18212",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_control/tests.rs": "693f6f9171624dccae233efc84c87d7523e7e1502a6877110262bf6b8439e8e7",
+    "crates/wasmtime/src/runtime/transaction/region_runtime.rs": "5310cf84f7a43fd1ce0b19de530cadd3fd88ef070854c6b593e3228f39c68baa",
+    "crates/wasmtime/src/runtime/transaction/region_runtime/source_leases.rs": "2dbf7e6c7e909fa97e92a8ded45ef89db553e9194c7cafb57e57704022f486f7",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery.rs": "d8ee398664f5fd664a7010ce72d687d3dcac534db7cb5171b7dc2dc06cf53101",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control.rs": "9e4f11ee3444ed764d53ca7557b7eb701b358f57c4480267c188acd801261635",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/certified_start.rs": "c84ecff666a0813bacf5703f5020f52730b92fca25e59f7220e0749ae2d1ad6b",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/semantic.rs": "0425908d9c8e12182033dde935ad76d038d298c17dc6c16bbcb69364d0ea2aba",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/semantic/tests.rs": "7e07c716c6cc07f60c6c679362ed5324761ca8bbd49c2c35b3c479acec6c6af8"
+  },
+  "verified_source_checkpoint": "1c5dd957e9",
+  "environment": {
+    "CARGO_NET_OFFLINE": "true",
+    "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target"
+  },
+  "runs": [
+    {
+      "command": "cargo test --offline -j4 -p wasmtime --lib recovery::control -- --nocapture",
+      "log": "/tmp/transaction-gc-semantic-focused.log",
+      "sha256": "f0cba1d25d661ae900f89d67aa119d645bcecb06a60cd1e9fc2172fbea754371",
+      "result": "test result: ok. 45 passed; 0 failed; 0 ignored; 0 measured; 1584 filtered out; finished in 0.02s",
+      "exit_code": 0
+    },
+    {
+      "command": "cargo test --offline -j4 -p wasmtime --lib chunk_cleanup_ -- --nocapture",
+      "log": "/tmp/transaction-gc-mapping-cleanup-focused.log",
+      "sha256": "36f9ba1d8c1ed13c2fe3a393b872af9503337021e3c7724a795eb17c750edcaf",
+      "result": "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 1624 filtered out; finished in 0.01s",
+      "exit_code": 0
+    },
+    {
+      "command": "cargo test --offline -j4 -p wasmtime --lib decoded_ -- --nocapture",
+      "log": "/tmp/transaction-gc-decoded-roots-fixed.log",
+      "sha256": "a949d77b73bdff79f581405babb82af938ef0204abf64be47d44ed7325fce89c",
+      "result": "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1626 filtered out; finished in 0.01s",
+      "exit_code": 0
+    },
+    {
+      "command": "cargo test --offline -j4 -p wasmtime --lib -- --test-threads=4",
+      "log": "/tmp/transaction-gc-semantic-cleanup-full-default-fixed.log",
+      "sha256": "aa60947fcd9372dc6aade2857e6da06330e56d6d9d36344b1acbe95b1a92599f",
+      "result": "test result: ok. 1619 passed; 0 failed; 11 ignored; 0 measured; 0 filtered out; finished in 42.40s",
+      "exit_code": 0
+    },
+    {
+      "command": "cargo test --offline -j4 -p wasmtime --lib --features transaction-mvcc -- --test-threads=4",
+      "log": "/tmp/transaction-gc-semantic-cleanup-full-mvcc.log",
+      "sha256": "9eaf4042517845b5cab61d02e6a0b47bb9bf0a967b8a0fdf789783032610b48c",
+      "result": "test result: ok. 1761 passed; 0 failed; 11 ignored; 0 measured; 0 filtered out; finished in 47.17s",
+      "exit_code": 0
+    },
+    {
+      "command": "WASMTIME_GC_SPARSE_LEDGER=/tmp/transaction-gc-sparse-default.jsonl WASMTIME_GC_SPARSE_ROUNDS=3 cargo test --offline -j4 -p wasmtime --lib runtime::transaction::durable_gc_sparse_measurement_tests::durable_gc_sparse_numeric_id_measurements -- --ignored --exact --nocapture",
+      "log": "/tmp/transaction-gc-sparse-default.log",
+      "sha256": "a1bc4ca8b3f6dbc161d13b13431da12bac3b1ecd952969117253c0e60119cab1",
+      "result": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1629 filtered out; finished in 0.12s",
+      "exit_code": 0
+    },
+    {
+      "command": "WASMTIME_GC_SPARSE_LEDGER=/tmp/transaction-gc-sparse-mvcc.jsonl WASMTIME_GC_SPARSE_ROUNDS=3 cargo test --offline -j4 -p wasmtime --lib --features transaction-mvcc runtime::transaction::durable_gc_sparse_measurement_tests::durable_gc_sparse_numeric_id_measurements -- --ignored --exact --nocapture",
+      "log": "/tmp/transaction-gc-sparse-mvcc.log",
+      "sha256": "24b8614034358e9b0eb259dbb3f88641f1f4f37622b5edd87129ae6b1e7fe096",
+      "result": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1771 filtered out; finished in 0.12s",
+      "exit_code": 0
+    }
+  ],
+  "preserved_failures": [
+    {
+      "log": "/tmp/transaction-gc-root-resurrection-before.log",
+      "sha256": "1678ea21ef30ce36f9331bd53904ba58792972bcd28fb4cb1df5f29f3df21911",
+      "exit_code": 101,
+      "reason": "Negative regression reproduced old object 41 after the committed null replacement data generation changed."
+    },
+    {
+      "log": "/tmp/transaction-gc-semantic-cleanup-full-default.log",
+      "sha256": "5fee8ea6c08dacc3afbd4a0dc1c89c843fea5e41bfb20fed95b18c7e24ed2493",
+      "exit_code": 101,
+      "reason": "1616 passed, 3 failed, 11 ignored: schema3 codec corruption used stale offset; immediate nonobject missing-data rejection also rejected safely superseded root records. Both corrected; missing publications now participate in version selection."
+    }
+  ],
+  "binary_hashes": {
+    "default": "4efa1cc1fab4492e5d9d038b91d23dbe2a9f8c5577dd49e8f728c2a9643d37c5  /home/shisoft/Dropbox/Code/Research/wasmtime/target/debug/build/wasmtime/a5b5994cc8517458/out/wasmtime-a5b5994cc8517458",
+    "mvcc": "211d5db741cca3f1e81f8b9cd85f59dca9fdefa7728beb3984a22c2f02b69480  /home/shisoft/Dropbox/Code/Research/wasmtime/target/debug/build/wasmtime/5ca35f043b5f674a/out/wasmtime-5ca35f043b5f674a"
+  },
+  "scope": [
+    "Full library suites bind the final 16-file frozen snapshot. Earlier focused runs predate the last root-selection/codec-fixture correction; final full suites cover both corrections.",
+    "Control schema3 selected semantic validation remains inactive in production recovery pending writer/replay integration.",
+    "Original native Wasmtime GC paths have no changes relative to worktree baseline 517be9f314."
+  ],
+  "remaining": [
+    "Certificate-only object candidate integration and genuine capture writer.",
+    "Canonical nonobject publication identity and normalized carried-root/size join across replay cuts.",
+    "Whole-dead-chunk standalone source-pin retirement audit, separately assigned after this checkpoint.",
+    "Full PGC/control/history rollover, concrete reserve/backpressure, multi-region cleaner routing and broader long-run measurement."
+  ]
+}
