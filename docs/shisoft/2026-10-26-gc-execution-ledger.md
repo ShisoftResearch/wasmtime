@@ -651,3 +651,28 @@ application counters, roots, undo and canonical provenance checks are preserved.
 Independent source review found no defects. Both default and MVCC focused
 recovery suites passed **149 tests**, including the 4,200-version real-log fixture.
 [Commands and hashes](gc-evidence/2026-10-26-resident-recovery-runtime.json).
+
+## Select metadata before object-body validation; grow default GC buffers
+
+Recovery now reduces all committed object metadata before validating the selected
+physical body. Obsolete corrupt/reused originals and obsolete missing copy
+destinations do not prevent recovery of newer valid versions. Canonical conflicts
+remain errors even in superseded versions. A missing selected copy errors; an
+absent selected ordinary record retains the existing omission behavior, with no
+fallback to an older version. Six file-backed regressions cover these cases.
+This is an intermediate stage: root-driven validation, missing-live rejection,
+certificate-only admission and certified prefix retirement remain unfinished.
+
+Default dirty-leaf GC buffers now grow without a memory-policy cap. Explicit
+experimental caps use checked sizing; work, phase and durability flush triggers
+remain. Removing/relaxing a cap preserves dirty work, and shrinking allocated
+capacity requires a clean buffer. Reports distinguish optional configured memory
+reservation from actual dirty Vec capacity; neither measures total peak RAM.
+Independent review found no actionable defects. Original Wasmtime/WasmGC
+collectors are unchanged.
+
+Full frozen-snapshot library suites: **1,486 default** and **1,625 MVCC** passed,
+zero failures and ten ignored each. A saved-MVCC-binary measurement smoke ran
+unchanged_heap size32 for three rounds: collection, reopen, value and identity
+checks passed, with absent metadata cache configuration reported as JSON null.
+[Exact commands, source/log hashes and smoke ledger](gc-evidence/2026-10-26-selection-and-growable-buffers.json).

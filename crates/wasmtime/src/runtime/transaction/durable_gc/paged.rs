@@ -1,4 +1,4 @@
-//! Sparse, immutable GC progress with bounded working metadata.
+//! Sparse, immutable GC progress with growable working metadata by default.
 //!
 //! A leaf covers 256 identities, including zero and `u64::MAX`. Fourteen
 //! sixteen-way index levels cover the remaining 56 bits. Null links mean known
@@ -29,11 +29,12 @@ pub const MAX_CONTEXT_BYTES: usize = 4096;
 /// Every individual append, including a maximum-size manifest, fits this bound.
 pub const MIN_FLUSH_BYTES: usize = 8192;
 
-/// Limits include dirty leaf residency and cumulative graph work between commits.
+/// Optional experimental RAM limit and cumulative graph work between commits.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct PagedGcConfig {
-    /// At least two leaves: a source and a newly discovered child may differ.
-    pub max_dirty_pages: usize,
+    /// No RAM cap by default. An explicit experimental limit needs at least
+    /// two leaves: a source and a newly discovered child may differ.
+    pub max_dirty_pages: Option<usize>,
     /// Counts all graph work, including scans of scalar spans and aliases.
     pub max_batch_work: u64,
 }
@@ -41,7 +42,7 @@ pub struct PagedGcConfig {
 impl Default for PagedGcConfig {
     fn default() -> Self {
         Self {
-            max_dirty_pages: 8,
+            max_dirty_pages: None,
             max_batch_work: 4096,
         }
     }
@@ -61,7 +62,7 @@ impl PagedGcConfig {
             "GC cache cannot reserve source, target, and index paths"
         );
         Self {
-            max_dirty_pages: ((bytes - fixed) / mem::size_of::<Leaf>()).min(1024),
+            max_dirty_pages: Some((bytes - fixed) / mem::size_of::<Leaf>()),
             max_batch_work,
         }
         .validate()
@@ -75,10 +76,27 @@ impl PagedGcConfig {
     }
     fn validate(self) -> Result<Self> {
         ensure!(
-            (2..=1024).contains(&self.max_dirty_pages) && self.max_batch_work > 0,
-            "paged GC requires 2..=1024 dirty leaves and nonzero work budget"
+            self.max_batch_work > 0,
+            "paged GC requires nonzero work budget"
         );
+        if let Some(pages) = self.max_dirty_pages {
+            ensure!(
+                pages >= 2
+                    && core::alloc::Layout::array::<Leaf>(pages).is_ok()
+                    && pages
+                        .checked_mul(mem::size_of::<Leaf>())
+                        .and_then(|bytes| bytes.checked_add(Self::fixed_bytes()))
+                        .is_some(),
+                "paged GC requires at least two representable dirty leaves"
+            );
+        }
         Ok(self)
+    }
+    fn dirty_buffer(self) -> Vec<Leaf> {
+        match self.max_dirty_pages {
+            Some(pages) => Vec::with_capacity(pages),
+            None => Vec::new(),
+        }
     }
 }
 
@@ -345,8 +363,11 @@ pub struct PagedGcReport {
     pub work: u64,
     pub buffered_work: u64,
     pub dirty_pages: usize,
-    /// Conservative owned-metadata bound, including index stack and I/O scratch.
-    pub cache_bound_bytes: usize,
+    /// Optional configured metadata reservation, including fixed scratch.
+    /// None means no configured RAM bound, not zero memory consumption.
+    pub cache_bound_bytes: Option<usize>,
+    /// Allocated dirty Vec capacity times leaf size ONLY; not total GC peak RAM.
+    pub dirty_allocated_bytes: usize,
     pub cache_peak_pages: usize,
     pub requires_replay: bool,
     pub checkpoint_active: bool,
@@ -394,7 +415,7 @@ impl PagedDurableGc {
             working: m.clone(),
             committed: m,
             manifest_ref: None,
-            dirty: Vec::with_capacity(config.max_dirty_pages),
+            dirty: config.dirty_buffer(),
             flush: None,
             changed: true,
             poisoned: false,
@@ -428,7 +449,7 @@ impl PagedDurableGc {
             working: m.clone(),
             committed: m,
             manifest_ref: None,
-            dirty: Vec::with_capacity(config.max_dirty_pages),
+            dirty: config.dirty_buffer(),
             flush: None,
             changed: false,
             poisoned: false,
@@ -464,20 +485,25 @@ impl PagedDurableGc {
     pub fn manifest_ref(&self) -> Option<GcPageRef> {
         self.manifest_ref
     }
-    /// Resize only a clean overlay, releasing the old allocation before making
-    /// the new one. A tighter work budget also requires flushing buffered work.
+    /// Relaxing/removing a RAM limit preserves a dirty overlay without flushing.
+    /// Shrinking an allocated buffer requires a clean overlay; reducing the
+    /// work limit below buffered work also requires a flush.
     pub fn set_config(&mut self, config: PagedGcConfig) -> Result<()> {
         self.ready()?;
         let config = config.validate()?;
         if self.flush.is_some()
             || self.working.work - self.committed.work > config.max_batch_work
-            || (config.max_dirty_pages != self.config.max_dirty_pages && !self.dirty.is_empty())
+            || config
+                .max_dirty_pages
+                .is_some_and(|limit| self.dirty.capacity() > limit && !self.dirty.is_empty())
         {
             return Err(crate::Error::new(GcError::NeedsFlush));
         }
-        if config.max_dirty_pages != self.config.max_dirty_pages {
-            self.dirty = Vec::new();
-            self.dirty = Vec::with_capacity(config.max_dirty_pages);
+        if config.max_dirty_pages != self.config.max_dirty_pages && self.dirty.is_empty() {
+            if config.max_dirty_pages.is_some() {
+                self.dirty = Vec::new();
+                self.dirty = config.dirty_buffer();
+            }
         }
         self.config = config;
         Ok(())
@@ -515,8 +541,13 @@ impl PagedDurableGc {
             buffered_work: self.working.work - self.committed.work,
             dirty_pages: self.dirty.len(),
             cache_peak_pages: self.peak,
-            cache_bound_bytes: PagedGcConfig::fixed_bytes()
-                + self.config.max_dirty_pages * mem::size_of::<Leaf>(),
+            // Config validation checked this arithmetic and allocation layout.
+            cache_bound_bytes: self
+                .config
+                .max_dirty_pages
+                .map(|pages| PagedGcConfig::fixed_bytes() + pages * mem::size_of::<Leaf>()),
+            // A Vec's allocated element layout is representable by construction.
+            dirty_allocated_bytes: self.dirty.capacity() * mem::size_of::<Leaf>(),
             requires_replay: self.poisoned,
             checkpoint_active: self.flush.is_some(),
         }
@@ -524,7 +555,10 @@ impl PagedDurableGc {
     pub fn needs_flush(&self) -> bool {
         self.flush.is_some()
             || (self.changed
-                && (self.dirty.len() >= self.config.max_dirty_pages - 1
+                && (self
+                    .config
+                    .max_dirty_pages
+                    .is_some_and(|limit| self.dirty.len() >= limit - 1)
                     || self.working.work - self.committed.work >= self.config.max_batch_work
                     || matches!(self.working.phase, GcPhase::Marked | GcPhase::Complete)))
     }
@@ -552,10 +586,19 @@ impl PagedDurableGc {
             i
         } else {
             ensure!(
-                self.dirty.len() < self.config.max_dirty_pages,
+                self.config
+                    .max_dirty_pages
+                    .is_none_or(|limit| self.dirty.len() < limit),
                 "GC dirty reservation missing"
             );
             let leaf = load_leaf(store, self.committed.root, key)?;
+            if let Some(limit) = self.config.max_dirty_pages {
+                if self.dirty.len() == self.dirty.capacity() {
+                    // A relaxed explicit cap may exceed the old allocation.
+                    // Reserve exactly, avoiding geometric growth beyond the cap.
+                    self.dirty.reserve_exact(limit - self.dirty.len());
+                }
+            }
             self.dirty.push(leaf);
             self.dirty.len() - 1
         };
@@ -578,7 +621,7 @@ impl PagedDurableGc {
         Ok(())
     }
 
-    /// One bounded pending lookup, merging at most max_dirty_pages overrides.
+    /// One pending lookup, merging the current dirty overlay overrides.
     pub fn next_pending(&mut self, store: &mut impl GcPageStore) -> Result<Option<u64>> {
         self.ready()?;
         ensure!(self.flush.is_none(), "GC checkpoint freezes pending lookup");
@@ -650,7 +693,11 @@ impl PagedDurableGc {
             // discovery that cannot fit. Index paths live in separate fixed scratch.
             let source_pages =
                 usize::from(source.is_some_and(|id| self.dirty_slot(id >> 8).is_none()));
-            if self.dirty.len() + source_pages + 1 > self.config.max_dirty_pages {
+            if self
+                .config
+                .max_dirty_pages
+                .is_some_and(|limit| self.dirty.len() + source_pages + 1 > limit)
+            {
                 break;
             }
             let remaining = self.config.max_batch_work - (self.working.work - self.committed.work);

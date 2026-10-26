@@ -102,10 +102,18 @@ impl Settings {
                     "SLICES_PER_BATCH",
                     &defaults.slices_per_batch.to_string(),
                 )?,
-                metadata_cache_bytes: setting(
-                    "METADATA_CACHE_BYTES",
-                    &defaults.metadata_cache_bytes.to_string(),
-                )?,
+                metadata_cache_bytes: {
+                    let value: String = setting("METADATA_CACHE_BYTES", "")?;
+                    if value.is_empty() {
+                        None
+                    } else {
+                        Some(
+                            value
+                                .parse::<usize>()
+                                .context("invalid METADATA_CACHE_BYTES")?,
+                        )
+                    }
+                },
                 metadata_work: setting("METADATA_WORK", &defaults.metadata_work.to_string())?,
                 max_slices: (max_slices != 0).then_some(max_slices),
             },

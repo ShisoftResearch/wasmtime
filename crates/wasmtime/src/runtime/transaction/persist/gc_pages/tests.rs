@@ -252,7 +252,7 @@ fn paged_gc_backend_completed_pgc_survives_physical_history_trim() {
     let path = dir.path().join("gc");
     let mut log = TxDurableLog::create_file_backed(&path, 64).unwrap();
     let config = PagedGcConfig {
-        max_dirty_pages: 2,
+        max_dirty_pages: Some(2),
         max_batch_work: 2,
     };
     let mut gc = PagedDurableGc::new(

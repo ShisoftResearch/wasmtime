@@ -14,7 +14,7 @@ Each entry distinguishes discovered, scanned, and root flags and carries a
 partial scan cursor. `GPI1` immutable radix nodes have sixteen children; fourteen
 levels index the 56-bit page key. Each link binds an 80-byte addressed page ref,
 live/pending counts, and a pending summary. Pending lookup follows summaries
-and merges the bounded dirty overlay, rather than searching every live page.
+and merges the current dirty overlay, rather than searching every live page.
 
 `PGC1` is the sole authoritative publication. It includes epoch, sequence,
 retained view/generation/allocation frontier, allocation floor, root scan cursor,
@@ -42,21 +42,34 @@ are integrity checks, not an authentication mechanism.
 
 ## Bounds and publication
 
-The dirty leaf vector has a fixed configured capacity. A source update reserves
-its page and one possible target page before calling the graph. Every accepted
-graph callback consumes cumulative batch work, including aliases and scalar
-spans. Graph contract violations and graph/storage errors stop the instance.
-At least two dirty leaves are required. `from_cache_bytes` additionally reserves
-fixed traversal/checkpoint paths, source/target scratch, context copies and I/O
-scratch before deriving the leaf capacity. Graph adapter caches and backend
-buffers need separate budgets. Allocator bookkeeping and compiler stack-frame
-layout are outside this accounting; the implementation never allocates a data
-structure proportional to the total live set.
+The dirty leaf vector grows without a configured RAM cap by default:
+`PagedGcConfig::max_dirty_pages` and the public
+`TransactionPersistentGcConfig::metadata_cache_bytes` are both `None`.
+Memory consumption can grow with the dirty working set. Cumulative batch work,
+slice budgets, phase transitions, and durability batching still request
+publication; memory pressure alone does not request a default flush.
 
-`set_config` refuses a dirty overlay resize or a work limit below buffered work.
-After flushing, it releases the previous vector before allocating its replacement.
-`report` exposes dirty-page counts, a conservative metadata byte reservation, and
-peak page reservations. This is not an end-to-end runtime RAM measurement.
+`Some` selects an explicit experimental RAM limit. At least two dirty leaves
+are required, because a source update can discover a target on another page.
+For this mode only, the source/target reservation is checked before the graph
+callback. `from_cache_bytes` reserves fixed traversal/checkpoint paths,
+source/target scratch, context copies and I/O scratch before deriving the leaf
+limit. Limits must be representable, with checked allocation layout and byte
+arithmetic; there is no 1024-leaf or 8 MiB ceiling. Graph adapters, backend
+buffers, allocator bookkeeping and compiler stack-frame layout are outside
+this accounting.
+
+`set_config` permits relaxing or removing the RAM limit without flushing dirty
+work. A smaller limit that requires shrinking the allocated dirty vector needs
+a clean overlay first; a limit that already accommodates the allocation can be
+installed immediately. Reducing the work limit below buffered work also needs a
+flush. When replacing a clean buffer, the old allocation is released first.
+
+`report.cache_bound_bytes` is `None` when no RAM limit is configured, or the
+configured dirty-leaf reservation plus fixed scratch for an explicit limit.
+`dirty_pages` counts populated leaves; `dirty_allocated_bytes` is exactly the
+current dirty Vec capacity multiplied by leaf size. It is not total collector
+memory or peak RAM. Peak page reservations remain available separately.
 
 `flush_step` freezes working state, retains a fourteen-node checkpoint path,
 appends one dirty leaf and its changed ancestor path at a time, and publishes
@@ -100,9 +113,9 @@ path. A missing current child is an error, not evidence that a candidate died.
 ## Exact scoped limits
 
 - Mark leaves cover 256 IDs, including zero and `u64::MAX`; index depth is 14,
-  fanout 16. Dirty leaf capacity is 2..=1024 and never grows beyond its allocation.
-  Source plus target and fixed path/scratch reserves must fit;
-  `minimum_cache_bytes` reports the architecture-dependent minimum.
+  fanout 16. Dirty leaf capacity is unbounded by default. An explicit experimental
+  limit requires at least two leaves and representable allocation sizes;
+  `minimum_cache_bytes` reports the architecture-dependent minimum for that mode.
 - Mark membership takes at most 15 page reads; physical mark dependency lookup
   at most 16. A live successor uses at most two seeks (a conservative 58 reads).
   Pending lookup merges at most N dirty overrides and uses at most N+1 seeks
@@ -115,9 +128,9 @@ path. A missing current child is an error, not evidence that a candidate died.
   paths contain at most ten pages. Each write/finish appends at most 64 KiB
   including framing. Builder buffers plus an encoding cascade have a conservative
   128 KiB reservation, released before core construction.
-- Runtime reserves 16 KiB for prefetched root buffers before deriving core
-  capacity from the public cache budget. Context building is a separate phase
-  and does not coexist with the allocated core overlay.
+- For an explicit public RAM budget only, runtime reserves 16 KiB for prefetched
+  root buffers before deriving core capacity. The default has no such RAM cap.
+  Context building is a separate phase and does not coexist with the core overlay.
 
 These bounds exclude the initial Store handle vector, application frontier
 snapshot/map, existing object table, recovery winner vector/index, allocator
@@ -155,9 +168,11 @@ The new tests cover:
   manifest, and a context-only checkpoint writes zero tree pages.
 - Missing current child versus missing root, corrupt framing/checksum, invalid
   phase/counts, incomplete liveness rejection, and impossible cache limits.
-- Tighter cache reconfiguration, release of old allocation capacity, shared
-  physical refs versus obsolete versions, context publication interlock, and a
-  sixteen-read maximum for dependency lookup.
+- Dirty growth past 1024 leaves without a memory-triggered default flush;
+  relaxation/removal without flushing; explicit shrinking, representability and
+  overflow checks; and preserved work/phase flush triggers.
+- Shared physical refs versus obsolete versions, context publication interlock,
+  and a sixteen-read maximum for dependency lookup.
 
 Full runtime/backend integration and physical history trimming have separate
 tests. These unit tests do not claim end-to-end paged root capture,

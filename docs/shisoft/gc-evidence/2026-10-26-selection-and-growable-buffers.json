@@ -1,0 +1,42 @@
+{
+  "scope": "Select latest committed object metadata before body validation; default growing dirty-leaf buffers. Root tracing before body reads and certificate-only recovery remain incomplete. Original Wasmtime/WasmGC modules unchanged.",
+  "base_commit": "2de93c035a709233cc117dcea48b130f101ced6a",
+  "sources": {
+    "crates/wasmtime/src/runtime/transaction/durable_gc/paged.rs": "6799af3ce90fb6bd36e3e25371e38ff2e9daddf52e9de53e7f70a1b49d24cd02",
+    "crates/wasmtime/src/runtime/transaction/durable_gc/paged/README.md": "1aa98319c47c13a1b71ff7d9494e458e9070747d5d870758fda2b1273ddb0163",
+    "crates/wasmtime/src/runtime/transaction/durable_gc/paged/tests.rs": "f5f2a63b0f52fe1dc5cb427224a74a430bdc7c0c0b0ab61d240ae33fd2b03c95",
+    "crates/wasmtime/src/runtime/transaction/durable_gc_integration_tests.rs": "544c75734d4d320dfe06152875c8c6966dac7a98a5f77f80d45a459349088ef7",
+    "crates/wasmtime/src/runtime/transaction/durable_gc_measurement_tests.rs": "f1c3b4aa4b53586cbc4f7fc215dbb8ee19688ad058cd7cf22244c0e2893a9ea0",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_pages/tests.rs": "ebd2127d58a8ee972d5202d3c3b3bfbd7c73cbfe436555189bca4694c3933f50",
+    "crates/wasmtime/src/runtime/transaction/state.rs": "f1fb302ded75b6b8d79bf32f2909022a16ea4e1a64644d226abfedbc77433fe5",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery.rs": "f8b85b78180cdebfb637b66c87d0778b3ee26c2107f145b9126ffb8daf8f4063",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/relocations.rs": "16ef6114ee33e3b277ba91111797a64380c3dcc10af1804f3781f9ea137a490e",
+    "tests/transaction_gc_measurements/README.md": "7c7ea67dfa0bfc1d828c66314282d30649d551eab07f11b1e48f565185af844a",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/selection_tests.rs": "20e8e7264942b03636fc7de06551c470b275a4aa302995de214874608b70b384"
+  },
+  "environment": {
+    "CARGO_NET_OFFLINE": "true",
+    "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target"
+  },
+  "runs": [
+    {
+      "feature": "default",
+      "command": "cargo test -p wasmtime --lib --offline -j4 -- --test-threads=4",
+      "log": "/tmp/transaction-gc-selection-caps-full-default.log",
+      "sha256": "b2fc104645911ccb3c3c84fc71b5b3b4e7961efde2ece6f16bce36e99679dc4b",
+      "result": "test result: ok. 1486 passed; 0 failed; 10 ignored; 0 measured; 0 filtered out; finished in 45.88s"
+    },
+    {
+      "feature": "mvcc",
+      "command": "cargo test -p wasmtime --lib --features transaction-mvcc --offline -j4 -- --test-threads=4",
+      "log": "/tmp/transaction-gc-selection-caps-full-mvcc.log",
+      "sha256": "f0578e6904a2cc18c8ae0557d88d35a8f277f525d22a427959dc0c54ee71209a",
+      "result": "test result: ok. 1625 passed; 0 failed; 10 ignored; 0 measured; 0 filtered out; finished in 49.44s"
+    }
+  ],
+  "measurement_smoke": {
+    "ledger": "/tmp/transaction-gc-cap-none-smoke-mvcc-1793046962107.jsonl",
+    "sha256": "1d18ee6315792124e4be44950005dc63dfb773bec990a7d63bcf50a02252bb1d",
+    "scope": "Saved MVCC binary, unchanged_heap size32, 3 rounds with collection/reopen/value/identity validation; absent metadata-cache override reported null. Not a performance conclusion."
+  }
+}

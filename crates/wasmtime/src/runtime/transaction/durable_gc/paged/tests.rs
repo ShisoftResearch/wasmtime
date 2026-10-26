@@ -130,7 +130,7 @@ impl GcGraph for Graph {
 }
 fn config() -> PagedGcConfig {
     PagedGcConfig {
-        max_dirty_pages: 2,
+        max_dirty_pages: Some(2),
         max_batch_work: 2,
     }
 }
@@ -199,7 +199,7 @@ fn rejects_unworkable_cache_and_partial_liveness() {
     assert!(PagedGcConfig::from_cache_bytes(192 * 1024, 2).is_ok());
     assert!(PagedGcConfig::minimum_cache_bytes() <= 192 * 1024);
     let gc = PagedDurableGc::new(7, GcView::default(), 0, &[], cfg).unwrap();
-    assert!(gc.report().cache_bound_bytes <= 256 * 1024);
+    assert!(gc.report().cache_bound_bytes.unwrap() <= 256 * 1024);
     assert!(
         PagedDurableGc::new(
             7,
@@ -207,7 +207,7 @@ fn rejects_unworkable_cache_and_partial_liveness() {
             0,
             &[],
             PagedGcConfig {
-                max_dirty_pages: 1,
+                max_dirty_pages: Some(1),
                 max_batch_work: 1
             }
         )
@@ -223,7 +223,7 @@ fn rejects_unworkable_cache_and_partial_liveness() {
 #[test]
 fn config_changes_require_flush_and_release_old_capacity() {
     let wide = PagedGcConfig {
-        max_dirty_pages: 8,
+        max_dirty_pages: Some(8),
         max_batch_work: 100,
     };
     let mut gc = PagedDurableGc::new(7, GcView::default(), 0, &[], wide).unwrap();
@@ -236,7 +236,7 @@ fn config_changes_require_flush_and_release_old_capacity() {
     assert!(gc.set_config(config()).is_err());
     flush(&mut gc, &mut store);
     gc.set_config(config()).unwrap();
-    assert_eq!(gc.dirty.capacity(), config().max_dirty_pages);
+    assert_eq!(gc.dirty.capacity(), config().max_dirty_pages.unwrap());
     finish(&mut gc, &mut graph, &mut store);
 }
 
@@ -256,7 +256,7 @@ fn sparse_full_u64_identity_space_and_reopen() {
     finish(&mut gc, &mut graph, &mut store);
     assert_eq!(gc.report().discovered, 3);
     assert_eq!(gc.report().pending, 0);
-    assert!(gc.report().cache_peak_pages <= config().max_dirty_pages + LEVELS + 2);
+    assert!(gc.report().cache_peak_pages <= config().max_dirty_pages.unwrap() + LEVELS + 2);
     assert!(!gc.contains_live(&mut store, 1).unwrap());
     assert_live(&gc, &graph, &mut store);
     store.crash();
@@ -531,4 +531,212 @@ fn physical_dependency_lookup_keeps_shared_pages_and_drops_old_paths() {
     assert!(gc.contains_page_ref(&mut store, opaque).unwrap());
     store.pages.remove(&current_leaf);
     assert!(gc.contains_page_ref(&mut store, old_leaf).is_err());
+}
+
+#[test]
+fn default_overlay_grows_past_1024_leaves_without_memory_flush() {
+    let config = PagedGcConfig::default();
+    assert_eq!(config.max_dirty_pages, None);
+    let mut gc = PagedDurableGc::new(7, GcView::default(), 0, &[], config).unwrap();
+    let mut graph = Graph {
+        // Leave roots unfinished so no phase-completion flush is requested.
+        roots: (0..1200).map(|i| i * 256).collect(),
+        edges: BTreeMap::new(),
+    };
+    let mut store = MemoryStore::default();
+    let read = gc
+        .slice(
+            &mut graph,
+            &mut store,
+            SliceBudget {
+                edges: 1100,
+                bytes: 1100 * 8,
+                work: 1100,
+            },
+        )
+        .unwrap();
+    assert_eq!(read.edges, 1100);
+    let report = gc.report();
+    assert_eq!(report.dirty_pages, 1100);
+    assert_eq!(report.phase, GcPhase::Roots);
+    assert_eq!(report.buffered_work, 1100);
+    assert_eq!(report.cache_bound_bytes, None);
+    assert_eq!(
+        report.dirty_allocated_bytes,
+        gc.dirty.capacity() * mem::size_of::<Leaf>()
+    );
+    assert!(report.dirty_allocated_bytes >= 1100 * mem::size_of::<Leaf>());
+    assert!(!gc.needs_flush());
+    assert_eq!(store.operations, 0);
+    assert!(store.published.is_none());
+}
+
+#[test]
+fn removing_or_relaxing_memory_limit_does_not_flush_dirty_work() {
+    let initial = PagedGcConfig {
+        max_dirty_pages: Some(2),
+        max_batch_work: 100,
+    };
+    let mut gc = PagedDurableGc::new(7, GcView::default(), 0, &[], initial).unwrap();
+    let mut graph = Graph {
+        roots: vec![0, 256, 512, 768],
+        edges: BTreeMap::new(),
+    };
+    let mut store = MemoryStore::default();
+    gc.slice(&mut graph, &mut store, budget()).unwrap();
+    assert!(gc.needs_flush()); // Explicit two-leaf reservation requires this.
+    gc.set_config(PagedGcConfig {
+        max_dirty_pages: Some(3),
+        ..initial
+    })
+    .unwrap();
+    assert!(!gc.needs_flush());
+    gc.slice(&mut graph, &mut store, budget()).unwrap();
+    assert_eq!(gc.report().dirty_pages, 2);
+    assert!(gc.dirty.capacity() <= 3);
+    assert!(gc.needs_flush());
+    gc.set_config(PagedGcConfig {
+        max_dirty_pages: None,
+        ..initial
+    })
+    .unwrap();
+    assert!(!gc.needs_flush());
+    gc.slice(&mut graph, &mut store, budget()).unwrap();
+    assert_eq!(gc.report().dirty_pages, 3);
+    assert_eq!(gc.report().root_cursor, 3);
+    assert_eq!(gc.report().cache_bound_bytes, None);
+    assert_eq!(store.operations, 0);
+}
+
+#[test]
+fn tightening_ram_limit_requires_flush_only_when_buffer_must_shrink() {
+    let config = PagedGcConfig {
+        max_dirty_pages: None,
+        max_batch_work: 100,
+    };
+    let mut gc = PagedDurableGc::new(7, GcView::default(), 0, &[], config).unwrap();
+    let mut graph = Graph {
+        roots: (0..9).map(|i| i * 256).collect(),
+        edges: BTreeMap::new(),
+    };
+    let mut store = MemoryStore::default();
+    gc.slice(
+        &mut graph,
+        &mut store,
+        SliceBudget {
+            edges: 5,
+            bytes: 40,
+            work: 5,
+        },
+    )
+    .unwrap();
+    let allocated = gc.dirty.capacity();
+    assert!(allocated >= 5);
+    // A limit that already accommodates allocation does not disturb dirty work.
+    gc.set_config(PagedGcConfig {
+        max_dirty_pages: Some(allocated),
+        ..config
+    })
+    .unwrap();
+    assert_eq!(gc.report().root_cursor, 5);
+    assert!(
+        gc.set_config(PagedGcConfig {
+            max_dirty_pages: Some(2),
+            ..config
+        })
+        .is_err()
+    );
+    assert_eq!(gc.report().dirty_pages, 5);
+    assert_eq!(gc.config.max_dirty_pages, Some(allocated));
+    flush(&mut gc, &mut store);
+    gc.set_config(PagedGcConfig {
+        max_dirty_pages: Some(2),
+        ..config
+    })
+    .unwrap();
+    assert_eq!(gc.dirty.capacity(), 2);
+    assert_eq!(
+        gc.report().dirty_allocated_bytes,
+        2 * mem::size_of::<Leaf>()
+    );
+    assert_eq!(
+        gc.report().cache_bound_bytes,
+        Some(PagedGcConfig::fixed_bytes() + 2 * mem::size_of::<Leaf>())
+    );
+}
+
+#[test]
+fn explicit_budgets_have_no_former_ceilings_and_reject_overflow() {
+    let bytes = PagedGcConfig::fixed_bytes() + 3000 * mem::size_of::<Leaf>();
+    assert!(bytes > 8 * 1024 * 1024);
+    let config = PagedGcConfig::from_cache_bytes(bytes, 100).unwrap();
+    assert_eq!(config.max_dirty_pages, Some(3000));
+    assert!(config.validate().is_ok());
+    assert!(PagedGcConfig::from_cache_bytes(usize::MAX, 1).is_err());
+    for pages in [0, 1, usize::MAX] {
+        assert!(
+            PagedGcConfig {
+                max_dirty_pages: Some(pages),
+                max_batch_work: 1
+            }
+            .validate()
+            .is_err()
+        );
+    }
+    assert!(
+        PagedGcConfig {
+            max_dirty_pages: None,
+            max_batch_work: 0
+        }
+        .validate()
+        .is_err()
+    );
+}
+
+#[test]
+fn unbounded_ram_keeps_work_and_phase_flush_triggers() {
+    let mut gc = PagedDurableGc::new(
+        7,
+        GcView::default(),
+        0,
+        &[],
+        PagedGcConfig {
+            max_dirty_pages: None,
+            max_batch_work: 2,
+        },
+    )
+    .unwrap();
+    let mut graph = Graph {
+        roots: vec![0, 256, 512],
+        edges: BTreeMap::new(),
+    };
+    let mut store = MemoryStore::default();
+    gc.slice(
+        &mut graph,
+        &mut store,
+        SliceBudget {
+            edges: 100,
+            bytes: 800,
+            work: 100,
+        },
+    )
+    .unwrap();
+    assert_eq!(gc.report().root_cursor, 2);
+    assert_eq!(gc.report().buffered_work, 2);
+    assert!(gc.needs_flush());
+    let mut gc =
+        PagedDurableGc::new(7, GcView::default(), 0, &[], PagedGcConfig::default()).unwrap();
+    let mut graph = Graph::default();
+    gc.slice(
+        &mut graph,
+        &mut store,
+        SliceBudget {
+            edges: 100,
+            bytes: 800,
+            work: 100,
+        },
+    )
+    .unwrap();
+    assert!(gc.needs_flush());
+    assert_eq!(gc.report().phase, GcPhase::Marked);
 }

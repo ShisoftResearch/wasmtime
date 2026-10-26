@@ -31,10 +31,10 @@ pub struct TransactionPersistentGcConfig {
     pub slice_work: u64,
     /// Number of scan slices combined into a durable progress batch.
     pub slices_per_batch: u64,
-    /// Collector metadata memory budget, including dirty leaves and index scratch.
-    /// The default is 256 KiB; insufficient reserves or values above 8 MiB fail.
-    /// Store root enumeration, recovery buffers, and source frontier maps are separate.
-    pub metadata_cache_bytes: usize,
+    /// Optional experimental collector metadata RAM budget; None (the default)
+    /// lets the dirty buffer grow. Explicit budgets include fixed scratch and
+    /// root buffers, but exclude recovery, object tables, and source frontiers.
+    pub metadata_cache_bytes: Option<usize>,
     /// Maximum graph work buffered before a metadata publication.
     pub metadata_work: u64,
     /// Optional limit on preparation, scan, checkpoint, and cleanup slices.
@@ -48,7 +48,7 @@ impl Default for TransactionPersistentGcConfig {
             slice_bytes: 64 * 1024,
             slice_work: 1024,
             slices_per_batch: 8,
-            metadata_cache_bytes: 256 * 1024,
+            metadata_cache_bytes: None,
             metadata_work: 16 * 1024,
             max_slices: None,
         }
@@ -61,7 +61,6 @@ impl TransactionPersistentGcConfig {
             self.slice_bytes >= 20
                 && self.slice_work > 0
                 && self.slices_per_batch > 0
-                && (16 * 1024..=8 * 1024 * 1024).contains(&self.metadata_cache_bytes)
                 && self.metadata_work > 0,
             "persistent GC requires valid slice, cache, and work budgets"
         );
@@ -126,11 +125,18 @@ enum PagedPostmark {
 }
 
 fn paged_gc_config(config: TransactionPersistentGcConfig) -> Result<PagedGcConfig> {
-    let core_bytes = config
-        .metadata_cache_bytes
-        .checked_sub(16 * 1024)
-        .context("GC cache cannot reserve runtime root page buffers")?;
-    PagedGcConfig::from_cache_bytes(core_bytes, config.metadata_work)
+    match config.metadata_cache_bytes {
+        Some(bytes) => {
+            let core_bytes = bytes
+                .checked_sub(16 * 1024)
+                .context("GC cache cannot reserve runtime root page buffers")?;
+            PagedGcConfig::from_cache_bytes(core_bytes, config.metadata_work)
+        }
+        None => Ok(PagedGcConfig {
+            max_dirty_pages: None,
+            max_batch_work: config.metadata_work,
+        }),
+    }
 }
 
 fn paged_runtime_context(roots: GcPageRef, count: u64, frontier: GcPageRef) -> Vec<u8> {

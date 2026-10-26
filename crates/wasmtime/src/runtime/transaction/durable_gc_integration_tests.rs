@@ -356,11 +356,11 @@ fn durable_gc_public_rejects_invalid_budgets_before_mutation() -> Result<()> {
             ..small_slices(None)
         },
         TransactionPersistentGcConfig {
-            metadata_cache_bytes: 1,
+            metadata_cache_bytes: Some(1),
             ..small_slices(None)
         },
         TransactionPersistentGcConfig {
-            metadata_cache_bytes: usize::MAX,
+            metadata_cache_bytes: Some(usize::MAX),
             ..small_slices(None)
         },
         TransactionPersistentGcConfig {

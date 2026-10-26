@@ -127,7 +127,8 @@ Unspecified flags inherit the environment; the effective settings are recorded.
 | `LOG_BLOCKS` | `256` | Initial log capacity in 512 KiB blocks; current API does not grow it |
 | `SLICE_BYTES`, `SLICE_WORK` | API defaults | Per-slice budgets |
 | `SLICES_PER_BATCH` | API default | Scan slices per durable batch |
-| `METADATA_CACHE_BYTES`, `METADATA_WORK` | API defaults | Public collector metadata budgets |
+| `METADATA_CACHE_BYTES` | Unset: `None` | No default dirty-buffer RAM cap; an explicit byte value selects an experimental limit. JSON records `null` when unset. |
+| `METADATA_WORK` | API default | Graph-work limit between durable metadata publications; unchanged by the RAM setting. |
 | `MAX_SLICES` | `0` | Per-invocation slice limit; zero means unlimited |
 | `MAX_CALLS` | `100000` | Fail if a collection needs more invocations |
 | `STORAGE_DIR` | OS temporary directory | Existing parent for per-case temporary storage |
