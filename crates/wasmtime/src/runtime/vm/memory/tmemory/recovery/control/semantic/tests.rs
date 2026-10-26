@@ -1,0 +1,555 @@
+use super::*;
+use crate::runtime::vm::block_region::FileBackedMemoryBlockRegion;
+
+fn fixture() -> (tempfile::TempDir, FileBackedMemoryBlockRegion) {
+    let dir = tempfile::tempdir().unwrap();
+    let region =
+        FileBackedMemoryBlockRegion::create_for_test(&dir.path().join("semantic"), 128).unwrap();
+    (dir, region)
+}
+fn scope(region: &FileBackedMemoryBlockRegion) -> ControlScope {
+    let inc = region.view().storage_incarnation().unwrap();
+    ControlScope {
+        incarnation_high: inc.high,
+        incarnation_low: inc.low,
+        region: 0,
+    }
+}
+fn genesis(scope: ControlScope, stream: u32) -> CapturedStream {
+    CapturedStream {
+        scope,
+        stream,
+        state: CapturedStreamState::GenesisRetained {
+            first_log: None,
+            next_log_sequence: 0,
+            next_object_data_sequence: 0,
+            next_undo_data_sequence: 0,
+        },
+    }
+}
+fn payloads(region: &FileBackedMemoryBlockRegion) -> Vec<ControlPayload> {
+    let scope = scope(region);
+    vec![
+        ControlPayload::CaptureContract(CaptureContract {
+            regions: vec![scope],
+            streams: vec![
+                genesis(scope, 7),
+                genesis(scope, GC_CARRIER_STREAM),
+                genesis(scope, GC_CONTROL_STREAM),
+            ],
+            dependencies: CaptureDependencyPolicy::RetainImmutableLayoutsAndPgc,
+        }),
+        ControlPayload::Floors(ControlFloors {
+            scope,
+            next_object_id: 100,
+            next_stream_id: 8,
+            next_copy_serial: 10,
+            next_control_serial: 3,
+            next_attempt_nonce: 11,
+            next_gc_epoch: 10,
+            application_commits: 0,
+        }),
+        ControlPayload::Global {
+            instance: Some(2),
+            index: 3,
+            version: 4,
+            roots: vec![],
+        },
+        ControlPayload::Size {
+            instance: Some(2),
+            memory: 1,
+            version: 5,
+            pages: 8,
+        },
+    ]
+}
+fn append(
+    region: &mut FileBackedMemoryBlockRegion,
+    stream: u32,
+    txid: u32,
+    epoch: u64,
+    sequence: u64,
+    payload: Vec<u8>,
+) {
+    let record = RecoveredGcRecord {
+        stream_id: stream,
+        txid,
+        epoch,
+        sequence,
+        payload,
+    }
+    .encode()
+    .unwrap();
+    let data = region.stream_cursor(0x4000_0000 | stream);
+    let location = region.append_data_record(data, &record).unwrap();
+    let mut entry = TxLogEntry::new(
+        epoch,
+        txid,
+        (txid << 1) | 1,
+        location.data_block,
+        location.data_offset,
+    );
+    entry.set_role(TxLogEntryRole::Gc);
+    entry
+        .set_data_block_generation(
+            region
+                .view()
+                .block_meta(location.data_block)
+                .unwrap()
+                .generation,
+        )
+        .unwrap();
+    entry.seal_crc32();
+    region.flush_data_chunk(location.chunk_start_block).unwrap();
+    region.fence().unwrap();
+    let cursor = region.stream_cursor(stream);
+    let block = region.append_log_entry(cursor, entry).unwrap();
+    region.flush_log_block(block).unwrap();
+    region.fence().unwrap();
+}
+fn publish(region: &mut FileBackedMemoryBlockRegion, values: Vec<ControlPayload>) {
+    let id = ControlBatchId {
+        scope: scope(region),
+        serial: 2,
+        nonce: 7,
+    };
+    let mut batch = ControlBatchAccumulator::new(id).unwrap();
+    for (i, payload) in values.into_iter().enumerate() {
+        let carrier = ControlCarrier {
+            id,
+            ordinal: i as u64 + 1,
+            payload,
+        };
+        append(
+            region,
+            GC_CARRIER_STREAM,
+            i as u32 + 1,
+            id.nonce,
+            carrier.ordinal,
+            carrier.encode().unwrap(),
+        );
+        batch.push(carrier).unwrap();
+    }
+    let (envelope, _) = batch.finish().unwrap();
+    append(
+        region,
+        GC_CONTROL_STREAM,
+        1,
+        id.serial,
+        id.serial,
+        envelope.encode().unwrap(),
+    );
+}
+fn read(region: &FileBackedMemoryBlockRegion) -> Result<Option<ValidatedControlBundle>> {
+    ValidatedControlBundle::read_selected(&GcPageReader::from_region_view(&region.view())?, 0)
+}
+#[test]
+fn selected_bundle_exposes_typed_empty_root_size_and_genesis_without_prefix() {
+    let (_dir, mut region) = fixture();
+    assert!(read(&region).unwrap().is_none());
+    let values = payloads(&region);
+    publish(&mut region, values);
+    let bundle = read(&region).unwrap().unwrap();
+    assert_eq!(bundle.id().serial, 2);
+    let root = bundle.roots().next().unwrap();
+    assert_eq!(
+        root.key(),
+        PersistentRootKey::Global {
+            instance: Some(2),
+            global_index: 3
+        }
+    );
+    assert_eq!(root.version(), 4);
+    assert!(root.roots().is_empty());
+    let size = bundle.sizes().next().unwrap();
+    assert_eq!(
+        (size.instance(), size.memory(), size.version(), size.pages()),
+        (Some(2), 1, 5, 8)
+    );
+    assert!(bundle.replay_start(scope(&region), 7).unwrap().is_none());
+    assert!(
+        bundle
+            .replay_start(scope(&region), GC_CARRIER_STREAM)
+            .is_err()
+    );
+    assert_eq!(bundle.copies().count(), 0);
+}
+#[test]
+fn selected_bundle_rejects_missing_contract_visible_omission_scope_and_floors() {
+    for fault in 0..7 {
+        let (_dir, mut region) = fixture();
+        let mut values = payloads(&region);
+        match fault {
+            0 => {
+                values.remove(0);
+            }
+            1 => {
+                if let ControlPayload::CaptureContract(c) = &mut values[0] {
+                    c.streams.retain(|s| s.stream != GC_CONTROL_STREAM);
+                }
+            }
+            2 => {
+                if let ControlPayload::CaptureContract(c) = &mut values[0] {
+                    let mut extra = c.regions[0];
+                    extra.region = 1;
+                    c.regions.push(extra);
+                }
+            }
+            3 => {
+                values.remove(1);
+            }
+            4 => {
+                if let ControlPayload::Floors(f) = &mut values[1] {
+                    f.application_commits = 1;
+                }
+            }
+            5 => {
+                if let ControlPayload::Floors(f) = &mut values[1] {
+                    f.next_attempt_nonce = 7;
+                }
+            }
+            _ => {
+                if let ControlPayload::CaptureContract(c) = &mut values[0] {
+                    c.streams.push(genesis(c.regions[0], 0x1fff_fffe));
+                }
+            }
+        }
+        publish(&mut region, values);
+        assert!(read(&region).is_err(), "fault {fault}");
+    }
+}
+#[test]
+fn genesis_none_accepts_future_zero_chain_but_not_nonzero_start() {
+    for sequence in [0, 1] {
+        let (_dir, mut region) = fixture();
+        let values = payloads(&region);
+        publish(&mut region, values);
+        region.alloc_log_block(7, sequence).unwrap();
+        assert_eq!(read(&region).is_err(), sequence != 0);
+    }
+}
+#[test]
+fn transition_preserves_absent_previous_inventory_and_all_data_floors() {
+    let (_dir, mut region) = fixture();
+    let values = payloads(&region);
+    publish(&mut region, values);
+    let bundle = read(&region).unwrap().unwrap();
+    let floors: Vec<_> = bundle.floors().cloned().collect();
+    assert!(
+        bundle
+            .validate_transition(bundle.contract(), &floors)
+            .is_ok()
+    );
+    let mut missing = bundle.contract().clone();
+    missing.streams.remove(0);
+    assert!(bundle.validate_transition(&missing, &floors).is_err());
+    let mut lower = floors.clone();
+    lower[0].next_object_id -= 1;
+    assert!(
+        bundle
+            .validate_transition(bundle.contract(), &lower)
+            .is_err()
+    );
+    assert!(bundle.validate_transition(bundle.contract(), &[]).is_err());
+}
+
+// Parser fixture: the sealed carrier is the publication evidence being tested.
+// Deliberately absent object bytes prove metadata admission does not materialize.
+fn carried_certificate(region: &FileBackedMemoryBlockRegion) -> GcCopyCertificate {
+    use crate::runtime::transaction::persist::{GcObjectRecordRef, GcPublicationOrigin};
+    let scope = scope(region);
+    let initial = GcObjectRecordRef {
+        incarnation_high: scope.incarnation_high,
+        incarnation_low: scope.incarnation_low,
+        region: 0,
+        chunk: 90,
+        block: 90,
+        generation: 0,
+        offset: 32,
+        len: 64,
+        object: 41,
+        version: 3,
+        layout: 7,
+        checksum: 99,
+    };
+    GcCopyCertificate {
+        serial: 1,
+        epoch: 1,
+        predecessor_serial: 0,
+        kind: 6,
+        origin: GcPublicationOrigin {
+            stream: 7,
+            txid: 1,
+            final_log_block: 80,
+            final_log_generation: 0,
+            final_log_sequence: 0,
+            final_log_entry: 0,
+            publication_ordinal: 0,
+            initial,
+        },
+        expected: initial,
+        replacement: GcObjectRecordRef {
+            chunk: 91,
+            block: 91,
+            ..initial
+        },
+    }
+}
+fn closed_payloads(region: &FileBackedMemoryBlockRegion) -> Vec<ControlPayload> {
+    let mut values = payloads(region);
+    if let ControlPayload::CaptureContract(c) = &mut values[0] {
+        c.streams[0].state = CapturedStreamState::Closed(ControlCut {
+            scope: c.regions[0],
+            stream: 7,
+            closed: ControlLogPosition {
+                block: 80,
+                generation: 0,
+                sequence: 0,
+                entry: 1,
+            },
+            final_txid: 1,
+            application_commits: 1,
+            next_object_data_sequence: 3,
+            next_undo_data_sequence: 5,
+            resume: ControlResume::FullyRetiredEmpty {
+                next_log_sequence: 1,
+            },
+        });
+    }
+    if let ControlPayload::Floors(f) = &mut values[1] {
+        f.application_commits = 1;
+    }
+    values.push(ControlPayload::Copy(
+        carried_certificate(region).encode().unwrap(),
+    ));
+    values
+}
+#[test]
+fn carried_witness_requires_selected_closure_and_preserves_exact_certificate() {
+    let (_dir, mut region) = fixture();
+    let certificate = carried_certificate(&region);
+    let values = closed_payloads(&region);
+    publish(&mut region, values);
+    let bundle = read(&region).unwrap().unwrap();
+    let witness = bundle.copies().next().unwrap();
+    assert_eq!(*witness.certificate(), certificate);
+    assert_eq!(witness.batch(), bundle.id());
+    let start = bundle.replay_start(scope(&region), 7).unwrap().unwrap();
+    assert_eq!(
+        start.resume(),
+        CertifiedResume::EmptyFrontier {
+            next_log_sequence: 1,
+            next_object_data_sequence: 3,
+            next_undo_data_sequence: 5,
+        }
+    );
+}
+#[test]
+fn carried_witness_rejects_missing_origin_coverage_wrong_scope_and_conflicting_canonical() {
+    for fault in 0..4 {
+        let (_dir, mut region) = fixture();
+        let mut values = closed_payloads(&region);
+        let mut certificate = carried_certificate(&region);
+        match fault {
+            0 => {
+                if let ControlPayload::CaptureContract(c) = &mut values[0] {
+                    c.streams[0] = genesis(c.regions[0], 7);
+                }
+                if let ControlPayload::Floors(f) = &mut values[1] {
+                    f.application_commits = 0;
+                }
+            }
+            1 => {
+                certificate.origin.initial.incarnation_high ^= 1;
+                certificate.expected.incarnation_high ^= 1;
+                certificate.replacement.incarnation_high ^= 1;
+                *values.last_mut().unwrap() = ControlPayload::Copy(certificate.encode().unwrap());
+            }
+            2 => {
+                certificate.origin.final_log_generation += 1;
+                *values.last_mut().unwrap() = ControlPayload::Copy(certificate.encode().unwrap());
+            }
+            _ => {
+                certificate.serial = 2;
+                certificate.origin.txid = 2;
+                values.push(ControlPayload::Copy(certificate.encode().unwrap()));
+            }
+        }
+        publish(&mut region, values);
+        assert!(read(&region).is_err(), "fault {fault}");
+    }
+}
+#[test]
+fn newest_committed_incomplete_bundle_never_falls_back_to_valid_bundle() {
+    let (_dir, mut region) = fixture();
+    let values = payloads(&region);
+    publish(&mut region, values);
+    assert!(read(&region).unwrap().is_some());
+    let id = ControlBatchId {
+        scope: scope(&region),
+        serial: 3,
+        nonce: 8,
+    };
+    let (envelope, _) = ControlBatchAccumulator::new(id).unwrap().finish().unwrap();
+    append(
+        &mut region,
+        GC_CONTROL_STREAM,
+        2,
+        3,
+        3,
+        envelope.encode().unwrap(),
+    );
+    assert!(read(&region).is_err());
+}
+#[test]
+fn transition_rejects_closed_to_genesis_and_independent_data_floor_regression() {
+    let (_dir, mut region) = fixture();
+    let values = closed_payloads(&region);
+    publish(&mut region, values);
+    let bundle = read(&region).unwrap().unwrap();
+    let floors: Vec<_> = bundle.floors().cloned().collect();
+    for fault in 0..4 {
+        let mut next = bundle.contract().clone();
+        if fault == 0 {
+            next.streams[0] = genesis(next.regions[0], 7);
+        } else if let CapturedStreamState::Closed(c) = &mut next.streams[0].state {
+            match fault {
+                1 => c.next_object_data_sequence -= 1,
+                2 => c.next_undo_data_sequence -= 1,
+                _ => c.final_txid += 1,
+            }
+        }
+        assert!(
+            bundle.validate_transition(&next, &floors).is_err(),
+            "fault {fault}"
+        );
+    }
+}
+#[test]
+fn genesis_some_requires_exact_anchor_even_when_current_chain_starts_zero() {
+    let (_dir, mut region) = fixture();
+    let block = region.alloc_log_block(7, 0).unwrap();
+    let mut values = payloads(&region);
+    if let ControlPayload::CaptureContract(c) = &mut values[0] {
+        c.streams[0].state = CapturedStreamState::GenesisRetained {
+            first_log: Some(ControlLogPosition {
+                block,
+                generation: 99,
+                sequence: 0,
+                entry: 0,
+            }),
+            next_log_sequence: 1,
+            next_object_data_sequence: 0,
+            next_undo_data_sequence: 0,
+        };
+    }
+    publish(&mut region, values);
+    assert!(read(&region).is_err());
+}
+#[test]
+fn genesis_none_future_provisional_entry_is_not_capture_authority_or_reader_error() {
+    let (_dir, mut region) = fixture();
+    let values = payloads(&region);
+    publish(&mut region, values);
+    let cursor = region.stream_cursor(7);
+    let mut entry = TxLogEntry::new(0, 1, 2, 0, 0);
+    entry.set_role(TxLogEntryRole::TMemoryUndo);
+    entry.seal_crc32();
+    let block = region.append_log_entry(cursor, entry).unwrap();
+    region.flush_log_block(block).unwrap();
+    region.fence().unwrap();
+    let bundle = read(&region).unwrap().unwrap();
+    assert!(bundle.replay_start(scope(&region), 7).unwrap().is_none());
+    // This constructor leaves rollback to ordinary recovery, and must not
+    // reuse strict capture's rejection of an unresolved transaction tail.
+}
+
+#[test]
+fn transition_empty_log_floor_survives_resume_changes_and_cut_advance() {
+    let (_dir, mut region) = fixture();
+    let values = closed_payloads(&region);
+    publish(&mut region, values);
+    let bundle = read(&region).unwrap().unwrap();
+    let mut floors: Vec<_> = bundle.floors().cloned().collect();
+    floors[0].application_commits += 1;
+    for fault in 0..4 {
+        let mut next = bundle.contract().clone();
+        if let CapturedStreamState::Closed(c) = &mut next.streams[0].state {
+            match fault {
+                0 => c.resume = ControlResume::RetainedBoundary(c.closed),
+                1 => {
+                    c.resume = ControlResume::FullyRetiredEmpty {
+                        next_log_sequence: 0,
+                    }
+                }
+                2 => {
+                    c.closed.entry += 1;
+                    c.application_commits += 1;
+                }
+                _ => {
+                    c.closed.sequence += 1;
+                    c.closed.block += 1;
+                    c.application_commits += 1;
+                    c.resume = ControlResume::FullyRetiredEmpty {
+                        next_log_sequence: 1,
+                    };
+                }
+            }
+        }
+        assert!(
+            bundle.validate_transition(&next, &floors).is_err(),
+            "fault {fault}"
+        );
+    }
+    let mut next = bundle.contract().clone();
+    if let CapturedStreamState::Closed(c) = &mut next.streams[0].state {
+        c.closed.sequence += 1;
+        c.closed.block += 1;
+        c.application_commits += 1;
+        c.resume = ControlResume::FullyRetiredEmpty {
+            next_log_sequence: 2,
+        };
+    }
+    bundle.validate_transition(&next, &floors).unwrap();
+}
+
+#[test]
+fn advancing_application_cut_requires_more_commits_but_relocation_stays_zero() {
+    let (_dir, mut region) = fixture();
+    let mut values = closed_payloads(&region);
+    if let ControlPayload::CaptureContract(c) = &mut values[0] {
+        let CapturedStreamState::Closed(mut cut) = c.streams[0].state.clone() else {
+            unreachable!()
+        };
+        cut.stream = GC_RELOCATION_STREAM;
+        cut.closed.block = 81;
+        cut.application_commits = 0;
+        c.streams.push(CapturedStream {
+            scope: cut.scope,
+            stream: cut.stream,
+            state: CapturedStreamState::Closed(cut),
+        });
+    }
+    publish(&mut region, values);
+    let bundle = read(&region).unwrap().unwrap();
+    let floors: Vec<_> = bundle.floors().cloned().collect();
+    for stream in [7, GC_RELOCATION_STREAM] {
+        let mut next = bundle.contract().clone();
+        let entry = next
+            .streams
+            .iter_mut()
+            .find(|s| s.stream == stream)
+            .unwrap();
+        if let CapturedStreamState::Closed(c) = &mut entry.state {
+            c.closed.sequence += 1;
+            c.closed.block += 1;
+            c.resume = ControlResume::FullyRetiredEmpty {
+                next_log_sequence: 2,
+            };
+        }
+        assert_eq!(
+            bundle.validate_transition(&next, &floors).is_err(),
+            stream == 7
+        );
+    }
+}

@@ -11,6 +11,7 @@ use crate::runtime::transaction::persist::gc_control::{ControlEnvelope, ControlS
 
 mod carriers;
 mod inventory;
+pub(crate) mod semantic;
 pub(crate) use carriers::GC_CARRIER_STREAM;
 
 mod certified_start;

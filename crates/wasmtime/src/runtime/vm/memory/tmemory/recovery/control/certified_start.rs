@@ -1,11 +1,9 @@
 //! Inactive reader authority for a closed, possibly physically retired prefix.
 //!
-//! This is deliberately not a decoded receipt or a writer's observed cut. There
-//! is no production constructor: a future control-module semantic validator
-//! must first select the latest committed seal, validate scope/nonce/carrier
-//! closure and all cumulative class discharges, then mint this capability.
-//! Neither decoding a codec descriptor nor validating a retained closing LP is
-//! sufficient. A test-only constructor supplies those assumptions in fixtures.
+//! This is deliberately not a decoded receipt or a writer's observed cut. The
+//! production constructor accepts only a private selected semantic bundle.
+//! Runtime recovery activation remains separate; test fixtures have their own
+//! explicit constructor. Neither decoding nor retained-LP validation suffices.
 
 use super::super::closed_cuts::ClosedLogPosition;
 use super::super::committed_scan::ReplayPosition;
@@ -39,6 +37,57 @@ pub(crate) struct CertifiedStreamStart {
 }
 
 impl CertifiedStreamStart {
+    /// Only a privately constructed selected semantic bundle can supply this
+    /// capability. Wire descriptors and writer preflight do not suffice.
+    pub(super) fn from_bundle(
+        bundle: &super::semantic::ValidatedControlBundle,
+        scope: crate::runtime::transaction::persist::gc_control::ControlScope,
+        stream: u32,
+    ) -> Result<Self> {
+        use crate::runtime::transaction::persist::gc_control::ControlResume;
+        let cut = bundle
+            .cut_for_start(scope, stream)?
+            .context("genesis grants no prefix authority")?;
+        let closed = ClosedLogPosition {
+            incarnation_high: scope.incarnation_high,
+            incarnation_low: scope.incarnation_low,
+            region: scope.region,
+            stream,
+            log_block: cut.closed.block,
+            log_generation: cut.closed.generation,
+            block_sequence: cut.closed.sequence,
+            next_entry: cut.closed.entry,
+            final_txid: cut.final_txid,
+        };
+        let resume = match cut.resume {
+            ControlResume::RetainedBoundary(_) => CertifiedResume::RetainedBoundary,
+            ControlResume::RetiredThroughBlock { first_retained: p } => {
+                CertifiedResume::RequiredTail(ReplayPosition {
+                    incarnation: closed.replay_position().incarnation,
+                    stream,
+                    block: p.block,
+                    generation: p.generation,
+                    sequence: p.sequence,
+                    entry: p.entry,
+                })
+            }
+            ControlResume::FullyRetiredEmpty { next_log_sequence } => {
+                CertifiedResume::EmptyFrontier {
+                    next_log_sequence,
+                    next_object_data_sequence: cut.next_object_data_sequence,
+                    next_undo_data_sequence: cut.next_undo_data_sequence,
+                }
+            }
+        };
+        let value = Self {
+            closed,
+            seal_serial: bundle.id().serial,
+            capture_nonce: bundle.id().nonce,
+            resume,
+        };
+        value.validate_shape()?;
+        Ok(value)
+    }
     pub(crate) fn closed(self) -> ClosedLogPosition {
         self.closed
     }

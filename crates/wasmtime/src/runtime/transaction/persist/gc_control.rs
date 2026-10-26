@@ -23,9 +23,9 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec::Vec;
 use sha2::{Digest, Sha256};
 
-const SEAL_MAGIC: &[u8; 8] = b"GCSL0002";
-const CARRIER_MAGIC: &[u8; 8] = b"GCCR0002";
-const DIGEST_DOMAIN: &[u8] = b"wasmtime-transaction-control-closure-v2\0";
+const SEAL_MAGIC: &[u8; 8] = b"GCSL0003";
+const CARRIER_MAGIC: &[u8; 8] = b"GCCR0003";
+const DIGEST_DOMAIN: &[u8] = b"wasmtime-transaction-control-closure-v3\0";
 const COMMON_BYTES: usize = 48;
 const CARRIER_BYTES: usize = COMMON_BYTES + 16;
 pub(crate) const CONTROL_CLASS_COUNT: usize = 7;
@@ -145,19 +145,13 @@ impl ControlLogPosition {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum ControlResume {
     RetainedBoundary(ControlLogPosition),
-    RetiredThroughBlock {
-        first_retained: ControlLogPosition,
-    },
-    FullyRetiredEmpty {
-        next_log_sequence: u32,
-        next_object_data_sequence: u32,
-        next_undo_data_sequence: u32,
-    },
+    RetiredThroughBlock { first_retained: ControlLogPosition },
+    FullyRetiredEmpty { next_log_sequence: u32 },
 }
 
 /// `closed.entry` is exclusive, after a real final LP, never an append offset.
 /// Scope/stream apply to both positions. Empty never-committed streams cannot be
-/// encoded as this type: their inventory/creation protocol needs separate work.
+/// encoded as this type: CaptureContract records those as GenesisRetained.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct ControlCut {
     pub(crate) scope: ControlScope,
@@ -165,6 +159,9 @@ pub(crate) struct ControlCut {
     pub(crate) closed: ControlLogPosition,
     pub(crate) final_txid: u32,
     pub(crate) application_commits: u64,
+    /// Allocation high-water marks, independent of whether log blocks survive.
+    pub(crate) next_object_data_sequence: u32,
+    pub(crate) next_undo_data_sequence: u32,
     pub(crate) resume: ControlResume,
 }
 impl ControlCut {
@@ -199,9 +196,10 @@ impl ControlCut {
             + 16
             + 4
             + 8
+            + 8
             + 4
             + match self.resume {
-                ControlResume::FullyRetiredEmpty { .. } => 12,
+                ControlResume::FullyRetiredEmpty { .. } => 4,
                 _ => 16,
             }
     }
@@ -211,6 +209,8 @@ impl ControlCut {
         self.closed.encode(out);
         put32(out, self.final_txid);
         put64(out, self.application_commits);
+        put32(out, self.next_object_data_sequence);
+        put32(out, self.next_undo_data_sequence);
         match self.resume {
             ControlResume::RetainedBoundary(p) => {
                 put32(out, 0);
@@ -220,15 +220,9 @@ impl ControlCut {
                 put32(out, 1);
                 first_retained.encode(out);
             }
-            ControlResume::FullyRetiredEmpty {
-                next_log_sequence,
-                next_object_data_sequence,
-                next_undo_data_sequence,
-            } => {
+            ControlResume::FullyRetiredEmpty { next_log_sequence } => {
                 put32(out, 2);
                 put32(out, next_log_sequence);
-                put32(out, next_object_data_sequence);
-                put32(out, next_undo_data_sequence);
             }
         }
     }
@@ -238,6 +232,8 @@ impl ControlCut {
         let closed = ControlLogPosition::decode(r)?;
         let final_txid = r.u32()?;
         let application_commits = r.u64()?;
+        let next_object_data_sequence = r.u32()?;
+        let next_undo_data_sequence = r.u32()?;
         let resume = match r.u32()? {
             0 => ControlResume::RetainedBoundary(ControlLogPosition::decode(r)?),
             1 => ControlResume::RetiredThroughBlock {
@@ -245,8 +241,6 @@ impl ControlCut {
             },
             2 => ControlResume::FullyRetiredEmpty {
                 next_log_sequence: r.u32()?,
-                next_object_data_sequence: r.u32()?,
-                next_undo_data_sequence: r.u32()?,
             },
             _ => bail!("unknown control resume mode"),
         };
@@ -256,6 +250,8 @@ impl ControlCut {
             closed,
             final_txid,
             application_commits,
+            next_object_data_sequence,
+            next_undo_data_sequence,
             resume,
         };
         cut.validate()?;
@@ -605,6 +601,29 @@ enum PayloadKey {
     CaptureContract,
 }
 impl ControlPayload {
+    /// Typed ABI key for semantic consumers outside the transaction module.
+    pub(crate) fn root_key(&self) -> Result<Option<PersistentRootKey>> {
+        Ok(match self {
+            Self::Global {
+                instance, index, ..
+            } => Some(unpack_persistent_global_root_index(
+                pack_persistent_global_root_index(*instance, *index)?,
+            )?),
+            Self::Table {
+                instance,
+                table,
+                element,
+                ..
+            } => Some(unpack_persistent_table_root_index(
+                pack_persistent_table_root_index(TableElementKey {
+                    instance: *instance,
+                    table_index: *table,
+                    element_index: *element,
+                })?,
+            )?),
+            _ => None,
+        })
+    }
     pub(crate) fn class(&self) -> ControlClass {
         match self {
             Self::Copy(_) => ControlClass::Copy,

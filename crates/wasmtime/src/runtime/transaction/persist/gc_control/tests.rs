@@ -65,6 +65,8 @@ fn cut() -> ControlCut {
         closed,
         final_txid: 5,
         application_commits: 6,
+        next_object_data_sequence: 7,
+        next_undo_data_sequence: 11,
         resume: ControlResume::RetainedBoundary(closed),
     }
 }
@@ -169,9 +171,9 @@ fn empty_batch_sha256_has_independent_known_answer() {
     assert_eq!(
         e.digest,
         [
-            0x27, 0x65, 0xad, 0xac, 0x49, 0xbe, 0x4e, 0x24, 0x03, 0xb2, 0x40, 0x4f, 0xc2, 0x89,
-            0x05, 0x29, 0x7b, 0x0c, 0x14, 0xc9, 0xa9, 0x38, 0x04, 0x22, 0x24, 0xca, 0xc9, 0x48,
-            0xd4, 0x43, 0xea, 0x95
+            0xef, 0x69, 0x55, 0x0c, 0x57, 0x31, 0x8c, 0x07, 0xde, 0xc4, 0xef, 0x01, 0x1c, 0xc4,
+            0xc4, 0xd2, 0xde, 0x8d, 0xfc, 0x0c, 0xcc, 0xc5, 0x06, 0xa6, 0xc0, 0xf7, 0x06, 0x1e,
+            0xbf, 0x03, 0xa3, 0x00
         ]
     );
     assert!(accumulate(vec![]).verify(&e).is_ok());
@@ -383,8 +385,6 @@ fn all_resume_modes_round_trip_but_invalid_required_tail_is_not_empty() {
         },
         ControlResume::FullyRetiredEmpty {
             next_log_sequence: 4,
-            next_object_data_sequence: 7,
-            next_undo_data_sequence: 11,
         },
     ];
     for resume in resumes {
@@ -419,8 +419,6 @@ fn all_resume_modes_round_trip_but_invalid_required_tail_is_not_empty() {
         },
         ControlResume::FullyRetiredEmpty {
             next_log_sequence: 3,
-            next_object_data_sequence: 7,
-            next_undo_data_sequence: 11,
         },
     ] {
         assert!(
@@ -443,7 +441,7 @@ fn all_resume_modes_round_trip_but_invalid_required_tail_is_not_empty() {
     }
     .encode()
     .unwrap();
-    bytes[CARRIER_BYTES + 52..CARRIER_BYTES + 56].copy_from_slice(&99u32.to_le_bytes());
+    bytes[CARRIER_BYTES + 60..CARRIER_BYTES + 64].copy_from_slice(&99u32.to_le_bytes());
     assert!(ControlCarrier::decode(&bytes).is_err());
     let mut genesis = base;
     genesis.closed.entry = 0;
@@ -520,8 +518,6 @@ fn empty_resume_rejects_skipped_sequence_and_exhaustion_on_encode_and_decode() {
     base.closed.generation = 0; // Generation zero is a valid stored identity.
     base.resume = ControlResume::FullyRetiredEmpty {
         next_log_sequence: base.closed.sequence + 1,
-        next_object_data_sequence: 7,
-        next_undo_data_sequence: 11,
     };
     let valid = ControlCarrier {
         id: id(),
@@ -530,14 +526,18 @@ fn empty_resume_rejects_skipped_sequence_and_exhaustion_on_encode_and_decode() {
     };
     let bytes = valid.encode().unwrap();
     assert_eq!(ControlCarrier::decode(&bytes).unwrap(), valid);
-    let next_at = CARRIER_BYTES + 56;
+    // v3 cut: scope20 + stream4 + position16 + txid4 + commits8
+    // + object floor4 + undo floor4 + resume tag4, then next log sequence.
+    let next_at = CARRIER_BYTES + 64;
+    assert_eq!(
+        u32::from_le_bytes(bytes[next_at..next_at + 4].try_into().unwrap()),
+        base.closed.sequence + 1,
+    );
     let sequence_at = CARRIER_BYTES + 32;
     for next in [base.closed.sequence, base.closed.sequence + 2, u32::MAX] {
         let mut invalid = base.clone();
         invalid.resume = ControlResume::FullyRetiredEmpty {
             next_log_sequence: next,
-            next_object_data_sequence: 7,
-            next_undo_data_sequence: 11,
         };
         assert!(
             ControlCarrier {
@@ -555,8 +555,6 @@ fn empty_resume_rejects_skipped_sequence_and_exhaustion_on_encode_and_decode() {
     base.closed.sequence = u32::MAX;
     base.resume = ControlResume::FullyRetiredEmpty {
         next_log_sequence: 0,
-        next_object_data_sequence: 7,
-        next_undo_data_sequence: 11,
     };
     assert!(
         ControlCarrier {
@@ -777,47 +775,68 @@ fn contract_closure_requires_publisher_scope_and_exact_duplicate_cut() {
 }
 
 #[test]
-fn empty_cut_binds_both_data_floors_and_rejects_single_floor_encoding() {
-    let mut closed = cut();
-    closed.resume = ControlResume::FullyRetiredEmpty {
-        next_log_sequence: closed.closed.sequence + 1,
-        next_object_data_sequence: 7,
-        next_undo_data_sequence: 11,
-    };
-    let carrier = ControlCarrier {
-        id: id(),
-        ordinal: 1,
-        payload: ControlPayload::Cut(closed.clone()),
-    };
-    let bytes = carrier.encode().unwrap();
-    for object in [false, true] {
-        let mut changed = closed.clone();
-        if let ControlResume::FullyRetiredEmpty {
-            next_object_data_sequence,
-            next_undo_data_sequence,
-            ..
-        } = &mut changed.resume
-        {
+fn every_closed_resume_binds_both_data_floors_in_wire_and_closure() {
+    let base = cut();
+    for resume in [
+        base.resume,
+        ControlResume::RetiredThroughBlock {
+            first_retained: ControlLogPosition {
+                block: 8,
+                generation: 0,
+                sequence: base.closed.sequence + 1,
+                entry: 0,
+            },
+        },
+        ControlResume::FullyRetiredEmpty {
+            next_log_sequence: base.closed.sequence + 1,
+        },
+    ] {
+        let closed = ControlCut {
+            resume,
+            ..base.clone()
+        };
+        let carrier = ControlCarrier {
+            id: id(),
+            ordinal: 1,
+            payload: ControlPayload::Cut(closed.clone()),
+        };
+        let bytes = carrier.encode().unwrap();
+        assert_eq!(ControlCarrier::decode(&bytes).unwrap(), carrier);
+        let mut acc = ControlBatchAccumulator::new(id()).unwrap();
+        acc.push(carrier.clone()).unwrap();
+        let (seal, _) = acc.finish().unwrap();
+        for object in [false, true] {
+            let mut changed = closed.clone();
             if object {
-                *next_object_data_sequence += 1;
+                changed.next_object_data_sequence += 1;
             } else {
-                *next_undo_data_sequence += 1;
+                changed.next_undo_data_sequence += 1;
             }
-        }
-        assert_ne!(
-            ControlCarrier {
+            let changed = ControlCarrier {
                 payload: ControlPayload::Cut(changed),
                 ..carrier.clone()
-            }
-            .encode()
-            .unwrap(),
-            bytes
-        );
+            };
+            assert_ne!(changed.encode().unwrap(), bytes);
+            let mut acc = ControlBatchAccumulator::new(id()).unwrap();
+            acc.push(changed).unwrap();
+            assert!(acc.verify(&seal).is_err());
+        }
+        // Remove the undo floor while keeping the outer framing self-consistent.
+        let mut missing = bytes.clone();
+        missing.drain(CARRIER_BYTES + 56..CARRIER_BYTES + 60);
+        let len = missing.len() as u32;
+        missing[8..12].copy_from_slice(&len.to_le_bytes());
+        missing[60..64].copy_from_slice(&(len - CARRIER_BYTES as u32).to_le_bytes());
+        assert!(ControlCarrier::decode(&missing).is_err());
+        for magic in [b"GCCR0001", b"GCCR0002"] {
+            let mut old = bytes.clone();
+            old[..8].copy_from_slice(magic);
+            assert!(ControlCarrier::decode(&old).is_err());
+        }
+        for magic in [b"GCSL0001", b"GCSL0002"] {
+            let mut old = seal.encode().unwrap();
+            old[..8].copy_from_slice(magic);
+            assert!(ControlEnvelope::decode(&old).is_err());
+        }
     }
-    let mut missing = bytes;
-    missing.truncate(missing.len() - 4);
-    let len = missing.len() as u32;
-    missing[8..12].copy_from_slice(&len.to_le_bytes());
-    missing[60..64].copy_from_slice(&(len - CARRIER_BYTES as u32).to_le_bytes());
-    assert!(ControlCarrier::decode(&missing).is_err());
 }
