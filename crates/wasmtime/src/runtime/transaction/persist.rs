@@ -1,5 +1,5 @@
-use crate::prelude::*;
 use super::region_runtime::SourceRetirementAuthority;
+use crate::prelude::*;
 #[cfg(test)]
 use crate::runtime::transaction::PersistentObjectRefRaw;
 use crate::runtime::transaction::PersistentRecoveredRecordLocation;
@@ -2027,7 +2027,7 @@ where
     pub(super) fn recovered_region_input(
         &self,
     ) -> Result<crate::runtime::vm::RecoveredRegionInput> {
-        self.recovered_region_input_with_options(crate::runtime::vm::RecoveryOptions::default(), 0)
+        self.recovered_region_input_inner(crate::runtime::vm::RecoveryOptions::default(), 0, false)
     }
 
     pub(super) fn recovered_region_input_with_options(
@@ -2035,9 +2035,23 @@ where
         options: crate::runtime::vm::RecoveryOptions,
         region_index: u32,
     ) -> Result<crate::runtime::vm::RecoveredRegionInput> {
+        self.recovered_region_input_inner(options, region_index, true)
+    }
+
+    fn recovered_region_input_inner(
+        &self,
+        options: crate::runtime::vm::RecoveryOptions,
+        region_index: u32,
+        defer_nonobjects: bool,
+    ) -> Result<crate::runtime::vm::RecoveredRegionInput> {
         self.with_shared_storage_lock_ref(|this| {
             let view = this.region.view();
-            let recovered = crate::runtime::vm::block_region::recover_region_with_region_index(
+            let recover = if defer_nonobjects {
+                crate::runtime::vm::block_region::recover_region_part
+            } else {
+                crate::runtime::vm::block_region::recover_region_with_region_index
+            };
+            let recovered = recover(
                 &view,
                 this.region.load_type_layout_metadata()?,
                 options,

@@ -12,7 +12,7 @@ pub(crate) use super::recovery::{
     certificates::capture_copy_certificates,
     closed_cuts::is_application_log_stream,
     copy_origins::{OrdinaryCopyOrigin, capture_copy_origins},
-    discover_streams, recover_region_with_region_index,
+    discover_streams, recover_region_part, recover_region_with_region_index,
 };
 #[cfg(test)]
 pub(crate) mod io_measurement;

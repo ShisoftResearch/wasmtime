@@ -1,0 +1,468 @@
+//! Global root/size publication metadata reduction. Scanning reads LP metadata
+//! only; body validation happens after all regions and all versions are joined.
+//! Inventories and certified cuts are supplied by the shared recovery session;
+//! this module never discovers storage or grants prefix authority.
+use super::committed_scan::{
+    CommittedPublicationIdentity, CommittedScanEvent, CommittedStreamCursor, RecoveryLogIndex,
+    ReplayPosition, ScanStatus,
+};
+use super::control::inventory::PhysicalInventory;
+use super::control::semantic::ValidatedControlBundle;
+use super::*;
+use crate::runtime::transaction::persist::{GcPageReader, gc_control::ControlBatchId};
+use crate::runtime::transaction::{
+    PersistentRootKey, persistent_root_key_from_logical_id, persistent_root_logical_id,
+};
+use crate::runtime::vm::block_region::MappedGcReadBackend;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
+enum Key {
+    Root(PersistentRootKey),
+    Size(Option<u32>, u32),
+}
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct OrdinaryPublication {
+    region: u32,
+    position: ReplayPosition,
+    publication: CommittedPublicationIdentity,
+    entry: TxLogEntry,
+}
+#[derive(Clone, Debug, Eq, PartialEq)]
+enum Evidence {
+    Ordinary(OrdinaryPublication),
+    CarriedRoot {
+        batch: ControlBatchId,
+        roots: Vec<u64>,
+    },
+    CarriedSize {
+        batch: ControlBatchId,
+        pages: u64,
+    },
+}
+/// All versions remain until global canonical conflict validation completes.
+/// No public insertion API accepts fabricated publication/commit descriptors.
+#[derive(Debug, Default)]
+pub(crate) struct NonobjectMetadata {
+    groups: BTreeMap<(Key, u32), Evidence>,
+    poisoned: bool,
+}
+#[derive(Debug)]
+pub(crate) struct SelectedNonobjectMetadata {
+    selected: Vec<(Key, u32, Evidence)>,
+}
+/// Decoded values only, never commit or retirement proof. Locations are absent.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct RecoveredNonobjectRoot {
+    pub(crate) logical_id: u64,
+    pub(crate) key: PersistentRootKey,
+    pub(crate) version: u32,
+    pub(crate) roots: Vec<u64>,
+}
+#[derive(Debug, Default)]
+pub(crate) struct NonobjectFacts {
+    pub(crate) roots: Vec<RecoveredNonobjectRoot>,
+    pub(crate) sizes: Vec<RecoveredTMemorySizeWinner>,
+}
+impl NonobjectMetadata {
+    pub(crate) fn new() -> Self {
+        Self::default()
+    }
+    /// Recovery-only scan: provisional/abandoned transactions are not
+    /// publications. Their undo handling remains in the parent replay path.
+    pub(crate) fn scan_region(
+        &mut self,
+        view: &BlockRegionBackendView<'_>,
+        region: u32,
+        inventory: &PhysicalInventory,
+        bundle: Option<&ValidatedControlBundle>,
+    ) -> Result<()> {
+        ensure!(!self.poisoned, "nonobject metadata requires restart");
+        let result = self.scan_inner(view, region, inventory, bundle);
+        if result.is_err() {
+            self.poisoned = true;
+        }
+        result
+    }
+    fn scan_inner(
+        &mut self,
+        view: &BlockRegionBackendView<'_>,
+        region: u32,
+        inventory: &PhysicalInventory,
+        bundle: Option<&ValidatedControlBundle>,
+    ) -> Result<()> {
+        let incarnation = view.storage_incarnation()?;
+        ensure!(
+            inventory.scope.region == region
+                && inventory.scope.incarnation_high == incarnation.high
+                && inventory.scope.incarnation_low == incarnation.low,
+            "nonobject inventory storage scope mismatch"
+        );
+        if let Some(bundle) = bundle {
+            ensure!(
+                bundle.contract().regions.contains(&inventory.scope),
+                "nonobject mapped scope absent from control authority"
+            );
+            // Check required boundaries even when their stream is currently
+            // absent physically. Empty-frontier absence is allowed only by the
+            // actual opaque start, never inferred from this inventory.
+            for captured in bundle.streams().filter(|s| {
+                s.scope == inventory.scope && closed_cuts::is_application_log_stream(s.stream)
+            }) {
+                if !inventory.streams.contains_key(&captured.stream) {
+                    let empty = super::control::inventory::PhysicalStream::default();
+                    if let Some(start) = bundle.replay_start(inventory.scope, captured.stream)? {
+                        CommittedStreamCursor::from_certified_start(view, region, &empty, &start)?;
+                    } else {
+                        // GenesisSome was validated by the bundle constructor;
+                        // a disappearing anchor within this stable session is
+                        // not a new empty stream.
+                        ensure!(matches!(&captured.state,
+                            crate::runtime::transaction::persist::gc_control::CapturedStreamState::GenesisRetained { first_log: None, .. }),
+                            "nonobject retained genesis stream disappeared");
+                    }
+                }
+            }
+        }
+        for (&stream, index) in &inventory.streams {
+            if !closed_cuts::is_application_log_stream(stream) {
+                continue;
+            }
+            let start = bundle
+                .map(|b| b.replay_start(inventory.scope, stream))
+                .transpose()?
+                .flatten();
+            let mut cursor = match start {
+                Some(start) => {
+                    CommittedStreamCursor::from_certified_start(view, region, index, &start)?
+                }
+                None => CommittedStreamCursor::new(incarnation, stream),
+            };
+            self.scan_cursor(view, region, index, &mut cursor)?;
+        }
+        Ok(())
+    }
+    fn scan_cursor(
+        &mut self,
+        view: &BlockRegionBackendView<'_>,
+        region: u32,
+        index: &dyn RecoveryLogIndex,
+        cursor: &mut CommittedStreamCursor,
+    ) -> Result<()> {
+        loop {
+            let progress = cursor.step(view, index, 256, &mut |event| {
+                if let CommittedScanEvent::Entry {
+                    entry,
+                    position,
+                    publication,
+                } = event
+                {
+                    if entry.role()? != TxLogEntryRole::TObjectPub {
+                        return Ok(());
+                    }
+                    let Some(key) = normalize(entry.logical_id)? else {
+                        return Ok(());
+                    };
+                    self.insert(
+                        key,
+                        entry.version,
+                        Evidence::Ordinary(OrdinaryPublication {
+                            region,
+                            position,
+                            publication,
+                            entry,
+                        }),
+                    )?;
+                }
+                Ok(())
+            })?;
+            match progress.status {
+                ScanStatus::More => {}
+                ScanStatus::Exhausted | ScanStatus::AwaitingCommit => break,
+            }
+        }
+        Ok(())
+    }
+    /// Explicit untrimmed input, also valid for volatile test views. No durable
+    /// prefix is inferred and no alternate incarnation is fabricated: the view
+    /// supplies its ordinary replay identity, and the cursor requires seq0.
+    pub(crate) fn scan_untrimmed_streams(
+        &mut self,
+        view: &BlockRegionBackendView<'_>,
+        region: u32,
+        streams: &[RecoveredStream],
+    ) -> Result<()> {
+        ensure!(!self.poisoned, "nonobject metadata requires restart");
+        let result = (|| {
+            let incarnation = view.replay_incarnation()?;
+            for stream in streams {
+                if !closed_cuts::is_application_log_stream(stream.stream_id) {
+                    continue;
+                }
+                let mut cursor = CommittedStreamCursor::new(incarnation, stream.stream_id);
+                self.scan_cursor(view, region, stream, &mut cursor)?;
+            }
+            Ok(())
+        })();
+        if result.is_err() {
+            self.poisoned = true;
+        }
+        result
+    }
+    /// Merge regional parts before any local winner selection. All versions and
+    /// their original region-local provenance survive; block IDs are not rebased.
+    pub(crate) fn append(&mut self, other: Self) -> Result<()> {
+        ensure!(!self.poisoned, "nonobject metadata requires restart");
+        let result = (|| {
+            ensure!(
+                !other.poisoned,
+                "incoming nonobject metadata requires restart"
+            );
+            for ((key, version), evidence) in other.groups {
+                self.insert(key, version, evidence)?;
+            }
+            Ok(())
+        })();
+        if result.is_err() {
+            self.poisoned = true;
+        }
+        result
+    }
+    /// Facts can enter only through the selected semantic bundle; there is no
+    /// constructor accepting arbitrary decoded carried roots or sizes.
+    pub(crate) fn include_carried(&mut self, bundle: &ValidatedControlBundle) -> Result<()> {
+        ensure!(!self.poisoned, "nonobject metadata requires restart");
+        let result = (|| {
+            for root in bundle.roots() {
+                self.insert(
+                    Key::Root(root.key()),
+                    root.version(),
+                    Evidence::CarriedRoot {
+                        batch: bundle.id(),
+                        roots: root.roots().to_vec(),
+                    },
+                )?;
+            }
+            for size in bundle.sizes() {
+                self.insert(
+                    Key::Size(size.instance(), size.memory()),
+                    size.version(),
+                    Evidence::CarriedSize {
+                        batch: bundle.id(),
+                        pages: size.pages(),
+                    },
+                )?;
+            }
+            Ok(())
+        })();
+        if result.is_err() {
+            self.poisoned = true;
+        }
+        result
+    }
+    fn insert(&mut self, key: Key, version: u32, evidence: Evidence) -> Result<()> {
+        if let Some(previous) = self.groups.get(&(key, version)) {
+            // Ordinary equality includes final LP, ordinal, incarnation, region,
+            // entry position and full entry including generation. Same bytes or
+            // same data pointer do not identify a committed publication.
+            // Carried/ordinary are distinct evidence variants: equal version
+            // always conflicts, even if materialized values would be identical.
+            ensure!(
+                *previous == evidence,
+                "conflicting canonical nonobject publication for {key:?} version {version}"
+            );
+        } else {
+            self.groups.insert((key, version), evidence);
+        }
+        Ok(())
+    }
+    /// Nonconsuming local selection for standalone recovery. Keep all groups
+    /// available for a later global merge; clone only each final selected value.
+    pub(crate) fn selected(&self) -> Result<SelectedNonobjectMetadata> {
+        ensure!(!self.poisoned, "nonobject metadata requires restart");
+        let mut selected = Vec::new();
+        let mut pending: Option<(Key, u32, &Evidence)> = None;
+        for (&(key, version), evidence) in &self.groups {
+            if let Some((old_key, old_version, old)) = pending {
+                if old_key != key {
+                    selected.push((old_key, old_version, old.clone()));
+                }
+            }
+            pending = Some((key, version, evidence));
+        }
+        if let Some((key, version, evidence)) = pending {
+            selected.push((key, version, evidence.clone()));
+        }
+        Ok(SelectedNonobjectMetadata { selected })
+    }
+    /// Consumes all-version canonical groups into one highest version per key.
+    /// Only after this global operation may a selected body be read.
+    pub(crate) fn finish(self) -> Result<SelectedNonobjectMetadata> {
+        ensure!(!self.poisoned, "nonobject metadata requires restart");
+        let mut selected: Vec<(Key, u32, Evidence)> = Vec::new();
+        for ((key, version), evidence) in self.groups {
+            if let Some(last) = selected.last_mut() {
+                if last.0 == key {
+                    *last = (key, version, evidence);
+                    continue;
+                }
+            }
+            selected.push((key, version, evidence));
+        }
+        Ok(SelectedNonobjectMetadata { selected })
+    }
+}
+impl SelectedNonobjectMetadata {
+    pub(crate) fn materialize(self, reader: &GcPageReader) -> Result<NonobjectFacts> {
+        self.materialize_with(|origin, key, version, facts| {
+            reader.with_region_view(origin.region, |view| {
+                decode_selected(view, origin, key, version, facts)
+            })
+        })
+    }
+    /// Global region routing supplied by the parent merge. Empty selected sets
+    /// need no backend; each ordinary selected source requires its exact scope.
+    pub(crate) fn materialize_backends(
+        self,
+        backends: &BTreeMap<u32, MappedGcReadBackend>,
+    ) -> Result<NonobjectFacts> {
+        self.materialize_with(|origin, key, version, facts| {
+            let backend = backends
+                .get(&origin.region)
+                .context("selected nonobject region has no mapped backend")?;
+            decode_selected(
+                &BlockRegionBackendView::new(backend),
+                origin,
+                key,
+                version,
+                facts,
+            )
+        })
+    }
+    /// Direct single-view path. Reject every foreign selected ordinary source
+    /// before reading any body; carried facts have no physical data location.
+    pub(crate) fn materialize_region(
+        self,
+        view: &BlockRegionBackendView<'_>,
+        region: u32,
+    ) -> Result<NonobjectFacts> {
+        ensure!(
+            self.selected.iter().all(|(_, _, e)| match e {
+                Evidence::Ordinary(origin) => origin.region == region,
+                _ => true,
+            }),
+            "single-view nonobject materialization has a foreign selected region"
+        );
+        self.materialize_with(|origin, key, version, facts| {
+            decode_selected(view, origin, key, version, facts)
+        })
+    }
+    fn materialize_with(
+        self,
+        mut route: impl FnMut(&OrdinaryPublication, Key, u32, &mut NonobjectFacts) -> Result<()>,
+    ) -> Result<NonobjectFacts> {
+        let mut facts = NonobjectFacts::default();
+        for (key, version, evidence) in self.selected {
+            match evidence {
+                Evidence::CarriedRoot { roots, .. } => {
+                    let Key::Root(key) = key else {
+                        bail!("carried root key mismatch");
+                    };
+                    facts.roots.push(RecoveredNonobjectRoot {
+                        logical_id: persistent_root_logical_id(key)?,
+                        key,
+                        version,
+                        roots,
+                    });
+                }
+                Evidence::CarriedSize { pages, .. } => {
+                    let Key::Size(owner_instance, memory_index) = key else {
+                        bail!("carried size key mismatch");
+                    };
+                    facts.sizes.push(RecoveredTMemorySizeWinner {
+                        owner_instance,
+                        memory_index,
+                        version,
+                        new_pages: pages,
+                    });
+                }
+                Evidence::Ordinary(origin) => route(&origin, key, version, &mut facts)?,
+            }
+        }
+        Ok(facts)
+    }
+}
+fn decode_selected(
+    view: &BlockRegionBackendView<'_>,
+    origin: &OrdinaryPublication,
+    key: Key,
+    version: u32,
+    facts: &mut NonobjectFacts,
+) -> Result<()> {
+    ensure!(
+        view.replay_incarnation()? == origin.publication.final_lp.incarnation,
+        "selected nonobject storage incarnation changed"
+    );
+    let entry = origin.entry;
+    ensure!(
+        validate_entry_data_block(view, entry)?,
+        "selected nonobject body missing or reused"
+    );
+    validate_committed_entry(view, &DataChunkIndex, entry)?;
+    with_publication_payload(
+        view,
+        &DataChunkIndex,
+        entry.data_block,
+        entry.data_offset,
+        &mut |_, _, payload| validate_gc_record_blocks(view, entry, payload.len()),
+    )?;
+    let winner = RecoveryWinner {
+        logical_id: entry.logical_id,
+        version,
+        data_block: entry.data_block,
+        data_offset: entry.data_offset,
+    };
+    match key {
+        Key::Root(key) => {
+            let roots = classify_root_object_ids(
+                view,
+                &DataChunkIndex,
+                &winner,
+                packed_granule_domain(entry.logical_id)?,
+            )?;
+            ensure!(
+                roots.iter().all(|id| *id < 1u64 << 60),
+                "root object ID exceeds persistent namespace"
+            );
+            facts.roots.push(RecoveredNonobjectRoot {
+                logical_id: persistent_root_logical_id(key)?,
+                key,
+                version,
+                roots,
+            });
+        }
+        Key::Size(owner_instance, memory_index) => {
+            let value = classify_tmemory_size_winner(view, &DataChunkIndex, &winner)?;
+            ensure!(
+                value.owner_instance == owner_instance && value.memory_index == memory_index,
+                "selected size normalized key mismatch"
+            );
+            facts.sizes.push(value);
+        }
+    }
+    Ok(())
+}
+fn normalize(logical: u64) -> Result<Option<Key>> {
+    if let Some(key) = persistent_root_key_from_logical_id(logical)? {
+        return Ok(Some(Key::Root(key)));
+    }
+    if matches!(
+        packed_granule_domain(logical),
+        Ok(PackedGranuleDomain::TMemorySize)
+    ) {
+        let (owner, memory) = unpack_tmemory_size_logical_id(logical)?;
+        return Ok(Some(Key::Size(owner, memory)));
+    }
+    Ok(None)
+}
+#[cfg(test)]
+mod tests;

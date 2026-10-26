@@ -426,7 +426,29 @@ fn persistent_root_instance_from_code(code: u64) -> Result<Option<u32>> {
     }
 }
 
-fn persistent_root_key_from_logical_id(logical_id: u64) -> Result<Option<PersistentRootKey>> {
+/// Encode the same typed root coordinates used by ordinary publications.
+/// Recovered aggregate roots are process-local and have no durable logical key.
+pub(crate) fn persistent_root_logical_id(key: PersistentRootKey) -> Result<u64> {
+    let (domain, index) = match key {
+        PersistentRootKey::Global {
+            instance,
+            global_index,
+        } => (
+            PackedGranuleDomain::TGlobal,
+            pack_persistent_global_root_index(instance, global_index)?,
+        ),
+        PersistentRootKey::TableElement(key) => (
+            PackedGranuleDomain::TTable,
+            pack_persistent_table_root_index(key)?,
+        ),
+        PersistentRootKey::Recovered => bail!("aggregate recovered roots have no publication key"),
+    };
+    Ok(((domain as u64) << 60) | index)
+}
+
+pub(crate) fn persistent_root_key_from_logical_id(
+    logical_id: u64,
+) -> Result<Option<PersistentRootKey>> {
     let domain = match logical_id >> 60 {
         value if value == PackedGranuleDomain::TGlobal as u64 => PackedGranuleDomain::TGlobal,
         value if value == PackedGranuleDomain::TTable as u64 => PackedGranuleDomain::TTable,

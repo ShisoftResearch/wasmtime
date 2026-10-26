@@ -3,6 +3,7 @@
 //! Winner reduction uses resident metadata with no configured cap or spill files.
 //! Missing required committed source data is corruption, never evidence of death.
 
+use super::block_region::MappedGcReadBackend;
 use super::block_region::{BLOCK_SIZE, BlockRegionBackendView, MappedRegionSource};
 use super::durable_log::{BlockKind, RecoveredGcRecord};
 use super::{
@@ -33,6 +34,7 @@ pub(crate) mod committed_scan;
 pub(crate) mod control;
 pub(crate) mod copy_origins;
 pub(crate) mod manifests;
+pub(crate) mod nonobject_metadata;
 pub(crate) mod object_metadata;
 #[cfg(test)]
 mod paged_tests;
@@ -68,6 +70,8 @@ pub(crate) struct RecoveredRegion {
     pub(crate) streams: Vec<RecoveredStream>,
     pub(crate) winners: Vec<RecoveryWinner>,
     pub(crate) object_metadata: object_metadata::RecoveredObjectMetadata,
+    nonobject_metadata: nonobject_metadata::NonobjectMetadata,
+    nonobject_sources: BTreeMap<u32, MappedGcReadBackend>,
     pub(crate) tmemory_size_winners: Vec<RecoveredTMemorySizeWinner>,
     pub(crate) type_layouts: TypeLayoutRegistry,
     pub(crate) root_object_ids: Vec<u64>,
@@ -342,6 +346,27 @@ pub(crate) fn recover_region_with_region_index(
     options: RecoveryOptions,
     region_index: u32,
 ) -> Result<RecoveredRegion> {
+    recover_region_inner(region, type_layouts, options, region_index, false)
+}
+
+/// A region-set part retains every root/size publication identity. No local
+/// root/size body is selected before the other regions participate in the join.
+pub(crate) fn recover_region_part(
+    region: &BlockRegionBackendView<'_>,
+    type_layouts: TypeLayoutRegistry,
+    options: RecoveryOptions,
+    region_index: u32,
+) -> Result<RecoveredRegion> {
+    recover_region_inner(region, type_layouts, options, region_index, true)
+}
+
+fn recover_region_inner(
+    region: &BlockRegionBackendView<'_>,
+    type_layouts: TypeLayoutRegistry,
+    options: RecoveryOptions,
+    region_index: u32,
+    defer_nonobjects: bool,
+) -> Result<RecoveredRegion> {
     let discovered = discover_region(region)?;
     ensure!(
         !discovered
@@ -368,6 +393,12 @@ pub(crate) fn recover_region_with_region_index(
     } else {
         None
     };
+    let mut nonobject_metadata = nonobject_metadata::NonobjectMetadata::new();
+    nonobject_metadata.scan_untrimmed_streams(region, region_index, &discovered.streams)?;
+    let mut nonobject_sources = BTreeMap::new();
+    if region.mapped_region_source().is_some() {
+        nonobject_sources.insert(region_index, MappedGcReadBackend::from_view(region)?);
+    }
     let mut gc_records = Vec::new();
     let mut application_frontier = BTreeMap::new();
     let mut tmemory_undo_rollbacks = Vec::new();
@@ -392,7 +423,7 @@ pub(crate) fn recover_region_with_region_index(
     )?;
     object_metadata.validate_global_origins()?;
     #[cfg(test)]
-    let mut recovery_worker_nodes_for_test = replays.worker_nodes;
+    let recovery_worker_nodes_for_test = replays.worker_nodes;
     let selected: BTreeMap<_, _> = winners.iter().map(|w| (w.logical_id, w)).collect();
     for (stream, replay) in discovered.streams.iter().zip(replays.value) {
         for missing in replay.missing_publications {
@@ -410,16 +441,14 @@ pub(crate) fn recover_region_with_region_index(
         tmemory_undo_rollbacks.extend(replay.tmemory_undo_rollbacks);
     }
     validate_gc_record_identities(&gc_records)?;
-    let nonobjects = winners
-        .iter()
-        .copied()
-        .filter(|w| unpack_object_granule_id(w.logical_id).is_err())
-        .collect::<Vec<_>>();
-    let classified =
-        classify_recovered_winners(region, &discovered.data_chunk_index, &nonobjects, options)?;
-    #[cfg(test)]
-    recovery_worker_nodes_for_test.extend(classified.worker_nodes);
-    let classified = classified.value;
+    let facts = if defer_nonobjects {
+        nonobject_metadata::NonobjectFacts::default()
+    } else {
+        nonobject_metadata
+            .selected()?
+            .materialize_region(region, region_index)?
+    };
+    let classified = classify_nonobject_facts(facts);
 
     Ok(RecoveredRegion {
         application_frontier,
@@ -436,6 +465,8 @@ pub(crate) fn recover_region_with_region_index(
         streams: discovered.streams,
         winners,
         object_metadata,
+        nonobject_metadata,
+        nonobject_sources,
         tmemory_size_winners: classified.tmemory_size_winners,
         type_layouts,
         root_object_ids: classified.root_object_ids,
@@ -587,6 +618,31 @@ fn adjust_recovered_region_offsets(recovered: &mut RecoveredRegion, block_base: 
     }
     recovered.mapped_region_source = None;
     Ok(())
+}
+
+fn classify_nonobject_facts(
+    facts: nonobject_metadata::NonobjectFacts,
+) -> RecoveredClassifiedWinners {
+    let root_winners: Vec<_> = facts
+        .roots
+        .into_iter()
+        .map(|root| RecoveredRootWinner {
+            logical_id: root.logical_id,
+            version: root.version,
+            roots: root.roots,
+        })
+        .collect();
+    let mut root_object_ids: Vec<_> = root_winners
+        .iter()
+        .flat_map(|root| root.roots.iter().copied())
+        .collect();
+    root_object_ids.sort_unstable();
+    root_object_ids.dedup();
+    RecoveredClassifiedWinners {
+        root_winners,
+        root_object_ids,
+        tmemory_size_winners: facts.sizes,
+    }
 }
 
 fn classify_recovered_winners_from_source(
@@ -775,6 +831,8 @@ impl RecoveredRegion {
         let mut application_frontier = BTreeMap::<u32, u64>::new();
         let mut winners = Vec::new();
         let mut object_metadata = object_metadata::RecoveredObjectMetadata::default();
+        let mut nonobject_parts = Vec::new();
+        let mut nonobject_sources = BTreeMap::new();
         let mut type_layouts = TypeLayoutRegistry::default();
         let mut tmemory_undo_rollbacks = Vec::new();
         let mut next_stream_id = 0u32;
@@ -795,6 +853,18 @@ impl RecoveredRegion {
                 u32::try_from(region_index)?,
                 byte_base,
             )?;
+            nonobject_parts.push(core::mem::take(&mut input.recovered.nonobject_metadata));
+            for (source_region, backend) in core::mem::take(&mut input.recovered.nonobject_sources)
+            {
+                ensure!(
+                    source_region == u32::try_from(region_index)?,
+                    "nonobject source region index mismatch"
+                );
+                ensure!(
+                    nonobject_sources.insert(source_region, backend).is_none(),
+                    "duplicate nonobject source region"
+                );
+            }
             adjust_recovered_region_offsets(&mut input.recovered, block_base)?;
             if let Some(mut reference) = input.recovered.gc_manifest {
                 // Addressed refs remain region-local; composite byte offsets
@@ -842,8 +912,14 @@ impl RecoveredRegion {
         object_metadata.validate_global_origins()?;
         let winners = reduce_recovery_winners_vec(winners)?;
         validate_gc_record_identities(&gc_records)?;
-        let classified =
-            classify_recovered_winners_from_source(composite_source.as_ref(), &winners)?;
+        let mut nonobject_metadata = nonobject_metadata::NonobjectMetadata::new();
+        for part in nonobject_parts {
+            nonobject_metadata.append(part)?;
+        }
+        let facts = nonobject_metadata
+            .selected()?
+            .materialize_backends(&nonobject_sources)?;
+        let classified = classify_nonobject_facts(facts);
 
         Ok(RecoveredRegion {
             application_frontier,
@@ -852,6 +928,8 @@ impl RecoveredRegion {
             streams,
             winners,
             object_metadata,
+            nonobject_metadata,
+            nonobject_sources,
             tmemory_size_winners: classified.tmemory_size_winners,
             type_layouts,
             root_object_ids: classified.root_object_ids,
@@ -1819,7 +1897,14 @@ fn replay_stream(
                     let committed = relocations.redirect_metadata(original)?;
                     let object_publication = committed.role()? == TxLogEntryRole::TObjectPub
                         && unpack_object_granule_id(committed.logical_id).is_ok();
-                    if !object_publication {
+                    let root_or_size = committed.role()? == TxLogEntryRole::TObjectPub
+                        && matches!(
+                            packed_granule_domain(committed.logical_id),
+                            Ok(PackedGranuleDomain::TGlobal
+                                | PackedGranuleDomain::TTable
+                                | PackedGranuleDomain::TMemorySize)
+                        );
+                    if !object_publication && !root_or_size {
                         if !validate_entry_data_block(region, committed)? {
                             ensure!(
                                 committed.role()? != TxLogEntryRole::Gc,
@@ -3036,6 +3121,8 @@ mod tests {
             winners: Vec::new(),
 
             object_metadata: Default::default(),
+            nonobject_metadata: Default::default(),
+            nonobject_sources: Default::default(),
             tmemory_size_winners: vec![
                 RecoveredTMemorySizeWinner {
                     owner_instance: Some(7),
@@ -3310,8 +3397,53 @@ mod tests {
     }
 
     #[test]
+    fn merged_root_and_size_selection_skips_missing_older_region_but_rejects_missing_latest() {
+        for missing_latest in [false, true] {
+            let first = file_root_and_tmemory_region_input(
+                0,
+                !missing_latest,
+                1,
+                Some(41),
+                1,
+                2,
+                vec![],
+                vec![],
+            );
+            let second = file_root_and_tmemory_region_input(
+                1,
+                missing_latest,
+                2,
+                None,
+                2,
+                7,
+                vec![],
+                vec![],
+            );
+            let merged = RecoveredRegion::merge_region_set(vec![first, second]);
+            if missing_latest {
+                assert!(
+                    merged
+                        .unwrap_err()
+                        .to_string()
+                        .contains("selected nonobject body missing or reused")
+                );
+            } else {
+                let merged = merged.unwrap();
+                assert!(merged.root_object_ids.is_empty());
+                assert_eq!(
+                    merged.committed_global_root_bindings().unwrap(),
+                    vec![(pack_test_granule_id(PackedGranuleDomain::TGlobal, 1), None)]
+                );
+                assert_eq!(merged.tmemory_size_winners[0].new_pages, 7);
+            }
+        }
+    }
+
+    #[test]
     fn merged_recovered_regions_root_and_tmemory_size_merge_respects_latest_version() {
-        let input1 = synthetic_root_and_tmemory_region_input(
+        let input1 = file_root_and_tmemory_region_input(
+            0,
+            false,
             1,
             Some(41),
             1,
@@ -3324,7 +3456,9 @@ mod tests {
                 new_pages: 99,
             }],
         );
-        let input2 = synthetic_root_and_tmemory_region_input(
+        let input2 = file_root_and_tmemory_region_input(
+            1,
+            false,
             2,
             Some(42),
             2,
@@ -4717,6 +4851,8 @@ mod tests {
                 winners: Vec::new(),
 
                 object_metadata: Default::default(),
+                nonobject_metadata: Default::default(),
+                nonobject_sources: Default::default(),
                 tmemory_size_winners: Vec::new(),
                 type_layouts,
                 root_object_ids: Vec::new(),
@@ -4734,7 +4870,9 @@ mod tests {
         }
     }
 
-    fn synthetic_root_and_tmemory_region_input(
+    fn file_root_and_tmemory_region_input(
+        region_index: u32,
+        invalidate_bodies: bool,
         root_version: u32,
         root: Option<u64>,
         tmemory_size_version: u32,
@@ -4742,49 +4880,84 @@ mod tests {
         stale_root_object_ids: Vec<u64>,
         stale_tmemory_size_winners: Vec<RecoveredTMemorySizeWinner>,
     ) -> RecoveredRegionInput {
-        let source =
-            crate::runtime::vm::block_region::new_synthetic_recovered_winner_source_for_test();
+        use super::super::block_region::{FileBackedMemoryBlockRegion, PersistentGcRegion};
+        let directory = tempfile::tempdir().unwrap();
+        let mut region =
+            FileBackedMemoryBlockRegion::create_for_test(&directory.path().join("roots"), 32)
+                .unwrap();
         let root_logical_id = pack_test_granule_id(PackedGranuleDomain::TGlobal, 1);
         let tmemory_logical_id = pack_tmemory_size_logical_id(Some(7), 4).unwrap();
-        let root_winner = synthetic_publication_winner(
-            &source,
-            root_logical_id,
-            root_version,
-            PackedGranuleDomain::TGlobal as u16,
-            0,
-            &encode_root_object_refs(&[root]),
-        );
-        let tmemory_size_winner = synthetic_publication_winner(
-            &source,
-            tmemory_logical_id,
-            tmemory_size_version,
-            PackedGranuleDomain::TMemorySize as u16,
-            0,
-            &tmemory_pages.to_le_bytes(),
-        );
+        let stream = region.stream_cursor(7);
+        let data = region.stream_cursor(0x4000_0007);
+        let mut data_blocks = BTreeSet::new();
+        for (txid, logical_id, version, payload) in [
+            (
+                1,
+                root_logical_id,
+                root_version,
+                encode_root_object_refs(&[root]),
+            ),
+            (
+                2,
+                tmemory_logical_id,
+                tmemory_size_version,
+                tmemory_pages.to_le_bytes().to_vec(),
+            ),
+        ] {
+            let bytes = TMemory::encode_publication_data_record(
+                logical_id,
+                version,
+                packed_granule_domain(logical_id).unwrap() as u16,
+                0,
+                &payload,
+            )
+            .unwrap();
+            let location = region.append_data_record(data, &bytes).unwrap();
+            let mut entry = TxLogEntry::new(
+                logical_id,
+                version,
+                (txid << 1) | 1,
+                location.data_block,
+                location.data_offset,
+            );
+            entry
+                .set_data_block_generation(
+                    region
+                        .view()
+                        .block_meta(location.data_block)
+                        .unwrap()
+                        .generation,
+                )
+                .unwrap();
+            entry.seal_crc32();
+            region.flush_data_chunk(location.chunk_start_block).unwrap();
+            region.fence().unwrap();
+            let log_block = region.append_log_entry(stream, entry).unwrap();
+            region.flush_log_block(log_block).unwrap();
+            region.fence().unwrap();
+            data_blocks.insert(location.data_block);
+        }
+        if invalidate_bodies {
+            for block in data_blocks {
+                let mut meta = region.view().block_meta(block).unwrap();
+                meta.generation += 1;
+                PersistentGcRegion::gc_write_block_meta(&mut region, block as usize, meta).unwrap();
+            }
+        }
+        let mut recovered = recover_region_part(
+            &region.view(),
+            TypeLayoutRegistry::default(),
+            RecoveryOptions::default(),
+            region_index,
+        )
+        .unwrap();
+        // Merge must derive facts from committed metadata, not stale local summaries.
+        recovered.root_object_ids = stale_root_object_ids;
+        recovered.tmemory_size_winners = stale_tmemory_size_winners;
         RecoveredRegionInput {
-            recovered: RecoveredRegion {
-                application_frontier: BTreeMap::new(),
-                gc_records: Vec::new(),
-                gc_manifest: None,
-                streams: Vec::new(),
-                winners: vec![root_winner, tmemory_size_winner],
-
-                object_metadata: Default::default(),
-                tmemory_size_winners: stale_tmemory_size_winners,
-                type_layouts: TypeLayoutRegistry::default(),
-                root_object_ids: stale_root_object_ids,
-                root_winners: Vec::new(),
-                tmemory_undo_rollbacks: Vec::new(),
-                next_stream_id: 1,
-                mapped_region_source: None,
-                recovery_worker_nodes_for_test: Vec::new(),
-            },
-            mapped_source:
-                crate::runtime::vm::block_region::synthetic_recovered_winner_source_for_test(
-                    &source,
-                ),
-            mapped_len: BLOCK_SIZE,
+            recovered,
+            mapped_source: region.view().mapped_region_source().unwrap(),
+            mapped_len: region.view().bytes_len(),
         }
     }
 
