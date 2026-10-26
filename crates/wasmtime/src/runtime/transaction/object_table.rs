@@ -58,8 +58,7 @@ pub(crate) struct ObjectTableSlot {
 
 /// Sparse materialization with a separate logical allocation high-water mark.
 /// Missing ID ranges consume no entries; explicit tombstones remain iterable so
-/// bounded maintenance charges for them. This is still a resident index, not an
-/// externally paged authoritative winner directory.
+/// maintenance charges for them. The allocation frontier includes missing IDs.
 #[derive(Debug, Default)]
 pub(crate) struct ObjectTableSlots {
     entries: BTreeMap<usize, Option<ObjectTableSlot>>,
@@ -118,14 +117,6 @@ pub(crate) struct ObjectSlotCleanup {
     pub(crate) inspected: usize,
     /// At most the supplied work budget; not a heap-wide dead-ID set.
     pub(crate) removed: Vec<ObjectId>,
-    pub(crate) done: bool,
-}
-
-#[derive(Debug, Default)]
-pub(crate) struct ObjectSlotReconcile {
-    pub(crate) inspected: usize,
-    pub(crate) refreshed: usize,
-    pub(crate) removed: usize,
     pub(crate) done: bool,
 }
 
@@ -1783,72 +1774,8 @@ impl ObjectTable {
         Ok(result)
     }
 
-    /// Reconcile only already-materialized slots against the FINAL replayed
-    /// directory. Absence needs a separate proof of death within completed GC
-    /// coverage; a missing index page or live host alias is never such proof.
-    pub(crate) fn reconcile_directory_slots_step(
-        &mut self,
-        cursor: &mut ObjectSlotCursor,
-        budget: usize,
-        mut proven_dead: impl FnMut(ObjectId) -> Result<bool>,
-    ) -> Result<ObjectSlotReconcile> {
-        let runtime = self
-            .shared_region_runtime
-            .clone()
-            .context("directory reconciliation has no runtime")?;
-        runtime.ensure_quiescent_cleaner_admission()?;
-        ensure!(
-            budget > 0,
-            "directory reconciliation requires a positive budget"
-        );
-        let mut result = ObjectSlotReconcile {
-            done: cursor.done,
-            ..Default::default()
-        };
-        while !cursor.done && result.inspected < budget {
-            let Some((object, persistent)) = self.next_gc_slot(cursor.after) else {
-                cursor.done = true;
-                result.done = true;
-                break;
-            };
-            if persistent {
-                match runtime.persistent_object_directory_entry(object)? {
-                    Some(entry) => {
-                        let slot = self.live_slot(object)?;
-                        ensure!(
-                            entry.directory_version >= slot.version,
-                            "recovered directory would downgrade loaded object version"
-                        );
-                        let source = entry
-                            .record_source
-                            .as_ref()
-                            .context("recovered live entry has no source")?;
-                        if entry.directory_version != slot.version
-                            || !self
-                                .heap
-                                .record_matches_mapped_source(slot.current_record, source)?
-                        {
-                            self.install_persistent_object_directory_entry(entry)?;
-                            result.refreshed += 1;
-                        }
-                    }
-                    None => {
-                        ensure!(
-                            proven_dead(object)?,
-                            "loaded object missing from recovered directory without death proof"
-                        );
-                        self.clear_live_slot_for_volatile_gc(object)?;
-                        result.removed += 1;
-                    }
-                }
-            }
-            cursor.after = Some(object);
-            result.inspected += 1;
-        }
-        Ok(result)
-    }
-
-    /// Release obsolete mapped backing after reconciliation. Work counts every
+    /// Release obsolete mapped backing after current resident slots are updated.
+    /// Work counts every
     /// heap position, including holes and volatile records. Current handles and
     /// all volatile backing survive; independent backend/view pins remain the
     /// caller's retirement obligation.
@@ -1888,59 +1815,6 @@ impl ObjectTable {
                 .checked_add(1)
                 .context("directory heap cursor overflow")?;
             result.work += 1;
-        }
-        Ok(result)
-    }
-
-    /// Startup on a new table. No winner vector or directory clone is built.
-    /// The compatibility loader below still materializes one resident slot per
-    /// current object: this does not claim a bounded total object-table cache.
-    pub(crate) fn initialize_external_persistent_directory(
-        &mut self,
-        layouts: &TypeLayoutRegistry,
-        runtime: &TransactionRegionRuntime,
-        allocation_frontier: u64,
-    ) -> Result<()> {
-        ensure!(
-            self.live_count == 0 && self.heap.record_count() == 0,
-            "external directory startup requires an empty object table"
-        );
-        self.merge_recovered_type_layouts(layouts)?;
-        self.observe_object_allocation_frontier(allocation_frontier)?;
-        self.set_shared_region_runtime(Some(runtime.clone()));
-        Ok(())
-    }
-
-    pub(crate) fn load_external_directory_step(
-        &mut self,
-        cursor: &mut ObjectSlotCursor,
-        budget: usize,
-    ) -> Result<ObjectSlotReconcile> {
-        ensure!(
-            budget > 0,
-            "external directory loading requires a positive budget"
-        );
-        let runtime = self
-            .shared_region_runtime
-            .clone()
-            .context("external directory has no runtime")?;
-        let mut result = ObjectSlotReconcile {
-            done: cursor.done,
-            ..Default::default()
-        };
-        while !cursor.done && result.inspected < budget {
-            let Some((id, entry)) = runtime.next_persistent_directory_candidate(cursor.after)?
-            else {
-                cursor.done = true;
-                result.done = true;
-                break;
-            };
-            if let Some(entry) = entry {
-                self.install_persistent_object_directory_entry(entry)?;
-                result.refreshed += 1;
-            }
-            result.inspected += 1;
-            cursor.after = Some(id);
         }
         Ok(result)
     }

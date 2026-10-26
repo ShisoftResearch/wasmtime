@@ -12,7 +12,6 @@ use core::fmt;
 
 pub(crate) mod cleaner;
 pub(crate) mod context;
-pub(crate) mod directory;
 pub mod page_store;
 pub mod paged;
 

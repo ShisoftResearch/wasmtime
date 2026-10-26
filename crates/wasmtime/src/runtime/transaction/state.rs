@@ -18,11 +18,6 @@ use super::visibility::{
 };
 use super::*;
 
-mod directory_gc;
-use directory_gc::{
-    DirectoryPublicationAttempt, PublicationResolution, RuntimeDirectoryGc, RuntimeDirectoryReplay,
-};
-
 const TRANSACTION_LOCAL_OBJECT_ID_BASE: u64 = 1u64 << 63;
 static NEXT_VOLATILE_GLOBAL_DOMAIN: AtomicU64 = AtomicU64::new(1);
 
@@ -37,7 +32,6 @@ pub struct TransactionPersistentGcConfig {
     /// Number of scan slices combined into a durable progress batch.
     pub slices_per_batch: u64,
     /// Collector metadata memory budget, including dirty leaves and index scratch.
-    /// Directory builders run separately from the resident mark collector.
     /// The default is 256 KiB; insufficient reserves or values above 8 MiB fail.
     /// Store root enumeration, recovery buffers, and source frontier maps are separate.
     pub metadata_cache_bytes: usize,
@@ -71,10 +65,6 @@ impl TransactionPersistentGcConfig {
                 && self.metadata_work > 0,
             "persistent GC requires valid slice, cache, and work budgets"
         );
-        ensure!(
-            self.metadata_cache_bytes >= directory_gc::MIN_METADATA_CACHE_BYTES,
-            "GC cache cannot reserve the directory builder and bounded capture scratch"
-        );
         paged_gc_config(self)?;
         Ok(())
     }
@@ -87,47 +77,25 @@ pub struct TransactionPersistentGcReport {
     pub epoch: u64,
     /// Preparation, scan, checkpoint, and cleanup steps performed by this invocation.
     pub slices: u64,
-    /// Paged mark and directory manifest publications committed by this invocation.
-    /// Legacy DGC1 progress records count as batches on the compatibility path.
+    /// Paged mark manifest publications committed by this invocation.
     pub durable_batches: u64,
-    /// Mark, context, directory-tree, cut-tree, and manifest payload bytes appended,
-    /// excluding framing and backend metadata. Directory capture reads current
-    /// entries and reuses unchanged stable-key pages; legacy roots migrate once.
-    /// Relocation decisions and object copies are not included in this counter.
+    /// Mark, context, and manifest payload bytes appended, excluding framing
+    /// and backend metadata. Relocation decisions and object copies are separate.
     pub durable_metadata_bytes: u64,
-    /// Immutable object-directory pages appended by this invocation, excluding
-    /// cut pages, marking pages, manifests, framing, and allocator metadata.
-    pub directory_pages_written: u64,
-    /// Payload bytes in the appended object-directory pages.
-    pub directory_payload_bytes: u64,
-    /// Existing object-directory page references reused during construction.
-    pub directory_pages_reused: u64,
-    /// Whether tracing, directory publication/rebase, and reclamation finished.
+    /// Whether tracing, resident cleanup, and conservative reclamation finished.
     pub complete: bool,
     /// Durable identities marked in the current cycle.
     pub marked_objects: u64,
     /// Whole object-data chunks safely retired by this invocation.
     pub reclaimed_chunks: Vec<u32>,
-    /// Objects whose complete relocation and directory refresh committed.
+    /// Objects whose complete relocation and resident source refresh committed.
     pub copied_objects: u64,
     /// Complete encoded object-record bytes relocated by this invocation.
     pub copied_bytes: u64,
     /// Cleaner candidates retained because an object exceeds the copy size limit.
     pub retained_oversize_chunks: u64,
-    /// Whether opening this Store performed the legacy reachability trace.
+    /// Whether opening this Store performed a fresh reachability trace.
     pub recovery_retraced: bool,
-}
-
-const DURABLE_GC_STREAM: u32 = 0x1fff_fffe;
-
-#[derive(Debug)]
-pub(super) struct RuntimeDurableGc {
-    collector: durable_gc::DurableGc,
-    roots: Vec<u64>,
-    application_frontier: BTreeMap<u32, u64>,
-    birth_frontier: u64,
-    next_checkpoint_sequence: u64,
-    cleanup_done: bool,
 }
 
 #[derive(Debug)]
@@ -136,13 +104,23 @@ pub(super) struct RuntimePagedGc {
     next_sequence: u64,
     next_txid: u32,
     cleanup: super::object_table::ObjectSlotCursor,
-    directory_cursor: Option<ObjectId>,
-    directory_done: bool,
+    resident_cursor: Option<ObjectId>,
+    resident_done: bool,
     retirement: persist::GcObjectRetirementCursor,
     cleaner: durable_gc::cleaner::MixedChunkCleaner,
     anchor: Option<persist::GcManifestCandidate>,
     history: Option<persist::GcHistoryRetirementCursor>,
     cleanup_done: bool,
+    postmark: PagedPostmark,
+}
+
+/// No phase here publishes an object-location map or retires its dependencies.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum PagedPostmark {
+    WholeDead,
+    Mixed,
+    PgcHistory,
+    Complete,
 }
 
 fn paged_gc_config(config: TransactionPersistentGcConfig) -> Result<PagedGcConfig> {
@@ -259,58 +237,6 @@ impl durable_gc::GcGraph for PagedRuntimeGraph<'_> {
     }
     fn edge_at(
         &mut self,
-        view: durable_gc::GcView,
-        object: u64,
-        cursor: u64,
-        budget: durable_gc::ReadBudget,
-    ) -> Result<durable_gc::ScanRead> {
-        RuntimeGcGraph {
-            objects: self.objects,
-            roots: &[],
-        }
-        .edge_at(view, object, cursor, budget)
-    }
-}
-
-struct RuntimeGcGraph<'a> {
-    objects: &'a mut ObjectTable,
-    roots: &'a [u64],
-}
-
-impl durable_gc::GcGraph for RuntimeGcGraph<'_> {
-    type Error = crate::Error;
-
-    fn root_at(
-        &mut self,
-        _view: durable_gc::GcView,
-        cursor: u64,
-        budget: durable_gc::ReadBudget,
-    ) -> Result<durable_gc::ScanRead> {
-        if budget.work == 0 || budget.bytes < 8 {
-            return Ok(durable_gc::ScanRead::Yield);
-        }
-        let cursor = usize::try_from(cursor).context("persistent root cursor overflow")?;
-        ensure!(
-            cursor <= self.roots.len(),
-            "persistent root cursor exceeds manifest"
-        );
-        let Some(&object_index) = self.roots.get(cursor) else {
-            return Ok(durable_gc::ScanRead::End { bytes: 0, work: 1 });
-        };
-        ensure!(
-            self.objects.is_persistent(ObjectId { object_index })?,
-            "persistent GC root is not durable"
-        );
-        Ok(durable_gc::ScanRead::Item {
-            target: Some(object_index),
-            next_cursor: cursor as u64 + 1,
-            bytes: 8,
-            work: 1,
-        })
-    }
-
-    fn edge_at(
-        &mut self,
         _view: durable_gc::GcView,
         object: u64,
         cursor: u64,
@@ -349,13 +275,6 @@ impl durable_gc::GcGraph for RuntimeGcGraph<'_> {
     }
 }
 
-fn runtime_gc_config() -> durable_gc::GcConfig {
-    durable_gc::GcConfig {
-        max_buffered_age: u64::MAX,
-        ..Default::default()
-    }
-}
-
 fn gc_manifest_encode(
     roots: &[u64],
     application_frontier: &BTreeMap<u32, u64>,
@@ -376,51 +295,6 @@ fn gc_manifest_encode(
     bytes
 }
 
-fn gc_manifest_decode(bytes: &[u8]) -> Result<(Vec<u64>, BTreeMap<u32, u64>, u64)> {
-    ensure!(
-        bytes.len() >= 28 && &bytes[..4] == b"RGC3",
-        "invalid runtime GC manifest"
-    );
-    let mut cursor = 4;
-    let mut counts = [0usize; 2];
-    for count in &mut counts {
-        *count = usize::try_from(u64::from_le_bytes(
-            bytes[cursor..cursor + 8].try_into().unwrap(),
-        ))
-        .context("runtime GC manifest count overflow")?;
-        cursor += 8;
-    }
-    let expected = counts[0]
-        .checked_mul(8)
-        .and_then(|len| counts[1].checked_mul(12).and_then(|n| len.checked_add(n)))
-        .and_then(|len| len.checked_add(28))
-        .context("runtime GC manifest size overflow")?;
-    ensure!(
-        expected == bytes.len(),
-        "invalid runtime GC manifest length"
-    );
-    let birth_frontier = u64::from_le_bytes(bytes[cursor..cursor + 8].try_into().unwrap());
-    cursor += 8;
-    let mut roots = Vec::with_capacity(counts[0]);
-    for _ in 0..counts[0] {
-        roots.push(u64::from_le_bytes(
-            bytes[cursor..cursor + 8].try_into().unwrap(),
-        ));
-        cursor += 8;
-    }
-    let mut application_frontier = BTreeMap::new();
-    for _ in 0..counts[1] {
-        let stream = u32::from_le_bytes(bytes[cursor..cursor + 4].try_into().unwrap());
-        let count = u64::from_le_bytes(bytes[cursor + 4..cursor + 12].try_into().unwrap());
-        ensure!(
-            application_frontier.insert(stream, count).is_none(),
-            "duplicate runtime GC frontier stream"
-        );
-        cursor += 12;
-    }
-    Ok((roots, application_frontier, birth_frontier))
-}
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum PendingTfuncTailEntry {
     Start,
@@ -436,18 +310,13 @@ pub(crate) struct TransactionState {
     pub(super) failure_code: u32,
     pub(super) fail_next_commit_before_lp_for_test: bool,
     pub(super) persistent_gc_state: Option<PersistentGcState>,
-    pub(super) durable_gc: Option<RuntimeDurableGc>,
     pub(super) paged_gc: Option<RuntimePagedGc>,
     pub(super) gc_capture: Option<RuntimeGcCapture>,
-    pub(super) gc_directory: Option<RuntimeDirectoryGc>,
-    pub(super) gc_directory_replay: Option<RuntimeDirectoryReplay>,
-    pub(super) gc_directory_publication: Option<DirectoryPublicationAttempt>,
     pub(super) recovery_gc_reader: Option<persist::GcPageReader>,
     /// An uncertain post-mark operation must replay durable authority before
     /// any new copy, retirement, or release of mutation admission.
     pub(super) gc_maintenance_replay: bool,
     pub(super) durable_gc_recovery_retraced: bool,
-    pub(super) next_gc_txid: u32,
     pub(super) persistent_gc_policy: Arc<dyn TransactionPersistentGc>,
     pub(super) persistent_roots: BTreeMap<PersistentRootKey, BTreeSet<ObjectId>>,
     pub(super) persistent_root_versions: BTreeMap<PersistentRootKey, u32>,
@@ -612,16 +481,11 @@ impl Default for TransactionState {
             failure_code: 0,
             fail_next_commit_before_lp_for_test: false,
             persistent_gc_state: None,
-            durable_gc: None,
             paged_gc: None,
             gc_capture: None,
-            gc_directory: None,
-            gc_directory_replay: None,
-            gc_directory_publication: None,
             recovery_gc_reader: None,
             gc_maintenance_replay: false,
             durable_gc_recovery_retraced: false,
-            next_gc_txid: 1,
             persistent_gc_policy: Arc::new(CurrentStatePersistentGc),
             persistent_roots: BTreeMap::new(),
             persistent_root_versions: BTreeMap::new(),
@@ -4770,122 +4634,27 @@ impl TransactionState {
             && self.pending_conflict_aborted_allocated_objects.is_empty()
     }
 
-    fn append_runtime_gc_record(
-        &mut self,
-        epoch: u64,
-        sequence: u64,
-        payload: &[u8],
-    ) -> Result<()> {
-        let txid = self.next_gc_txid;
-        ensure!(
-            txid <= 0x7fff_ffff,
-            "GC maintenance transaction id overflow"
-        );
-        self.next_gc_txid = txid
-            .checked_add(1)
-            .context("GC maintenance transaction id overflow")?;
-        self.durable_log
-            .append_gc_record(DURABLE_GC_STREAM, txid, epoch, sequence, payload)
-    }
-
-    pub(crate) fn recover_durable_gc_state(
-        &mut self,
-        records: &[persist::RecoveredGcRecord],
-    ) -> Result<()> {
-        let mut records = records
-            .iter()
-            .filter(|record| record.stream_id == DURABLE_GC_STREAM)
-            .collect::<Vec<_>>();
-        records.sort_by_key(|record| (record.epoch, record.sequence));
-        if let Some(maximum) = records.iter().map(|record| record.txid).max() {
-            self.next_gc_txid = maximum
-                .checked_add(1)
-                .context("GC maintenance transaction id overflow")?;
-        }
-        let Some(epoch) = records.last().map(|record| record.epoch) else {
-            return Ok(());
-        };
-        let records = records
-            .into_iter()
-            .filter(|record| record.epoch == epoch)
-            .collect::<Vec<_>>();
-        ensure!(
-            records[0].sequence == 0,
-            "persistent GC root manifest is missing"
-        );
-        let (roots, application_frontier, birth_frontier) =
-            gc_manifest_decode(&records[0].payload)?;
-        if let Some(runtime) = &self.shared_region_runtime {
-            runtime.observe_persistent_object_allocation_frontier(birth_frontier)?;
-        }
-        let collector = if records.len() == 1 {
-            durable_gc::DurableGc::start(
-                epoch,
-                durable_gc::GcView {
-                    generation: 1,
-                    publication_cut: epoch,
-                    birth_frontier,
-                },
-                runtime_gc_config(),
-                0,
-            )
-            .map_err(|error| crate::format_err!("{error}"))?
-        } else {
-            let mut recovery = durable_gc::GcRecovery::new(runtime_gc_config())
-                .map_err(|error| crate::format_err!("{error}"))?;
-            for (index, record) in records.iter().enumerate().skip(1) {
-                ensure!(
-                    record.sequence == index as u64,
-                    "persistent GC record sequence gap"
-                );
-                recovery
-                    .replay_committed(epoch, record.sequence - 1, &record.payload)
-                    .map_err(|error| crate::format_err!("{error}"))?;
-            }
-            recovery
-                .finish(0)
-                .map_err(|error| crate::format_err!("{error}"))?
-        };
-        let pending = !collector.complete();
-        let next_checkpoint_sequence = collector.next_sequence().saturating_add(64);
-        self.durable_gc = Some(RuntimeDurableGc {
-            cleanup_done: collector.complete(),
-            collector,
-            roots,
-            application_frontier,
-            birth_frontier,
-            next_checkpoint_sequence,
-        });
-        if let Some(runtime) = &self.shared_region_runtime {
-            runtime.set_durable_gc_pending(pending)?;
-        }
-        Ok(())
-    }
-
-    /// Select a durable proof before rebuilding the runtime object directory.
-    /// False requests the legacy reachability fallback; partial marks never filter.
+    /// Select current PGC evidence before installing the scan-rebuilt RAM table.
+    /// A region with no PGC publication needs a fresh reachability trace.
     pub(crate) fn prepare_durable_gc_recovery(
         &mut self,
         recovered: &crate::runtime::vm::RecoveredRegion,
     ) -> Result<bool> {
+        ensure!(
+            !recovered
+                .gc_records
+                .iter()
+                .any(|record| record.stream_id == 0x1fff_fffe),
+            "unsupported retired durable GC format"
+        );
         if let Some(reference) = recovered.gc_manifest {
             return self.recover_paged_gc(reference, &recovered.application_frontier);
         }
-        self.recover_durable_gc_state(&recovered.gc_records)?;
-        let Some(cycle) = &self.durable_gc else {
-            self.durable_gc_recovery_retraced = true;
-            if let Some(runtime) = &self.shared_region_runtime {
-                runtime.set_durable_gc_pending(false)?;
-            }
-            return Ok(false);
-        };
-        let same = cycle.application_frontier == recovered.application_frontier;
-        ensure!(
-            cycle.collector.complete() || same,
-            "application changed during unfinished quiescent GC"
-        );
-        self.durable_gc_recovery_retraced = cycle.collector.complete() && !same;
-        Ok(!cycle.collector.complete() || same)
+        self.durable_gc_recovery_retraced = true;
+        if let Some(runtime) = &self.shared_region_runtime {
+            runtime.set_durable_gc_pending(false)?;
+        }
+        Ok(false)
     }
 
     fn recover_paged_gc(
@@ -4927,7 +4696,7 @@ impl TransactionState {
         let complete = collector.complete();
         ensure!(
             !self.gc_maintenance_replay || (complete && same),
-            "directory maintenance recovery changed its completed application view"
+            "maintenance recovery changed its completed application view"
         );
         ensure!(
             complete || same,
@@ -4938,19 +4707,22 @@ impl TransactionState {
                 .observe_persistent_object_allocation_frontier(collector.view().birth_frontier)?;
             runtime.set_durable_gc_pending(!complete || self.gc_maintenance_replay)?;
         }
-        self.durable_gc = None;
         self.paged_gc = Some(RuntimePagedGc {
             collector,
             next_sequence: reference.sequence + 1,
             next_txid: reference.txid + 1,
             cleanup: Default::default(),
-            directory_cursor: None,
-            directory_done: false,
+            resident_cursor: None,
+            resident_done: false,
             retirement: Default::default(),
             cleaner: durable_gc::cleaner::MixedChunkCleaner::new(reference.epoch),
             anchor: None,
             history: None,
+            // A reopened completed mark can start a fresh cycle. No completed
+            // postmark intent is inferred from it, and no physical retirement
+            // resumes without a new acknowledged manifest and exact anchor.
             cleanup_done: complete,
+            postmark: PagedPostmark::WholeDead,
         });
         self.durable_gc_recovery_retraced = complete && !same;
         Ok(!complete || same)
@@ -4970,97 +4742,13 @@ impl TransactionState {
                     .collector
                     .contains_live(&mut store, object.object_index)?);
         }
-        let cycle = self
-            .durable_gc
-            .as_ref()
-            .context("GC recovery selection missing")?;
-        Ok(!cycle.collector.complete()
-            || cycle
-                .collector
-                .live_ids()
-                .context("GC liveness evidence missing")?
-                .any(|id| id == object.object_index))
+        bail!("GC recovery selection missing")
     }
 
     pub(crate) fn durable_gc_allocation_frontier(&self) -> Option<u64> {
         self.paged_gc
             .as_ref()
             .map(|cycle| cycle.collector.view().birth_frontier)
-            .or_else(|| self.durable_gc.as_ref().map(|cycle| cycle.birth_frontier))
-    }
-
-    /// Install the recovery index directly. Startup still materializes slots;
-    /// it does not clone the external index into a winner vector or resident
-    /// directory map. Initial recovery remains outside collection slice limits.
-    pub(crate) fn install_recovered_external_objects(
-        &mut self,
-        recovered: &crate::runtime::vm::RecoveredRegion,
-        objects: &mut ObjectTable,
-        use_gc_proof: bool,
-    ) -> Result<()> {
-        let index = recovered
-            .object_directory
-            .as_ref()
-            .context("external object recovery has no directory")?
-            .clone();
-        if use_gc_proof {
-            self.validate_durable_gc_recovery_lookup(|object_index| {
-                Ok(index.get(ObjectId { object_index })?.is_some())
-            })?;
-        }
-        let runtime = self
-            .shared_region_runtime
-            .as_ref()
-            .context("external object recovery has no shared runtime")?;
-        runtime.install_external_persistent_winner_directory(
-            index,
-            recovered.directory_allocation_frontier,
-            recovered.directory_version_frontier,
-        )?;
-        objects.initialize_external_persistent_directory(
-            &recovered.type_layouts,
-            runtime,
-            recovered.directory_allocation_frontier,
-        )?;
-        let mut cursor = super::object_table::ObjectSlotCursor::default();
-        while !objects
-            .load_external_directory_step(&mut cursor, 1024)?
-            .done
-        {}
-        for &object_index in &recovered.root_object_ids {
-            ensure!(
-                objects.is_persistent(ObjectId { object_index })?,
-                "recovered durable root is missing from the object directory"
-            );
-        }
-        // The external index contains one current object source per identity.
-        // Check each record's edges once; cycles require no traversal stack or
-        // additional visited set. This also checks post-checkpoint updates when
-        // the older completed mark is no longer a valid reachability proof.
-        let mut after = None;
-        while let Some((object, persistent)) = objects.next_gc_slot(after) {
-            after = Some(object);
-            if !persistent {
-                continue;
-            }
-            let mut slot = 0;
-            loop {
-                let read = objects.trace_persistent_slot(object, slot, 64 * 1024)?;
-                if read.done {
-                    break;
-                }
-                ensure!(
-                    read.next_cursor > slot,
-                    "recovered object edge cursor stalled"
-                );
-                slot = read.next_cursor;
-            }
-        }
-        // No legacy root trace was needed: source and edge validation used the
-        // current directory plus its replayed tail, retaining extra objects
-        // conservatively until the next completed collection.
-        self.durable_gc_recovery_retraced = false;
-        Ok(())
     }
 
     pub(crate) fn validate_durable_gc_recovery_winners(
@@ -5074,8 +4762,8 @@ impl TransactionState {
         })
     }
 
-    /// Check the completed proof against a paged current directory without
-    /// materializing its identities. Lookup errors are never interpreted as
+    /// Check the completed proof against scan-rebuilt resident winners.
+    /// Lookup errors are never interpreted as
     /// absence, and an unfinished mark does not authorize omission.
     pub(crate) fn validate_durable_gc_recovery_lookup(
         &mut self,
@@ -5096,30 +4784,16 @@ impl TransactionState {
                     "completed GC live object is missing from durable storage"
                 );
             }
-        } else if let Some(cycle) = &self.durable_gc {
-            if let Some(live) = cycle.collector.live_ids() {
-                for id in live {
-                    ensure!(
-                        contains(id)?,
-                        "completed GC live object is missing from durable storage"
-                    );
-                }
-            }
         }
         Ok(())
     }
 
     pub(crate) fn durable_gc_needs_root_handles(&self) -> bool {
-        self.gc_directory.is_none()
-            && self.gc_capture.is_none()
+        self.gc_capture.is_none()
             && self
                 .paged_gc
                 .as_ref()
-                .is_none_or(|cycle| cycle.collector.complete() && cycle.cleanup_done)
-            && self
-                .durable_gc
-                .as_ref()
-                .is_none_or(|cycle| cycle.collector.complete())
+                .is_none_or(|cycle| cycle.cleanup_done)
     }
 
     pub(crate) fn durable_persistent_gc(
@@ -5133,44 +4807,27 @@ impl TransactionState {
             self.can_collect_volatile_objects(),
             "persistent collection requires quiescent transaction state"
         );
-        // Legacy unfinished epochs retain their original frozen root/view protocol.
-        if self
-            .durable_gc
-            .as_ref()
-            .is_some_and(|cycle| !cycle.collector.complete())
-        {
-            return self.legacy_durable_persistent_gc(objects, config);
-        }
         self.with_persistent_gc_admission(objects, true, |_, _, state, objects| {
             let mut report = TransactionPersistentGcReport {
                 recovery_retraced: state.durable_gc_recovery_retraced,
                 ..Default::default()
             };
-            if state.gc_directory.is_some() {
-                state.advance_directory_gc(objects, config, &mut report)?;
-                return Ok(report);
-            }
-            let resolution = if state.gc_maintenance_replay && state.gc_directory_replay.is_none() {
-                let Some(resolution) = state.resolve_directory_publication(config, &mut report)?
-                else {
-                    return Ok(report);
-                };
-                resolution
-            } else {
-                PublicationResolution::ReplayCommitted
-            };
             if state.paged_gc.is_none() && state.gc_capture.is_none() {
                 let mut reference = None;
                 let mut frontier = BTreeMap::new();
-                let mut legacy = Vec::new();
+
                 state
                     .durable_log
                     .with_recovered_region_snapshot(&mut |recovered, _| {
                         reference = recovered.gc_manifest;
                         frontier = recovered.application_frontier.clone();
-                        if reference.is_none() {
-                            legacy = recovered.gc_records.clone();
-                        }
+                        ensure!(
+                            !recovered
+                                .gc_records
+                                .iter()
+                                .any(|r| r.stream_id == 0x1fff_fffe),
+                            "unsupported retired durable GC format"
+                        );
                         Ok(())
                     })?;
                 if let Some(reference) = reference {
@@ -5178,39 +4835,16 @@ impl TransactionState {
                 } else {
                     ensure!(
                         !state.gc_maintenance_replay,
-                        "directory maintenance recovery lost its completed GC proof"
+                        "maintenance recovery lost its completed GC proof"
                     );
-                    state.recover_durable_gc_state(&legacy)?;
-                    if state.durable_gc.is_none() {
-                        if let Some(runtime) = &state.shared_region_runtime {
-                            runtime.set_durable_gc_pending(false)?;
-                        }
+                    if let Some(runtime) = &state.shared_region_runtime {
+                        runtime.set_durable_gc_pending(false)?;
                     }
                 }
             }
             report.recovery_retraced = state.durable_gc_recovery_retraced;
-            if state.gc_maintenance_replay && resolution == PublicationResolution::ReplayCommitted {
-                if state.gc_directory_replay.is_none() {
-                    state.recover_gc_maintenance_directory(objects)?;
-                }
-                if state.gc_directory_replay.is_some() {
-                    state.advance_directory_replay(objects, config, &mut report)?;
-                    if state.gc_maintenance_replay {
-                        return Ok(report);
-                    }
-                }
-            }
-            if state
-                .durable_gc
-                .as_ref()
-                .is_some_and(|cycle| !cycle.collector.complete())
-            {
-                let mut cycle = state.durable_gc.take().unwrap();
-                let result =
-                    state.advance_durable_gc_cycle(objects, config, &mut cycle, &mut report);
-                state.durable_gc = Some(cycle);
-                result?;
-                return Ok(report);
+            if state.gc_maintenance_replay {
+                state.recover_gc_maintenance_objects(objects)?;
             }
             if state.gc_capture.is_none()
                 && state
@@ -5219,12 +4853,6 @@ impl TransactionState {
                     .is_none_or(|cycle| cycle.collector.complete() && cycle.cleanup_done)
             {
                 state.start_paged_gc_capture(objects, handles)?;
-                if resolution == PublicationResolution::PreserveRuntime {
-                    // Fresh capture has established its own pending admission.
-                    // Do not clear the recovery hold before this succeeds.
-                    state.gc_maintenance_replay = false;
-                    state.gc_directory_publication = None;
-                }
             }
             if state.gc_capture.is_some() {
                 state.advance_gc_capture(objects, config, &mut report)?;
@@ -5259,17 +4887,12 @@ impl TransactionState {
                 state.gc_maintenance_replay = true;
             }
             result?;
-            if cycle.collector.complete() && cycle.cleanup.done && cycle.directory_done {
-                state.gc_directory = Some(RuntimeDirectoryGc::from_completed(cycle)?);
-                state.advance_directory_gc(objects, config, &mut report)?;
-            } else {
-                state.paged_gc = Some(cycle);
-            }
+            state.paged_gc = Some(cycle);
             Ok(report)
         })
     }
 
-    fn recover_gc_maintenance_directory(&mut self, objects: &mut ObjectTable) -> Result<()> {
+    fn recover_gc_maintenance_objects(&mut self, objects: &mut ObjectTable) -> Result<()> {
         let cycle = self
             .paged_gc
             .as_ref()
@@ -5283,17 +4906,8 @@ impl TransactionState {
             .as_ref()
             .context("relocation replay requires shared runtime")?;
         let mut reader = self.durable_log.gc_page_reader()?;
-        let mut replay = None;
         self.durable_log
             .with_recovered_region_snapshot(&mut |recovered, mapped| {
-                if let Some(index) = &recovered.object_directory {
-                    replay = Some(RuntimeDirectoryReplay::new(
-                        index.clone(),
-                        recovered.directory_allocation_frontier,
-                        recovered.directory_version_frontier,
-                    ));
-                    return Ok(());
-                }
                 let mapped = mapped.context("relocation replay requires mapped storage")?;
                 // Recovery has already validated committed redirect chains before
                 // decoding application publications. Preserve handle-to-ID aliases
@@ -5314,11 +4928,7 @@ impl TransactionState {
                 }
                 Ok(())
             })?;
-        if let Some(replay) = replay {
-            self.gc_directory_replay = Some(replay);
-        } else {
-            self.gc_maintenance_replay = false;
-        }
+        self.gc_maintenance_replay = false;
         Ok(())
     }
 
@@ -5344,9 +4954,13 @@ impl TransactionState {
                     previous_epoch = previous_epoch.max(reference.epoch);
                     next_txid = next_txid.max(reference.txid + 1);
                 }
-                for record in &recovered.gc_records {
-                    previous_epoch = previous_epoch.max(record.epoch);
-                }
+                ensure!(
+                    !recovered
+                        .gc_records
+                        .iter()
+                        .any(|r| r.stream_id == 0x1fff_fffe),
+                    "unsupported retired durable GC format"
+                );
                 Ok(())
             })?;
         let epoch = previous_epoch.checked_add(1).context("GC epoch overflow")?;
@@ -5415,18 +5029,18 @@ impl TransactionState {
                     next_sequence: capture.next_sequence,
                     next_txid: capture.next_txid,
                     cleanup: Default::default(),
-                    directory_cursor: None,
-                    directory_done: false,
+                    resident_cursor: None,
+                    resident_done: false,
                     retirement: Default::default(),
                     cleaner: durable_gc::cleaner::MixedChunkCleaner::new(capture.epoch),
                     anchor: None,
                     history: None,
                     cleanup_done: false,
+                    postmark: PagedPostmark::WholeDead,
                 };
                 // An uncertain publication keeps exclusion and is resolved by
                 // rediscovering the committed manifest on the next invocation.
                 Self::flush_paged_gc(&mut self.durable_log, &mut cycle, report)?;
-                self.durable_gc = None;
                 self.paged_gc = Some(cycle);
                 return Ok(());
             }
@@ -5620,6 +5234,96 @@ impl TransactionState {
         Ok(())
     }
 
+    /// Completed PGC evidence authorizes resident cleanup and conservative
+    /// object maintenance, never application/relocation dependency trimming.
+    fn advance_paged_postmark(
+        &mut self,
+        objects: &mut ObjectTable,
+        config: TransactionPersistentGcConfig,
+        cycle: &mut RuntimePagedGc,
+        report: &mut TransactionPersistentGcReport,
+    ) -> Result<()> {
+        let runtime = self
+            .shared_region_runtime
+            .as_ref()
+            .context("GC maintenance requires shared runtime")?;
+        runtime.ensure_quiescent_cleaner_admission()?;
+        ensure!(
+            cycle.collector.complete() && cycle.cleanup.done && cycle.resident_done,
+            "GC maintenance requires completed liveness and resident cleanup"
+        );
+        let work = config.slice_work.min(config.metadata_work).min(64) as usize;
+        let mut reader = self.durable_log.gc_page_reader()?;
+        match cycle.postmark {
+            PagedPostmark::WholeDead => {
+                let retired = self.durable_log.retire_dead_object_chunks_step(
+                    &mut cycle.retirement,
+                    work,
+                    &mut |id| {
+                        Ok(id >= cycle.collector.view().birth_frontier
+                            || cycle.collector.contains_live(&mut reader, id)?)
+                    },
+                )?;
+                report.reclaimed_chunks.extend(retired.retired_data_chunks);
+                if retired.done {
+                    cycle.postmark = PagedPostmark::Mixed;
+                }
+            }
+            PagedPostmark::Mixed => {
+                let cleaned = cycle.cleaner.step(
+                    &mut self.durable_log,
+                    objects,
+                    runtime,
+                    1,
+                    &mut |_, id| {
+                        Ok(id >= cycle.collector.view().birth_frontier
+                            || cycle.collector.contains_live(&mut reader, id)?)
+                    },
+                )?;
+                report.copied_objects += cleaned.copied_objects;
+                report.copied_bytes += cleaned.copied_bytes;
+                report.retained_oversize_chunks += cleaned.retained_oversize_chunks;
+                report.reclaimed_chunks.extend(cleaned.reclaimed_chunks);
+                if cycle.cleaner.complete() {
+                    cycle.postmark = PagedPostmark::PgcHistory;
+                }
+            }
+            PagedPostmark::PgcHistory => {
+                // Only the exact acknowledged PGC publication can anchor this
+                // retirement. Recovery does not fabricate a committed position.
+                let anchor = cycle
+                    .anchor
+                    .context("GC history requires acknowledged manifest")?;
+                let history = cycle
+                    .history
+                    .get_or_insert_with(|| persist::GcHistoryRetirementCursor::new(anchor));
+                let (roots, _, frontier) = decode_paged_runtime_context(cycle.collector.context())?;
+                let retired =
+                    self.durable_log
+                        .retire_gc_history_step(history, work, &mut |reference| {
+                            let payload = reader.read_page(reference)?;
+                            if context::is_context_page(&payload) {
+                                context::contains_page_ref(&mut reader, roots, frontier, reference)
+                            } else {
+                                cycle.collector.contains_page_ref(&mut reader, reference)
+                            }
+                        })?;
+                report.reclaimed_chunks.extend(retired.retired_data_chunks);
+                if retired.done {
+                    cycle.postmark = PagedPostmark::Complete;
+                }
+            }
+            PagedPostmark::Complete => {
+                self.persistent_gc_state = None;
+                runtime.set_durable_gc_pending(false)?;
+                cycle.cleanup_done = true;
+                report.complete = true;
+            }
+        }
+        report.slices += 1;
+        Ok(())
+    }
+
     fn advance_paged_gc_cycle(
         &mut self,
         objects: &mut ObjectTable,
@@ -5637,17 +5341,17 @@ impl TransactionState {
                 break;
             }
             if cycle.collector.complete() {
-                if cycle.cleanup.done && !cycle.directory_done {
+                if cycle.cleanup.done && !cycle.resident_done {
                     let runtime = self
                         .shared_region_runtime
                         .as_ref()
-                        .context("GC requires shared directory")?;
+                        .context("GC requires shared resident metadata")?;
                     let mut reader = self.durable_log.gc_page_reader()?;
                     for _ in 0..config.slice_work {
                         let Some((object, entry)) =
-                            runtime.next_persistent_directory_candidate(cycle.directory_cursor)?
+                            runtime.next_persistent_directory_candidate(cycle.resident_cursor)?
                         else {
-                            cycle.directory_done = true;
+                            cycle.resident_done = true;
                             break;
                         };
                         if entry.is_some()
@@ -5658,15 +5362,17 @@ impl TransactionState {
                         {
                             runtime.remove_collected_persistent_object(object)?;
                         }
-                        cycle.directory_cursor = Some(object);
+                        cycle.resident_cursor = Some(object);
                     }
                     report.slices += 1;
                     continue;
                 }
                 if cycle.cleanup.done {
-                    // The replacement directory must commit before either
-                    // whole-dead retirement or mixed-chunk source reclamation.
-                    break;
+                    self.advance_paged_postmark(objects, config, cycle, report)?;
+                    if cycle.cleanup_done {
+                        break;
+                    }
+                    continue;
                 }
                 let mut store = persist::TxGcPageStore::new(
                     &mut self.durable_log,
@@ -5740,205 +5446,6 @@ impl TransactionState {
             batch_slices += 1;
         }
         report.marked_objects = cycle.collector.report().discovered;
-        Ok(())
-    }
-
-    fn legacy_durable_persistent_gc(
-        &mut self,
-        objects: &mut ObjectTable,
-        config: TransactionPersistentGcConfig,
-    ) -> Result<TransactionPersistentGcReport> {
-        ensure!(
-            config.slice_bytes >= 20 && config.slice_work > 0 && config.slices_per_batch > 0,
-            "persistent GC requires at least 20 slice bytes and nonzero work/batch budgets"
-        );
-        ensure!(
-            self.can_collect_volatile_objects(),
-            "persistent collection requires quiescent transaction state"
-        );
-        self.with_persistent_gc_admission(objects, true, |_, _, state, objects| {
-            if state
-                .durable_gc
-                .as_ref()
-                .is_none_or(|cycle| cycle.collector.report(0).requires_replay)
-            {
-                let records = state.durable_log.recover_gc_records()?;
-                state.recover_durable_gc_state(&records)?;
-            }
-            if let Some(cycle) = &state.durable_gc {
-                if !cycle.collector.complete() {
-                    state
-                        .durable_log
-                        .with_recovered_region_snapshot(&mut |recovered, _| {
-                            ensure!(
-                                cycle.application_frontier == recovered.application_frontier,
-                                "application changed during unfinished quiescent GC"
-                            );
-                            Ok(())
-                        })?;
-                }
-            }
-            let mut report = TransactionPersistentGcReport {
-                recovery_retraced: state.durable_gc_recovery_retraced,
-                ..Default::default()
-            };
-            let mut cycle = state
-                .durable_gc
-                .take()
-                .context("persistent GC cycle is missing")?;
-            let result = state.advance_durable_gc_cycle(objects, config, &mut cycle, &mut report);
-            state.durable_gc = Some(cycle);
-            result?;
-            Ok(report)
-        })
-    }
-
-    fn advance_durable_gc_cycle(
-        &mut self,
-        objects: &mut ObjectTable,
-        config: TransactionPersistentGcConfig,
-        cycle: &mut RuntimeDurableGc,
-        report: &mut TransactionPersistentGcReport,
-    ) -> Result<()> {
-        report.epoch = cycle.collector.epoch();
-        let mut batch_slices = 0;
-        loop {
-            let progress = cycle.collector.report(0);
-            if cycle.collector.complete() {
-                self.reclaim_durable_gc_objects(objects, cycle, report)?;
-                cycle.cleanup_done = true;
-                report.complete = true;
-                if let Some(runtime) = &self.shared_region_runtime {
-                    runtime.set_durable_gc_pending(false)?;
-                }
-                break;
-            }
-            if config
-                .max_slices
-                .is_some_and(|maximum| report.slices >= maximum)
-            {
-                if !progress.checkpoint_active {
-                    self.flush_runtime_gc(cycle, report)?;
-                }
-                break;
-            }
-            if progress.working.phase == durable_gc::GcPhase::Marked
-                || progress.checkpoint_active
-                || cycle.collector.next_sequence() >= cycle.next_checkpoint_sequence
-            {
-                if !progress.checkpoint_active {
-                    self.flush_runtime_gc(cycle, report)?;
-                }
-                let published = cycle
-                    .collector
-                    .checkpoint_step(
-                        runtime_gc_config().max_batch_bytes,
-                        |epoch, sequence, payload| {
-                            self.append_runtime_gc_record(epoch, sequence + 1, payload)?;
-                            report.durable_batches += 1;
-                            report.durable_metadata_bytes += payload.len() as u64;
-                            Ok::<_, crate::Error>(())
-                        },
-                    )
-                    .map_err(|error| crate::format_err!("{error:?}"))?;
-                report.slices += 1;
-                if published {
-                    cycle.next_checkpoint_sequence =
-                        cycle.collector.next_sequence().saturating_add(64);
-                }
-                batch_slices = 0;
-                continue;
-            }
-            if cycle.collector.flush_reason(0, false).is_some()
-                || batch_slices >= config.slices_per_batch
-            {
-                self.flush_runtime_gc(cycle, report)?;
-                batch_slices = 0;
-            }
-            let slice = cycle
-                .collector
-                .slice(
-                    &mut RuntimeGcGraph {
-                        objects,
-                        roots: &cycle.roots,
-                    },
-                    durable_gc::SliceBudget {
-                        edges: config.slice_work,
-                        bytes: config.slice_bytes,
-                        work: config.slice_work,
-                    },
-                    0,
-                )
-                .map_err(|error| crate::format_err!("{error:?}"))?;
-            ensure!(slice.edges > 0, "persistent GC slice made no progress");
-            report.slices += 1;
-            batch_slices += 1;
-        }
-        report.marked_objects = cycle.collector.report(0).working.discovered as u64;
-        Ok(())
-    }
-
-    fn flush_runtime_gc(
-        &mut self,
-        cycle: &mut RuntimeDurableGc,
-        report: &mut TransactionPersistentGcReport,
-    ) -> Result<()> {
-        cycle
-            .collector
-            .flush(0, |epoch, sequence, payload| {
-                self.append_runtime_gc_record(epoch, sequence + 1, payload)?;
-                report.durable_batches += 1;
-                report.durable_metadata_bytes += payload.len() as u64;
-                Ok::<_, crate::Error>(())
-            })
-            .map_err(|error| crate::format_err!("{error:?}"))?;
-        Ok(())
-    }
-
-    fn reclaim_durable_gc_objects(
-        &mut self,
-        objects: &mut ObjectTable,
-        cycle: &RuntimeDurableGc,
-        report: &mut TransactionPersistentGcReport,
-    ) -> Result<()> {
-        let live = cycle
-            .collector
-            .live_ids()
-            .context("GC reclamation requires completed liveness evidence")?
-            .map(|object_index| ObjectId { object_index })
-            .collect::<BTreeSet<_>>();
-        let mut reachable = Vec::new();
-        let mut unreachable = Vec::new();
-        self.durable_log
-            .with_recovered_region_snapshot(&mut |recovered, _| {
-                for winner in recovered.committed_object_winners()? {
-                    let location = recovered_record_location_from_winner(&winner);
-                    if live.contains(&ObjectId {
-                        object_index: winner.object_id,
-                    }) {
-                        reachable.push(location);
-                    } else {
-                        unreachable.push(location);
-                    }
-                }
-                Ok(())
-            })?;
-        report.reclaimed_chunks = self
-            .durable_log
-            .retire_whole_dead_object_chunks(&reachable, &unreachable)?;
-        let dead = objects
-            .persistent_object_ids()?
-            .difference(&live)
-            .copied()
-            .collect::<BTreeSet<_>>();
-        if let Some(runtime) = &self.shared_region_runtime {
-            runtime.remove_collected_persistent_objects(&dead)?;
-        }
-        for object in dead {
-            objects.clear_live_slot_for_volatile_gc(object)?;
-        }
-        objects.rebuild_free_list_holes()?;
-        self.persistent_gc_state = None;
         Ok(())
     }
 

@@ -445,3 +445,59 @@ The user then requested removal of the durable directory subsystem as a whole.
 The next implementation removes its production path and format support, while
 retaining required evidence until scan-native replacement permits retirement.
 These pre-removal results are a preserved baseline, not validation of deletion.
+
+### Whole-directory removal in progress; original WasmGC unchanged
+
+The user requested removing the durable object-directory subsystem as a whole,
+then explicitly limited work to our transactional/persistent GC. Native Wasmtime
+WasmGC collectors must remain unchanged. The current diff contains no native
+`gc.rs` or `gc/` collector path; `vm/memory/tmemory` is our transaction storage
+and recovery implementation. Store edits remove only its external-directory
+reopen branch.
+
+Directory persistence/retirement modules, checkpoint builder, directory-backed
+recovery and its derived object index are deleted in the working tree. The scan
+reopen branch is now unconditional and rejects the removed directory stream.
+Generic object-source validation remains independently named, with no directory
+codec or compatibility alias. State-machine/context/resident-base cleanup is
+still underway; the working deletion has NOT yet been built or qualified.
+Pre-removal full-suite results do not validate these changes.
+
+Independently executed graph component checks matched 21/21 outcomes; exact
+frozen source hashes were verified and evidence is preserved in
+`gc-evidence/2026-10-26-scan-graph-tlc.json`. The eager scan oracle passed its
+30 unit tests (`python3 -m unittest discover -s tests/transaction_gc_scan_oracle
+-v`, log `/tmp/transaction-gc-scan-oracle-parent.log`). These validate finite
+model/reference components, not the unfinished runtime replacement.
+
+### Whole-directory removal qualification
+
+The durable object-directory subsystem has been removed: builders/formats,
+publication and dependency retirement, external recovery index, persisted-base
+installation/rebase/drain and associated success/fault hooks. The full resident
+RAM table and generic source validation remain. PGC marking/root/frontier
+records remain independently protected. The direct GC phases are resident
+cleanup, whole-dead/mixed cleanup and exact PGC history retirement. No native
+Wasmtime WasmGC collector source was changed.
+
+The custom transactional region magic changed from `0x54524547` to `0x54524732`;
+old region files fail at open even without directory records. Removed directory
+streams are rejected with either a log LP or only tagged ObjectData chunks.
+The data-only regression initially assumed the raw-object fixture helper set
+the ObjectData stream tag; it does not. The fixture now sets that old-format
+header explicitly and checks discovery before expecting rejection.
+
+Final full suites passed with unchanged captured Rust sources: **1,422 default**
+and **1,561 MVCC**, zero failures and ten ignored each. Formatting and diff checks
+passed. Exact sources, deleted paths and log hashes are preserved in
+`gc-evidence/2026-10-26-directory-removal-runtime.json`. Obsolete directory-only
+tests were removed; their old format is deliberately unsupported. Generic
+identity/lifetime, PGC progress, physical cleanup and reopen tests still run.
+Measurement schema 4 drops directory counters and rejects earlier ledger schemas.
+
+This completes directory removal, not the seven-milestone objective. Current
+relocation recovery still requires retained ordinary origin LPs and GCRL1
+decisions/copy endpoints. The isolated GCRL2 codec is not yet the active publisher
+or recovery scanner. Self-contained committed-copy transfer, class-aware log
+trimming, control rollover, large records/regions and final measurements remain
+required. Do not claim a finite long-run log envelope from these passing suites.

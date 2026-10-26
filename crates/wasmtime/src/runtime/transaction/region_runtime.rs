@@ -345,88 +345,21 @@ struct PersistentMetadataState {
 
 #[derive(Debug, Default)]
 struct PersistentObjectDirectoryState {
-    /// Default resident backend / mutable overlay. Neither this map nor its
-    /// deletion set is bounded; a production paged mutable backend is separate.
+    /// Shared resident metadata for the current objects.
     entries: BTreeMap<ObjectId, PersistentObjectDirectoryEntry>,
-    external: Option<Arc<dyn PersistentWinnerDirectory>>,
-    removed: BTreeSet<ObjectId>,
     reservations: BTreeMap<ObjectId, PersistentObjectReservation>,
     next_directory_version: u64,
     type_layouts: TypeLayoutRegistry,
-    rebase_drain: Option<DirectoryRebaseDrain>,
-}
-
-/// Old resident nodes are moved, never cleared/dropped as a whole at publication.
-/// The base implementation must itself have bounded destruction (paged/file
-/// handles, not a hidden resident winner map).
-#[derive(Debug)]
-struct DirectoryRebaseDrain {
-    entries: BTreeMap<ObjectId, PersistentObjectDirectoryEntry>,
-    removed: BTreeSet<ObjectId>,
-    old_base: Option<Arc<dyn PersistentWinnerDirectory>>,
-    version_after: Option<ObjectId>,
-    versions_done: bool,
-}
-
-#[derive(Debug, Default)]
-pub(crate) struct DirectoryDrainReport {
-    pub(crate) inspected: usize,
-    pub(crate) done: bool,
-}
-
-/// Read side of an externally built, authoritative immutable winner directory.
-/// The implementation owns paging, retained sources, and bounded lookup memory.
-/// Errors and missing entries are distinct. `next_after` returns one entry in
-/// strict ID order; it must not construct a whole winner vector first. The
-/// default runtime still uses a full resident BTreeMap until such a backend is
-/// explicitly installed. This interface alone does not bound recovery RAM.
-pub(crate) trait PersistentWinnerDirectory: core::fmt::Debug + Send + Sync {
-    /// Select metadata before acquiring or validating object backing. Legacy
-    /// implementations must opt in explicitly; a materializing fallback would
-    /// read a possibly retired base source before overlay selection.
-    fn get_metadata(&self, _object: ObjectId) -> Result<Option<super::PersistentObjectMetadata>> {
-        bail!("winner directory does not support source-independent metadata")
-    }
-    fn next_metadata_after(
-        &self,
-        _after: Option<ObjectId>,
-    ) -> Result<Option<super::PersistentObjectMetadata>> {
-        bail!("winner directory does not support source-independent metadata iteration")
-    }
-    fn get(&self, object: ObjectId) -> Result<Option<PersistentObjectDirectoryEntry>>;
-    fn next_after(&self, after: Option<ObjectId>)
-    -> Result<Option<PersistentObjectDirectoryEntry>>;
-    /// Return identity WITHOUT materializing its source. A newer overlay may
-    /// supersede this entry and its old backing may already have been retired.
-    /// Production immutable backends must override this with a raw-index seek.
-    fn next_id_after(&self, after: Option<ObjectId>) -> Result<Option<ObjectId>> {
-        Ok(self.next_after(after)?.map(|entry| entry.object_id))
-    }
 }
 
 impl PersistentObjectDirectoryState {
     fn get(&self, object: ObjectId) -> Result<Option<PersistentObjectDirectoryEntry>> {
-        if self.removed.contains(&object) {
-            return Ok(None);
-        }
-        if let Some(entry) = self.entries.get(&object) {
-            return Ok(Some(entry.clone()));
-        }
-        match &self.external {
-            Some(index) => index
-                .get(object)?
-                .map(|entry| entry.ensure_matches_object(object))
-                .transpose(),
-            None => Ok(None),
-        }
+        Ok(self.entries.get(&object).cloned())
     }
 
     fn remove(&mut self, object: ObjectId) {
         self.entries.remove(&object);
         self.reservations.remove(&object);
-        if self.external.is_some() {
-            self.removed.insert(object);
-        }
     }
 }
 
@@ -831,7 +764,6 @@ impl TransactionRegionRuntime {
 
                 let object_id = entry.object_id;
                 directory.entries.insert(object_id, entry.clone());
-                directory.removed.remove(&object_id);
                 directory.reservations.remove(&object_id);
                 metadata
                     .object_versions
@@ -942,26 +874,11 @@ impl TransactionRegionRuntime {
         &self,
         object: ObjectId,
     ) -> Result<Option<super::PersistentObjectMetadata>> {
-        // Capture the selection under the authority mutex, then release it
-        // before the immutable backend may perform addressed/index I/O. This
-        // is a descriptor snapshot, not an admission or reclamation certificate.
-        let external = {
-            let directory = self.lock_object_directory()?;
-            if directory.removed.contains(&object) {
-                return Ok(None);
-            }
-            if let Some(entry) = directory.entries.get(&object) {
-                return Ok(Some(super::PersistentObjectMetadata::from_resident(entry)));
-            }
-            directory.external.clone()
-        };
-        match external {
-            Some(index) => index
-                .get_metadata(object)?
-                .map(|metadata| metadata.ensure_matches_object(object))
-                .transpose(),
-            None => Ok(None),
-        }
+        Ok(self
+            .lock_object_directory()?
+            .entries
+            .get(&object)
+            .map(super::PersistentObjectMetadata::from_resident))
     }
 
     pub(crate) fn persistent_object_directory_entry(
@@ -971,169 +888,22 @@ impl TransactionRegionRuntime {
         self.lock_object_directory()?.get(object_id)
     }
 
-    /// Install a validated external base without copying it into a full map.
-    /// Recovery must do this before admitting stores/mutations, provide durable
-    /// high-water marks covering ALL historical allocations/publications, and
-    /// install the referenced type layouts separately. The base is immutable.
-    pub(crate) fn install_external_persistent_winner_directory(
-        &self,
-        index: Arc<dyn PersistentWinnerDirectory>,
-        allocation_frontier: u64,
-        directory_frontier: u64,
-    ) -> Result<()> {
-        let mut metadata = self.lock_persistent_metadata()?;
-        let mut directory = self.lock_object_directory()?;
-        ensure!(
-            directory.external.is_none()
-                && directory.entries.is_empty()
-                && directory.reservations.is_empty()
-                && directory.removed.is_empty(),
-            "external winner directory must be installed before materialization"
-        );
-        metadata.next_object_index = metadata.next_object_index.max(allocation_frontier);
-        directory.next_directory_version = directory.next_directory_version.max(directory_frontier);
-        directory.external = Some(index);
-        Ok(())
-    }
-
-    /// One candidate from the base/overlay/deletion merge. A tombstone is
-    /// returned as `(id, None)` so a budgeted caller charges work for it rather
-    /// than scanning an arbitrary number of deleted entries in one callback.
+    /// Return the next current resident entry in strict object-ID order.
     pub(crate) fn next_persistent_directory_candidate(
         &self,
         after: Option<ObjectId>,
     ) -> Result<Option<(ObjectId, Option<PersistentObjectDirectoryEntry>)>> {
         let directory = self.lock_object_directory()?;
         let bound = after.map_or(Bound::Unbounded, Bound::Excluded);
-        let resident = directory
+        Ok(directory
             .entries
             .range((bound, Bound::Unbounded))
             .next()
-            .map(|(&id, _)| id);
-        let removed = directory
-            .removed
-            .range((bound, Bound::Unbounded))
-            .next()
-            .copied();
-        let external = match &directory.external {
-            Some(index) => index.next_id_after(after)?,
-            None => None,
-        };
-        if let Some(id) = external {
-            ensure!(
-                after.is_none_or(|after| id > after),
-                "external winner cursor did not advance"
-            );
-        }
-        let next = resident.into_iter().chain(removed).chain(external).min();
-        next.map(|id| {
-            let value = if directory.removed.contains(&id) {
-                None
-            } else if let Some(entry) = directory.entries.get(&id) {
-                Some(entry.clone())
-            } else {
-                directory.get(id)?
-            };
-            Ok((id, value))
-        })
-        .transpose()
+            .map(|(&id, entry)| (id, Some(entry.clone()))))
     }
 
     pub(crate) fn persistent_directory_frontier(&self) -> Result<u64> {
         Ok(self.lock_object_directory()?.next_directory_version)
-    }
-
-    /// Switch to a committed, fully replayed current-object base. The caller
-    /// must resolve uncertain publication outcomes before calling. Lookup starts
-    /// using the new base immediately; guest access remains excluded until the
-    /// old resident nodes and loaded-slot reconciliation have been drained.
-    pub(crate) fn rebase_committed_persistent_winner_directory(
-        &self,
-        index: Arc<dyn PersistentWinnerDirectory>,
-        allocation_frontier: u64,
-        directory_frontier: u64,
-    ) -> Result<()> {
-        self.ensure_quiescent_cleaner_admission()?;
-        let mut metadata = self.lock_persistent_metadata()?;
-        let mut directory = self.lock_object_directory()?;
-        ensure!(
-            directory.rebase_drain.is_none(),
-            "previous directory rebase is not drained"
-        );
-        ensure!(
-            directory.reservations.is_empty(),
-            "directory rebase has outstanding reservations"
-        );
-        metadata.next_object_index = metadata.next_object_index.max(allocation_frontier);
-        directory.next_directory_version = directory.next_directory_version.max(directory_frontier);
-        let old_base = directory.external.replace(index);
-        directory.rebase_drain = Some(DirectoryRebaseDrain {
-            entries: core::mem::take(&mut directory.entries),
-            removed: core::mem::take(&mut directory.removed),
-            old_base,
-            version_after: None,
-            versions_done: false,
-        });
-        Ok(())
-    }
-
-    /// Each old entry, tombstone, version counter and base handle consumes one
-    /// work unit. Burned version reservations newer than the committed base are
-    /// retained; a checkpoint must not cause their reuse. This remains a mutable
-    /// resident overlay, not a claim of bounded total runtime memory.
-    pub(crate) fn drain_rebased_directory_step(
-        &self,
-        budget: usize,
-    ) -> Result<DirectoryDrainReport> {
-        self.ensure_quiescent_cleaner_admission()?;
-        ensure!(budget > 0, "directory drain requires a positive budget");
-        let mut metadata = self.lock_persistent_metadata()?;
-        let mut directory = self.lock_object_directory()?;
-        let mut result = DirectoryDrainReport::default();
-        while result.inspected < budget {
-            let Some(drain) = directory.rebase_drain.as_mut() else {
-                result.done = true;
-                break;
-            };
-            if drain.entries.pop_first().is_some() || drain.removed.pop_first().is_some() {
-                result.inspected += 1;
-                continue;
-            }
-            if drain.old_base.take().is_some() {
-                result.inspected += 1;
-                continue;
-            }
-            if !drain.versions_done {
-                let after = drain.version_after;
-                let next = metadata
-                    .object_versions
-                    .range((
-                        after.map_or(Bound::Unbounded, Bound::Excluded),
-                        Bound::Unbounded,
-                    ))
-                    .next()
-                    .map(|(&id, &version)| (id, version));
-                if let Some((id, version)) = next {
-                    // Do not advance on an index error. Absent entries retain
-                    // their counters conservatively, including burned new IDs.
-                    let covered = directory
-                        .get(id)?
-                        .is_some_and(|entry| entry.record_version >= version);
-                    if covered {
-                        metadata.object_versions.remove(&id);
-                    }
-                    directory.rebase_drain.as_mut().unwrap().version_after = Some(id);
-                    result.inspected += 1;
-                    continue;
-                }
-                directory.rebase_drain.as_mut().unwrap().versions_done = true;
-            }
-            // Both collections are empty, so this drop is constant-sized.
-            directory.rebase_drain = None;
-            result.done = true;
-            break;
-        }
-        Ok(result)
     }
 
     pub(super) fn remove_collected_persistent_objects(
@@ -1206,7 +976,6 @@ impl TransactionRegionRuntime {
         directory
             .entries
             .insert(installed.object_id, installed.clone());
-        directory.removed.remove(&installed.object_id);
         Ok(Some(installed))
     }
 
@@ -2803,84 +2572,6 @@ impl Drop for RegionStoreAttachment {
 #[cfg(test)]
 mod gc_access_tests {
     #[test]
-    fn metadata_backend_io_releases_directory_authority_mutex() {
-        #[derive(Debug)]
-        struct Probe(std::sync::Weak<super::TransactionRegionRuntimeInner>);
-        impl super::PersistentWinnerDirectory for Probe {
-            fn get_metadata(
-                &self,
-                object: super::ObjectId,
-            ) -> crate::Result<Option<super::super::PersistentObjectMetadata>> {
-                let owner = self.0.upgrade().unwrap();
-                crate::ensure!(
-                    owner.object_directory.try_lock().is_ok(),
-                    "directory mutex held during external metadata I/O"
-                );
-                if object.object_index != 1 {
-                    return Ok(None);
-                }
-                super::super::PersistentObjectMetadata::from_source(
-                    3,
-                    super::super::persist::DirectorySourceRef {
-                        incarnation_high: 1,
-                        incarnation_low: 2,
-                        region: 0,
-                        chunk: 0,
-                        block: 0,
-                        generation: 1,
-                        offset: 0,
-                        record_len: 32,
-                        object: 1,
-                        version: 2,
-                        layout: 101,
-                        kind: 6,
-                    },
-                )
-                .map(Some)
-            }
-            fn get(
-                &self,
-                _: super::ObjectId,
-            ) -> crate::Result<Option<super::PersistentObjectDirectoryEntry>> {
-                crate::bail!("metadata must not materialize the object")
-            }
-            fn next_after(
-                &self,
-                _: Option<super::ObjectId>,
-            ) -> crate::Result<Option<super::PersistentObjectDirectoryEntry>> {
-                crate::bail!("metadata must not materialize the object")
-            }
-        }
-        let runtime = super::TransactionRegionRuntime::default();
-        runtime
-            .install_external_persistent_winner_directory(
-                std::sync::Arc::new(Probe(std::sync::Arc::downgrade(&runtime.0))),
-                2,
-                3,
-            )
-            .unwrap();
-        let object = super::ObjectId { object_index: 1 };
-        let metadata = runtime
-            .persistent_object_directory_metadata(object)
-            .unwrap()
-            .unwrap();
-        assert_eq!(
-            (
-                metadata.object_id,
-                metadata.directory_version,
-                metadata.record_version
-            ),
-            (object, 3, 2)
-        );
-        assert!(
-            runtime
-                .persistent_object_directory_metadata(super::ObjectId { object_index: 2 })
-                .unwrap()
-                .is_none()
-        );
-    }
-
-    #[test]
     fn source_lease_outlives_user_admission_and_blocks_overlapping_gc_reuse() {
         let runtime = super::TransactionRegionRuntime::default();
         let _attachment = runtime.attach_store();
@@ -3044,6 +2735,68 @@ mod gc_access_tests {
             data_record_offset: source.location.data_record_offset as usize,
             record_len: source.location.record_len,
         }
+    }
+
+    #[test]
+    fn gc_access_resident_candidates_skip_removed_objects_and_sparse_gaps() {
+        let runtime = TransactionRegionRuntime::default();
+        runtime
+            .observe_persistent_object_allocation_frontier(1_000_000_001)
+            .unwrap();
+        runtime
+            .install_persistent_object_directory_entries([
+                entry(1_000_000_000, 9, 30),
+                entry(2, 5, 10),
+                entry(8, 7, 20),
+            ])
+            .unwrap();
+        let removed = ObjectId { object_index: 8 };
+        assert_eq!(
+            runtime
+                .reserve_persistent_object_record_versions([removed])
+                .unwrap()[&removed],
+            8
+        );
+        runtime.remove_collected_persistent_object(removed).unwrap();
+        // Repeating removal creates neither a candidate nor a tombstone.
+        runtime.remove_collected_persistent_object(removed).unwrap();
+        assert!(
+            runtime
+                .persistent_object_directory_entry(removed)
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            runtime
+                .persistent_object_directory_metadata(removed)
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(
+            runtime
+                .reserve_persistent_object_record_versions([removed])
+                .unwrap()[&removed],
+            9
+        );
+        let mut after = None;
+        let mut found = Vec::new();
+        while let Some((id, entry)) = runtime.next_persistent_directory_candidate(after).unwrap() {
+            let entry = entry.expect("resident candidate has current metadata");
+            let metadata = runtime
+                .persistent_object_directory_metadata(id)
+                .unwrap()
+                .unwrap();
+            assert_eq!(metadata.object_id, id);
+            assert_eq!(metadata.record_version, entry.record_version);
+            found.push((id.object_index, entry.record_version));
+            after = Some(id);
+        }
+        assert_eq!(found, vec![(2, 5), (1_000_000_000, 9)]);
+        // Removing current metadata does not rewind the allocation frontier.
+        assert_eq!(
+            runtime.persistent_object_allocation_frontier().unwrap(),
+            1_000_000_001
+        );
     }
 
     #[test]
@@ -3357,511 +3110,5 @@ mod gc_access_tests {
             after = Some(next);
         }
         assert_eq!(found, vec![(key(0), a), (key(0), b), (key(2), a)]);
-    }
-
-    #[derive(Debug)]
-    struct TestIndex(PersistentObjectDirectoryEntry);
-    impl PersistentWinnerDirectory for TestIndex {
-        fn get(&self, object: ObjectId) -> Result<Option<PersistentObjectDirectoryEntry>> {
-            Ok((object == self.0.object_id).then(|| self.0.clone()))
-        }
-        fn next_after(
-            &self,
-            after: Option<ObjectId>,
-        ) -> Result<Option<PersistentObjectDirectoryEntry>> {
-            Ok(after
-                .is_none_or(|id| id < self.0.object_id)
-                .then(|| self.0.clone()))
-        }
-    }
-
-    #[test]
-    fn gc_access_external_directory_reads_lazily_and_honors_tombstones() {
-        let runtime = TransactionRegionRuntime::default();
-        let mut original = entry(7, 20, 7);
-        original.directory_version = 30;
-        runtime
-            .install_external_persistent_winner_directory(
-                Arc::new(TestIndex(original.clone())),
-                100,
-                30,
-            )
-            .unwrap();
-        assert!(runtime.lock_object_directory().unwrap().entries.is_empty());
-        assert_eq!(
-            runtime
-                .persistent_object_version(original.object_id)
-                .unwrap(),
-            Some(20)
-        );
-        assert_eq!(
-            runtime
-                .reserve_persistent_object_record_versions([original.object_id])
-                .unwrap()[&original.object_id],
-            21
-        );
-        assert_eq!(
-            runtime
-                .next_persistent_directory_candidate(None)
-                .unwrap()
-                .unwrap()
-                .0,
-            original.object_id
-        );
-        runtime
-            .remove_collected_persistent_object(original.object_id)
-            .unwrap();
-        assert!(
-            runtime
-                .persistent_object_directory_entry(original.object_id)
-                .unwrap()
-                .is_none()
-        );
-        let tombstone = runtime
-            .next_persistent_directory_candidate(None)
-            .unwrap()
-            .unwrap();
-        assert_eq!(tombstone.0, original.object_id);
-        assert!(tombstone.1.is_none());
-        assert!(
-            runtime
-                .next_persistent_directory_candidate(Some(original.object_id))
-                .unwrap()
-                .is_none()
-        );
-        assert_eq!(
-            runtime
-                .allocate_persistent_object_id_at_least(0)
-                .unwrap()
-                .object_index,
-            100
-        );
-    }
-
-    #[derive(Debug)]
-    struct BrokenIndex;
-    impl PersistentWinnerDirectory for BrokenIndex {
-        fn get(&self, _: ObjectId) -> Result<Option<PersistentObjectDirectoryEntry>> {
-            bail!("missing index page")
-        }
-        fn next_after(
-            &self,
-            _: Option<ObjectId>,
-        ) -> Result<Option<PersistentObjectDirectoryEntry>> {
-            bail!("missing index page")
-        }
-    }
-
-    #[test]
-    fn gc_access_missing_external_index_is_error_not_absence() {
-        let runtime = TransactionRegionRuntime::default();
-        runtime
-            .install_external_persistent_winner_directory(Arc::new(BrokenIndex), 0, 0)
-            .unwrap();
-        assert!(
-            runtime
-                .persistent_object_directory_entry(ObjectId { object_index: 1 })
-                .is_err()
-        );
-        assert!(runtime.next_persistent_directory_candidate(None).is_err());
-        assert!(
-            runtime
-                .persistent_object_directory_metadata(ObjectId { object_index: 1 })
-                .is_err()
-        );
-    }
-
-    #[derive(Debug)]
-    struct EntriesIndex(Vec<PersistentObjectDirectoryEntry>);
-    impl PersistentWinnerDirectory for EntriesIndex {
-        fn get(&self, id: ObjectId) -> Result<Option<PersistentObjectDirectoryEntry>> {
-            Ok(self.0.iter().find(|entry| entry.object_id == id).cloned())
-        }
-        fn next_after(
-            &self,
-            after: Option<ObjectId>,
-        ) -> Result<Option<PersistentObjectDirectoryEntry>> {
-            Ok(self
-                .0
-                .iter()
-                .find(|entry| after.is_none_or(|id| entry.object_id > id))
-                .cloned())
-        }
-    }
-
-    #[test]
-    fn directory_rebase_drain_budget_preserves_burned_versions_and_frontiers() {
-        let runtime = TransactionRegionRuntime::default();
-        let _store = runtime.attach_store();
-        runtime
-            .install_external_persistent_winner_directory(
-                Arc::new(TestIndex(entry(0, 1, 0))),
-                100,
-                30,
-            )
-            .unwrap();
-        let installed = runtime
-            .install_persistent_object_directory_entries([entry(1, 5, 1), entry(2, 7, 2)])
-            .unwrap();
-        let one = installed[0].object_id;
-        let two = installed[1].object_id;
-        runtime
-            .remove_collected_persistent_object(ObjectId { object_index: 0 })
-            .unwrap();
-        assert_eq!(
-            runtime
-                .reserve_persistent_object_record_versions([one])
-                .unwrap()[&one],
-            6
-        );
-        let base = Arc::new(EntriesIndex(installed.clone()));
-        assert!(
-            runtime
-                .rebase_committed_persistent_winner_directory(base.clone(), 1_000_000_001, 90)
-                .is_err()
-        );
-        runtime.set_durable_gc_pending(true).unwrap();
-        let _admission = runtime.begin_durable_gc_with_policy().unwrap();
-        runtime
-            .rebase_committed_persistent_winner_directory(base.clone(), 1_000_000_001, 90)
-            .unwrap();
-        assert!(
-            runtime
-                .rebase_committed_persistent_winner_directory(base, 0, 0)
-                .is_err()
-        );
-        // New lookup is authoritative while old cache nodes are still retained.
-        assert!(
-            runtime
-                .persistent_object_directory_entry(ObjectId { object_index: 0 })
-                .unwrap()
-                .is_none()
-        );
-        assert_eq!(runtime.persistent_object_version(one).unwrap(), Some(6));
-        let first = runtime.drain_rebased_directory_step(1).unwrap();
-        assert_eq!(first.inspected, 1);
-        assert!(!first.done);
-        assert_eq!(
-            runtime
-                .lock_object_directory()
-                .unwrap()
-                .rebase_drain
-                .as_ref()
-                .unwrap()
-                .entries
-                .len(),
-            1
-        );
-        let mut steps = 1;
-        loop {
-            let report = runtime.drain_rebased_directory_step(1).unwrap();
-            assert!(report.inspected <= 1);
-            steps += 1;
-            assert!(steps < 20);
-            if report.done {
-                break;
-            }
-        }
-        assert!(
-            runtime
-                .lock_object_directory()
-                .unwrap()
-                .rebase_drain
-                .is_none()
-        );
-        assert_eq!(
-            runtime
-                .lock_persistent_metadata()
-                .unwrap()
-                .object_versions
-                .get(&one),
-            Some(&6)
-        );
-        assert!(
-            !runtime
-                .lock_persistent_metadata()
-                .unwrap()
-                .object_versions
-                .contains_key(&two)
-        );
-        assert_eq!(runtime.persistent_object_version(two).unwrap(), Some(7));
-        assert_eq!(
-            runtime.persistent_object_allocation_frontier().unwrap(),
-            1_000_000_001
-        );
-        assert_eq!(runtime.persistent_directory_frontier().unwrap(), 90);
-    }
-
-    #[test]
-    fn directory_rebase_slot_reconcile_alias_highwater_and_backing_release() {
-        use super::super::object_table::ObjectSlotCursor;
-        let runtime = TransactionRegionRuntime::default();
-        let _store = runtime.attach_store();
-        let id = 1_000_000_000;
-        let old = runtime
-            .install_persistent_object_directory_entries([entry(id, 5, 7)])
-            .unwrap()
-            .remove(0);
-        let mut table = ObjectTable::default();
-        table.set_shared_region_runtime(Some(runtime.clone()));
-        table
-            .install_persistent_object_directory_entry(old.clone())
-            .unwrap();
-        table.observe_object_allocation_frontier(id + 100).unwrap();
-        let binding = wasmtime_environ::VMSharedTypeIndex::new(0x711);
-        table
-            .set_runtime_type_index(old.object_id, binding)
-            .unwrap();
-        let alias = table
-            .transaction_ref_handle_for_object_id(old.object_id)
-            .unwrap();
-        let old_record = table.current_record_handle_for_test(old.object_id).unwrap();
-        let mut moved = entry(id, 5, 7);
-        moved.directory_version = old.directory_version;
-        runtime.set_durable_gc_pending(true).unwrap();
-        let _admission = runtime.begin_durable_gc_with_policy().unwrap();
-        runtime
-            .rebase_committed_persistent_winner_directory(
-                Arc::new(TestIndex(moved)),
-                id + 100,
-                old.directory_version,
-            )
-            .unwrap();
-        let mut cursor = ObjectSlotCursor::default();
-        let report = table
-            .reconcile_directory_slots_step(&mut cursor, 1, |_| {
-                bail!("live object must not ask for death proof")
-            })
-            .unwrap();
-        assert_eq!(report.inspected, 1);
-        assert_eq!(report.refreshed, 1);
-        assert_eq!(
-            table.object_id_for_transaction_ref_handle(alias).unwrap(),
-            old.object_id
-        );
-        assert_eq!(table.version(old.object_id).unwrap(), old.directory_version);
-        assert_eq!(
-            table.runtime_type_index(old.object_id).unwrap(),
-            Some(binding)
-        );
-        assert_eq!(
-            table.payload(old.object_id).unwrap(),
-            ObjectPayload::Struct(vec![ObjectValue::I32(7)])
-        );
-        assert_eq!(table.slot_count(), (id + 100) as usize);
-        assert_ne!(
-            table.current_record_handle_for_test(old.object_id).unwrap(),
-            old_record
-        );
-        assert!(
-            table
-                .reconcile_directory_slots_step(&mut cursor, 1, |_| Ok(false))
-                .unwrap()
-                .done
-        );
-        let mut heap_cursor = 0;
-        let first = table
-            .discard_obsolete_directory_records_step(&mut heap_cursor, 1)
-            .unwrap();
-        assert_eq!(first.work, 1);
-        assert_eq!(first.discarded, 1);
-        assert_eq!(
-            table
-                .discard_obsolete_directory_records_step(&mut heap_cursor, 1)
-                .unwrap()
-                .referenced,
-            1
-        );
-        assert!(
-            table
-                .discard_obsolete_directory_records_step(&mut heap_cursor, 1)
-                .unwrap()
-                .done
-        );
-        assert_eq!(
-            table.object_id_for_transaction_ref_handle(alias).unwrap(),
-            old.object_id
-        );
-    }
-
-    #[test]
-    fn directory_rebase_missing_loaded_entry_requires_proof_and_retryable_cursor() {
-        use super::super::object_table::ObjectSlotCursor;
-        let runtime = TransactionRegionRuntime::default();
-        let _store = runtime.attach_store();
-        let old = runtime
-            .install_persistent_object_directory_entries([entry(8, 2, 7)])
-            .unwrap()
-            .remove(0);
-        let mut table = ObjectTable::default();
-        table.set_shared_region_runtime(Some(runtime.clone()));
-        table
-            .install_persistent_object_directory_entry(old.clone())
-            .unwrap();
-        let alias = table
-            .transaction_ref_handle_for_object_id(old.object_id)
-            .unwrap();
-        runtime.set_durable_gc_pending(true).unwrap();
-        let _admission = runtime.begin_durable_gc_with_policy().unwrap();
-        runtime
-            .rebase_committed_persistent_winner_directory(Arc::new(EntriesIndex(vec![])), 100, 9)
-            .unwrap();
-        let mut cursor = ObjectSlotCursor::default();
-        assert!(
-            table
-                .reconcile_directory_slots_step(&mut cursor, 1, |_| Ok(false))
-                .is_err()
-        );
-        assert!(cursor.after.is_none());
-        assert!(
-            table
-                .reconcile_directory_slots_step(&mut cursor, 1, |_| bail!("missing liveness page"))
-                .is_err()
-        );
-        assert!(cursor.after.is_none());
-        assert_eq!(
-            table.object_id_for_transaction_ref_handle(alias).unwrap(),
-            old.object_id
-        );
-        let report = table
-            .reconcile_directory_slots_step(&mut cursor, 1, |_| Ok(true))
-            .unwrap();
-        assert_eq!(report.removed, 1);
-        assert!(table.object_id_for_transaction_ref_handle(alias).is_err());
-    }
-
-    #[test]
-    fn directory_rebase_streaming_startup_charges_candidates_without_winner_vector() {
-        use super::super::object_table::ObjectSlotCursor;
-        let runtime = TransactionRegionRuntime::default();
-        let entries = vec![entry(0, 1, 7), entry(1_000_000_000, 2, 9)];
-        runtime
-            .install_external_persistent_winner_directory(
-                Arc::new(EntriesIndex(entries)),
-                1_000_000_100,
-                90,
-            )
-            .unwrap();
-        runtime
-            .remove_collected_persistent_object(ObjectId { object_index: 0 })
-            .unwrap();
-        let mut table = ObjectTable::default();
-        table
-            .initialize_external_persistent_directory(
-                &TypeLayoutRegistry::default(),
-                &runtime,
-                1_000_000_100,
-            )
-            .unwrap();
-        let mut cursor = ObjectSlotCursor::default();
-        let first = table.load_external_directory_step(&mut cursor, 1).unwrap();
-        assert_eq!((first.inspected, first.refreshed), (1, 0));
-        let next = table.load_external_directory_step(&mut cursor, 1).unwrap();
-        assert_eq!((next.inspected, next.refreshed), (1, 1));
-        assert!(
-            table
-                .load_external_directory_step(&mut cursor, 1)
-                .unwrap()
-                .done
-        );
-        assert_eq!(table.live_count(), 1);
-        assert_eq!(table.slot_count(), 1_000_000_100);
-    }
-
-    #[derive(Debug)]
-    struct RetirableIndex {
-        entry: PersistentObjectDirectoryEntry,
-        retired: Arc<core::sync::atomic::AtomicBool>,
-    }
-    impl PersistentWinnerDirectory for RetirableIndex {
-        fn get(&self, object: ObjectId) -> Result<Option<PersistentObjectDirectoryEntry>> {
-            if object != self.entry.object_id {
-                return Ok(None);
-            }
-            ensure!(
-                !self.retired.load(Ordering::SeqCst),
-                "old source was materialized after retirement"
-            );
-            Ok(Some(self.entry.clone()))
-        }
-        fn next_after(
-            &self,
-            after: Option<ObjectId>,
-        ) -> Result<Option<PersistentObjectDirectoryEntry>> {
-            self.next_id_after(after)?
-                .map(|id| self.get(id))
-                .transpose()
-                .map(Option::flatten)
-        }
-        fn next_id_after(&self, after: Option<ObjectId>) -> Result<Option<ObjectId>> {
-            Ok(after
-                .is_none_or(|id| id < self.entry.object_id)
-                .then_some(self.entry.object_id))
-        }
-    }
-
-    #[test]
-    fn directory_rebase_cursor_selects_overlay_before_retired_base_materialization() {
-        use super::super::object_table::ObjectSlotCursor;
-        let runtime = TransactionRegionRuntime::default();
-        let retired = Arc::new(core::sync::atomic::AtomicBool::new(false));
-        let base = Arc::new(RetirableIndex {
-            entry: entry(5, 1, 7),
-            retired: retired.clone(),
-        });
-        runtime
-            .install_external_persistent_winner_directory(base.clone(), 20, 10)
-            .unwrap();
-        let replacement = runtime
-            .install_persistent_object_directory_entries([entry(5, 2, 9)])
-            .unwrap()
-            .remove(0);
-        retired.store(true, Ordering::SeqCst);
-        let metadata = runtime
-            .persistent_object_directory_metadata(replacement.object_id)
-            .unwrap()
-            .unwrap();
-        assert_eq!(metadata.record_version, 2);
-        assert_eq!(metadata.directory_version, replacement.directory_version);
-        assert!(base.next_after(None).is_err());
-        assert_eq!(
-            base.next_id_after(None).unwrap(),
-            Some(replacement.object_id)
-        );
-        let (id, candidate) = runtime
-            .next_persistent_directory_candidate(None)
-            .unwrap()
-            .unwrap();
-        assert_eq!(id, replacement.object_id);
-        assert_eq!(candidate.unwrap().record_version, 2);
-        // A deletion also wins without ever touching the obsolete source. It
-        // still consumes exactly one candidate in a budgeted loader.
-        runtime.remove_collected_persistent_object(id).unwrap();
-        assert!(
-            runtime
-                .persistent_object_directory_metadata(id)
-                .unwrap()
-                .is_none()
-        );
-        let (candidate_id, candidate) = runtime
-            .next_persistent_directory_candidate(None)
-            .unwrap()
-            .unwrap();
-        assert_eq!(candidate_id, id);
-        assert!(candidate.is_none());
-        let mut table = ObjectTable::default();
-        table
-            .initialize_external_persistent_directory(&TypeLayoutRegistry::default(), &runtime, 20)
-            .unwrap();
-        let mut cursor = ObjectSlotCursor::default();
-        let report = table.load_external_directory_step(&mut cursor, 1).unwrap();
-        assert_eq!((report.inspected, report.refreshed), (1, 0));
-        assert_eq!(cursor.after, Some(id));
-        assert!(
-            table
-                .load_external_directory_step(&mut cursor, 1)
-                .unwrap()
-                .done
-        );
     }
 }

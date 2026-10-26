@@ -12,8 +12,8 @@ fn key(chunk: u32, span_blocks: u32, generation: u32) -> SourceKey {
     }
 }
 
-fn directory_source() -> DirectorySourceRef {
-    DirectorySourceRef {
+fn directory_source() -> ObjectSourceRef {
+    ObjectSourceRef {
         incarnation_high: 1,
         incarnation_low: 2,
         region: 3,
@@ -33,40 +33,40 @@ fn directory_source() -> DirectorySourceRef {
 fn directory_source_span_includes_outer_header_and_chunk_prefix() {
     let source = directory_source();
     assert_eq!(
-        SourceKey::from_directory_source(source, 4096).unwrap(),
+        SourceKey::from_object_source(source, 4096).unwrap(),
         SourceKey {
             region: source.region,
             ..key(source.chunk, 2, source.generation)
         }
     );
     // Offset 8 + outer header 24 + payload 32 ends exactly at byte 64.
-    let boundary = DirectorySourceRef {
+    let boundary = ObjectSourceRef {
         offset: 8,
         ..source
     };
     assert_eq!(
-        SourceKey::from_directory_source(boundary, 64)
+        SourceKey::from_object_source(boundary, 64)
             .unwrap()
             .span_blocks,
         2
     );
-    let cross = DirectorySourceRef {
+    let cross = ObjectSourceRef {
         offset: 9,
         ..source
     };
     assert_eq!(
-        SourceKey::from_directory_source(cross, 64)
+        SourceKey::from_object_source(cross, 64)
             .unwrap()
             .span_blocks,
         3
     );
     // The payload alone fits, but its outer publication header crosses a block.
-    let header_cross = DirectorySourceRef {
+    let header_cross = ObjectSourceRef {
         offset: 32,
         ..source
     };
     assert_eq!(
-        SourceKey::from_directory_source(header_cross, 64)
+        SourceKey::from_object_source(header_cross, 64)
             .unwrap()
             .span_blocks,
         3
@@ -74,7 +74,7 @@ fn directory_source_span_includes_outer_header_and_chunk_prefix() {
     for block_size in [1, 16, 64, 4096] {
         for offset in [0, block_size / 2, block_size - 1] {
             for record_len in [32, 65_537, u64::from(u32::MAX)] {
-                let source = DirectorySourceRef {
+                let source = ObjectSourceRef {
                     offset: offset as u32,
                     record_len,
                     ..source
@@ -84,7 +84,7 @@ fn directory_source_span_includes_outer_header_and_chunk_prefix() {
                     + 24
                     + u128::from(record_len);
                 let expected_exclusive = expected_end.div_ceil(block_size as u128);
-                let result = SourceKey::from_directory_source(source, block_size);
+                let result = SourceKey::from_object_source(source, block_size);
                 if expected_exclusive <= u128::from(u32::MAX) + 1 {
                     assert_eq!(
                         u128::from(result.unwrap().span_blocks),
@@ -100,13 +100,13 @@ fn directory_source_span_includes_outer_header_and_chunk_prefix() {
 
 #[test]
 fn directory_source_giant_and_max_end_spans_require_no_backend_or_record_buffer() {
-    let source = DirectorySourceRef {
+    let source = ObjectSourceRef {
         record_len: u64::from(u32::MAX),
         ..directory_source()
     };
-    let key = SourceKey::from_directory_source(source, 4096).unwrap();
+    let key = SourceKey::from_object_source(source, 4096).unwrap();
     assert_eq!(key.span_blocks, 1_048_578);
-    let last = DirectorySourceRef {
+    let last = ObjectSourceRef {
         chunk: u32::MAX,
         block: u32::MAX,
         offset: 8,
@@ -114,23 +114,21 @@ fn directory_source_giant_and_max_end_spans_require_no_backend_or_record_buffer(
         ..directory_source()
     };
     assert_eq!(
-        SourceKey::from_directory_source(last, 64)
-            .unwrap()
-            .span_blocks,
+        SourceKey::from_object_source(last, 64).unwrap().span_blocks,
         1
     );
-    let crosses_address_space = DirectorySourceRef { offset: 9, ..last };
-    assert!(SourceKey::from_directory_source(crosses_address_space, 64).is_err());
+    let crosses_address_space = ObjectSourceRef { offset: 9, ..last };
+    assert!(SourceKey::from_object_source(crosses_address_space, 64).is_err());
     // Last block is addressable, but a chunk starting at zero cannot encode
     // the resulting 2^32-block span in SourceKey's u32 span field.
-    assert!(SourceKey::from_directory_source(DirectorySourceRef { chunk: 0, ..last }, 64).is_err());
-    let max_span = DirectorySourceRef {
+    assert!(SourceKey::from_object_source(ObjectSourceRef { chunk: 0, ..last }, 64).is_err());
+    let max_span = ObjectSourceRef {
         chunk: 0,
         block: u32::MAX - 1,
         ..last
     };
     assert_eq!(
-        SourceKey::from_directory_source(max_span, 64)
+        SourceKey::from_object_source(max_span, 64)
             .unwrap()
             .span_blocks,
         u32::MAX
@@ -140,11 +138,11 @@ fn directory_source_giant_and_max_end_spans_require_no_backend_or_record_buffer(
 #[test]
 fn directory_source_invalid_bounds_are_rejected_before_any_io() {
     let source = directory_source();
-    assert!(SourceKey::from_directory_source(source, 0).is_err());
-    assert!(SourceKey::from_directory_source(source, source.offset as usize).is_err());
+    assert!(SourceKey::from_object_source(source, 0).is_err());
+    assert!(SourceKey::from_object_source(source, source.offset as usize).is_err());
     assert!(
-        SourceKey::from_directory_source(
-            DirectorySourceRef {
+        SourceKey::from_object_source(
+            ObjectSourceRef {
                 offset: u32::MAX,
                 ..source
             },
@@ -153,24 +151,24 @@ fn directory_source_invalid_bounds_are_rejected_before_any_io() {
         .is_err()
     );
     for bad in [
-        DirectorySourceRef {
+        ObjectSourceRef {
             record_len: 0,
             ..source
         },
-        DirectorySourceRef {
+        ObjectSourceRef {
             record_len: u64::MAX,
             ..source
         },
-        DirectorySourceRef {
+        ObjectSourceRef {
             block: source.chunk - 1,
             ..source
         },
-        DirectorySourceRef {
+        ObjectSourceRef {
             layout: 0,
             ..source
         },
-        DirectorySourceRef { kind: 0, ..source },
-        DirectorySourceRef {
+        ObjectSourceRef { kind: 0, ..source },
+        ObjectSourceRef {
             incarnation_high: 0,
             incarnation_low: 0,
             ..source
@@ -179,12 +177,12 @@ fn directory_source_invalid_bounds_are_rejected_before_any_io() {
         let source_error = bad.validate().unwrap_err().to_string();
         // Even with an invalid block size, source validation is first.
         assert_eq!(
-            SourceKey::from_directory_source(bad, 0)
+            SourceKey::from_object_source(bad, 0)
                 .unwrap_err()
                 .to_string(),
             source_error
         );
-        assert!(SourceKey::from_directory_source(bad, 4096).is_err());
+        assert!(SourceKey::from_object_source(bad, 4096).is_err());
     }
 }
 

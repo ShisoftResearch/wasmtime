@@ -124,7 +124,7 @@ impl<'a> TxGcPageStore<'a> {
         next_txid: u32,
     ) -> Result<Self> {
         ensure!(
-            matches!(stream, PAGED_GC_STREAM | GC_DIRECTORY_STREAM),
+            stream == PAGED_GC_STREAM,
             "paged GC requires its dedicated main-log stream"
         );
         ensure!(
@@ -476,7 +476,7 @@ pub(crate) fn scan_gc_manifests_for_stream_in_view(
     work: usize,
 ) -> Result<GcManifestScan> {
     ensure!(
-        matches!(stream, PAGED_GC_STREAM | GC_DIRECTORY_STREAM),
+        stream == PAGED_GC_STREAM,
         "invalid manifest discovery stream"
     );
     let mut result = GcManifestScan::default();

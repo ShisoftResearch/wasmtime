@@ -130,7 +130,7 @@ pub(super) fn verify_candidate_in_view(
             && reference.incarnation_low == incarnation.low
             && position.region == reference.region
             && position.stream == reference.stream
-            && matches!(position.stream, PAGED_GC_STREAM | GC_DIRECTORY_STREAM),
+            && position.stream == PAGED_GC_STREAM,
         "GC retirement anchor storage mismatch"
     );
     let meta = view.block_meta(position.log_block)?;

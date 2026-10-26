@@ -5,7 +5,8 @@
 use crate::prelude::*;
 
 pub(crate) const NO_NEXT_BLOCK: u32 = u32::MAX;
-pub(crate) const REGION_MAGIC: u32 = 0x5452_4547;
+// Scan-native transactional storage. Earlier region images are unsupported.
+pub(crate) const REGION_MAGIC: u32 = 0x5452_4732;
 pub(crate) const LOG_BLOCK_MAGIC: u32 = 0x544c_4f47;
 pub(crate) const DATA_CHUNK_MAGIC: u32 = 0x5444_4154;
 

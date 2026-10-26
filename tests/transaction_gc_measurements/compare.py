@@ -52,8 +52,7 @@ def main():
                 raise ValueError(f"workload differs at {key(before)}: {field}")
         metrics = {}
         for field in ["durable_metadata_bytes", "copied_bytes", "copied_objects", "retired_chunk_events",
-                      "slices", "durable_batches", "elapsed_ns", "directory_pages_written",
-                      "directory_payload_bytes", "directory_pages_reused"]:
+                      "slices", "durable_batches", "elapsed_ns"]:
             metrics[field] = difference(before["gc"].get(field), after["gc"].get(field))
         metrics.update(compare_io(before["gc"].get("application_io", {}), after["gc"].get("application_io", {})))
         for metric, path in {

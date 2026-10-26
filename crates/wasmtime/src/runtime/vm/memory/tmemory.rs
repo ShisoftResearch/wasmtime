@@ -1522,7 +1522,7 @@ mod tests {
 
     #[test]
     fn durable_header_sizes_match_design() {
-        assert_eq!(REGION_MAGIC, 0x5452_4547);
+        assert_eq!(REGION_MAGIC, 0x5452_4732);
         assert_eq!(LOG_BLOCK_MAGIC, 0x544c_4f47);
         assert_eq!(DATA_CHUNK_MAGIC, 0x5444_4154);
         let _ = LogBlockHeader {

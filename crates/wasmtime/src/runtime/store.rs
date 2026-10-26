@@ -2060,11 +2060,6 @@ impl StoreOpaque {
                                 let mut recovered_object_table = ObjectTable::default();
                                 let use_gc_proof = state.prepare_durable_gc_recovery(recovered)?;
                                 runtime.install_recovered_type_layouts(&recovered.type_layouts)?;
-                                if recovered.object_directory.is_some() {
-                                    state.install_recovered_external_objects(
-                                        recovered, &mut recovered_object_table, use_gc_proof,
-                                    )?;
-                                } else {
                                     let object_winners = recovered.committed_object_winners()?;
                                 if use_gc_proof {
                                     state.validate_durable_gc_recovery_winners(&object_winners)?;
@@ -2094,7 +2089,6 @@ impl StoreOpaque {
                                     runtime.observe_recovered_object_ids(object_winners.iter().map(
                                         |winner| ObjectId { object_index: winner.object_id },
                                     ))?;
-                                }
                                 if let Some(frontier) = state.durable_gc_allocation_frontier() {
                                     recovered_object_table.observe_object_allocation_frontier(frontier)?;
                                 }

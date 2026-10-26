@@ -440,8 +440,6 @@ fn collect(store: &mut Store<()>, settings: &Settings, directory: &Path) -> Resu
     let mut calls = Vec::new();
     let (mut slices, mut batches, mut payload, mut copies, mut objects, mut retired, mut elapsed) =
         (0u64, 0u64, 0u64, 0u64, 0u64, 0u64, 0u64);
-    let (mut directory_pages_written, mut directory_payload_bytes, mut directory_pages_reused) =
-        (0u64, 0u64, 0u64);
     let mut io_total = serde_json::Map::new();
     let mut io_counter_overflowed = false;
     for _ in 0..settings.max_calls {
@@ -467,17 +465,11 @@ fn collect(store: &mut Store<()>, settings: &Settings, directory: &Path) -> Resu
         copies += report.copied_bytes;
         objects += report.copied_objects;
         retired += report.reclaimed_chunks.len() as u64;
-        directory_pages_written += report.directory_pages_written;
-        directory_payload_bytes += report.directory_payload_bytes;
-        directory_pages_reused += report.directory_pages_reused;
         let complete = report.complete;
         calls.push(json!({
             "epoch": report.epoch, "complete": complete, "slices": report.slices,
             "durable_batches": report.durable_batches,
             "durable_metadata_bytes": report.durable_metadata_bytes,
-            "directory_pages_written": report.directory_pages_written,
-            "directory_payload_bytes": report.directory_payload_bytes,
-            "directory_pages_reused": report.directory_pages_reused,
             "copied_bytes": report.copied_bytes, "copied_objects": report.copied_objects,
             "reclaimed_chunks": report.reclaimed_chunks,
             "marked_objects": report.marked_objects,
@@ -492,9 +484,6 @@ fn collect(store: &mut Store<()>, settings: &Settings, directory: &Path) -> Resu
                 json!({"calls": calls, "slices": slices, "durable_batches": batches,
                 "durable_metadata_bytes": payload, "copied_bytes": copies, "copied_objects": objects,
                 "retired_chunk_events": retired, "elapsed_ns": elapsed,
-                "directory_pages_written": directory_pages_written,
-                "directory_payload_bytes": directory_payload_bytes,
-                "directory_pages_reused": directory_pages_reused,
                 "application_io": {"counters": io_total, "counter_overflowed": io_counter_overflowed,
                     "scope": "sum of GC-call deltas within one continuous scenario guard; locality predecessors may be outside the GC call",
                     "write_classification": "Unclassified", "dax_supported": false,
@@ -563,7 +552,7 @@ fn durable_gc_measurements() -> Result<()> {
     emit(
         &mut ledger,
         json!({
-            "record": "run", "schema": 3, "settings": settings.json(),
+            "record": "run", "schema": 4, "settings": settings.json(),
             "started_unix_seconds": SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs(),
             "source_commit_at_execution": git(&["rev-parse", "HEAD"]),
             "source_status_at_execution": git(&["status", "--porcelain=v1", "--untracked-files=normal"]),

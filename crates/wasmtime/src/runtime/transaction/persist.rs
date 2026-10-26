@@ -24,10 +24,8 @@ use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 
-mod gc_directory_retirement;
-pub(crate) use gc_directory_retirement::*;
-mod gc_directory;
-pub(crate) use gc_directory::*;
+mod source;
+pub(crate) use source::ObjectSourceRef;
 mod gc_pages;
 pub(crate) use gc_pages::*;
 mod gc_retirement;
@@ -552,19 +550,6 @@ pub(crate) trait TxDurableLogBackend: core::fmt::Debug + Send + Sync {
         bail!("rollover hook requires native backend")
     }
 
-    fn retire_directory_dependencies_step(
-        &mut self,
-        _: &CommittedDirectoryCheckpoint,
-        _: &mut DirectoryRetirementCursor,
-        _: usize,
-        _: &mut dyn FnMut(GcPageRef) -> Result<bool>,
-        _: &mut dyn FnMut(DirectorySourceRef) -> Result<bool>,
-    ) -> Result<GcRetirementReport> {
-        bail!("directory retirement requires native storage")
-    }
-    fn gc_next_maintenance_txid(&mut self, _: u32) -> Result<u32> {
-        bail!("directory checkpoints require native storage")
-    }
     fn ensure_gc_relocation_region(&self, _: u32) -> Result<()> {
         bail!("durable backend does not support relocation publication")
     }
@@ -2069,18 +2054,6 @@ where
                 .force_gc_stream_rollover_for_test(stream, logs, data)
         })
     }
-    fn retire_directory_dependencies_step(
-        &mut self,
-        a: &CommittedDirectoryCheckpoint,
-        c: &mut DirectoryRetirementCursor,
-        n: usize,
-        p: &mut dyn FnMut(GcPageRef) -> Result<bool>,
-        r: &mut dyn FnMut(DirectorySourceRef) -> Result<bool>,
-    ) -> Result<GcRetirementReport> {
-        self.with_shared_storage_lock(|this| {
-            gc_directory_retirement::retire_in_region(this, a, c, n, p, r)
-        })
-    }
     fn ensure_gc_relocation_region(&self, region: u32) -> Result<()> {
         ensure!(region == 0, "GC relocation publication region mismatch");
         Ok(())
@@ -2105,15 +2078,8 @@ where
     }
     fn gc_next_relocation_txid(&mut self, region: u32) -> Result<u32> {
         ensure!(region == 0, "GC relocation region mismatch");
-        self.gc_next_maintenance_txid(GC_RELOCATION_STREAM)
-    }
-    fn gc_next_maintenance_txid(&mut self, stream_id: u32) -> Result<u32> {
-        ensure!(
-            matches!(stream_id, GC_RELOCATION_STREAM | GC_DIRECTORY_STREAM),
-            "invalid maintenance stream"
-        );
         self.with_shared_storage_lock(|this| {
-            let stream = this.region.stream_cursor(stream_id);
+            let stream = this.region.stream_cursor(GC_RELOCATION_STREAM);
             let previous = this.region.last_log_entry(stream)?;
             if let Some(entry) = previous {
                 ensure!(
@@ -8203,5 +8169,18 @@ total_recovery_mibps={:.1} total_recovered={}MiB total_recovery_elapsed={:.3}s",
         fn model_backend_conformance_multi_stream_transaction_ids() {
             assert_scenario_across_backends(multi_stream_transaction_ids_scenario());
         }
+    }
+}
+
+#[cfg(test)]
+impl TxDurableLog {
+    pub(crate) fn force_gc_stream_rollover_for_test(
+        &mut self,
+        stream: u32,
+        logs: bool,
+        data: bool,
+    ) -> Result<()> {
+        self.storage
+            .force_gc_stream_rollover_for_test(stream, logs, data)
     }
 }

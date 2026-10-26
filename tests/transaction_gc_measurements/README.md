@@ -147,7 +147,7 @@ cache-flushing/device-reset protocol, and timing is descriptive and noisy.
 
 ## Ledger and measurement limits
 
-Schema 3 JSONL has a `run` header, one `setup` row per selected case/size, `measurement`
+Schema 4 JSONL has a `run` header, one `setup` row per selected case/size, `measurement`
 rows keyed by case/size/zero-based round, one `scenario_complete` row per selected
 case/size after all rounds and final Store closure, and a final `complete` sentinel. A
 partial ledger is failure evidence, never a successful benchmark. Files are
@@ -156,8 +156,8 @@ The default run requires exactly **36 measurement rows and 12 scenario summaries
 For a subset, required counts are cases × sizes × rounds and cases × sizes,
 respectively. The validator checks summary keys/counts, per-call deltas and
 aggregates, and that all GC snapshots progress monotonically within their
-scenario's before/after counters. The reader also accepts historical schema 1/2
-ledgers, but comparisons require the same schema and effective configuration.
+scenario's before/after counters. Comparisons require schema 4 and the same
+effective configuration; historical schema readers are not retained.
 
 The header records seed, effective workload/GC config, execution-time commit and
 dirty status, relevant compiled features (including MVCC and CC policy), debug
@@ -176,12 +176,10 @@ records/bytes, and retired chunk **events**. Chunk IDs are preserved per call;
 counts are not converted to bytes or deduplicated across chunk reuse. Metadata
 bytes exclude framing, allocator/block metadata, relocation decisions, and object
 copies. Copy bytes are encoded object-record bytes. Neither is total I/O.
-`directory_pages_written`, `directory_payload_bytes`, and `directory_pages_reused`
-are preserved per call and summed per collection. The directory counters cover
-object-directory pages only, excluding cut/mark pages, manifests, framing, and
-allocator metadata. The baseline full rewrite reports zero reused pages; future
-page-reference reuse is counted independently. Directory payload is a subset of
-the combined metadata payload, so those two byte counts must not be added.
+Current schema 4 removes the obsolete object-directory counters together with
+that subsystem. The runner accepts schema 4 only. Historical measurements and
+their matching readers remain available in Git history; the current harness
+does not read or convert those older ledgers.
 
 One `io_measurement::begin()` guard spans each complete case/size scenario,
 starting before Store creation and ending after the final Store is dropped.

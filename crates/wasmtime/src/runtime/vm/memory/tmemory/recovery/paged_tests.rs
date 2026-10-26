@@ -844,489 +844,57 @@ fn append_relocation(
 
 /// Test-only physical writer uses the production directory/cut tree codecs.
 /// Publication is explicit; staged pages alone never create log entries.
-struct DirectoryTestStore<'a> {
-    region: &'a mut FileBackedMemoryBlockRegion,
-    generation: u64,
-    sequence: u64,
-}
-impl DirectoryTestStore<'_> {
-    fn append(&mut self, payload: &[u8], published: bool) -> Result<GcPageRef> {
-        use crate::runtime::transaction::persist::GC_DIRECTORY_STREAM;
-        self.sequence += 1;
-        let mut envelope = if published {
-            b"GCM1".to_vec()
-        } else {
-            b"GCP1".to_vec()
-        };
-        envelope.extend_from_slice(payload);
-        let record = RecoveredGcRecord {
-            stream_id: GC_DIRECTORY_STREAM,
-            txid: self.sequence as u32,
-            epoch: self.generation,
-            sequence: self.sequence,
-            payload: envelope,
-        };
-        let bytes = record.encode()?;
-        let stream = self.region.stream_cursor(GC_DIRECTORY_STREAM);
-        let location = self.region.append_data_record(stream, &bytes)?;
-        let meta = self.region.view().block_meta(location.data_block)?;
-        let incarnation = self.region.storage_incarnation()?;
-        let reference = GcPageRef {
-            incarnation_high: incarnation.high,
-            incarnation_low: incarnation.low,
-            region: 0,
-            chunk: location.chunk_start_block,
-            block: location.data_block,
-            generation: meta.generation,
-            offset: location.data_offset,
-            len: bytes.len() as u32,
-            stream: GC_DIRECTORY_STREAM,
-            txid: self.sequence as u32,
-            epoch: self.generation,
-            sequence: self.sequence,
-            checksum: u32::from_le_bytes(bytes[bytes.len() - 4..].try_into().unwrap()),
-            kind: u32::from(published),
-        };
-        if published {
-            let mut entry = TxLogEntry::new(
-                self.generation,
-                reference.txid,
-                (reference.txid << 1) | 1,
-                reference.block,
-                reference.offset,
+#[test]
+fn recovery_rejects_removed_directory_stream_without_fallback() {
+    for logged in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut region = FileBackedMemoryBlockRegion::create_for_test(
+            &dir.path().join("unsupported-directory"),
+            32,
+        )
+        .unwrap();
+        let source = append_raw_object(&mut region, 0x1fff_fffa, &raw_object_bytes(), logged);
+        // The helper uses an untagged stream. Old directory metadata used the
+        // ObjectData stream tag, including when no log LP had been appended.
+        let mut header = region.view().data_chunk_header(source.chunk).unwrap();
+        header.stream_id = 0x5fff_fffa;
+        region
+            .write(source.chunk as usize * BLOCK_SIZE, &header.as_bytes())
+            .unwrap();
+        let discovered = discover_region(&region.view()).unwrap();
+        assert!(
+            discovered
+                .streams
+                .iter()
+                .any(|stream| stream.stream_id == 0x5fff_fffa)
+        );
+        if !logged {
+            assert!(
+                discovered
+                    .streams
+                    .iter()
+                    .all(|stream| stream.log_blocks.is_empty())
             );
-            entry.set_role(TxLogEntryRole::Gc);
-            entry.set_data_block_generation(reference.generation)?;
-            entry.seal_crc32();
-            self.region.append_log_entry(stream, entry)?;
-            self.region.flush(0, self.region.view().bytes_len())?;
-            self.region.fence()?;
         }
-        Ok(reference)
+        let error = recover_region(&region.view(), TypeLayoutRegistry::default()).unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("unsupported durable object-directory storage format")
+        );
     }
-}
-impl crate::runtime::transaction::durable_gc::page_store::GcPageStore for DirectoryTestStore<'_> {
-    fn read_page(&mut self, reference: GcPageRef) -> Result<Vec<u8>> {
-        crate::runtime::transaction::persist::GcPageReader::from_region_view(&self.region.view())?
-            .read_page(reference)
-    }
-    fn append_page(&mut self, bytes: &[u8]) -> Result<GcPageRef> {
-        self.append(bytes, false)
-    }
-    fn publish(&mut self, bytes: &[u8]) -> Result<GcPageRef> {
-        self.append(bytes, true)
-    }
-}
-
-fn checkpoint_directory(
-    region: &mut FileBackedMemoryBlockRegion,
-    entries: &[crate::runtime::transaction::GcObjectRecordRef],
-    highwater: u64,
-    generation: u64,
-) -> GcPageRef {
-    use crate::runtime::transaction::durable_gc::directory::{DirectoryBuilder, DirectoryEntry};
-    use crate::runtime::transaction::durable_gc::page_store::GcPageStore;
-    use crate::runtime::transaction::persist::{
-        DirectoryCheckpointManifest, DirectoryCutBuilder, GcPageReader,
-    };
-    let incarnation = region.storage_incarnation().unwrap();
-    let mut capture =
-        super::closed_cuts::DirectoryCutsCaptureCursor::new(incarnation, 0, None).unwrap();
-    let mut captured = Vec::new();
-    while !capture
-        .step(&region.view(), 1, &mut |cut| {
-            captured.push(cut);
-            Ok(())
-        })
-        .unwrap()
-    {}
-    let (count, crc) = capture.certified_app_cuts().unwrap();
-    assert_eq!(count, captured.len() as u64);
-    let mut hash = crc32fast::Hasher::new();
-    for cut in &captured {
-        hash.update(&cut.encode());
-    }
-    assert_eq!(crc, hash.finalize());
-    let reader = GcPageReader::from_region_view(&region.view()).unwrap();
-    let mut store = DirectoryTestStore {
-        region,
-        generation,
-        sequence: generation * 100,
-    };
-    let mut directory = DirectoryBuilder::new();
-    for entry in entries {
-        let source = reader
-            .describe_directory_source(
-                crate::runtime::transaction::PersistentRecoveredRecordLocation {
-                    object_id: crate::runtime::transaction::ObjectId {
-                        object_index: entry.object,
-                    },
-                    version: entry.version,
-                    data_block: entry.block,
-                    data_offset: entry.offset,
-                    record_len: u64::from(entry.len) - 24,
-                },
-            )
-            .unwrap();
-        directory
-            .push(
-                &mut store,
-                DirectoryEntry {
-                    directory_version: 7,
-                    source,
-                },
-            )
-            .unwrap();
-    }
-    let root = directory.finish(&mut store).unwrap();
-    let mut cuts = DirectoryCutBuilder::new();
-    for cut in captured {
-        cuts.push(&mut store, cut).unwrap();
-    }
-    let cuts = cuts.finish(&mut store).unwrap();
-    let manifest = DirectoryCheckpointManifest {
-        incarnation_high: incarnation.high,
-        incarnation_low: incarnation.low,
-        generation,
-        directory_root: root.root,
-        directory_count: root.count,
-        cuts_root: cuts.root,
-        cuts_count: cuts.count,
-        relocation_cut: capture.relocation_cut().unwrap(),
-        allocation_frontier: highwater,
-        directory_frontier: 100,
-    };
-    store.publish(&manifest.encode().unwrap()).unwrap()
 }
 
 #[test]
-fn directory_base_tail_redirect_precedes_retired_original_and_intermediate_reads() {
-    use crate::runtime::transaction::{GcRelocationRecord, ObjectId};
+fn recovery_rejects_previous_region_format_even_without_directory_records() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("directory-base");
-    let mut region = FileBackedMemoryBlockRegion::create_for_test(&path, 64).unwrap();
-    let bytes = raw_object_bytes();
-    let original = append_raw_object(&mut region, 3, &bytes, true);
-    checkpoint_directory(&mut region, &[original], 500, 1);
-    let middle = append_raw_object(&mut region, 11, &bytes, false);
-    let last = append_raw_object(&mut region, 12, &bytes, false);
-    append_relocation(
-        &mut region,
-        GcRelocationRecord {
-            expected: original,
-            replacement: middle,
-        },
-        1,
-    );
-    append_relocation(
-        &mut region,
-        GcRelocationRecord {
-            expected: middle,
-            replacement: last,
-        },
-        2,
-    );
-    for retired in [original, middle] {
-        region
-            .retire_chunk_for_gc(retired.chunk, BlockKind::ObjectData)
-            .unwrap();
-        region
-            .write(
-                retired.block as usize * BLOCK_SIZE + retired.offset as usize,
-                &[255; 56],
-            )
-            .unwrap();
-    }
-    region.flush(0, region.view().bytes_len()).unwrap();
+    let path = dir.path().join("old-region-format");
+    let mut region = FileBackedMemoryBlockRegion::create_for_test(&path, 32).unwrap();
+    region.write(0, &0x5452_4547u32.to_le_bytes()).unwrap();
+    region.flush(0, 4).unwrap();
     region.fence().unwrap();
     drop(region);
-    let region = FileBackedMemoryBlockRegion::open_for_test(&path).unwrap();
-    let recovered = recover_region(&region.view(), TypeLayoutRegistry::default()).unwrap();
-    assert!(recovered.object_winners.is_empty());
-    assert!(recovered.winners.is_empty());
-    assert_eq!(recovered.application_frontier[&3], 1);
-    assert_eq!(recovered.directory_allocation_frontier, 500);
-    let entry = recovered
-        .object_directory
-        .unwrap()
-        .get(ObjectId { object_index: 41 })
-        .unwrap()
-        .unwrap();
-    assert_eq!(entry.directory_version, 7);
-    let location = entry.record_source.unwrap().location;
-    assert_eq!(location.data_block, last.block);
-    assert_eq!(
-        location.data_record_offset,
-        u64::from(last.block) * BLOCK_SIZE as u64 + u64::from(last.offset)
-    );
-}
-
-#[test]
-fn directory_empty_base_skips_covered_corrupt_object_and_replays_new_stream() {
-    use crate::runtime::transaction::ObjectId;
-    let dir = tempfile::tempdir().unwrap();
-    let mut region =
-        FileBackedMemoryBlockRegion::create_for_test(&dir.path().join("empty-directory"), 64)
-            .unwrap();
-    let original = append_raw_object(&mut region, 3, &raw_object_bytes(), true);
-    checkpoint_directory(&mut region, &[], 500, 1);
-    region
-        .retire_chunk_for_gc(original.chunk, BlockKind::ObjectData)
-        .unwrap();
-    region
-        .write(
-            original.block as usize * BLOCK_SIZE + original.offset as usize,
-            &[255; 56],
-        )
-        .unwrap();
-    let recovered = recover_region(&region.view(), TypeLayoutRegistry::default()).unwrap();
-    assert!(
-        recovered
-            .object_directory
-            .unwrap()
-            .next_after(None)
-            .unwrap()
-            .is_none()
-    );
-    assert_eq!(recovered.directory_allocation_frontier, 500);
-    append_raw_object(&mut region, 9, &raw_object_bytes_for(501, 1), true);
-    let recovered = recover_region(&region.view(), TypeLayoutRegistry::default()).unwrap();
-    assert!(
-        recovered
-            .object_directory
-            .unwrap()
-            .get(ObjectId { object_index: 501 })
-            .unwrap()
-            .is_some()
-    );
-    assert_eq!(recovered.directory_allocation_frontier, 502);
-    assert_eq!(recovered.application_frontier[&3], 1);
-    assert_eq!(recovered.application_frontier[&9], 1);
-}
-
-#[test]
-fn directory_tail_conflicting_same_version_publication_is_not_a_relocation() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut region =
-        FileBackedMemoryBlockRegion::create_for_test(&dir.path().join("duplicate-directory"), 64)
-            .unwrap();
-    let original = append_raw_object(&mut region, 3, &raw_object_bytes(), true);
-    checkpoint_directory(&mut region, &[original], 500, 1);
-    append_raw_object(&mut region, 9, &raw_object_bytes(), true);
-    let error = recover_region(&region.view(), TypeLayoutRegistry::default()).unwrap_err();
-    assert!(
-        error
-            .to_string()
-            .contains("duplicate committed object version"),
-        "{error:#}"
-    );
-}
-
-#[test]
-fn directory_corrupt_latest_manifest_never_falls_back() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut region =
-        FileBackedMemoryBlockRegion::create_for_test(&dir.path().join("torn-directory"), 64)
-            .unwrap();
-    checkpoint_directory(&mut region, &[], 500, 1);
-    let newest = checkpoint_directory(&mut region, &[], 900, 2);
-    region
-        .write(
-            newest.block as usize * BLOCK_SIZE + newest.offset as usize + 45,
-            &[255],
-        )
-        .unwrap();
-    assert!(recover_region(&region.view(), TypeLayoutRegistry::default()).is_err());
-}
-
-#[test]
-fn directory_latest_empty_checkpoint_replaces_nonempty_base_without_old_payload_read() {
-    const APP_STREAM: u32 = 0x2000_0000;
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("latest-empty-directory");
-    let mut region = FileBackedMemoryBlockRegion::create_for_test(&path, 64).unwrap();
-    let original = append_raw_object(&mut region, APP_STREAM, &raw_object_bytes(), true);
-    checkpoint_directory(&mut region, &[original], 500, 1);
-    checkpoint_directory(&mut region, &[], 500, 2);
-    region
-        .retire_chunk_for_gc(original.chunk, BlockKind::ObjectData)
-        .unwrap();
-    region
-        .write(
-            original.block as usize * BLOCK_SIZE + original.offset as usize,
-            &[255; 56],
-        )
-        .unwrap();
-    region.flush(0, region.view().bytes_len()).unwrap();
-    region.fence().unwrap();
-    drop(region);
-    let region = FileBackedMemoryBlockRegion::open_for_test(&path).unwrap();
-    let recovered = recover_region(&region.view(), TypeLayoutRegistry::default()).unwrap();
-    assert_eq!(recovered.directory_checkpoint.unwrap().generation, 2);
-    assert_eq!(recovered.directory_checkpoint.unwrap().directory_count, 0);
-    assert_eq!(recovered.directory_checkpoint.unwrap().cuts_count, 1);
-    assert!(
-        recovered
-            .object_directory
-            .unwrap()
-            .next_after(None)
-            .unwrap()
-            .is_none()
-    );
-    assert_eq!(recovered.application_frontier[&APP_STREAM], 1);
-    assert_eq!(recovered.directory_allocation_frontier, 500);
-}
-
-#[test]
-fn directory_covered_mixed_transaction_keeps_root_and_commit_count() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut region =
-        FileBackedMemoryBlockRegion::create_for_test(&dir.path().join("mixed-directory"), 64)
-            .unwrap();
-    let original = append_raw_object(&mut region, 3, &raw_object_bytes(), true);
-    let found = discover_region(&region.view()).unwrap();
-    let log = found
-        .streams
-        .iter()
-        .find(|s| s.stream_id == 3)
-        .unwrap()
-        .log_blocks[0];
-    let mut object_lp = region.view().log_block_entry(log, 0).unwrap();
-    object_lp.tx_meta = 2; // Same txid1; root below closes this transaction.
-    object_lp.seal_crc32();
-    region
-        .write(
-            log as usize * BLOCK_SIZE + size_of::<LogBlockHeader>(),
-            &encode(object_lp),
-        )
-        .unwrap();
-    let root_id = ((PackedGranuleDomain::TGlobal as u64) << 60) | 1;
-    let root_bytes = TMemory::encode_publication_data_record(
-        root_id,
-        1,
-        PackedGranuleDomain::TGlobal as u16,
-        0,
-        &0u64.to_le_bytes(),
-    )
-    .unwrap();
-    let root_stream = region.stream_cursor(4);
-    let root = region.append_data_record(root_stream, &root_bytes).unwrap();
-    let mut root_lp = TxLogEntry::new(root_id, 1, 3, root.data_block, root.data_offset);
-    root_lp
-        .set_data_block_generation(
-            region
-                .view()
-                .block_meta(root.data_block)
-                .unwrap()
-                .generation,
-        )
-        .unwrap();
-    root_lp.seal_crc32();
-    let app_stream = region.stream_cursor(3);
-    region.append_log_entry(app_stream, root_lp).unwrap();
-    checkpoint_directory(&mut region, &[], 500, 1);
-    region
-        .retire_chunk_for_gc(original.chunk, BlockKind::ObjectData)
-        .unwrap();
-    region
-        .write(
-            original.block as usize * BLOCK_SIZE + original.offset as usize,
-            &[255; 56],
-        )
-        .unwrap();
-    let recovered = recover_region(&region.view(), TypeLayoutRegistry::default()).unwrap();
-    assert_eq!(recovered.application_frontier[&3], 1);
-    assert_eq!(recovered.winners.len(), 1);
-    assert_eq!(recovered.winners[0].logical_id, root_id);
-    assert!(
-        recovered
-            .object_directory
-            .unwrap()
-            .next_after(None)
-            .unwrap()
-            .is_none()
-    );
-}
-
-#[test]
-fn directory_global_cut_capture_poisoned_on_unresolved_stream() {
-    use super::closed_cuts::DirectoryCutsCaptureCursor;
-    let directory = tempfile::tempdir().unwrap();
-    let mut region =
-        FileBackedMemoryBlockRegion::create_for_test(&directory.path().join("global-cut"), 32)
-            .unwrap();
-    let first = region.alloc_log_block(3, 0).unwrap();
-    let second = region.alloc_log_block(9, 0).unwrap();
-    write_persistent_entries(&mut region, first, &[entry(1, 1, true)]);
-    write_persistent_entries(&mut region, second, &[entry(2, 2, false)]);
-    let mut cursor =
-        DirectoryCutsCaptureCursor::new(region.view().storage_incarnation().unwrap(), 0, None)
-            .unwrap();
-    let mut emitted = Vec::new();
-    let error = loop {
-        match cursor.step(&region.view(), 1, &mut |cut| {
-            emitted.push(cut);
-            Ok(())
-        }) {
-            Ok(false) => {}
-            Ok(true) => panic!("unresolved capture certified"),
-            Err(e) => break e,
-        }
-    };
-    assert!(error.to_string().contains("unresolved pending transaction"));
-    assert_eq!(emitted.len(), 1);
-    assert!(cursor.certified_app_cuts().is_err());
-    assert!(cursor.relocation_cut().is_err());
-    assert!(cursor.step(&region.view(), 1, &mut |_| Ok(())).is_err());
-}
-
-#[test]
-fn directory_cut_capture_includes_full_application_namespace_excludes_exact_maintenance() {
-    use crate::runtime::transaction::persist::{
-        GC_DIRECTORY_STREAM, is_directory_application_stream,
-    };
-    use crate::runtime::transaction::{GC_COPY_STREAM, GC_RELOCATION_STREAM, PAGED_GC_STREAM};
-    let directory = tempfile::tempdir().unwrap();
-    let mut region =
-        FileBackedMemoryBlockRegion::create_for_test(&directory.path().join("all-streams"), 64)
-            .unwrap();
-    let applications = [7, 0x2000_0000, 0x3fff_ffff];
-    for stream in applications {
-        assert!(is_directory_application_stream(stream));
-        let block = region.alloc_log_block(stream, 0).unwrap();
-        write_persistent_entries(&mut region, block, &[entry(1, 1, true)]);
-    }
-    for stream in [
-        GC_DIRECTORY_STREAM,
-        GC_COPY_STREAM,
-        GC_RELOCATION_STREAM,
-        PAGED_GC_STREAM,
-        0x1fff_fffe,
-    ] {
-        assert!(!is_directory_application_stream(stream));
-        region.alloc_log_block(stream, 0).unwrap();
-    }
-    assert!(!is_directory_application_stream(0x4000_0000));
-    let mut capture = super::closed_cuts::DirectoryCutsCaptureCursor::new(
-        region.storage_incarnation().unwrap(),
-        0,
-        None,
-    )
-    .unwrap();
-    let mut cuts = Vec::new();
-    while !capture
-        .step(&region.view(), 1, &mut |cut| {
-            cuts.push(cut);
-            Ok(())
-        })
-        .unwrap()
-    {}
-    assert_eq!(
-        cuts.iter().map(|cut| cut.stream).collect::<Vec<_>>(),
-        applications
-    );
-    assert_eq!(capture.certified_app_cuts().unwrap().0, 3);
-    assert!(capture.relocation_cut().unwrap().is_none());
+    assert!(FileBackedMemoryBlockRegion::open_for_test(&path).is_err());
 }
 
 #[test]

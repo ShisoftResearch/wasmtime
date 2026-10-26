@@ -50,9 +50,9 @@ impl PersistentObjectDirectoryEntry {
 
 /// Owned object metadata, independent of ObjectTable slot residency. Obtaining
 /// this descriptor never grants a backing lease or permission to read bytes.
-/// `source == None` denotes an existing resident/compatibility record, not an
-/// absent object. Scalable backing acquisition must require an addressed source
-/// or an already admitted active record; it must not infer absence here.
+/// `source == None` denotes resident metadata without an addressed source; it
+/// does not denote an absent object. Reading backing still requires a source
+/// lease or an admitted active record.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct PersistentObjectMetadata {
     pub(crate) object_id: ObjectId,
@@ -61,7 +61,7 @@ pub(crate) struct PersistentObjectMetadata {
     pub(crate) record_version: u32,
     pub(crate) type_layout_id: u32,
     pub(crate) runtime_type_index: Option<VMSharedTypeIndex>,
-    pub(crate) source: Option<super::persist::DirectorySourceRef>,
+    pub(crate) source: Option<super::persist::ObjectSourceRef>,
 }
 
 impl PersistentObjectMetadata {
@@ -79,7 +79,7 @@ impl PersistentObjectMetadata {
 
     pub(crate) fn from_source(
         directory_version: u64,
-        source: super::persist::DirectorySourceRef,
+        source: super::persist::ObjectSourceRef,
     ) -> Result<Self> {
         source.validate()?;
         Ok(Self {

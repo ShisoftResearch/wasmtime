@@ -30,13 +30,13 @@ def sha256(path):
 def read_ledger(path, *, include_scenarios=False):
     with Path(path).open(encoding="utf-8") as source:
         records = [json.loads(line) for line in source if line.strip()]
-    if not records or records[0].get("record") != "run" or records[0].get("schema") not in (1, 2, 3):
-        raise ValueError("missing supported schema-1/2/3 run header")
+    if not records or records[0].get("record") != "run" or records[0].get("schema") != 4:
+        raise ValueError("missing supported schema-4 run header")
     schema = records[0]["schema"]
     if records[-1].get("record") != "complete":
         raise ValueError("ledger incomplete (a partial ledger is not a successful run)")
     allowed = {"run", "setup", "measurement", "complete"}
-    if schema == 3:
+    if schema == 4:
         allowed.add("scenario_complete")
     if any(r.get("record") not in allowed for r in records):
         raise ValueError("unknown ledger record")
@@ -62,9 +62,6 @@ def read_ledger(path, *, include_scenarios=False):
         if row["record"] == "measurement" and not all(row["semantic_checks"].values()):
             raise ValueError("semantic validation failed")
         if schema >= 2:
-            for field in ["directory_pages_written", "directory_payload_bytes", "directory_pages_reused"]:
-                if row["gc"][field] != sum(call[field] for call in calls):
-                    raise ValueError(f"inconsistent aggregate {field}")
             totals = row["gc"]["application_io"]["counters"]
             sums = dict.fromkeys(totals, 0)
             overflowed = False
@@ -81,7 +78,7 @@ def read_ledger(path, *, include_scenarios=False):
             if sums != totals or overflowed != row["gc"]["application_io"]["counter_overflowed"]:
                 raise ValueError("inconsistent aggregate I/O counters/overflow status")
     scenarios = [r for r in records if r["record"] == "scenario_complete"]
-    if schema == 3:
+    if schema == 4:
         wanted_scenarios = {(case, size) for case in cases for size in settings["sizes"]}
         keys = [(r["case"], r["size"]) for r in scenarios]
         if len(keys) != len(set(keys)) or set(keys) != wanted_scenarios or len(scenarios) != records[-1]["scenario_summaries"]:

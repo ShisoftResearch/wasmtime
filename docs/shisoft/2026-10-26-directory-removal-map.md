@@ -255,10 +255,53 @@ Corrupt current authority fails as corruption; unsupported old authority fails
 as unsupported format. Neither condition permits selecting an older/raw state.
 Retained old-format files are negative fixtures for rejection only.
 
+### Mandatory storage-format gate before record decoding
+
+Rejecting GCRL1 or directory manifests alone does not establish the no-backward-
+compatibility boundary. A directory-free old file may contain neither record
+kind. Inspection confirms `vm/memory/tmemory/durable_log.rs::RegionHeader` has
+`magic`, geometry/metadata fields and `storage_incarnation`, but no explicit
+format-version field; the current header is 48 bytes and checks use
+`REGION_MAGIC` (`0x5452_4547`). Incarnation identifies a storage instance, not
+its interpretation/version.
+
+The final scan-native switch must establish a new region magic/schema identity
+at creation and require it at every open/validated-view boundary. With no
+compatibility requirement, changing the magic is the minimal discriminator;
+an explicit schema version is also possible if the parent deliberately changes
+the header encoding. Do not accept either old or new magic, infer version from
+whether a GCRL2 appears, or rewrite an old header in place as an “upgrade”.
+
+Required exact hooks in `vm/memory/tmemory/block_region.rs`:
+
+| Hook | Requirement |
+| --- | --- |
+| `region_header_for_num_blocks`, file/DAX `initialize_region_image` and header writes during growth | Emit only the selected new schema. Keep all creation/growth variants consistent; audit `RegionHeader` literal constructors and synthetic fixtures too. |
+| File `open_from_mapping` / `validate_region_header`; DAX `load_region_image`, `load_region_image_with_linear_payload` / `validate_region_header` | Reject the old/unknown schema **before** loading/rebuilding allocation state, orphan repair, record recovery, GC publication or any destructive maintenance. Do not modify rejected storage. |
+| `BlockRegionBackendView::storage_incarnation` and read-only mapped GC backend `block_meta` | Require the same new schema; a direct recovery/GC view must not bypass the native open gate. Validate the region before interpreting any GC/control record. |
+| `file_backed_region_storage_incarnation` | Use the same schema gate during shared-storage identity/discovery, rather than accepting an old header merely because its incarnation/block size look valid. |
+| Region-set open/recovery and direct helper entry points | Validate every constituent region consistently; no supported region can import an old region's records through an already-open mapping/helper. |
+
+This is a prerequisite to enabling the GCRL2 publication/replay switch. The
+264-byte certificate codec's magic rejection is an additional record-level
+check, not a substitute for storage-level rejection. Preserve source generation,
+layout/framing and committed-LP validation after the format gate; a new magic
+does not itself certify a record or transfer publication eligibility. Existing
+runtime/provenance paths stay unenabled for the new protocol until the graph
+and composition gate plus integration tests pass.
+
+Add rejection tests for an otherwise well-formed **old-magic, directory-free**
+image with no GCRL1 at all, as well as old directory/GCRL1 images. Exercise file,
+DAX-supported open and direct backend-view/incarnation helpers; assert failure
+precedes record callbacks/repair writes and leaves file bytes unchanged. Cover
+unknown magic/schema, new-schema create/reopen, growth, and mixed region sets.
+Do not retain successful old-file reopen or migration fixtures.
+
 ## Removal inventory outside the phase machine
 
 | Area | Fresh-path changes / retained pieces |
 | --- | --- |
+| `durable_log.rs::RegionHeader` / `REGION_MAGIC`, block-region creation/open/view validation | Change and consistently enforce the storage-format identity before any GC record decoding or image repair. Old files without legacy GC records must still be rejected. |
 | `T/durable_gc/directory.rs`, `directory/radix.rs` | Remove all object-directory builders, root dispatch, runtime base use and old-format readers/migrations. Do not replace with a positional writer. |
 | `T/persist/gc_directory.rs` | Disable/remove `begin_directory_checkpoint`, page-store/capture certification, validation and `publish_directory_checkpoint` call graph. `DirectorySourceRef`/source span validation may be retained or relocated as general source-safety helpers, not checkpoint writes. |
 | `T/persist/gc_directory_retirement.rs`, `persist_region_set.rs`, `persist.rs` storage trait/adapters | Remove fresh directory retirement/publication plumbing and callbacks; retain general PGC/object/relocation/undo paths. Do not weaken stream ownership or allocator/generation checks while removing match arms. |

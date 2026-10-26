@@ -1,8 +1,7 @@
 //! Positional immutable metadata trees. Logical positions make physical
 //! dependency lookup bounded even when aborted captures reuse an epoch/sequence.
-//! A PGC or directory manifest publishes its respective tagged trees; appending
-//! a tree grants no authority. Directory/Cuts builders must use the dedicated
-//! directory page store. One fixed publication cut must protect retirement.
+//! A PGC manifest publishes its root and frontier trees; appending a tree
+//! grants no authority. One fixed publication cut must protect retirement.
 
 use super::page_store::{GcPageRef, GcPageStore};
 use crate::{Result, ensure};
@@ -26,8 +25,6 @@ pub const MAX_BUILDER_BYTES: usize = 128 * 1024;
 pub enum ContextTag {
     Roots = 1,
     Frontier = 2,
-    Directory = 3,
-    DirectoryCuts = 4,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -61,8 +58,7 @@ impl Header {
         let tag = match bytes[4] {
             1 => ContextTag::Roots,
             2 => ContextTag::Frontier,
-            3 => ContextTag::Directory,
-            4 => ContextTag::DirectoryCuts,
+            3 | 4 => crate::bail!("unsupported removed object-directory context tag"),
             _ => crate::bail!("unknown GC context tree tag"),
         };
         let h = Self {
@@ -414,17 +410,6 @@ pub fn blob_len(store: &mut impl GcPageStore, reference: GcPageRef) -> Result<u6
     Ok(h.len)
 }
 
-/// Validate the tagged root and return its logical byte length with one read.
-/// Descendant coverage/checksums are validated lazily by addressed reads.
-pub fn tagged_blob_len(
-    store: &mut impl GcPageStore,
-    reference: GcPageRef,
-    tag: ContextTag,
-) -> Result<u64> {
-    let (header, _) = read_tagged_root(store, reference, tag)?;
-    Ok(header.len)
-}
-
 fn read_tagged_root(
     store: &mut impl GcPageStore,
     reference: GcPageRef,
@@ -443,28 +428,7 @@ fn read_tagged_root(
 /// runtime's prefetched root graph adapter.
 pub fn read_blob_leaf(
     store: &mut impl GcPageStore,
-    reference: GcPageRef,
-    offset: u64,
-) -> Result<(Vec<u8>, usize)> {
-    read_blob_leaf_inner(store, reference, None, offset)
-}
-
-/// Read one bounded leaf through a root with the expected semantic tag. Every
-/// followed child must inherit that tag and match its parent's positional range.
-/// At most ten reads; empty trees allow offset zero and return an empty leaf.
-pub fn read_tagged_blob_leaf(
-    store: &mut impl GcPageStore,
-    reference: GcPageRef,
-    tag: ContextTag,
-    offset: u64,
-) -> Result<(Vec<u8>, usize)> {
-    read_blob_leaf_inner(store, reference, Some(tag), offset)
-}
-
-fn read_blob_leaf_inner(
-    store: &mut impl GcPageStore,
     mut reference: GcPageRef,
-    tag: Option<ContextTag>,
     offset: u64,
 ) -> Result<(Vec<u8>, usize)> {
     let mut expected: Option<(Header, usize)> = None;
@@ -473,10 +437,7 @@ fn read_blob_leaf_inner(
         if let Some((parent, slot)) = expected {
             parent.check_child(header, slot)?;
         } else {
-            ensure!(
-                header.start == 0 && tag.is_none_or(|tag| tag == header.tag),
-                "invalid GC context root tag/coverage"
-            );
+            ensure!(header.start == 0, "invalid GC context root tag/coverage");
         }
         ensure!(
             offset >= header.start && offset - header.start <= header.len,
@@ -522,38 +483,9 @@ pub fn contains_page_ref(
     let reference = match target.tag {
         ContextTag::Roots => roots,
         ContextTag::Frontier => frontier,
-        // These belong to a separately published directory checkpoint. PGC
-        // retirement has no authority to classify them as abandoned context.
-        ContextTag::Directory | ContextTag::DirectoryCuts => return Ok(true),
     };
     let root = read_tagged_root(store, reference, target.tag)?;
     contains_position(store, reference, root, target, candidate)
-}
-
-/// Exact physical membership in one tagged tree, in at most eleven reads.
-/// The supplied root is validated even when the candidate has another tag.
-/// Known other tags are not members; unknown formats/non-page refs are retained
-/// conservatively. Retirement of a directory stream must protect BOTH its
-/// Directory and DirectoryCuts trees (and separately protect manifest records).
-pub fn contains_tagged_page_ref(
-    store: &mut impl GcPageStore,
-    root: GcPageRef,
-    tag: ContextTag,
-    candidate: GcPageRef,
-) -> Result<bool> {
-    let root_page = read_tagged_root(store, root, tag)?;
-    if candidate.kind != 0 || candidate.len as usize > MAX_PAGE + FRAME {
-        return Ok(true);
-    }
-    let bytes = store.read_page(candidate)?;
-    if !is_context_page(&bytes) {
-        return Ok(true);
-    }
-    let target = Header::decode(&bytes)?;
-    if target.tag != tag {
-        return Ok(false);
-    }
-    contains_position(store, root, root_page, target, candidate)
 }
 
 fn contains_position(
@@ -595,6 +527,7 @@ fn contains_position(
 mod tests {
     use super::*;
     use alloc::collections::BTreeMap;
+    use alloc::string::ToString;
     use alloc::vec;
 
     #[derive(Default)]
@@ -771,139 +704,9 @@ mod tests {
     }
 
     #[test]
-    fn context_directory_tagged_access_and_membership_are_bounded() {
-        let mut store = Store::default();
-        let bytes: Vec<_> = (0..LEAF_BYTES * 66 + 17).map(|i| (i % 251) as u8).collect();
-        let directory = build(&mut store, ContextTag::Directory, &bytes).unwrap();
-        let cuts = build(&mut store, ContextTag::DirectoryCuts, &bytes).unwrap();
-        let references: Vec<_> = store.pages.keys().copied().collect();
-        for (tag, root, other) in [
-            (ContextTag::Directory, directory, cuts),
-            (ContextTag::DirectoryCuts, cuts, directory),
-        ] {
-            let before = store.reads;
-            assert_eq!(
-                tagged_blob_len(&mut store, root, tag).unwrap(),
-                bytes.len() as u64
-            );
-            assert_eq!(store.reads - before, 1);
-            assert!(tagged_blob_len(&mut store, other, tag).is_err());
-            assert!(read_tagged_blob_leaf(&mut store, other, tag, 0).is_err());
-            assert!(contains_tagged_page_ref(&mut store, other, tag, root).is_err());
-            for offset in [0, 4095, 4096, 64 * 4096 - 1, 64 * 4096, bytes.len() - 1] {
-                let before = store.reads;
-                let (leaf, at) =
-                    read_tagged_blob_leaf(&mut store, root, tag, offset as u64).unwrap();
-                assert_eq!(leaf[at], bytes[offset]);
-                assert!(store.reads - before <= MAX_LEVEL as usize + 1);
-            }
-            assert!(read_tagged_blob_leaf(&mut store, root, tag, u64::MAX).is_err());
-            for candidate in &references {
-                let belongs = Header::decode(&store.pages[candidate]).unwrap().tag == tag;
-                let before = store.reads;
-                assert_eq!(
-                    contains_tagged_page_ref(&mut store, root, tag, *candidate).unwrap(),
-                    belongs
-                );
-                assert!(store.reads - before <= MAX_LEVEL as usize + 2);
-            }
-            let empty = build(&mut store, tag, &[]).unwrap();
-            assert_eq!(tagged_blob_len(&mut store, empty, tag).unwrap(), 0);
-            assert_eq!(
-                read_tagged_blob_leaf(&mut store, empty, tag, 0).unwrap(),
-                (vec![], 0)
-            );
-            assert!(contains_tagged_page_ref(&mut store, empty, tag, empty).unwrap());
-            assert!(!contains_tagged_page_ref(&mut store, root, tag, empty).unwrap());
-        }
-        let roots = build(&mut store, ContextTag::Roots, &[]).unwrap();
-        let frontier = build(&mut store, ContextTag::Frontier, &[]).unwrap();
-        // PGC history has no authority over either directory tree.
-        for reference in references {
-            assert!(contains_page_ref(&mut store, roots, frontier, reference).unwrap());
-        }
-        let unknown = store.append_page(b"unknown format").unwrap();
-        assert!(
-            contains_tagged_page_ref(&mut store, directory, ContextTag::Directory, unknown)
-                .unwrap()
-        );
-        // Unknown candidates do not bypass validation of the authoritative root.
-        assert!(
-            contains_tagged_page_ref(&mut store, cuts, ContextTag::Directory, unknown).is_err()
-        );
-    }
-
-    #[test]
-    fn context_directory_abort_retry_exact_refs_drop_old_attempts() {
-        let bytes = vec![0x65; LEAF_BYTES * 2 + 17];
-        for tag in [ContextTag::Directory, ContextTag::DirectoryCuts] {
-            let mut baseline = Store::default();
-            build(&mut baseline, tag, &bytes).unwrap();
-            for after in [false, true] {
-                for at in 1..=baseline.calls {
-                    let mut store = Store {
-                        fail: Some((at, after)),
-                        ..Default::default()
-                    };
-                    assert!(build(&mut store, tag, &bytes).is_err());
-                    let orphans: Vec<_> = store.pages.keys().copied().collect();
-                    store.fail = None;
-                    store.sequence = 0;
-                    let root = build(&mut store, tag, &bytes).unwrap();
-                    for candidate in orphans {
-                        assert!(
-                            !contains_tagged_page_ref(&mut store, root, tag, candidate).unwrap()
-                        );
-                        store.pages.remove(&candidate);
-                    }
-                    let (leaf, at) =
-                        read_tagged_blob_leaf(&mut store, root, tag, (bytes.len() - 1) as u64)
-                            .unwrap();
-                    assert_eq!(leaf[at], 0x65);
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn context_directory_rejects_missing_corrupt_and_cross_tag_children() {
-        let mut store = Store::default();
-        let bytes = vec![42; LEAF_BYTES + 7];
-        let directory = build(&mut store, ContextTag::Directory, &bytes).unwrap();
-        let cuts = build(&mut store, ContextTag::DirectoryCuts, &bytes).unwrap();
-        let orphan = build(&mut store, ContextTag::Directory, &vec![1; LEAF_BYTES]).unwrap();
-        let original = store.pages[&directory].clone();
-        let child = child_ref(&original, 0).unwrap();
-        let child_bytes = store.pages.remove(&child).unwrap();
-        assert!(read_tagged_blob_leaf(&mut store, directory, ContextTag::Directory, 0).is_err());
-        assert!(
-            contains_tagged_page_ref(&mut store, directory, ContextTag::Directory, orphan).is_err()
-        );
-        store.pages.insert(child, child_bytes);
-        let foreign_child = child_ref(&store.pages[&cuts], 0).unwrap();
-        let mut forged = original.clone();
-        forged[HEADER..HEADER + GcPageRef::ENCODED_LEN].copy_from_slice(&foreign_child.encode());
-        let end = forged.len() - CHECKSUM;
-        let sum = super::super::checksum(&forged[..end]);
-        forged[end..].copy_from_slice(&sum.to_le_bytes());
-        let crossed = store.append_page(&forged).unwrap();
-        assert!(read_tagged_blob_leaf(&mut store, crossed, ContextTag::Directory, 0).is_err());
-        assert!(
-            contains_tagged_page_ref(&mut store, crossed, ContextTag::Directory, orphan).is_err()
-        );
-        // A checksum failure at the published root is an error, never empty coverage.
-        forged = original;
-        forged[HEADER] ^= 1;
-        let corrupt = store.append_page(&forged).unwrap();
-        assert!(tagged_blob_len(&mut store, corrupt, ContextTag::Directory).is_err());
-        store.pages.remove(&directory);
-        assert!(tagged_blob_len(&mut store, directory, ContextTag::Directory).is_err());
-    }
-
-    #[test]
     fn context_rejects_out_of_bounds_root_refs_before_io() {
         let mut store = Store::default();
-        let root = build(&mut store, ContextTag::Directory, &[]).unwrap();
+        let root = build(&mut store, ContextTag::Roots, &[]).unwrap();
         assert_eq!(root.len as usize, HEADER + CHECKSUM + FRAME);
         for len in [
             0,
@@ -917,24 +720,18 @@ mod tests {
             };
             let mut reader = BoundedReader::new(&mut store);
             assert!(blob_len(&mut reader, invalid).is_err());
-            assert!(tagged_blob_len(&mut reader, invalid, ContextTag::Directory).is_err());
             assert!(read_blob_leaf(&mut reader, invalid, 0).is_err());
-            assert!(read_tagged_blob_leaf(&mut reader, invalid, ContextTag::Directory, 0).is_err());
             assert!(reader.requested.is_empty());
         }
         // Both exact framing boundaries remain accepted.
         let mut reader = BoundedReader::new(&mut store);
-        assert_eq!(
-            tagged_blob_len(&mut reader, root, ContextTag::Directory).unwrap(),
-            0
-        );
+        assert_eq!(blob_len(&mut reader, root).unwrap(), 0);
         assert_eq!(reader.requested, [root]);
         let bytes = vec![7; FANOUT * LEAF_BYTES];
-        let full = build(&mut store, ContextTag::Directory, &bytes).unwrap();
+        let full = build(&mut store, ContextTag::Roots, &bytes).unwrap();
         assert_eq!(full.len as usize, MAX_PAGE + FRAME);
         let mut reader = BoundedReader::new(&mut store);
-        let (leaf, offset) =
-            read_tagged_blob_leaf(&mut reader, full, ContextTag::Directory, 0).unwrap();
+        let (leaf, offset) = read_blob_leaf(&mut reader, full, 0).unwrap();
         assert_eq!(leaf[offset], 7);
         assert_eq!(reader.requested.len(), 2);
     }
@@ -942,8 +739,8 @@ mod tests {
     #[test]
     fn context_rejects_out_of_bounds_child_refs_before_child_io() {
         let mut store = Store::default();
-        let root = build(&mut store, ContextTag::Directory, &vec![42; LEAF_BYTES + 7]).unwrap();
-        let candidate = build(&mut store, ContextTag::Directory, b"orphan").unwrap();
+        let root = build(&mut store, ContextTag::Roots, &vec![42; LEAF_BYTES + 7]).unwrap();
+        let candidate = build(&mut store, ContextTag::Roots, b"orphan").unwrap();
         let original = store.pages[&root].clone();
         let child = child_ref(&original, 0).unwrap();
         for len in [HEADER + CHECKSUM + FRAME - 1, MAX_PAGE + FRAME + 1, 65536] {
@@ -958,14 +755,11 @@ mod tests {
             parent[end..].copy_from_slice(&sum.to_le_bytes());
             let parent = store.append_page(&parent).unwrap();
             let mut reader = BoundedReader::new(&mut store);
-            assert!(read_tagged_blob_leaf(&mut reader, parent, ContextTag::Directory, 0).is_err());
+            assert!(read_blob_leaf(&mut reader, parent, 0).is_err());
             assert_eq!(reader.requested, [parent]);
             reader.requested.clear();
-            assert!(
-                contains_tagged_page_ref(&mut reader, parent, ContextTag::Directory, candidate)
-                    .is_err()
-            );
-            assert_eq!(reader.requested, [parent, candidate]);
+            assert!(contains_page_ref(&mut reader, parent, parent, candidate).is_err());
+            assert_eq!(reader.requested, [candidate, parent]);
         }
     }
 
@@ -974,27 +768,51 @@ mod tests {
         let mut store = Store::default();
         let roots = build(&mut store, ContextTag::Roots, &[]).unwrap();
         let frontier = build(&mut store, ContextTag::Frontier, &[]).unwrap();
-        let directory = build(&mut store, ContextTag::Directory, &[]).unwrap();
         for len in [MAX_PAGE + FRAME + 1, 65536] {
             let candidate = GcPageRef {
                 len: len as u32,
-                ..directory
+                ..roots
             };
             let mut reader = BoundedReader::new(&mut store);
             assert!(contains_page_ref(&mut reader, roots, frontier, candidate).unwrap());
             assert!(reader.requested.is_empty());
-            assert!(
-                contains_tagged_page_ref(&mut reader, directory, ContextTag::Directory, candidate)
-                    .unwrap()
-            );
-            assert_eq!(reader.requested, [directory]);
-            reader.requested.clear();
-            // Unknown candidates must not bypass validation of a malformed root.
-            assert!(
-                contains_tagged_page_ref(&mut reader, candidate, ContextTag::Directory, candidate)
-                    .is_err()
-            );
-            assert!(reader.requested.is_empty());
+        }
+    }
+
+    #[test]
+    fn context_removed_tags_are_rejected_at_roots_children_and_membership() {
+        let mut store = Store::default();
+        let roots = build(&mut store, ContextTag::Roots, &vec![7; LEAF_BYTES + 1]).unwrap();
+        let frontier = build(&mut store, ContextTag::Frontier, &[]).unwrap();
+        let child = child_ref(&store.pages[&roots], 0).unwrap();
+        for tag in [3, 4] {
+            for original in [roots, child] {
+                let mut bytes = store.pages[&original].clone();
+                bytes[4] = tag;
+                let end = bytes.len() - CHECKSUM;
+                let sum = super::super::checksum(&bytes[..end]);
+                bytes[end..].copy_from_slice(&sum.to_le_bytes());
+                let removed = store.append_page(&bytes).unwrap();
+                assert!(
+                    Header::decode(&bytes)
+                        .unwrap_err()
+                        .to_string()
+                        .contains("unsupported removed")
+                );
+                assert!(blob_len(&mut store, removed).is_err());
+                assert!(read_blob_leaf(&mut store, removed, 0).is_err());
+                assert!(contains_page_ref(&mut store, roots, frontier, removed).is_err());
+                if original == child {
+                    let mut parent = store.pages[&roots].clone();
+                    parent[HEADER..HEADER + GcPageRef::ENCODED_LEN]
+                        .copy_from_slice(&removed.encode());
+                    let end = parent.len() - CHECKSUM;
+                    let sum = super::super::checksum(&parent[..end]);
+                    parent[end..].copy_from_slice(&sum.to_le_bytes());
+                    let parent = store.append_page(&parent).unwrap();
+                    assert!(read_blob_leaf(&mut store, parent, 0).is_err());
+                }
+            }
         }
     }
 

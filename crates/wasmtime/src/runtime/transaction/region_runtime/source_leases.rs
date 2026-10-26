@@ -14,7 +14,7 @@
 //! surviving process-local registry, governs after a process crash.
 
 use crate::prelude::*;
-use crate::runtime::transaction::persist::DirectorySourceRef;
+use crate::runtime::transaction::persist::ObjectSourceRef;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::sync::atomic::{AtomicU64, Ordering};
@@ -48,10 +48,7 @@ impl SourceKey {
     /// descriptor. `record_len` excludes the 24-byte outer publication header.
     /// This performs no I/O and certifies neither backend generation nor extent
     /// ownership/framing: the caller must still validate those after pinning.
-    pub(crate) fn from_directory_source(
-        source: DirectorySourceRef,
-        block_size: usize,
-    ) -> Result<Self> {
+    pub(crate) fn from_object_source(source: ObjectSourceRef, block_size: usize) -> Result<Self> {
         source.validate()?;
         ensure!(block_size > 0, "source lease block size is zero");
         let block_size = u64::try_from(block_size).context("source lease block size overflow")?;

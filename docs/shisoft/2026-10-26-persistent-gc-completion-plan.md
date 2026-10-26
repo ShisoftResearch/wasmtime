@@ -20,13 +20,18 @@ The user explicitly requested:
   machinery now. Establish simple, efficient, correct behavior first, test it
   broadly, and use measurements to decide whether bounds are necessary.
 
-The previous plan and implementations remain reviewable in git history. Their
-passing tests do not establish completion of this revised design. Removing the
-radix implementation is not equivalent to removing the existing positional
-mapping checkpoint's recovery/reclamation role; that remaining dependency must
-be replaced safely, not silently relabeled as the final solution.
+The previous plan and implementations remain reviewable in git history. The
+whole durable object-directory subsystem has now been removed and both library
+configurations pass. This is not completion of scan-native authority transfer:
+the active relocation path still retains ordinary origin LPs and relocation
+history. GCRL2 publication/recovery, safe prefix retirement and control rollover
+must replace those dependencies before long-run reclamation is complete.
 
 ## Objective and scope
+
+Keep the original Wasmtime WasmGC collectors unchanged. Changes are limited to
+our transactional/persistent GC, its storage/recovery code, and necessary store
+integration. Do not alter native WasmGC collector algorithms or ownership.
 
 Finish the durable, crash-resumable transactional collector while preserving
 stable object identity, aliases, transaction permissions, versions and recovery

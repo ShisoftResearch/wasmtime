@@ -5,7 +5,6 @@
 mod gc_copy;
 #[cfg(test)]
 pub(crate) mod io_measurement;
-pub(crate) use super::recovery::closed_cuts::{ClosedLogPosition, DirectoryCutsCaptureCursor};
 
 use super::{
     DATA_CHUNK_MAGIC, DataChunkClass, DataChunkHeader, DataRecordLocation, LOG_BLOCK_MAGIC,

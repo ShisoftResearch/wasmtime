@@ -1,17 +1,6 @@
-//! Recovery supports addressed PGC snapshots without collecting leaf payloads or
-//! superseded checkpoint bodies. Application candidates spill to a bounded disk
-//! sorter; compatibility output vectors still grow with current winners. Normal
-//! application log-block lists, legacy pending transactions/undo payloads, root
-//! vectors, DGC1 history, and classification remain additional memory bounds to
-//! address before calling whole-runtime recovery bounded.
-//!
-//! With an authoritative directory checkpoint, raw base entries, newer object
-//! publications and relocation tails are externally sorted before source reads.
-//! The current object index stays in a scratch file behind an Arc, without a
-//! final object-winner vector or per-version relocation map. Legacy reopen
-//! without a directory retains its old vectors/map. Nonobject replay outputs,
-//! application stream descriptors and runtime consumers remain separate growth
-//! limits. Application logs remain retained, so counts need no trim baseline.
+//! Scan committed application records and GC evidence to rebuild resident state.
+//! Durable object-directory checkpoints are unsupported and rejected before replay.
+//! The existing winner sorter is derived scratch only, never recovery authority.
 //! Missing required committed source data is corruption, never evidence of death.
 
 use super::block_region::{BLOCK_SIZE, BlockRegionBackendView, MappedRegionSource};
@@ -40,11 +29,8 @@ use core::mem::size_of;
 
 pub(crate) mod closed_cuts;
 pub(crate) mod committed_scan;
-mod directory_replay;
 pub(crate) mod external_index;
-mod external_records;
 pub(crate) mod manifests;
-pub(crate) mod object_index;
 #[cfg(test)]
 mod paged_tests;
 pub(crate) mod relocations;
@@ -67,12 +53,6 @@ pub(crate) struct RecoveryWinner {
 
 #[derive(Debug)]
 pub(crate) struct RecoveredRegion {
-    pub(crate) object_directory:
-        Option<Arc<dyn crate::runtime::transaction::PersistentWinnerDirectory>>,
-    pub(crate) directory_checkpoint:
-        Option<crate::runtime::transaction::persist::DirectoryCheckpointManifest>,
-    pub(crate) directory_allocation_frontier: u64,
-    pub(crate) directory_version_frontier: u64,
     pub(crate) application_frontier: BTreeMap<u32, u64>,
     pub(crate) gc_records: Vec<RecoveredGcRecord>,
     /// Latest addressed snapshot; leaf pages remain in storage, read on demand.
@@ -332,14 +312,13 @@ pub(crate) fn recover_region_with_options(
     options: RecoveryOptions,
 ) -> Result<RecoveredRegion> {
     let discovered = discover_region(region)?;
-    let directory =
-        if discovered.streams.iter().any(|stream| {
-            stream.stream_id == crate::runtime::transaction::persist::GC_DIRECTORY_STREAM
-        }) {
-            directory_replay::discover(region)?
-        } else {
-            None
-        };
+    ensure!(
+        !discovered
+            .streams
+            .iter()
+            .any(|stream| (stream.stream_id & 0x3fff_ffff) == closed_cuts::REMOVED_DIRECTORY_STREAM),
+        "unsupported durable object-directory storage format"
+    );
     let gc_manifest = if discovered
         .streams
         .iter()
@@ -356,19 +335,12 @@ pub(crate) fn recover_region_with_options(
     let mut application_frontier = BTreeMap::new();
     let mut tmemory_undo_rollbacks = Vec::new();
 
-    let (replays, winner_index, object_directory) = if let Some(directory) = &directory {
-        let (replays, winners, objects) =
-            directory_replay::replay(region, &discovered.streams, directory)?;
-        (replays, winners, Some(objects))
-    } else {
-        let (replays, winners) = replay_streams_into_index(
-            region,
-            &discovered.streams,
-            &discovered.data_chunk_index,
-            options,
-        )?;
-        (replays, winners, None)
-    };
+    let (replays, winner_index) = replay_streams_into_index(
+        region,
+        &discovered.streams,
+        &discovered.data_chunk_index,
+        options,
+    )?;
     #[cfg(test)]
     let mut recovery_worker_nodes_for_test = replays.worker_nodes;
     for (stream, replay) in discovered.streams.iter().zip(replays.value) {
@@ -393,20 +365,6 @@ pub(crate) fn recover_region_with_options(
     let classified = classified.value;
 
     Ok(RecoveredRegion {
-        directory_allocation_frontier: directory
-            .as_ref()
-            .map_or(0, |d| d.manifest.allocation_frontier)
-            .max(
-                object_directory
-                    .as_ref()
-                    .map_or(0, |d| d.allocation_frontier),
-            ),
-        directory_version_frontier: object_directory
-            .as_ref()
-            .map_or(0, |d| d.directory_frontier),
-        object_directory: object_directory
-            .map(|d| d as Arc<dyn crate::runtime::transaction::PersistentWinnerDirectory>),
-        directory_checkpoint: directory.map(|d| d.manifest),
         application_frontier,
         gc_records,
         gc_manifest,
@@ -842,10 +800,6 @@ impl RecoveredRegion {
         let mut streams = Vec::new();
         let mut gc_records = Vec::new();
         let mut gc_manifest = None;
-        let mut object_directory = None;
-        let mut directory_checkpoint = None;
-        let mut directory_allocation_frontier = 0;
-        let mut directory_version_frontier = 0;
         let mut application_frontier = BTreeMap::<u32, u64>::new();
         let mut winners = Vec::new();
         let mut object_winners = Vec::new();
@@ -856,16 +810,6 @@ impl RecoveredRegion {
         let mut recovery_worker_nodes_for_test = Vec::new();
 
         for (region_index, mut input) in inputs.into_iter().enumerate() {
-            if input.recovered.object_directory.is_some() {
-                ensure!(
-                    region_index == 0 && object_directory.is_none(),
-                    "directory checkpoint recovery currently supports region zero only"
-                );
-                object_directory = input.recovered.object_directory.take();
-                directory_checkpoint = input.recovered.directory_checkpoint;
-                directory_allocation_frontier = input.recovered.directory_allocation_frontier;
-                directory_version_frontier = input.recovered.directory_version_frontier;
-            }
             ensure!(
                 input.mapped_len % BLOCK_SIZE == 0,
                 "recovered region mapped length must be block-aligned"
@@ -922,18 +866,10 @@ impl RecoveredRegion {
         let winners = reduce_recovery_winners_vec(winners)?;
         validate_gc_record_identities(&gc_records)?;
         let object_winners = reduce_recovered_object_winners_vec(object_winners)?;
-        ensure!(
-            object_directory.is_none() || object_winners.is_empty(),
-            "directory checkpoint with application objects in other regions is unsupported"
-        );
         let classified =
             classify_recovered_winners_from_source(composite_source.as_ref(), &winners)?;
 
         Ok(RecoveredRegion {
-            object_directory,
-            directory_checkpoint,
-            directory_allocation_frontier,
-            directory_version_frontier,
             application_frontier,
             gc_records,
             gc_manifest,
@@ -957,10 +893,6 @@ impl RecoveredRegion {
     }
 
     pub(crate) fn committed_object_winners(&self) -> Result<Vec<RecoveredObjectWinner>> {
-        ensure!(
-            self.object_directory.is_none(),
-            "paged object recovery requires its directory handle"
-        );
         Ok(self.object_winners.clone())
     }
 
@@ -1680,7 +1612,7 @@ fn discover_region(region: &BlockRegionBackendView<'_>) -> Result<DiscoveredRegi
                     header.stream_id,
                     crate::runtime::transaction::PAGED_GC_STREAM
                         | crate::runtime::transaction::GC_RELOCATION_STREAM
-                        | crate::runtime::transaction::persist::GC_DIRECTORY_STREAM
+                        | closed_cuts::REMOVED_DIRECTORY_STREAM
                 ) {
                     // PGC discovery scans physical headers independently and
                     // needs no vector of historical log blocks for replay.
@@ -1703,7 +1635,7 @@ fn discover_region(region: &BlockRegionBackendView<'_>) -> Result<DiscoveredRegi
                     crate::runtime::transaction::PAGED_GC_STREAM
                         | crate::runtime::transaction::GC_RELOCATION_STREAM
                         | crate::runtime::transaction::GC_COPY_STREAM
-                        | crate::runtime::transaction::persist::GC_DIRECTORY_STREAM
+                        | closed_cuts::REMOVED_DIRECTORY_STREAM
                 ) {
                     retain_latest_gc_part(chunks, header.chunk_seq, start_block)?;
                     // Addressed GC pages use their own validated reader. They
@@ -1803,7 +1735,7 @@ fn replay_stream(
         stream.stream_id,
         crate::runtime::transaction::PAGED_GC_STREAM
             | crate::runtime::transaction::GC_RELOCATION_STREAM
-            | crate::runtime::transaction::persist::GC_DIRECTORY_STREAM
+            | closed_cuts::REMOVED_DIRECTORY_STREAM
     ) {
         return Ok(replay);
     }
@@ -2807,10 +2739,6 @@ mod tests {
             application_frontier: BTreeMap::new(),
             gc_records: Vec::new(),
             gc_manifest: None,
-            object_directory: None,
-            directory_checkpoint: None,
-            directory_allocation_frontier: 0,
-            directory_version_frontier: 0,
             streams: Vec::new(),
             winners: Vec::new(),
             object_winners: Vec::new(),
@@ -3061,10 +2989,6 @@ mod tests {
                 application_frontier: BTreeMap::new(),
                 gc_records: Vec::new(),
                 gc_manifest: None,
-                object_directory: None,
-                directory_checkpoint: None,
-                directory_allocation_frontier: 0,
-                directory_version_frontier: 0,
                 streams: Vec::new(),
                 winners: vec![RecoveryWinner {
                     logical_id,
@@ -4468,10 +4392,6 @@ mod tests {
                 application_frontier: BTreeMap::new(),
                 gc_records: Vec::new(),
                 gc_manifest: None,
-                object_directory: None,
-                directory_checkpoint: None,
-                directory_allocation_frontier: 0,
-                directory_version_frontier: 0,
                 streams: Vec::new(),
                 winners: Vec::new(),
                 object_winners: vec![winner],
@@ -4501,10 +4421,6 @@ mod tests {
                 application_frontier: BTreeMap::new(),
                 gc_records: Vec::new(),
                 gc_manifest: None,
-                object_directory: None,
-                directory_checkpoint: None,
-                directory_allocation_frontier: 0,
-                directory_version_frontier: 0,
                 streams: Vec::new(),
                 winners: Vec::new(),
                 object_winners: Vec::new(),
@@ -4557,10 +4473,6 @@ mod tests {
                 application_frontier: BTreeMap::new(),
                 gc_records: Vec::new(),
                 gc_manifest: None,
-                object_directory: None,
-                directory_checkpoint: None,
-                directory_allocation_frontier: 0,
-                directory_version_frontier: 0,
                 streams: Vec::new(),
                 winners: vec![root_winner, tmemory_size_winner],
                 object_winners: Vec::new(),

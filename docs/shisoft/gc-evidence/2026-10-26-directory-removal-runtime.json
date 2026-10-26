@@ -1,0 +1,50 @@
+{
+  "base_commit": "7bd55da55ef1ce506ab0e5efd61032066e4785f6",
+  "sources": {
+    "crates/wasmtime/src/runtime/store.rs": "4293a7b16b6e916ac18382f1a63d4581a83c88f6a9c7a83c6325fe2a646ab59f",
+    "crates/wasmtime/src/runtime/transaction/durable_gc.rs": "926842281735ffa66d299df475bdf39cf450d8294c4b1c11898fe1eaa28c8790",
+    "crates/wasmtime/src/runtime/transaction/durable_gc/context.rs": "20289ad68bbb1947117e2b2006827bfd5252492665ed661286636c5eae406669",
+    "crates/wasmtime/src/runtime/transaction/durable_gc/directory.rs": null,
+    "crates/wasmtime/src/runtime/transaction/durable_gc_integration_tests.rs": "579808668bc34f70e8fb69aa891617c59780effdfd18b3d408f38abf37fbd1ac",
+    "crates/wasmtime/src/runtime/transaction/durable_gc_measurement_tests.rs": "721a13d8371da70bdd56de9f39fcdb3f6e23b0191f56634ab7393df7b5fd406c",
+    "crates/wasmtime/src/runtime/transaction/mod.rs": "2ee5831a0e2b943041a965e29b798846cc3681f0f0ef8d9196baa0cd926033a6",
+    "crates/wasmtime/src/runtime/transaction/object_directory.rs": "38e1d1add744179b90b3aded4b1f2dea45d592ddb3ceb9e77fdfc1c76e27c456",
+    "crates/wasmtime/src/runtime/transaction/object_table.rs": "d245246bf53cae51240565b66b68b8bff65c02247a498b0f13c3fe449e464e60",
+    "crates/wasmtime/src/runtime/transaction/persist.rs": "157b2c100db6acc313f247580131dfea5c9b24b8dcfe0cc0ab32d94ccfbe754c",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_directory.rs": null,
+    "crates/wasmtime/src/runtime/transaction/persist/gc_directory/tests.rs": null,
+    "crates/wasmtime/src/runtime/transaction/persist/gc_directory_retirement.rs": null,
+    "crates/wasmtime/src/runtime/transaction/persist/gc_pages.rs": "c52e9d4e19a8e4b39fe2ab70aa2041a0159e6fd826ce6176b626a7b8d369a1f1",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_retirement.rs": "d5d92720681f04379d90bf07478787f2b59ebfc45d9f1a59dcb872d29b4e90a4",
+    "crates/wasmtime/src/runtime/transaction/persist/source.rs": "a54da81fe5a8d10190f924950b6203df860593117d02bd9cddfe3db07630ae32",
+    "crates/wasmtime/src/runtime/transaction/persist_region_set.rs": "42495890b7b45b9ba075483edd0b3914ae5cd0994a5384beaf9643eea2c66002",
+    "crates/wasmtime/src/runtime/transaction/region_runtime.rs": "be792f5ab2e9566c568e8e5f1515340646a9af809eaca0182b7725bc89c3bdbf",
+    "crates/wasmtime/src/runtime/transaction/region_runtime/source_leases.rs": "5c221c6c573ca6e582b2bfa7b74035632763f278c29368d47f6471ef16ab4615",
+    "crates/wasmtime/src/runtime/transaction/region_runtime/source_leases/tests.rs": "ff61081e504a381301056f0d25e6aebbc1885e8ef0c2ed4801b80e7cfc8b3586",
+    "crates/wasmtime/src/runtime/transaction/state.rs": "813b3f6bc9b1ca890784b9db37fc706843d987be7a334b6c0f52461353603fa1",
+    "crates/wasmtime/src/runtime/transaction/state/directory_gc.rs": null,
+    "crates/wasmtime/src/runtime/vm/memory/tmemory.rs": "5b6461483d73b52dd5d657307e06947c3c0ef5f0edaa6674748b9e2b2d117441",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs": "3a7cda69a83b5518e09eb1ab5772740485badffb258b24b433709aae8e3901d9",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/durable_log.rs": "254d6d791567102d8219a74f3e89ad55f08e2bb006054d5837e74cb130bed523",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery.rs": "02bae88acaa9100385aee19124e717e3c38bd78790f2eeb3194d88b629e947cc",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/closed_cuts.rs": "cb9b1548989f193db1203060a765a82818079771df4c440075b51eea6bca3d3e",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/directory_replay.rs": null,
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/external_records.rs": null,
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/object_index.rs": null,
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/paged_tests.rs": "c51a3b2a6a647e7ff706ca08eb562607a0da9d5977e8815a2e69a261292922b3"
+  },
+  "scope": "Whole durable object-directory removal; conservative origin/copy log retention remains; GCRL2 integration and prefix retirement incomplete",
+  "commands": [
+    "CARGO_TARGET_DIR=/home/shisoft/Dropbox/Code/Research/wasmtime/target cargo test -p wasmtime --lib --offline -j4 [--features transaction-mvcc] -- --test-threads=4"
+  ],
+  "logs": {
+    "/tmp/transaction-gc-directory-removal-final-default.log": {
+      "sha256": "837cacd63c3dcabbabf410f7f58209f13cd15276717e5e860a9820b34951eac5",
+      "result": "test result: ok. 1422 passed; 0 failed; 10 ignored; 0 measured; 0 filtered out; finished in 42.57s"
+    },
+    "/tmp/transaction-gc-directory-removal-final-mvcc.log": {
+      "sha256": "81e5496cbafef30e96d9be97cec03abd29d8f51d3f69cfd3d2b7794aad17031b",
+      "result": "test result: ok. 1561 passed; 0 failed; 10 ignored; 0 measured; 0 filtered out; finished in 45.26s"
+    }
+  }
+}

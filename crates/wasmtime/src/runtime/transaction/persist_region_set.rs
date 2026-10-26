@@ -435,27 +435,6 @@ impl<R> TxDurableLogBackend for MultiRegionDurableLogBackend<R>
 where
     R: DurableRegionStorage,
 {
-    fn gc_next_maintenance_txid(&mut self, stream: u32) -> Result<u32> {
-        ensure!(
-            self.regions.len() == 1 && self.selected_region_index()? == 0,
-            "directory checkpoint requires a single source region zero"
-        );
-        self.regions[0].gc_next_maintenance_txid(stream)
-    }
-    fn retire_directory_dependencies_step(
-        &mut self,
-        a: &super::persist::CommittedDirectoryCheckpoint,
-        c: &mut super::persist::DirectoryRetirementCursor,
-        n: usize,
-        p: &mut dyn FnMut(super::persist::GcPageRef) -> Result<bool>,
-        r: &mut dyn FnMut(super::persist::DirectorySourceRef) -> Result<bool>,
-    ) -> Result<super::persist::GcRetirementReport> {
-        ensure!(
-            self.regions.len() == 1 && self.selected_region_index()? == 0,
-            "directory retirement requires a single source region zero"
-        );
-        self.regions[0].retire_directory_dependencies_step(a, c, n, p, r)
-    }
     #[cfg(test)]
     fn force_gc_stream_rollover_for_test(
         &mut self,
@@ -465,7 +444,7 @@ where
     ) -> Result<()> {
         ensure!(
             self.regions.len() == 1,
-            "directory rollover hook requires one region"
+            "GC rollover hook requires one region"
         );
         self.regions[0].force_gc_stream_rollover_for_test(stream, logs, data)
     }
