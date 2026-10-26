@@ -1,0 +1,138 @@
+[
+  {
+    "name": "ReplacementSafe",
+    "module": "ReplacementCheckpoint.tla",
+    "config": "ReplacementSafe.cfg",
+    "expect": "pass"
+  },
+  {
+    "name": "ReplacementLiveness",
+    "module": "ReplacementCheckpoint.tla",
+    "config": "ReplacementLiveness.cfg",
+    "expect": "pass"
+  },
+  {
+    "name": "ReplacementEarlyRetire",
+    "module": "ReplacementCheckpoint.tla",
+    "config": "ReplacementEarlyRetire.cfg",
+    "expect": "invariant",
+    "invariant": "CrashBaseReadable"
+  },
+  {
+    "name": "ReplacementDropTail",
+    "module": "ReplacementCheckpoint.tla",
+    "config": "ReplacementDropTail.cfg",
+    "expect": "invariant",
+    "invariant": "CrashBaseReadable"
+  },
+  {
+    "name": "PhysicalOrder",
+    "module": "DirectoryCheckpoint.tla",
+    "config": "PhysicalOrder.cfg",
+    "expect": "invariant",
+    "invariant": "TailRetained"
+  },
+  {
+    "name": "Safe",
+    "module": "DirectoryCheckpoint.tla",
+    "config": "Safe.cfg",
+    "expect": "pass"
+  },
+  {
+    "name": "Liveness",
+    "module": "DirectoryCheckpoint.tla",
+    "config": "Liveness.cfg",
+    "expect": "pass"
+  },
+  {
+    "name": "EarlyTrim",
+    "module": "DirectoryCheckpoint.tla",
+    "config": "EarlyTrim.cfg",
+    "expect": "invariant",
+    "invariant": "NoEarlyTrim"
+  },
+  {
+    "name": "LateCut",
+    "module": "DirectoryCheckpoint.tla",
+    "config": "LateCut.cfg",
+    "expect": "invariant",
+    "invariant": "RecoveryExact"
+  },
+  {
+    "name": "ProvisionalCut",
+    "module": "DirectoryCheckpoint.tla",
+    "config": "ProvisionalCut.cfg",
+    "expect": "invariant",
+    "invariant": "RecoveryExact"
+  },
+  {
+    "name": "DropTail",
+    "module": "DirectoryCheckpoint.tla",
+    "config": "DropTail.cfg",
+    "expect": "invariant",
+    "invariant": "TailRetained"
+  },
+  {
+    "name": "ReuseGeneration",
+    "module": "DirectoryCheckpoint.tla",
+    "config": "ReuseGeneration.cfg",
+    "expect": "invariant",
+    "invariant": "GenerationSafe"
+  },
+  {
+    "name": "EarlyPublish",
+    "module": "DirectoryCheckpoint.tla",
+    "config": "EarlyPublish.cfg",
+    "expect": "invariant",
+    "invariant": "CheckpointDependencies"
+  },
+  {
+    "name": "ReadCovered",
+    "module": "DirectoryCheckpoint.tla",
+    "config": "ReadCovered.cfg",
+    "expect": "invariant",
+    "invariant": "RecoveryReadable"
+  },
+  {
+    "name": "SkipNonobject",
+    "module": "DirectoryCheckpoint.tla",
+    "config": "SkipNonobject.cfg",
+    "expect": "invariant",
+    "invariant": "NonobjectRetained"
+  },
+  {
+    "name": "SkipBaseRedirect",
+    "module": "DirectoryCheckpoint.tla",
+    "config": "SkipBaseRedirect.cfg",
+    "expect": "invariant",
+    "invariant": "RecoveryExact"
+  },
+  {
+    "name": "TrimBoundary",
+    "module": "DirectoryCheckpoint.tla",
+    "config": "TrimBoundary.cfg",
+    "expect": "invariant",
+    "invariant": "BoundaryRetained"
+  },
+  {
+    "name": "OmitLive",
+    "module": "DirectoryCheckpoint.tla",
+    "config": "OmitLive.cfg",
+    "expect": "invariant",
+    "invariant": "RecoveryExact"
+  },
+  {
+    "name": "ForgetFloor",
+    "module": "DirectoryCheckpoint.tla",
+    "config": "ForgetFloor.cfg",
+    "expect": "invariant",
+    "invariant": "AllocationFloor"
+  },
+  {
+    "name": "InclusiveCut",
+    "module": "DirectoryCheckpoint.tla",
+    "config": "InclusiveCut.cfg",
+    "expect": "invariant",
+    "invariant": "RecoveryExact"
+  }
+]

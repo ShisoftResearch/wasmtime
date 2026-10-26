@@ -2,6 +2,9 @@
 
 #![allow(dead_code)]
 
+mod gc_copy;
+pub(crate) use super::recovery::closed_cuts::{ClosedLogPosition, DirectoryCutsCaptureCursor};
+
 use super::{
     DATA_CHUNK_MAGIC, DataChunkClass, DataChunkHeader, DataRecordLocation, LOG_BLOCK_MAGIC,
     LogBlockHeader, NO_NEXT_BLOCK, PackedGranuleDomain, REGION_MAGIC, RegionHeader,
@@ -1773,13 +1776,133 @@ pub(crate) trait BlockRegionBackend: Sync {
     }
 }
 
+pub(crate) use super::durable_log::RecoveredGcRecord;
+pub(crate) use super::durable_log::{
+    BlockKind as GcBlockKind, TxDataRecordHeader as GcDataRecordHeader,
+    TxDataRecordRole as GcDataRecordRole,
+};
+
+/// Owned read-only mapping for root pagination while the log is mutably borrowed.
+/// The caller retains quiescent admission; every read revalidates durable metadata.
+#[derive(Clone, Debug)]
+pub(crate) struct MappedGcReadBackend {
+    source: Arc<dyn MappedRegionSource>,
+    block_size: usize,
+    num_blocks: usize,
+}
+
+impl MappedGcReadBackend {
+    pub(crate) fn from_view(view: &BlockRegionBackendView<'_>) -> Result<Self> {
+        Ok(Self {
+            source: view
+                .mapped_region_source()
+                .context("GC reader requires mapped storage")?,
+            block_size: view.block_size(),
+            num_blocks: view.num_blocks(),
+        })
+    }
+}
+
+impl BlockRegionBackend for MappedGcReadBackend {
+    fn mapped_region_source(&self) -> Option<Arc<dyn MappedRegionSource>> {
+        Some(self.source.clone())
+    }
+    fn block_size(&self) -> usize {
+        self.block_size
+    }
+    fn num_blocks(&self) -> usize {
+        self.num_blocks
+    }
+    fn bytes_len(&self) -> usize {
+        self.num_blocks * self.block_size
+    }
+    fn line_mark_count(&self) -> usize {
+        0
+    }
+    fn alloc_chunk(&mut self, _: usize) -> Result<RegionChunk> {
+        bail!("read-only GC mapping")
+    }
+    fn read(&self, offset: usize, len: usize) -> Result<Vec<u8>> {
+        let mut result = None;
+        self.source.with_mapped_slice(offset, len, &mut |bytes| {
+            result = Some(bytes.to_vec());
+            Ok(())
+        })?;
+        result.context("GC mapping callback did not return bytes")
+    }
+    fn block_meta(&self, block: u32) -> Result<BlockMeta> {
+        ensure!(
+            (block as usize) < self.num_blocks,
+            "GC reader block outside region"
+        );
+        let header = RegionHeader::from_bytes(self.read(0, size_of::<RegionHeader>())?)?;
+        ensure!(
+            header.magic == REGION_MAGIC
+                && header.block_size as usize == self.block_size
+                && header.num_blocks as usize == self.num_blocks,
+            "GC reader region header changed"
+        );
+        let offset = header.block_table_start_block as usize * self.block_size
+            + block as usize * BlockMeta::BYTE_LEN;
+        BlockMeta::from_bytes(self.read(offset, BlockMeta::BYTE_LEN)?)
+    }
+    fn write(&mut self, _: usize, _: &[u8]) -> Result<()> {
+        bail!("read-only GC mapping")
+    }
+    fn flush(&self, _: usize, _: usize) -> Result<()> {
+        bail!("read-only GC mapping")
+    }
+    fn fence(&self) -> Result<()> {
+        bail!("read-only GC mapping")
+    }
+}
+
 pub(crate) trait PersistentGcRegion {
+    fn gc_view(&self) -> BlockRegionBackendView<'_>;
     fn gc_num_blocks(&self) -> usize;
     fn gc_block_meta(&self, block: u32) -> Result<BlockMeta>;
     fn gc_mark_block_large_free(&mut self, block: usize);
     fn gc_write_block_meta(&mut self, block: usize, meta: BlockMeta) -> Result<()>;
     fn gc_flush_block_meta_range(&self, start: usize, count: usize) -> Result<()>;
     fn gc_fence(&self) -> Result<()>;
+    fn gc_current_log_block(&self, stream: u32) -> Option<u32>;
+    fn gc_current_data_chunk(&self, stream: u32) -> Option<u32>;
+
+    /// Retirement authority comes from a durable replacement and its dependency
+    /// checks. Never retire a writable tail, nor match an address after reuse.
+    fn gc_retire_generation(&mut self, block: u32, generation: u32, log: bool) -> Result<bool> {
+        let kind = if log {
+            BlockKind::Log
+        } else {
+            BlockKind::ObjectData
+        };
+        let meta = self.gc_block_meta(block)?;
+        if !meta.is_active_or_sealed()?
+            || meta.generation != generation
+            || meta.kind()? != kind
+            || meta.chunk_start != block
+        {
+            return Ok(false);
+        }
+        let stream = if log {
+            self.gc_view().log_block_header(block)?.stream_id
+        } else {
+            self.gc_view().data_chunk_header(block)?.stream_id
+        };
+        if (log && self.gc_current_log_block(stream) == Some(block))
+            || (!log && self.gc_current_data_chunk(stream) == Some(block))
+        {
+            return Ok(false);
+        }
+        // Bound the physical metadata update too; larger chunks require the
+        // later resumable lifecycle protocol and are conservatively retained.
+        if meta.chunk_blocks > 16 {
+            return Ok(false);
+        }
+        self.retire_chunk_for_gc(block, kind)?;
+        self.gc_fence()?;
+        Ok(true)
+    }
 
     fn gc_block_meta_at(&self, block: usize) -> Result<BlockMeta> {
         self.gc_block_meta(u32::try_from(block).context("persistent GC block index overflow")?)
@@ -1933,6 +2056,11 @@ pub(crate) trait PersistentGcRegion {
         }
 
         let mut retired = Vec::new();
+        let metadata_locations = if candidate_chunks.is_empty() {
+            BTreeSet::new()
+        } else {
+            super::recovery::committed_metadata_locations(&self.gc_view())?
+        };
         for (chunk_start_block, chunk_blocks) in candidate_chunks {
             let chunk_start = usize::try_from(chunk_start_block)
                 .context("persistent GC retired chunk start block overflow")?;
@@ -1940,6 +2068,13 @@ pub(crate) trait PersistentGcRegion {
                 .checked_add(chunk_blocks)
                 .context("persistent GC retired chunk block range overflow")?;
             if live_blocks[chunk_start..chunk_end].iter().any(|live| *live) {
+                continue;
+            }
+            if chunk_contains_retained_records(
+                &self.gc_view(),
+                chunk_start_block,
+                &metadata_locations,
+            )? {
                 continue;
             }
 
@@ -1971,6 +2106,15 @@ impl<'a> BlockRegionBackendView<'a> {
 
     pub(crate) fn block_size(&self) -> usize {
         self.backend.block_size()
+    }
+
+    pub(crate) fn storage_incarnation(&self) -> Result<StorageIncarnation> {
+        let header = RegionHeader::from_bytes(self.read(0, size_of::<RegionHeader>())?)?;
+        ensure!(
+            header.magic == REGION_MAGIC && header.storage_incarnation.is_valid(),
+            "GC discovery requires a valid persistent region incarnation"
+        );
+        Ok(header.storage_incarnation)
     }
 
     pub(crate) fn num_blocks(&self) -> usize {
@@ -2059,6 +2203,61 @@ impl<'a> BlockRegionBackendView<'a> {
         Ok(entries)
     }
 
+    /// Read one entry without allocating or reading a complete log block.
+    pub(crate) fn log_block_entry(&self, start_block: u32, index: u32) -> Result<TxLogEntry> {
+        let header = self.log_block_header(start_block)?;
+        ensure!(
+            header.magic == LOG_BLOCK_MAGIC
+                && header.entry_count as usize <= self.log_entry_capacity()
+                && index < header.entry_count,
+            "invalid addressed log entry"
+        );
+        let offset = self
+            .block_offset(start_block)?
+            .checked_add(size_of::<LogBlockHeader>())
+            .and_then(|offset| offset.checked_add(index as usize * size_of::<TxLogEntry>()))
+            .context("addressed log entry offset overflow")?;
+        decode_tx_log_entry(self.backend.read(offset, size_of::<TxLogEntry>())?)
+    }
+
+    fn last_stream_log_entry(
+        &self,
+        stream_id: u32,
+        current_block: Option<u32>,
+    ) -> Result<Option<TxLogEntry>> {
+        if let Some(block) = current_block {
+            let header = self.log_block_header(block)?;
+            ensure!(header.stream_id == stream_id, "last log stream mismatch");
+            if header.entry_count > 0 {
+                return Ok(Some(self.log_block_entry(block, header.entry_count - 1)?));
+            }
+        } else {
+            return Ok(None);
+        }
+        let mut latest = None;
+        for block in 0..self.num_blocks() {
+            let block = u32::try_from(block)?;
+            let meta = self.block_meta(block)?;
+            if !meta.is_active_or_sealed()? || meta.kind()? != BlockKind::Log {
+                continue;
+            }
+            let header = self.log_block_header(block)?;
+            if header.stream_id == stream_id
+                && header.entry_count > 0
+                && latest.is_none_or(|(sequence, _)| header.block_seq > sequence)
+            {
+                latest = Some((header.block_seq, block));
+            }
+        }
+        match latest {
+            Some((_, block)) => {
+                let count = self.log_block_header(block)?.entry_count;
+                Ok(Some(self.log_block_entry(block, count - 1)?))
+            }
+            None => Ok(None),
+        }
+    }
+
     fn log_entry_capacity(&self) -> usize {
         (self.block_size() - size_of::<LogBlockHeader>()) / size_of::<TxLogEntry>()
     }
@@ -2103,9 +2302,74 @@ fn block_kind_for_data_record(bytes: &[u8]) -> Result<BlockKind> {
             .context("transactional data record is shorter than its header")?,
     )?;
     Ok(match header.role()? {
-        TxDataRecordRole::TObjectPub => BlockKind::ObjectData,
+        TxDataRecordRole::TObjectPub | TxDataRecordRole::Gc => BlockKind::ObjectData,
         TxDataRecordRole::TMemoryUndo => BlockKind::LinearUndo,
     })
+}
+
+fn chunk_contains_retained_records(
+    region: &BlockRegionBackendView<'_>,
+    chunk_start: u32,
+    metadata_locations: &BTreeSet<(u32, u32)>,
+) -> Result<bool> {
+    let header = region.data_chunk_header(chunk_start)?;
+    // GCRL1 recovery resolves final destinations before liveness filtering.
+    // Until a redirect-history checkpoint supersedes those dependencies, even
+    // a logically dead copied object must remain physically readable.
+    if header.stream_id == 0x5fff_fffb {
+        return Ok(true);
+    }
+    ensure!(
+        header.magic == DATA_CHUNK_MAGIC,
+        "invalid GC candidate chunk header"
+    );
+    let base = region.block_offset(chunk_start)?;
+    let tail = usize::try_from(header.tail_block_delta)?
+        .checked_mul(region.block_size())
+        .and_then(|offset| offset.checked_add(header.tail_in_block as usize))
+        .context("GC candidate chunk tail overflow")?;
+    let capacity = usize::try_from(header.chunk_blocks)?
+        .checked_mul(region.block_size())
+        .context("GC candidate chunk capacity overflow")?;
+    ensure!(
+        tail >= size_of::<DataChunkHeader>() && tail <= capacity,
+        "invalid GC candidate chunk tail"
+    );
+    let mut offset = size_of::<DataChunkHeader>();
+    while offset < tail {
+        let header_end = offset
+            .checked_add(size_of::<TxDataRecordHeader>())
+            .context("GC candidate record header overflow")?;
+        ensure!(header_end <= tail, "truncated GC candidate record header");
+        let record = TxDataRecordHeader::from_bytes(
+            region.read(
+                base.checked_add(offset)
+                    .context("GC candidate record offset overflow")?,
+                size_of::<TxDataRecordHeader>(),
+            )?,
+        )?;
+        let role = record.role()?;
+        if role == TxDataRecordRole::Gc
+            || (role == TxDataRecordRole::TObjectPub
+                && metadata_locations.contains(&(
+                    chunk_start
+                        .checked_add(u32::try_from(offset / region.block_size())?)
+                        .context("GC candidate metadata block overflow")?,
+                    u32::try_from(offset % region.block_size())?,
+                ))
+                && !matches!(
+                    super::packed_granule_domain(record.logical_id),
+                    Ok(PackedGranuleDomain::TStruct | PackedGranuleDomain::TArray)
+                ))
+        {
+            return Ok(true);
+        }
+        offset = header_end
+            .checked_add(record.payload_len as usize)
+            .context("GC candidate record length overflow")?;
+        ensure!(offset <= tail, "truncated GC candidate record");
+    }
+    Ok(false)
 }
 
 fn next_chunk_generation(generation: u32) -> Result<u32> {
@@ -3204,6 +3468,14 @@ pub(crate) struct DaxPmemBlockRegion {
 }
 
 impl DaxPmemBlockRegion {
+    pub(crate) fn last_log_entry(&self, stream: StreamCursor) -> Result<Option<TxLogEntry>> {
+        let block = self
+            .streams
+            .get(&stream.stream_id)
+            .and_then(|state| state.current_log_block_start);
+        self.view().last_stream_log_entry(stream.stream_id, block)
+    }
+
     fn with_mapping(mapping: DaxPmemMapping, num_blocks: usize) -> Result<Self> {
         let bytes_len = num_blocks
             .checked_mul(BLOCK_SIZE)
@@ -4730,6 +5002,20 @@ fn dax_pmem_region_blocks_for_payload(payload_blocks: usize) -> Result<usize> {
 }
 
 impl PersistentGcRegion for DaxPmemBlockRegion {
+    fn gc_current_log_block(&self, stream: u32) -> Option<u32> {
+        self.streams
+            .get(&stream)
+            .and_then(|state| state.current_log_block_start)
+    }
+    fn gc_current_data_chunk(&self, stream: u32) -> Option<u32> {
+        self.streams
+            .get(&stream)
+            .and_then(|state| state.current_data_chunk_start)
+    }
+    fn gc_view(&self) -> BlockRegionBackendView<'_> {
+        self.view()
+    }
+
     fn gc_num_blocks(&self) -> usize {
         self.num_blocks()
     }
@@ -4836,6 +5122,14 @@ pub(crate) struct FileBackedMemoryBlockRegion {
 }
 
 impl FileBackedMemoryBlockRegion {
+    pub(crate) fn last_log_entry(&self, stream: StreamCursor) -> Result<Option<TxLogEntry>> {
+        let block = self
+            .streams
+            .get(&stream.stream_id)
+            .and_then(|state| state.current_log_block_start);
+        self.view().last_stream_log_entry(stream.stream_id, block)
+    }
+
     fn with_mapping(mapping: FileBackedMapping, num_blocks: usize) -> Result<Self> {
         let bytes_len = num_blocks
             .checked_mul(BLOCK_SIZE)
@@ -6015,6 +6309,20 @@ impl FileBackedMemoryBlockRegion {
 }
 
 impl PersistentGcRegion for FileBackedMemoryBlockRegion {
+    fn gc_current_log_block(&self, stream: u32) -> Option<u32> {
+        self.streams
+            .get(&stream)
+            .and_then(|state| state.current_log_block_start)
+    }
+    fn gc_current_data_chunk(&self, stream: u32) -> Option<u32> {
+        self.streams
+            .get(&stream)
+            .and_then(|state| state.current_data_chunk_start)
+    }
+    fn gc_view(&self) -> BlockRegionBackendView<'_> {
+        self.view()
+    }
+
     fn gc_num_blocks(&self) -> usize {
         self.num_blocks()
     }

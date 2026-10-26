@@ -1,0 +1,501 @@
+//! Bounded evacuation of sealed object-only chunks under exclusive admission.
+//!
+//! This deliberately uses the real durable-log copy/relocation primitives. A
+//! copy is not a publication; only GCRL1 commits a same-version source redirect.
+//! Any error poisons the controller, including uncertain commit outcomes. The
+//! Store must recover committed redirects before constructing another instance.
+//!
+//! The first implementation caps the COMPLETE raw record (including its data
+//! header) at 64 KiB and source chunks at 16 blocks. An oversized record retains
+//! its entire chunk. Allocation and CRC validation have these fixed bounds;
+//! individual copy increments are at most 2048 bytes. This does not implement a
+//! giant-object allocator, online reader protocol, or arbitrary metadata cleaner.
+
+use super::super::persist::{
+    GcMixedRetirementCursor, GcObjectChunkRead, GcObjectChunkRef, GcObjectChunkScanCursor,
+    GcObjectCopy, GcObjectRecordRef, GcRelocationRecord,
+};
+use super::super::{
+    ObjectId, ObjectTable, PersistentObjectDirectoryEntry, PersistentObjectRecordSource,
+    TransactionRegionRuntime, TxDurableLog,
+};
+use crate::prelude::*;
+use alloc::vec::Vec;
+
+pub(crate) const COPY_INCREMENT: usize = 2048;
+
+#[cfg(test)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum FaultPoint {
+    AfterCopyIncrement,
+    AfterDurableCommit,
+}
+
+#[cfg(test)]
+std::thread_local! {
+    static FAULT: core::cell::Cell<Option<FaultPoint>> = const { core::cell::Cell::new(None) };
+}
+
+/// Scoped to the synchronous test thread and reset even if setup fails or the
+/// guard unwinds before reaching the requested boundary. No production hook.
+#[cfg(test)]
+pub(crate) struct CleanerFaultGuard;
+
+#[cfg(test)]
+impl Drop for CleanerFaultGuard {
+    fn drop(&mut self) {
+        FAULT.with(|fault| fault.set(None));
+    }
+}
+
+#[cfg(test)]
+fn arm_fault(point: FaultPoint) -> CleanerFaultGuard {
+    FAULT.with(|fault| {
+        assert!(fault.get().is_none(), "cleaner fault already armed");
+        fault.set(Some(point));
+    });
+    CleanerFaultGuard
+}
+
+#[cfg(test)]
+pub(crate) fn fail_after_next_relocation_commit_for_test() -> CleanerFaultGuard {
+    arm_fault(FaultPoint::AfterDurableCommit)
+}
+
+#[cfg(test)]
+pub(crate) fn fail_after_next_copy_increment_for_test() -> CleanerFaultGuard {
+    arm_fault(FaultPoint::AfterCopyIncrement)
+}
+
+#[cfg(test)]
+fn check_fault(point: FaultPoint) -> Result<()> {
+    let fail = FAULT.with(|fault| {
+        if fault.get() == Some(point) {
+            fault.set(None);
+            true
+        } else {
+            false
+        }
+    });
+    ensure!(
+        !fail,
+        "injected cleaner failure at {point:?}; relocation replay required"
+    );
+    Ok(())
+}
+
+/// Per-call progress; copied objects count only after durable publication AND
+/// directory/cache refresh. Staging, retries and rejected stale copies do not.
+#[derive(Debug, Default)]
+pub(crate) struct CleanerReport {
+    pub(crate) work: usize,
+    pub(crate) copied_objects: u64,
+    pub(crate) copied_bytes: u64,
+    pub(crate) retained_oversize_chunks: u64,
+    pub(crate) reclaimed_chunks: Vec<u32>,
+    pub(crate) done: bool,
+}
+
+#[derive(Debug)]
+enum Phase {
+    Select,
+    Preflight {
+        chunk: GcObjectChunkRef,
+        offset: u64,
+    },
+    Scan {
+        chunk: GcObjectChunkRef,
+        offset: u64,
+    },
+    Allocate {
+        chunk: GcObjectChunkRef,
+        next: u64,
+        expected: PersistentObjectDirectoryEntry,
+        source: GcObjectRecordRef,
+    },
+    Copy {
+        chunk: GcObjectChunkRef,
+        next: u64,
+        expected: PersistentObjectDirectoryEntry,
+        copy: GcObjectCopy,
+    },
+    Finalize {
+        chunk: GcObjectChunkRef,
+        next: u64,
+        expected: PersistentObjectDirectoryEntry,
+        copy: GcObjectCopy,
+    },
+    Publish {
+        chunk: GcObjectChunkRef,
+        next: u64,
+        expected: PersistentObjectDirectoryEntry,
+        decision: GcRelocationRecord,
+        replacement: PersistentObjectRecordSource,
+    },
+    ReleaseCaches {
+        chunk: GcObjectChunkRef,
+        cursor: usize,
+        referenced: bool,
+    },
+    Retire {
+        chunk: GcObjectChunkRef,
+        cursor: GcMixedRetirementCursor,
+    },
+    Done,
+    Poisoned,
+}
+
+#[derive(Debug)]
+pub(crate) struct MixedChunkCleaner {
+    epoch: u64,
+    chunks: GcObjectChunkScanCursor,
+    phase: Phase,
+}
+
+impl MixedChunkCleaner {
+    pub(crate) fn new(epoch: u64) -> Self {
+        Self {
+            epoch,
+            chunks: GcObjectChunkScanCursor::default(),
+            phase: Phase::Select,
+        }
+    }
+
+    pub(crate) fn complete(&self) -> bool {
+        matches!(self.phase, Phase::Done)
+    }
+    pub(crate) fn requires_replay(&self) -> bool {
+        matches!(self.phase, Phase::Poisoned)
+    }
+
+    /// The adapter invokes this only after completed liveness is DURABLE and
+    /// local/global dead-directory cleanup has finished. `is_live` must read
+    /// that authoritative protected view, returning errors for missing pages.
+    ///
+    /// Source records are immutable, sealed and scanned in full before any
+    /// retirement. With actual exclusive admission and refreshed current slots,
+    /// a second source scan can validate the same per-record retention proof
+    /// without retaining a whole live/dead identity set.
+    pub(crate) fn step(
+        &mut self,
+        log: &mut TxDurableLog,
+        objects: &mut ObjectTable,
+        runtime: &TransactionRegionRuntime,
+        work: usize,
+        is_live: &mut dyn FnMut(&mut TxDurableLog, u64) -> Result<bool>,
+    ) -> Result<CleanerReport> {
+        ensure!(
+            !self.requires_replay(),
+            "mixed cleaner requires relocation replay"
+        );
+        runtime.ensure_quiescent_cleaner_admission()?;
+        let mut report = CleanerReport::default();
+        while report.work < work && !self.complete() {
+            // Leave Poisoned installed on EVERY error. In particular a failed
+            // publish may already have reached durable commit, so it is unsafe
+            // to reuse/delete its destination or continue source retirement.
+            let phase = core::mem::replace(&mut self.phase, Phase::Poisoned);
+            let remaining = work - report.work;
+            match phase {
+                Phase::Select => {
+                    let scan = log.next_gc_object_chunk(&mut self.chunks, remaining)?;
+                    ensure!(
+                        scan.work <= remaining,
+                        "mixed chunk scan exceeded work budget"
+                    );
+                    report.work += scan.work;
+                    self.phase = match scan.chunk {
+                        Some(chunk) => {
+                            ensure!(
+                                chunk.region == 0 && (1..=16).contains(&chunk.blocks),
+                                "mixed cleaner requires a bounded single-region chunk"
+                            );
+                            Phase::Preflight { chunk, offset: 0 }
+                        }
+                        None if scan.done => Phase::Done,
+                        None => {
+                            ensure!(scan.work > 0, "mixed chunk scan made no progress");
+                            Phase::Select
+                        }
+                    };
+                }
+                Phase::Preflight { chunk, offset } => {
+                    let record = log.gc_object_chunk_record(chunk, offset)?;
+                    report.work += 1;
+                    self.phase = match record {
+                        GcObjectChunkRead::Record { next_offset, .. } => {
+                            ensure!(next_offset > offset, "mixed chunk record cursor regressed");
+                            Phase::Preflight {
+                                chunk,
+                                offset: next_offset,
+                            }
+                        }
+                        GcObjectChunkRead::End => Phase::Scan { chunk, offset: 0 },
+                        GcObjectChunkRead::RetainChunk { oversize } => {
+                            report.retained_oversize_chunks += u64::from(oversize);
+                            Phase::Select
+                        }
+                    };
+                }
+                Phase::Scan { chunk, offset } => {
+                    let record = log.gc_object_chunk_record(chunk, offset)?;
+                    report.work += 1;
+                    self.phase = match record {
+                        GcObjectChunkRead::Record {
+                            reference,
+                            next_offset,
+                        } => {
+                            ensure!(next_offset > offset, "mixed chunk record cursor regressed");
+                            if is_live(log, reference.object)? {
+                                let expected = runtime
+                                    .persistent_object_directory_entry(ObjectId {
+                                        object_index: reference.object,
+                                    })?
+                                    .context(
+                                        "live cleaner object missing from authoritative directory",
+                                    )?;
+                                if entry_names_record(&expected, reference)? {
+                                    Phase::Allocate {
+                                        chunk,
+                                        next: next_offset,
+                                        expected,
+                                        source: reference,
+                                    }
+                                } else {
+                                    // This immutable version is superseded by a
+                                    // durable authoritative record elsewhere.
+                                    Phase::Scan {
+                                        chunk,
+                                        offset: next_offset,
+                                    }
+                                }
+                            } else {
+                                Phase::Scan {
+                                    chunk,
+                                    offset: next_offset,
+                                }
+                            }
+                        }
+                        GcObjectChunkRead::End => Phase::ReleaseCaches {
+                            chunk,
+                            cursor: 0,
+                            referenced: false,
+                        },
+                        GcObjectChunkRead::RetainChunk { oversize } => {
+                            report.retained_oversize_chunks += u64::from(oversize);
+                            Phase::Select
+                        }
+                    };
+                }
+                Phase::Allocate {
+                    chunk,
+                    next,
+                    expected,
+                    source,
+                } => {
+                    let copy = log.begin_gc_object_copy(source)?;
+                    report.work += 1;
+                    self.phase = Phase::Copy {
+                        chunk,
+                        next,
+                        expected,
+                        copy,
+                    };
+                }
+                Phase::Copy {
+                    chunk,
+                    next,
+                    expected,
+                    mut copy,
+                } => {
+                    let before = copy.written;
+                    let done = log.gc_copy_object_step(&mut copy, COPY_INCREMENT)?;
+                    #[cfg(test)]
+                    check_fault(FaultPoint::AfterCopyIncrement)?;
+                    ensure!(
+                        copy.written >= before && copy.written - before <= COPY_INCREMENT,
+                        "mixed cleaner copy exceeded range bound"
+                    );
+                    ensure!(
+                        done || copy.written > before,
+                        "mixed cleaner copy made no progress"
+                    );
+                    report.work += 1;
+                    self.phase = if done {
+                        Phase::Finalize {
+                            chunk,
+                            next,
+                            expected,
+                            copy,
+                        }
+                    } else {
+                        Phase::Copy {
+                            chunk,
+                            next,
+                            expected,
+                            copy,
+                        }
+                    };
+                }
+                Phase::Finalize {
+                    chunk,
+                    next,
+                    expected,
+                    copy,
+                } => {
+                    let (reference, replacement) = log.finish_gc_object_copy(&copy)?;
+                    let decision = GcRelocationRecord {
+                        expected: copy.source,
+                        replacement: reference,
+                    };
+                    decision.validate()?;
+                    report.work += 1;
+                    self.phase = Phase::Publish {
+                        chunk,
+                        next,
+                        expected,
+                        decision,
+                        replacement,
+                    };
+                }
+                Phase::Publish {
+                    chunk,
+                    next,
+                    expected,
+                    decision,
+                    replacement,
+                } => {
+                    // Exclusive admission spans this check, durable publication,
+                    // and map installation. There is no online CAS claim.
+                    let current = runtime
+                        .persistent_object_directory_entry(expected.object_id)?
+                        .context("cleaner expected source disappeared before publication")?;
+                    ensure!(
+                        same_expected_source(&current, &expected),
+                        "cleaner expected source changed before durable publication"
+                    );
+                    log.publish_gc_relocation_auto(decision, self.epoch)?;
+                    #[cfg(test)]
+                    check_fault(FaultPoint::AfterDurableCommit)?;
+                    let installed = runtime
+                        .apply_committed_persistent_relocation(&expected, replacement)?
+                        .context("committed relocation requires directory replay")?;
+                    objects.install_persistent_object_directory_entry(installed)?;
+                    report.copied_objects += 1;
+                    report.copied_bytes += u64::from(decision.replacement.len);
+                    report.work += 1;
+                    self.phase = Phase::Scan {
+                        chunk,
+                        offset: next,
+                    };
+                }
+                Phase::ReleaseCaches {
+                    chunk,
+                    mut cursor,
+                    referenced,
+                } => {
+                    let released = objects.discard_obsolete_chunk_records_step(
+                        &mut cursor,
+                        remaining,
+                        chunk.chunk,
+                        chunk.blocks,
+                    )?;
+                    ensure!(
+                        released.work <= remaining,
+                        "cache release exceeded work budget"
+                    );
+                    report.work += released.work;
+                    let referenced = referenced || released.referenced != 0;
+                    self.phase = if released.done {
+                        if referenced {
+                            Phase::Select
+                        } else {
+                            Phase::Retire {
+                                chunk,
+                                cursor: GcMixedRetirementCursor::new(chunk),
+                            }
+                        }
+                    } else {
+                        ensure!(released.work > 0, "cache release made no progress");
+                        Phase::ReleaseCaches {
+                            chunk,
+                            cursor,
+                            referenced,
+                        }
+                    };
+                }
+                Phase::Retire { chunk, mut cursor } => {
+                    let retired = log.retire_mixed_object_chunk_step(
+                        &mut cursor,
+                        remaining,
+                        &mut |reference| {
+                            // Errors retain/abort, never become "no pin".
+                            // Each record already passed completed-live proof
+                            // and conditional relocation (or supersession).
+                            let current = runtime.persistent_object_directory_entry(ObjectId {
+                                object_index: reference.object,
+                            })?;
+                            current.map_or(Ok(false), |entry| entry_names_record(&entry, reference))
+                        },
+                    )?;
+                    ensure!(
+                        retired.work <= remaining,
+                        "mixed retirement exceeded work budget"
+                    );
+                    report.work += retired.work;
+                    if retired.retired {
+                        report.reclaimed_chunks.push(chunk.chunk);
+                    }
+                    self.phase = if retired.done {
+                        Phase::Select
+                    } else {
+                        ensure!(retired.work > 0, "mixed retirement made no progress");
+                        Phase::Retire { chunk, cursor }
+                    };
+                }
+                Phase::Done => self.phase = Phase::Done,
+                Phase::Poisoned => bail!("mixed cleaner requires relocation replay"),
+            }
+        }
+        report.done = self.complete();
+        Ok(report)
+    }
+}
+
+fn entry_names_record(
+    entry: &PersistentObjectDirectoryEntry,
+    reference: GcObjectRecordRef,
+) -> Result<bool> {
+    if entry.object_id.object_index != reference.object
+        || entry.record_version != reference.version
+        || entry.type_layout_id != reference.layout
+    {
+        return Ok(false);
+    }
+    let source = entry
+        .record_source
+        .as_ref()
+        .context("authoritative cleaner object has no source")?;
+    Ok(source.location.data_block == reference.block
+        && source.location.data_offset == reference.offset
+        && source.location.record_len.checked_add(24) == Some(u64::from(reference.len)))
+}
+
+fn same_expected_source(
+    current: &PersistentObjectDirectoryEntry,
+    expected: &PersistentObjectDirectoryEntry,
+) -> bool {
+    match (&current.record_source, &expected.record_source) {
+        (Some(a), Some(b)) => {
+            current.object_id == expected.object_id
+                && current.record_version == expected.record_version
+                && current.directory_version == expected.directory_version
+                && current.kind == expected.kind
+                && current.type_layout_id == expected.type_layout_id
+                && current.runtime_type_index == expected.runtime_type_index
+                && a.location == b.location
+                && alloc::sync::Arc::ptr_eq(&a.mapped_source, &b.mapped_source)
+        }
+        _ => false,
+    }
+}

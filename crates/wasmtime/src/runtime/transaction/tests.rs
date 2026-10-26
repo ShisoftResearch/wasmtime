@@ -19820,7 +19820,7 @@ mod file_backed_object_layout_recovery {
     }
 
     #[test]
-    fn file_backed_persistent_gc_evacuates_mixed_chunk_and_retires_old_chunk() {
+    fn file_backed_persistent_gc_evacuates_objects_and_keeps_current_root_chunk() {
         let dir = tempfile::tempdir().unwrap();
         let tx_log_path = dir.path().join("persistent-gc-evacuate-mixed.bin");
         let durable_log = TxDurableLog::create_file_backed(&tx_log_path, 64).unwrap();
@@ -19890,15 +19890,16 @@ mod file_backed_object_layout_recovery {
             .compact_persistent_object_chunks_for_test(&mut objects, &report)
             .unwrap();
         assert_eq!(compact.copied_objects, vec![live]);
-        assert_eq!(compact.retired_chunks, vec![old_chunk]);
+        assert!(compact.retired_chunks.is_empty());
 
-        let (_, after_winners) =
+        let (after_recovered, after_winners) =
             recover_file_backed_recovery_inputs_for_test(&tx_log_path).unwrap();
+        assert_eq!(after_recovered.root_object_ids, vec![live.object_index]);
         let live_after = recovered_object_winner_by_id_for_test(&after_winners, live);
         assert!(
             after_winners
                 .iter()
-                .all(|winner| winner.object_id != dead.object_index)
+                .any(|winner| winner.object_id == dead.object_index)
         );
         assert!(live_after.version > live_before.version);
         let (new_chunk, new_generation) =
@@ -19916,13 +19917,13 @@ mod file_backed_object_layout_recovery {
             &[3, 4],
         )
         .unwrap();
-        let (_, reused_winners) =
+        let (reused_recovered, reused_winners) =
             recover_file_backed_recovery_inputs_for_test(&tx_log_path).unwrap();
+        assert_eq!(reused_recovered.root_object_ids, vec![live.object_index]);
         let object_c_winner = recovered_object_winner_by_id_for_test(&reused_winners, object_c);
-        let (reused_chunk, reused_generation) =
+        let (reused_chunk, _) =
             file_backed_recovered_chunk_meta_for_test(&tx_log_path, object_c_winner).unwrap();
-        assert_eq!(reused_chunk, old_chunk);
-        assert_eq!(reused_generation, old_generation + 1);
+        assert_ne!(reused_chunk, old_chunk);
     }
 
     #[test]

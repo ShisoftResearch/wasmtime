@@ -387,6 +387,7 @@ pub(crate) struct TxLogEntry {
 pub(crate) enum TxLogEntryRole {
     TObjectPub,
     TMemoryUndo,
+    Gc,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -433,6 +434,7 @@ impl TxLogEntryRole {
         match self {
             TxLogEntryRole::TObjectPub => 0,
             TxLogEntryRole::TMemoryUndo => 1,
+            TxLogEntryRole::Gc => 2,
         }
     }
 
@@ -440,6 +442,7 @@ impl TxLogEntryRole {
         Ok(match bits {
             0 => TxLogEntryRole::TObjectPub,
             1 => TxLogEntryRole::TMemoryUndo,
+            2 => TxLogEntryRole::Gc,
             role => bail!("unknown transaction log entry role {role}"),
         })
     }
@@ -664,6 +667,7 @@ pub(crate) struct TxDataRecordHeader {
 pub(crate) enum TxDataRecordRole {
     TObjectPub,
     TMemoryUndo,
+    Gc,
 }
 
 impl TxDataRecordHeader {
@@ -708,6 +712,7 @@ impl TxDataRecordHeader {
         Ok(match self.role {
             0 => TxDataRecordRole::TObjectPub,
             1 => TxDataRecordRole::TMemoryUndo,
+            2 => TxDataRecordRole::Gc,
             role => bail!("unknown transaction data record role {role}"),
         })
     }
@@ -716,7 +721,101 @@ impl TxDataRecordHeader {
         self.role = match role {
             TxDataRecordRole::TObjectPub => 0,
             TxDataRecordRole::TMemoryUndo => 1,
+            TxDataRecordRole::Gc => 2,
         };
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct RecoveredGcRecord {
+    pub(crate) stream_id: u32,
+    pub(crate) txid: u32,
+    pub(crate) epoch: u64,
+    pub(crate) sequence: u64,
+    pub(crate) payload: Vec<u8>,
+}
+
+impl RecoveredGcRecord {
+    pub(crate) fn decode_record(bytes: &[u8], stream_id: u32, entry: TxLogEntry) -> Result<Self> {
+        let header =
+            TxDataRecordHeader::from_bytes(bytes.get(..24).context("truncated GC data header")?)?;
+        Self::decode(header, &bytes[24..], stream_id, entry)
+    }
+
+    pub(crate) fn encode(&self) -> Result<Vec<u8>> {
+        ensure!(
+            self.txid <= u32::MAX >> 1,
+            "GC transaction id exceeds log capacity"
+        );
+        let payload_len = self
+            .payload
+            .len()
+            .checked_add(16)
+            .context("GC payload length overflow")?;
+        let mut header = TxDataRecordHeader {
+            logical_id: self.epoch,
+            version: self.txid,
+            kind: 0,
+            role: 0,
+            payload_len: u32::try_from(payload_len)
+                .context("GC payload exceeds record capacity")?,
+            type_info: 1,
+        };
+        header.set_role(TxDataRecordRole::Gc);
+        let mut bytes = header.as_bytes().to_vec();
+        bytes.extend_from_slice(&self.sequence.to_le_bytes());
+        bytes.extend_from_slice(&self.stream_id.to_le_bytes());
+        bytes.extend_from_slice(&self.payload);
+        let checksum = crc32fast::hash(&bytes);
+        bytes.extend_from_slice(&checksum.to_le_bytes());
+        Ok(bytes)
+    }
+
+    pub(crate) fn decode(
+        header: TxDataRecordHeader,
+        payload: &[u8],
+        stream_id: u32,
+        entry: TxLogEntry,
+    ) -> Result<Self> {
+        ensure!(entry.validate_crc32(), "corrupt GC log entry");
+        ensure!(
+            entry.role()? == TxLogEntryRole::Gc && header.role()? == TxDataRecordRole::Gc,
+            "GC record role mismatch"
+        );
+        ensure!(
+            header.logical_id == entry.logical_id
+                && header.version == entry.version
+                && header.version == entry.tx_meta >> 1,
+            "GC record identity mismatch"
+        );
+        ensure!(
+            header.kind == 0 && header.type_info == 1,
+            "unsupported GC record encoding"
+        );
+        ensure!(
+            payload.len() >= 16 && usize::try_from(header.payload_len)? == payload.len(),
+            "invalid GC payload length"
+        );
+        let checksum_offset = payload.len() - 4;
+        let expected = u32::from_le_bytes(payload[checksum_offset..].try_into().unwrap());
+        let mut checksum = crc32fast::Hasher::new();
+        checksum.update(&header.as_bytes());
+        checksum.update(&payload[..checksum_offset]);
+        ensure!(
+            checksum.finalize() == expected,
+            "GC record checksum mismatch"
+        );
+        ensure!(
+            u32::from_le_bytes(payload[8..12].try_into().unwrap()) == stream_id,
+            "GC record stream identity mismatch"
+        );
+        Ok(Self {
+            stream_id,
+            txid: header.version,
+            epoch: header.logical_id,
+            sequence: u64::from_le_bytes(payload[..8].try_into().unwrap()),
+            payload: payload[12..checksum_offset].to_vec(),
+        })
     }
 }
 

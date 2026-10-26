@@ -2,7 +2,9 @@
 use super::persist::MultiRegionRecoveryTimingForTest;
 use super::persist::{
     DurableDataRecordPointer, DurableDataStream, DurableRegionLog, DurableRegionStorage,
-    LinearUndoChunkId, PendingCommitLogEntry, TxDurableLogBackend,
+    GcMixedRetirementCursor, GcMixedRetirementReport, GcObjectChunkRead, GcObjectChunkRef,
+    GcObjectChunkScan, GcObjectChunkScanCursor, GcObjectCopy, GcObjectRecordRef, LinearUndoChunkId,
+    PendingCommitLogEntry, TxDurableLogBackend,
 };
 #[cfg(test)]
 use super::persist::{bind_opened_file_backed_region, bind_region_allocator_lock};
@@ -433,6 +435,324 @@ impl<R> TxDurableLogBackend for MultiRegionDurableLogBackend<R>
 where
     R: DurableRegionStorage,
 {
+    fn gc_next_maintenance_txid(&mut self, stream: u32) -> Result<u32> {
+        ensure!(
+            self.regions.len() == 1 && self.selected_region_index()? == 0,
+            "directory checkpoint requires a single source region zero"
+        );
+        self.regions[0].gc_next_maintenance_txid(stream)
+    }
+    fn retire_directory_dependencies_step(
+        &mut self,
+        a: &super::persist::CommittedDirectoryCheckpoint,
+        c: &mut super::persist::DirectoryRetirementCursor,
+        n: usize,
+        p: &mut dyn FnMut(super::persist::GcPageRef) -> Result<bool>,
+        r: &mut dyn FnMut(super::persist::DirectorySourceRef) -> Result<bool>,
+    ) -> Result<super::persist::GcRetirementReport> {
+        ensure!(
+            self.regions.len() == 1 && self.selected_region_index()? == 0,
+            "directory retirement requires a single source region zero"
+        );
+        self.regions[0].retire_directory_dependencies_step(a, c, n, p, r)
+    }
+    #[cfg(test)]
+    fn force_gc_stream_rollover_for_test(
+        &mut self,
+        stream: u32,
+        logs: bool,
+        data: bool,
+    ) -> Result<()> {
+        ensure!(
+            self.regions.len() == 1,
+            "directory rollover hook requires one region"
+        );
+        self.regions[0].force_gc_stream_rollover_for_test(stream, logs, data)
+    }
+    fn ensure_gc_relocation_region(&self, region: u32) -> Result<()> {
+        ensure!(
+            self.selected_region_index()? == region as usize,
+            "GC relocation must commit in its source and replacement region"
+        );
+        Ok(())
+    }
+    fn gc_next_relocation_txid(&mut self, region: u32) -> Result<u32> {
+        self.ensure_gc_relocation_region(region)?;
+        self.regions
+            .get_mut(region as usize)
+            .context("GC relocation region missing")?
+            .gc_next_relocation_txid(0)
+    }
+    fn describe_gc_object_source(
+        &self,
+        mut l: crate::runtime::transaction::PersistentRecoveredRecordLocation,
+    ) -> Result<GcObjectRecordRef> {
+        let route = self.route_virtual_block_required(l.data_block, "GC object source")?;
+        l.data_block = route.region_local_block;
+        let mut r = self.regions[route.region_index].describe_gc_object_source(l)?;
+        r.region = route.region_index as u32;
+        Ok(r)
+    }
+    fn validate_gc_object_ref(&self, mut r: GcObjectRecordRef) -> Result<()> {
+        let region = self
+            .regions
+            .get(r.region as usize)
+            .context("GC object region missing")?;
+        r.region = 0;
+        region.validate_gc_object_ref(r)
+    }
+    fn begin_gc_object_copy(&mut self, mut r: GcObjectRecordRef) -> Result<GcObjectCopy> {
+        let index = r.region;
+        self.ensure_gc_relocation_region(index)?;
+        r.region = 0;
+        let mut c = self.regions[index as usize].begin_gc_object_copy(r)?;
+        c.source.region = index;
+        c.destination.region = index;
+        Ok(c)
+    }
+    fn gc_copy_object_step(&mut self, c: &mut GcObjectCopy, n: usize) -> Result<bool> {
+        ensure!(
+            c.source.region == c.destination.region,
+            "GC copy crosses storage regions"
+        );
+        let index = c.source.region as usize;
+        let mut local = GcObjectCopy {
+            source: GcObjectRecordRef {
+                region: 0,
+                ..c.source
+            },
+            destination: GcObjectRecordRef {
+                region: 0,
+                ..c.destination
+            },
+            written: c.written,
+        };
+        let result = self
+            .regions
+            .get_mut(index)
+            .context("GC copy region missing")?
+            .gc_copy_object_step(&mut local, n);
+        c.written = local.written;
+        result
+    }
+    fn finish_gc_object_copy(
+        &mut self,
+        c: &GcObjectCopy,
+    ) -> Result<(
+        GcObjectRecordRef,
+        crate::runtime::transaction::PersistentObjectRecordSource,
+    )> {
+        ensure!(
+            c.source.region == c.destination.region,
+            "GC copy crosses storage regions"
+        );
+        let index = c.source.region;
+        let local = GcObjectCopy {
+            source: GcObjectRecordRef {
+                region: 0,
+                ..c.source
+            },
+            destination: GcObjectRecordRef {
+                region: 0,
+                ..c.destination
+            },
+            written: c.written,
+        };
+        let (mut r, s) = self
+            .regions
+            .get_mut(index as usize)
+            .context("GC copy region missing")?
+            .finish_gc_object_copy(&local)?;
+        r.region = index;
+        Ok((r, s))
+    }
+    fn next_gc_object_chunk(
+        &self,
+        c: &mut GcObjectChunkScanCursor,
+        n: usize,
+    ) -> Result<GcObjectChunkScan> {
+        let mut total = GcObjectChunkScan::default();
+        while !c.done && total.work < n {
+            let index = c.region as usize;
+            if index >= self.regions.len() {
+                c.done = true;
+                break;
+            }
+            let mut result = self.regions[index].next_gc_object_chunk(c, n - total.work)?;
+            total.work += result.work;
+            if let Some(ref mut r) = result.chunk {
+                r.region = c.region;
+                total.chunk = result.chunk;
+                break;
+            }
+            if result.done {
+                c.region += 1;
+                c.block = 0;
+                c.done = c.region as usize == self.regions.len();
+            } else {
+                break;
+            }
+        }
+        total.done = c.done;
+        Ok(total)
+    }
+    fn gc_object_chunk_record(&self, c: GcObjectChunkRef, n: u64) -> Result<GcObjectChunkRead> {
+        self.regions
+            .get(c.region as usize)
+            .context("GC candidate region missing")?
+            .gc_object_chunk_record(c, n)
+    }
+    fn retire_mixed_object_chunk_step(
+        &mut self,
+        c: &mut GcMixedRetirementCursor,
+        n: usize,
+        retain: &mut dyn FnMut(GcObjectRecordRef) -> Result<bool>,
+    ) -> Result<GcMixedRetirementReport> {
+        self.regions
+            .get_mut(c.chunk.region as usize)
+            .context("GC retirement region missing")?
+            .retire_mixed_object_chunk_step(c, n, retain)
+    }
+    fn verify_gc_manifest_candidate(
+        &self,
+        candidate: super::persist::GcManifestCandidate,
+    ) -> Result<()> {
+        ensure!(
+            candidate.reference.region == candidate.position.region,
+            "GC anchor region mismatch"
+        );
+        let region = self
+            .regions
+            .get(candidate.reference.region as usize)
+            .context("GC anchor region missing")?;
+        let mut local = candidate;
+        local.reference.region = 0;
+        local.position.region = 0;
+        region.verify_gc_manifest_candidate(local)
+    }
+
+    fn retire_gc_history_step(
+        &mut self,
+        cursor: &mut super::persist::GcHistoryRetirementCursor,
+        work: usize,
+        retain: &mut dyn FnMut(super::persist::GcPageRef) -> Result<bool>,
+    ) -> Result<super::persist::GcRetirementReport> {
+        let index = cursor.region as usize;
+        if index >= self.regions.len() {
+            cursor.done = true;
+            return Ok(super::persist::GcRetirementReport {
+                done: true,
+                ..Default::default()
+            });
+        }
+        let mut report = self.regions[index].retire_gc_history_step(cursor, work, retain)?;
+        if report.done {
+            cursor.next_region();
+            cursor.done = cursor.region as usize == self.regions.len();
+            report.done = cursor.done;
+        }
+        Ok(report)
+    }
+
+    fn retire_dead_object_chunks_step(
+        &mut self,
+        cursor: &mut super::persist::GcObjectRetirementCursor,
+        work: usize,
+        retain: &mut dyn FnMut(u64) -> Result<bool>,
+    ) -> Result<super::persist::GcRetirementReport> {
+        let index = cursor.region as usize;
+        if index >= self.regions.len() {
+            cursor.done = true;
+            return Ok(super::persist::GcRetirementReport {
+                done: true,
+                ..Default::default()
+            });
+        }
+        let mut report =
+            self.regions[index].retire_dead_object_chunks_step(cursor, work, retain)?;
+        if report.done {
+            cursor.next_region();
+            cursor.done = cursor.region as usize == self.regions.len();
+            report.done = cursor.done;
+        }
+        Ok(report)
+    }
+    fn flush_gc_dependencies(&mut self) -> Result<()> {
+        for region in &mut self.regions {
+            region.flush_gc_dependencies()?;
+        }
+        Ok(())
+    }
+
+    fn gc_storage_incarnation(&self, region: u32) -> Result<StorageIncarnation> {
+        self.regions
+            .get(region as usize)
+            .context("GC region is out of bounds")?
+            .gc_storage_incarnation(0)
+    }
+
+    fn gc_reader_regions(
+        &self,
+    ) -> Result<Vec<crate::runtime::vm::block_region::MappedGcReadBackend>> {
+        let mut sources = Vec::with_capacity(self.regions.len());
+        for region in &self.regions {
+            sources.extend(region.gc_reader_regions()?);
+        }
+        Ok(sources)
+    }
+
+    fn read_gc_record_bytes(&self, reference: super::persist::GcPageRef) -> Result<Vec<u8>> {
+        let region = self
+            .regions
+            .get(reference.region as usize)
+            .context("GC region is out of bounds")?;
+        let mut local = reference;
+        local.region = 0;
+        region.read_gc_record_bytes(local)
+    }
+
+    fn gc_last_commit_position(&self, stream: u32) -> Result<super::persist::GcCommittedPosition> {
+        let index = self.selected_region_index()?;
+        let mut position = self.regions[index].gc_last_commit_position(stream)?;
+        position.region = u32::try_from(index)?;
+        Ok(position)
+    }
+
+    fn scan_gc_manifests_step(
+        &self,
+        cursor: &mut super::persist::GcManifestScanCursor,
+        work: usize,
+    ) -> Result<super::persist::GcManifestScan> {
+        let mut result = super::persist::GcManifestScan::default();
+        while (cursor.region as usize) < self.regions.len() && result.work < work {
+            let index = cursor.region as usize;
+            let mut local = *cursor;
+            local.region = 0;
+            let scanned =
+                self.regions[index].scan_gc_manifests_step(&mut local, work - result.work)?;
+            result.work += scanned.work;
+            for mut candidate in scanned.candidates {
+                candidate.reference.region = cursor.region;
+                candidate.position.region = cursor.region;
+                result.candidates.push(candidate);
+            }
+            cursor.block = local.block;
+            cursor.entry = local.entry;
+            if local.done {
+                cursor.region = cursor
+                    .region
+                    .checked_add(1)
+                    .context("GC region cursor exhausted")?;
+                cursor.block = 0;
+                cursor.entry = 0;
+            } else {
+                break;
+            }
+        }
+        cursor.done = cursor.region as usize == self.regions.len();
+        result.done = cursor.done;
+        Ok(result)
+    }
     fn ensure_type_layout(&mut self, layout: &PersistentTypeLayout) -> Result<()> {
         for region in &mut self.regions {
             region.ensure_type_layout(layout)?;

@@ -4,6 +4,7 @@ use crate::runtime::vm::block_region::{BLOCK_SIZE, MappedRegionSource};
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
 use alloc::vec::Vec;
+use core::ops::{Bound, Index, IndexMut};
 use core::sync::atomic::{AtomicU64, Ordering};
 use std::path::Path;
 
@@ -33,6 +34,8 @@ use super::{
 };
 use wasmtime_environ::VMSharedTypeIndex;
 
+pub(crate) use super::object_heap::PersistentTraceSlot;
+
 #[cfg(test)]
 use super::wasmtime_layout::wasmtime_struct_field_layouts_from_values;
 
@@ -48,6 +51,90 @@ pub(crate) struct ObjectTableSlot {
     /// are stable if the same object is later published persistently.
     pub(crate) workspace_shared: bool,
     pub(crate) current_record: object_heap::TxRecordHandle,
+    /// Process-local quiescent bridge traversal mark; never serialized.
+    gc_visit_epoch: u64,
+    gc_scanned_epoch: u64,
+}
+
+/// Sparse materialization with a separate logical allocation high-water mark.
+/// Missing ID ranges consume no entries; explicit tombstones remain iterable so
+/// bounded maintenance charges for them. This is still a resident index, not an
+/// externally paged authoritative winner directory.
+#[derive(Debug, Default)]
+pub(crate) struct ObjectTableSlots {
+    entries: BTreeMap<usize, Option<ObjectTableSlot>>,
+    high_water: usize,
+}
+
+impl ObjectTableSlots {
+    pub(crate) fn len(&self) -> usize {
+        self.high_water
+    }
+    pub(crate) fn clear(&mut self) {
+        self.entries.clear();
+        self.high_water = 0;
+    }
+    fn resize_with(&mut self, len: usize, _empty: impl FnMut() -> Option<ObjectTableSlot>) {
+        assert!(len >= self.high_water);
+        self.high_water = len;
+    }
+    fn resize(&mut self, len: usize, empty: Option<ObjectTableSlot>) {
+        assert!(empty.is_none());
+        self.resize_with(len, || None);
+    }
+    fn get(&self, index: usize) -> Option<&Option<ObjectTableSlot>> {
+        (index < self.high_water).then(|| self.entries.get(&index).unwrap_or(&None))
+    }
+    fn indexed(&self) -> impl Iterator<Item = (usize, &Option<ObjectTableSlot>)> {
+        self.entries.iter().map(|(&index, slot)| (index, slot))
+    }
+    pub(crate) fn iter_mut(&mut self) -> impl Iterator<Item = &mut Option<ObjectTableSlot>> {
+        self.entries.values_mut()
+    }
+}
+
+impl Index<usize> for ObjectTableSlots {
+    type Output = Option<ObjectTableSlot>;
+    fn index(&self, index: usize) -> &Self::Output {
+        self.get(index)
+            .expect("object slot index exceeds high water")
+    }
+}
+impl IndexMut<usize> for ObjectTableSlots {
+    fn index_mut(&mut self, index: usize) -> &mut Self::Output {
+        assert!(index < self.high_water);
+        self.entries.entry(index).or_insert(None)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct ObjectSlotCursor {
+    pub(crate) after: Option<ObjectId>,
+    pub(crate) done: bool,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct ObjectSlotCleanup {
+    pub(crate) inspected: usize,
+    /// At most the supplied work budget; not a heap-wide dead-ID set.
+    pub(crate) removed: Vec<ObjectId>,
+    pub(crate) done: bool,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct ObjectSlotReconcile {
+    pub(crate) inspected: usize,
+    pub(crate) refreshed: usize,
+    pub(crate) removed: usize,
+    pub(crate) done: bool,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct ObsoleteRecordCleanup {
+    pub(crate) work: usize,
+    pub(crate) discarded: usize,
+    pub(crate) referenced: usize,
+    pub(crate) done: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -66,7 +153,7 @@ pub(crate) struct WasmtimeTypeLayoutKey {
 
 #[derive(Debug)]
 pub(crate) struct ObjectTable {
-    pub(crate) slots: Vec<Option<ObjectTableSlot>>,
+    pub(crate) slots: ObjectTableSlots,
     pub(crate) free_list: Vec<ObjectId>,
     pub(crate) transaction_ref_handles_to_objects: BTreeMap<u32, ObjectId>,
     pub(crate) objects_to_transaction_ref_handles: BTreeMap<ObjectId, u32>,
@@ -90,6 +177,8 @@ pub(crate) struct ObjectTable {
     // Process-local only: disambiguates volatile ObjectIds between stores that
     // share concurrency authority. Persistent objects retain their global ID.
     volatile_granule_domain: u64,
+    next_gc_visit_epoch: u64,
+    pending_gc_visits: usize,
 }
 
 static NEXT_VOLATILE_GRANULE_DOMAIN: AtomicU64 = AtomicU64::new(1);
@@ -97,7 +186,7 @@ static NEXT_VOLATILE_GRANULE_DOMAIN: AtomicU64 = AtomicU64::new(1);
 impl Default for ObjectTable {
     fn default() -> Self {
         let mut table = Self {
-            slots: Vec::new(),
+            slots: ObjectTableSlots::default(),
             free_list: Vec::new(),
             transaction_ref_handles_to_objects: BTreeMap::new(),
             objects_to_transaction_ref_handles: BTreeMap::new(),
@@ -117,6 +206,8 @@ impl Default for ObjectTable {
             heap: object_heap::ObjectHeap::default(),
             shared_region_runtime: None,
             volatile_granule_domain: NEXT_VOLATILE_GRANULE_DOMAIN.fetch_add(1, Ordering::Relaxed),
+            next_gc_visit_epoch: 0,
+            pending_gc_visits: 0,
         };
         assert_ne!(
             table.volatile_granule_domain, 0,
@@ -149,8 +240,7 @@ impl ObjectTable {
         }
         let garbage = self
             .slots
-            .iter()
-            .enumerate()
+            .indexed()
             .filter_map(|(index, slot)| {
                 let slot = slot.as_ref()?;
                 let object = ObjectId {
@@ -162,8 +252,7 @@ impl ObjectTable {
         let old_records = self.heap.record_count();
         let survivors = self
             .slots
-            .iter()
-            .enumerate()
+            .indexed()
             .filter_map(|(index, slot)| {
                 let object = ObjectId {
                     object_index: index as u64,
@@ -1030,6 +1119,8 @@ impl ObjectTable {
             persistent,
             workspace_shared,
             current_record: record,
+            gc_visit_epoch: 0,
+            gc_scanned_epoch: 0,
         });
         self.live_count = self
             .live_count
@@ -1104,14 +1195,31 @@ impl ObjectTable {
         };
 
         if let Ok(slot) = self.live_slot(object_id) {
-            if !slot.persistent || slot.version >= entry.directory_version {
+            let same_source = match entry.record_source.as_ref() {
+                Some(source) => self
+                    .heap
+                    .record_matches_mapped_source(slot.current_record, source)?,
+                None => true,
+            };
+            if !slot.persistent
+                || slot.version > entry.directory_version
+                || (slot.version == entry.directory_version && same_source)
+            {
                 return Ok(false);
             }
         }
 
-        TypeLayoutId::new(entry.type_layout_id)
+        let layout = TypeLayoutId::new(entry.type_layout_id)
             .context("persistent object directory entry type layout id cannot be zero")?;
-        self.merge_recovered_type_layouts(&runtime.recovered_type_layouts()?)?;
+        if !is_builtin_type_layout_id(layout) {
+            // An existing local ID is not evidence that its schema matches the
+            // authoritative recovered schema. Register even when present: the
+            // registry checks exact equality before any slot/source is changed.
+            // Fetch only this bounded schema, not a full registry clone.
+            if let Some(recovered) = runtime.recovered_type_layout(layout)? {
+                self.register_type_layout(recovered)?;
+            }
+        }
 
         self.install_persistent_object_directory_entry(entry)?;
         Ok(true)
@@ -1132,8 +1240,7 @@ impl ObjectTable {
     #[cfg(test)]
     pub(crate) fn live_object_ids_for_test(&self) -> Vec<ObjectId> {
         self.slots
-            .iter()
-            .enumerate()
+            .indexed()
             .filter_map(|(index, slot)| {
                 slot.as_ref().map(|_| ObjectId {
                     object_index: u64::try_from(index).unwrap(),
@@ -1500,6 +1607,397 @@ impl ObjectTable {
         self.slots.len()
     }
 
+    /// Restore the durable allocation frontier even when the highest historical
+    /// IDs have no surviving winner. Advancing sparse metadata allocates no slots.
+    pub(crate) fn observe_object_allocation_frontier(&mut self, frontier: u64) -> Result<()> {
+        let len =
+            usize::try_from(frontier).context("object allocation frontier exceeds host usize")?;
+        if len > self.slots.len() {
+            self.slots.resize(len, None);
+        }
+        Ok(())
+    }
+
+    /// Resident slot lookup, without building a set of persistent identities.
+    pub(crate) fn contains_persistent_object(&self, object: ObjectId) -> bool {
+        self.live_slot(object).is_ok_and(|slot| slot.persistent)
+    }
+
+    /// One ordered candidate, including explicit tombstones and volatile slots.
+    /// Unmaterialized ID gaps are skipped by a tree seek, not a high-ID scan.
+    /// The caller must charge one work unit even when `persistent` is false.
+    pub(crate) fn next_gc_slot(&self, after: Option<ObjectId>) -> Option<(ObjectId, bool)> {
+        let bound = match after {
+            Some(id) => Bound::Excluded(usize::try_from(id.object_index).ok()?),
+            None => Bound::Unbounded,
+        };
+        self.slots
+            .entries
+            .range((bound, Bound::Unbounded))
+            .next()
+            .map(|(&index, slot)| {
+                (
+                    ObjectId {
+                        object_index: index as u64,
+                    },
+                    slot.as_ref().is_some_and(|slot| slot.persistent),
+                )
+            })
+    }
+
+    /// Convenience iterator seek. Filtering can inspect multiple candidates;
+    /// budgeted callers must use `next_gc_slot` instead.
+    pub(crate) fn next_persistent_object(&self, mut after: Option<ObjectId>) -> Option<ObjectId> {
+        while let Some((object, persistent)) = self.next_gc_slot(after) {
+            if persistent {
+                return Some(object);
+            }
+            after = Some(object);
+        }
+        None
+    }
+
+    pub(crate) fn next_live_bridge_object(&self, after: Option<u32>) -> Option<(u32, ObjectId)> {
+        let bound = after.map_or(Bound::Unbounded, Bound::Excluded);
+        self.live_bridge_gc_refs_to_objects
+            .range((bound, Bound::Unbounded))
+            .next()
+            .map(|(&handle, &object)| (handle, object))
+    }
+
+    /// An epoch mark in each existing slot replaces an extra full visited set.
+    /// Only one quiescent traversal may own the marks; no online protocol.
+    pub(crate) fn begin_gc_visit_epoch(&mut self) -> Result<u64> {
+        self.next_gc_visit_epoch = self
+            .next_gc_visit_epoch
+            .checked_add(1)
+            .context("object GC visit epoch overflow")?;
+        self.pending_gc_visits = 0;
+        Ok(self.next_gc_visit_epoch)
+    }
+
+    pub(crate) fn mark_gc_visited(&mut self, object: ObjectId, epoch: u64) -> Result<bool> {
+        ensure!(
+            epoch != 0 && epoch == self.next_gc_visit_epoch,
+            "inactive object GC visit epoch"
+        );
+        let index = object_slot_index(object)?;
+        let slot = self
+            .slots
+            .entries
+            .get_mut(&index)
+            .and_then(Option::as_mut)
+            .context("GC visit target is not a live object")?;
+        if slot.gc_visit_epoch == epoch {
+            return Ok(false);
+        }
+        self.pending_gc_visits = self
+            .pending_gc_visits
+            .checked_add(1)
+            .context("pending GC visit count overflow")?;
+        slot.gc_visit_epoch = epoch;
+        Ok(true)
+    }
+
+    pub(crate) fn mark_gc_scanned(&mut self, object: ObjectId, epoch: u64) -> Result<bool> {
+        ensure!(
+            epoch != 0 && epoch == self.next_gc_visit_epoch,
+            "inactive object GC visit epoch"
+        );
+        let index = object_slot_index(object)?;
+        let slot = self
+            .slots
+            .entries
+            .get_mut(&index)
+            .and_then(Option::as_mut)
+            .context("GC scan target is not a live object")?;
+        ensure!(
+            slot.gc_visit_epoch == epoch,
+            "GC scan target was not discovered"
+        );
+        if slot.gc_scanned_epoch == epoch {
+            return Ok(false);
+        }
+        self.pending_gc_visits = self
+            .pending_gc_visits
+            .checked_sub(1)
+            .context("pending GC visit count underflow")?;
+        slot.gc_scanned_epoch = epoch;
+        Ok(true)
+    }
+
+    pub(crate) fn has_pending_gc_visits(&self, epoch: u64) -> Result<bool> {
+        ensure!(
+            epoch != 0 && epoch == self.next_gc_visit_epoch,
+            "inactive object GC visit epoch"
+        );
+        Ok(self.pending_gc_visits != 0)
+    }
+
+    /// One candidate, not an unbounded search for the next gray object. Charge
+    /// work for false candidates too, and wrap at EOF if pending visits remain.
+    pub(crate) fn next_gc_visit_candidate(
+        &self,
+        epoch: u64,
+        after: Option<ObjectId>,
+    ) -> Result<Option<(ObjectId, bool)>> {
+        ensure!(
+            epoch != 0 && epoch == self.next_gc_visit_epoch,
+            "inactive object GC visit epoch"
+        );
+        Ok(self.next_gc_slot(after).map(|(object, _)| {
+            let pending = self
+                .live_slot(object)
+                .is_ok_and(|slot| slot.gc_visit_epoch == epoch && slot.gc_scanned_epoch != epoch);
+            (object, pending)
+        }))
+    }
+
+    /// The caller retains quiescence and supplies authoritative live membership.
+    /// Charges tombstones/nonpersistent slots, retires dead handles, and never
+    /// constructs a full live/dead set. Physical storage is not reclaimed here.
+    /// On membership error the failing candidate remains at the cursor.
+    pub(crate) fn persistent_gc_cleanup_step(
+        &mut self,
+        cursor: &mut ObjectSlotCursor,
+        budget: usize,
+        mut is_live: impl FnMut(ObjectId) -> Result<bool>,
+    ) -> Result<ObjectSlotCleanup> {
+        let mut result = ObjectSlotCleanup {
+            done: cursor.done,
+            ..Default::default()
+        };
+        while !cursor.done && result.inspected < budget {
+            let Some((object, persistent)) = self.next_gc_slot(cursor.after) else {
+                cursor.done = true;
+                result.done = true;
+                break;
+            };
+            if persistent && !is_live(object)? {
+                self.clear_live_slot_for_volatile_gc(object)?;
+                result.removed.push(object);
+            }
+            result.inspected += 1;
+            cursor.after = Some(object);
+        }
+        Ok(result)
+    }
+
+    /// Reconcile only already-materialized slots against the FINAL replayed
+    /// directory. Absence needs a separate proof of death within completed GC
+    /// coverage; a missing index page or live host alias is never such proof.
+    pub(crate) fn reconcile_directory_slots_step(
+        &mut self,
+        cursor: &mut ObjectSlotCursor,
+        budget: usize,
+        mut proven_dead: impl FnMut(ObjectId) -> Result<bool>,
+    ) -> Result<ObjectSlotReconcile> {
+        let runtime = self
+            .shared_region_runtime
+            .clone()
+            .context("directory reconciliation has no runtime")?;
+        runtime.ensure_quiescent_cleaner_admission()?;
+        ensure!(
+            budget > 0,
+            "directory reconciliation requires a positive budget"
+        );
+        let mut result = ObjectSlotReconcile {
+            done: cursor.done,
+            ..Default::default()
+        };
+        while !cursor.done && result.inspected < budget {
+            let Some((object, persistent)) = self.next_gc_slot(cursor.after) else {
+                cursor.done = true;
+                result.done = true;
+                break;
+            };
+            if persistent {
+                match runtime.persistent_object_directory_entry(object)? {
+                    Some(entry) => {
+                        let slot = self.live_slot(object)?;
+                        ensure!(
+                            entry.directory_version >= slot.version,
+                            "recovered directory would downgrade loaded object version"
+                        );
+                        let source = entry
+                            .record_source
+                            .as_ref()
+                            .context("recovered live entry has no source")?;
+                        if entry.directory_version != slot.version
+                            || !self
+                                .heap
+                                .record_matches_mapped_source(slot.current_record, source)?
+                        {
+                            self.install_persistent_object_directory_entry(entry)?;
+                            result.refreshed += 1;
+                        }
+                    }
+                    None => {
+                        ensure!(
+                            proven_dead(object)?,
+                            "loaded object missing from recovered directory without death proof"
+                        );
+                        self.clear_live_slot_for_volatile_gc(object)?;
+                        result.removed += 1;
+                    }
+                }
+            }
+            cursor.after = Some(object);
+            result.inspected += 1;
+        }
+        Ok(result)
+    }
+
+    /// Release obsolete mapped backing after reconciliation. Work counts every
+    /// heap position, including holes and volatile records. Current handles and
+    /// all volatile backing survive; independent backend/view pins remain the
+    /// caller's retirement obligation.
+    pub(crate) fn discard_obsolete_directory_records_step(
+        &mut self,
+        cursor: &mut usize,
+        budget: usize,
+    ) -> Result<ObsoleteRecordCleanup> {
+        self.shared_region_runtime
+            .as_ref()
+            .context("directory cleanup has no runtime")?
+            .ensure_quiescent_cleaner_admission()?;
+        ensure!(
+            budget > 0,
+            "directory record cleanup requires a positive budget"
+        );
+        let mut result = ObsoleteRecordCleanup::default();
+        while result.work < budget {
+            let Some(candidate) = self.heap.record_candidate(*cursor) else {
+                result.done = true;
+                break;
+            };
+            if let Some((handle, header, Some(_))) = candidate {
+                if self
+                    .live_slot(ObjectId {
+                        object_index: header.object_id,
+                    })
+                    .is_ok_and(|slot| slot.current_record == handle)
+                {
+                    result.referenced += 1;
+                } else {
+                    self.heap.discard_unreferenced_record(handle)?;
+                    result.discarded += 1;
+                }
+            }
+            *cursor = cursor
+                .checked_add(1)
+                .context("directory heap cursor overflow")?;
+            result.work += 1;
+        }
+        Ok(result)
+    }
+
+    /// Startup on a new table. No winner vector or directory clone is built.
+    /// The compatibility loader below still materializes one resident slot per
+    /// current object: this does not claim a bounded total object-table cache.
+    pub(crate) fn initialize_external_persistent_directory(
+        &mut self,
+        layouts: &TypeLayoutRegistry,
+        runtime: &TransactionRegionRuntime,
+        allocation_frontier: u64,
+    ) -> Result<()> {
+        ensure!(
+            self.live_count == 0 && self.heap.record_count() == 0,
+            "external directory startup requires an empty object table"
+        );
+        self.merge_recovered_type_layouts(layouts)?;
+        self.observe_object_allocation_frontier(allocation_frontier)?;
+        self.set_shared_region_runtime(Some(runtime.clone()));
+        Ok(())
+    }
+
+    pub(crate) fn load_external_directory_step(
+        &mut self,
+        cursor: &mut ObjectSlotCursor,
+        budget: usize,
+    ) -> Result<ObjectSlotReconcile> {
+        ensure!(
+            budget > 0,
+            "external directory loading requires a positive budget"
+        );
+        let runtime = self
+            .shared_region_runtime
+            .clone()
+            .context("external directory has no runtime")?;
+        let mut result = ObjectSlotReconcile {
+            done: cursor.done,
+            ..Default::default()
+        };
+        while !cursor.done && result.inspected < budget {
+            let Some((id, entry)) = runtime.next_persistent_directory_candidate(cursor.after)?
+            else {
+                cursor.done = true;
+                result.done = true;
+                break;
+            };
+            if let Some(entry) = entry {
+                self.install_persistent_object_directory_entry(entry)?;
+                result.refreshed += 1;
+            }
+            result.inspected += 1;
+            cursor.after = Some(id);
+        }
+        Ok(result)
+    }
+
+    /// Release obsolete heap-record backing only AFTER current mappings have
+    /// been conditionally redirected and refreshed. Current slots are checked
+    /// individually; aliases continue to resolve through those stable slots.
+    /// Holes and unrelated records consume work too. This cannot discharge
+    /// independent backend recovery, layout, or view dependencies.
+    pub(crate) fn discard_obsolete_chunk_records_step(
+        &mut self,
+        cursor: &mut usize,
+        budget: usize,
+        chunk_start: u32,
+        chunk_blocks: u32,
+    ) -> Result<ObsoleteRecordCleanup> {
+        self.shared_region_runtime
+            .as_ref()
+            .context("mixed cleaner has no shared runtime")?
+            .ensure_quiescent_cleaner_admission()?;
+        ensure!(
+            (1..=16).contains(&chunk_blocks),
+            "mixed cleaner chunk bound exceeded"
+        );
+        let end = chunk_start
+            .checked_add(chunk_blocks)
+            .context("mixed cleaner chunk range overflow")?;
+        let mut result = ObsoleteRecordCleanup::default();
+        while result.work < budget {
+            let Some(candidate) = self.heap.record_candidate(*cursor) else {
+                result.done = true;
+                break;
+            };
+            if let Some((handle, header, Some(location))) = candidate {
+                if location.data_block >= chunk_start && location.data_block < end {
+                    let object = ObjectId {
+                        object_index: header.object_id,
+                    };
+                    if self
+                        .live_slot(object)
+                        .is_ok_and(|slot| slot.current_record == handle)
+                    {
+                        result.referenced += 1;
+                    } else {
+                        self.heap.discard_unreferenced_record(handle)?;
+                        result.discarded += 1;
+                    }
+                }
+            }
+            *cursor = cursor
+                .checked_add(1)
+                .context("heap cleanup cursor overflow")?;
+            result.work += 1;
+        }
+        Ok(result)
+    }
+
     pub(crate) fn kind(&self, object_id: ObjectId) -> Result<ObjectKind> {
         Ok(self.live_slot(object_id)?.kind)
     }
@@ -1572,6 +2070,61 @@ impl ObjectTable {
             "shared persistent object current payload must be installed through the shared directory"
         );
         self.update_payload(object_id, payload.clone())
+    }
+
+    pub(crate) fn trace_persistent_slot(
+        &self,
+        object_id: ObjectId,
+        cursor: u64,
+        read_budget: u64,
+    ) -> Result<PersistentTraceSlot> {
+        let slot = self.live_slot(object_id)?;
+        ensure!(
+            slot.persistent,
+            "persistent trace source object is not durable"
+        );
+        let type_layout_id = TypeLayoutId::new(slot.type_layout_id)
+            .context("persistent object table slot type layout id cannot be zero")?;
+        self.validate_type_layout_for_object_kind(slot.kind, type_layout_id)?;
+        let header = self.heap.header(slot.current_record)?;
+        ensure!(
+            header.object_id == object_id.object_index
+                && header.kind == slot.kind as u16
+                && header.type_layout_id == slot.type_layout_id,
+            "persistent trace record does not match object table slot"
+        );
+        let layout = if uses_placeholder_persistent_trace_fallback(type_layout_id) {
+            None
+        } else {
+            Some(self.require_type_layout(type_layout_id)?)
+        };
+        let result = self
+            .heap
+            .trace_slot(slot.current_record, layout, cursor, read_budget)?;
+        if let Some(child) = result.child {
+            ensure!(
+                self.live_slot(child)?.persistent,
+                "persistent trace target object is not durable"
+            );
+        }
+        Ok(result)
+    }
+
+    /// Bounded edge access for runtime-only bridge traversal. Volatile fields
+    /// use their actual ABI tags, while persistent fields retain layout checks.
+    pub(crate) fn trace_runtime_slot(
+        &self,
+        object_id: ObjectId,
+        cursor: u64,
+        read_budget: u64,
+    ) -> Result<PersistentTraceSlot> {
+        let slot = self.live_slot(object_id)?;
+        if slot.persistent {
+            self.trace_persistent_slot(object_id, cursor, read_budget)
+        } else {
+            self.heap
+                .trace_slot(slot.current_record, None, cursor, read_budget)
+        }
     }
 
     pub(crate) fn trace_object_ids(&self, object_id: ObjectId) -> Result<Vec<ObjectId>> {
@@ -1716,6 +2269,8 @@ impl ObjectTable {
             persistent,
             workspace_shared,
             current_record: record,
+            gc_visit_epoch: 0,
+            gc_scanned_epoch: 0,
         });
         Ok(())
     }
@@ -1986,14 +2541,21 @@ impl ObjectTable {
         let was_live = self.slots[index].is_some();
         self.next_version = self.next_version.max(entry.directory_version);
         self.next_record_version = self.next_record_version.max(entry.record_version);
+        let runtime_type_index = entry.runtime_type_index.or_else(|| {
+            self.slots[index]
+                .as_ref()
+                .and_then(|slot| slot.runtime_type_index)
+        });
         self.slots[index] = Some(ObjectTableSlot {
             kind: entry.kind,
             version: entry.directory_version,
             type_layout_id: entry.type_layout_id,
-            runtime_type_index: entry.runtime_type_index,
+            runtime_type_index,
             persistent: true,
             workspace_shared: false,
             current_record: record,
+            gc_visit_epoch: 0,
+            gc_scanned_epoch: 0,
         });
         if !was_live {
             self.free_list.retain(|free| *free != entry.object_id);
@@ -2220,6 +2782,8 @@ impl ObjectTable {
             persistent: true,
             workspace_shared: false,
             current_record: record,
+            gc_visit_epoch: 0,
+            gc_scanned_epoch: 0,
         });
         Ok(object_id)
     }
@@ -2349,6 +2913,7 @@ impl ObjectTable {
         self.next_version = 0;
         self.next_record_version = 0;
         self.live_count = 0;
+        self.pending_gc_visits = 0;
     }
 
     pub(crate) fn rebuild_free_list_holes(&mut self) -> Result<()> {
@@ -2356,7 +2921,9 @@ impl ObjectTable {
         if self.shared_region_runtime.is_some() {
             return Ok(());
         }
-        for (index, slot) in self.slots.iter().enumerate() {
+        // Only explicit tombstones are reusable. Unmaterialized gaps below the
+        // high-water mark are not allocated into a max-ID-sized free list.
+        for (index, slot) in self.slots.indexed() {
             if slot.is_none() {
                 self.free_list.push(ObjectId {
                     object_index: u64::try_from(index).context("slot index does not fit u64")?,
@@ -2367,7 +2934,9 @@ impl ObjectTable {
     }
 
     pub(crate) fn rebuild_volatile_index_from_heap(&mut self) -> Result<()> {
+        let allocation_frontier = self.slots.len();
         self.clear_volatile_index();
+        self.slots.resize(allocation_frontier, None);
 
         let mut latest_by_object =
             BTreeMap::<ObjectId, (object_heap::TxRecordHandle, object_heap::TxObjectHeader)>::new();
@@ -2391,7 +2960,7 @@ impl ObjectTable {
                     .context("object slot range overflow")?,
             )
             .context("object slot range does not fit usize")?;
-            self.slots.resize(slot_len, None);
+            self.slots.resize(slot_len.max(allocation_frontier), None);
         }
 
         for (object_id, (handle, header)) in latest_by_object {
@@ -2406,6 +2975,8 @@ impl ObjectTable {
                 persistent: true,
                 workspace_shared: false,
                 current_record: handle,
+                gc_visit_epoch: 0,
+                gc_scanned_epoch: 0,
             });
             self.live_count = self
                 .live_count
@@ -2478,6 +3049,8 @@ impl ObjectTable {
             persistent: true,
             workspace_shared: false,
             current_record: handle,
+            gc_visit_epoch: 0,
+            gc_scanned_epoch: 0,
         });
         self.live_count = self
             .live_count
@@ -2514,12 +3087,34 @@ impl ObjectTable {
         winners: &[crate::runtime::vm::RecoveredObjectWinner],
         mapped_source: Arc<dyn crate::runtime::vm::block_region::MappedRegionSource>,
     ) -> Result<()> {
+        self.rebuild_from_mapped_recovered_object_winners_selected(
+            recovered_type_layouts,
+            winners,
+            mapped_source,
+            |_| Ok(true),
+        )
+    }
+
+    /// Select without allocating another winner vector or live-identity set.
+    /// The input winner slice and the resident heap index are still unbounded.
+    pub(crate) fn rebuild_from_mapped_recovered_object_winners_selected(
+        &mut self,
+        recovered_type_layouts: &TypeLayoutRegistry,
+        winners: &[crate::runtime::vm::RecoveredObjectWinner],
+        mapped_source: Arc<dyn crate::runtime::vm::block_region::MappedRegionSource>,
+        mut selected: impl FnMut(ObjectId) -> Result<bool>,
+    ) -> Result<()> {
         self.clear_volatile_index();
         self.heap = object_heap::ObjectHeap::default();
         self.install_recovered_type_layouts(recovered_type_layouts)?;
         self.rebuild_slots_for_recovered_winners(winners)?;
 
         for winner in winners {
+            if !selected(ObjectId {
+                object_index: winner.object_id,
+            })? {
+                continue;
+            }
             let mut handle = None;
             winner.with_source_record_bytes(&*mapped_source, &mut |record_bytes| {
                 handle = Some(self.heap.install_mapped_persistent_record(
@@ -3020,7 +3615,7 @@ impl ObjectTable {
 
     pub(crate) fn persistent_object_ids(&self) -> Result<BTreeSet<ObjectId>> {
         let mut objects = BTreeSet::new();
-        for (index, slot) in self.slots.iter().enumerate() {
+        for (index, slot) in self.slots.indexed() {
             if slot.as_ref().is_some_and(|slot| slot.persistent) {
                 objects.insert(ObjectId {
                     object_index: u64::try_from(index)
@@ -3248,5 +3843,498 @@ fn builtin_type_layouts() -> [PersistentTypeLayout; 5] {
 }
 
 fn object_slot_index(object_id: ObjectId) -> Result<usize> {
-    usize::try_from(object_id.object_index).context("object id does not fit host usize")
+    let index =
+        usize::try_from(object_id.object_index).context("object id does not fit host usize")?;
+    ensure!(index < usize::MAX, "object slot high water overflow");
+    Ok(index)
+}
+
+#[cfg(test)]
+mod sparse_gc_access_tests {
+    use super::*;
+
+    fn persistent(table: &mut ObjectTable) -> ObjectId {
+        table
+            .allocate_payload_with_type_layout_id(
+                ObjectPayload::Struct(vec![]),
+                TypeLayoutId::DEFAULT_STRUCT,
+                true,
+            )
+            .unwrap()
+    }
+
+    #[test]
+    fn sparse_gc_high_ids_keep_aliases_and_allocation_frontier() {
+        let runtime = TransactionRegionRuntime::default();
+        let high = (usize::MAX as u64 / 4).min(1 << 40);
+        runtime
+            .observe_persistent_object_allocation_frontier(high)
+            .unwrap();
+        let mut table = ObjectTable::default();
+        table.set_shared_region_runtime(Some(runtime));
+        let object = persistent(&mut table);
+        assert_eq!(object.object_index, high);
+        assert_eq!(table.slot_count(), high as usize + 1);
+        assert_eq!(table.slots.entries.len(), 1);
+        assert!(table.free_list.is_empty());
+        let handle = table.transaction_ref_handle_for_object_id(object).unwrap();
+        assert_eq!(
+            table.transaction_ref_handle_for_object_id(object).unwrap(),
+            handle
+        );
+        assert_eq!(
+            table.object_id_for_transaction_ref_handle(handle).unwrap(),
+            object
+        );
+        assert_eq!(table.next_gc_slot(None), Some((object, true)));
+        assert_eq!(table.next_persistent_object(None), Some(object));
+        assert!(table.free(object).unwrap());
+        assert!(table.object_id_for_transaction_ref_handle(handle).is_err());
+        let replacement = persistent(&mut table);
+        assert_eq!(replacement.object_index, high + 1);
+        assert_ne!(
+            table
+                .transaction_ref_handle_for_object_id(replacement)
+                .unwrap(),
+            handle
+        );
+        assert_eq!(table.slots.entries.len(), 2);
+    }
+
+    #[test]
+    fn sparse_gc_extreme_ids_fail_without_allocation_or_highwater_wrap() {
+        assert!(
+            object_slot_index(ObjectId {
+                object_index: u64::MAX
+            })
+            .is_err()
+        );
+        let runtime = TransactionRegionRuntime::default();
+        runtime
+            .observe_persistent_object_allocation_frontier(u64::MAX)
+            .unwrap();
+        let mut table = ObjectTable::default();
+        table.set_shared_region_runtime(Some(runtime));
+        assert!(
+            table
+                .allocate_payload_with_type_layout_id(
+                    ObjectPayload::Struct(vec![]),
+                    TypeLayoutId::DEFAULT_STRUCT,
+                    true,
+                )
+                .is_err()
+        );
+        assert_eq!(table.slot_count(), 0);
+        assert!(table.slots.entries.is_empty());
+        // The largest representable high-water mark is metadata, not RAM.
+        table.slots.resize(usize::MAX, None);
+        assert_eq!(table.slot_count(), usize::MAX);
+        assert_eq!(table.next_gc_slot(None), None);
+    }
+
+    #[test]
+    fn sparse_gc_cleanup_charges_tombstones_and_volatile_candidates() {
+        let mut table = ObjectTable::default();
+        let tombstone = persistent(&mut table);
+        let volatile = table.allocate_struct(vec![]).unwrap();
+        let dead = persistent(&mut table);
+        table.clear_live_slot_for_volatile_gc(tombstone).unwrap();
+        let runtime = TransactionRegionRuntime::default();
+        let high = (usize::MAX as u64 / 4).min(1 << 40);
+        runtime
+            .observe_persistent_object_allocation_frontier(high)
+            .unwrap();
+        table.set_shared_region_runtime(Some(runtime));
+        let live = persistent(&mut table);
+        let handle = table.transaction_ref_handle_for_object_id(live).unwrap();
+        let mut cursor = ObjectSlotCursor::default();
+        let zero = table
+            .persistent_gc_cleanup_step(&mut cursor, 0, |_| panic!())
+            .unwrap();
+        assert_eq!(zero.inspected, 0);
+        assert_eq!(cursor.after, None);
+        let mut membership_checks = Vec::new();
+        for expected in [tombstone, volatile, dead, live] {
+            let step = table
+                .persistent_gc_cleanup_step(&mut cursor, 1, |id| {
+                    membership_checks.push(id);
+                    Ok(id == live)
+                })
+                .unwrap();
+            assert_eq!(step.inspected, 1);
+            assert_eq!(cursor.after, Some(expected));
+            assert_eq!(
+                step.removed,
+                if expected == dead { vec![dead] } else { vec![] }
+            );
+        }
+        let end = table
+            .persistent_gc_cleanup_step(&mut cursor, 1, |_| panic!())
+            .unwrap();
+        assert!(end.done);
+        assert_eq!(membership_checks, vec![dead, live]);
+        assert_eq!(
+            table.object_id_for_transaction_ref_handle(handle).unwrap(),
+            live
+        );
+        assert!(table.live_slot(volatile).is_ok());
+        assert!(!table.contains_persistent_object(dead));
+        assert_eq!(table.slot_count(), high as usize + 1);
+    }
+
+    #[test]
+    fn sparse_gc_membership_errors_do_not_become_dead_objects() {
+        let mut table = ObjectTable::default();
+        let object = persistent(&mut table);
+        let mut cursor = ObjectSlotCursor::default();
+        assert!(
+            table
+                .persistent_gc_cleanup_step(&mut cursor, 1, |_| {
+                    bail!("missing authoritative live page")
+                })
+                .is_err()
+        );
+        assert_eq!(cursor.after, None);
+        assert!(!cursor.done);
+        assert!(table.contains_persistent_object(object));
+    }
+
+    #[test]
+    fn sparse_gc_runtime_cycle_uses_slot_marks_and_bounded_edges() {
+        let mut table = ObjectTable::default();
+        let a = table.allocate_struct(vec![]).unwrap();
+        let b = table
+            .allocate_struct(vec![ObjectValue::Ref(Some(a))])
+            .unwrap();
+        table
+            .update_payload(
+                a,
+                ObjectPayload::Struct(vec![ObjectValue::Ref(Some(b)), ObjectValue::Ref(Some(b))]),
+            )
+            .unwrap();
+        let epoch = table.begin_gc_visit_epoch().unwrap();
+        assert!(table.mark_gc_visited(a, epoch).unwrap());
+        assert!(!table.mark_gc_visited(a, epoch).unwrap());
+        let stalled = table.trace_runtime_slot(a, 0, 19).unwrap();
+        assert_eq!(stalled.inspected_slots, 0);
+        for cursor in 0..2 {
+            let edge = table.trace_runtime_slot(a, cursor, 20).unwrap();
+            assert_eq!(edge.child, Some(b));
+            assert_eq!(edge.inspected_slots, 1);
+            assert_eq!(table.mark_gc_visited(b, epoch).unwrap(), cursor == 0);
+        }
+        assert!(table.mark_gc_scanned(a, epoch).unwrap());
+        assert!(!table.mark_gc_scanned(a, epoch).unwrap());
+        assert_eq!(
+            table.next_gc_visit_candidate(epoch, None).unwrap(),
+            Some((a, false))
+        );
+        assert_eq!(
+            table.next_gc_visit_candidate(epoch, Some(a)).unwrap(),
+            Some((b, true))
+        );
+        assert_eq!(table.trace_runtime_slot(b, 0, 20).unwrap().child, Some(a));
+        assert!(!table.mark_gc_visited(a, epoch).unwrap());
+        table.mark_gc_scanned(b, epoch).unwrap();
+        assert!(!table.has_pending_gc_visits(epoch).unwrap());
+        let next_epoch = table.begin_gc_visit_epoch().unwrap();
+        assert!(table.mark_gc_visited(a, next_epoch).unwrap());
+        assert!(table.mark_gc_visited(a, epoch).is_err());
+        // Existing volatile collection still retains alias cycles from a root.
+        let report = table.collect_volatile_objects([a]).unwrap();
+        assert_eq!(report.reclaimed_objects, 0);
+        assert_eq!(table.trace_runtime_slot(a, 0, 20).unwrap().child, Some(b));
+    }
+}
+
+#[cfg(test)]
+mod bounded_trace_tests {
+    use super::super::type_layout::StructTraceField;
+    use super::super::{DurableExternIdentity, DurableFuncIdentity};
+    use super::*;
+
+    fn struct_layout(id: u32, kinds: &[TraceSlotKind]) -> PersistentTypeLayout {
+        PersistentTypeLayout::Struct {
+            id: TypeLayoutId::new(id).unwrap(),
+            fingerprint: u64::from(id),
+            body_size: kinds.len() as u32 * 20,
+            fields: kinds
+                .iter()
+                .enumerate()
+                .map(|(index, kind)| StructTraceField {
+                    field_index: index as u32,
+                    field_offset: index as u32 * 20,
+                    value_size: 20,
+                    kind: *kind,
+                })
+                .collect(),
+        }
+    }
+
+    fn allocate(
+        table: &mut ObjectTable,
+        layout: PersistentTypeLayout,
+        payload: ObjectPayload,
+    ) -> ObjectId {
+        let id = layout.id();
+        table.register_type_layout(layout).unwrap();
+        table
+            .allocate_payload_with_type_layout_id(payload, id, true)
+            .unwrap()
+    }
+
+    fn scan(table: &ObjectTable, object: ObjectId) -> (Vec<ObjectId>, u64, u64) {
+        let mut children = Vec::new();
+        let mut cursor = 0;
+        let mut bytes = 0;
+        loop {
+            let step = table.trace_persistent_slot(object, cursor, 20).unwrap();
+            assert!(step.inspected_slots <= 1);
+            assert!(step.bytes_read <= 20);
+            assert_eq!(step.next_cursor, cursor + step.inspected_slots);
+            children.extend(step.child);
+            bytes += step.bytes_read;
+            cursor = step.next_cursor;
+            if step.done {
+                break;
+            }
+            assert_eq!(step.inspected_slots, 1);
+        }
+        assert_eq!(children, table.trace_object_ids(object).unwrap());
+        (children, cursor, bytes)
+    }
+
+    #[test]
+    fn bounded_trace_struct_nulls_cycles_and_inline_leaves() {
+        let mut table = ObjectTable::default();
+        let kinds = [
+            TraceSlotKind::Scalar,
+            TraceSlotKind::ObjectRef,
+            TraceSlotKind::ObjectRef,
+            TraceSlotKind::ObjectRef,
+            TraceSlotKind::ObjectRef,
+            TraceSlotKind::ObjectRef,
+        ];
+        let a = allocate(
+            &mut table,
+            struct_layout(100, &kinds),
+            ObjectPayload::Struct(vec![
+                ObjectValue::I64(123),
+                ObjectValue::Ref(None),
+                ObjectValue::Ref(None),
+                ObjectValue::I31(7),
+                ObjectValue::FuncRef(DurableFuncIdentity {
+                    module_fingerprint: 42,
+                    function_index: 3,
+                    type_layout_id: TypeLayoutId::BUILTIN_FUNC,
+                }),
+                ObjectValue::ExternRef(DurableExternIdentity {
+                    namespace: 1,
+                    handle: 2,
+                    type_layout_id: TypeLayoutId::BUILTIN_EXTERN,
+                }),
+            ]),
+        );
+        let b = allocate(
+            &mut table,
+            struct_layout(101, &[TraceSlotKind::ObjectRef]),
+            ObjectPayload::Struct(vec![ObjectValue::Ref(Some(a))]),
+        );
+        let mut fields = match table.payload(a).unwrap() {
+            ObjectPayload::Struct(fields) => fields,
+            _ => unreachable!(),
+        };
+        fields[1] = ObjectValue::Ref(Some(b));
+        table
+            .update_payload(a, ObjectPayload::Struct(fields))
+            .unwrap();
+        let handle = table.live_slot(a).unwrap().current_record;
+        assert_eq!(scan(&table, a), (vec![b], 6, 100));
+        assert_eq!(scan(&table, b), (vec![a], 1, 20));
+        assert_eq!(table.live_slot(a).unwrap().current_record, handle);
+    }
+
+    #[test]
+    fn bounded_trace_arrays_scalars_and_placeholders() {
+        let mut table = ObjectTable::default();
+        let leaf = table
+            .allocate_payload_with_persistence(ObjectPayload::Struct(vec![]), true)
+            .unwrap();
+        for (id, kind, values, expected_bytes) in [
+            (
+                100,
+                TraceSlotKind::ObjectRef,
+                vec![
+                    ObjectValue::Ref(None),
+                    ObjectValue::I31(9),
+                    ObjectValue::Ref(Some(leaf)),
+                    ObjectValue::Ref(Some(leaf)),
+                ],
+                80,
+            ),
+            (
+                101,
+                TraceSlotKind::Scalar,
+                vec![ObjectValue::I32(7), ObjectValue::I32(8)],
+                0,
+            ),
+            (102, TraceSlotKind::ObjectRef, vec![], 0),
+        ] {
+            let object = allocate(
+                &mut table,
+                PersistentTypeLayout::Array {
+                    id: TypeLayoutId::new(id).unwrap(),
+                    fingerprint: id as u64,
+                    element_size: if kind == TraceSlotKind::Scalar { 4 } else { 20 },
+                    element_kind: kind,
+                },
+                ObjectPayload::Array(values),
+            );
+            assert_eq!(scan(&table, object).2, expected_bytes);
+        }
+        for payload in [
+            ObjectPayload::Struct(vec![ObjectValue::I32(1), ObjectValue::Ref(Some(leaf))]),
+            ObjectPayload::Array(vec![ObjectValue::Ref(None), ObjectValue::Ref(Some(leaf))]),
+        ] {
+            let object = table
+                .allocate_payload_with_persistence(payload, true)
+                .unwrap();
+            assert_eq!(scan(&table, object), (vec![leaf], 2, 40));
+        }
+        assert_eq!(scan(&table, leaf), (vec![], 0, 0));
+    }
+
+    #[test]
+    fn bounded_trace_budget_cursor_and_scalar_progress() {
+        let mut table = ObjectTable::default();
+        let object = allocate(
+            &mut table,
+            struct_layout(100, &[TraceSlotKind::Scalar, TraceSlotKind::ObjectRef]),
+            ObjectPayload::Struct(vec![ObjectValue::I32(1), ObjectValue::Ref(None)]),
+        );
+        let scalar = table.trace_persistent_slot(object, 0, 0).unwrap();
+        assert_eq!(
+            (
+                scalar.inspected_slots,
+                scalar.bytes_read,
+                scalar.next_cursor,
+                scalar.done
+            ),
+            (1, 0, 1, false)
+        );
+        for budget in [0, 1, 19] {
+            let stalled = table.trace_persistent_slot(object, 1, budget).unwrap();
+            assert_eq!(
+                (
+                    stalled.inspected_slots,
+                    stalled.bytes_read,
+                    stalled.next_cursor,
+                    stalled.done
+                ),
+                (0, 0, 1, false)
+            );
+        }
+        let last = table.trace_persistent_slot(object, 1, 20).unwrap();
+        assert_eq!(
+            (
+                last.inspected_slots,
+                last.bytes_read,
+                last.next_cursor,
+                last.done
+            ),
+            (1, 20, 2, true)
+        );
+        let end = table.trace_persistent_slot(object, 2, 0).unwrap();
+        assert_eq!(
+            (
+                end.inspected_slots,
+                end.bytes_read,
+                end.next_cursor,
+                end.done
+            ),
+            (0, 0, 2, true)
+        );
+        assert!(table.trace_persistent_slot(object, 3, 20).is_err());
+        assert!(table.trace_persistent_slot(object, u64::MAX, 20).is_err());
+    }
+
+    #[test]
+    fn bounded_trace_rejects_invalid_and_volatile_targets() {
+        let mut table = ObjectTable::default();
+        let object = allocate(
+            &mut table,
+            struct_layout(100, &[TraceSlotKind::ObjectRef]),
+            ObjectPayload::Struct(vec![ObjectValue::Ref(None)]),
+        );
+        let volatile = table
+            .allocate_payload(ObjectPayload::Struct(vec![]))
+            .unwrap();
+        let dead = table
+            .allocate_payload_with_persistence(ObjectPayload::Struct(vec![]), true)
+            .unwrap();
+        table.free(dead).unwrap();
+        for target in [
+            volatile,
+            dead,
+            ObjectId {
+                object_index: u64::MAX - 1,
+            },
+        ] {
+            table
+                .update_payload(
+                    object,
+                    ObjectPayload::Struct(vec![ObjectValue::Ref(Some(target))]),
+                )
+                .unwrap();
+            assert!(table.trace_persistent_slot(object, 0, 20).is_err());
+        }
+        table
+            .update_payload(object, ObjectPayload::Struct(vec![ObjectValue::I32(7)]))
+            .unwrap();
+        assert!(table.trace_object_ids(object).is_err());
+        assert!(table.trace_persistent_slot(object, 0, 20).is_err());
+        assert!(table.trace_persistent_slot(volatile, 0, 20).is_err());
+        assert!(table.trace_persistent_slot(dead, 0, 20).is_err());
+    }
+
+    #[test]
+    fn bounded_trace_rejects_bad_layout_ranges_and_sizes() {
+        for (offset, size, kind) in [
+            (1, 20, TraceSlotKind::ObjectRef),
+            (0, 8, TraceSlotKind::ObjectRef),
+            (u32::MAX, 20, TraceSlotKind::ObjectRef),
+            (20, 4, TraceSlotKind::Scalar),
+        ] {
+            let mut table = ObjectTable::default();
+            let mut layout = struct_layout(100, &[kind]);
+            if let PersistentTypeLayout::Struct { fields, .. } = &mut layout {
+                fields[0].field_offset = offset;
+                fields[0].value_size = size;
+            }
+            let object = allocate(
+                &mut table,
+                layout,
+                ObjectPayload::Struct(vec![ObjectValue::Ref(None)]),
+            );
+            assert!(table.trace_persistent_slot(object, 0, 20).is_err());
+        }
+        let mut table = ObjectTable::default();
+        let object = allocate(
+            &mut table,
+            PersistentTypeLayout::Array {
+                id: TypeLayoutId::new(100).unwrap(),
+                fingerprint: 100,
+                element_size: 8,
+                element_kind: TraceSlotKind::ObjectRef,
+            },
+            ObjectPayload::Array(vec![ObjectValue::Ref(None)]),
+        );
+        assert!(table.trace_object_ids(object).is_err());
+        assert!(table.trace_persistent_slot(object, 0, 20).is_err());
+        table.slots[object.object_index as usize]
+            .as_mut()
+            .unwrap()
+            .type_layout_id = 999;
+        assert!(table.trace_persistent_slot(object, 0, 20).is_err());
+    }
 }

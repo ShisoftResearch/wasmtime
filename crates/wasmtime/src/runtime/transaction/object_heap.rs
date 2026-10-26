@@ -31,6 +31,15 @@ std::thread_local! {
 pub(crate) struct TxRecordHandle(u64);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct PersistentTraceSlot {
+    pub(crate) child: Option<ObjectId>,
+    pub(crate) inspected_slots: u64,
+    pub(crate) bytes_read: u64,
+    pub(crate) next_cursor: u64,
+    pub(crate) done: bool,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct ObjectRecordLocation {
     pub(crate) chunk_start_block: u32,
     pub(crate) chunk_blocks: u32,
@@ -137,7 +146,10 @@ struct ObjectRecord {
 
 #[derive(Debug, Default)]
 pub(crate) struct ObjectHeap {
-    records: Vec<ObjectRecord>,
+    // Handles are never reused. Clearing an obsolete entry releases its mapped
+    // source and excludes it from heap-index reconstruction.
+    records: Vec<Option<ObjectRecord>>,
+    live_records: usize,
     region: Option<ObjectHeapRegion>,
 }
 
@@ -165,7 +177,8 @@ impl ObjectHeap {
                     payload,
                 )?,
                 ObjectRecordStorage::PersistentMapped { .. } => {
-                    compacted.records.push(record.clone());
+                    compacted.records.push(Some(record.clone()));
+                    compacted.live_records += 1;
                     TxRecordHandle(u64::try_from(compacted.records.len())?)
                 }
             };
@@ -175,7 +188,7 @@ impl ObjectHeap {
     }
 
     pub(crate) fn record_count(&self) -> usize {
-        self.records.len()
+        self.live_records
     }
 
     pub(crate) fn volatile_capacity_bytes(&self) -> usize {
@@ -187,6 +200,7 @@ impl ObjectHeap {
     pub(crate) fn volatile_record_bytes(&self) -> u64 {
         self.records
             .iter()
+            .flatten()
             .filter_map(|record| {
                 matches!(record.storage, ObjectRecordStorage::Volatile { .. })
                     .then_some(record.header.record_len)
@@ -225,7 +239,7 @@ impl ObjectHeap {
         };
         let bytes = serialize_record(&header, array_length, payload)?;
         let location = self.region_mut()?.allocate(&bytes)?;
-        self.records.push(ObjectRecord {
+        self.records.push(Some(ObjectRecord {
             header,
             array_length,
             storage: ObjectRecordStorage::Volatile {
@@ -233,7 +247,8 @@ impl ObjectHeap {
                 location,
                 payload: payload.clone(),
             },
-        });
+        }));
+        self.live_records += 1;
         let handle = u64::try_from(self.records.len()).context("record handle overflow")?;
         Ok(TxRecordHandle(handle))
     }
@@ -241,7 +256,7 @@ impl ObjectHeap {
     pub(crate) fn install_record_bytes(&mut self, bytes: &[u8]) -> Result<TxRecordHandle> {
         let (header, array_length, payload) = decode_record(bytes)?;
         let location = self.region_mut()?.allocate(bytes)?;
-        self.records.push(ObjectRecord {
+        self.records.push(Some(ObjectRecord {
             header,
             array_length,
             storage: ObjectRecordStorage::Volatile {
@@ -249,7 +264,8 @@ impl ObjectHeap {
                 location,
                 payload,
             },
-        });
+        }));
+        self.live_records += 1;
         let handle = u64::try_from(self.records.len()).context("record handle overflow")?;
         Ok(TxRecordHandle(handle))
     }
@@ -268,7 +284,7 @@ impl ObjectHeap {
             data_offset: winner.data_offset,
             record_len: winner.record_len,
         };
-        self.records.push(ObjectRecord {
+        self.records.push(Some(ObjectRecord {
             header,
             array_length,
             storage: ObjectRecordStorage::PersistentMapped {
@@ -277,7 +293,8 @@ impl ObjectHeap {
                 record_len: winner.record_len,
                 location,
             },
-        });
+        }));
+        self.live_records += 1;
         let handle = u64::try_from(self.records.len()).context("record handle overflow")?;
         Ok(TxRecordHandle(handle))
     }
@@ -434,6 +451,30 @@ impl ObjectHeap {
         Ok(self.record_location_from_record(self.record(handle)?))
     }
 
+    /// Physical identity comparison without decoding the object. Relocation
+    /// can change backing storage while retaining every logical version field.
+    pub(crate) fn record_matches_mapped_source(
+        &self,
+        handle: TxRecordHandle,
+        expected: &super::PersistentObjectRecordSource,
+    ) -> Result<bool> {
+        Ok(match &self.record(handle)?.storage {
+            ObjectRecordStorage::PersistentMapped {
+                source,
+                data_record_offset,
+                record_len,
+                location,
+            } => {
+                Arc::ptr_eq(source, &expected.mapped_source)
+                    && u64::try_from(*data_record_offset)? == expected.location.data_record_offset
+                    && *record_len == expected.location.record_len
+                    && location.data_block == expected.location.data_block
+                    && location.data_offset == expected.location.data_offset
+            }
+            ObjectRecordStorage::Volatile { .. } => false,
+        })
+    }
+
     pub(crate) fn record_bytes(&self, handle: TxRecordHandle) -> Result<Vec<u8>> {
         self.with_record_bytes(handle, |bytes| Ok(bytes.to_vec()))
     }
@@ -511,21 +552,167 @@ impl ObjectHeap {
         })
     }
 
+    pub(crate) fn trace_slot(
+        &self,
+        handle: TxRecordHandle,
+        layout: Option<&PersistentTypeLayout>,
+        cursor: u64,
+        read_budget: u64,
+    ) -> Result<PersistentTraceSlot> {
+        let record = self.record(handle)?;
+        let payload_start = payload_offset(record.array_length);
+        let payload_len = usize::try_from(record.header.record_len)?
+            .checked_sub(payload_start)
+            .context("persistent trace record is shorter than its header")?;
+        ensure!(
+            payload_len % OBJECT_VALUE_RECORD_LEN == 0,
+            "persistent trace payload length is not a multiple of object ABI size"
+        );
+        let payload_slots = payload_len / OBJECT_VALUE_RECORD_LEN;
+        if let Some(length) = record.array_length {
+            ensure!(
+                usize::try_from(length)? == payload_slots,
+                "persistent trace array payload length does not match array length"
+            );
+        }
+        let slot_count = match layout {
+            Some(PersistentTypeLayout::Struct { fields, .. }) => fields.len(),
+            Some(PersistentTypeLayout::Scalar { .. }) => 0,
+            Some(PersistentTypeLayout::Array {
+                element_size,
+                element_kind,
+                ..
+            }) => {
+                if *element_kind == TraceSlotKind::ObjectRef {
+                    ensure!(
+                        usize::try_from(*element_size)? == OBJECT_VALUE_RECORD_LEN,
+                        "persistent object-ref array elements must use object value ABI size"
+                    );
+                }
+                payload_slots
+            }
+            None => payload_slots,
+        };
+        let slot_count = u64::try_from(slot_count)?;
+        ensure!(
+            cursor <= slot_count,
+            "persistent trace cursor is out of bounds"
+        );
+        let mut result = PersistentTraceSlot {
+            child: None,
+            inspected_slots: 0,
+            bytes_read: 0,
+            next_cursor: cursor,
+            done: cursor == slot_count,
+        };
+        if result.done {
+            return Ok(result);
+        }
+        let index = usize::try_from(cursor)?;
+        let (offset, kind) = match layout {
+            Some(PersistentTypeLayout::Struct { fields, .. }) => {
+                let field = &fields[index];
+                let offset = usize::try_from(field.field_offset)?;
+                let end = offset
+                    .checked_add(usize::try_from(field.value_size)?)
+                    .context("persistent struct trace field range overflow")?;
+                ensure!(
+                    end <= payload_len,
+                    "persistent struct trace field range exceeds payload length"
+                );
+                if field.kind == TraceSlotKind::ObjectRef {
+                    ensure!(
+                        usize::try_from(field.value_size)? == OBJECT_VALUE_RECORD_LEN,
+                        "persistent struct object-ref field must use object value ABI size"
+                    );
+                }
+                (offset, field.kind)
+            }
+            Some(PersistentTypeLayout::Array { element_kind, .. }) => {
+                (index * OBJECT_VALUE_RECORD_LEN, *element_kind)
+            }
+            None => (index * OBJECT_VALUE_RECORD_LEN, TraceSlotKind::ObjectRef),
+            Some(PersistentTypeLayout::Scalar { .. }) => unreachable!(),
+        };
+        if kind == TraceSlotKind::ObjectRef {
+            if read_budget < OBJECT_VALUE_RECORD_LEN as u64 {
+                return Ok(result);
+            }
+            let offset = payload_start
+                .checked_add(offset)
+                .context("persistent trace slot offset overflow")?;
+            result.child =
+                self.with_record_range(handle, offset, OBJECT_VALUE_RECORD_LEN, |bytes| {
+                    if layout.is_none() {
+                        Ok(match decode_object_value(bytes)? {
+                            ObjectValue::Ref(child) => child,
+                            _ => None,
+                        })
+                    } else {
+                        decode_object_ref_slot(bytes)
+                    }
+                })?;
+            result.bytes_read = OBJECT_VALUE_RECORD_LEN as u64;
+        }
+        result.inspected_slots = 1;
+        result.next_cursor = cursor + 1;
+        result.done = result.next_cursor == slot_count;
+        Ok(result)
+    }
+
     pub(crate) fn published_records(
         &self,
     ) -> impl Iterator<Item = (TxRecordHandle, TxObjectHeader)> + '_ {
-        self.records.iter().enumerate().map(|(index, record)| {
-            (
-                TxRecordHandle(u64::try_from(index + 1).unwrap()),
-                record.header,
-            )
+        self.records
+            .iter()
+            .enumerate()
+            .filter_map(|(index, record)| {
+                record.as_ref().map(|record| {
+                    (
+                        TxRecordHandle(u64::try_from(index + 1).unwrap()),
+                        record.header,
+                    )
+                })
+            })
+    }
+
+    /// One resident record candidate, including a discarded-handle hole. The
+    /// caller charges every index rather than searching for a mapped record.
+    pub(crate) fn record_candidate(
+        &self,
+        index: usize,
+    ) -> Option<Option<(TxRecordHandle, TxObjectHeader, Option<ObjectRecordLocation>)>> {
+        self.records.get(index).map(|record| {
+            record.as_ref().map(|record| {
+                let location = match record.storage {
+                    ObjectRecordStorage::PersistentMapped { location, .. } => Some(location),
+                    ObjectRecordStorage::Volatile { .. } => None,
+                };
+                (TxRecordHandle(index as u64 + 1), record.header, location)
+            })
         })
+    }
+
+    /// Requires caller proof that no current slot, reader, view, or recovery
+    /// consumer holds this handle. Retired handles permanently fail reads.
+    pub(crate) fn discard_unreferenced_record(&mut self, handle: TxRecordHandle) -> Result<bool> {
+        let index = record_index(handle)?;
+        let record = self
+            .records
+            .get_mut(index)
+            .context("discarded record handle out of bounds")?;
+        if record.take().is_none() {
+            return Ok(false);
+        }
+        self.live_records -= 1;
+        Ok(true)
     }
 
     fn record(&self, handle: TxRecordHandle) -> Result<&ObjectRecord> {
         let index = record_index(handle)?;
         self.records
             .get(index)
+            .and_then(Option::as_ref)
             .with_context(|| format!("object heap record is not live: {handle:?}"))
     }
 
@@ -534,12 +721,31 @@ impl ObjectHeap {
         handle: TxRecordHandle,
         f: impl FnOnce(&[u8]) -> Result<T>,
     ) -> Result<T> {
+        let len = usize::try_from(self.record(handle)?.header.record_len)?;
+        self.with_record_range(handle, 0, len, f)
+    }
+
+    fn with_record_range<T>(
+        &self,
+        handle: TxRecordHandle,
+        offset: usize,
+        len: usize,
+        f: impl FnOnce(&[u8]) -> Result<T>,
+    ) -> Result<T> {
         let record = self.record(handle)?;
+        let end = offset
+            .checked_add(len)
+            .context("object record read range overflow")?;
+        ensure!(
+            end <= usize::try_from(record.header.record_len)?,
+            "object record read range is out of bounds"
+        );
         match &record.storage {
-            ObjectRecordStorage::Volatile { offset, .. } => {
-                let bytes = self
-                    .region()?
-                    .read(*offset, usize::try_from(record.header.record_len)?)?;
+            ObjectRecordStorage::Volatile { offset: base, .. } => {
+                let start = base
+                    .checked_add(offset)
+                    .context("object heap read offset overflow")?;
+                let bytes = self.region()?.read(start, len)?;
                 f(&bytes)
             }
             ObjectRecordStorage::PersistentMapped {
@@ -550,19 +756,19 @@ impl ObjectHeap {
             } => {
                 let payload_offset = data_record_offset
                     .checked_add(size_of::<TxDataRecordHeader>())
+                    .and_then(|start| start.checked_add(offset))
                     .context("mapped persistent object payload offset overflow")?;
+                ensure!(
+                    end <= usize::try_from(*record_len)?,
+                    "mapped persistent object read range is out of bounds"
+                );
                 let mut result = None;
                 let mut f = Some(f);
-                source.with_mapped_slice(
-                    payload_offset,
-                    usize::try_from(*record_len)
-                        .context("mapped persistent object record length overflow")?,
-                    &mut |bytes| {
-                        let f = f.take().context("mapped record callback already used")?;
-                        result = Some(f(bytes)?);
-                        Ok(())
-                    },
-                )?;
+                source.with_mapped_slice(payload_offset, len, &mut |bytes| {
+                    let f = f.take().context("mapped record callback already used")?;
+                    result = Some(f(bytes)?);
+                    Ok(())
+                })?;
                 result.context("mapped persistent object record was not read")
             }
         }
@@ -1046,13 +1252,19 @@ fn decode_object_values(bytes: &[u8]) -> Result<Vec<ObjectValue>> {
     );
     bytes
         .chunks_exact(abi_size)
-        .map(|chunk| {
-            let tag = u32::from_le_bytes(chunk[0..4].try_into().unwrap());
-            let low = u64::from_le_bytes(chunk[4..12].try_into().unwrap());
-            let high = u64::from_le_bytes(chunk[12..20].try_into().unwrap());
-            ObjectValueAbi::from_parts(tag, low, high)?.to_object_value()
-        })
+        .map(decode_object_value)
         .collect()
+}
+
+fn decode_object_value(bytes: &[u8]) -> Result<ObjectValue> {
+    ensure!(
+        bytes.len() == OBJECT_VALUE_RECORD_LEN,
+        "persistent object value slot length mismatch"
+    );
+    let tag = u32::from_le_bytes(bytes[0..4].try_into().unwrap());
+    let low = u64::from_le_bytes(bytes[4..12].try_into().unwrap());
+    let high = u64::from_le_bytes(bytes[12..20].try_into().unwrap());
+    ObjectValueAbi::from_parts(tag, low, high)?.to_object_value()
 }
 
 pub(crate) fn trace_object_refs_with_layout(
@@ -1134,10 +1346,7 @@ fn decode_object_ref_slot(bytes: &[u8]) -> Result<Option<ObjectId>> {
         bytes.len() == OBJECT_VALUE_RECORD_LEN,
         "persistent object reference trace slot length mismatch"
     );
-    let tag = u32::from_le_bytes(bytes[0..4].try_into().unwrap());
-    let low = u64::from_le_bytes(bytes[4..12].try_into().unwrap());
-    let high = u64::from_le_bytes(bytes[12..20].try_into().unwrap());
-    match ObjectValueAbi::from_parts(tag, low, high)?.to_object_value()? {
+    match decode_object_value(bytes)? {
         ObjectValue::Ref(object_id) => Ok(object_id),
         ObjectValue::I31(_) | ObjectValue::FuncRef(_) | ObjectValue::ExternRef(_) => Ok(None),
         _ => bail!(
@@ -1210,12 +1419,178 @@ mod tests {
         OBJECT_VALUE_RECORD_LEN, ObjectHeap, ObjectId, ObjectKind, ObjectPayload, ObjectValue,
         TxObjectHeader, encode_object_record, trace_object_refs_with_layout,
     };
+    use crate::prelude::*;
     use crate::runtime::transaction::type_layout::{
         PersistentTypeLayout, StructTraceField, TraceSlotKind, TypeLayoutId,
     };
     use crate::runtime::transaction::{DurableExternIdentity, DurableFuncIdentity};
+    use crate::runtime::vm::block_region::MappedRegionSource;
     use alloc::string::ToString;
+    use alloc::sync::Arc;
     use alloc::vec::Vec;
+    use core::mem::size_of;
+    use std::sync::Mutex;
+
+    #[derive(Debug)]
+    struct SlotReadSource {
+        bytes: Vec<u8>,
+        reads: Mutex<Vec<(usize, usize)>>,
+    }
+
+    impl MappedRegionSource for SlotReadSource {
+        fn with_mapped_slice(
+            &self,
+            offset: usize,
+            len: usize,
+            f: &mut dyn FnMut(&[u8]) -> Result<()>,
+        ) -> Result<()> {
+            ensure!(
+                len <= OBJECT_VALUE_RECORD_LEN,
+                "unbounded object record read"
+            );
+            self.reads.lock().unwrap().push((offset, len));
+            f(self
+                .bytes
+                .get(offset..offset + len)
+                .context("test source read out of bounds")?)
+        }
+    }
+
+    fn mapped_slot_heap(record: &[u8]) -> (ObjectHeap, super::TxRecordHandle, Arc<SlotReadSource>) {
+        let header = TxObjectHeader::read_from_prefix(record).unwrap();
+        let mut bytes = vec![0; size_of::<crate::runtime::vm::TxDataRecordHeader>()];
+        bytes.extend_from_slice(record);
+        let source = Arc::new(SlotReadSource {
+            bytes,
+            reads: Mutex::new(Vec::new()),
+        });
+        let mut heap = ObjectHeap::default();
+        let winner = crate::runtime::vm::RecoveredObjectWinner {
+            object_id: header.object_id,
+            version: header.version,
+            kind: header.kind,
+            type_layout_id: header.type_layout_id,
+            data_block: 1,
+            data_offset: 0,
+            data_record_offset: 0,
+            record_len: record.len() as u64,
+        };
+        let handle = heap
+            .install_mapped_persistent_record(&winner, source.clone(), record)
+            .unwrap();
+        (heap, handle, source)
+    }
+
+    #[test]
+    fn bounded_trace_mapped_array_reads_only_selected_slots() {
+        let values = (0..4096)
+            .map(|index| {
+                ObjectValue::Ref((index % 3 != 0).then_some(ObjectId {
+                    object_index: index % 7,
+                }))
+            })
+            .collect::<Vec<_>>();
+        let layout = PersistentTypeLayout::Array {
+            id: TypeLayoutId::new(100).unwrap(),
+            fingerprint: 100,
+            element_size: 20,
+            element_kind: TraceSlotKind::ObjectRef,
+        };
+        let record = encode_object_record(
+            7,
+            1,
+            ObjectKind::Array as u16,
+            100,
+            &ObjectPayload::Array(values),
+        )
+        .unwrap();
+        let (heap, handle, source) = mapped_slot_heap(&record);
+        let payload_start = super::payload_offset(Some(4096));
+        let mut expected = Vec::new();
+        trace_object_refs_with_layout(&layout, &record[payload_start..], &mut expected).unwrap();
+        super::reset_decode_record_calls_for_test();
+        let stalled = heap.trace_slot(handle, Some(&layout), 2048, 19).unwrap();
+        assert_eq!(
+            (
+                stalled.inspected_slots,
+                stalled.bytes_read,
+                stalled.next_cursor
+            ),
+            (0, 0, 2048)
+        );
+        assert!(source.reads.lock().unwrap().is_empty());
+        let step = heap.trace_slot(handle, Some(&layout), 2048, 20).unwrap();
+        assert_eq!(step.bytes_read, 20);
+        assert_eq!(
+            *source.reads.lock().unwrap(),
+            vec![(
+                size_of::<crate::runtime::vm::TxDataRecordHeader>() + payload_start + 2048 * 20,
+                20,
+            )]
+        );
+        source.reads.lock().unwrap().clear();
+        let mut actual = Vec::new();
+        for cursor in 0..4096 {
+            let step = heap.trace_slot(handle, Some(&layout), cursor, 20).unwrap();
+            assert_eq!(
+                (step.inspected_slots, step.bytes_read, step.next_cursor),
+                (1, 20, cursor + 1)
+            );
+            assert_eq!(step.done, cursor == 4095);
+            actual.extend(step.child);
+        }
+        assert_eq!(actual, expected);
+        assert_eq!(source.reads.lock().unwrap().len(), 4096);
+        assert_eq!(super::decode_record_calls_for_test(), 0);
+        let end = heap.trace_slot(handle, Some(&layout), 4096, 0).unwrap();
+        assert!(end.done);
+        assert_eq!(source.reads.lock().unwrap().len(), 4096);
+    }
+
+    #[test]
+    fn bounded_trace_mapped_rejects_bad_ref_encoding() {
+        let layout = layout_test_struct(vec![object_ref_slot(0)]);
+        for (offset, corrupt) in [
+            (0, u32::MAX.to_le_bytes().to_vec()),
+            (12, 1u64.to_le_bytes().to_vec()),
+        ] {
+            let mut record = encode_object_record(
+                7,
+                1,
+                ObjectKind::Struct as u16,
+                99,
+                &ObjectPayload::Struct(vec![ObjectValue::Ref(None)]),
+            )
+            .unwrap();
+            let start = super::payload_offset(None) + offset;
+            record[start..start + corrupt.len()].copy_from_slice(&corrupt);
+            let (heap, handle, source) = mapped_slot_heap(&record);
+            assert!(heap.trace_slot(handle, Some(&layout), 0, 20).is_err());
+            assert_eq!(source.reads.lock().unwrap().len(), 1);
+            assert!(heap.trace_slot(handle, None, 0, 20).is_err());
+        }
+    }
+
+    #[test]
+    fn bounded_trace_rejects_bad_record_shape_without_payload_reads() {
+        let record = encode_object_record(
+            7,
+            1,
+            ObjectKind::Array as u16,
+            2,
+            &ObjectPayload::Array(vec![ObjectValue::Ref(None)]),
+        )
+        .unwrap();
+        let (mut heap, handle, source) = mapped_slot_heap(&record);
+        heap.records[0].as_mut().unwrap().array_length = Some(2);
+        assert!(heap.trace_slot(handle, None, 0, 20).is_err());
+        heap.records[0].as_mut().unwrap().array_length = Some(1);
+        heap.records[0].as_mut().unwrap().header.record_len -= 1;
+        assert!(heap.trace_slot(handle, None, 0, 20).is_err());
+        heap.records[0].as_mut().unwrap().header.record_len = 0;
+        assert!(heap.trace_slot(handle, None, 0, 20).is_err());
+        assert!(source.reads.lock().unwrap().is_empty());
+    }
 
     fn layout_test_struct(fields: Vec<StructTraceField>) -> PersistentTypeLayout {
         PersistentTypeLayout::Struct {

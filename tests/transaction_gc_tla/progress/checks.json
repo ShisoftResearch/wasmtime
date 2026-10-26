@@ -1,0 +1,8 @@
+[
+  {"name":"progress-safety", "module":"Progress.tla", "config":"Safe.cfg", "expect":"pass"},
+  {"name":"progress-liveness-optional", "module":"Progress.tla", "config":"Liveness.cfg", "expect":"pass"},
+  {"name":"progress-unsafe-cursor", "module":"Progress.tla", "config":"NegativeCursor.cfg", "expect":"invariant", "invariant":"RecoveredPrefix"},
+  {"name":"progress-unsafe-reclaim", "module":"Progress.tla", "config":"NegativeReclaim.cfg", "expect":"invariant", "invariant":"NoReachableReclaimed"},
+  {"name":"progress-unsafe-replay", "module":"Progress.tla", "config":"NegativeReplay.cfg", "expect":"invariant", "invariant":"IdempotentReplay"},
+  {"name":"progress-budget-starvation", "module":"Progress.tla", "config":"NegativeBudget.cfg", "expect":"temporal"}
+]

@@ -1,5 +1,21 @@
+//! Recovery supports addressed PGC snapshots without collecting leaf payloads or
+//! superseded checkpoint bodies. Application candidates spill to a bounded disk
+//! sorter; compatibility output vectors still grow with current winners. Normal
+//! application log-block lists, legacy pending transactions/undo payloads, root
+//! vectors, DGC1 history, and classification remain additional memory bounds to
+//! address before calling whole-runtime recovery bounded.
+//!
+//! With an authoritative directory checkpoint, raw base entries, newer object
+//! publications and relocation tails are externally sorted before source reads.
+//! The current object index stays in a scratch file behind an Arc, without a
+//! final object-winner vector or per-version relocation map. Legacy reopen
+//! without a directory retains its old vectors/map. Nonobject replay outputs,
+//! application stream descriptors and runtime consumers remain separate growth
+//! limits. Application logs remain retained, so counts need no trim baseline.
+//! Missing required committed source data is corruption, never evidence of death.
+
 use super::block_region::{BLOCK_SIZE, BlockRegionBackendView, MappedRegionSource};
-use super::durable_log::BlockKind;
+use super::durable_log::{BlockKind, RecoveredGcRecord};
 use super::{
     DATA_CHUNK_MAGIC, DataChunkHeader, LOG_BLOCK_MAGIC, PackedGranuleDomain, TxDataRecordHeader,
     TxDataRecordRole, TxLogEntry, TxLogEntryRole, packed_granule_domain, unpack_object_granule_id,
@@ -9,10 +25,10 @@ use crate::prelude::*;
 #[cfg(test)]
 use crate::runtime::transaction::PersistentObjectRefRaw;
 use crate::runtime::transaction::{
-    ObjectKind, TxObjectHeader,
+    GcPageRef, ObjectKind, TxObjectHeader,
     type_layout::{TypeLayoutId, TypeLayoutRegistry},
 };
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 
@@ -22,6 +38,18 @@ use super::block_region::{StreamCursor, VMemoryBlockRegion};
 use super::{DataRecordLocation, LogBlockHeader, TMemory};
 use core::mem::size_of;
 
+pub(crate) mod closed_cuts;
+pub(crate) mod committed_scan;
+mod directory_replay;
+pub(crate) mod external_index;
+mod external_records;
+pub(crate) mod manifests;
+pub(crate) mod object_index;
+#[cfg(test)]
+mod paged_tests;
+pub(crate) mod relocations;
+pub(crate) mod winner_index;
+
 #[derive(Debug)]
 pub(crate) struct RecoveredStream {
     pub(crate) stream_id: u32,
@@ -29,7 +57,7 @@ pub(crate) struct RecoveredStream {
     pub(crate) data_chunks: Vec<u32>,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct RecoveryWinner {
     pub(crate) logical_id: u64,
     pub(crate) version: u32,
@@ -39,6 +67,16 @@ pub(crate) struct RecoveryWinner {
 
 #[derive(Debug)]
 pub(crate) struct RecoveredRegion {
+    pub(crate) object_directory:
+        Option<Arc<dyn crate::runtime::transaction::PersistentWinnerDirectory>>,
+    pub(crate) directory_checkpoint:
+        Option<crate::runtime::transaction::persist::DirectoryCheckpointManifest>,
+    pub(crate) directory_allocation_frontier: u64,
+    pub(crate) directory_version_frontier: u64,
+    pub(crate) application_frontier: BTreeMap<u32, u64>,
+    pub(crate) gc_records: Vec<RecoveredGcRecord>,
+    /// Latest addressed snapshot; leaf pages remain in storage, read on demand.
+    pub(crate) gc_manifest: Option<GcPageRef>,
     pub(crate) streams: Vec<RecoveredStream>,
     pub(crate) winners: Vec<RecoveryWinner>,
     pub(crate) object_winners: Vec<RecoveredObjectWinner>,
@@ -118,6 +156,8 @@ pub(crate) struct RecoveredTMemorySizeWinner {
 
 #[derive(Debug, Default)]
 struct StreamReplay {
+    application_commits: u64,
+    gc_records: Vec<RecoveredGcRecord>,
     winners: Vec<RecoveryWinner>,
     tmemory_undo_rollbacks: Vec<RecoveredTMemoryUndoRollback>,
 }
@@ -129,19 +169,7 @@ struct DiscoveredStreamParts {
 }
 
 #[derive(Debug)]
-struct IndexedDataChunk {
-    start_block: u32,
-    end_block_exclusive: u32,
-    chunk_start_byte_offset: usize,
-    chunk_tail_offset: usize,
-    header_boundary_offset: usize,
-}
-
-#[derive(Debug)]
-struct DataChunkIndex {
-    chunks: Vec<IndexedDataChunk>,
-    block_to_chunk: Vec<Option<usize>>,
-}
+struct DataChunkIndex;
 
 #[derive(Debug)]
 struct DiscoveredRegion {
@@ -304,23 +332,60 @@ pub(crate) fn recover_region_with_options(
     options: RecoveryOptions,
 ) -> Result<RecoveredRegion> {
     let discovered = discover_region(region)?;
+    let directory =
+        if discovered.streams.iter().any(|stream| {
+            stream.stream_id == crate::runtime::transaction::persist::GC_DIRECTORY_STREAM
+        }) {
+            directory_replay::discover(region)?
+        } else {
+            None
+        };
+    let gc_manifest = if discovered
+        .streams
+        .iter()
+        .any(|s| s.stream_id == crate::runtime::transaction::PAGED_GC_STREAM)
+    {
+        let mut scan = manifests::LatestManifestCursor::default();
+        while !scan.step(region, 0, 64)? {}
+        scan.latest()
+    } else {
+        None
+    };
     let mut winners = Vec::new();
+    let mut gc_records = Vec::new();
+    let mut application_frontier = BTreeMap::new();
     let mut tmemory_undo_rollbacks = Vec::new();
 
-    let replays = replay_streams(
-        region,
-        &discovered.streams,
-        &discovered.data_chunk_index,
-        options,
-    )?;
+    let (replays, winner_index, object_directory) = if let Some(directory) = &directory {
+        let (replays, winners, objects) =
+            directory_replay::replay(region, &discovered.streams, directory)?;
+        (replays, winners, Some(objects))
+    } else {
+        let (replays, winners) = replay_streams_into_index(
+            region,
+            &discovered.streams,
+            &discovered.data_chunk_index,
+            options,
+        )?;
+        (replays, winners, None)
+    };
     #[cfg(test)]
     let mut recovery_worker_nodes_for_test = replays.worker_nodes;
-    for replay in replays.value {
+    for (stream, replay) in discovered.streams.iter().zip(replays.value) {
+        if replay.application_commits > 0 {
+            application_frontier.insert(stream.stream_id, replay.application_commits);
+        }
+        gc_records.extend(replay.gc_records);
         tmemory_undo_rollbacks.extend(replay.tmemory_undo_rollbacks);
-        winners.extend(replay.winners);
     }
-
-    let winners = reduce_recovery_winners_vec(winners)?;
+    // Compatibility output is O(current winners), not O(all publications).
+    // Consumers can instead retain the external index and iterate bounded pages.
+    let mut winner_cursor = winner_index::WinnerPageCursor::default();
+    while !winner_cursor.step(winner_index.as_ref(), 1024, &mut |winner| {
+        winners.push(winner);
+        Ok(())
+    })? {}
+    validate_gc_record_identities(&gc_records)?;
     let classified =
         classify_recovered_winners(region, &discovered.data_chunk_index, &winners, options)?;
     #[cfg(test)]
@@ -328,10 +393,28 @@ pub(crate) fn recover_region_with_options(
     let classified = classified.value;
 
     Ok(RecoveredRegion {
+        directory_allocation_frontier: directory
+            .as_ref()
+            .map_or(0, |d| d.manifest.allocation_frontier)
+            .max(
+                object_directory
+                    .as_ref()
+                    .map_or(0, |d| d.allocation_frontier),
+            ),
+        directory_version_frontier: object_directory
+            .as_ref()
+            .map_or(0, |d| d.directory_frontier),
+        object_directory: object_directory
+            .map(|d| d as Arc<dyn crate::runtime::transaction::PersistentWinnerDirectory>),
+        directory_checkpoint: directory.map(|d| d.manifest),
+        application_frontier,
+        gc_records,
+        gc_manifest,
         next_stream_id: discovered
             .streams
             .iter()
             .map(|stream| stream.stream_id)
+            .filter(|stream| closed_cuts::is_application_log_stream(*stream))
             .max()
             .unwrap_or(0)
             + 1,
@@ -346,6 +429,44 @@ pub(crate) fn recover_region_with_options(
         #[cfg(test)]
         recovery_worker_nodes_for_test,
     })
+}
+
+fn validate_gc_record_identities(records: &[RecoveredGcRecord]) -> Result<()> {
+    let mut identities = BTreeSet::new();
+    for record in records {
+        ensure!(
+            identities.insert((record.epoch, record.sequence)),
+            "duplicate committed GC record"
+        );
+    }
+    Ok(())
+}
+
+pub(crate) fn committed_metadata_locations(
+    region: &BlockRegionBackendView<'_>,
+) -> Result<BTreeSet<(u32, u32)>> {
+    let discovered = discover_region(region)?;
+    let mut metadata = Vec::new();
+    let replays = replay_streams(
+        region,
+        &discovered.streams,
+        &discovered.data_chunk_index,
+        RecoveryOptions {
+            parallelism: RecoveryParallelism::Serial,
+        },
+    )?;
+    for replay in replays.value {
+        metadata.extend(replay.winners.into_iter().filter(|winner| {
+            !matches!(
+                packed_granule_domain(winner.logical_id),
+                Ok(PackedGranuleDomain::TStruct | PackedGranuleDomain::TArray)
+            )
+        }));
+    }
+    Ok(reduce_recovery_winners_vec(metadata)?
+        .into_iter()
+        .map(|winner| (winner.data_block, winner.data_offset))
+        .collect())
 }
 
 fn reduce_recovery_winners_vec(mut winners: Vec<RecoveryWinner>) -> Result<Vec<RecoveryWinner>> {
@@ -538,18 +659,67 @@ fn replay_streams(
     data_chunk_index: &DataChunkIndex,
     options: RecoveryOptions,
 ) -> Result<RecoveryPhaseResult<Vec<StreamReplay>>> {
+    replay_streams_with_sink(region, streams, data_chunk_index, options, None)
+}
+
+fn replay_streams_into_index(
+    region: &BlockRegionBackendView<'_>,
+    streams: &[RecoveredStream],
+    data_chunk_index: &DataChunkIndex,
+    options: RecoveryOptions,
+) -> Result<(
+    RecoveryPhaseResult<Vec<StreamReplay>>,
+    Arc<external_index::FileWinnerIndex>,
+)> {
+    let builder = std::sync::Mutex::new(external_index::ExternalWinnerBuilder::new(
+        &std::env::temp_dir(),
+        4096,
+    )?);
+    let replays =
+        replay_streams_with_sink(region, streams, data_chunk_index, options, Some(&builder))?;
+    let mut merge = builder
+        .into_inner()
+        .map_err(|_| format_err!("recovery winner builder mutex poisoned"))?
+        .finish()?;
+    while !merge.step(1024)? {}
+    let index = merge
+        .index()
+        .context("external recovery winner construction incomplete")?;
+    Ok((replays, index))
+}
+
+fn replay_streams_with_sink(
+    region: &BlockRegionBackendView<'_>,
+    streams: &[RecoveredStream],
+    data_chunk_index: &DataChunkIndex,
+    options: RecoveryOptions,
+    winner_sink: Option<&std::sync::Mutex<external_index::ExternalWinnerBuilder>>,
+) -> Result<RecoveryPhaseResult<Vec<StreamReplay>>> {
+    let relocations = relocations::recover_relocations(region, streams)?;
     let worker_count = recovery_worker_count(options, streams.len());
-    if worker_count == 1 {
-        return Ok(RecoveryPhaseResult {
+    let result = if worker_count == 1 {
+        RecoveryPhaseResult {
             value: streams
                 .iter()
-                .map(|stream| replay_stream(region, stream, data_chunk_index))
+                .map(|stream| {
+                    replay_stream(region, stream, data_chunk_index, &relocations, winner_sink)
+                })
                 .collect::<Result<Vec<_>>>()?,
             #[cfg(test)]
             worker_nodes: Vec::new(),
-        });
-    }
-    replay_streams_parallel(region, streams, data_chunk_index, worker_count)
+        }
+    } else {
+        replay_streams_parallel(
+            region,
+            streams,
+            data_chunk_index,
+            worker_count,
+            &relocations,
+            winner_sink,
+        )?
+    };
+    relocations.validate_origins()?;
+    Ok(result)
 }
 
 fn replay_streams_parallel(
@@ -557,6 +727,8 @@ fn replay_streams_parallel(
     streams: &[RecoveredStream],
     data_chunk_index: &DataChunkIndex,
     worker_count: usize,
+    relocations: &relocations::RelocationIndex,
+    winner_sink: Option<&std::sync::Mutex<external_index::ExternalWinnerBuilder>>,
 ) -> Result<RecoveryPhaseResult<Vec<StreamReplay>>> {
     let phase = std::thread::scope(
         |scope| -> Result<RecoveryPhaseResult<Vec<(usize, StreamReplay)>>> {
@@ -568,7 +740,13 @@ fn replay_streams_parallel(
                         for index in range {
                             out.push((
                                 index,
-                                replay_stream(region, &streams[index], data_chunk_index)?,
+                                replay_stream(
+                                    region,
+                                    &streams[index],
+                                    data_chunk_index,
+                                    relocations,
+                                    winner_sink,
+                                )?,
                             ));
                         }
                         Ok(RecoveryWorkerBatch::from_current_thread(out))
@@ -662,6 +840,13 @@ impl RecoveredRegion {
         let mut block_base = 0u32;
         let mut composite_segments = Vec::with_capacity(inputs.len());
         let mut streams = Vec::new();
+        let mut gc_records = Vec::new();
+        let mut gc_manifest = None;
+        let mut object_directory = None;
+        let mut directory_checkpoint = None;
+        let mut directory_allocation_frontier = 0;
+        let mut directory_version_frontier = 0;
+        let mut application_frontier = BTreeMap::<u32, u64>::new();
         let mut winners = Vec::new();
         let mut object_winners = Vec::new();
         let mut type_layouts = TypeLayoutRegistry::default();
@@ -670,7 +855,17 @@ impl RecoveredRegion {
         #[cfg(test)]
         let mut recovery_worker_nodes_for_test = Vec::new();
 
-        for mut input in inputs {
+        for (region_index, mut input) in inputs.into_iter().enumerate() {
+            if input.recovered.object_directory.is_some() {
+                ensure!(
+                    region_index == 0 && object_directory.is_none(),
+                    "directory checkpoint recovery currently supports region zero only"
+                );
+                object_directory = input.recovered.object_directory.take();
+                directory_checkpoint = input.recovered.directory_checkpoint;
+                directory_allocation_frontier = input.recovered.directory_allocation_frontier;
+                directory_version_frontier = input.recovered.directory_version_frontier;
+            }
             ensure!(
                 input.mapped_len % BLOCK_SIZE == 0,
                 "recovered region mapped length must be block-aligned"
@@ -680,6 +875,12 @@ impl RecoveredRegion {
                 u32::try_from(block_count).context("recovered region block count overflow")?;
 
             adjust_recovered_region_offsets(&mut input.recovered, byte_base, block_base)?;
+            if let Some(mut reference) = input.recovered.gc_manifest {
+                // Addressed refs remain region-local; composite byte offsets
+                // apply only to the compatibility application winner vectors.
+                reference.region = u32::try_from(region_index)?;
+                manifests::select_latest_ref(&mut gc_manifest, reference)?;
+            }
             #[cfg(test)]
             recovery_worker_nodes_for_test.extend(
                 input
@@ -689,6 +890,13 @@ impl RecoveredRegion {
                     .copied(),
             );
             winners.extend(input.recovered.winners);
+            gc_records.extend(input.recovered.gc_records);
+            for (stream_id, commits) in input.recovered.application_frontier {
+                let total = application_frontier.entry(stream_id).or_default();
+                *total = total
+                    .checked_add(commits)
+                    .context("merged application frontier count overflow")?;
+            }
             object_winners.extend(input.recovered.object_winners);
             merge_type_layout_registries(&mut type_layouts, &input.recovered.type_layouts)?;
             streams.extend(input.recovered.streams);
@@ -712,11 +920,23 @@ impl RecoveredRegion {
             byte_base,
         )) as Arc<dyn MappedRegionSource>;
         let winners = reduce_recovery_winners_vec(winners)?;
+        validate_gc_record_identities(&gc_records)?;
         let object_winners = reduce_recovered_object_winners_vec(object_winners)?;
+        ensure!(
+            object_directory.is_none() || object_winners.is_empty(),
+            "directory checkpoint with application objects in other regions is unsupported"
+        );
         let classified =
             classify_recovered_winners_from_source(composite_source.as_ref(), &winners)?;
 
         Ok(RecoveredRegion {
+            object_directory,
+            directory_checkpoint,
+            directory_allocation_frontier,
+            directory_version_frontier,
+            application_frontier,
+            gc_records,
+            gc_manifest,
             streams,
             winners,
             object_winners,
@@ -737,6 +957,10 @@ impl RecoveredRegion {
     }
 
     pub(crate) fn committed_object_winners(&self) -> Result<Vec<RecoveredObjectWinner>> {
+        ensure!(
+            self.object_directory.is_none(),
+            "paged object recovery requires its directory handle"
+        );
         Ok(self.object_winners.clone())
     }
 
@@ -1330,11 +1554,8 @@ fn chunk_tail_offset(
 }
 
 impl DataChunkIndex {
-    fn new(num_blocks: usize) -> Self {
-        Self {
-            chunks: Vec::new(),
-            block_to_chunk: vec![None; num_blocks],
-        }
+    fn new(_num_blocks: usize) -> Self {
+        Self
     }
 
     fn push_chunk(
@@ -1350,29 +1571,12 @@ impl DataChunkIndex {
             .context("transactional data chunk range overflow")?;
         let start_block_index =
             usize::try_from(start_block).context("transactional data chunk start overflow")?;
-        let end_block_exclusive = start_block
-            .checked_add(
-                u32::try_from(chunk_blocks)
-                    .context("transactional data chunk end block conversion overflow")?,
-            )
-            .context("transactional data chunk end block overflow")?;
-        let chunk_start_byte_offset = cursor
-            .checked_mul(region.block_size())
-            .context("transactional data chunk byte offset overflow")?;
-        let chunk_tail_offset = chunk_tail_offset(region, header)?;
-        let chunk_index = self.chunks.len();
+        chunk_tail_offset(region, header)?;
+        ensure!(
+            chunk_end <= region.num_blocks() && start_block_index == cursor,
+            "transactional chunk index extent mismatch"
+        );
 
-        for block in start_block_index..chunk_end {
-            self.block_to_chunk[block] = Some(chunk_index);
-        }
-
-        self.chunks.push(IndexedDataChunk {
-            start_block,
-            end_block_exclusive,
-            chunk_start_byte_offset,
-            chunk_tail_offset,
-            header_boundary_offset: size_of::<DataChunkHeader>(),
-        });
         Ok(())
     }
 
@@ -1389,19 +1593,36 @@ impl DataChunkIndex {
             "publication data offset exceeds block size"
         );
 
-        let chunk_index = self
-            .block_to_chunk
-            .get(block)
-            .copied()
-            .flatten()
-            .context("publication data record is not inside a data chunk")?;
-        let chunk = &self.chunks[chunk_index];
-        let chunk_start_block =
-            usize::try_from(chunk.start_block).context("publication chunk start overflow")?;
-        let chunk_end_block_exclusive =
-            usize::try_from(chunk.end_block_exclusive).context("publication chunk end overflow")?;
+        // The persistent block table already supplies this address mapping.
+        // Read one chunk header instead of rebuilding a block-sized RAM index.
+        let meta = region.block_meta(data_block)?;
         ensure!(
-            block >= chunk_start_block && block < chunk_end_block_exclusive,
+            meta.is_active_or_sealed()?
+                && matches!(meta.kind()?, BlockKind::ObjectData | BlockKind::LinearUndo),
+            "publication data record is not inside a data chunk"
+        );
+        let start = region.block_meta(meta.chunk_start)?;
+        ensure!(
+            start.is_active_or_sealed()?
+                && start.kind == meta.kind
+                && start.chunk_start == meta.chunk_start
+                && start.chunk_blocks == meta.chunk_blocks
+                && start.generation == meta.generation,
+            "publication data chunk identity mismatch"
+        );
+        let header = region.data_chunk_header(meta.chunk_start)?;
+        ensure!(
+            header.magic == DATA_CHUNK_MAGIC && header.chunk_blocks == meta.chunk_blocks,
+            "publication data chunk header mismatch"
+        );
+        let chunk_start_block = meta.chunk_start as usize;
+        let chunk_end_block_exclusive = chunk_start_block
+            .checked_add(meta.chunk_blocks as usize)
+            .context("publication chunk end overflow")?;
+        ensure!(
+            block >= chunk_start_block
+                && block < chunk_end_block_exclusive
+                && chunk_end_block_exclusive <= region.num_blocks(),
             "publication data record is not inside a data chunk"
         );
 
@@ -1411,24 +1632,25 @@ impl DataChunkIndex {
             .and_then(|offset| offset.checked_add(in_block))
             .context("publication data record offset overflow")?;
         ensure!(
-            in_chunk >= chunk.header_boundary_offset,
+            in_chunk >= size_of::<DataChunkHeader>(),
             "publication data record points into data chunk header"
         );
         let record_end = in_chunk
             .checked_add(size_of::<TxDataRecordHeader>())
             .context("publication data record offset overflow")?;
         ensure!(
-            record_end <= chunk.chunk_tail_offset,
+            record_end <= chunk_tail_offset(region, header)?,
             "publication data record is not fully inside a data chunk"
         );
 
-        let record_offset = chunk
-            .chunk_start_byte_offset
+        let chunk_start_byte_offset = chunk_start_block
+            .checked_mul(region.block_size())
+            .context("publication chunk offset overflow")?;
+        let record_offset = chunk_start_byte_offset
             .checked_add(in_chunk)
             .context("publication data record offset overflow")?;
-        let chunk_tail_offset = chunk
-            .chunk_start_byte_offset
-            .checked_add(chunk.chunk_tail_offset)
+        let chunk_tail_offset = chunk_start_byte_offset
+            .checked_add(chunk_tail_offset(region, header)?)
             .context("publication data record offset overflow")?;
         Ok((record_offset, chunk_tail_offset))
     }
@@ -1453,11 +1675,19 @@ fn discover_region(region: &BlockRegionBackendView<'_>) -> Result<DiscoveredRegi
                     continue;
                 }
                 let header = region.log_block_header(start_block)?;
-                streams
-                    .entry(header.stream_id)
-                    .or_default()
-                    .log_blocks
-                    .push((header.block_seq, start_block));
+                let blocks = &mut streams.entry(header.stream_id).or_default().log_blocks;
+                if matches!(
+                    header.stream_id,
+                    crate::runtime::transaction::PAGED_GC_STREAM
+                        | crate::runtime::transaction::GC_RELOCATION_STREAM
+                        | crate::runtime::transaction::persist::GC_DIRECTORY_STREAM
+                ) {
+                    // PGC discovery scans physical headers independently and
+                    // needs no vector of historical log blocks for replay.
+                    retain_latest_gc_part(blocks, header.block_seq, start_block)?;
+                } else {
+                    blocks.push((header.block_seq, start_block));
+                }
                 block += 1;
             }
             DATA_CHUNK_MAGIC => {
@@ -1467,12 +1697,27 @@ fn discover_region(region: &BlockRegionBackendView<'_>) -> Result<DiscoveredRegi
                 }
                 let header = region.data_chunk_header(start_block)?;
                 let chunk_blocks = validated_chunk_blocks(region, block, start_block, header)?;
-                streams
-                    .entry(header.stream_id)
-                    .or_default()
-                    .data_chunks
-                    .push((header.chunk_seq, start_block));
-                data_chunk_index.push_chunk(region, block, start_block, chunk_blocks, header)?;
+                let chunks = &mut streams.entry(header.stream_id).or_default().data_chunks;
+                if matches!(
+                    header.stream_id & 0x3fff_ffff,
+                    crate::runtime::transaction::PAGED_GC_STREAM
+                        | crate::runtime::transaction::GC_RELOCATION_STREAM
+                        | crate::runtime::transaction::GC_COPY_STREAM
+                        | crate::runtime::transaction::persist::GC_DIRECTORY_STREAM
+                ) {
+                    retain_latest_gc_part(chunks, header.chunk_seq, start_block)?;
+                    // Addressed GC pages use their own validated reader. They
+                    // are never application publications or DGC1 replay data.
+                } else {
+                    chunks.push((header.chunk_seq, start_block));
+                    data_chunk_index.push_chunk(
+                        region,
+                        block,
+                        start_block,
+                        chunk_blocks,
+                        header,
+                    )?;
+                }
                 block += chunk_blocks;
             }
             _ => {
@@ -1506,9 +1751,24 @@ fn discover_region(region: &BlockRegionBackendView<'_>) -> Result<DiscoveredRegi
     })
 }
 
+fn retain_latest_gc_part(parts: &mut Vec<(u32, u32)>, sequence: u32, block: u32) -> Result<()> {
+    if let Some(&(old_sequence, old_block)) = parts.first() {
+        ensure!(
+            sequence != old_sequence || block == old_block,
+            "duplicate paged GC stream block sequence"
+        );
+        if sequence <= old_sequence {
+            return Ok(());
+        }
+        parts.clear();
+    }
+    parts.push((sequence, block));
+    Ok(())
+}
+
 fn expected_data_kind(role: TxLogEntryRole) -> BlockKind {
     match role {
-        TxLogEntryRole::TObjectPub => BlockKind::ObjectData,
+        TxLogEntryRole::TObjectPub | TxLogEntryRole::Gc => BlockKind::ObjectData,
         TxLogEntryRole::TMemoryUndo => BlockKind::LinearUndo,
     }
 }
@@ -1531,8 +1791,22 @@ fn replay_stream(
     region: &BlockRegionBackendView<'_>,
     stream: &RecoveredStream,
     data_chunk_index: &DataChunkIndex,
+    relocations: &relocations::RelocationIndex,
+    winner_sink: Option<&std::sync::Mutex<external_index::ExternalWinnerBuilder>>,
 ) -> Result<StreamReplay> {
     let mut replay = StreamReplay::default();
+    // PGC owns an exclusive stream of independent full-snapshot publications.
+    // Its latest committed manifest is validated by the bounded manifest scan
+    // before this compatibility replay. Never decode its superseded payloads
+    // into DGC1 history, winners, or application commit counts.
+    if matches!(
+        stream.stream_id,
+        crate::runtime::transaction::PAGED_GC_STREAM
+            | crate::runtime::transaction::GC_RELOCATION_STREAM
+            | crate::runtime::transaction::persist::GC_DIRECTORY_STREAM
+    ) {
+        return Ok(replay);
+    }
     let mut pending: Option<PendingTransaction> = None;
 
     for &log_block in &stream.log_blocks {
@@ -1563,19 +1837,62 @@ fn replay_stream(
             });
 
             if is_final_lp(entry) {
+                if entry.role()? != TxLogEntryRole::Gc {
+                    replay.application_commits = replay
+                        .application_commits
+                        .checked_add(1)
+                        .context("application frontier count overflow")?;
+                }
                 txn.entries.push(entry);
                 for committed in &txn.entries {
-                    if !validate_entry_data_block(region, *committed)? {
+                    // Resolve physical moves before touching retired originals.
+                    // Ordinary same-version publication conflict policy stays
+                    // in the existing winner reducer below.
+                    let original = *committed;
+                    let committed = relocations.redirect(region, original)?;
+                    if !validate_entry_data_block(region, committed)? {
+                        ensure!(
+                            committed.role()? != TxLogEntryRole::Gc,
+                            "committed GC data generation or block kind mismatch"
+                        );
                         continue;
                     }
-                    validate_committed_entry(region, data_chunk_index, *committed)?;
+                    validate_committed_entry(region, data_chunk_index, committed)?;
                     if committed.role()? == TxLogEntryRole::TObjectPub {
-                        replay.winners.push(RecoveryWinner {
+                        let winner = RecoveryWinner {
                             logical_id: committed.logical_id,
                             version: committed.version,
                             data_block: committed.data_block,
                             data_offset: committed.data_offset,
-                        });
+                        };
+                        if let Some(sink) = winner_sink {
+                            sink.lock()
+                                .map_err(|_| format_err!("recovery winner builder mutex poisoned"))?
+                                .push_with_origin(
+                                    winner,
+                                    original.data_block,
+                                    original.data_offset,
+                                )?;
+                        } else {
+                            replay.winners.push(winner);
+                        }
+                    } else if committed.role()? == TxLogEntryRole::Gc {
+                        with_publication_payload(
+                            region,
+                            data_chunk_index,
+                            committed.data_block,
+                            committed.data_offset,
+                            &mut |header, _, payload| {
+                                validate_gc_record_blocks(region, committed, payload.len())?;
+                                replay.gc_records.push(RecoveredGcRecord::decode(
+                                    header,
+                                    payload,
+                                    stream.stream_id,
+                                    committed,
+                                )?);
+                                Ok(())
+                            },
+                        )?;
                     }
                 }
                 pending = None;
@@ -1596,6 +1913,44 @@ fn replay_stream(
     }
 
     Ok(replay)
+}
+
+fn validate_gc_record_blocks(
+    region: &BlockRegionBackendView<'_>,
+    entry: TxLogEntry,
+    payload_len: usize,
+) -> Result<()> {
+    let first = region.block_meta(entry.data_block)?;
+    let record_end = (entry.data_offset as usize)
+        .checked_add(size_of::<TxDataRecordHeader>())
+        .and_then(|offset| offset.checked_add(payload_len))
+        .context("GC record block range overflow")?;
+    let last = entry
+        .data_block
+        .checked_add(u32::try_from((record_end - 1) / region.block_size())?)
+        .context("GC record block range overflow")?;
+    ensure!(
+        first.chunk_start <= entry.data_block
+            && last
+                < first
+                    .chunk_start
+                    .checked_add(first.chunk_blocks)
+                    .context("GC chunk block range overflow")?,
+        "GC record extends outside chunk identity"
+    );
+    for block in first.chunk_start..=last {
+        let meta = region.block_meta(block)?;
+        ensure!(
+            meta.is_active_or_sealed()?
+                && meta.kind()? == BlockKind::ObjectData
+                && meta.generation == entry.data_block_generation()
+                && meta.chunk_start == first.chunk_start
+                && meta.chunk_blocks == first.chunk_blocks
+                && meta.owner_thread == first.owner_thread,
+            "GC record chunk identity or generation mismatch"
+        );
+    }
+    Ok(())
 }
 
 fn validate_committed_entry(
@@ -1633,6 +1988,10 @@ fn validate_committed_entry(
         TxLogEntryRole::TMemoryUndo => ensure!(
             data_header.role()? == TxDataRecordRole::TMemoryUndo,
             "tmemory undo data record has non-undo role"
+        ),
+        TxLogEntryRole::Gc => ensure!(
+            data_header.role()? == TxDataRecordRole::Gc,
+            "GC data record has non-GC role"
         ),
     }
 
@@ -1723,6 +2082,208 @@ mod tests {
     use crate::runtime::vm::{
         PackedGranuleDomain, pack_object_granule_id, pack_tmemory_size_logical_id,
     };
+
+    fn append_gc_for_test(
+        region: &mut VMemoryBlockRegion,
+        record: &RecoveredGcRecord,
+        committed: bool,
+    ) -> DataRecordLocation {
+        let stream = region.stream_cursor(record.stream_id);
+        let location = region
+            .append_data_record(stream, &record.encode().unwrap())
+            .unwrap();
+        let mut entry = TxLogEntry::new(
+            record.epoch,
+            record.txid,
+            (record.txid << 1) | u32::from(committed),
+            location.data_block,
+            location.data_offset,
+        );
+        entry.set_role(TxLogEntryRole::Gc);
+        entry
+            .set_data_block_generation(region.block_meta(location.data_block).unwrap().generation)
+            .unwrap();
+        entry.seal_crc32();
+        region.append_log_entry(stream, entry).unwrap();
+        location
+    }
+
+    fn gc_record_for_test(
+        stream_id: u32,
+        txid: u32,
+        epoch: u64,
+        sequence: u64,
+    ) -> RecoveredGcRecord {
+        RecoveredGcRecord {
+            stream_id,
+            txid,
+            epoch,
+            sequence,
+            payload: vec![11, 22, 33],
+        }
+    }
+
+    #[test]
+    fn gc_recovery_replays_committed_batch_in_append_order() {
+        let mut region = VMemoryBlockRegion::new_for_test(32).unwrap();
+        let first = gc_record_for_test(7, 1, 9, 4);
+        let second = gc_record_for_test(7, 1, 3, 8);
+        append_gc_for_test(&mut region, &first, false);
+        append_gc_for_test(&mut region, &second, true);
+        let recovered = recover_region_for_test(&region).unwrap();
+        assert_eq!(recovered.gc_records, vec![first, second]);
+        assert!(recovered.winners.is_empty());
+        assert!(recovered.object_winners.is_empty());
+        assert!(recovered.application_frontier.is_empty());
+    }
+
+    #[test]
+    fn gc_application_frontier_counts_retired_application_commit() {
+        let region = sample_region_with_stale_generation_committed_entry();
+        let recovered = recover_region_for_test(&region).unwrap();
+        assert!(recovered.winners.is_empty());
+        assert_eq!(recovered.application_frontier, BTreeMap::from([(1, 1)]));
+    }
+
+    #[test]
+    fn gc_application_frontier_excludes_uncommitted_application_tail() {
+        let region = sample_region_with_trailing_uncommitted_tx();
+        let recovered = recover_region_for_test(&region).unwrap();
+        assert_eq!(recovered.application_frontier, BTreeMap::from([(1, 1)]));
+    }
+
+    #[test]
+    fn gc_application_frontier_merges_same_stream_across_regions() {
+        let mut first = synthetic_type_layout_region_input(struct_layout(22));
+        first.recovered.application_frontier = BTreeMap::from([(7, 2), (8, 3)]);
+        let mut second = synthetic_type_layout_region_input(struct_layout(22));
+        second.recovered.application_frontier = BTreeMap::from([(7, 4), (9, 5)]);
+        let recovered = RecoveredRegion::merge_region_set(vec![first, second]).unwrap();
+        assert_eq!(
+            recovered.application_frontier,
+            BTreeMap::from([(7, 6), (8, 3), (9, 5)])
+        );
+    }
+
+    #[test]
+    fn gc_recovery_ignores_torn_uncommitted_batch() {
+        let mut region = VMemoryBlockRegion::new_for_test(32).unwrap();
+        let first = gc_record_for_test(7, 1, 1, 0);
+        append_gc_for_test(&mut region, &first, true);
+        let location = append_gc_for_test(&mut region, &gc_record_for_test(7, 2, 1, 1), false);
+        append_gc_for_test(&mut region, &gc_record_for_test(7, 2, 1, 2), false);
+        rewrite_data_record_header(&mut region, location, |header| {
+            header.payload_len = u32::MAX
+        });
+        assert_eq!(
+            recover_region_for_test(&region).unwrap().gc_records,
+            vec![first.clone()]
+        );
+        let last = gc_record_for_test(7, 3, 2, 0);
+        append_gc_for_test(&mut region, &last, true);
+        assert_eq!(
+            recover_region_for_test(&region).unwrap().gc_records,
+            vec![first, last]
+        );
+    }
+
+    #[test]
+    fn gc_recovery_rejects_duplicate_identity_across_streams() {
+        let mut region = VMemoryBlockRegion::new_for_test(32).unwrap();
+        append_gc_for_test(&mut region, &gc_record_for_test(7, 1, 1, 0), true);
+        append_gc_for_test(&mut region, &gc_record_for_test(8, 2, 1, 0), true);
+        assert!(
+            recover_region_for_test(&region)
+                .unwrap_err()
+                .to_string()
+                .contains("duplicate committed GC record")
+        );
+    }
+
+    #[test]
+    fn gc_recovery_rejects_stale_generation() {
+        let mut region = VMemoryBlockRegion::new_for_test(32).unwrap();
+        let location = append_gc_for_test(&mut region, &gc_record_for_test(7, 1, 1, 0), true);
+        region
+            .bump_block_generation_for_test(location.data_block)
+            .unwrap();
+        assert!(
+            recover_region_for_test(&region)
+                .unwrap_err()
+                .to_string()
+                .contains("generation or block kind mismatch")
+        );
+    }
+
+    #[test]
+    fn gc_recovery_rejects_stale_continuation_block_generation() {
+        let mut region = VMemoryBlockRegion::new_for_test(32).unwrap();
+        let mut record = gc_record_for_test(7, 1, 1, 0);
+        record.payload = vec![0x5a; 2 * BLOCK_SIZE];
+        let location = append_gc_for_test(&mut region, &record, true);
+        region
+            .bump_block_generation_for_test(location.data_block + 1)
+            .unwrap();
+        assert!(
+            recover_region_for_test(&region)
+                .unwrap_err()
+                .to_string()
+                .contains("chunk identity or generation mismatch")
+        );
+    }
+
+    #[test]
+    fn gc_recovery_rejects_mismatched_stream_identity() {
+        let mut region = VMemoryBlockRegion::new_for_test(32).unwrap();
+        let record = gc_record_for_test(8, 1, 1, 0);
+        let stream = region.stream_cursor(7);
+        let location = region
+            .append_data_record(stream, &record.encode().unwrap())
+            .unwrap();
+        let mut entry = TxLogEntry::new(1, 1, 3, location.data_block, location.data_offset);
+        entry.set_role(TxLogEntryRole::Gc);
+        entry
+            .set_data_block_generation(region.block_meta(location.data_block).unwrap().generation)
+            .unwrap();
+        entry.seal_crc32();
+        region.append_log_entry(stream, entry).unwrap();
+        assert!(
+            recover_region_for_test(&region)
+                .unwrap_err()
+                .to_string()
+                .contains("GC record stream identity mismatch")
+        );
+    }
+
+    #[test]
+    fn gc_recovery_rejects_corrupt_committed_payload() {
+        let mut region = VMemoryBlockRegion::new_for_test(32).unwrap();
+        let location = append_gc_for_test(&mut region, &gc_record_for_test(7, 1, 1, 0), true);
+        let offset = location.data_block as usize * BLOCK_SIZE
+            + location.data_offset as usize
+            + size_of::<TxDataRecordHeader>()
+            + 12;
+        region.write(offset, &[0xff]).unwrap();
+        assert!(
+            recover_region_for_test(&region)
+                .unwrap_err()
+                .to_string()
+                .contains("GC record checksum mismatch")
+        );
+    }
+
+    #[test]
+    fn gc_recovery_rejects_mismatched_data_identity() {
+        let mut region = VMemoryBlockRegion::new_for_test(32).unwrap();
+        let location = append_gc_for_test(&mut region, &gc_record_for_test(7, 1, 1, 0), true);
+        rewrite_data_record_header(&mut region, location, |header| header.logical_id += 1);
+        assert!(
+            recover_region_for_test(&region)
+                .unwrap_err()
+                .to_string()
+                .contains("logical id does not match")
+        );
+    }
 
     #[test]
     fn recovery_discovers_streams_from_chunk_starts() {
@@ -2074,6 +2635,11 @@ mod tests {
             recovered_parallel.object_winners
         );
         assert_eq!(
+            recovered_serial.application_frontier,
+            recovered_parallel.application_frontier
+        );
+        assert_eq!(recovered_serial.gc_records, recovered_parallel.gc_records);
+        assert_eq!(
             recovered_serial.root_object_ids,
             recovered_parallel.root_object_ids
         );
@@ -2238,6 +2804,13 @@ mod tests {
     #[test]
     fn recovery_file_backed_tmemory_pages_uses_max_across_legacy_owner_keys() {
         let recovered = RecoveredRegion {
+            application_frontier: BTreeMap::new(),
+            gc_records: Vec::new(),
+            gc_manifest: None,
+            object_directory: None,
+            directory_checkpoint: None,
+            directory_allocation_frontier: 0,
+            directory_version_frontier: 0,
             streams: Vec::new(),
             winners: Vec::new(),
             object_winners: Vec::new(),
@@ -2485,6 +3058,13 @@ mod tests {
         let logical_id = pack_object_granule_id(PackedGranuleDomain::TStruct, 41).unwrap();
         let input = RecoveredRegionInput {
             recovered: RecoveredRegion {
+                application_frontier: BTreeMap::new(),
+                gc_records: Vec::new(),
+                gc_manifest: None,
+                object_directory: None,
+                directory_checkpoint: None,
+                directory_allocation_frontier: 0,
+                directory_version_frontier: 0,
                 streams: Vec::new(),
                 winners: vec![RecoveryWinner {
                     logical_id,
@@ -3885,6 +4465,13 @@ mod tests {
         );
         RecoveredRegionInput {
             recovered: RecoveredRegion {
+                application_frontier: BTreeMap::new(),
+                gc_records: Vec::new(),
+                gc_manifest: None,
+                object_directory: None,
+                directory_checkpoint: None,
+                directory_allocation_frontier: 0,
+                directory_version_frontier: 0,
                 streams: Vec::new(),
                 winners: Vec::new(),
                 object_winners: vec![winner],
@@ -3911,6 +4498,13 @@ mod tests {
         type_layouts.insert(layout).unwrap();
         RecoveredRegionInput {
             recovered: RecoveredRegion {
+                application_frontier: BTreeMap::new(),
+                gc_records: Vec::new(),
+                gc_manifest: None,
+                object_directory: None,
+                directory_checkpoint: None,
+                directory_allocation_frontier: 0,
+                directory_version_frontier: 0,
                 streams: Vec::new(),
                 winners: Vec::new(),
                 object_winners: Vec::new(),
@@ -3960,6 +4554,13 @@ mod tests {
         );
         RecoveredRegionInput {
             recovered: RecoveredRegion {
+                application_frontier: BTreeMap::new(),
+                gc_records: Vec::new(),
+                gc_manifest: None,
+                object_directory: None,
+                directory_checkpoint: None,
+                directory_allocation_frontier: 0,
+                directory_version_frontier: 0,
                 streams: Vec::new(),
                 winners: vec![root_winner, tmemory_size_winner],
                 object_winners: Vec::new(),

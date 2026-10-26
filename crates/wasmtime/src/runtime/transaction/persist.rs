@@ -7,6 +7,7 @@ use crate::runtime::transaction::config::TMemoryRegionConfig;
 use crate::runtime::transaction::type_layout::{
     PersistentTypeLayout, TypeLayoutId, TypeLayoutRegistry,
 };
+pub(crate) use crate::runtime::vm::block_region::RecoveredGcRecord;
 use crate::runtime::vm::block_region::{
     BlockRegionBackendView, DaxPmemBlockRegion, FileBackedMemoryBlockRegion,
     StorageCoordinationKey, StreamCursor,
@@ -22,6 +23,17 @@ use alloc::vec::Vec;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
+
+mod gc_directory_retirement;
+pub(crate) use gc_directory_retirement::*;
+mod gc_directory;
+pub(crate) use gc_directory::*;
+mod gc_pages;
+pub(crate) use gc_pages::*;
+mod gc_retirement;
+pub(crate) use gc_retirement::*;
+mod gc_copy;
+pub(crate) use gc_copy::*;
 
 #[cfg(test)]
 use super::persist_region_set::MultiRegionDurableLogBackend;
@@ -535,6 +547,119 @@ pub(crate) struct TxDurableLog {
 /// fence primitives for log entries and role-specific data records. File-backed
 /// storage is one implementation of this trait, not a separate commit path.
 pub(crate) trait TxDurableLogBackend: core::fmt::Debug + Send + Sync {
+    #[cfg(test)]
+    fn force_gc_stream_rollover_for_test(&mut self, _: u32, _: bool, _: bool) -> Result<()> {
+        bail!("rollover hook requires native backend")
+    }
+
+    fn retire_directory_dependencies_step(
+        &mut self,
+        _: &CommittedDirectoryCheckpoint,
+        _: &mut DirectoryRetirementCursor,
+        _: usize,
+        _: &mut dyn FnMut(GcPageRef) -> Result<bool>,
+        _: &mut dyn FnMut(DirectorySourceRef) -> Result<bool>,
+    ) -> Result<GcRetirementReport> {
+        bail!("directory retirement requires native storage")
+    }
+    fn gc_next_maintenance_txid(&mut self, _: u32) -> Result<u32> {
+        bail!("directory checkpoints require native storage")
+    }
+    fn ensure_gc_relocation_region(&self, _: u32) -> Result<()> {
+        bail!("durable backend does not support relocation publication")
+    }
+    fn next_gc_object_chunk(
+        &self,
+        _: &mut GcObjectChunkScanCursor,
+        _: usize,
+    ) -> Result<GcObjectChunkScan> {
+        bail!("durable backend does not support bounded mixed chunk selection")
+    }
+    fn gc_object_chunk_record(&self, _: GcObjectChunkRef, _: u64) -> Result<GcObjectChunkRead> {
+        bail!("durable backend does not support bounded mixed chunk reads")
+    }
+    fn retire_mixed_object_chunk_step(
+        &mut self,
+        _: &mut GcMixedRetirementCursor,
+        _: usize,
+        _: &mut dyn FnMut(GcObjectRecordRef) -> Result<bool>,
+    ) -> Result<GcMixedRetirementReport> {
+        bail!("durable backend does not support bounded mixed chunk retirement")
+    }
+    fn gc_next_relocation_txid(&mut self, _: u32) -> Result<u32> {
+        bail!("durable backend does not support relocation identities")
+    }
+    fn describe_gc_object_source(
+        &self,
+        _: PersistentRecoveredRecordLocation,
+    ) -> Result<GcObjectRecordRef> {
+        bail!("durable backend does not support bounded object copies")
+    }
+    fn validate_gc_object_ref(&self, _: GcObjectRecordRef) -> Result<()> {
+        bail!("durable backend does not support object copy validation")
+    }
+    fn begin_gc_object_copy(&mut self, _: GcObjectRecordRef) -> Result<GcObjectCopy> {
+        bail!("durable backend does not support object copy allocation")
+    }
+    fn gc_copy_object_step(&mut self, _: &mut GcObjectCopy, _: usize) -> Result<bool> {
+        bail!("durable backend does not support object copy increments")
+    }
+    fn finish_gc_object_copy(
+        &mut self,
+        _: &GcObjectCopy,
+    ) -> Result<(GcObjectRecordRef, super::PersistentObjectRecordSource)> {
+        bail!("durable backend does not support object copy publication")
+    }
+    fn verify_gc_manifest_candidate(&self, _candidate: GcManifestCandidate) -> Result<()> {
+        bail!("durable backend cannot verify a GC publication address")
+    }
+    fn retire_gc_history_step(
+        &mut self,
+        _cursor: &mut GcHistoryRetirementCursor,
+        _work: usize,
+        _retain: &mut dyn FnMut(GcPageRef) -> Result<bool>,
+    ) -> Result<GcRetirementReport> {
+        bail!("durable backend does not support GC history retirement")
+    }
+    fn retire_dead_object_chunks_step(
+        &mut self,
+        _cursor: &mut GcObjectRetirementCursor,
+        _work: usize,
+        _retain: &mut dyn FnMut(u64) -> Result<bool>,
+    ) -> Result<GcRetirementReport> {
+        bail!("durable backend does not support bounded object retirement")
+    }
+    fn flush_gc_dependencies(&mut self) -> Result<()> {
+        self.flush_data()?;
+        self.fence()
+    }
+    fn gc_reader_regions(
+        &self,
+    ) -> Result<Vec<crate::runtime::vm::block_region::MappedGcReadBackend>> {
+        bail!("durable backend does not expose mapped GC readers")
+    }
+    fn gc_storage_incarnation(&self, _region: u32) -> Result<StorageIncarnation> {
+        bail!("durable backend does not support addressed GC pages")
+    }
+    fn read_gc_record_bytes(&self, _reference: GcPageRef) -> Result<Vec<u8>> {
+        bail!("durable backend does not support addressed GC reads")
+    }
+    fn scan_gc_manifests_step(
+        &self,
+        _cursor: &mut GcManifestScanCursor,
+        _work: usize,
+    ) -> Result<GcManifestScan> {
+        bail!("durable backend does not support bounded GC manifest discovery")
+    }
+    fn gc_last_commit_position(&self, _stream: u32) -> Result<GcCommittedPosition> {
+        bail!("durable backend does not expose GC commit positions")
+    }
+    fn recover_gc_records(&self) -> Result<Vec<RecoveredGcRecord>> {
+        Ok(self
+            .recover_region_snapshot()?
+            .context("durable backend does not support GC recovery")?
+            .gc_records)
+    }
     fn ensure_type_layout(&mut self, layout: &PersistentTypeLayout) -> Result<()>;
     fn has_type_layout(&self, id: TypeLayoutId) -> Result<bool>;
     fn append_data_record(
@@ -648,6 +773,29 @@ pub(crate) struct MultiRegionRecoveryTimingForTest {
 }
 
 pub(super) trait DurableRegionStorage: core::fmt::Debug + Send + Sync {
+    #[cfg(test)]
+    fn force_gc_stream_rollover_for_test(&mut self, _: u32, _: bool, _: bool) -> Result<()> {
+        bail!("rollover hook requires native region")
+    }
+
+    fn gc_chunk_is_writable(&self, _: u32) -> Result<bool> {
+        Ok(true)
+    }
+    fn gc_reserve_raw_copy(&mut self, _: u32) -> Result<(u32, u32, u32, u32)> {
+        bail!("durable region does not support raw copy reservation")
+    }
+    fn gc_write_raw_copy(&mut self, _: GcObjectRecordRef, _: usize, _: &[u8]) -> Result<()> {
+        bail!("durable region does not support raw copy writes")
+    }
+    fn gc_finish_raw_copy(&mut self, _: GcObjectRecordRef) -> Result<()> {
+        bail!("durable region does not support raw copy completion")
+    }
+    fn gc_retire_generation(&mut self, _block: u32, _generation: u32, _log: bool) -> Result<bool> {
+        bail!("durable region does not support generation-bound GC retirement")
+    }
+    fn last_log_entry(&self, _stream: StreamCursor) -> Result<Option<TxLogEntry>> {
+        bail!("durable region does not support checking GC transaction boundaries")
+    }
     fn storage_incarnation(&self) -> Result<StorageIncarnation>;
     fn storage_coordination_key(&self) -> Result<StorageCoordinationKey>;
     fn stream_cursor(&mut self, stream_id: u32) -> StreamCursor;
@@ -699,10 +847,25 @@ pub(super) trait DurableRegionStorage: core::fmt::Debug + Send + Sync {
     fn view(&self) -> BlockRegionBackendView<'_>;
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 struct InMemoryTxDurableLog {
     streams: BTreeMap<u32, TxDurableStreamState>,
     type_layouts: TypeLayoutRegistry,
+    incarnation: StorageIncarnation,
+}
+
+impl Default for InMemoryTxDurableLog {
+    fn default() -> Self {
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        Self {
+            streams: BTreeMap::new(),
+            type_layouts: TypeLayoutRegistry::default(),
+            incarnation: StorageIncarnation {
+                high: u64::MAX,
+                low: NEXT.fetch_add(1, Ordering::Relaxed),
+            },
+        }
+    }
 }
 
 #[derive(Debug, Default)]
@@ -722,6 +885,7 @@ pub(super) struct DurableRegionLog<R> {
     // Serializes durable image mutations across independent mappings and
     // storage recreation. Allocation additionally refreshes shared metadata.
     shared_allocator_lock: Option<Arc<Mutex<()>>>,
+    last_gc_commit: Option<GcCommittedPosition>,
 }
 
 pub(crate) struct TxDurableLogSink<'a> {
@@ -736,6 +900,49 @@ impl Default for TxDurableLog {
 }
 
 impl TxDurableLog {
+    pub(crate) fn append_gc_record(
+        &mut self,
+        stream_id: u32,
+        txid: u32,
+        epoch: u64,
+        sequence: u64,
+        payload: &[u8],
+    ) -> Result<()> {
+        DurableDataStream::ObjectPublication.file_backed_stream_id(stream_id)?;
+        let record = RecoveredGcRecord {
+            stream_id,
+            txid,
+            epoch,
+            sequence,
+            payload: payload.to_vec(),
+        }
+        .encode()?;
+        let pointer = self.storage.append_data_record(
+            stream_id,
+            DurableDataStream::ObjectPublication,
+            &record,
+        )?;
+        self.storage.flush_data()?;
+        self.storage.fence()?;
+        let mut entry = TxLogEntry::new(
+            epoch,
+            txid,
+            (txid << 1) | 1,
+            pointer.data_block,
+            pointer.data_offset,
+        );
+        entry.set_role(TxLogEntryRole::Gc);
+        entry.set_data_block_generation(pointer.data_block_generation)?;
+        entry.seal_crc32();
+        self.storage.append_log_entry(stream_id, entry)?;
+        self.storage.flush_log()?;
+        self.storage.fence()
+    }
+
+    pub(crate) fn recover_gc_records(&self) -> Result<Vec<RecoveredGcRecord>> {
+        self.storage.recover_gc_records()
+    }
+
     pub(crate) fn with_backend<B>(backend: B) -> Self
     where
         B: TxDurableLogBackend + 'static,
@@ -913,6 +1120,7 @@ impl TxDurableLog {
             &crate::runtime::vm::RecoveredRegion,
             Arc<dyn crate::runtime::vm::block_region::MappedRegionSource>,
             u32,
+            GcPageReader,
         ) -> Result<T>,
     ) -> Result<T> {
         let mut backend = open_bound_file_backed_region(path, Some(shared_allocator_lock))?;
@@ -933,8 +1141,9 @@ impl TxDurableLog {
             .mapped_region_source()
             .context("recovered file-backed region does not expose a mapped region source")?;
         let mapped_blocks = backend.mapped_block_len()?;
+        let reader = GcPageReader::from_region_view(&backend.region.view())?;
         let log = Self::from_file_backed_backend(backend);
-        transition(log, &recovered, mapped_source, mapped_blocks)
+        transition(log, &recovered, mapped_source, mapped_blocks, reader)
     }
 
     fn open_file_backed_with_shared_allocator_lock(
@@ -1107,7 +1316,185 @@ impl TxDurableLog {
     }
 }
 
+fn validate_gc_transaction_boundary(entry: TxLogEntry, previous: Option<TxLogEntry>) -> Result<()> {
+    if entry.role()? != TxLogEntryRole::Gc || entry.tx_meta & 1 == 0 {
+        return Ok(());
+    }
+    if let Some(previous) = previous {
+        ensure!(
+            previous.validate_crc32(),
+            "corrupt preceding GC transaction boundary"
+        );
+        ensure!(
+            previous.tx_meta & 1 != 0 || previous.tx_meta >> 1 != entry.tx_meta >> 1,
+            "GC transaction id collides with an incomplete transaction"
+        );
+    }
+    Ok(())
+}
+
 impl TxDurableLogBackend for InMemoryTxDurableLog {
+    fn verify_gc_manifest_candidate(&self, candidate: GcManifestCandidate) -> Result<()> {
+        let entry = self
+            .streams
+            .get(&PAGED_GC_STREAM)
+            .and_then(|stream| stream.log_entries.get(candidate.position.entry as usize))
+            .context("GC manifest commit no longer exists")?;
+        ensure!(
+            candidate.position.region == 0
+                && candidate.position.stream == PAGED_GC_STREAM
+                && entry.validate_crc32()
+                && entry.tx_meta & 1 != 0
+                && entry.role()? == TxLogEntryRole::Gc
+                && entry.logical_id == candidate.reference.epoch
+                && entry.version == candidate.reference.txid
+                && entry.data_block == candidate.reference.block
+                && entry.data_offset == candidate.reference.offset,
+            "GC manifest commit identity mismatch"
+        );
+        self.read_gc_record_bytes(candidate.reference).map(|_| ())
+    }
+    fn gc_storage_incarnation(&self, region: u32) -> Result<StorageIncarnation> {
+        ensure!(region == 0, "in-memory GC region is out of bounds");
+        Ok(self.incarnation)
+    }
+
+    fn read_gc_record_bytes(&self, reference: GcPageRef) -> Result<Vec<u8>> {
+        reference.validate()?;
+        ensure!(
+            reference.region == 0
+                && reference.incarnation_high == self.incarnation.high
+                && reference.incarnation_low == self.incarnation.low
+                && reference.generation == 0
+                && reference.offset == 0
+                && reference.chunk == reference.block,
+            "in-memory GC page storage identity mismatch"
+        );
+        let bytes = self
+            .streams
+            .get(&reference.stream)
+            .and_then(|stream| stream.data_records.get(reference.block as usize))
+            .context("missing addressed in-memory GC page")?;
+        ensure!(
+            bytes.len() == reference.len as usize,
+            "in-memory GC page length mismatch"
+        );
+        Ok(bytes.clone())
+    }
+
+    fn gc_last_commit_position(&self, stream: u32) -> Result<GcCommittedPosition> {
+        let entries = &self
+            .streams
+            .get(&stream)
+            .context("missing GC log stream")?
+            .log_entries;
+        let index = entries
+            .len()
+            .checked_sub(1)
+            .context("empty GC log stream")?;
+        Ok(GcCommittedPosition {
+            incarnation_high: self.incarnation.high,
+            incarnation_low: self.incarnation.low,
+            region: 0,
+            stream,
+            log_block: 0,
+            log_generation: 0,
+            block_sequence: 0,
+            entry: u32::try_from(index)?,
+        })
+    }
+
+    fn scan_gc_manifests_step(
+        &self,
+        cursor: &mut GcManifestScanCursor,
+        work: usize,
+    ) -> Result<GcManifestScan> {
+        let mut result = GcManifestScan::default();
+        let Some(stream) = self.streams.get(&PAGED_GC_STREAM) else {
+            cursor.done = true;
+            result.done = true;
+            return Ok(result);
+        };
+        while !cursor.done && result.work < work {
+            let Some(&entry) = stream.log_entries.get(cursor.entry as usize) else {
+                cursor.done = true;
+                break;
+            };
+            let index = cursor.entry;
+            cursor.entry = cursor
+                .entry
+                .checked_add(1)
+                .context("GC scan entry overflow")?;
+            result.work += 1;
+            ensure!(
+                entry.validate_crc32()
+                    && entry.role()? == TxLogEntryRole::Gc
+                    && entry.tx_meta & 1 != 0,
+                "invalid in-memory paged GC commit"
+            );
+            let bytes = stream
+                .data_records
+                .get(entry.data_block as usize)
+                .context("missing GC manifest data")?;
+            let reference = gc_pages::in_memory_manifest_ref(self.incarnation, entry, bytes)?;
+            result.candidates.push(GcManifestCandidate {
+                reference,
+                position: GcCommittedPosition {
+                    incarnation_high: self.incarnation.high,
+                    incarnation_low: self.incarnation.low,
+                    region: 0,
+                    stream: PAGED_GC_STREAM,
+                    log_block: 0,
+                    log_generation: 0,
+                    block_sequence: 0,
+                    entry: index,
+                },
+            });
+        }
+        result.done = cursor.done;
+        Ok(result)
+    }
+    fn recover_gc_records(&self) -> Result<Vec<RecoveredGcRecord>> {
+        let mut records = Vec::new();
+        let mut identities = BTreeSet::new();
+        for (&stream_id, stream) in &self.streams {
+            let mut pending = Vec::<TxLogEntry>::new();
+            for &entry in &stream.log_entries {
+                ensure!(entry.validate_crc32(), "corrupt transaction log entry");
+                if pending
+                    .last()
+                    .is_some_and(|last| last.tx_meta >> 1 != entry.tx_meta >> 1)
+                {
+                    pending.clear();
+                }
+                pending.push(entry);
+                if entry.tx_meta & 1 == 0 {
+                    continue;
+                }
+                for committed in pending.drain(..) {
+                    if committed.role()? != TxLogEntryRole::Gc {
+                        continue;
+                    }
+                    ensure!(
+                        committed.data_offset == 0 && committed.data_block_generation() == 0,
+                        "GC data location mismatch"
+                    );
+                    let bytes = stream
+                        .data_records
+                        .get(usize::try_from(committed.data_block)?)
+                        .context("missing GC data record")?;
+                    let record = RecoveredGcRecord::decode_record(bytes, stream_id, committed)?;
+                    ensure!(
+                        identities.insert((record.epoch, record.sequence)),
+                        "duplicate committed GC record"
+                    );
+                    records.push(record);
+                }
+            }
+        }
+        Ok(records)
+    }
+
     fn ensure_type_layout(&mut self, layout: &PersistentTypeLayout) -> Result<()> {
         self.type_layouts.insert(layout.clone())
     }
@@ -1140,6 +1527,7 @@ impl TxDurableLogBackend for InMemoryTxDurableLog {
 
     fn append_log_entry(&mut self, transaction_stream_id: u32, entry: TxLogEntry) -> Result<()> {
         let state = self.streams.entry(transaction_stream_id).or_default();
+        validate_gc_transaction_boundary(entry, state.log_entries.last().copied())?;
         state.log_entries.push(entry);
         Ok(())
     }
@@ -1197,6 +1585,42 @@ impl TxDurableLogBackend for InMemoryTxDurableLog {
 }
 
 impl DurableRegionStorage for FileBackedMemoryBlockRegion {
+    #[cfg(test)]
+    fn force_gc_stream_rollover_for_test(
+        &mut self,
+        stream: u32,
+        logs: bool,
+        data: bool,
+    ) -> Result<()> {
+        FileBackedMemoryBlockRegion::force_gc_stream_rollover_for_test(self, stream, logs, data)
+    }
+
+    fn gc_chunk_is_writable(&self, block: u32) -> Result<bool> {
+        let stream = self.data_chunk_header(block)?.stream_id;
+        Ok(
+            crate::runtime::vm::block_region::PersistentGcRegion::gc_current_data_chunk(
+                self, stream,
+            ) == Some(block),
+        )
+    }
+    fn gc_reserve_raw_copy(&mut self, len: u32) -> Result<(u32, u32, u32, u32)> {
+        self.gc_reserve_copy_extent(len)
+    }
+    fn gc_write_raw_copy(&mut self, r: GcObjectRecordRef, at: usize, bytes: &[u8]) -> Result<()> {
+        self.gc_write_copy_extent(r.chunk, r.generation, r.block, r.offset, r.len, at, bytes)
+    }
+    fn gc_finish_raw_copy(&mut self, r: GcObjectRecordRef) -> Result<()> {
+        self.gc_finish_copy_extent(r.chunk, r.generation, r.block, r.offset, r.len)
+    }
+    fn gc_retire_generation(&mut self, block: u32, generation: u32, log: bool) -> Result<bool> {
+        crate::runtime::vm::block_region::PersistentGcRegion::gc_retire_generation(
+            self, block, generation, log,
+        )
+    }
+    fn last_log_entry(&self, stream: StreamCursor) -> Result<Option<TxLogEntry>> {
+        FileBackedMemoryBlockRegion::last_log_entry(self, stream)
+    }
+
     fn storage_incarnation(&self) -> Result<StorageIncarnation> {
         FileBackedMemoryBlockRegion::storage_incarnation(self)
     }
@@ -1334,6 +1758,42 @@ impl DurableRegionStorage for FileBackedMemoryBlockRegion {
 }
 
 impl DurableRegionStorage for DaxPmemBlockRegion {
+    #[cfg(test)]
+    fn force_gc_stream_rollover_for_test(
+        &mut self,
+        stream: u32,
+        logs: bool,
+        data: bool,
+    ) -> Result<()> {
+        DaxPmemBlockRegion::force_gc_stream_rollover_for_test(self, stream, logs, data)
+    }
+
+    fn gc_chunk_is_writable(&self, block: u32) -> Result<bool> {
+        let stream = self.data_chunk_header(block)?.stream_id;
+        Ok(
+            crate::runtime::vm::block_region::PersistentGcRegion::gc_current_data_chunk(
+                self, stream,
+            ) == Some(block),
+        )
+    }
+    fn gc_reserve_raw_copy(&mut self, len: u32) -> Result<(u32, u32, u32, u32)> {
+        self.gc_reserve_copy_extent(len)
+    }
+    fn gc_write_raw_copy(&mut self, r: GcObjectRecordRef, at: usize, bytes: &[u8]) -> Result<()> {
+        self.gc_write_copy_extent(r.chunk, r.generation, r.block, r.offset, r.len, at, bytes)
+    }
+    fn gc_finish_raw_copy(&mut self, r: GcObjectRecordRef) -> Result<()> {
+        self.gc_finish_copy_extent(r.chunk, r.generation, r.block, r.offset, r.len)
+    }
+    fn gc_retire_generation(&mut self, block: u32, generation: u32, log: bool) -> Result<bool> {
+        crate::runtime::vm::block_region::PersistentGcRegion::gc_retire_generation(
+            self, block, generation, log,
+        )
+    }
+    fn last_log_entry(&self, stream: StreamCursor) -> Result<Option<TxLogEntry>> {
+        DaxPmemBlockRegion::last_log_entry(self, stream)
+    }
+
     fn storage_incarnation(&self) -> Result<StorageIncarnation> {
         DaxPmemBlockRegion::storage_incarnation(self)
     }
@@ -1480,6 +1940,7 @@ where
             pending_data_chunks: BTreeSet::new(),
             pending_log_blocks: BTreeSet::new(),
             shared_allocator_lock,
+            last_gc_commit: None,
         })
     }
 
@@ -1495,6 +1956,7 @@ where
             pending_data_chunks: BTreeSet::new(),
             pending_log_blocks: BTreeSet::new(),
             shared_allocator_lock: Some(shared_allocator_lock),
+            last_gc_commit: None,
         }
     }
 
@@ -1595,6 +2057,190 @@ impl<R> TxDurableLogBackend for DurableRegionLog<R>
 where
     R: DurableRegionStorage,
 {
+    #[cfg(test)]
+    fn force_gc_stream_rollover_for_test(
+        &mut self,
+        stream: u32,
+        logs: bool,
+        data: bool,
+    ) -> Result<()> {
+        self.with_shared_storage_lock(|this| {
+            this.region
+                .force_gc_stream_rollover_for_test(stream, logs, data)
+        })
+    }
+    fn retire_directory_dependencies_step(
+        &mut self,
+        a: &CommittedDirectoryCheckpoint,
+        c: &mut DirectoryRetirementCursor,
+        n: usize,
+        p: &mut dyn FnMut(GcPageRef) -> Result<bool>,
+        r: &mut dyn FnMut(DirectorySourceRef) -> Result<bool>,
+    ) -> Result<GcRetirementReport> {
+        self.with_shared_storage_lock(|this| {
+            gc_directory_retirement::retire_in_region(this, a, c, n, p, r)
+        })
+    }
+    fn ensure_gc_relocation_region(&self, region: u32) -> Result<()> {
+        ensure!(region == 0, "GC relocation publication region mismatch");
+        Ok(())
+    }
+    fn next_gc_object_chunk(
+        &self,
+        c: &mut GcObjectChunkScanCursor,
+        n: usize,
+    ) -> Result<GcObjectChunkScan> {
+        self.with_shared_storage_lock_ref(|this| gc_copy::next_chunk_in_region(this, c, n))
+    }
+    fn gc_object_chunk_record(&self, c: GcObjectChunkRef, n: u64) -> Result<GcObjectChunkRead> {
+        self.with_shared_storage_lock_ref(|this| gc_copy::chunk_record_in_region(this, c, n))
+    }
+    fn retire_mixed_object_chunk_step(
+        &mut self,
+        c: &mut GcMixedRetirementCursor,
+        n: usize,
+        retain: &mut dyn FnMut(GcObjectRecordRef) -> Result<bool>,
+    ) -> Result<GcMixedRetirementReport> {
+        self.with_shared_storage_lock(|this| gc_copy::retire_mixed_in_region(this, c, n, retain))
+    }
+    fn gc_next_relocation_txid(&mut self, region: u32) -> Result<u32> {
+        ensure!(region == 0, "GC relocation region mismatch");
+        self.gc_next_maintenance_txid(GC_RELOCATION_STREAM)
+    }
+    fn gc_next_maintenance_txid(&mut self, stream_id: u32) -> Result<u32> {
+        ensure!(
+            matches!(stream_id, GC_RELOCATION_STREAM | GC_DIRECTORY_STREAM),
+            "invalid maintenance stream"
+        );
+        self.with_shared_storage_lock(|this| {
+            let stream = this.region.stream_cursor(stream_id);
+            let previous = this.region.last_log_entry(stream)?;
+            if let Some(entry) = previous {
+                ensure!(
+                    entry.validate_crc32()
+                        && entry.role()? == TxLogEntryRole::Gc
+                        && entry.tx_meta & 1 != 0,
+                    "GC relocation tail has an unresolved outcome"
+                );
+            }
+            previous
+                .map_or(0, |entry| entry.version)
+                .checked_add(1)
+                .filter(|id| *id <= u32::MAX >> 1)
+                .context("GC relocation transaction id exhausted")
+        })
+    }
+    fn describe_gc_object_source(
+        &self,
+        l: PersistentRecoveredRecordLocation,
+    ) -> Result<GcObjectRecordRef> {
+        self.with_shared_storage_lock_ref(|this| gc_copy::describe_in_region(this, l))
+    }
+    fn validate_gc_object_ref(&self, r: GcObjectRecordRef) -> Result<()> {
+        ensure!(r.region == 0, "GC raw copy region mismatch");
+        self.with_shared_storage_lock_ref(|this| {
+            read_gc_object_ref_in_view(&this.region.view(), this.storage_incarnation, r, false)
+                .map(|_| ())
+        })
+    }
+    fn begin_gc_object_copy(&mut self, r: GcObjectRecordRef) -> Result<GcObjectCopy> {
+        ensure!(r.region == 0, "GC raw copy region mismatch");
+        self.with_shared_storage_lock(|this| gc_copy::begin_in_region(this, r))
+    }
+    fn gc_copy_object_step(&mut self, c: &mut GcObjectCopy, n: usize) -> Result<bool> {
+        self.with_shared_storage_lock(|this| gc_copy::copy_in_region(this, c, n))
+    }
+    fn finish_gc_object_copy(
+        &mut self,
+        c: &GcObjectCopy,
+    ) -> Result<(GcObjectRecordRef, super::PersistentObjectRecordSource)> {
+        self.with_shared_storage_lock(|this| gc_copy::finish_in_region(this, c))
+    }
+    fn verify_gc_manifest_candidate(&self, candidate: GcManifestCandidate) -> Result<()> {
+        self.with_shared_storage_lock_ref(|this| {
+            gc_retirement::verify_candidate_in_view(
+                &this.region.view(),
+                this.storage_incarnation,
+                candidate,
+            )
+        })
+    }
+
+    fn retire_gc_history_step(
+        &mut self,
+        cursor: &mut GcHistoryRetirementCursor,
+        work: usize,
+        retain: &mut dyn FnMut(GcPageRef) -> Result<bool>,
+    ) -> Result<GcRetirementReport> {
+        self.with_shared_storage_lock(|this| {
+            gc_retirement::retire_history_in_region(this, cursor, work, retain)
+        })
+    }
+
+    fn retire_dead_object_chunks_step(
+        &mut self,
+        cursor: &mut GcObjectRetirementCursor,
+        work: usize,
+        retain: &mut dyn FnMut(u64) -> Result<bool>,
+    ) -> Result<GcRetirementReport> {
+        self.with_shared_storage_lock(|this| {
+            gc_retirement::retire_objects_in_region(this, cursor, work, retain)
+        })
+    }
+    fn gc_storage_incarnation(&self, region: u32) -> Result<StorageIncarnation> {
+        ensure!(region == 0, "GC durable region is out of bounds");
+        self.with_shared_storage_lock_ref(|this| Ok(this.storage_incarnation))
+    }
+
+    fn gc_reader_regions(
+        &self,
+    ) -> Result<Vec<crate::runtime::vm::block_region::MappedGcReadBackend>> {
+        self.with_shared_storage_lock_ref(|this| {
+            Ok(vec![
+                crate::runtime::vm::block_region::MappedGcReadBackend::from_view(
+                    &this.region.view(),
+                )?,
+            ])
+        })
+    }
+
+    fn read_gc_record_bytes(&self, reference: GcPageRef) -> Result<Vec<u8>> {
+        ensure!(reference.region == 0, "GC durable region is out of bounds");
+        self.with_shared_storage_lock_ref(|this| {
+            read_gc_record_in_view(&this.region.view(), this.storage_incarnation, reference)
+        })
+    }
+
+    fn scan_gc_manifests_step(
+        &self,
+        cursor: &mut GcManifestScanCursor,
+        work: usize,
+    ) -> Result<GcManifestScan> {
+        ensure!(
+            cursor.region == 0,
+            "GC scan durable region is out of bounds"
+        );
+        self.with_shared_storage_lock_ref(|this| {
+            scan_gc_manifests_in_view(
+                &this.region.view(),
+                this.storage_incarnation,
+                0,
+                cursor,
+                work,
+            )
+        })
+    }
+
+    fn gc_last_commit_position(&self, stream: u32) -> Result<GcCommittedPosition> {
+        let position = self
+            .last_gc_commit
+            .context("GC commit position unavailable")?;
+        ensure!(
+            position.stream == stream,
+            "GC commit position stream mismatch"
+        );
+        Ok(position)
+    }
     fn ensure_type_layout(&mut self, layout: &PersistentTypeLayout) -> Result<()> {
         self.with_shared_allocator_lock(|this| this.region.append_type_layout_metadata(layout))
     }
@@ -1634,8 +2280,25 @@ where
                 this.region.refresh_from_image()?;
             }
             let stream = this.stream_cursor(transaction_stream_id)?;
+            if entry.role()? == TxLogEntryRole::Gc && entry.tx_meta & 1 != 0 {
+                validate_gc_transaction_boundary(entry, this.region.last_log_entry(stream)?)?;
+            }
             let log_block = this.region.append_log_entry(stream, entry)?;
             this.pending_log_blocks.insert(log_block);
+            if entry.role()? == TxLogEntryRole::Gc && entry.tx_meta & 1 != 0 {
+                let view = this.region.view();
+                let header = view.log_block_header(log_block)?;
+                this.last_gc_commit = Some(GcCommittedPosition {
+                    incarnation_high: this.storage_incarnation.high,
+                    incarnation_low: this.storage_incarnation.low,
+                    region: 0,
+                    stream: transaction_stream_id,
+                    log_block,
+                    log_generation: view.block_generation(log_block)?,
+                    block_sequence: header.block_seq,
+                    entry: header.entry_count - 1,
+                });
+            }
             Ok(())
         })
     }
@@ -2376,6 +3039,505 @@ mod tests {
     use crate::runtime::vm::RecoveredObjectWinner;
 
     const TEST_STRUCT_TYPE_LAYOUT_ID: u32 = 12;
+
+    #[test]
+    fn gc_append_uses_two_persistence_boundaries() {
+        let (mut log, events) = TxDurableLog::recording_backend_for_test();
+        log.append_gc_record(7, 1, 9, 0, b"batch").unwrap();
+        assert_eq!(
+            *events.lock().unwrap(),
+            vec![
+                RecordingBackendEvent::AppendDataRecord(DurableDataStream::ObjectPublication),
+                RecordingBackendEvent::FlushData,
+                RecordingBackendEvent::Fence,
+                RecordingBackendEvent::AppendLogEntry(TxLogEntryRole::Gc),
+                RecordingBackendEvent::FlushLog,
+                RecordingBackendEvent::Fence,
+            ]
+        );
+    }
+
+    #[test]
+    fn gc_in_memory_recovery_preserves_append_order_and_rejects_duplicates() {
+        let mut log = TxDurableLog::default();
+        log.append_gc_record(7, 1, 9, 4, b"first").unwrap();
+        log.append_gc_record(7, 2, 3, 8, b"second").unwrap();
+        let records = log.recover_gc_records().unwrap();
+        assert_eq!(
+            records
+                .iter()
+                .map(|record| (record.epoch, record.sequence, record.payload.as_slice()))
+                .collect::<Vec<_>>(),
+            vec![(9, 4, b"first".as_slice()), (3, 8, b"second".as_slice())]
+        );
+        log.append_gc_record(8, 3, 9, 4, b"duplicate").unwrap();
+        assert!(
+            log.recover_gc_records()
+                .unwrap_err()
+                .to_string()
+                .contains("duplicate committed GC record")
+        );
+    }
+
+    #[test]
+    fn gc_append_rejects_unencodable_identifiers_before_writing() {
+        let (mut log, events) = TxDurableLog::recording_backend_for_test();
+        assert!(log.append_gc_record(1 << 30, 1, 0, 0, b"").is_err());
+        assert!(log.append_gc_record(7, 1 << 31, 0, 0, b"").is_err());
+        assert!(events.lock().unwrap().is_empty());
+    }
+
+    fn append_uncommitted_gc_for_test(log: &mut TxDurableLog, stream_id: u32, txid: u32) {
+        let record = RecoveredGcRecord {
+            stream_id,
+            txid,
+            epoch: 1,
+            sequence: 0,
+            payload: b"incomplete".to_vec(),
+        }
+        .encode()
+        .unwrap();
+        let pointer = log
+            .storage
+            .append_data_record(stream_id, DurableDataStream::ObjectPublication, &record)
+            .unwrap();
+        let mut entry =
+            TxLogEntry::new(1, txid, txid << 1, pointer.data_block, pointer.data_offset);
+        entry.set_role(TxLogEntryRole::Gc);
+        entry
+            .set_data_block_generation(pointer.data_block_generation)
+            .unwrap();
+        entry.seal_crc32();
+        log.storage.append_log_entry(stream_id, entry).unwrap();
+        log.storage.flush_data().unwrap();
+        log.storage.flush_log().unwrap();
+        log.storage.fence().unwrap();
+    }
+
+    fn assert_gc_txid_collision_is_rejected(log: &mut TxDurableLog) {
+        let error = log
+            .append_gc_record(7, 3, 1, 1, b"must not commit prior transaction")
+            .unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("collides with an incomplete transaction")
+        );
+        assert_eq!(log.log_entries_for_test(7).len(), 1);
+        assert!(log.recover_gc_records().unwrap().is_empty());
+        log.append_gc_record(7, 4, 1, 2, b"new transaction")
+            .unwrap();
+        assert_eq!(
+            log.recover_gc_records()
+                .unwrap()
+                .iter()
+                .map(|record| record.sequence)
+                .collect::<Vec<_>>(),
+            vec![2]
+        );
+    }
+
+    #[test]
+    fn gc_in_memory_append_rejects_uncommitted_txid_collision() {
+        let mut log = TxDurableLog::default();
+        append_uncommitted_gc_for_test(&mut log, 7, 3);
+        assert_gc_txid_collision_is_rejected(&mut log);
+    }
+
+    #[test]
+    fn gc_file_backed_append_rejects_uncommitted_txid_collision_after_restart() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("txid-collision.bin");
+        let mut log = TxDurableLog::create_file_backed(&path, 32).unwrap();
+        append_uncommitted_gc_for_test(&mut log, 7, 3);
+        drop(log);
+        let mut region = FileBackedMemoryBlockRegion::open_for_test(&path).unwrap();
+        let empty_tail = region.alloc_log_block(7, 1).unwrap();
+        region.flush_log_block(empty_tail).unwrap();
+        region.fence().unwrap();
+        drop(region);
+        let mut reopened = TxDurableLog::open_file_backed(&path).unwrap();
+        assert_gc_txid_collision_is_rejected(&mut reopened);
+    }
+
+    fn assert_gc_mixed_log_and_cleaner(log: &mut TxDurableLog) -> Vec<RecoveredGcRecord> {
+        log.ensure_type_layout(&test_struct_type_layout()).unwrap();
+        let publication = PendingPublication::persistent_object_for_test(
+            PackedGranuleDomain::TStruct,
+            41,
+            7,
+            TEST_STRUCT_TYPE_LAYOUT_ID,
+            &encode_object_record_for_test(
+                41,
+                7,
+                TEST_STRUCT_TYPE_LAYOUT_ID,
+                &ObjectPayload::Struct(vec![ObjectValue::I32(9)]),
+            )
+            .unwrap(),
+        );
+        let marker = {
+            let mut sink = log.stream_sink(7);
+            let mut publisher = StreamPublisher::new_for_test(&mut sink, 7, 1);
+            let marker = publisher
+                .publish_object_publication_before_commit(&publication)
+                .unwrap();
+            publisher.publish_commit_lp(marker).unwrap();
+            marker
+        };
+        log.append_gc_record(7, 2, 9, 4, b"graph and frontier")
+            .unwrap();
+        let entries = log.log_entries_for_test(7);
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0].role().unwrap(), TxLogEntryRole::TObjectPub);
+        assert_eq!(entries[1].role().unwrap(), TxLogEntryRole::Gc);
+        assert_eq!(
+            log.object_data_chunk_start_for_block(entries[1].data_block)
+                .unwrap(),
+            Some(marker.chunk_start_block)
+        );
+        let recovered = log.recover_region_snapshot().unwrap().unwrap();
+        assert_eq!(recovered.winners.len(), 1);
+        assert_eq!(recovered.object_winners.len(), 1);
+        assert_eq!(recovered.application_frontier, BTreeMap::from([(7, 1)]));
+        let winner = &recovered.object_winners[0];
+        let unreachable = PersistentRecoveredRecordLocation {
+            object_id: crate::runtime::transaction::ObjectId { object_index: 41 },
+            version: winner.version,
+            data_block: winner.data_block,
+            data_offset: winner.data_offset,
+            record_len: winner.record_len,
+        };
+        assert!(
+            log.retire_whole_dead_object_chunks(&[], &[unreachable])
+                .unwrap()
+                .is_empty()
+        );
+        let large = vec![0xa5; 2 * crate::runtime::vm::block_region::BLOCK_SIZE];
+        log.append_gc_record(7, 3, 9, 5, &large).unwrap();
+        log.append_gc_record(7, 4, 10, 0, b"").unwrap();
+        let records = log.recover_gc_records().unwrap();
+        assert_eq!(records.len(), 3);
+        assert_eq!(records[0].payload, b"graph and frontier");
+        assert_eq!(records[1].payload, large);
+        assert!(records[2].payload.is_empty());
+        records
+    }
+
+    #[test]
+    fn gc_file_backed_mixed_log_survives_cleaning_and_mapped_restart() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("mixed-log.bin");
+        let mut log = TxDurableLog::create_file_backed(&path, 64).unwrap();
+        let records = assert_gc_mixed_log_and_cleaner(&mut log);
+        drop(log);
+        let mut reopened = TxDurableLog::open_file_backed(&path).unwrap();
+        assert_eq!(reopened.recover_gc_records().unwrap(), records);
+        let recovered = reopened.recover_region_snapshot().unwrap().unwrap();
+        assert_eq!(recovered.gc_records, records);
+        assert_eq!(recovered.object_winners.len(), 1);
+        reopened.append_gc_record(7, 5, 10, 1, b"resumed").unwrap();
+        drop(reopened);
+        let reopened = TxDurableLog::open_file_backed(&path).unwrap();
+        assert_eq!(
+            reopened
+                .recover_gc_records()
+                .unwrap()
+                .last()
+                .unwrap()
+                .payload,
+            b"resumed"
+        );
+    }
+
+    #[test]
+    fn gc_dax_mixed_log_survives_object_cleaning() {
+        let mut log = TxDurableLog::create_dax_pmem_research_for_test(64).unwrap();
+        assert_gc_mixed_log_and_cleaner(&mut log);
+    }
+
+    fn publish_record_for_gc_cleaner_test(
+        log: &mut TxDurableLog,
+        stream_id: u32,
+        txid: u32,
+        publication: &PendingPublication,
+    ) -> PendingCommitLogEntry {
+        let mut sink = log.stream_sink(stream_id);
+        let mut publisher = StreamPublisher::new_for_test(&mut sink, stream_id, txid);
+        let marker = publisher
+            .publish_object_publication_before_commit(publication)
+            .unwrap();
+        publisher.publish_commit_lp(marker).unwrap();
+        marker
+    }
+
+    fn assert_metadata_chunk_survives_cleaning(
+        log: &mut TxDurableLog,
+        old: &PendingPublication,
+        new: &PendingPublication,
+    ) {
+        log.ensure_type_layout(&test_struct_type_layout()).unwrap();
+        publish_record_for_gc_cleaner_test(log, 8, 1, old);
+        let metadata = publish_record_for_gc_cleaner_test(log, 7, 2, new);
+        let object = PendingPublication::persistent_object_for_test(
+            PackedGranuleDomain::TStruct,
+            41,
+            7,
+            TEST_STRUCT_TYPE_LAYOUT_ID,
+            &encode_object_record_for_test(
+                41,
+                7,
+                TEST_STRUCT_TYPE_LAYOUT_ID,
+                &ObjectPayload::Struct(vec![ObjectValue::I32(9)]),
+            )
+            .unwrap(),
+        );
+        let marker = publish_record_for_gc_cleaner_test(log, 7, 3, &object);
+        assert_eq!(metadata.chunk_start_block, marker.chunk_start_block);
+        let recovered = log.recover_region_snapshot().unwrap().unwrap();
+        let winner = &recovered.object_winners[0];
+        let unreachable = PersistentRecoveredRecordLocation {
+            object_id: crate::runtime::transaction::ObjectId { object_index: 41 },
+            version: winner.version,
+            data_block: winner.data_block,
+            data_offset: winner.data_offset,
+            record_len: winner.record_len,
+        };
+        assert!(
+            log.retire_whole_dead_object_chunks(&[], &[unreachable])
+                .unwrap()
+                .is_empty()
+        );
+        let recovered = log.recover_region_snapshot().unwrap().unwrap();
+        assert_eq!(
+            recovered
+                .winners
+                .iter()
+                .find(|winner| winner.logical_id == new.logical_id)
+                .unwrap()
+                .version,
+            new.version
+        );
+        assert!(recovered.root_object_ids.is_empty());
+    }
+
+    #[test]
+    fn gc_cleaner_preserves_null_roots_and_size_metadata_after_mapped_restart() {
+        let publications = [
+            (
+                PendingPublication::persistent_global_root(1, 1, [Some(41)]).unwrap(),
+                PendingPublication::persistent_global_root(1, 2, [None]).unwrap(),
+            ),
+            (
+                PendingPublication::persistent_table_root(1, 1, [Some(41)]).unwrap(),
+                PendingPublication::persistent_table_root(1, 2, [None]).unwrap(),
+            ),
+            (
+                PendingPublication::tmemory_size(None, 0, 1, 3).unwrap(),
+                PendingPublication::tmemory_size(None, 0, 2, 5).unwrap(),
+            ),
+        ];
+        let dir = tempfile::tempdir().unwrap();
+        for (index, (old, new)) in publications.iter().enumerate() {
+            let path = dir.path().join(format!("metadata-{index}.bin"));
+            let mut log = TxDurableLog::create_file_backed(&path, 32).unwrap();
+            assert_metadata_chunk_survives_cleaning(&mut log, old, new);
+            drop(log);
+            let reopened = TxDurableLog::open_file_backed(&path).unwrap();
+            let recovered = reopened.recover_region_snapshot().unwrap().unwrap();
+            assert_eq!(
+                recovered
+                    .winners
+                    .iter()
+                    .find(|winner| winner.logical_id == new.logical_id)
+                    .unwrap()
+                    .version,
+                2
+            );
+            assert!(recovered.root_object_ids.is_empty());
+        }
+    }
+
+    #[test]
+    fn gc_dax_cleaner_preserves_null_root_metadata() {
+        let mut log = TxDurableLog::create_dax_pmem_research_for_test(32).unwrap();
+        assert_metadata_chunk_survives_cleaning(
+            &mut log,
+            &PendingPublication::persistent_global_root(1, 1, [Some(41)]).unwrap(),
+            &PendingPublication::persistent_global_root(1, 2, [None]).unwrap(),
+        );
+    }
+
+    #[test]
+    fn gc_cleaner_reclaims_chunk_with_superseded_root_metadata() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("superseded-root.bin");
+        let mut file = TxDurableLog::create_file_backed(&path, 32).unwrap();
+        let mut dax = TxDurableLog::create_dax_pmem_research_for_test(32).unwrap();
+        for log in [&mut file, &mut dax] {
+            log.ensure_type_layout(&test_struct_type_layout()).unwrap();
+            let old = publish_record_for_gc_cleaner_test(
+                log,
+                7,
+                1,
+                &PendingPublication::persistent_global_root(1, 1, [Some(41)]).unwrap(),
+            );
+            let object = PendingPublication::persistent_object_for_test(
+                PackedGranuleDomain::TStruct,
+                41,
+                7,
+                TEST_STRUCT_TYPE_LAYOUT_ID,
+                &encode_object_record_for_test(
+                    41,
+                    7,
+                    TEST_STRUCT_TYPE_LAYOUT_ID,
+                    &ObjectPayload::Struct(vec![ObjectValue::I32(9)]),
+                )
+                .unwrap(),
+            );
+            let marker = publish_record_for_gc_cleaner_test(log, 7, 2, &object);
+            assert_eq!(old.chunk_start_block, marker.chunk_start_block);
+            publish_record_for_gc_cleaner_test(
+                log,
+                8,
+                3,
+                &PendingPublication::persistent_global_root(1, 2, [None]).unwrap(),
+            );
+            let recovered = log.recover_region_snapshot().unwrap().unwrap();
+            let winner = &recovered.object_winners[0];
+            let unreachable = PersistentRecoveredRecordLocation {
+                object_id: crate::runtime::transaction::ObjectId { object_index: 41 },
+                version: winner.version,
+                data_block: winner.data_block,
+                data_offset: winner.data_offset,
+                record_len: winner.record_len,
+            };
+            assert_eq!(
+                log.retire_whole_dead_object_chunks(&[], &[unreachable])
+                    .unwrap(),
+                vec![old.chunk_start_block]
+            );
+            let recovered = log.recover_region_snapshot().unwrap().unwrap();
+            assert!(recovered.object_winners.is_empty());
+            assert!(recovered.root_object_ids.is_empty());
+            assert_eq!(
+                recovered.application_frontier,
+                BTreeMap::from([(7, 2), (8, 1)])
+            );
+        }
+        drop(file);
+        let reopened = TxDurableLog::open_file_backed(&path).unwrap();
+        let recovered = reopened.recover_region_snapshot().unwrap().unwrap();
+        assert!(recovered.root_object_ids.is_empty());
+        assert!(recovered.object_winners.is_empty());
+    }
+
+    #[test]
+    fn gc_application_frontier_survives_object_retirement_and_mapped_restart() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("frontier.bin");
+        let mut log = TxDurableLog::create_file_backed(&path, 32).unwrap();
+        log.ensure_type_layout(&test_struct_type_layout()).unwrap();
+        let object = PendingPublication::persistent_object_for_test(
+            PackedGranuleDomain::TStruct,
+            41,
+            7,
+            TEST_STRUCT_TYPE_LAYOUT_ID,
+            &encode_object_record_for_test(
+                41,
+                7,
+                TEST_STRUCT_TYPE_LAYOUT_ID,
+                &ObjectPayload::Struct(vec![ObjectValue::I32(9)]),
+            )
+            .unwrap(),
+        );
+        let marker = publish_record_for_gc_cleaner_test(&mut log, 7, 1, &object);
+        let recovered = log.recover_region_snapshot().unwrap().unwrap();
+        let winner = &recovered.object_winners[0];
+        let unreachable = PersistentRecoveredRecordLocation {
+            object_id: crate::runtime::transaction::ObjectId { object_index: 41 },
+            version: winner.version,
+            data_block: winner.data_block,
+            data_offset: winner.data_offset,
+            record_len: winner.record_len,
+        };
+        assert_eq!(
+            log.retire_whole_dead_object_chunks(&[], &[unreachable])
+                .unwrap(),
+            vec![marker.chunk_start_block]
+        );
+        let recovered = log.recover_region_snapshot().unwrap().unwrap();
+        assert!(recovered.object_winners.is_empty());
+        assert_eq!(recovered.application_frontier, BTreeMap::from([(7, 1)]));
+        log.append_gc_record(7, 2, 1, 0, b"checkpoint").unwrap();
+        publish_record_for_gc_cleaner_test(
+            &mut log,
+            7,
+            3,
+            &PendingPublication::tmemory_size(None, 0, 1, 5).unwrap(),
+        );
+        publish_record_for_gc_cleaner_test(
+            &mut log,
+            8,
+            4,
+            &PendingPublication::persistent_global_root(1, 1, [None]).unwrap(),
+        );
+        drop(log);
+        let reopened = TxDurableLog::open_file_backed(&path).unwrap();
+        let recovered = reopened.recover_region_snapshot().unwrap().unwrap();
+        assert_eq!(
+            recovered.application_frontier,
+            BTreeMap::from([(7, 2), (8, 1)])
+        );
+        assert_eq!(recovered.gc_records.len(), 1);
+    }
+
+    #[test]
+    fn gc_file_backed_restart_ignores_uncommitted_batch() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("uncommitted-log.bin");
+        let mut log = TxDurableLog::create_file_backed(&path, 32).unwrap();
+        log.append_gc_record(7, 1, 1, 0, b"committed").unwrap();
+        for sequence in 1..=2 {
+            let record = RecoveredGcRecord {
+                stream_id: 7,
+                txid: 2,
+                epoch: 1,
+                sequence,
+                payload: b"unfinished".to_vec(),
+            }
+            .encode()
+            .unwrap();
+            let pointer = log
+                .storage
+                .append_data_record(7, DurableDataStream::ObjectPublication, &record)
+                .unwrap();
+            let mut entry = TxLogEntry::new(1, 2, 2 << 1, pointer.data_block, pointer.data_offset);
+            entry.set_role(TxLogEntryRole::Gc);
+            entry
+                .set_data_block_generation(pointer.data_block_generation)
+                .unwrap();
+            entry.seal_crc32();
+            log.storage.append_log_entry(7, entry).unwrap();
+        }
+        log.storage.flush_data().unwrap();
+        log.storage.flush_log().unwrap();
+        log.storage.fence().unwrap();
+        drop(log);
+        let mut reopened = TxDurableLog::open_file_backed(&path).unwrap();
+        assert_eq!(reopened.recover_gc_records().unwrap().len(), 1);
+        reopened
+            .append_gc_record(7, 3, 1, 3, b"next batch")
+            .unwrap();
+        assert_eq!(
+            reopened
+                .recover_gc_records()
+                .unwrap()
+                .iter()
+                .map(|record| record.sequence)
+                .collect::<Vec<_>>(),
+            vec![0, 3]
+        );
+    }
 
     fn first_active_linear_undo_chunk_for_test(path: &Path) -> (u32, u32) {
         let region =
@@ -6961,6 +8123,9 @@ total_recovery_mibps={:.1} total_recovered={}MiB total_recovery_elapsed={:.3}s",
                             )
                         });
                     match entry.role().unwrap() {
+                        TxLogEntryRole::Gc => {
+                            panic!("unexpected GC record in application scenario")
+                        }
                         TxLogEntryRole::TObjectPub => {
                             assert_eq!(
                                 data_stream_id, expected_object_stream_id,

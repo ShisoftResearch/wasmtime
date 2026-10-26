@@ -1,19 +1,16 @@
 # Transactional garbage collector design after the October meetings
 
-Date: 2026-10-21. Status: design proposal, not an implemented online collector.
+Date: 2026-10-21. Revised: 2026-10-23 after implementation and storage research.
+Status: proposal for scalable persistent GC; the first quiescent implementation
+exists, but does not provide the end-to-end bounds described here.
 
-Implementation update, 2026-10-23: the first quiescent implementation now has
-bounded tracing slices, batched main-log progress, crash resumption, completed
-liveness checkpoints, and whole-dead chunk retirement. Online collection,
-bounded mixed-chunk cleaning, and GC-log truncation remain future work. See the
-[implementation and validation report](2026-10-23-durable-gc-implementation.md)
-for the public API, tested behavior, and remaining limits.
-
-The proposed target is a coarse-grained incremental tracing collector whose
-progress is committed in small maintenance transactions, followed by a bounded
-block cleaner. Keep the existing quiescent collector as a reference and fallback.
-Do not start by adopting LXR, adding reference counting, or trying to eliminate
-all collector conflicts.
+Keep the global tracing algorithm. Store its progress in paged, compact metadata,
+batch changes into the main log, checkpoint only changed pages, and reclaim
+storage through a bounded cleaner. Borrow deferred updates and storage-local
+work from PMOS without adopting its full train algorithm. Keep the quiescent
+collector as a correctness reference; online barriers and MVCC protection come
+after scalable metadata, recovery, and retirement. LXR and reference counting
+remain outside this proposal.
 
 The transcript index and raw ASR files are in `reports/meeting-transcripts/`.
 Timestamps below are relative to the recordings. Meeting proposals and the
@@ -64,30 +61,39 @@ retained object. General code/schema evolution remains a separate problem.
 
 ## Where the implementation stands
 
-| Component | Present behavior | Gap relative to the proposed collector |
+The [directory checkpoint report](2026-10-24-directory-checkpoint-validation.md)
+records the current increment and its validation. The
+[paged implementation report](2026-10-23-paged-gc-validation.md) records the
+preceding TLA+ gate, quiescent path, validation, and remaining limits. The
+[earlier report](2026-10-23-durable-gc-implementation.md) describes the historical
+DGC1 implementation. Passing tests do not establish end-to-end resource bounds
+or terabyte-scale performance.
+
+| Component | Current implementation | Remaining target |
 | --- | --- | --- |
-| Native volatile collection | `Store::transaction_gc` traces registered roots and compacts RAM records at quiescent host boundaries | Does not collect with live guest frames or active/suspended transactions |
-| Persistent tracing | `PersistentGcState` stores a reachable set and gray worklist and supports object-count budgets | State is volatile, follows current records, and is not a durable epoch snapshot |
-| Commit integration | Root/edge deltas feed persistent marking; relevant commits can invalidate the cached marker | Not an automatically resumable concurrent trace; progress can restart |
-| Completion | `finish_persistent_gc_cycle_and_sweep_uncoordinated` drains remaining marking work | Completion can do unbounded work despite earlier bounded steps |
-| MVCC coordination | GC takes an exclusive barrier after all snapshots and pending commits finish, then rebases versions | An online cycle needs a different, nonexclusive snapshot-retention permit |
-| Recovery | Mapped recovery rebuilds reachable objects using recovered roots and a trace | No completed-GC liveness checkpoint fast path |
-| Persistent cleaning | Maintenance transactions copy records and publish stable-identity replacements | Reuse the publication mechanism; add online version validation, bounded selection, and reader-safe retirement |
+| Admission | `Store::transaction_persistent_gc` requires checked storage, one attached Store, and no guest frames or transaction; mutation stays blocked throughout a pending cycle | Keep this contract through the first scalable milestones |
+| Roots | Paged positional root/frontier trees, sliced capture, and per-slot bridge visit state; no 64 KiB root-set cap | Bound initial Store handle enumeration and source-frontier construction |
+| Tracing | Sparse paged marks/cursors/pending summaries, bounded dirty metadata and scan work | Further compression and measured end-to-end resource accounting |
+| Logging | Main-log manifest batches, exact committed application cuts, and covered relocation-history retirement | Application nonobject-log retirement and lower checkpoint write volume |
+| Checkpoints | Mark tree shares unchanged pages; current object directory is built in bounded phases and published before physical reclamation | Share unchanged directory pages, optimize mark path writes, and clean mixed metadata segments |
+| Recovery | Latest directory base plus application/relocation tails; external final object index on the checkpoint path; completed-liveness filtering | Lazy loaded slots, bounded remaining legacy/nonobject state, and end-to-end recovery accounting |
+| Reclamation | Cursor cleanup, whole-dead retirement, exact metadata retention, same-version mixed-chunk evacuation, and covered copy/decision retirement | Giant records, reclaiming copies despite newer tails, arbitrary metadata cleaning, and reserve management |
+| MVCC | Exclusive barrier and rebase; no transactions between GC slices | Later nonexclusive snapshot pins and publication/root barriers |
 
-Relevant code:
+Primary implementation locations are `runtime/store/gc.rs`,
+`runtime/transaction/{durable_gc,state,object_table,region_runtime}.rs`, and
+`runtime/vm/memory/tmemory/{durable_log,recovery,block_region}.rs`, all under
+`crates/wasmtime/src/`. Existing volatile `Store::transaction_gc` remains separate.
+Current slice bounds cover the new preparation/tracing/publication/cleanup
+steps, but exclude initial recovery, Store root enumeration, and MVCC rebase.
+Total runtime RAM and long-run retained disk space remain unbounded by this
+implementation. The mixed cleaner limits encoded records to 64 KiB, source
+chunks to 16 blocks, and its controller to source region zero. Newer relocation
+tails conservatively defer copy retirement. Directory snapshots still rewrite
+all live entries, and application nonobject logs remain retained. There is
+no terabyte-scale benchmark evidence.
 
-- `crates/wasmtime/src/runtime/store/gc.rs:1021`
-- `crates/wasmtime/src/runtime/transaction/object_gc.rs:276`
-- `crates/wasmtime/src/runtime/transaction/state.rs:4081`
-- `crates/wasmtime/src/runtime/transaction/state.rs:4465`
-- `crates/wasmtime/src/runtime/transaction/state.rs:4505`
-- `crates/wasmtime/src/runtime/transaction/mvcc/coordinator.rs:100`
-- `crates/wasmtime/src/runtime/transaction/object_table.rs:2573`
-- `crates/wasmtime/src/runtime/transaction/state.rs:4581`
-
-These observations come from source inspection, not a new runtime test run.
-
-## Two kinds of reachability
+## Two kinds of reachability and stable identity
 
 Maintain separate answers to these questions:
 
@@ -98,391 +104,323 @@ Maintain separate answers to these questions:
    transaction workspaces, and cross-heap bridges.
 
 A local `x` assigned `Node(10)` inside a transaction remains a runtime root even
-when no persistent root reaches it. Later attaching that same object to a
-persistent root must preserve identity. Detaching it again does not make it
-garbage while `x` remains live. A no-permission reference still keeps identity
-alive: `NONE` is not a dead-reference marker.
+when no persistent root reaches it. Later attaching it to a persistent root must
+preserve identity. Detaching it does not make it garbage while `x` remains live.
+A no-permission reference keeps identity alive: `NONE` is not a dead marker.
 
-Use one logical identity throughout. The current process-local handle to
-backing `ObjectId` to record-location indirection can remain. Promotion may
-change a backing identity while preserving its process-local handle; copying
-records must not change the program's reference identity. Durable GC metadata
-must use durable object identities and store generations, never process-local
-handles or machine addresses.
+Keep logical identity stable through record movement. The process-local handle
+to backing `ObjectId` to record-location indirection can remain. Promotion may
+change backing identity while preserving the handle; relocation changes location,
+not program identity. Durable metadata uses durable identities and store/block
+generations, never process-local handles or machine addresses. Preserve the
+allocation high-water mark; initially do not reuse durable object identities.
 
-For a first collector, retain a persistent record conservatively while runtime
-pins still need it. Reclaiming that record earlier requires preserving/rebinding
-the live runtime value to another valid backing representation. Do not simply
-delete it because its last persistent root was cleared.
+Retain persistent records conservatively while runtime pins need them. Earlier
+reclamation requires preserving/rebinding the runtime value to valid backing.
+Follow volatile graphs to durable targets without persisting the volatile graph.
+After a crash those runtime roots disappear; retaining their durable targets
+until a later cycle is safe. Paginating this traversal also requires bounded
+visited-state storage, not merely a paged output manifest.
 
-The durable incremental cycle is for the persistent graph. Keep volatile native
-collection separate and quiescent initially; retaining a volatile root must not
-cause persistence. Where a transient graph leads to persistent objects, retain
-those durable targets without serializing the transient graph or its handles.
-After a crash those transient roots disappear; conservative retention of their
-durable targets until a later cycle is safe.
-
-## The epoch and the unit of work
-
-Use a collector-owned maintenance namespace, separate from user heap roots.
-A recoverable cycle has the following logical state; this does not require a
-separate persistent copy of each RAM structure:
-
-- An epoch ID, phase, and monotonically increasing committed step number.
-- A captured root manifest and a consistent heap view at epoch `E`.
-- A protected allocation frontier and a committed-publication frontier.
-- Mark state, gray work, and scan cursors for partially scanned arrays/objects.
-- Candidate block generations and a retirement cursor.
-- A checkpoint reference plus the main-log cuts needed for GC replay.
-
-Cleaning candidates and their scheduling order can be reconstructed. Persist
-the authoritative publication, retirement, and generation information needed
-for safe recovery, rather than a second durable copy of the candidate index.
+## Epoch state and paged metadata
 
 The phase sequence is `Idle -> Marking -> MarkComplete -> Evacuating -> Idle`.
-Each durable progress batch is a small transaction against this metadata, not
-one large application transaction covering the whole cycle. Several bounded
-execution slices may contribute to one batch. Persist the source/version view
-necessary to resume it as well as the worklist.
+Logical cycle state consists of epoch/phase/committed step, a protected view,
+paged roots, allocation frontier, consumed application positions, mark/scan
+state, cursors, checkpoint references, and retirement progress. Avoid persisting
+duplicate RAM structures that can be derived from these authoritative records.
 
-A marking increment reads a bounded amount of gray work, scans edges in the
-epoch view, and atomically commits newly marked identities, worklist additions,
-completed removals, and partial-scan positions. Publishing a mark without its
-required work item can permanently lose traversal work. Publishing a work
-removal before scanning/queuing its children has the same problem.
+Partition mark state by durable identity range. Use adaptive sparse arrays,
+bitmaps, or runs so sparse high IDs do not allocate a bitmap up to the highest
+historical ID. Discovered and scanned state determine pending work. Store scan
+cursors only for unfinished scans, binding each cursor to its retained source
+version/layout and next slot. One huge array must be scanned and copied in
+pieces, or face an explicit enforced size limit.
 
-Keep mark changes in RAM and append compact progress deltas through the durable
-transaction protocol. Periodically write a checkpoint. This avoids requiring
-one random persistent write for every newly marked object. Replay is idempotent
-by epoch and step number; an uncommitted step has no visible progress.
+Use a bounded metadata cache with budgets for dirty pages, buffered deltas, and
+index pages. The durable pending directory contains hierarchical nonempty-page
+summaries derived from mark state; recovery and scheduling must find the next
+pending page without loading the whole directory or linearly searching all pages.
+Cursor tables, root manifests, root-traversal visited state, and the page index
+are paged too. No full live-ID set or extra full `BTreeSet` may be required for
+reclamation. Recovery's winner index needs bounded external construction or a
+persistent paged index; bounding the mark cache alone is insufficient.
 
-Budget **edges or bytes**, not only objects. A single large array can otherwise
-make an ostensibly one-object step arbitrarily expensive. Mark an object fully
-scanned only after its last outgoing edge is processed. A finish request must
-report remaining work instead of silently draining the entire heap.
+GC metadata belongs to a maintenance namespace outside user reachability. Its
+page/index references and log dependencies establish retention. Do not introduce
+a recursive user-object collector to collect the collector's metadata.
 
-## Sequential persistence with a small write footprint
+An absent mark page is **unknown**, unless the published manifest and coverage
+rules prove that range is empty. Failed reads, missing pages, and incomplete
+index paths must never become implicit evidence that objects are garbage.
 
-Design refinement, October 23: batch durable changes into sequential append
-streams and reconstruct derived state in RAM. Measure both appended bytes and
-flushes. A logical append API alone does not establish sequential physical I/O;
-segment allocation, commit publication, and backend metadata must be audited.
-The existing durable backend exposes `mark_last_log_entry_committed`, so reuse
-of its protocol does not yet imply that every write is an append. An append-only
-commit trailer is a possible format change, requiring its own crash tests.
+## Main-log batching and application-derived information
 
-GC records share the main durable transaction log. The collector-owned namespace
-means distinct record types within that log, not a separate GC journal, file, or
-independently committed durability path. Application transactions and bounded GC
-maintenance transactions use the same append, validation, commit, and recovery
-machinery. GC increments retain their own transaction boundaries; sharing the log
-does not require attaching them to an application transaction or sharing its fate.
+GC payloads use the existing data-record storage and main transaction log.
+Distinct record types do not imply a separate journal or durability path.
+Maintenance batches have their own transaction boundaries. The target is
+sequential appends for metadata pages, deltas, and publication records; audit
+allocation, commit markers, retirement, filesystem, and device behavior before
+claiming every physical write is sequential. The existing backend still has
+other write paths. Shared logging also does not itself implement group commit.
 
-For example, the shared log can contain committed application updates, a committed
-`MarkStep`, more application updates, then a `CheckpointPublish`. Reuse application
-publications directly instead of mirroring them into GC records. A physical append
-position alone does not establish commit order across transaction streams: replay
-cuts must identify a consistent committed frontier using the existing protocol,
-with per-stream positions where needed. GC must not skip an earlier appended
-transaction that commits after the frontier was captured.
+Several bounded scan slices contribute to one batch. Coalesce discoveries,
+cursor advances, and page changes. Commit each scan advance/completion together
+with **all discoveries it requires**, affected pending summaries, and consumed
+application positions. Publishing completion without its children loses work.
+For a scan with more discoveries than fit, stop before advancing past the
+unpublished part. Publication across several payload chunks needs one durable
+manifest/commit decision; incomplete chunks remain invisible.
 
-Checkpoint chunks use the existing append-only data-record storage, with their
-manifest publication committed in the main log. This preserves the backend's
-existing separation of data payloads and transaction records without introducing
-a GC-specific persistence system. Write large checkpoints in bounded chunks so
-they do not monopolize the shared append path. Sharing the log permits future
-flush batching, but does not by itself implement group commit.
+Close a batch before encoded-byte, cumulative work, or buffered-RAM limits.
+Count scans that discover nothing. Flush on explicit requests and dependent
+phase transitions. A scheduler may add a maximum buffered-age trigger; the
+current synchronous runtime has no wall-clock batching guarantee. CPU yielding
+alone does not require a flush. Keep one batch in flight initially, distinguish
+working from committed progress, and resolve uncertain commits by replay before
+advancing. Repeated recovery applies batches idempotently by epoch/step.
 
-Keep GC metadata outside the user-object reachability graph. Its storage is
-retained by committed checkpoint/log dependencies and reclaimed by segment
-retirement, so collecting GC metadata does not recursively require another
-object collector. For mixed segments, retirement must satisfy both application
-and GC recovery requirements. Publishing a GC checkpoint alone cannot authorize
-truncation of application history; an application checkpoint cannot discard GC
-progress still needed for recovery either.
+Reuse application information where it is sufficient. Do not separately log
+allocations, after-images, or relocations already available durably. However,
+the current application log is a recovery substrate, not a complete GC delta
+feed:
 
-| Logical state | Authoritative durable representation | Reconstructed RAM state |
-| --- | --- | --- |
-| Object contents and versions | Existing committed application records | Loaded payloads and version lookup |
-| Object locations | Existing committed publications and relocations | Object directory |
-| Cycle identity and protected view | Cycle-start record and referenced root/version metadata | Epoch protection and root traversal |
-| Discovery and scan progress | Batched discovery IDs, scan completions, and partial cursors | Mark set and pending-work scheduler |
-| Completed collection | Published liveness checkpoint with coverage and replay cut | Eligibility for logical reclamation |
-| Physical storage reuse | Committed retirement/allocation records with generations | Free-space and occupancy indexes |
-| Cleaning priority and statistics | No separate required records | Recomputed candidates, counters, and priorities |
+- Object publications contain after-images and layout IDs, not explicit old/new
+  edge pairs. Removed edges require retained predecessor images/layouts or
+  additional adjacency/barrier information. Inspect history before recovery
+  reduces publications to latest-version winners.
+- Consume only whole committed transactions. Provisional publications from
+  aborted or incomplete transactions must not become authoritative GC events.
+- Host aliases, runtime root handoffs, and volatile-to-durable graph changes are
+  not all logged. Keep root capture/pins, and later add explicit root barriers.
+- Historical versions needed by MVCC readers or the GC view remain protected;
+  latest-version reachability alone cannot justify freeing their records.
 
-The proposed logical record vocabulary is:
+Use per-stream consumed/checkpoint positions naming storage incarnation,
+segment/chunk generation, and committed record boundaries. Commit counts are
+change detectors, not replay addresses. Neither counts nor raw append offsets
+prove a consistent cross-stream cut: define dependency/commit-order rules, and
+account for transactions appended before a cut but committed later.
+
+Persist consumed positions atomically with the GC effects they authorize.
+Retain source log records, object images, predecessors when required, and type
+layouts until replacement GC information is durable and replayable. Retention
+positions cannot advance past an unmaterialized dependency. Explicit discoveries
+remain the initial choice for tracing-generated information: deriving them by
+rescanning is possible, but trades fewer writes for recovery reads and work.
+
+## Incremental checkpoint publication
+
+A checkpoint references immutable mark/progress pages, pending summaries,
+cursors, roots, paged indexes, protected-view metadata, and replay positions.
+Completed liveness needs no pending scans, but still needs coverage and identity
+frontiers. It need not duplicate object contents, the object directory, a queue,
+or cleaning priorities.
+
+Checkpoint **only changed pages and index paths**, sharing unchanged pages with
+earlier checkpoints. Do not rewrite the full discovered/live set every 64 batches.
+Build over a fixed committed step, retaining later deltas until covered. Bound
+page-chain depth and replay length through incremental consolidation of hot
+pages. A page lookup or consolidation may not require replaying unbounded history.
+
+Write page images/deltas and changed index nodes in bounded append chunks, then
+publish a small durable manifest root with epoch, phase, covered step, replay
+positions, coverage, and protected dependencies. The root references a paged
+manifest; it must not grow into a list of every page in the heap. Stream-position,
+coverage, and dependency lists must also be paged if they can exceed a batch.
+Publish only after its complete dependency closure is durable. Reuse unchanged subtrees
+without loading the full index. Keep old state authoritative until publication.
+
+Proposed logical records, not an assigned binary encoding:
 
 ```text
-CycleStart(epoch, protected_view, root_manifest_ref, birth_frontier, replay_cut)
-MarkStep(epoch, step, discovered_ids, completed_ids, cursor_updates, publication_cut)
-CheckpointPublish(epoch, covered_step, covered_publication_cut, manifest_ref)
+CycleStart(epoch, view_ref, paged_roots_ref, birth_frontier, replay_positions)
+ProgressBatch(epoch, step, page_changes, cursor_changes, consumed_positions)
+CheckpointPublish(epoch, covered_step, manifest_root, replay_positions)
 MarkComplete(epoch, completed_checkpoint_ref, coverage, publication_cut)
+RelocationPublish(expected_source, replacement_ref, logical_version)
+RetirementPublish(segment_generation, replacement_dependencies)
 CycleEnd(epoch)
 ```
 
-These are proposed logical contents, not an assigned binary encoding. Existing
-transaction framing should supply record validation, ordering, and commit
-visibility where possible. References use durable identities and generations.
-Roots and version metadata already durably available may be referenced, provided
-their retention is established before collection depends on them. Any extra
-runtime-derived durable targets that cannot be reconstructed need explicit
-conservative seed records; volatile objects themselves remain volatile.
+Existing framing supplies integrity and commit visibility where possible. Choose
+checkpoint/consolidation frequency by retained bytes, dirty-page pressure, and
+estimated replay work, rather than a fixed batch count. Enforce thresholds by
+maintenance scheduling or backpressure. This bounds configured replay tails,
+not total recovery time independently of heap size or device latency.
 
-Each committed discovery makes an object both marked and pending. A committed
-scan completion removes it from pending work. Pending work is therefore the
-discovered set minus completed scans, augmented by partial-scan positions; a
-second durable queue is unnecessary. Its RAM order can change after recovery.
-Scan completion and child discoveries must belong to the same atomic batch.
-A cursor names the exact retained source view/version and next edge position.
-Malformed roots or edges prevent publication of a successful completion.
+## Crash recovery and reclamation evidence
 
-For the first implementation, record discovered IDs once per cycle and encode
-them compactly within a batch. Record a completion once per object and coalesce
-multiple cursor advances within a batch. Reuse existing application records for
-allocations, promotions, and relocations; persist the consumed publication cut
-atomically with the progress they cause. If required root/publication changes
-are absent from that log, add the missing information to their commit protocol.
-Do not assume existing records contain every online barrier event.
+Recovery first validates a published manifest and its dependencies, restores
+generation/allocation state and retention protections, then replays committed
+batches after its per-stream positions. Load metadata pages on demand; rebuild
+pending summaries incrementally if necessary. Index reconstruction, replay,
+root loading, and eligibility traversal need resumable cursors and RAM/I/O
+budgets. Corruption in a committed prefix is an error, not a disposable torn tail.
 
-GC logging is batched and resumable from the first implementation. Separate the
-execution-slice budget from the durable-batch budget: several small slices may
-accumulate progress in RAM before one atomic append/commit in the main log.
-`MarkStep` denotes that durable batch; its step number advances only at commit.
-Deduplicate discoveries and coalesce cursor advances across the buffered slices,
-while retaining every child discovery required by any recorded scan completion.
+| Durable state at crash | Safe action |
+| --- | --- |
+| Scanning occurred only in RAM | Repeat uncommitted work from the last committed frontier; retain source records |
+| Progress committed, completed liveness not published | Resume scanning/checkpointing; absence from partial marks proves nothing |
+| Complete liveness checkpoint committed, cleanup unfinished | Preserve its live/protected objects; resume safe cleanup or defer it conservatively |
+| Copies durable, replacement mapping not published | Use the old mapping; unpublished copies are reclaimable when dependencies permit |
+| Replacement published, old segment not retired | Use the replacement; keep the old segment until all pins/dependencies clear |
 
-Close a batch before exceeding its encoded-byte limit or its cumulative scanned
-work limit, including work that discovers no new objects. A maximum buffered age
-is an additional flush trigger checked by the maintenance scheduler, not a hard
-real-time guarantee. Flush on an explicit durable-progress request or before a
-phase transition that depends on the buffered work. Yielding a CPU slice alone
-does not require a commit. A checkpoint covers committed progress only. Budget
-checks must split large scans before they exceed a limit; one large object must
-not become an exception to the bound.
+Only a complete, validated liveness proof for the protected view authorizes
+logical reclamation. Actual deletion must not precede durable evidence and then
+wait for a later batched log. Uncommitted scanning can be repeated; unlogged
+destruction cannot be repaired that way. Retain completed liveness evidence after
+`CycleEnd` so index rebuilding cannot resurrect dead historical records.
 
-Maintain a working frontier and a last-committed frontier. Report buffered work
-separately from durable progress. On restart, load the committed checkpoint and
-replay complete batches in epoch/step order, then reconstruct pending scans and
-their cursors. An incomplete batch has no visible effect: only the bounded work
-since the last committed frontier is repeated, in addition to checkpoint/log
-replay. Retain all source versions and publication history needed to repeat it.
-Replay is idempotent, and the protocol validates batch continuity and integrity
-before using progress for reclamation. A torn tail is not permission to ignore
-corruption in an earlier committed batch.
+Completed liveness plus later committed allocations/promotions/publications can
+support directory rebuilding without a new graph trace only after that delta
+protocol is proved. New physical record versions are not new object births.
+The present implementation uses its completed checkpoint only when application
+frontiers are unchanged; otherwise it safely retraces. Keep that and legacy-store
+fallbacks. Missing epoch source history requires a new safe trace, not treating
+partial progress as complete. That fallback requires an intact authoritative
+application graph; missing committed data is corruption, not grounds to discard
+liveness evidence. Initial recovery keeps mutators excluded.
 
-Initially allow only one GC progress batch in flight per collection. If commit
-fails or its outcome is uncertain, stop advancing the working frontier until
-the durable outcome is resolved or state is rebuilt from committed progress.
-No reclamation decision may depend on progress that exists only in RAM.
-Batching GC deltas is required; sharing a flush with application transactions is
-a separate group-commit optimization and is not assumed by this protocol.
+## Bounded cleaning, log retirement, and storage lifecycle
 
-Discovery IDs are themselves derivable by rescanning retained object versions.
-Omitting them could reduce writes further, but moves graph reads and traversal
-work into recovery. Keep explicit discoveries initially to make replay simple
-and measurable; choose that trade-off using measured write volume and recovery
-work rather than attempting to minimize metadata independently of recovery.
+For each bounded increment on a sealed mixed chunk:
 
-## Checkpoints, recovery, and space bounds
+1. Select live/protected records and current metadata using paged eligibility
+   lookups, recording expected versions, source locations, and generations.
+2. Copy bounded ranges into append storage without changing object identity.
+   Giant records need partial-copy state; incomplete copies are not published.
+3. Persist copies and validate the expected source before committing conditional
+   replacement locations. A lost validation must not overwrite a newer value.
+4. Preserve logical MVCC timestamps: physical relocation is not a user update.
+5. Retire the source only after durable replacements and after application
+   readers, GC views, runtime pins, and recovery consumers release it.
 
-A checkpoint contains compact discovered/completed sets, partial cursors, epoch
-metadata, and the precise log cuts it covers. It need not also contain a queue,
-object directory, cleaning-priority heap, or cached occupancy counts. Completed
-liveness snapshots need no pending-work state. A later collector may store only
-changed immutable checkpoint chunks and share unchanged chunks if full snapshot
-write volume becomes significant; sharing requires tracking their retention.
+Retirement applies to application and GC metadata together. A shared segment
+cannot be deleted while any surviving checkpoint page/index, replay tail,
+source image, layout, root publication, version, or reader needs it. Check the
+transitive dependency closure, including shared unchanged checkpoint pages.
+Do not infer dispensability from a GC checkpoint alone or from an application
+checkpoint alone. Segment metadata needs a resumable retention index; do not
+recompute the entire dependency graph on every retirement attempt.
 
-Build a checkpoint over a fixed committed step using bounded sequential chunks.
-Keep later deltas in the log while the checkpoint is built; do not scan a changing
-RAM set without a consistent snapshot mechanism. Publish the manifest only after
-all referenced chunks are durable. Manifest construction and root enumeration
-also need cursors if they can exceed an increment's budget. Unpublished chunks
-are discardable, and the previous checkpoint plus its log remains authoritative.
+Use an explicit lifecycle: writable, sealed, selected/copying, replacements
+published, waiting for pins, retired, reusable under a new generation. Commit
+authoritative retirement/allocation state before reuse; stale log addresses
+must not match a new incarnation. Unpublished copies/checkpoints can be cleaned
+only once they are known not to belong to an unresolved commit.
 
-Trigger checkpoints by retained log bytes and estimated replay work. Checkpoint
-frequency trades extra snapshot writes against recovery time and retained space.
-Recovery is proportional to checkpoint loading plus the retained log tail, not
-constant time. Record the chosen thresholds and enforce them with maintenance
-scheduling or backpressure when the collector cannot keep up.
+Keep approximate occupancy, garbage counters, and cleaning scores volatile and
+reconstruct them incrementally. Losing them changes scheduling, not correctness.
+Exact eligibility comes from committed records, liveness, and retention state.
+Reserve destination space for copying, metadata consolidation, checkpoint
+publication, and their log framing before admitting writes. Apply backpressure
+when reserves or replay limits are threatened; never free unproven garbage to
+break a space shortage. Conservative retention is safe, but eventual reclamation
+requires an explicit maintenance/progress policy.
 
-On recovery:
+## Later online protocol and root tracing
 
-1. Find and validate a published checkpoint and its committed log tail. Restore
-   generation/allocation metadata and all retention dependencies before enabling
-   any cleaner or mutator that could discard required versions.
-2. Rebuild the directory from authoritative object publications, applying the
-   completed liveness checkpoint and subsequent allocation/promotion/publication
-   history where available. A storage scan may still be required.
-3. Replay each committed GC step once by epoch/step number. Ignore an incomplete
-   tail; an older valid checkpoint is usable only if its required tail survives.
-4. Reconstruct pending work and resume the phase. For the first implementation,
-   finish or safely abandon the quiescent cycle before reopening application
-   admission. An unavailable epoch view requires a new safe trace, not reuse of
-   a partially reconstructed liveness result.
+Transactional increments alone do not establish a consistent trace. If GC scans
+`B`, an application transaction moves `X` from `A.next` to `B.next`, and GC then
+scans `A`, tracing fresh current versions can miss `X` although it stays reachable.
 
-Retire a metadata segment only when no checkpoint, application recovery chain,
-protected version, or reader still depends on it. Completed liveness information
-must remain recoverable even after `CycleEnd`; otherwise dead records could
-reappear in a later directory rebuild. Reserve destination and metadata space
-for checkpointing and cleaning before admitting more writes. If the reserve is
-insufficient, apply backpressure rather than reclaiming unproven garbage.
+The preferred MVCC extension fixes view `E`, pins its roots/versions/records,
+and adds GC epochs to pruning horizons. Retain new allocations conservatively
+for the cycle. Publication and root hooks must protect older targets referenced
+by new objects, promotions, and root handoffs; allocating a new object black
+does not make its children safe. Aborted/provisional graphs require separate
+protection while usable. The existing exclusive barrier/rebase cannot simply be
+relaxed. Non-MVCC needs its own proved old-edge or version-retention adapter.
 
-Bound scanned edges/bytes, encoded metadata, copied bytes, and checkpoint output
-per increment. Device flush latency is outside a strict CPU/work budget. Large
-records must support resumable copying or have an enforced size bound; copying
-one arbitrary object is not a bounded operation. The first quiescent collector
-can bound individual maintenance calls while keeping mutators stopped for the
-whole cycle; bounded application pauses require the later online protocol.
+Online completion closes against a consistent publication/root-registration cut,
+consumes required events, and finishes their scanning before committing complete
+liveness. Later publications must preserve protection through cleaning. Release
+the marking-view pin when no longer needed while retaining independent reader
+and liveness protection, or cleaning may remain blocked forever.
 
-## Why transactional increments are not sufficient
+Stable handles avoid stack-frame rewriting for relocation; they do not discover
+live roots. Current collection defers with live guest frames. Online guest
+collection needs precise root maps or a shadow stack covering callers, locals,
+operands/register spills, host callbacks, continuations, exceptions, workspaces,
+and Stores sharing the runtime. Native transactional references cannot simply
+be passed as `VMGcRef` to the moving WasmGC tracer. Audit both directions of
+ordinary-GC bridges and cycles. Root pagination must preserve a consistent root
+cut or use barriers; splitting enumeration across calls alone is insufficient.
 
-Consider two reachable objects `A` and `B`, with `A.next = X` and `B.next = null`.
+## Budgets, milestones, and acceptance tests
 
-1. GC scans `B` and finds no child.
-2. One atomic application transaction moves `X` from `A.next` to `B.next`.
-3. GC scans `A` and finds no child.
+Budget scanned edges/bytes, metadata/cache RAM, dirty output, index traversal,
+root/bridge capture, recovery replay and winner construction, checkpoint output,
+copy bytes, retirement/dependency work, and log consolidation. APIs report pending
+work instead of draining an entire phase at finish. Include rereads and temporary
+sets in accounting. Device flush latency is outside a strict CPU/work bound.
+Quiescent bounded calls still leave transactions paused for the whole cycle;
+bounded application pauses require the later online protocol.
 
-`X` was reachable before and after the application transaction, but a collector
-that uses a fresh current snapshot for each increment misses it. Making every
-increment transactional did not prevent the error.
+1. **Scalable quiescent metadata/checkpoint/recovery and retirement:** replace
+   full maps, root manifests, and full-set checkpoint rewrites with paged state;
+   establish replay positions and dependency-safe GC-history retirement. Finish
+   recovery before mutation admission. Keep existing whole-dead retirement.
+2. **Bounded mixed-chunk cleaner:** range copying, conditional publication,
+   generation-safe reuse, reader/pin checks, reserve management, and resumable
+   metadata/application segment cleaning. Reuse the same publication machinery.
+3. **Online barriers and MVCC:** nonexclusive epoch protection, consistent cuts,
+   root/publication hooks, and historical-view retention. Retain quiescent mode
+   as fallback and oracle.
 
-For the MVCC implementation, the preferred online design fixes the cycle's
-view at `E`. Every increment reads the graph as of `E`, even though it commits
-its own progress later. Pin the root versions, object versions, and physical
-records that view requires. Include GC epochs in the version-pruning horizon
-alongside application snapshots. The existing exclusive GC barrier cannot
-simply be relaxed: its full-rebase assumptions would no longer hold.
+Future acceptance tests, distinct from the report's already-passed suites:
 
-Retain objects born after `E` for this cycle. A publication/root-registration
-hook must also account for runtime-to-persistent promotion, root handoff, and
-objects referenced from newly published versions. Allocating a new object black
-is not permission to ignore its references to older objects. Use the complete
-initial runtime root cut and conservative shading of relevant publication/root
-targets until a smaller barrier set is proved sufficient.
+- Exhaustive tiny-graph operation/crash interleavings, aliases, cycles, `NONE`
+  references, root handoffs, promotions, and aborts; compare with quiescent tracing.
+- Fault injection before/after every page, batch, manifest, relocation, retirement,
+  and generation publication; uncertain commits, duplicates, corruption, and
+  repeated crashes. Cursor/completion cannot commit without required discoveries.
+- Missing mark page versus explicitly empty range; shared checkpoint dependency
+  closure; source log/image/layout retirement blocked until replacement is durable;
+  recovery after older history has actually been removed.
+- Sparse high IDs and synthetic billion-ID address ranges under a small cache,
+  paged roots and pending lookup, giant arrays/records, bounded consolidation,
+  recovery winner construction, and cleanup without extra full live sets. These
+  are scalability tests, not evidence of a terabyte deployment or benchmark.
+- Fill storage near reserve limits, stalled readers, retries, interrupted cleaning,
+  concurrent updates in the later online phase, and stale-generation replay.
+- Measure peak RAM including transient allocations; bytes read/written, rereads,
+  flushes, maximum work per call, checkpoint/path amplification, replay work,
+  retained history/version bytes, copy/reclaim ratio, and recovery latency.
 
-An empty RAM queue alone is not an online completion condition. Close marking
-against a coordinated publication/root-registration cut, consume all required
-events through that cut, and commit completion only after their tracing work
-is complete. Subsequent publications must preserve protection through cleaning;
-they cannot expose an unprotected old target while a cleaner retires it. The
-first quiescent implementation avoids this race by keeping mutators stopped.
-After durable marking completion, release the marking-view pin when its view
-is no longer needed, while retaining cycle liveness protection and independent
-reader/version pins. Otherwise the marking pin could prevent cleaning forever.
+## Research basis and remaining format decisions
 
-The non-MVCC profile cannot obtain historical visibility merely by using the
-same API name. Keep its existing quiescent collector until there is a separately
-verified old-edge logging or version-retention adapter. An incremental-update
-barrier scheme is another possible design, but not the same proof as the fixed
-snapshot design.
+[Maheshwari and Liskov, partitioned large-object-store GC](https://sigmodrecord.org/publications/sigmodRecord/9706/pdfs/253262.253338.pdf),
+especially §§3.4 and 4.7, motivates disk-resident marks and batching. It proposes
+deriving reference information from retained application logs and materializing
+dependent GC information before source truncation. Its evaluated prototype did
+not implement crash recovery or truncation; those are not experimental evidence
+for our protocol.
 
-## Root tracing and stack scanning
+[Original PMOS](https://scispace.com/pdf/pmos-a-complete-and-coarse-grained-incremental-garbage-4ulfzue90z.pdf)
+and the [later implementation paper](https://archive.cs.st-andrews.ac.uk/papers/download/MBM%2B99.pdf)
+motivate regional work and deferred reference/relocation updates using underlying
+persistence mechanisms. This proposal borrows those ideas while keeping global
+tracing; it does not implement PMOS trains or their remembered-reference proof.
 
-Stable handles avoid rewriting every stack slot when a payload moves. They do
-not tell the collector which handles are live.
+[WiscKey](https://research.cs.wisc.edu/wind/Publications/wisckey-fast16.pdf),
+§3.3.2, motivates copy, persist, publish mappings/cleaning position, then reclaim.
+Its key-value validity test does not solve arbitrary graph reachability.
+[Sprite LFS](https://www.cs.cmu.edu/~15712/papers/rosenblum92.pdf), §4, motivates
+checkpoint publication over appended data/metadata. Changed-page indexes and
+our dependency rules are design adaptations, not claims that these systems
+already implement our collector.
 
-The current native collector is safe by deferring when Wasm frames are live.
-Keep that restriction in the first milestone. To collect during a long-running
-guest call, introduce precise native-transactional root maps or a shadow-stack
-equivalent at safepoints. Cover callers, locals, spilled operands/registers,
-host callbacks, suspended continuations, pending exceptions, and transactional
-workspaces. Coordinate the root cut across all Stores sharing the region.
+[Pacman](https://www.usenix.org/system/files/atc22-wang-jing.pdf), §§3.2–3.5,
+motivates reconstructible volatile cleaning metadata and batching; its key-value
+reconstruction does not replace persistent graph-tracing progress.
+[Roaring's format](https://github.com/RoaringBitmap/RoaringFormatSpec) supplies
+adaptive array/bitmap/run representations, not paging or crash consistency.
 
-Do not feed native handles to the ordinary moving WasmGC tracer as if they were
-`VMGcRef` values. `FuncEnvironment::val_ty_needs_stack_map` currently excludes
-native transactional references except the external-reference top type
-(`crates/cranelift/src/func_environ.rs:1504`). Extending root discovery therefore
-requires compiler/runtime work, not just turning on the existing stack walker.
-Retain ordinary-GC wrapper ownership and audit both directions of cross-heap
-references, including cycles.
-
-Thus the answer to the earlier stack question is precise: **no stack-frame
-rewriting for relocation; root tracing is needed for collection with live
-frames, and is not implemented by the current quiescent collector.**
-
-## Recovery without a mandatory new trace
-
-Maintain two distinct durable products:
-
-1. **In-progress cycle state:** enough epoch view, marks, queue, and cursors to
-   resume the last committed increment after a crash.
-2. **Completed liveness checkpoint:** a valid completed cycle's live identities,
-   protected frontier, and replay position, used when rebuilding the object
-   directory without tracing the whole graph again.
-
-Persisting only the queue and bitmap is insufficient if recovery discarded the
-historical graph they describe. Either preserve/rebuild the epoch's committed
-version view, or abandon that incomplete cycle and start a new safe trace. The
-latter is a fallback, not crash-resumable tracing.
-
-Publish completed checkpoints through the normal durable commit protocol.
-Rebuild the directory using the last complete checkpoint plus committed
-allocations, promotions, root changes, and publications after its replay cut.
-A completed bitmap alone is stale as soon as new objects are introduced. A
-record's publication version is not a substitute for an object's birth sequence:
-copying or updating an old object creates a new record, not a new identity.
-
-Keep the existing root-tracing recovery path for a legacy store or an unavailable
-valid checkpoint. Scanning storage to rebuild an index may still be necessary;
-the target is to avoid a mandatory *new graph trace* at every ordinary restart,
-not a promise of constant-time recovery. Initially avoid reusing durable object
-identities; any later reuse needs generation-aware queues, checkpoints, and
-references to prevent resurrection of a different object.
-
-## Block evacuation and retirement
-
-Start with sealed blocks and a simple occupancy threshold. For each bounded
-copy increment:
-
-1. Select the exact live/protected record and its expected object version,
-   directory location, and source block generation.
-2. Copy bytes to append-only destination storage without changing identity.
-3. Validate that the source is still the version/location being relocated.
-4. Commit the copy and conditional directory update with the existing durable
-   publication protocol. If validation loses to a user update, retry or discard
-   the copy; never overwrite the newer user version.
-5. Retire a source block only after all required replacement publications are
-   durable and no application snapshot, GC epoch, live runtime root, or reader
-   pin requires one of its records. Advance its generation before reuse.
-
-Do not use the mark bit for an object as the sole evidence that an entire block
-is reclaimable: an older version in that block may still serve an old snapshot.
-Preserve the copied value's logical MVCC commit timestamp. A higher physical
-publication/relocation record number must not make unchanged contents appear
-to be a newly committed application value.
-Allow conservative conflicts/retries initially. Avoiding conflicts for
-representation-only moves is an optimization after correctness is established.
-
-## Implementation order and acceptance tests
-
-1. **Durable marking state:** add replayable epochs, mark/worklist deltas, and
-   byte/edge budgets. Initially stop mutators for the cycle and resume recovery
-   before reopening application admission. Test every queue/mark crash boundary
-   on fixed graphs, cycles, aliases, and arrays split across increments. Cover
-   several slices per batch, byte/work/age triggers, coalesced cursors, partial
-   writes, uncertain commit outcomes, and duplicate replay. Verify that recovery
-   preserves committed batches and repeats only bounded uncommitted scan work.
-2. **Completed checkpoint recovery:** distinguish in-progress and completed
-   state; replay later allocations/promotions. Verify that dead old records are
-   not resurrected and later live objects are not filtered by an old bitmap.
-3. **Online MVCC marking:** add nonexclusive epoch pins, commit/root hooks,
-   durable historical-view retention, and a complete supported root cut. Test
-   pointer transfer between already-scanned and unscanned objects, aborts,
-   `NONE` aliases, volatile-to-persistent promotion, and old reader snapshots.
-4. **Bounded cleaning:** reuse existing maintenance publications, add conditional
-   relocation and reader-safe retirement. Crash before/after each publication
-   and retirement point, race copies against user updates, then reuse a block
-   with a new generation and verify old references cannot revive.
-
-Model the protocol on a tiny heap with exhaustive operation/crash interleavings
-before tuning performance. Retain the quiescent collector as an oracle for final
-reachability when all mutators are stopped. Measure maximum work per increment,
-epoch duration, retained version bytes, metadata write volume, copy/reclaim
-ratio, retries, and recovery work. Compare correctness and bounded progress,
-not only throughput.
-
-The first implementation task should be the epoch/progress model and its crash
-tests, not a new allocator or wholesale replacement of WasmGC. This isolates
-the new research obligation while preserving the working runtime baseline.
-
+Before coding the next format, choose page/container sizes, cache and delta-chain
+limits, the paged-index/pending-summary layout, manifest discovery and fallback,
+cross-stream cut/retention rules, and source-history requirements. Specify durable
+segment lifecycle records, reserve thresholds, and the treatment of later commits
+after completed liveness. These choices need protocol models and measured I/O;
+the safety requirements above are fixed even while the binary format is open.

@@ -83,6 +83,64 @@ impl<T> Store<T> {
     pub fn transaction_gc(&mut self) -> Result<crate::TransactionGcReport> {
         self.inner.collect_transaction_objects()
     }
+
+    /// Collects the persistent graph at a quiescent host boundary.
+    ///
+    /// Scan slices have byte and work budgets. Paged mark state uses a bounded
+    /// metadata budget and mark checkpoints share unchanged pages and index paths.
+    /// Root manifests are paged, including manifests larger than 64 KiB.
+    /// Runtime references retain durable targets through volatile bridges;
+    /// process-local handles and volatile identities are never persisted.
+    ///
+    /// This collector is synchronous and exclusive. Preparation, scan,
+    /// checkpoint, and cleanup steps count toward `max_slices`. Preparation
+    /// streams a fixed root snapshot into bounded immutable pages; a crash before
+    /// the first manifest discards that preparation and captures fresh roots.
+    /// Store handle enumeration, storage recovery, and MVCC admission rebasing
+    /// still run outside bounded steps. Backend/device latency has no wall-clock
+    /// bound. Directory recovery uses a paged current-object index without a
+    /// final object-winner vector, but object slots are still loaded eagerly.
+    /// Resident slots, mutable directory overlays/version reservations, nonobject
+    /// recovery state, and source application-frontier maps have separate costs.
+    ///
+    /// After logical cleanup, a directory checkpoint saves one current source
+    /// per live object and exact committed application/relocation cuts. This is
+    /// a full positional directory rebuild, with writes proportional to its
+    /// entries. It commits and rebases loaded handles before physical cleanup.
+    /// The mark collector and directory builders occupy separate memory phases.
+    /// A bounded cleaner evacuates eligible object-only chunks in 2048-byte
+    /// increments, preserving object identity and logical version. Complete
+    /// encoded records above 64 KiB, chunks above 16 blocks, mixed metadata,
+    /// and unknown dependencies are retained conservatively. Covered relocation
+    /// history can retire after the directory publication. Moves performed after
+    /// that publication remain in its replay tail; raw copy chunks are retained
+    /// while that tail exists, so compaction can lag by a collection cycle.
+    /// Mixed-chunk evacuation currently supports source region zero only.
+    /// These limits do not establish bounded total disk usage.
+    ///
+    /// A slice limit returns incomplete progress. Persistent mutation remains
+    /// blocked until a subsequent call finishes the cycle. An unfinished durable
+    /// mark also preserves exclusion on reopening. Recovery validates the latest
+    /// directory and replays its tail before admitting transactions; interrupted
+    /// post-mark physical maintenance can be deferred to a fresh collection.
+    /// The caller must maintain exclusive access to the
+    /// checked module storage files.
+    ///
+    /// # Errors
+    ///
+    /// Requires checked file-backed module storage, no live or suspended guest
+    /// execution, and valid nonzero budgets. Invalid graphs and storage errors
+    /// prevent completion and reclamation. After an I/O failure, committed
+    /// progress and any uncertain directory publication or relocation are replayed
+    /// before further reclamation. Loaded handles are reconciled under admission
+    /// before mutation can resume.
+    #[cfg(feature = "transaction")]
+    pub fn transaction_persistent_gc(
+        &mut self,
+        config: crate::TransactionPersistentGcConfig,
+    ) -> Result<crate::TransactionPersistentGcReport> {
+        self.inner.collect_persistent_transaction_objects(config)
+    }
     /// Perform garbage collection.
     ///
     /// Note that it is not required to actively call this function. GC will
@@ -1055,6 +1113,58 @@ impl StoreOpaque {
         }
         let (state, objects) = self.transaction_state_and_object_table_mut();
         state.collect_volatile_objects(objects, &handles)
+    }
+
+    #[cfg(feature = "transaction")]
+    fn collect_persistent_transaction_objects(
+        &mut self,
+        config: crate::TransactionPersistentGcConfig,
+    ) -> Result<crate::TransactionPersistentGcReport> {
+        config.validate()?;
+        ensure!(
+            self.transaction_checked_module
+                .as_ref()
+                .is_some_and(|checked| checked.ready),
+            "persistent collection requires checked module storage"
+        );
+        let mut has_frames = false;
+        Backtrace::trace(self, |_| {
+            has_frames = true;
+            core::ops::ControlFlow::Break(())
+        });
+        #[cfg(feature = "stack-switching")]
+        let suspended = !self.continuations.is_empty();
+        #[cfg(not(feature = "stack-switching"))]
+        let suspended = false;
+        #[cfg(feature = "component-model-async")]
+        let concurrent =
+            self.concurrency_support() && self.component_data().has_component_instances();
+        #[cfg(not(feature = "component-model-async"))]
+        let concurrent = false;
+        ensure!(
+            !has_frames
+                && !suspended
+                && !concurrent
+                && self.transaction_state().can_collect_volatile_objects(),
+            "persistent collection requires quiescent guest execution"
+        );
+        let mut handles = alloc::vec::Vec::new();
+        if self.transaction_state().durable_gc_needs_root_handles() {
+            handles = self.gc_roots_mut().transaction_root_handles();
+            self.for_each_global(|store, global| {
+                if let Some(handle) = global.transaction_root_handle(store) {
+                    handles.push(handle);
+                }
+            });
+            self.for_each_table(|store, table| {
+                handles.extend(table.transaction_root_handles(store))
+            });
+            for (_, instance) in &mut self.instances {
+                handles.extend(instance.handle.get_mut().transaction_element_root_handles());
+            }
+        }
+        let (state, objects) = self.transaction_state_and_object_table_mut();
+        state.durable_persistent_gc(objects, handles, config)
     }
 
     #[inline]

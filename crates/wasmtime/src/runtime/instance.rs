@@ -328,6 +328,14 @@ impl Instance {
         transaction_module_namespace: Option<TransactionModuleNamespace>,
     ) -> Result<Instance> {
         #[cfg(feature = "transaction")]
+        if let Some(runtime) = store
+            .0
+            .transaction_state()
+            .shared_region_runtime_for_publication()
+        {
+            runtime.ensure_durable_gc_mutation_allowed()?;
+        }
+        #[cfg(feature = "transaction")]
         let transaction_module_namespace = transaction_module_namespace.or_else(|| {
             store
                 .0

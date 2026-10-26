@@ -1,0 +1,95 @@
+[
+  {
+    "name": "Safe",
+    "module": "Relocation.tla",
+    "config": "Safe.cfg",
+    "expect": "pass"
+  },
+  {
+    "name": "Quiescent",
+    "module": "Relocation.tla",
+    "config": "Quiescent.cfg",
+    "expect": "pass"
+  },
+  {
+    "name": "Progress",
+    "module": "Relocation.tla",
+    "config": "Progress.cfg",
+    "expect": "pass"
+  },
+  {
+    "name": "UnfairProgress",
+    "module": "Relocation.tla",
+    "config": "UnfairProgress.cfg",
+    "expect": "temporal"
+  },
+  {
+    "name": "EarlyRetire",
+    "module": "Relocation.tla",
+    "config": "EarlyRetire.cfg",
+    "expect": "invariant",
+    "invariant": "CrashMappingDurable"
+  },
+  {
+    "name": "IgnoreReader",
+    "module": "Relocation.tla",
+    "config": "IgnoreReader.cfg",
+    "expect": "invariant",
+    "invariant": "NeededSourceNeverFreed"
+  },
+  {
+    "name": "IgnoreEpoch",
+    "module": "Relocation.tla",
+    "config": "IgnoreEpoch.cfg",
+    "expect": "invariant",
+    "invariant": "CrashPinsSafe"
+  },
+  {
+    "name": "IgnoreRecovery",
+    "module": "Relocation.tla",
+    "config": "IgnoreRecovery.cfg",
+    "expect": "invariant",
+    "invariant": "CrashPinsSafe"
+  },
+  {
+    "name": "StaleVersion",
+    "module": "Relocation.tla",
+    "config": "StaleVersion.cfg",
+    "expect": "invariant",
+    "invariant": "CrashLatestVersion"
+  },
+  {
+    "name": "IncompleteCopy",
+    "module": "Relocation.tla",
+    "config": "IncompleteCopy.cfg",
+    "expect": "invariant",
+    "invariant": "CrashMappingDurable"
+  },
+  {
+    "name": "Timestamp",
+    "module": "Relocation.tla",
+    "config": "Timestamp.cfg",
+    "expect": "invariant",
+    "invariant": "LogicalTimestampPreserved"
+  },
+  {
+    "name": "ReuseGeneration",
+    "module": "Relocation.tla",
+    "config": "ReuseGeneration.cfg",
+    "expect": "invariant",
+    "invariant": "GenerationBeforeReuse"
+  },
+  {
+    "name": "GenerationSafe",
+    "module": "Generation.tla",
+    "config": "GenerationSafe.cfg",
+    "expect": "pass"
+  },
+  {
+    "name": "GenerationUnsafe",
+    "module": "Generation.tla",
+    "config": "GenerationUnsafe.cfg",
+    "expect": "invariant",
+    "invariant": "CrashNoABA"
+  }
+]

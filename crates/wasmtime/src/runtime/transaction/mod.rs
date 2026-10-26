@@ -12,6 +12,7 @@ use std::path::Path;
 mod benchmark;
 mod concurrency;
 mod config;
+pub(crate) mod durable_gc;
 mod durable_ref;
 mod granule;
 mod ids;
@@ -20,10 +21,17 @@ mod mvcc;
 mod object_directory;
 mod object_gc;
 pub use object_gc::TransactionGcReport;
+#[cfg(all(test, feature = "cranelift", feature = "gc", feature = "wat", unix))]
+mod durable_gc_integration_tests;
 mod object_heap;
 mod object_table;
 mod object_value;
-mod persist;
+pub(crate) mod persist;
+pub(crate) use persist::{
+    GC_COPY_STREAM, GC_RELOCATION_STREAM, GcManifestScanCursor, GcObjectRecordRef, GcPageRef,
+    GcRelocationRecord, PAGED_GC_STREAM, read_gc_object_ref_in_view, read_gc_record_in_view,
+    scan_gc_manifests_in_view,
+};
 mod persist_region_set;
 mod promotion;
 mod region_runtime;
@@ -146,7 +154,7 @@ pub(crate) use persist::{
 pub(crate) use promotion::{
     OrdinaryGcPromotionAdapter, OrdinaryGcPromotionSource, OrdinaryGcPromotionValue,
 };
-pub(crate) use region_runtime::TransactionRegionRuntime;
+pub(crate) use region_runtime::{PersistentWinnerDirectory, TransactionRegionRuntime};
 use type_layout::TypeLayoutId;
 #[cfg(test)]
 use type_layout::{PersistentTypeKind, PersistentTypeLayout, TraceSlotKind, TypeLayoutRegistry};
@@ -157,6 +165,7 @@ pub(crate) use state::{
 };
 #[cfg(feature = "transaction-mvcc")]
 pub(crate) use state::{MvccTerminalCommitState, MvccTerminalDecision};
+pub use state::{TransactionPersistentGcConfig, TransactionPersistentGcReport};
 
 pub(crate) fn combine_operation_and_cleanup_results<T>(
     operation: Result<T>,

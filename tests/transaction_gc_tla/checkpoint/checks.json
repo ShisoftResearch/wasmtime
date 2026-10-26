@@ -1,0 +1,13 @@
+[
+  {"name":"checkpoint-safety","module":"Checkpoint.tla","config":"Safe.cfg","expect":"pass"},
+  {"name":"checkpoint-liveness","module":"Checkpoint.tla","config":"Live.cfg","expect":"pass"},
+  {"name":"premature-publish","module":"Checkpoint.tla","config":"BadPublish.cfg","expect":"invariant","invariant":"RecoveryExact"},
+  {"name":"trim-shared-page","module":"Checkpoint.tla","config":"BadSharedPage.cfg","expect":"invariant","invariant":"RecoveryExact"},
+  {"name":"trim-shared-source","module":"Checkpoint.tla","config":"BadSharedSource.cfg","expect":"invariant","invariant":"RecoveryExact"},
+  {"name":"missing-is-empty","module":"Checkpoint.tla","config":"BadEmpty.cfg","expect":"invariant","invariant":"MissingPagesNotEmpty"},
+  {"name":"committed-cuts-safety","module":"CommittedCuts.tla","config":"CutsSafe.cfg","expect":"pass"},
+  {"name":"committed-cuts-liveness","module":"CommittedCuts.tla","config":"CutsLive.cfg","expect":"pass"},
+  {"name":"late-commit-skipped","module":"CommittedCuts.tla","config":"BadRawCut.cfg","expect":"invariant","invariant":"RecoveryExact"},
+  {"name":"trim-before-materialization","module":"CommittedCuts.tla","config":"BadVolatileTrim.cfg","expect":"invariant","invariant":"RecoveryExact"},
+  {"name":"trim-before-covered-frontier","module":"CommittedCuts.tla","config":"BadUnpublishedTrim.cfg","expect":"invariant","invariant":"RecoveryExact"}
+]
