@@ -23,5 +23,19 @@
     "Model gate is finite and assumes coherent per-block metadata records",
     "No original Wasmtime GC changes",
     "No full suites run for this test-only checkpoint"
-  ]
+  ],
+  "environment": {
+    "CARGO_NET_OFFLINE": "true",
+    "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target"
+  },
+  "commands": {
+    "measurement": "WASMTIME_GC_MEASURE_SIZES=2 WASMTIME_GC_MEASURE_ROUNDS=1 WASMTIME_GC_MEASURE_LEDGER=/tmp/transaction-gc-schema5-small.jsonl cargo test --offline -j4 -p wasmtime --lib --features transaction,cranelift,wat,gc-copying -- runtime::transaction::durable_gc_measurement_tests::durable_gc_measurements --ignored --exact --nocapture --test-threads=1",
+    "compare": "python3 tests/transaction_gc_measurements/compare.py /tmp/transaction-gc-schema5-small.jsonl /tmp/transaction-gc-schema5-small.jsonl",
+    "python": "python3 -B -m unittest discover -s tests/transaction_gc_measurements -p test_*.py",
+    "reproducer": "cargo test --offline -j4 -p wasmtime --lib --features transaction,cranelift,wat,gc-copying gc_retirement_recovery_tests -- --nocapture"
+  },
+  "reproducer_baseline_sources": {
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs": "f0a514039341908cb8cb649176c7ccfe8856550c8e09d33db7eef2b1e6581acc",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/gc_retirement_recovery_tests.rs": "4df5d87c5f05dd93b334ad590cf77a7aad7709e33721e421aa251b2e8fc5611b"
+  }
 }

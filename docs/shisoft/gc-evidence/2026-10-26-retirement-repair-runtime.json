@@ -1,0 +1,43 @@
+{
+  "base_commit": "8d71cb83bc28cf481f173395aa856639e792f420",
+  "sources": {
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs": "f637a92f7538ca23724e78d8d47164cd2979789ee261fb58e75c5ce8970ebdb8",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/retirement_repair.rs": "d17f891ef051bdbc2932a2dce124a7bf286cd465be6208cc3e966460c515d717",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/gc_retirement_recovery_tests.rs": "62573ceb1107e76e1a929adfad99cd381e13a7607ca2d21e4aec2ddfbab06ed0"
+  },
+  "environment": {
+    "CARGO_NET_OFFLINE": "true",
+    "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target"
+  },
+  "runs": [
+    {
+      "command": "cargo test --offline -j4 -p wasmtime --lib retirement_ -- --nocapture",
+      "log": "/tmp/transaction-gc-retirement-repair-focused.log",
+      "sha256": "af2b34f055d06f440237a74e66a006745f4719d0b9f052c416ff89b99e5b7a76",
+      "result": "test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 1560 filtered out; finished in 0.60s"
+    },
+    {
+      "command": "cargo test --offline -j4 -p wasmtime --lib -- --test-threads=4",
+      "log": "/tmp/transaction-gc-retirement-repair-full-default.log",
+      "sha256": "12db94d4eb0df88ad720e885eb0e0282173162dfba01322c724495d2fa69cb96",
+      "result": "test result: ok. 1571 passed; 0 failed; 10 ignored; 0 measured; 0 filtered out; finished in 42.69s"
+    },
+    {
+      "command": "cargo test --offline -j4 -p wasmtime --lib --features transaction-mvcc -- --test-threads=4",
+      "log": "/tmp/transaction-gc-retirement-repair-full-mvcc.log",
+      "sha256": "883e6e861c5a2a4e5473aaa951ded3d5f5fbe44150b4de4953b266ea3259f2d3",
+      "result": "test result: ok. 1710 passed; 0 failed; 10 ignored; 0 measured; 0 filtered out; finished in 46.44s"
+    }
+  ],
+  "scope": "File and DAX transactional block metadata recovery only; native Wasmtime GC unchanged",
+  "limitations": [
+    "Persisted-image cut tests assume coherent metadata records, not arbitrary intra-record tears.",
+    "DAX coverage uses the in-memory test backend, not a physical DAX device.",
+    "Structural Retired markers assume preceding authorized retirement; coherent forged markers are not a commit proof.",
+    "Conflicting partially persisted allocation metadata fails closed.",
+    "Same-process refresh after failed flush/fence is under additional review; model restart uses durable image.",
+    "Semantic control authority and finite application/GC history retirement remain incomplete."
+  ],
+  "status": "superseded_after_review_before_runtime_commit",
+  "review_finding": "Uniform Retired metadata can be dirty page-cache state after a repair flush/fence failure. Skipping durability on refresh permits allocator rebuild without the modeled durable repair precondition. Runtime correction and targeted retry tests are pending; these green suites do not establish that case."
+}

@@ -979,3 +979,41 @@ extents. The baseline source is saved in
 work, not established by these tests.
 
 [Smoke source/log hashes](gc-evidence/2026-10-26-phase-instrumentation-smoke.json).
+
+## Large-array phase attribution
+
+The coordinator independently verified all 34 saved artifact hashes and parsed
+all three size ledgers with their frozen strict validator (nine measurement rows
+and three scenario summaries). Sizes 32/128/512 ran sequentially in fresh
+processes with a pinned default lockbased binary and three measured rounds each.
+At size 512, validation took 106.396 of 110.500 process seconds; measured GC calls
+took 2.740 seconds, setup GC 0.898 seconds and three storage opens 0.350 seconds.
+Validation made 180,257 guest calls. This identifies an expensive phase but does
+not measure the contribution of payload cloning or decoding within that phase.
+
+This is not a matched-build comparison to the previous MVCC matrix. No runtime
+optimization, bounded-storage claim, component-memory claim or device-write
+claim follows. Storage was tmpfs; peak memory is whole-process HWM.
+[Phase report](2026-10-26-gc-array-phase-costs.md),
+[summary](gc-evidence/2026-10-26-array-phase-summary.json),
+[artifact hashes](gc-evidence/2026-10-26-array-phase-artifacts.json).
+
+## Retirement repair runtime checkpoint and retry review
+
+The first production repair preflights all Retired-anchored extents before
+metadata or allocator mutation, completes interrupted spans, and preserves
+orphan generations. It passed 21 focused tests, 1,571 default library tests and
+1,710 MVCC tests (zero failures, ten ignored per full suite), on exact frozen
+sources. File-backed tests cover 17-block persisted-image cuts, interruptions
+during repair, two reuse cycles, late conflicts before mutation and orphan
+generation preservation. DAX algorithm coverage uses its test backend.
+
+Subsequent review found a supported retry gap in the zero-flush optimization:
+`refresh_from_image` can observe dirty uniform Retired metadata after a failed
+flush/fence. Errors do not poison the shared allocator lock, and another mapping
+can observe the same page cache. Therefore zero metadata writes is acceptable,
+but skipping durability operations cannot establish the modeled precondition
+before allocator rebuild. The tested runtime checkpoint is explicitly
+superseded; correction and retry regressions are pending. No runtime completion
+claim is made from the green suites.
+[Exact superseded runtime evidence](gc-evidence/2026-10-26-retirement-repair-runtime.json).
