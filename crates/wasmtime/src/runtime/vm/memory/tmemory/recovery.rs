@@ -71,6 +71,8 @@ pub(crate) struct RecoveredRegion {
     pub(crate) tmemory_size_winners: Vec<RecoveredTMemorySizeWinner>,
     pub(crate) type_layouts: TypeLayoutRegistry,
     pub(crate) root_object_ids: Vec<u64>,
+    /// Decoded committed roots, including explicit empty replacements.
+    pub(crate) root_winners: Vec<RecoveredRootWinner>,
     pub(crate) tmemory_undo_rollbacks: Vec<RecoveredTMemoryUndoRollback>,
     pub(crate) next_stream_id: u32,
     mapped_region_source: Option<Arc<dyn MappedRegionSource>>,
@@ -112,6 +114,7 @@ pub(crate) struct RecoveredObjectWinner {
 
 #[derive(Debug, Default)]
 struct RecoveredClassifiedWinners {
+    root_winners: Vec<RecoveredRootWinner>,
     tmemory_size_winners: Vec<RecoveredTMemorySizeWinner>,
     root_object_ids: Vec<u64>,
 }
@@ -119,8 +122,17 @@ struct RecoveredClassifiedWinners {
 #[derive(Debug)]
 enum RecoveredWinnerClassification {
     TMemorySize(RecoveredTMemorySizeWinner),
-    Roots(Vec<u64>),
+    Roots(RecoveredRootWinner),
     Ignored,
+}
+
+/// A root publication's value, independent of its former data location.
+/// Construction follows winner/provenance validation; this is not commit proof.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct RecoveredRootWinner {
+    pub(crate) logical_id: u64,
+    pub(crate) version: u32,
+    pub(crate) roots: Vec<u64>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -142,6 +154,9 @@ pub(crate) struct RecoveredTMemorySizeWinner {
 
 #[derive(Debug, Default)]
 struct StreamReplay {
+    /// Committed nonobject candidates with absent/stale backing remain in
+    /// version reduction. A selected missing candidate is corruption.
+    missing_publications: Vec<RecoveryWinner>,
     application_commits: u64,
     gc_records: Vec<RecoveredGcRecord>,
     winners: Vec<RecoveryWinner>,
@@ -378,7 +393,16 @@ pub(crate) fn recover_region_with_region_index(
     object_metadata.validate_global_origins()?;
     #[cfg(test)]
     let mut recovery_worker_nodes_for_test = replays.worker_nodes;
+    let selected: BTreeMap<_, _> = winners.iter().map(|w| (w.logical_id, w)).collect();
     for (stream, replay) in discovered.streams.iter().zip(replays.value) {
+        for missing in replay.missing_publications {
+            ensure!(
+                selected
+                    .get(&missing.logical_id)
+                    .is_none_or(|winner| **winner != missing),
+                "selected committed nonobject publication data generation or block kind mismatch"
+            );
+        }
         if replay.application_commits > 0 {
             application_frontier.insert(stream.stream_id, replay.application_commits);
         }
@@ -415,6 +439,7 @@ pub(crate) fn recover_region_with_region_index(
         tmemory_size_winners: classified.tmemory_size_winners,
         type_layouts,
         root_object_ids: classified.root_object_ids,
+        root_winners: classified.root_winners,
         tmemory_undo_rollbacks,
         mapped_region_source: region.mapped_region_source(),
         #[cfg(test)]
@@ -580,8 +605,13 @@ fn classify_recovered_winners_from_source(
                     .push(classify_tmemory_size_winner_from_source(source, winner)?);
             }
             PackedGranuleDomain::TGlobal | PackedGranuleDomain::TTable => {
-                let mut roots = classify_root_object_ids_from_source(source, winner, domain)?;
-                classified.root_object_ids.append(&mut roots);
+                let roots = classify_root_object_ids_from_source(source, winner, domain)?;
+                classified.root_object_ids.extend_from_slice(&roots);
+                classified.root_winners.push(RecoveredRootWinner {
+                    logical_id: winner.logical_id,
+                    version: winner.version,
+                    roots,
+                });
             }
             _ => {}
         }
@@ -709,40 +739,23 @@ impl RecoveredRegion {
     pub(crate) fn committed_global_root_bindings(
         &self,
     ) -> Result<Vec<(u64, Option<crate::runtime::transaction::ObjectId>)>> {
-        let source = self
-            .cloned_mapped_region_source()
-            .context("recovered roots have no mapped region source")?;
         let mut bindings = Vec::new();
-        for winner in &self.winners {
+        for winner in &self.root_winners {
             let domain = packed_granule_domain(winner.logical_id)?;
             ensure!(
                 domain != PackedGranuleDomain::TTable,
                 "checked module reopen does not support persistent tables"
             );
-            if domain != PackedGranuleDomain::TGlobal {
-                continue;
-            }
-            with_publication_payload_from_source(
-                source.as_ref(),
-                winner.data_block,
-                winner.data_offset,
-                &mut |header, _, payload| {
-                    ensure!(
-                        header.logical_id == winner.logical_id
-                            && header.version == winner.version
-                            && header.role()? == TxDataRecordRole::TObjectPub
-                            && header.kind == PackedGranuleDomain::TGlobal as u16
-                            && payload.len() == 8,
-                        "invalid recovered global root publication"
-                    );
-                    let raw = u64::from_le_bytes(payload.try_into().unwrap());
-                    let root = raw
-                        .checked_sub(1)
-                        .map(|object_index| crate::runtime::transaction::ObjectId { object_index });
-                    bindings.push((winner.logical_id, root));
-                    Ok(())
-                },
-            )?;
+            ensure!(
+                domain == PackedGranuleDomain::TGlobal && winner.roots.len() <= 1,
+                "invalid decoded global root publication"
+            );
+            let root = winner
+                .roots
+                .first()
+                .copied()
+                .map(|object_index| crate::runtime::transaction::ObjectId { object_index });
+            bindings.push((winner.logical_id, root));
         }
         Ok(bindings)
     }
@@ -842,6 +855,7 @@ impl RecoveredRegion {
             tmemory_size_winners: classified.tmemory_size_winners,
             type_layouts,
             root_object_ids: classified.root_object_ids,
+            root_winners: classified.root_winners,
             tmemory_undo_rollbacks,
             next_stream_id,
             mapped_region_source: Some(composite_source),
@@ -1001,9 +1015,11 @@ fn classify_recovered_winner(
             classify_tmemory_size_winner(region, data_chunk_index, winner)?,
         )),
         PackedGranuleDomain::TGlobal | PackedGranuleDomain::TTable => {
-            Ok(RecoveredWinnerClassification::Roots(
-                classify_root_object_ids(region, data_chunk_index, winner, domain)?,
-            ))
+            Ok(RecoveredWinnerClassification::Roots(RecoveredRootWinner {
+                logical_id: winner.logical_id,
+                version: winner.version,
+                roots: classify_root_object_ids(region, data_chunk_index, winner, domain)?,
+            }))
         }
         _ => Ok(RecoveredWinnerClassification::Ignored),
     }
@@ -1082,14 +1098,16 @@ fn merge_classified_winners(
 ) -> Result<RecoveredClassifiedWinners> {
     let mut tmemory_size_winners = Vec::new();
     let mut root_object_ids = Vec::new();
+    let mut root_winners = Vec::new();
 
     for item in classifications {
         match item {
             RecoveredWinnerClassification::TMemorySize(winner) => {
                 tmemory_size_winners.push(winner);
             }
-            RecoveredWinnerClassification::Roots(mut roots) => {
-                root_object_ids.append(&mut roots);
+            RecoveredWinnerClassification::Roots(root) => {
+                root_object_ids.extend_from_slice(&root.roots);
+                root_winners.push(root);
             }
             RecoveredWinnerClassification::Ignored => {}
         }
@@ -1100,6 +1118,7 @@ fn merge_classified_winners(
     Ok(RecoveredClassifiedWinners {
         tmemory_size_winners,
         root_object_ids,
+        root_winners,
     })
 }
 
@@ -1256,11 +1275,13 @@ fn classify_root_object_ids(
                 data_header.kind == expected_domain as u16,
                 "recovered root publication kind does not match granule domain"
             );
-            let mut roots = decode_root_object_refs(payload)?;
             if expected_domain == PackedGranuleDomain::TGlobal {
-                roots.truncate(1);
+                ensure!(
+                    payload.len() == 8,
+                    "global root payload must contain exactly one nullable reference"
+                );
             }
-            decoded_roots = Some(roots);
+            decoded_roots = Some(decode_root_object_refs(payload)?);
             Ok(())
         },
     )?;
@@ -1418,11 +1439,13 @@ fn classify_root_object_ids_from_source(
                 data_header.kind == expected_domain as u16,
                 "recovered root publication kind does not match granule domain"
             );
-            let mut roots = decode_root_object_refs(payload)?;
             if expected_domain == PackedGranuleDomain::TGlobal {
-                roots.truncate(1);
+                ensure!(
+                    payload.len() == 8,
+                    "global root payload must contain exactly one nullable reference"
+                );
             }
-            decoded_roots = Some(roots);
+            decoded_roots = Some(decode_root_object_refs(payload)?);
             Ok(())
         },
     )?;
@@ -1802,9 +1825,23 @@ fn replay_stream(
                                 committed.role()? != TxLogEntryRole::Gc,
                                 "committed GC data generation or block kind mismatch"
                             );
-                            continue;
+                            if committed.role()? == TxLogEntryRole::TObjectPub {
+                                // Superseded root/size records may already be
+                                // reclaimed. Keep their metadata in reduction:
+                                // a missing newest record must never expose an
+                                // older root or restore an obsolete memory size.
+                                replay.missing_publications.push(RecoveryWinner {
+                                    logical_id: committed.logical_id,
+                                    version: committed.version,
+                                    data_block: committed.data_block,
+                                    data_offset: committed.data_offset,
+                                });
+                            } else {
+                                continue;
+                            }
+                        } else {
+                            validate_committed_entry(region, data_chunk_index, committed)?;
                         }
-                        validate_committed_entry(region, data_chunk_index, committed)?;
                     }
                     if committed.role()? == TxLogEntryRole::TObjectPub {
                         let winner = RecoveryWinner {
@@ -2894,6 +2931,102 @@ mod tests {
     }
 
     #[test]
+    fn decoded_root_bindings_survive_release_of_physical_root_source() {
+        let region = sample_region_with_rewritten_global_root();
+        let mut recovered = recover_region(&region.view(), TypeLayoutRegistry::default()).unwrap();
+        let logical_id = pack_test_granule_id(PackedGranuleDomain::TGlobal, 1);
+        assert_eq!(
+            recovered.root_winners,
+            vec![RecoveredRootWinner {
+                logical_id,
+                version: 2,
+                roots: vec![42],
+            }]
+        );
+        // Decoded values must not require another body read at module binding.
+        recovered.mapped_region_source = None;
+        recovered.winners.clear();
+        drop(region);
+        assert_eq!(
+            recovered.committed_global_root_bindings().unwrap(),
+            vec![(
+                logical_id,
+                Some(crate::runtime::transaction::ObjectId { object_index: 42 })
+            )]
+        );
+    }
+
+    #[test]
+    fn decoded_root_winners_preserve_null_global_and_empty_table_replacements() {
+        let mut region = sample_region_with_object_rooted_by_global();
+        let stream = region.alloc_stream(2).unwrap();
+        let global = pack_test_granule_id(PackedGranuleDomain::TGlobal, 1);
+        append_committed_root_update(&mut region, 2, stream, 0, global, 2, &[None]);
+        let recovered = recover_region(&region.view(), TypeLayoutRegistry::default()).unwrap();
+        assert!(recovered.root_object_ids.is_empty());
+        assert_eq!(recovered.root_winners.len(), 1);
+        assert_eq!(recovered.root_winners[0].version, 2);
+        assert!(recovered.root_winners[0].roots.is_empty());
+        assert_eq!(
+            recovered.committed_global_root_bindings().unwrap(),
+            vec![(global, None)]
+        );
+
+        let mut region = sample_region_with_object_rooted_by_table();
+        let stream = region.alloc_stream(2).unwrap();
+        let table = pack_test_granule_id(PackedGranuleDomain::TTable, 1);
+        append_committed_root_update(&mut region, 2, stream, 0, table, 2, &[]);
+        let recovered = recover_region(&region.view(), TypeLayoutRegistry::default()).unwrap();
+        assert!(recovered.root_object_ids.is_empty());
+        assert_eq!(
+            recovered.root_winners,
+            vec![RecoveredRootWinner {
+                logical_id: table,
+                version: 2,
+                roots: vec![],
+            }]
+        );
+        assert!(recovered.committed_global_root_bindings().is_err());
+    }
+
+    #[test]
+    fn decoded_root_missing_committed_null_replacement_cannot_resurrect_old_root() {
+        let mut region = sample_region_with_object_rooted_by_global();
+        let stream = region.alloc_stream(2).unwrap();
+        let global = pack_test_granule_id(PackedGranuleDomain::TGlobal, 1);
+        append_committed_root_update(&mut region, 2, stream, 0, global, 2, &[None]);
+        let before = recover_region(&region.view(), TypeLayoutRegistry::default()).unwrap();
+        assert!(before.root_object_ids.is_empty());
+        let latest = before
+            .winners
+            .iter()
+            .find(|w| w.logical_id == global)
+            .unwrap();
+        assert_eq!(latest.version, 2);
+        region
+            .bump_block_generation_for_test(latest.data_block)
+            .unwrap();
+        let result = recover_region(&region.view(), TypeLayoutRegistry::default());
+        assert!(
+            result.is_err(),
+            "missing committed null replacement resurrected {:?}",
+            result.as_ref().map(|r| &r.root_object_ids)
+        );
+    }
+
+    #[test]
+    fn decoded_global_rejects_extra_references_instead_of_truncating() {
+        for values in [vec![], vec![None, Some(41)], vec![Some(41), Some(42)]] {
+            let mut region = VMemoryBlockRegion::new_for_test(32).unwrap();
+            let stream = region.alloc_stream(1).unwrap();
+            let global = pack_test_granule_id(PackedGranuleDomain::TGlobal, 1);
+            append_committed_root_update(&mut region, 1, stream, 0, global, 1, &values);
+            let error = recover_region(&region.view(), TypeLayoutRegistry::default()).unwrap_err();
+            assert!(format!("{error:#}").contains("global root payload"));
+        }
+    }
+
+    #[test]
     fn recovery_file_backed_tmemory_pages_uses_max_across_legacy_owner_keys() {
         let recovered = RecoveredRegion {
             application_frontier: BTreeMap::new(),
@@ -2919,6 +3052,7 @@ mod tests {
             ],
             type_layouts: TypeLayoutRegistry::default(),
             root_object_ids: Vec::new(),
+            root_winners: Vec::new(),
             tmemory_undo_rollbacks: Vec::new(),
             next_stream_id: 1,
             mapped_region_source: None,
@@ -4586,6 +4720,7 @@ mod tests {
                 tmemory_size_winners: Vec::new(),
                 type_layouts,
                 root_object_ids: Vec::new(),
+                root_winners: Vec::new(),
                 tmemory_undo_rollbacks: Vec::new(),
                 next_stream_id: 1,
                 mapped_region_source: None,
@@ -4639,6 +4774,7 @@ mod tests {
                 tmemory_size_winners: stale_tmemory_size_winners,
                 type_layouts: TypeLayoutRegistry::default(),
                 root_object_ids: stale_root_object_ids,
+                root_winners: Vec::new(),
                 tmemory_undo_rollbacks: Vec::new(),
                 next_stream_id: 1,
                 mapped_region_source: None,
