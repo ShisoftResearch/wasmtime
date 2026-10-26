@@ -379,3 +379,38 @@ Coordinator compared every executable source hash to the current files and
 preserved the report in `gc-evidence/2026-10-26-scan-control-rollover-tlc.json`.
 This is independent execution of the component model, not completion of the
 remaining physical-bootstrap or complete scan-recovery gate.
+
+### No compatibility decision and scan-native certificate representation
+
+The user explicitly requested **no backward compatibility anywhere**. The active
+plan now requires rejecting old storage rather than retaining legacy readers,
+migration or fallback paths. The current old runtime remains an unfinished
+transitional implementation until its new publication/recovery path replaces it.
+No new compatibility path is being added.
+
+Before the isolated GCRL2 representation work, the coordinator independently
+executed all twelve fault variants of the frozen CopyCertificate model. Every
+variant failed at its named invariant; report and frozen inputs are in
+`/home/shisoft/.cache/wasmtime-gc-tlc/scan-copy-parent-controls/`. Together with
+the earlier independently executed positive model this qualifies the limited
+representation/provenance component, not root tracing, receipt discharge,
+physical bootstrap or the final runtime switch.
+
+Independent rollover review found a runner input race: sources were read once
+for hashing and again for freezing. Fixed it by hashing and executing the same
+read-once byte snapshots. All eleven outcomes matched again in
+`/home/shisoft/.cache/wasmtime-gc-tlc/scan-control-rollover-snapshot-fix/`.
+Prior independent results had matching executed-source hashes and remain valid.
+
+The isolated 264-byte GCRL2 codec passed four focused tests in both default and
+MVCC builds. Tests cover successive-copy origin preservation, every truncated
+length, extra bytes, reserved padding, old magic, identity/lineage validation,
+and malformed semantic fields supplied directly to the decoder. Command:
+`cargo test -p wasmtime --lib --offline -j4 [--features transaction-mvcc]
+gc_certificate -- --test-threads=1` with the shared target directory.
+The codec is compiled but has no publisher/recovery callers yet, so these are
+representation tests rather than end-to-end scan-recovery evidence.
+
+- `crates/wasmtime/src/runtime/transaction/persist/gc_copy/certificate.rs` SHA-256 `43af2017b26e13da9b44a5e3e3cd6f1c05f98c0e430713df48db1a242f4c473e`.
+- `/tmp/transaction-gc-certificate-codec.log` SHA-256 `1379142558e7c3e3eec3df096ccc94131bee381b29a4566d626f9b521d07a40f`.
+- `/tmp/transaction-gc-certificate-codec-mvcc.log` SHA-256 `96ddfe6f693987d2fa11ca7495db177f69e2b33d92ea394f1763fe46413f86d3`.

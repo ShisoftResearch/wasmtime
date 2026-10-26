@@ -19,10 +19,11 @@ def main():
         parser.error('output must be outside the repository')
     output.mkdir(parents=True, exist_ok=False)
     inputs = sorted([*source.glob('*.tla'), *source.glob('*.cfg'), source/'checks.json', Path(__file__).resolve()])
-    hashes = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in inputs}
+    snapshots = {p.name: p.read_bytes() for p in inputs}
+    hashes = {name: hashlib.sha256(data).hexdigest() for name, data in snapshots.items()}
     # Execute frozen copies, so concurrent edits cannot change recorded evidence.
-    for p in inputs:
-        (output/p.name).write_bytes(p.read_bytes())
+    for name, data in snapshots.items():
+        (output/name).write_bytes(data)
     rows = []
     for case in json.loads((output/'checks.json').read_text()):
         command = ['java', '-Xmx512m', '-XX:+UseParallelGC', '-cp', str(args.jar.resolve()),

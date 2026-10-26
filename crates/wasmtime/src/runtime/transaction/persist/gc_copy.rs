@@ -12,6 +12,8 @@ use crate::runtime::vm::block_region::{
     GcBlockKind as BlockKind, GcDataRecordHeader as DataHeader, GcDataRecordRole as DataRole,
 };
 
+mod certificate;
+
 pub(crate) const GC_RELOCATION_STREAM: u32 = 0x1fff_fffc;
 pub(crate) const GC_COPY_STREAM: u32 = 0x1fff_fffb;
 pub(crate) const MAX_GC_OBJECT_COPY_BYTES: usize = 64 * 1024;

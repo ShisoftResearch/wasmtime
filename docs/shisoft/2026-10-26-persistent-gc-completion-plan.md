@@ -12,6 +12,8 @@ The user explicitly requested:
 
 - Drop object-table caching and the radix directory.
 - Reconstruct object and GC state by scanning durable storage during recovery.
+- Provide no backward compatibility: no legacy format readers, migration paths,
+  or fallback to older authority. Reject unsupported old storage explicitly.
 - Keep the object table fully resident in RAM; consider caching only if actual
   measurements later show that it is needed.
 - Do not introduce fixed-size GC/recovery buffer caps or overflow-spilling
@@ -81,8 +83,10 @@ instrumentation remains explicitly open.
 - Check the replacement protocol in TLA+ with named fault controls before
   dependent runtime changes, then implement scan/replay and remove the mapping
   checkpoint publication/retention dependency.
-- State compatibility behavior for experimental directory-backed files. Missing
-  or unsupported authority must produce an error, never an empty object table.
+- Remove legacy directory-backed and GCRL1 format support when activating the
+  new format. No compatibility reader, migration, or old-authority fallback is
+  required or allowed. Reject unsupported old storage explicitly; missing or
+  corrupt authority must never produce an empty object table.
 
 Acceptance: recovery succeeds after physical removal/reuse of obsolete source
 and history, preserves all committed live objects and aliases, rejects corrupt or
