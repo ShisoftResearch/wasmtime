@@ -1,0 +1,94 @@
+{
+  "status": "initial primitives verified; full milestone 3 incomplete",
+  "parent_commit_before_runtime_patch": "001e67cb9a582b0543c700f558778245335febca",
+  "runtime_source_sha256": {
+    "crates/wasmtime/src/runtime/transaction/durable_gc/directory.rs": "32c0d4cd7caaf23b9dd2e224f32f5b8963d4fd69ba28527ba169c3e400d177b6",
+    "crates/wasmtime/src/runtime/transaction/mod.rs": "3b17cb8c704d2808abfdd8b1ebfd26334104cf747ae1d42abd2a12438f323909",
+    "crates/wasmtime/src/runtime/transaction/object_directory.rs": "0cf9e69d9932216c282b9039ef147bdafae3fbb355b44e1a2835d4ca2e4ee507",
+    "crates/wasmtime/src/runtime/transaction/object_heap.rs": "a7d63be2a31ac83b3b9cade27dbd8d03b6d8b9211f1033a03b92553bcdf00fe3",
+    "crates/wasmtime/src/runtime/transaction/object_heap/cells.rs": "e11c093e6213a2cd290c8b6d71cd11b00fd5502c0b391bc9b8a91b82fd8d665d",
+    "crates/wasmtime/src/runtime/transaction/object_heap/cells/heap_tests.rs": "0f90ce0af278b719e91d3b1a7bca7a1bb5a7ed1a49ef4858207b476f0d46d005",
+    "crates/wasmtime/src/runtime/transaction/object_heap/cells/tests.rs": "39099142d6408d7e165343933c65204b58f280ad13db3d389ba803156d798f5c",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_directory/tests.rs": "aa8238c7258795d85beaec6efb5693173979fa78eb916758d4591cdbe282f9df",
+    "crates/wasmtime/src/runtime/transaction/region_runtime.rs": "b1e9574efde75a891653a0f488743114bc3bad1ecee02b1c739bb7a1ef9fcc76",
+    "crates/wasmtime/src/runtime/transaction/region_runtime/source_leases.rs": "f9b1c023253667d0728062c681d2aae95cc178ec61dfede6feeec614e8305ef5",
+    "crates/wasmtime/src/runtime/transaction/region_runtime/source_leases/tests.rs": "f97716d7ebbf8b3a209e83a5274a83e0ea4b286f8979801a5badc4de479406a7",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/object_index.rs": "7b552ce30dc2950066e44f061a18a660eac2df4ea443786fd411633c17d17097"
+  },
+  "checks": [
+    {
+      "name": "bounded_heap",
+      "passed": 12,
+      "failed": 0,
+      "ignored": 0,
+      "log": "/tmp/transaction-gc-bounded-heap-focused.log",
+      "log_sha256": "a871d554e54001d0417ba59f1b3f7ab5a332c08b5b6c3d62b8dd0cc204551380"
+    },
+    {
+      "name": "record_cells",
+      "passed": 6,
+      "failed": 0,
+      "ignored": 0,
+      "log": "/tmp/transaction-gc-m3-record_cells-focused.log",
+      "log_sha256": "960a698b4c28a0ce8d6505fddac06bc7c28b581062fbb978058c159fd34010ac"
+    },
+    {
+      "name": "source_lease",
+      "passed": 15,
+      "failed": 0,
+      "ignored": 0,
+      "log": "/tmp/transaction-gc-m3-source-lease-integrated.log",
+      "log_sha256": "40765c94e97c615798d41bf6eef857ae5f82e7768c27d0c9b7759692244b0730"
+    },
+    {
+      "name": "directory",
+      "passed": 71,
+      "failed": 0,
+      "ignored": 0,
+      "log": "/tmp/transaction-gc-m3-directory-focused.log",
+      "log_sha256": "3c005153638f4cb67dd6487a5e57150c2239633e9a410ef2e456938371f40456"
+    },
+    {
+      "name": "object_heap",
+      "passed": 39,
+      "failed": 0,
+      "ignored": 0,
+      "log": "/tmp/transaction-gc-m3-object_heap-focused.log",
+      "log_sha256": "08fe13cd66d06e3f734f71d0dc3cf6c39613da992542fc4f243518afb0eaa885"
+    },
+    {
+      "name": "default_library",
+      "passed": 1452,
+      "failed": 0,
+      "ignored": 10,
+      "log": "/tmp/transaction-gc-m3-primitives-default.log",
+      "log_sha256": "7a43ef91def281e3862fcc100b8ca3467013f79c22a710d280d5122237ec5c85"
+    },
+    {
+      "name": "mvcc_library",
+      "passed": 1591,
+      "failed": 0,
+      "ignored": 10,
+      "log": "/tmp/transaction-gc-m3-primitives-mvcc.log",
+      "log_sha256": "07a7feee2d63605899d28e49b783c173ee46e40119234fd920b9bf8442a59d72"
+    }
+  ],
+  "commands_scope": "cargo test -p wasmtime --lib --offline -j4 [--features transaction-mvcc] [filter] -- --test-threads=4",
+  "formal_gate": "2026-10-26-bounded-metadata-a-tlc.json",
+  "limits": {
+    "max_record_cells": 262144,
+    "max_cell_bytes": 67108864,
+    "max_volatile_bytes": 134217728,
+    "max_owned_payload_bytes": 134217728,
+    "max_transient_bytes": 67108864
+  },
+  "open_requirements": [
+    "Actual cache eviction, complete live_slot caller migration and lazy startup are not enabled.",
+    "Caller-retained payloads and clones still require lifetime charging.",
+    "Compaction old/new overlap and remap storage need aggregate owner reservations.",
+    "Volatile raw arena remains append-only and can exhaust its cap under sustained churn.",
+    "Backend allocations and metadata overhead are not full owner peak measurements.",
+    "All physical retire/reuse callers must acquire source intents before leases guard actual exposed views.",
+    "VM alias/type ownership, aggregate attached-store budgets, overlays/version floors and bounded recovery remain unfinished."
+  ]
+}

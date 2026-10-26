@@ -492,6 +492,20 @@ fn directory_backend_two_moves_physically_retire_history_and_copy_then_reopen() 
         .unwrap();
     let current = source(&log, copy1);
     let second = checkpoint(&mut log, 2, &[current], None);
+    // Keep the independently built raw recovery index across a later move.
+    // Its old descriptor remains readable after that source is physically gone;
+    // selecting metadata must not materialize the obsolete object backing.
+    let stale_index = log
+        .recover_region_snapshot()
+        .unwrap()
+        .unwrap()
+        .object_directory
+        .unwrap();
+    let old_metadata = stale_index
+        .get_metadata(ObjectId { object_index: 1 })
+        .unwrap()
+        .unwrap();
+    assert_eq!(old_metadata.source, Some(current));
     let oldcut = second.manifest().relocation_cut.unwrap();
     assert_eq!(oldcut.block_sequence, 0);
     let copy2 = relocate(&mut log, copy1, 2);
@@ -518,6 +532,18 @@ fn directory_backend_two_moves_physically_retire_history_and_copy_then_reopen() 
     assert!(!report.retired_data_chunks.contains(&copy2.chunk));
     assert!(log.storage.validate_gc_object_ref(copy1).is_err());
     assert!(log.storage.validate_gc_object_ref(copy2).is_ok());
+    let id = ObjectId { object_index: 1 };
+    assert!(
+        stale_index.get(id).is_err(),
+        "fixture must reject old source materialization"
+    );
+    assert_eq!(stale_index.get_metadata(id).unwrap(), Some(old_metadata));
+    assert_eq!(
+        stale_index.next_metadata_after(None).unwrap(),
+        Some(old_metadata)
+    );
+    assert!(stale_index.next_metadata_after(Some(id)).unwrap().is_none());
+    drop(stale_index);
     drop(log);
     let log = TxDurableLog::open_file_backed(&path).unwrap();
     let recovered = log.recover_region_snapshot().unwrap().unwrap();

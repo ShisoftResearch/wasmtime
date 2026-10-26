@@ -113,6 +113,34 @@ impl SnapshotDirectory {
 }
 
 impl PersistentWinnerDirectory for SnapshotDirectory {
+    fn get_metadata(
+        &self,
+        object: ObjectId,
+    ) -> Result<Option<crate::runtime::transaction::PersistentObjectMetadata>> {
+        self.root
+            .get_raw(&mut self.reader.clone(), object.object_index)?
+            .map(|entry| {
+                crate::runtime::transaction::PersistentObjectMetadata::from_source(
+                    entry.directory_version,
+                    entry.source,
+                )
+            })
+            .transpose()
+    }
+    fn next_metadata_after(
+        &self,
+        after: Option<ObjectId>,
+    ) -> Result<Option<crate::runtime::transaction::PersistentObjectMetadata>> {
+        self.root
+            .next_raw(&mut self.reader.clone(), after.map(|id| id.object_index))?
+            .map(|entry| {
+                crate::runtime::transaction::PersistentObjectMetadata::from_source(
+                    entry.directory_version,
+                    entry.source,
+                )
+            })
+            .transpose()
+    }
     fn next_id_after(&self, after: Option<ObjectId>) -> Result<Option<ObjectId>> {
         Ok(self
             .root

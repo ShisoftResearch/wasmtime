@@ -16,6 +16,13 @@ use alloc::vec::Vec;
 #[cfg(test)]
 use core::cell::Cell;
 use core::mem::size_of;
+use core::sync::atomic::{AtomicUsize, Ordering};
+
+mod cells;
+use cells::RecordCells;
+#[cfg(test)]
+#[path = "object_heap/cells/heap_tests.rs"]
+mod cell_heap_tests;
 
 const DEFAULT_OBJECT_HEAP_BLOCKS: usize = 4;
 const OBJECT_RECORD_ALIGN: usize = 8;
@@ -144,21 +151,222 @@ struct ObjectRecord {
     storage: ObjectRecordStorage,
 }
 
-#[derive(Debug, Default)]
+/// Limits for this heap's retained metadata, owned payloads and scratch. These
+/// exclude caller-owned results/workspaces, source mappings and allocator
+/// overhead; they are not a claim about total Store memory or process RSS.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct ObjectHeapLimits {
+    pub(crate) max_record_cells: usize,
+    pub(crate) max_cell_bytes: usize,
+    /// Raw VMemory region extent. Backend allocator capacity/metadata are not
+    /// reported as payload Vec capacity or as an isolated owner/process peak.
+    pub(crate) max_volatile_bytes: usize,
+    pub(crate) max_owned_payload_bytes: usize,
+    pub(crate) max_transient_bytes: usize,
+}
+
+impl Default for ObjectHeapLimits {
+    fn default() -> Self {
+        Self {
+            max_record_cells: 262_144,
+            max_cell_bytes: 64 * 1024 * 1024,
+            max_volatile_bytes: 128 * 1024 * 1024,
+            max_owned_payload_bytes: 128 * 1024 * 1024,
+            max_transient_bytes: 64 * 1024 * 1024,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct ObjectHeapUsage {
+    pub(crate) record_cells: usize,
+    pub(crate) occupied_cells: usize,
+    pub(crate) free_cells: usize,
+    pub(crate) disabled_cells: usize,
+    pub(crate) cell_capacity: usize,
+    pub(crate) cell_bytes: usize,
+    pub(crate) volatile_records: usize,
+    pub(crate) mapped_records: usize,
+    pub(crate) volatile_backing_bytes: usize,
+    pub(crate) volatile_encoded_bytes: u64,
+    /// Sum of installed volatile payload Vec capacities * size_of(ObjectValue).
+    pub(crate) owned_payload_bytes: usize,
+    pub(crate) transient_reserved_bytes: usize,
+    /// Reservation watermark for heap-controlled construction, not allocator RSS.
+    pub(crate) transient_peak_reserved_bytes: usize,
+}
+
+#[derive(Debug)]
+struct TransientBudget {
+    limit: usize,
+    current: AtomicUsize,
+    peak: AtomicUsize,
+}
+
+struct TransientReservation {
+    budget: Arc<TransientBudget>,
+    bytes: usize,
+}
+
+impl TransientBudget {
+    fn reserve(self: &Arc<Self>, bytes: usize) -> Result<TransientReservation> {
+        let previous = self
+            .current
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
+                current
+                    .checked_add(bytes)
+                    .filter(|&next| next <= self.limit)
+            })
+            .map_err(|_| crate::format_err!("object heap transient byte limit reached"))?;
+        self.peak.fetch_max(previous + bytes, Ordering::Relaxed);
+        Ok(TransientReservation {
+            budget: self.clone(),
+            bytes,
+        })
+    }
+}
+
+impl Drop for TransientReservation {
+    fn drop(&mut self) {
+        self.budget.current.fetch_sub(self.bytes, Ordering::Relaxed);
+    }
+}
+
+#[derive(Debug)]
 pub(crate) struct ObjectHeap {
-    // Handles are never reused. Clearing an obsolete entry releases its mapped
-    // source and excludes it from heap-index reconstruction.
-    records: Vec<Option<ObjectRecord>>,
-    live_records: usize,
+    records: RecordCells<ObjectRecord>,
+    limits: ObjectHeapLimits,
+    transient: Arc<TransientBudget>,
+    owned_payload_bytes: usize,
+    volatile_encoded_bytes: u64,
+    volatile_records: usize,
+    mapped_records: usize,
     region: Option<ObjectHeapRegion>,
 }
 
+impl Default for ObjectHeap {
+    fn default() -> Self {
+        Self::with_limits(ObjectHeapLimits::default()).expect("valid default object heap limits")
+    }
+}
+
 impl ObjectHeap {
+    pub(crate) fn with_limits(limits: ObjectHeapLimits) -> Result<Self> {
+        Self::with_generation_floor(limits, 1)
+    }
+
+    fn with_generation_floor(limits: ObjectHeapLimits, generation: u32) -> Result<Self> {
+        Ok(Self {
+            records: RecordCells::new(limits.max_record_cells, limits.max_cell_bytes, generation)?,
+            limits,
+            transient: Arc::new(TransientBudget {
+                limit: limits.max_transient_bytes,
+                current: AtomicUsize::new(0),
+                peak: AtomicUsize::new(0),
+            }),
+            owned_payload_bytes: 0,
+            volatile_encoded_bytes: 0,
+            volatile_records: 0,
+            mapped_records: 0,
+            region: None,
+        })
+    }
+
+    pub(crate) fn limits(&self) -> ObjectHeapLimits {
+        self.limits
+    }
+
+    pub(crate) fn usage(&self) -> ObjectHeapUsage {
+        let cells = self.records.usage();
+        ObjectHeapUsage {
+            record_cells: cells.cells,
+            occupied_cells: cells.occupied,
+            free_cells: cells.free,
+            disabled_cells: cells.disabled,
+            cell_capacity: cells.capacity,
+            cell_bytes: cells.bytes,
+            volatile_records: self.volatile_records,
+            mapped_records: self.mapped_records,
+            volatile_backing_bytes: self.volatile_capacity_bytes(),
+            volatile_encoded_bytes: self.volatile_encoded_bytes,
+            owned_payload_bytes: self.owned_payload_bytes,
+            transient_reserved_bytes: self.transient.current.load(Ordering::Relaxed),
+            transient_peak_reserved_bytes: self.transient.peak.load(Ordering::Relaxed),
+        }
+    }
+
+    fn prepare_record(&mut self) -> Result<()> {
+        let bytes = self.records.prepare_bytes()?;
+        let _reservation = self.transient.reserve(bytes)?;
+        self.records.prepare()
+    }
+
+    fn preflight_payload(
+        &self,
+        elements: usize,
+        encoded_scratch: usize,
+    ) -> Result<TransientReservation> {
+        let bytes = elements
+            .checked_mul(size_of::<ObjectValue>())
+            .context("object payload capacity overflow")?;
+        ensure!(
+            self.owned_payload_bytes
+                .checked_add(bytes)
+                .is_some_and(|n| n <= self.limits.max_owned_payload_bytes),
+            "object heap owned payload byte limit reached"
+        );
+        self.transient.reserve(
+            bytes
+                .checked_add(encoded_scratch)
+                .context("object heap scratch size overflow")?,
+        )
+    }
+
+    fn preflight_volatile(&self, bytes: usize) -> Result<()> {
+        let max_blocks = self.limits.max_volatile_bytes / BLOCK_SIZE;
+        match &self.region {
+            Some(region) => region.preflight(bytes, max_blocks),
+            None => {
+                ensure!(
+                    required_object_chunk_blocks(bytes)? <= max_blocks,
+                    "object heap volatile backing byte limit reached"
+                );
+                Ok(())
+            }
+        }
+    }
+
+    fn allocate_volatile(&mut self, bytes: &[u8]) -> Result<ObjectRecordLocation> {
+        let max_blocks = self.limits.max_volatile_bytes / BLOCK_SIZE;
+        if self.region.is_none() {
+            let blocks = required_object_chunk_blocks(bytes.len())?
+                .max(DEFAULT_OBJECT_HEAP_BLOCKS)
+                .min(max_blocks);
+            self.region = Some(ObjectHeapRegion::new(blocks)?);
+        }
+        self.region.as_mut().unwrap().allocate(bytes, max_blocks)
+    }
+
+    fn commit_record(&mut self, record: ObjectRecord) -> TxRecordHandle {
+        match &record.storage {
+            ObjectRecordStorage::Volatile { payload, .. } => {
+                self.owned_payload_bytes += payload_capacity_bytes(payload);
+                self.volatile_encoded_bytes += record.header.record_len;
+                self.volatile_records += 1;
+            }
+            ObjectRecordStorage::PersistentMapped { .. } => self.mapped_records += 1,
+        }
+        self.records.insert_prepared(record)
+    }
+
     pub(crate) fn compact_records(
         &self,
         live: impl IntoIterator<Item = TxRecordHandle>,
     ) -> Result<(Self, BTreeMap<TxRecordHandle, TxRecordHandle>)> {
-        let mut compacted = Self::default();
+        // Explicit legacy API only. A fresh floor also invalidates old handles
+        // when a retained record moves to a different cell index.
+        let mut compacted =
+            Self::with_generation_floor(self.limits, self.records.next_generation_floor()?)?;
         let mut remap = BTreeMap::new();
         for handle in live {
             if remap.contains_key(&handle) {
@@ -177,9 +385,8 @@ impl ObjectHeap {
                     payload,
                 )?,
                 ObjectRecordStorage::PersistentMapped { .. } => {
-                    compacted.records.push(Some(record.clone()));
-                    compacted.live_records += 1;
-                    TxRecordHandle(u64::try_from(compacted.records.len())?)
+                    compacted.prepare_record()?;
+                    compacted.commit_record(record.clone())
                 }
             };
             remap.insert(handle, replacement);
@@ -188,7 +395,7 @@ impl ObjectHeap {
     }
 
     pub(crate) fn record_count(&self) -> usize {
-        self.live_records
+        self.records.usage().occupied
     }
 
     pub(crate) fn volatile_capacity_bytes(&self) -> usize {
@@ -198,14 +405,7 @@ impl ObjectHeap {
     }
 
     pub(crate) fn volatile_record_bytes(&self) -> u64 {
-        self.records
-            .iter()
-            .flatten()
-            .filter_map(|record| {
-                matches!(record.storage, ObjectRecordStorage::Volatile { .. })
-                    .then_some(record.header.record_len)
-            })
-            .sum()
+        self.volatile_encoded_bytes
     }
 
     pub(crate) fn allocate_record(
@@ -217,6 +417,7 @@ impl ObjectHeap {
         type_layout_id: u32,
         payload: &ObjectPayload,
     ) -> Result<TxRecordHandle> {
+        self.prepare_record()?;
         ensure!(
             kind == payload.kind(),
             "object payload kind does not match record kind"
@@ -229,6 +430,9 @@ impl ObjectHeap {
             _ => None,
         };
         let record_len = logical_record_len(payload, array_length)?;
+        let encoded_len = usize::try_from(record_len).context("object record length overflow")?;
+        self.preflight_volatile(encoded_len)?;
+        let _reservation = self.preflight_payload(payload_values(payload).len(), encoded_len)?;
         let header = TxObjectHeader {
             record_len,
             object_id: object_id.object_index,
@@ -238,25 +442,9 @@ impl ObjectHeap {
             type_layout_id,
         };
         let bytes = serialize_record(&header, array_length, payload)?;
-        let location = self.region_mut()?.allocate(&bytes)?;
-        self.records.push(Some(ObjectRecord {
-            header,
-            array_length,
-            storage: ObjectRecordStorage::Volatile {
-                offset: location.absolute_offset()?,
-                location,
-                payload: payload.clone(),
-            },
-        }));
-        self.live_records += 1;
-        let handle = u64::try_from(self.records.len()).context("record handle overflow")?;
-        Ok(TxRecordHandle(handle))
-    }
-
-    pub(crate) fn install_record_bytes(&mut self, bytes: &[u8]) -> Result<TxRecordHandle> {
-        let (header, array_length, payload) = decode_record(bytes)?;
-        let location = self.region_mut()?.allocate(bytes)?;
-        self.records.push(Some(ObjectRecord {
+        let payload = clone_payload(payload)?;
+        let location = self.allocate_volatile(&bytes)?;
+        Ok(self.commit_record(ObjectRecord {
             header,
             array_length,
             storage: ObjectRecordStorage::Volatile {
@@ -264,10 +452,26 @@ impl ObjectHeap {
                 location,
                 payload,
             },
-        }));
-        self.live_records += 1;
-        let handle = u64::try_from(self.records.len()).context("record handle overflow")?;
-        Ok(TxRecordHandle(handle))
+        }))
+    }
+
+    pub(crate) fn install_record_bytes(&mut self, bytes: &[u8]) -> Result<TxRecordHandle> {
+        self.prepare_record()?;
+        let (header, array_length) = decode_record_metadata(bytes)?;
+        self.preflight_volatile(bytes.len())?;
+        let elements = (bytes.len() - payload_offset(array_length)) / OBJECT_VALUE_RECORD_LEN;
+        let _reservation = self.preflight_payload(elements, 0)?;
+        let payload = decode_payload_bytes(header, array_length, bytes)?;
+        let location = self.allocate_volatile(bytes)?;
+        Ok(self.commit_record(ObjectRecord {
+            header,
+            array_length,
+            storage: ObjectRecordStorage::Volatile {
+                offset: location.absolute_offset()?,
+                location,
+                payload,
+            },
+        }))
     }
 
     pub(crate) fn install_mapped_persistent_record(
@@ -276,7 +480,25 @@ impl ObjectHeap {
         source: Arc<dyn crate::runtime::vm::block_region::MappedRegionSource>,
         record_bytes: &[u8],
     ) -> Result<TxRecordHandle> {
+        self.prepare_record()?;
+        let record = Self::mapped_record(winner, source, record_bytes)?;
+        Ok(self.commit_record(record))
+    }
+
+    fn mapped_record(
+        winner: &crate::runtime::vm::RecoveredObjectWinner,
+        source: Arc<dyn crate::runtime::vm::block_region::MappedRegionSource>,
+        record_bytes: &[u8],
+    ) -> Result<ObjectRecord> {
         let (header, array_length) = decode_record_metadata(record_bytes)?;
+        ensure!(
+            header.object_id == winner.object_id
+                && header.version == winner.version
+                && header.kind == winner.kind
+                && header.type_layout_id == winner.type_layout_id
+                && header.record_len == winner.record_len,
+            "mapped object record does not match winner"
+        );
         let location = ObjectRecordLocation {
             chunk_start_block: winner.data_block,
             chunk_blocks: 0,
@@ -284,7 +506,7 @@ impl ObjectHeap {
             data_offset: winner.data_offset,
             record_len: winner.record_len,
         };
-        self.records.push(Some(ObjectRecord {
+        Ok(ObjectRecord {
             header,
             array_length,
             storage: ObjectRecordStorage::PersistentMapped {
@@ -293,10 +515,7 @@ impl ObjectHeap {
                 record_len: winner.record_len,
                 location,
             },
-        }));
-        self.live_records += 1;
-        let handle = u64::try_from(self.records.len()).context("record handle overflow")?;
-        Ok(TxRecordHandle(handle))
+        })
     }
 
     pub(crate) fn install_mapped_persistent_record_from_source(
@@ -308,6 +527,10 @@ impl ObjectHeap {
         source: &Arc<dyn crate::runtime::vm::block_region::MappedRegionSource>,
         location: &PersistentObjectRecordLocation,
     ) -> Result<TxRecordHandle> {
+        self.prepare_record()?;
+        let record_len = usize::try_from(location.record_len)
+            .context("mapped persistent object record length overflow")?;
+        let _reservation = self.transient.reserve(record_len)?;
         let winner = Self::validate_mapped_persistent_record_from_source(
             object_id,
             kind,
@@ -320,18 +543,20 @@ impl ObjectHeap {
             .data_record_offset
             .checked_add(size_of::<TxDataRecordHeader>())
             .context("mapped persistent object payload offset overflow")?;
-        let record_len = usize::try_from(location.record_len)
-            .context("mapped persistent object record length overflow")?;
-        let mut handle = None;
+        let mut record = None;
         source.with_mapped_slice(payload_offset, record_len, &mut |record_bytes| {
-            handle = Some(self.install_mapped_persistent_record(
-                &winner,
-                source.clone(),
-                record_bytes,
-            )?);
+            ensure!(
+                record.is_none(),
+                "mapped record callback used more than once"
+            );
+            record = Some(Self::mapped_record(&winner, source.clone(), record_bytes)?);
             Ok(())
         })?;
-        handle.context("mapped persistent object record was not installed")
+        Ok(
+            self.commit_record(
+                record.context("mapped persistent object record was not installed")?,
+            ),
+        )
     }
 
     pub(crate) fn validate_mapped_persistent_record_from_source(
@@ -476,6 +701,9 @@ impl ObjectHeap {
     }
 
     pub(crate) fn record_bytes(&self, handle: TxRecordHandle) -> Result<Vec<u8>> {
+        let _reservation = self
+            .transient
+            .reserve(usize::try_from(self.record(handle)?.header.record_len)?)?;
         self.with_record_bytes(handle, |bytes| Ok(bytes.to_vec()))
     }
 
@@ -484,13 +712,26 @@ impl ObjectHeap {
         handle: TxRecordHandle,
     ) -> Result<(TxObjectHeader, Vec<u8>)> {
         let header = self.record(handle)?.header;
-        self.with_record_bytes(handle, |bytes| Ok((header, bytes.to_vec())))
+        Ok((header, self.record_bytes(handle)?))
     }
 
     pub(crate) fn payload(&self, handle: TxRecordHandle) -> Result<ObjectPayload> {
         let record = self.record(handle)?;
+        // Returned payload ownership transfers to the caller. This reserves its
+        // construction, not its lifetime in external workspaces (parent lane).
+        let elements = record_payload_elements(record)?;
+        let _reservation = self.transient.reserve(
+            elements
+                .checked_mul(size_of::<ObjectValue>())
+                .context("payload scratch overflow")?,
+        )?;
+        self.load_payload(handle)
+    }
+
+    fn load_payload(&self, handle: TxRecordHandle) -> Result<ObjectPayload> {
+        let record = self.record(handle)?;
         match &record.storage {
-            ObjectRecordStorage::Volatile { payload, .. } => Ok(payload.clone()),
+            ObjectRecordStorage::Volatile { payload, .. } => clone_payload(payload),
             ObjectRecordStorage::PersistentMapped { .. } => self
                 .with_record_bytes(handle, |bytes| {
                     decode_payload_bytes(record.header, record.array_length, bytes)
@@ -499,27 +740,46 @@ impl ObjectHeap {
     }
 
     pub(crate) fn payload_bytes(&self, handle: TxRecordHandle) -> Result<Vec<u8>> {
+        let record = self.record(handle)?;
+        let bytes = usize::try_from(record.header.record_len)?
+            .checked_sub(payload_offset(record.array_length))
+            .context("payload length underflow")?;
+        let _reservation = self.transient.reserve(bytes)?;
         self.with_payload_bytes(handle, |payload| Ok(payload.to_vec()))
     }
 
     pub(crate) fn trace_descriptor(&self, handle: TxRecordHandle) -> Result<TraceDescriptor> {
         let record = self.record(handle)?;
-        let payload = self.payload(handle)?;
+        let elements = record_payload_elements(record)?;
+        let descriptors = if record.array_length.is_none() {
+            size_of::<TraceFieldDescriptor>()
+        } else {
+            0
+        };
+        let _reservation = self.transient.reserve(
+            elements
+                .checked_mul(size_of::<ObjectValue>() + descriptors)
+                .context("trace descriptor scratch overflow")?,
+        )?;
+        let payload = self.load_payload(handle)?;
         Ok(match &payload {
-            ObjectPayload::Struct(fields) => TraceDescriptor::Struct(
-                fields
-                    .iter()
-                    .enumerate()
-                    .map(|(field_index, value)| {
-                        Ok(TraceFieldDescriptor {
-                            field_index: u32::try_from(field_index)
-                                .context("field index does not fit u32")?,
-                            field_offset: object_value_offset(fields, field_index)?,
-                            kind: trace_value_kind(value),
-                        })
-                    })
-                    .collect::<Result<Vec<_>>>()?,
-            ),
+            ObjectPayload::Struct(fields) => {
+                let mut descriptors = Vec::new();
+                descriptors.try_reserve_exact(fields.len())?;
+                ensure!(
+                    descriptors.capacity() == fields.len(),
+                    "trace allocator exceeded reserved capacity"
+                );
+                for (field_index, value) in fields.iter().enumerate() {
+                    descriptors.push(TraceFieldDescriptor {
+                        field_index: u32::try_from(field_index)
+                            .context("field index does not fit u32")?,
+                        field_offset: object_value_offset(fields, field_index)?,
+                        kind: trace_value_kind(value),
+                    });
+                }
+                TraceDescriptor::Struct(descriptors)
+            }
             ObjectPayload::Array(elements) => TraceDescriptor::Array(TraceArrayDescriptor {
                 element_kind: trace_array_element_kind(elements),
                 length: record.array_length.unwrap_or(0),
@@ -529,27 +789,25 @@ impl ObjectHeap {
 
     pub(crate) fn trace_object_ids(&self, handle: TxRecordHandle) -> Result<Vec<ObjectId>> {
         let record = self.record(handle)?;
-        self.with_record_bytes(handle, |bytes| {
-            Ok(
-                match decode_payload_bytes(record.header, record.array_length, bytes)? {
-                    ObjectPayload::Struct(fields) | ObjectPayload::Array(fields) => fields
-                        .iter()
-                        .filter_map(|value| match value {
-                            ObjectValue::Ref(Some(object_id)) => Some(*object_id),
-                            ObjectValue::Ref(None)
-                            | ObjectValue::I31(_)
-                            | ObjectValue::I32(_)
-                            | ObjectValue::I64(_)
-                            | ObjectValue::F32(_)
-                            | ObjectValue::F64(_)
-                            | ObjectValue::V128(_)
-                            | ObjectValue::FuncRef(_)
-                            | ObjectValue::ExternRef(_) => None,
-                        })
-                        .collect(),
-                },
-            )
-        })
+        let elements = record_payload_elements(record)?;
+        let _reservation = self.transient.reserve(
+            elements
+                .checked_mul(size_of::<ObjectValue>() + size_of::<ObjectId>())
+                .context("trace reference scratch overflow")?,
+        )?;
+        let payload = self.load_payload(handle)?;
+        let mut children = Vec::new();
+        children.try_reserve_exact(elements)?;
+        ensure!(
+            children.capacity() == elements,
+            "trace allocator exceeded reserved capacity"
+        );
+        for value in payload_values(&payload) {
+            if let ObjectValue::Ref(Some(child)) = value {
+                children.push(*child);
+            }
+        }
+        Ok(children)
     }
 
     pub(crate) fn trace_slot(
@@ -665,15 +923,7 @@ impl ObjectHeap {
     ) -> impl Iterator<Item = (TxRecordHandle, TxObjectHeader)> + '_ {
         self.records
             .iter()
-            .enumerate()
-            .filter_map(|(index, record)| {
-                record.as_ref().map(|record| {
-                    (
-                        TxRecordHandle(u64::try_from(index + 1).unwrap()),
-                        record.header,
-                    )
-                })
-            })
+            .map(|(handle, record)| (handle, record.header))
     }
 
     /// One resident record candidate, including a discarded-handle hole. The
@@ -682,13 +932,13 @@ impl ObjectHeap {
         &self,
         index: usize,
     ) -> Option<Option<(TxRecordHandle, TxObjectHeader, Option<ObjectRecordLocation>)>> {
-        self.records.get(index).map(|record| {
-            record.as_ref().map(|record| {
+        self.records.candidate(index).map(|record| {
+            record.map(|(handle, record)| {
                 let location = match record.storage {
                     ObjectRecordStorage::PersistentMapped { location, .. } => Some(location),
                     ObjectRecordStorage::Volatile { .. } => None,
                 };
-                (TxRecordHandle(index as u64 + 1), record.header, location)
+                (handle, record.header, location)
             })
         })
     }
@@ -696,23 +946,23 @@ impl ObjectHeap {
     /// Requires caller proof that no current slot, reader, view, or recovery
     /// consumer holds this handle. Retired handles permanently fail reads.
     pub(crate) fn discard_unreferenced_record(&mut self, handle: TxRecordHandle) -> Result<bool> {
-        let index = record_index(handle)?;
-        let record = self
-            .records
-            .get_mut(index)
-            .context("discarded record handle out of bounds")?;
-        if record.take().is_none() {
+        let Some(record) = self.records.remove(handle) else {
             return Ok(false);
+        };
+        match &record.storage {
+            ObjectRecordStorage::Volatile { payload, .. } => {
+                self.owned_payload_bytes -= payload_capacity_bytes(payload);
+                self.volatile_encoded_bytes -= record.header.record_len;
+                self.volatile_records -= 1;
+            }
+            ObjectRecordStorage::PersistentMapped { .. } => self.mapped_records -= 1,
         }
-        self.live_records -= 1;
         Ok(true)
     }
 
     fn record(&self, handle: TxRecordHandle) -> Result<&ObjectRecord> {
-        let index = record_index(handle)?;
         self.records
-            .get(index)
-            .and_then(Option::as_ref)
+            .get(handle)
             .with_context(|| format!("object heap record is not live: {handle:?}"))
     }
 
@@ -742,6 +992,7 @@ impl ObjectHeap {
         );
         match &record.storage {
             ObjectRecordStorage::Volatile { offset: base, .. } => {
+                let _reservation = self.transient.reserve(len)?;
                 let start = base
                     .checked_add(offset)
                     .context("object heap read offset overflow")?;
@@ -799,13 +1050,6 @@ impl ObjectHeap {
         self.region
             .as_ref()
             .context("object heap region has not been initialized")
-    }
-
-    fn region_mut(&mut self) -> Result<&mut ObjectHeapRegion> {
-        if self.region.is_none() {
-            self.region = Some(ObjectHeapRegion::new(DEFAULT_OBJECT_HEAP_BLOCKS)?);
-        }
-        Ok(self.region.as_mut().unwrap())
     }
 
     #[cfg(test)]
@@ -930,13 +1174,25 @@ impl ObjectHeapRegion {
         })
     }
 
-    fn allocate(&mut self, bytes: &[u8]) -> Result<ObjectRecordLocation> {
+    fn preflight(&self, bytes: usize, max_blocks: usize) -> Result<()> {
+        if self.current_chunk_can_fit(bytes)? {
+            return Ok(());
+        }
+        let available = max_blocks.saturating_sub(self.backend.num_blocks());
+        ensure!(
+            required_object_chunk_blocks(bytes)? <= available,
+            "object heap volatile backing byte limit reached"
+        );
+        Ok(())
+    }
+
+    fn allocate(&mut self, bytes: &[u8], max_blocks: usize) -> Result<ObjectRecordLocation> {
         ensure!(
             !bytes.is_empty(),
             "object heap cannot allocate an empty record"
         );
         if !self.current_chunk_can_fit(bytes.len())? {
-            self.allocate_next_chunk(bytes.len())?;
+            self.allocate_next_chunk(bytes.len(), max_blocks)?;
         }
         let offset = align_up(self.cursor, OBJECT_RECORD_ALIGN)?;
         let end = offset
@@ -1000,9 +1256,13 @@ impl ObjectHeapRegion {
         Ok(end <= self.limit)
     }
 
-    fn allocate_next_chunk(&mut self, bytes_len: usize) -> Result<()> {
+    fn allocate_next_chunk(&mut self, bytes_len: usize, max_blocks: usize) -> Result<()> {
+        self.preflight(bytes_len, max_blocks)?;
         let required_blocks = required_object_chunk_blocks(bytes_len)?;
-        let chunk_blocks = required_blocks.max(DEFAULT_OBJECT_HEAP_BLOCKS);
+        let available = max_blocks.saturating_sub(self.backend.num_blocks());
+        let chunk_blocks = required_blocks
+            .max(DEFAULT_OBJECT_HEAP_BLOCKS)
+            .min(available);
         let chunk = match self.backend.alloc_chunk(chunk_blocks) {
             Ok(chunk) => chunk,
             Err(_) => {
@@ -1038,9 +1298,40 @@ impl ObjectRecordLocation {
     }
 }
 
-fn record_index(handle: TxRecordHandle) -> Result<usize> {
-    let raw = handle.0.checked_sub(1).context("record handle underflow")?;
-    usize::try_from(raw).context("record handle does not fit usize")
+fn payload_values(payload: &ObjectPayload) -> &Vec<ObjectValue> {
+    match payload {
+        ObjectPayload::Struct(values) | ObjectPayload::Array(values) => values,
+    }
+}
+
+fn payload_capacity_bytes(payload: &ObjectPayload) -> usize {
+    payload_values(payload).capacity() * size_of::<ObjectValue>()
+}
+
+fn clone_payload(payload: &ObjectPayload) -> Result<ObjectPayload> {
+    let source = payload_values(payload);
+    let mut values = Vec::new();
+    values.try_reserve_exact(source.len())?;
+    ensure!(
+        values.capacity() == source.len(),
+        "payload allocator exceeded reserved capacity"
+    );
+    values.extend_from_slice(source);
+    Ok(match payload {
+        ObjectPayload::Struct(_) => ObjectPayload::Struct(values),
+        ObjectPayload::Array(_) => ObjectPayload::Array(values),
+    })
+}
+
+fn record_payload_elements(record: &ObjectRecord) -> Result<usize> {
+    let bytes = usize::try_from(record.header.record_len)?
+        .checked_sub(payload_offset(record.array_length))
+        .context("payload length underflow")?;
+    ensure!(
+        bytes % OBJECT_VALUE_RECORD_LEN == 0,
+        "invalid object payload size"
+    );
+    Ok(bytes / OBJECT_VALUE_RECORD_LEN)
 }
 
 pub(crate) fn payload_offset_for_recovery(array_length: Option<u32>) -> usize {
@@ -1057,11 +1348,10 @@ fn payload_offset(array_length: Option<u32>) -> usize {
 fn logical_record_len(payload: &ObjectPayload, array_length: Option<u32>) -> Result<u64> {
     let header_len = payload_offset(array_length);
     let payload_len = match payload {
-        ObjectPayload::Struct(fields) | ObjectPayload::Array(fields) => {
-            u64::try_from(fields.len()).context("object payload field count overflow")?
-                * u64::try_from(OBJECT_VALUE_RECORD_LEN)
-                    .context("object value ABI size does not fit u64")?
-        }
+        ObjectPayload::Struct(fields) | ObjectPayload::Array(fields) => u64::try_from(fields.len())
+            .context("object payload field count overflow")?
+            .checked_mul(OBJECT_VALUE_RECORD_LEN as u64)
+            .context("object payload length overflow")?,
     };
     let header_len = u64::try_from(header_len).context("record header length overflow")?;
     header_len
@@ -1155,7 +1445,12 @@ fn serialize_record(
 ) -> Result<Vec<u8>> {
     let record_len =
         usize::try_from(header.record_len).context("record length does not fit usize")?;
-    let mut bytes = Vec::with_capacity(record_len);
+    let mut bytes = Vec::new();
+    bytes.try_reserve_exact(record_len)?;
+    ensure!(
+        bytes.capacity() == record_len,
+        "serialization allocator exceeded reserved capacity"
+    );
     bytes.extend_from_slice(&header.as_bytes());
     if let Some(length) = array_length {
         bytes.extend_from_slice(&length.to_le_bytes());
@@ -1250,10 +1545,17 @@ fn decode_object_values(bytes: &[u8]) -> Result<Vec<ObjectValue>> {
         bytes.len() % abi_size == 0,
         "serialized object value payload length is not a multiple of object ABI size"
     );
-    bytes
-        .chunks_exact(abi_size)
-        .map(decode_object_value)
-        .collect()
+    let elements = bytes.len() / abi_size;
+    let mut values = Vec::new();
+    values.try_reserve_exact(elements)?;
+    ensure!(
+        values.capacity() == elements,
+        "decode allocator exceeded reserved capacity"
+    );
+    for bytes in bytes.chunks_exact(abi_size) {
+        values.push(decode_object_value(bytes)?);
+    }
+    Ok(values)
 }
 
 fn decode_object_value(bytes: &[u8]) -> Result<ObjectValue> {
@@ -1582,12 +1884,12 @@ mod tests {
         )
         .unwrap();
         let (mut heap, handle, source) = mapped_slot_heap(&record);
-        heap.records[0].as_mut().unwrap().array_length = Some(2);
+        heap.records.get_mut(handle).unwrap().array_length = Some(2);
         assert!(heap.trace_slot(handle, None, 0, 20).is_err());
-        heap.records[0].as_mut().unwrap().array_length = Some(1);
-        heap.records[0].as_mut().unwrap().header.record_len -= 1;
+        heap.records.get_mut(handle).unwrap().array_length = Some(1);
+        heap.records.get_mut(handle).unwrap().header.record_len -= 1;
         assert!(heap.trace_slot(handle, None, 0, 20).is_err());
-        heap.records[0].as_mut().unwrap().header.record_len = 0;
+        heap.records.get_mut(handle).unwrap().header.record_len = 0;
         assert!(heap.trace_slot(handle, None, 0, 20).is_err());
         assert!(source.reads.lock().unwrap().is_empty());
     }

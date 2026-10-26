@@ -417,6 +417,33 @@ impl FileObjectDirectory {
     }
 }
 impl PersistentWinnerDirectory for FileObjectDirectory {
+    fn get_metadata(
+        &self,
+        object: ObjectId,
+    ) -> Result<Option<crate::runtime::transaction::PersistentObjectMetadata>> {
+        self.lookup(object.object_index, false)?
+            .filter(|entry| entry.source.object == object.object_index)
+            .map(|entry| {
+                crate::runtime::transaction::PersistentObjectMetadata::from_source(
+                    entry.directory_version,
+                    entry.source,
+                )
+            })
+            .transpose()
+    }
+    fn next_metadata_after(
+        &self,
+        after: Option<ObjectId>,
+    ) -> Result<Option<crate::runtime::transaction::PersistentObjectMetadata>> {
+        self.lookup(after.map_or(0, |id| id.object_index), after.is_some())?
+            .map(|entry| {
+                crate::runtime::transaction::PersistentObjectMetadata::from_source(
+                    entry.directory_version,
+                    entry.source,
+                )
+            })
+            .transpose()
+    }
     fn next_id_after(&self, after: Option<ObjectId>) -> Result<Option<ObjectId>> {
         Ok(self
             .lookup(after.map_or(0, |id| id.object_index), after.is_some())?

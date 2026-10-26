@@ -86,7 +86,8 @@ use ids::{
 };
 use ids::{current_thread_transaction, replace_current_thread_transaction};
 pub(crate) use object_directory::{
-    PersistentObjectDirectoryEntry, PersistentObjectRecordLocation, PersistentObjectRecordSource,
+    PersistentObjectDirectoryEntry, PersistentObjectMetadata, PersistentObjectRecordLocation,
+    PersistentObjectRecordSource,
 };
 #[cfg(any(test, feature = "transaction-mvcc"))]
 use object_gc::GcMvccMode;

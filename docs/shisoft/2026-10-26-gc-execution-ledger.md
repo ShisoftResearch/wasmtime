@@ -228,3 +228,41 @@ heap cells, owner budgets, guarded object access and type/alias separation are
 being connected. Eager startup installation remains until all direct callers and
 default/MVCC visibility paths support real eviction. Neither this primitive gate
 nor metadata-only lookup closes milestone 3 or enables a bounded-cache claim.
+
+
+### Initial bounded-access primitives: full suites passed
+
+The current primitive increment passed **1,452 default** and **1,591 MVCC**
+library tests, zero failures, ten ignored each (45.04 and 48.57 seconds).
+The [primitive evidence](gc-evidence/2026-10-26-bounded-access-primitives.json)
+binds runtime source hashes and test logs; separate focused runs passed twelve
+heap-limit tests, six cell tests, fifteen lease tests, 71 directory tests and
+39 heap-related tests. These filter counts overlap and must not be summed.
+
+Record metadata now reuses bounded generation-checked cells. Stale handles cannot
+read or discard a replacement, exhaustion does not wrap, and failures preflight
+cell/payload/backing reservations before installation. Limits and usage distinguish
+cell capacity, raw volatile region extent, installed decoded-vector capacity and
+transient construction reservations. These are not full owner peak-memory claims.
+
+Source leases and retirement exclusions share the GC admission interlock.
+A live guard blocks physical overlap even under a new generation. Dropped
+unresolved intents quarantine their span; bounded discovery and explicit backend
+outcome resolution allow recovery to release the correct attempt. Physical
+callers and actual record-view guards still need complete migration before
+this becomes an end-to-end storage protection claim.
+
+Raw metadata lookup drops the authority mutex before immutable backend I/O,
+preserves overlay/tombstone precedence, and does not grant read permission or a
+source lease. A lock-probe regression and real-file retired-source regression
+cover those separate properties.
+
+Remaining first-patch work includes the owned record-access facade, all resident
+slot callers, stable type/alias bindings and actual eviction. Caller-retained
+payloads/free helpers/callback allocations remain uncharged; compaction overlaps
+old/new owners and a remap map; backend metadata/reallocation overhead is not
+counted by raw arena extent. Volatile discard currently reuses record cells but
+leaves the raw arena append-only, so bounded live churn can still exhaust its
+backing cap. These are concrete follow-ups, not resolved bounds. Startup still
+materializes every current object and may hit the new resident-cell cap; lazy
+startup remains required. The entire seven-milestone objective stays active.

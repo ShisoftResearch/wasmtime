@@ -1,4 +1,12 @@
 use crate::prelude::*;
+mod source_leases;
+use source_leases::SourceLeaseRegistry;
+pub(crate) use source_leases::{
+    RegistryUsage as SourceLeaseUsage, RetirementId as SourceRetirementId,
+    RetirementOutcome as SourceRetirementOutcome, RetirementToken as SourceRetirementToken,
+    SourceKey, SourceLease,
+};
+
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::ops::Bound;
 #[cfg(test)]
@@ -373,6 +381,18 @@ pub(crate) struct DirectoryDrainReport {
 /// default runtime still uses a full resident BTreeMap until such a backend is
 /// explicitly installed. This interface alone does not bound recovery RAM.
 pub(crate) trait PersistentWinnerDirectory: core::fmt::Debug + Send + Sync {
+    /// Select metadata before acquiring or validating object backing. Legacy
+    /// implementations must opt in explicitly; a materializing fallback would
+    /// read a possibly retired base source before overlay selection.
+    fn get_metadata(&self, _object: ObjectId) -> Result<Option<super::PersistentObjectMetadata>> {
+        bail!("winner directory does not support source-independent metadata")
+    }
+    fn next_metadata_after(
+        &self,
+        _after: Option<ObjectId>,
+    ) -> Result<Option<super::PersistentObjectMetadata>> {
+        bail!("winner directory does not support source-independent metadata iteration")
+    }
     fn get(&self, object: ObjectId) -> Result<Option<PersistentObjectDirectoryEntry>>;
     fn next_after(&self, after: Option<ObjectId>)
     -> Result<Option<PersistentObjectDirectoryEntry>>;
@@ -423,6 +443,22 @@ struct GcCoordinationState {
     gc_active: bool,
     durable_gc_pending: bool,
     persistent_gc_epoch: u64,
+    // Initialized fallibly at first use; runtime construction need not allocate
+    // a full pin table. Every acquire/retirement transition holds this mutex
+    // before the registry mutex. Tokens never acquire gc_state on drop.
+    source_leases: Option<SourceLeaseRegistry>,
+}
+
+impl GcCoordinationState {
+    fn source_leases(&mut self) -> Result<&SourceLeaseRegistry> {
+        if self.source_leases.is_none() {
+            self.source_leases = Some(SourceLeaseRegistry::new(
+                source_leases::MAX_SOURCE_LEASES,
+                source_leases::MAX_RETIREMENT_INTENTS,
+            )?);
+        }
+        Ok(self.source_leases.as_ref().unwrap())
+    }
 }
 
 impl Default for DurableLogSegmentRegistry {
@@ -900,6 +936,34 @@ impl TransactionRegionRuntime {
         Ok(self.lock_object_directory()?.type_layouts.get(id).cloned())
     }
 
+    /// Metadata-only authority selection. Errors remain distinct from a valid
+    /// negative lookup; this neither installs a Store slot nor reads a record.
+    pub(crate) fn persistent_object_directory_metadata(
+        &self,
+        object: ObjectId,
+    ) -> Result<Option<super::PersistentObjectMetadata>> {
+        // Capture the selection under the authority mutex, then release it
+        // before the immutable backend may perform addressed/index I/O. This
+        // is a descriptor snapshot, not an admission or reclamation certificate.
+        let external = {
+            let directory = self.lock_object_directory()?;
+            if directory.removed.contains(&object) {
+                return Ok(None);
+            }
+            if let Some(entry) = directory.entries.get(&object) {
+                return Ok(Some(super::PersistentObjectMetadata::from_resident(entry)));
+            }
+            directory.external.clone()
+        };
+        match external {
+            Some(index) => index
+                .get_metadata(object)?
+                .map(|metadata| metadata.ensure_matches_object(object))
+                .transpose(),
+            None => Ok(None),
+        }
+    }
+
     pub(crate) fn persistent_object_directory_entry(
         &self,
         object_id: ObjectId,
@@ -1215,6 +1279,97 @@ impl TransactionRegionRuntime {
 
     pub(crate) fn persistent_gc_epoch(&self) -> Result<u64> {
         Ok(self.lock_gc_state()?.persistent_gc_epoch)
+    }
+
+    /// Reserve a provisional source guard under the same admission interlock
+    /// used by physical maintenance. Backend generation/framing validation must
+    /// follow before exposing bytes. The lease can outlive the admission permit;
+    /// its physical protection remains until its own drop.
+    pub(crate) fn acquire_source_lease(
+        &self,
+        key: SourceKey,
+        admission: &UserTransactionRegionPermit,
+    ) -> Result<SourceLease> {
+        ensure!(
+            Arc::ptr_eq(&self.0, &admission.runtime.0),
+            "source admission belongs to another runtime"
+        );
+        let mut state = self.lock_gc_state()?;
+        ensure!(
+            !state.gc_active && !state.durable_gc_pending && state.active_user_commits > 0,
+            "source access requires active user admission"
+        );
+        state.source_leases()?.acquire(key)
+    }
+
+    /// An intent excludes new overlapping guards before backend retirement or
+    /// reuse begins. Uncertain completion quarantines the range, including when
+    /// this token is dropped on an error path.
+    pub(crate) fn begin_source_retirement(
+        &self,
+        key: SourceKey,
+        admission: &PersistentGcRegionPermit,
+    ) -> Result<SourceRetirementToken> {
+        self.lock_source_maintenance(admission)?
+            .source_leases()?
+            .begin_retirement(key)
+    }
+
+    fn lock_source_maintenance(
+        &self,
+        admission: &PersistentGcRegionPermit,
+    ) -> Result<MutexGuard<'_, GcCoordinationState>> {
+        ensure!(
+            Arc::ptr_eq(&self.0, &admission.runtime.0),
+            "retirement admission belongs to another runtime"
+        );
+        let state = self.lock_gc_state()?;
+        ensure!(
+            state.gc_active
+                && state.durable_gc_pending
+                && state.attached_stores == 1
+                && state.active_user_commits == 0,
+            "source retirement requires pending exclusive GC admission"
+        );
+        Ok(state)
+    }
+
+    /// One bounded recovery probe. This does not certify a backend outcome.
+    pub(crate) fn quarantined_source_retirement_at(
+        &self,
+        slot: usize,
+        admission: &PersistentGcRegionPermit,
+    ) -> Result<Option<(SourceRetirementId, SourceKey)>> {
+        let state = self.lock_source_maintenance(admission)?;
+        match &state.source_leases {
+            Some(registry) => registry.quarantined_at(slot),
+            None => Ok(None),
+        }
+    }
+
+    /// The caller must rediscover the exact returned source's backend outcome
+    /// before resolving its attempt. Unknown outcomes keep the quarantine. No
+    /// backend I/O occurs while either admission or registry mutex is held.
+    pub(crate) fn resolve_source_retirement(
+        &self,
+        id: SourceRetirementId,
+        outcome: SourceRetirementOutcome,
+        admission: &PersistentGcRegionPermit,
+    ) -> Result<()> {
+        let state = self.lock_source_maintenance(admission)?;
+        state
+            .source_leases
+            .as_ref()
+            .context("no source retirement registry")?
+            .resolve_quarantined(id, outcome)
+    }
+
+    pub(crate) fn source_lease_usage(&self) -> Result<Option<SourceLeaseUsage>> {
+        self.lock_gc_state()?
+            .source_leases
+            .as_ref()
+            .map(SourceLeaseRegistry::usage)
+            .transpose()
     }
 
     pub(crate) fn begin_user_transaction_region(&self) -> Result<UserTransactionRegionPermit> {
@@ -2647,6 +2802,173 @@ impl Drop for RegionStoreAttachment {
 
 #[cfg(test)]
 mod gc_access_tests {
+    #[test]
+    fn metadata_backend_io_releases_directory_authority_mutex() {
+        #[derive(Debug)]
+        struct Probe(std::sync::Weak<super::TransactionRegionRuntimeInner>);
+        impl super::PersistentWinnerDirectory for Probe {
+            fn get_metadata(
+                &self,
+                object: super::ObjectId,
+            ) -> crate::Result<Option<super::super::PersistentObjectMetadata>> {
+                let owner = self.0.upgrade().unwrap();
+                crate::ensure!(
+                    owner.object_directory.try_lock().is_ok(),
+                    "directory mutex held during external metadata I/O"
+                );
+                if object.object_index != 1 {
+                    return Ok(None);
+                }
+                super::super::PersistentObjectMetadata::from_source(
+                    3,
+                    super::super::persist::DirectorySourceRef {
+                        incarnation_high: 1,
+                        incarnation_low: 2,
+                        region: 0,
+                        chunk: 0,
+                        block: 0,
+                        generation: 1,
+                        offset: 0,
+                        record_len: 32,
+                        object: 1,
+                        version: 2,
+                        layout: 101,
+                        kind: 6,
+                    },
+                )
+                .map(Some)
+            }
+            fn get(
+                &self,
+                _: super::ObjectId,
+            ) -> crate::Result<Option<super::PersistentObjectDirectoryEntry>> {
+                crate::bail!("metadata must not materialize the object")
+            }
+            fn next_after(
+                &self,
+                _: Option<super::ObjectId>,
+            ) -> crate::Result<Option<super::PersistentObjectDirectoryEntry>> {
+                crate::bail!("metadata must not materialize the object")
+            }
+        }
+        let runtime = super::TransactionRegionRuntime::default();
+        runtime
+            .install_external_persistent_winner_directory(
+                std::sync::Arc::new(Probe(std::sync::Arc::downgrade(&runtime.0))),
+                2,
+                3,
+            )
+            .unwrap();
+        let object = super::ObjectId { object_index: 1 };
+        let metadata = runtime
+            .persistent_object_directory_metadata(object)
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            (
+                metadata.object_id,
+                metadata.directory_version,
+                metadata.record_version
+            ),
+            (object, 3, 2)
+        );
+        assert!(
+            runtime
+                .persistent_object_directory_metadata(super::ObjectId { object_index: 2 })
+                .unwrap()
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn source_lease_outlives_user_admission_and_blocks_overlapping_gc_reuse() {
+        let runtime = super::TransactionRegionRuntime::default();
+        let _attachment = runtime.attach_store();
+        let key = super::SourceKey {
+            incarnation_high: 1,
+            incarnation_low: 2,
+            region: 0,
+            chunk: 10,
+            span_blocks: 3,
+            generation: 7,
+        };
+        assert!(runtime.source_lease_usage().unwrap().is_none());
+        let user = runtime.begin_user_transaction_region().unwrap();
+        let lease = runtime.acquire_source_lease(key, &user).unwrap();
+        drop(user);
+        let gc = runtime.begin_persistent_gc().unwrap();
+        runtime.set_durable_gc_pending(true).unwrap();
+        let reused_generation = super::SourceKey {
+            generation: 8,
+            ..key
+        };
+        assert!(
+            runtime
+                .begin_source_retirement(reused_generation, &gc)
+                .is_err()
+        );
+        let different_region = super::SourceKey { region: 1, ..key };
+        runtime
+            .begin_source_retirement(different_region, &gc)
+            .unwrap()
+            .finish_rejected()
+            .unwrap();
+        assert_eq!(
+            runtime.source_lease_usage().unwrap().unwrap().live_leases,
+            1
+        );
+        drop(lease);
+        runtime
+            .begin_source_retirement(reused_generation, &gc)
+            .unwrap()
+            .finish_rejected()
+            .unwrap();
+        let usage = runtime.source_lease_usage().unwrap().unwrap();
+        assert_eq!((usage.live_leases, usage.live_intents), (0, 0));
+        // A backend error cannot silently release an exclusion. Here no
+        // backend operation was attempted, so explicit rejection is proven.
+        let uncertain = runtime.begin_source_retirement(key, &gc).unwrap();
+        let id = uncertain.id();
+        drop(uncertain);
+        assert!(runtime.begin_source_retirement(key, &gc).is_err());
+        assert_eq!(
+            runtime.quarantined_source_retirement_at(0, &gc).unwrap(),
+            Some((id, key))
+        );
+        runtime
+            .resolve_source_retirement(id, super::SourceRetirementOutcome::Rejected, &gc)
+            .unwrap();
+        assert!(
+            runtime
+                .quarantined_source_retirement_at(0, &gc)
+                .unwrap()
+                .is_none()
+        );
+        runtime
+            .begin_source_retirement(key, &gc)
+            .unwrap()
+            .finish_rejected()
+            .unwrap();
+        runtime.set_durable_gc_pending(false).unwrap();
+    }
+
+    #[test]
+    fn source_lease_rejects_foreign_admission_without_allocating_registry() {
+        let runtime = super::TransactionRegionRuntime::default();
+        let foreign = super::TransactionRegionRuntime::default();
+        let user = foreign.begin_user_transaction_region().unwrap();
+        let key = super::SourceKey {
+            incarnation_high: 1,
+            incarnation_low: 2,
+            region: 0,
+            chunk: 1,
+            span_blocks: 1,
+            generation: 1,
+        };
+        assert!(runtime.acquire_source_lease(key, &user).is_err());
+        assert!(runtime.source_lease_usage().unwrap().is_none());
+    }
+
     use super::*;
     use crate::runtime::transaction::type_layout::TypeLayoutId;
     use crate::runtime::transaction::{ObjectPayload, ObjectValue};
@@ -3142,6 +3464,11 @@ mod gc_access_tests {
                 .is_err()
         );
         assert!(runtime.next_persistent_directory_candidate(None).is_err());
+        assert!(
+            runtime
+                .persistent_object_directory_metadata(ObjectId { object_index: 1 })
+                .is_err()
+        );
     }
 
     #[derive(Debug)]
@@ -3490,6 +3817,12 @@ mod gc_access_tests {
             .unwrap()
             .remove(0);
         retired.store(true, Ordering::SeqCst);
+        let metadata = runtime
+            .persistent_object_directory_metadata(replacement.object_id)
+            .unwrap()
+            .unwrap();
+        assert_eq!(metadata.record_version, 2);
+        assert_eq!(metadata.directory_version, replacement.directory_version);
         assert!(base.next_after(None).is_err());
         assert_eq!(
             base.next_id_after(None).unwrap(),
@@ -3504,6 +3837,12 @@ mod gc_access_tests {
         // A deletion also wins without ever touching the obsolete source. It
         // still consumes exactly one candidate in a budgeted loader.
         runtime.remove_collected_persistent_object(id).unwrap();
+        assert!(
+            runtime
+                .persistent_object_directory_metadata(id)
+                .unwrap()
+                .is_none()
+        );
         let (candidate_id, candidate) = runtime
             .next_persistent_directory_candidate(None)
             .unwrap()
