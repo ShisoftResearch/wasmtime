@@ -36,6 +36,8 @@ pub(crate) mod manifests;
 mod paged_tests;
 pub(crate) mod relocations;
 pub(crate) mod resident_winners;
+#[cfg(test)]
+mod selection_tests;
 pub(crate) mod winner_index;
 
 #[derive(Debug)]
@@ -612,6 +614,7 @@ fn replay_streams(
     options: RecoveryOptions,
 ) -> Result<RecoveryPhaseResult<Vec<StreamReplay>>> {
     replay_streams_with_sink(region, streams, data_chunk_index, options, None)
+        .map(|(replays, _)| replays)
 }
 
 fn replay_streams_into_resident_winners(
@@ -621,12 +624,28 @@ fn replay_streams_into_resident_winners(
     options: RecoveryOptions,
 ) -> Result<(RecoveryPhaseResult<Vec<StreamReplay>>, Vec<RecoveryWinner>)> {
     let builder = std::sync::Mutex::new(resident_winners::ResidentWinnerBuilder::new());
-    let replays =
+    let (replays, relocations) =
         replay_streams_with_sink(region, streams, data_chunk_index, options, Some(&builder))?;
-    let winners = builder
+    let mut winners = builder
         .into_inner()
         .map_err(|_| format_err!("recovery winner builder mutex poisoned"))?
         .finish()?;
+    // Select logical versions before reading any object body. In particular,
+    // a damaged or reused older version cannot shadow a newer committed one.
+    // Compact in place; never fall back to an older physical record when the
+    // selected ordinary source is no longer present.
+    let mut retained = 0;
+    for index in 0..winners.len() {
+        let winner = winners[index];
+        if unpack_object_granule_id(winner.logical_id).is_ok()
+            && !relocations.validate_selected(region, data_chunk_index, &winner)?
+        {
+            continue;
+        }
+        winners[retained] = winner;
+        retained += 1;
+    }
+    winners.truncate(retained);
     Ok((replays, winners))
 }
 
@@ -636,7 +655,10 @@ fn replay_streams_with_sink(
     data_chunk_index: &DataChunkIndex,
     options: RecoveryOptions,
     winner_sink: Option<&std::sync::Mutex<resident_winners::ResidentWinnerBuilder>>,
-) -> Result<RecoveryPhaseResult<Vec<StreamReplay>>> {
+) -> Result<(
+    RecoveryPhaseResult<Vec<StreamReplay>>,
+    relocations::RelocationIndex,
+)> {
     let relocations = relocations::recover_relocations(region)?;
     let worker_count = recovery_worker_count(options, streams.len());
     let result = if worker_count == 1 {
@@ -661,7 +683,7 @@ fn replay_streams_with_sink(
         )?
     };
     relocations.validate_origins()?;
-    Ok(result)
+    Ok((result, relocations))
 }
 
 fn replay_streams_parallel(
@@ -1780,19 +1802,24 @@ fn replay_stream(
                 }
                 txn.entries.push(entry);
                 for committed in &txn.entries {
-                    // Resolve physical moves before touching retired originals.
-                    // Ordinary same-version publication conflict policy stays
-                    // in the existing winner reducer below.
+                    // Object publications enter reduction as metadata only.
+                    // Roots, memory and control records keep their own existing
+                    // validation paths; object bodies are checked after version
+                    // selection, using the original generation and provenance.
                     let original = *committed;
-                    let committed = relocations.redirect(region, original)?;
-                    if !validate_entry_data_block(region, committed)? {
-                        ensure!(
-                            committed.role()? != TxLogEntryRole::Gc,
-                            "committed GC data generation or block kind mismatch"
-                        );
-                        continue;
+                    let committed = relocations.redirect_metadata(original)?;
+                    let object_publication = committed.role()? == TxLogEntryRole::TObjectPub
+                        && unpack_object_granule_id(committed.logical_id).is_ok();
+                    if !object_publication {
+                        if !validate_entry_data_block(region, committed)? {
+                            ensure!(
+                                committed.role()? != TxLogEntryRole::Gc,
+                                "committed GC data generation or block kind mismatch"
+                            );
+                            continue;
+                        }
+                        validate_committed_entry(region, data_chunk_index, committed)?;
                     }
-                    validate_committed_entry(region, data_chunk_index, committed)?;
                     if committed.role()? == TxLogEntryRole::TObjectPub {
                         let winner = RecoveryWinner {
                             logical_id: committed.logical_id,
