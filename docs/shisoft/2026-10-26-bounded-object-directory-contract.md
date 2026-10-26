@@ -1,10 +1,11 @@
 # Bounded object directory and recovery contract
 
-Date: 2026-10-26. Status: design handoff frozen for milestone 3 formal work;
-the phase-specific gates below are required before dependent runtime changes.
-This is not implementation, measurement evidence, or a declaration that milestone
-2 is complete. The parent reports M2 source checkpoint `fc3bc847e4`; measurements
-and qualification remain parent-owned and are not rerun by this sidecar.
+Date: 2026-10-26. Status: milestone 3 implementation in progress. The initial
+cache/lease gate independently passed all 32 expected outcomes before dependent
+runtime work. Separate component checks passed for proposed spill/reservation
+protocols, but their joint object/root/floor checkpoint gate remains pending.
+This contract does not establish implementation or measurement evidence.
+Milestone 2 qualification is recorded in its separate validation report.
 The stable-key format in the [incremental directory contract](2026-10-26-incremental-directory-contract.md)
 is unchanged by this proposal.
 
