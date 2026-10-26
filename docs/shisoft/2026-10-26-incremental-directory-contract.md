@@ -1,6 +1,7 @@
 # Incremental directory checkpoint contract
 
-Status: milestone-2 implementation in progress. The independent formal gate
+Status: milestone-2 implementation and qualification completed; see the
+[validation report](2026-10-26-incremental-directory-validation.md). The independent formal gate
 passed all 24 expected outcomes before dependent runtime implementation:
 four positive checks, fifteen fault controls, and five reachability witnesses.
 The [gate evidence](gc-evidence/2026-10-26-incremental-directory-tlc.json)

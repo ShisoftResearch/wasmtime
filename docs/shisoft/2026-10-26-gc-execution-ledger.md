@@ -35,7 +35,7 @@ code. A design or passing narrow test alone cannot close a broader requirement.
 | Plan milestone | Required completion evidence | Current status |
 | --- | --- | --- |
 | 1. Preserve and measure baseline | Saved commit; clean-checkout tests; repeatable workload ledger; payload/physical-write and memory classifications | Commit saved and clean-checkout tests/formal checks passed; measurement harness and resource/write inventory in progress |
-| 2. Incremental directory | Stable-key format; positive/negative formal gate before dependent code; zero replacement directory pages for unchanged entries; bounded changed-page writes; crash/reopen regression suite | Contract specified; independent 24-case gate passed and hashes verified; runtime implementation underway; new real-Store unchanged-write regression reproduces baseline failure |
+| 2. Incremental directory | Stable-key format; positive/negative formal gate before dependent code; zero replacement directory pages for unchanged entries; bounded changed-page writes; crash/reopen regression suite | Implemented and validated at compact commit f6d3557109; 24-case formal gate, 67 focused tests, both full suites and clean identical-workload comparisons passed; measured framing regressions remain input to milestone 6 |
 | 3. Bounded metadata/recovery | Demand-loaded slots; bounded overlays/version tracking/reconstruction; measured fixed-working-set memory; pin/exhaustion behavior | Incomplete; allocation/slot-access inventory and proposed bounded-access contract written; separate formal gates in progress |
 | 4. Sustained reclamation | Precise tail dependency tracking; remaining application checkpoints/retention; reserves/backpressure; bounded obsolete storage measurements | Incomplete |
 | 5. Resumable cleaner | Durable or boundedly reconstructible cleanup positions; larger-record range copies; multiple regions; crash/reuse tests and repeated-work measurements | Incomplete |
@@ -174,3 +174,22 @@ blocks and floor checkpoints require a later new protocol gate. Existing
 process-local burned-version maps do not establish a restart guarantee. The
 formal worker is developing separate cache, derived-spill and durable-floor
 models; none has yet passed the independent implementation gate.
+
+
+## Milestone 2 validation completed
+
+Compact candidate `f6d3557109` passed the clean-checkout pipeline: **1,418 default**
+and **1,557 MVCC** library tests, zero failures and ten ignored per configuration.
+Each configuration completed all 36 measured GC rows and twelve whole-scenario
+summaries; both comparisons against the frozen baseline passed validation.
+The [validation report](2026-10-26-incremental-directory-validation.md) and
+[compact measurement artifact](gc-evidence/2026-10-26-compact-directory-measurements.json)
+record scope, hashes, actual bytes, bounded-path evidence and remaining limits.
+
+This closes the incremental-directory implementation/qualification milestone.
+It does not close milestone 1's remaining component/pin accounting or any of
+milestones 3–7. In particular, small-heap framing/relocation/churn overhead,
+unbounded runtime metadata, full recovery RAM and application metadata random
+writes remain explicit requirements. The next runtime change must pass the
+bounded-access gate before implementation; new formal models are still work
+in progress and are not accepted evidence.

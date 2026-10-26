@@ -382,8 +382,8 @@ tests and finite models alone do not supply them.
   component/pin accounting remains open in the execution ledger).
 - [x] Specify stable-key directory pages, change inputs, sharing, and format handling.
 - [x] Check incremental-directory publication and shared-page retirement in TLA+.
-- [ ] Implement milestone 2 with focused recovery and write-amplification tests.
-- [ ] Report the results and remaining limits before advancing to milestone 3.
+- [x] Implement milestone 2 with focused recovery and write-amplification tests.
+- [x] Report the results and remaining limits before advancing to milestone 3.
 
 There are no calendar estimates yet. Estimate each milestone after its format,
 resource contract, and acceptance workload are concrete; the immediate delivery

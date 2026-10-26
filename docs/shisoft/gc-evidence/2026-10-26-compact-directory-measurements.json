@@ -1,0 +1,1296 @@
+{
+  "candidate_commit": "f6d355710910163206177133cea457b07bd25973",
+  "baseline_commit": "13a7ea3b952df7eca088624dd7b0574b6908a81b",
+  "status": "Both configurations complete; comparisons validated; remaining overhead explicitly reported",
+  "measurement_scope": "observed FileBackedMapping application requests/operations only; no device or other-backend I/O",
+  "harness_sha256": "5642485097294e11608b06577b62c659de6358939d692ef8cdc8506dfb4689de",
+  "evidence": {
+    "default.jsonl": {
+      "path": "/home/shisoft/.cache/wasmtime-gc-measurements/compact-f6d35571/default.jsonl",
+      "sha256": "c067de7874afa77c8f02b1e72d8883e4a591c0b55f3ba747c9533ce78dabd37a"
+    },
+    "default-comparison.json": {
+      "path": "/home/shisoft/.cache/wasmtime-gc-measurements/compact-f6d35571/default-comparison.json",
+      "sha256": "45828ba5b864f61bd7424325156d045e6634916963a2ae1c09c928a60b67b477"
+    },
+    "default-tests.log": {
+      "path": "/home/shisoft/.cache/wasmtime-gc-measurements/compact-f6d35571/default-tests.log",
+      "sha256": "e1f9bb26a271bc795baa0de73f6470d54df0c0ccf51ae3a349338365d0e9f92e"
+    },
+    "mvcc.jsonl": {
+      "path": "/home/shisoft/.cache/wasmtime-gc-measurements/compact-f6d35571/mvcc.jsonl",
+      "sha256": "7769968a2ecd9d8eae63d9ee182bcfa4aff433d6dccc61ca244e7c7848647340"
+    },
+    "mvcc-comparison.json": {
+      "path": "/home/shisoft/.cache/wasmtime-gc-measurements/compact-f6d35571/mvcc-comparison.json",
+      "sha256": "d015b079ff0ccf2b810e6e1c38ed5203c45a0f91d8f5896491f822fb8a75d32e"
+    },
+    "mvcc-tests.log": {
+      "path": "/home/shisoft/.cache/wasmtime-gc-measurements/compact-f6d35571/mvcc-tests.log",
+      "sha256": "0d41cc9d8dba7334ae785544e03a98fedefd9c47367ea183a0cb2e3188802ff9"
+    },
+    "run-state.json": {
+      "path": "/home/shisoft/.cache/wasmtime-gc-measurements/compact-f6d35571/run-state.json",
+      "sha256": "99a34f415316b4886078951d34eaafdfdbf3ca15b8420944261da247793549fa"
+    }
+  },
+  "default_last_round": [
+    {
+      "case": "unchanged_heap",
+      "size": 32,
+      "metrics": {
+        "directory_pages_written": {
+          "baseline": 3,
+          "candidate": 0,
+          "delta": -3,
+          "ratio": 0.0
+        },
+        "directory_payload_bytes": {
+          "baseline": 4504,
+          "candidate": 0,
+          "delta": -4504,
+          "ratio": 0.0
+        },
+        "directory_pages_reused": {
+          "baseline": 0,
+          "candidate": 18,
+          "delta": 18,
+          "ratio": null
+        },
+        "application_io_write_successful_bytes": {
+          "baseline": 32270,
+          "candidate": 27550,
+          "delta": -4720,
+          "ratio": 0.8537341183762008
+        },
+        "application_io_read_successful_bytes": {
+          "baseline": 4931550,
+          "candidate": 4216242,
+          "delta": -715308,
+          "ratio": 0.8549527024971865
+        },
+        "application_io_flush_successful_calls": {
+          "baseline": 6,
+          "candidate": 6,
+          "delta": 0,
+          "ratio": 1.0
+        },
+        "application_io_write_backward_transitions": {
+          "baseline": 28,
+          "candidate": 25,
+          "delta": -3,
+          "ratio": 0.8928571428571429
+        }
+      }
+    },
+    {
+      "case": "few_updates",
+      "size": 32,
+      "metrics": {
+        "directory_pages_written": {
+          "baseline": 3,
+          "candidate": 16,
+          "delta": 13,
+          "ratio": 5.333333333333333
+        },
+        "directory_payload_bytes": {
+          "baseline": 4504,
+          "candidate": 4120,
+          "delta": -384,
+          "ratio": 0.9147424511545293
+        },
+        "directory_pages_reused": {
+          "baseline": 0,
+          "candidate": 2,
+          "delta": 2,
+          "ratio": null
+        },
+        "application_io_write_successful_bytes": {
+          "baseline": 32270,
+          "candidate": 32822,
+          "delta": 552,
+          "ratio": 1.0171056709017663
+        },
+        "application_io_read_successful_bytes": {
+          "baseline": 5000550,
+          "candidate": 4257898,
+          "delta": -742652,
+          "ratio": 0.8514859365469798
+        },
+        "application_io_flush_successful_calls": {
+          "baseline": 6,
+          "candidate": 6,
+          "delta": 0,
+          "ratio": 1.0
+        },
+        "application_io_write_backward_transitions": {
+          "baseline": 28,
+          "candidate": 41,
+          "delta": 13,
+          "ratio": 1.4642857142857142
+        }
+      }
+    },
+    {
+      "case": "root_removal",
+      "size": 32,
+      "metrics": {
+        "directory_pages_written": {
+          "baseline": 1,
+          "candidate": 16,
+          "delta": 15,
+          "ratio": 16.0
+        },
+        "directory_payload_bytes": {
+          "baseline": 296,
+          "candidate": 2152,
+          "delta": 1856,
+          "ratio": 7.27027027027027
+        },
+        "directory_pages_reused": {
+          "baseline": 0,
+          "candidate": 0,
+          "delta": 0,
+          "ratio": null
+        },
+        "application_io_write_successful_bytes": {
+          "baseline": 27918,
+          "candidate": 30854,
+          "delta": 2936,
+          "ratio": 1.1051651264417222
+        },
+        "application_io_read_successful_bytes": {
+          "baseline": 2162770,
+          "candidate": 2555234,
+          "delta": 392464,
+          "ratio": 1.1814635860493718
+        },
+        "application_io_flush_successful_calls": {
+          "baseline": 6,
+          "candidate": 6,
+          "delta": 0,
+          "ratio": 1.0
+        },
+        "application_io_write_backward_transitions": {
+          "baseline": 26,
+          "candidate": 41,
+          "delta": 15,
+          "ratio": 1.5769230769230769
+        }
+      }
+    },
+    {
+      "case": "churn",
+      "size": 32,
+      "metrics": {
+        "directory_pages_written": {
+          "baseline": 3,
+          "candidate": 19,
+          "delta": 16,
+          "ratio": 6.333333333333333
+        },
+        "directory_payload_bytes": {
+          "baseline": 4504,
+          "candidate": 6492,
+          "delta": 1988,
+          "ratio": 1.441385435168739
+        },
+        "directory_pages_reused": {
+          "baseline": 0,
+          "candidate": 0,
+          "delta": 0,
+          "ratio": null
+        },
+        "application_io_write_successful_bytes": {
+          "baseline": 32270,
+          "candidate": 35410,
+          "delta": 3140,
+          "ratio": 1.0973039975209173
+        },
+        "application_io_read_successful_bytes": {
+          "baseline": 6919008,
+          "candidate": 5799452,
+          "delta": -1119556,
+          "ratio": 0.8381912551625897
+        },
+        "application_io_flush_successful_calls": {
+          "baseline": 6,
+          "candidate": 6,
+          "delta": 0,
+          "ratio": 1.0
+        },
+        "application_io_write_backward_transitions": {
+          "baseline": 28,
+          "candidate": 44,
+          "delta": 16,
+          "ratio": 1.5714285714285714
+        }
+      }
+    },
+    {
+      "case": "large_roots",
+      "size": 32,
+      "metrics": {
+        "directory_pages_written": {
+          "baseline": 3,
+          "candidate": 0,
+          "delta": -3,
+          "ratio": 0.0
+        },
+        "directory_payload_bytes": {
+          "baseline": 4504,
+          "candidate": 0,
+          "delta": -4504,
+          "ratio": 0.0
+        },
+        "directory_pages_reused": {
+          "baseline": 0,
+          "candidate": 18,
+          "delta": 18,
+          "ratio": null
+        },
+        "application_io_write_successful_bytes": {
+          "baseline": 32774,
+          "candidate": 28054,
+          "delta": -4720,
+          "ratio": 0.8559834014767804
+        },
+        "application_io_read_successful_bytes": {
+          "baseline": 4975414,
+          "candidate": 4260106,
+          "delta": -715308,
+          "ratio": 0.8562314613417095
+        },
+        "application_io_flush_successful_calls": {
+          "baseline": 6,
+          "candidate": 6,
+          "delta": 0,
+          "ratio": 1.0
+        },
+        "application_io_write_backward_transitions": {
+          "baseline": 28,
+          "candidate": 25,
+          "delta": -3,
+          "ratio": 0.8928571428571429
+        }
+      }
+    },
+    {
+      "case": "large_array",
+      "size": 32,
+      "metrics": {
+        "directory_pages_written": {
+          "baseline": 3,
+          "candidate": 0,
+          "delta": -3,
+          "ratio": 0.0
+        },
+        "directory_payload_bytes": {
+          "baseline": 4504,
+          "candidate": 0,
+          "delta": -4504,
+          "ratio": 0.0
+        },
+        "directory_pages_reused": {
+          "baseline": 0,
+          "candidate": 18,
+          "delta": 18,
+          "ratio": null
+        },
+        "application_io_write_successful_bytes": {
+          "baseline": 32270,
+          "candidate": 27550,
+          "delta": -4720,
+          "ratio": 0.8537341183762008
+        },
+        "application_io_read_successful_bytes": {
+          "baseline": 5062110,
+          "candidate": 4346802,
+          "delta": -715308,
+          "ratio": 0.8586937067744478
+        },
+        "application_io_flush_successful_calls": {
+          "baseline": 6,
+          "candidate": 6,
+          "delta": 0,
+          "ratio": 1.0
+        },
+        "application_io_write_backward_transitions": {
+          "baseline": 28,
+          "candidate": 25,
+          "delta": -3,
+          "ratio": 0.8928571428571429
+        }
+      }
+    },
+    {
+      "case": "unchanged_heap",
+      "size": 128,
+      "metrics": {
+        "directory_pages_written": {
+          "baseline": 6,
+          "candidate": 0,
+          "delta": -6,
+          "ratio": 0.0
+        },
+        "directory_payload_bytes": {
+          "baseline": 17152,
+          "candidate": 0,
+          "delta": -17152,
+          "ratio": 0.0
+        },
+        "directory_pages_reused": {
+          "baseline": 0,
+          "candidate": 24,
+          "delta": 24,
+          "ratio": null
+        },
+        "application_io_write_successful_bytes": {
+          "baseline": 45134,
+          "candidate": 27550,
+          "delta": -17584,
+          "ratio": 0.6104045730491425
+        },
+        "application_io_read_successful_bytes": {
+          "baseline": 16391598,
+          "candidate": 11760146,
+          "delta": -4631452,
+          "ratio": 0.7174496348678145
+        },
+        "application_io_flush_successful_calls": {
+          "baseline": 6,
+          "candidate": 6,
+          "delta": 0,
+          "ratio": 1.0
+        },
+        "application_io_write_backward_transitions": {
+          "baseline": 31,
+          "candidate": 25,
+          "delta": -6,
+          "ratio": 0.8064516129032258
+        }
+      }
+    },
+    {
+      "case": "few_updates",
+      "size": 128,
+      "metrics": {
+        "directory_pages_written": {
+          "baseline": 6,
+          "candidate": 16,
+          "delta": 10,
+          "ratio": 2.6666666666666665
+        },
+        "directory_payload_bytes": {
+          "baseline": 17152,
+          "candidate": 4648,
+          "delta": -12504,
+          "ratio": 0.27098880597014924
+        },
+        "directory_pages_reused": {
+          "baseline": 0,
+          "candidate": 8,
+          "delta": 8,
+          "ratio": null
+        },
+        "application_io_write_successful_bytes": {
+          "baseline": 45134,
+          "candidate": 33350,
+          "delta": -11784,
+          "ratio": 0.7389107989542252
+        },
+        "application_io_read_successful_bytes": {
+          "baseline": 16490262,
+          "candidate": 11820642,
+          "delta": -4669620,
+          "ratio": 0.7168256028921797
+        },
+        "application_io_flush_successful_calls": {
+          "baseline": 6,
+          "candidate": 6,
+          "delta": 0,
+          "ratio": 1.0
+        },
+        "application_io_write_backward_transitions": {
+          "baseline": 31,
+          "candidate": 41,
+          "delta": 10,
+          "ratio": 1.3225806451612903
+        }
+      }
+    },
+    {
+      "case": "root_removal",
+      "size": 128,
+      "metrics": {
+        "directory_pages_written": {
+          "baseline": 1,
+          "candidate": 16,
+          "delta": 15,
+          "ratio": 16.0
+        },
+        "directory_payload_bytes": {
+          "baseline": 296,
+          "candidate": 2152,
+          "delta": 1856,
+          "ratio": 7.27027027027027
+        },
+        "directory_pages_reused": {
+          "baseline": 0,
+          "candidate": 0,
+          "delta": 0,
+          "ratio": null
+        },
+        "application_io_write_successful_bytes": {
+          "baseline": 27918,
+          "candidate": 30854,
+          "delta": 2936,
+          "ratio": 1.1051651264417222
+        },
+        "application_io_read_successful_bytes": {
+          "baseline": 3399634,
+          "candidate": 4026306,
+          "delta": 626672,
+          "ratio": 1.1843351372530102
+        },
+        "application_io_flush_successful_calls": {
+          "baseline": 6,
+          "candidate": 6,
+          "delta": 0,
+          "ratio": 1.0
+        },
+        "application_io_write_backward_transitions": {
+          "baseline": 26,
+          "candidate": 41,
+          "delta": 15,
+          "ratio": 1.5769230769230769
+        }
+      }
+    },
+    {
+      "case": "churn",
+      "size": 128,
+      "metrics": {
+        "directory_pages_written": {
+          "baseline": 6,
+          "candidate": 26,
+          "delta": 20,
+          "ratio": 4.333333333333333
+        },
+        "directory_payload_bytes": {
+          "baseline": 17152,
+          "candidate": 19648,
+          "delta": 2496,
+          "ratio": 1.1455223880597014
+        },
+        "directory_pages_reused": {
+          "baseline": 0,
+          "candidate": 0,
+          "delta": 0,
+          "ratio": null
+        },
+        "application_io_write_successful_bytes": {
+          "baseline": 118488,
+          "candidate": 122424,
+          "delta": 3936,
+          "ratio": 1.0332185537775977
+        },
+        "application_io_read_successful_bytes": {
+          "baseline": 82644875,
+          "candidate": 39025043,
+          "delta": -43619832,
+          "ratio": 0.4722016095976913
+        },
+        "application_io_flush_successful_calls": {
+          "baseline": 635,
+          "candidate": 635,
+          "delta": 0,
+          "ratio": 1.0
+        },
+        "application_io_write_backward_transitions": {
+          "baseline": 549,
+          "candidate": 569,
+          "delta": 20,
+          "ratio": 1.0364298724954462
+        }
+      }
+    },
+    {
+      "case": "large_roots",
+      "size": 128,
+      "metrics": {
+        "directory_pages_written": {
+          "baseline": 6,
+          "candidate": 0,
+          "delta": -6,
+          "ratio": 0.0
+        },
+        "directory_payload_bytes": {
+          "baseline": 17152,
+          "candidate": 0,
+          "delta": -17152,
+          "ratio": 0.0
+        },
+        "directory_pages_reused": {
+          "baseline": 0,
+          "candidate": 24,
+          "delta": 24,
+          "ratio": null
+        },
+        "application_io_write_successful_bytes": {
+          "baseline": 47174,
+          "candidate": 29590,
+          "delta": -17584,
+          "ratio": 0.6272522999957604
+        },
+        "application_io_read_successful_bytes": {
+          "baseline": 16567462,
+          "candidate": 11936010,
+          "delta": -4631452,
+          "ratio": 0.7204489136597989
+        },
+        "application_io_flush_successful_calls": {
+          "baseline": 6,
+          "candidate": 6,
+          "delta": 0,
+          "ratio": 1.0
+        },
+        "application_io_write_backward_transitions": {
+          "baseline": 31,
+          "candidate": 25,
+          "delta": -6,
+          "ratio": 0.8064516129032258
+        }
+      }
+    },
+    {
+      "case": "large_array",
+      "size": 128,
+      "metrics": {
+        "directory_pages_written": {
+          "baseline": 6,
+          "candidate": 0,
+          "delta": -6,
+          "ratio": 0.0
+        },
+        "directory_payload_bytes": {
+          "baseline": 17152,
+          "candidate": 0,
+          "delta": -17152,
+          "ratio": 0.0
+        },
+        "directory_pages_reused": {
+          "baseline": 0,
+          "candidate": 24,
+          "delta": 24,
+          "ratio": null
+        },
+        "application_io_write_successful_bytes": {
+          "baseline": 45134,
+          "candidate": 27550,
+          "delta": -17584,
+          "ratio": 0.6104045730491425
+        },
+        "application_io_read_successful_bytes": {
+          "baseline": 16913838,
+          "candidate": 12282386,
+          "delta": -4631452,
+          "ratio": 0.7261737992287735
+        },
+        "application_io_flush_successful_calls": {
+          "baseline": 6,
+          "candidate": 6,
+          "delta": 0,
+          "ratio": 1.0
+        },
+        "application_io_write_backward_transitions": {
+          "baseline": 31,
+          "candidate": 25,
+          "delta": -6,
+          "ratio": 0.8064516129032258
+        }
+      }
+    }
+  ],
+  "limitations": [
+    "Some small-heap updates, root-removal and churn still increase backend writes because of fixed-depth framing.",
+    "No component peak-memory or device-write claim.",
+    "Full seven-milestone completion remains unproven."
+  ],
+  "run": {
+    "commit": "f6d355710910163206177133cea457b07bd25973",
+    "clean_checkout": true,
+    "phases": [
+      {
+        "name": "default-tests",
+        "argv": [
+          "cargo",
+          "test",
+          "-p",
+          "wasmtime",
+          "--lib",
+          "--offline",
+          "-j4",
+          "--",
+          "--test-threads=4"
+        ],
+        "status": "passed",
+        "log": "/home/shisoft/.cache/wasmtime-gc-measurements/compact-f6d35571/default-tests.log",
+        "returncode": 0,
+        "elapsed_seconds": 71.919
+      },
+      {
+        "name": "default-measurements",
+        "argv": [
+          "python3",
+          "tests/transaction_gc_measurements/run.py",
+          "--ledger",
+          "/home/shisoft/.cache/wasmtime-gc-measurements/compact-f6d35571/default.jsonl",
+          "--storage-dir",
+          "/home/shisoft/.cache/wasmtime-gc-storage",
+          "--sizes",
+          "32,128",
+          "--rounds",
+          "3"
+        ],
+        "status": "passed",
+        "log": "/home/shisoft/.cache/wasmtime-gc-measurements/compact-f6d35571/default-measurements.log",
+        "returncode": 0,
+        "elapsed_seconds": 77.027
+      },
+      {
+        "name": "mvcc-tests",
+        "argv": [
+          "cargo",
+          "test",
+          "-p",
+          "wasmtime",
+          "--lib",
+          "--offline",
+          "-j4",
+          "--features",
+          "transaction-mvcc",
+          "--",
+          "--test-threads=4"
+        ],
+        "status": "passed",
+        "log": "/home/shisoft/.cache/wasmtime-gc-measurements/compact-f6d35571/mvcc-tests.log",
+        "returncode": 0,
+        "elapsed_seconds": 58.996
+      },
+      {
+        "name": "mvcc-measurements",
+        "argv": [
+          "python3",
+          "tests/transaction_gc_measurements/run.py",
+          "--ledger",
+          "/home/shisoft/.cache/wasmtime-gc-measurements/compact-f6d35571/mvcc.jsonl",
+          "--storage-dir",
+          "/home/shisoft/.cache/wasmtime-gc-storage",
+          "--sizes",
+          "32,128",
+          "--rounds",
+          "3",
+          "--features",
+          "transaction-mvcc"
+        ],
+        "status": "passed",
+        "log": "/home/shisoft/.cache/wasmtime-gc-measurements/compact-f6d35571/mvcc-measurements.log",
+        "returncode": 0,
+        "elapsed_seconds": 72.244
+      }
+    ]
+  },
+  "mvcc_last_round": [
+    {
+      "case": "unchanged_heap",
+      "size": 32,
+      "metrics": {
+        "directory_pages_written": {
+          "baseline": 3,
+          "candidate": 0,
+          "delta": -3,
+          "ratio": 0.0
+        },
+        "directory_payload_bytes": {
+          "baseline": 4504,
+          "candidate": 0,
+          "delta": -4504,
+          "ratio": 0.0
+        },
+        "directory_pages_reused": {
+          "baseline": 0,
+          "candidate": 18,
+          "delta": 18,
+          "ratio": null
+        },
+        "application_io_write_successful_bytes": {
+          "baseline": 32270,
+          "candidate": 27550,
+          "delta": -4720,
+          "ratio": 0.8537341183762008
+        },
+        "application_io_read_successful_bytes": {
+          "baseline": 4931550,
+          "candidate": 4216242,
+          "delta": -715308,
+          "ratio": 0.8549527024971865
+        },
+        "application_io_flush_successful_calls": {
+          "baseline": 6,
+          "candidate": 6,
+          "delta": 0,
+          "ratio": 1.0
+        },
+        "application_io_write_backward_transitions": {
+          "baseline": 28,
+          "candidate": 25,
+          "delta": -3,
+          "ratio": 0.8928571428571429
+        }
+      }
+    },
+    {
+      "case": "few_updates",
+      "size": 32,
+      "metrics": {
+        "directory_pages_written": {
+          "baseline": 3,
+          "candidate": 16,
+          "delta": 13,
+          "ratio": 5.333333333333333
+        },
+        "directory_payload_bytes": {
+          "baseline": 4504,
+          "candidate": 4120,
+          "delta": -384,
+          "ratio": 0.9147424511545293
+        },
+        "directory_pages_reused": {
+          "baseline": 0,
+          "candidate": 2,
+          "delta": 2,
+          "ratio": null
+        },
+        "application_io_write_successful_bytes": {
+          "baseline": 32270,
+          "candidate": 32822,
+          "delta": 552,
+          "ratio": 1.0171056709017663
+        },
+        "application_io_read_successful_bytes": {
+          "baseline": 5000694,
+          "candidate": 4258042,
+          "delta": -742652,
+          "ratio": 0.8514902131584137
+        },
+        "application_io_flush_successful_calls": {
+          "baseline": 6,
+          "candidate": 6,
+          "delta": 0,
+          "ratio": 1.0
+        },
+        "application_io_write_backward_transitions": {
+          "baseline": 28,
+          "candidate": 41,
+          "delta": 13,
+          "ratio": 1.4642857142857142
+        }
+      }
+    },
+    {
+      "case": "root_removal",
+      "size": 32,
+      "metrics": {
+        "directory_pages_written": {
+          "baseline": 1,
+          "candidate": 16,
+          "delta": 15,
+          "ratio": 16.0
+        },
+        "directory_payload_bytes": {
+          "baseline": 296,
+          "candidate": 2152,
+          "delta": 1856,
+          "ratio": 7.27027027027027
+        },
+        "directory_pages_reused": {
+          "baseline": 0,
+          "candidate": 0,
+          "delta": 0,
+          "ratio": null
+        },
+        "application_io_write_successful_bytes": {
+          "baseline": 27918,
+          "candidate": 30854,
+          "delta": 2936,
+          "ratio": 1.1051651264417222
+        },
+        "application_io_read_successful_bytes": {
+          "baseline": 2163450,
+          "candidate": 2555914,
+          "delta": 392464,
+          "ratio": 1.1814065497238206
+        },
+        "application_io_flush_successful_calls": {
+          "baseline": 6,
+          "candidate": 6,
+          "delta": 0,
+          "ratio": 1.0
+        },
+        "application_io_write_backward_transitions": {
+          "baseline": 26,
+          "candidate": 41,
+          "delta": 15,
+          "ratio": 1.5769230769230769
+        }
+      }
+    },
+    {
+      "case": "churn",
+      "size": 32,
+      "metrics": {
+        "directory_pages_written": {
+          "baseline": 3,
+          "candidate": 19,
+          "delta": 16,
+          "ratio": 6.333333333333333
+        },
+        "directory_payload_bytes": {
+          "baseline": 4504,
+          "candidate": 6492,
+          "delta": 1988,
+          "ratio": 1.441385435168739
+        },
+        "directory_pages_reused": {
+          "baseline": 0,
+          "candidate": 0,
+          "delta": 0,
+          "ratio": null
+        },
+        "application_io_write_successful_bytes": {
+          "baseline": 32270,
+          "candidate": 35410,
+          "delta": 3140,
+          "ratio": 1.0973039975209173
+        },
+        "application_io_read_successful_bytes": {
+          "baseline": 6921920,
+          "candidate": 5802364,
+          "delta": -1119556,
+          "ratio": 0.8382593268919606
+        },
+        "application_io_flush_successful_calls": {
+          "baseline": 6,
+          "candidate": 6,
+          "delta": 0,
+          "ratio": 1.0
+        },
+        "application_io_write_backward_transitions": {
+          "baseline": 28,
+          "candidate": 44,
+          "delta": 16,
+          "ratio": 1.5714285714285714
+        }
+      }
+    },
+    {
+      "case": "large_roots",
+      "size": 32,
+      "metrics": {
+        "directory_pages_written": {
+          "baseline": 3,
+          "candidate": 0,
+          "delta": -3,
+          "ratio": 0.0
+        },
+        "directory_payload_bytes": {
+          "baseline": 4504,
+          "candidate": 0,
+          "delta": -4504,
+          "ratio": 0.0
+        },
+        "directory_pages_reused": {
+          "baseline": 0,
+          "candidate": 18,
+          "delta": 18,
+          "ratio": null
+        },
+        "application_io_write_successful_bytes": {
+          "baseline": 32774,
+          "candidate": 28054,
+          "delta": -4720,
+          "ratio": 0.8559834014767804
+        },
+        "application_io_read_successful_bytes": {
+          "baseline": 4975414,
+          "candidate": 4260106,
+          "delta": -715308,
+          "ratio": 0.8562314613417095
+        },
+        "application_io_flush_successful_calls": {
+          "baseline": 6,
+          "candidate": 6,
+          "delta": 0,
+          "ratio": 1.0
+        },
+        "application_io_write_backward_transitions": {
+          "baseline": 28,
+          "candidate": 25,
+          "delta": -3,
+          "ratio": 0.8928571428571429
+        }
+      }
+    },
+    {
+      "case": "large_array",
+      "size": 32,
+      "metrics": {
+        "directory_pages_written": {
+          "baseline": 3,
+          "candidate": 0,
+          "delta": -3,
+          "ratio": 0.0
+        },
+        "directory_payload_bytes": {
+          "baseline": 4504,
+          "candidate": 0,
+          "delta": -4504,
+          "ratio": 0.0
+        },
+        "directory_pages_reused": {
+          "baseline": 0,
+          "candidate": 18,
+          "delta": 18,
+          "ratio": null
+        },
+        "application_io_write_successful_bytes": {
+          "baseline": 32270,
+          "candidate": 27550,
+          "delta": -4720,
+          "ratio": 0.8537341183762008
+        },
+        "application_io_read_successful_bytes": {
+          "baseline": 5062110,
+          "candidate": 4346802,
+          "delta": -715308,
+          "ratio": 0.8586937067744478
+        },
+        "application_io_flush_successful_calls": {
+          "baseline": 6,
+          "candidate": 6,
+          "delta": 0,
+          "ratio": 1.0
+        },
+        "application_io_write_backward_transitions": {
+          "baseline": 28,
+          "candidate": 25,
+          "delta": -3,
+          "ratio": 0.8928571428571429
+        }
+      }
+    },
+    {
+      "case": "unchanged_heap",
+      "size": 128,
+      "metrics": {
+        "directory_pages_written": {
+          "baseline": 6,
+          "candidate": 0,
+          "delta": -6,
+          "ratio": 0.0
+        },
+        "directory_payload_bytes": {
+          "baseline": 17152,
+          "candidate": 0,
+          "delta": -17152,
+          "ratio": 0.0
+        },
+        "directory_pages_reused": {
+          "baseline": 0,
+          "candidate": 24,
+          "delta": 24,
+          "ratio": null
+        },
+        "application_io_write_successful_bytes": {
+          "baseline": 45134,
+          "candidate": 27550,
+          "delta": -17584,
+          "ratio": 0.6104045730491425
+        },
+        "application_io_read_successful_bytes": {
+          "baseline": 16391598,
+          "candidate": 11760146,
+          "delta": -4631452,
+          "ratio": 0.7174496348678145
+        },
+        "application_io_flush_successful_calls": {
+          "baseline": 6,
+          "candidate": 6,
+          "delta": 0,
+          "ratio": 1.0
+        },
+        "application_io_write_backward_transitions": {
+          "baseline": 31,
+          "candidate": 25,
+          "delta": -6,
+          "ratio": 0.8064516129032258
+        }
+      }
+    },
+    {
+      "case": "few_updates",
+      "size": 128,
+      "metrics": {
+        "directory_pages_written": {
+          "baseline": 6,
+          "candidate": 16,
+          "delta": 10,
+          "ratio": 2.6666666666666665
+        },
+        "directory_payload_bytes": {
+          "baseline": 17152,
+          "candidate": 4648,
+          "delta": -12504,
+          "ratio": 0.27098880597014924
+        },
+        "directory_pages_reused": {
+          "baseline": 0,
+          "candidate": 8,
+          "delta": 8,
+          "ratio": null
+        },
+        "application_io_write_successful_bytes": {
+          "baseline": 45134,
+          "candidate": 33350,
+          "delta": -11784,
+          "ratio": 0.7389107989542252
+        },
+        "application_io_read_successful_bytes": {
+          "baseline": 16490406,
+          "candidate": 11820786,
+          "delta": -4669620,
+          "ratio": 0.7168280756701806
+        },
+        "application_io_flush_successful_calls": {
+          "baseline": 6,
+          "candidate": 6,
+          "delta": 0,
+          "ratio": 1.0
+        },
+        "application_io_write_backward_transitions": {
+          "baseline": 31,
+          "candidate": 41,
+          "delta": 10,
+          "ratio": 1.3225806451612903
+        }
+      }
+    },
+    {
+      "case": "root_removal",
+      "size": 128,
+      "metrics": {
+        "directory_pages_written": {
+          "baseline": 1,
+          "candidate": 16,
+          "delta": 15,
+          "ratio": 16.0
+        },
+        "directory_payload_bytes": {
+          "baseline": 296,
+          "candidate": 2152,
+          "delta": 1856,
+          "ratio": 7.27027027027027
+        },
+        "directory_pages_reused": {
+          "baseline": 0,
+          "candidate": 0,
+          "delta": 0,
+          "ratio": null
+        },
+        "application_io_write_successful_bytes": {
+          "baseline": 27918,
+          "candidate": 30854,
+          "delta": 2936,
+          "ratio": 1.1051651264417222
+        },
+        "application_io_read_successful_bytes": {
+          "baseline": 3402234,
+          "candidate": 4028906,
+          "delta": 626672,
+          "ratio": 1.1841942676488448
+        },
+        "application_io_flush_successful_calls": {
+          "baseline": 6,
+          "candidate": 6,
+          "delta": 0,
+          "ratio": 1.0
+        },
+        "application_io_write_backward_transitions": {
+          "baseline": 26,
+          "candidate": 41,
+          "delta": 15,
+          "ratio": 1.5769230769230769
+        }
+      }
+    },
+    {
+      "case": "churn",
+      "size": 128,
+      "metrics": {
+        "directory_pages_written": {
+          "baseline": 6,
+          "candidate": 26,
+          "delta": 20,
+          "ratio": 4.333333333333333
+        },
+        "directory_payload_bytes": {
+          "baseline": 17152,
+          "candidate": 19648,
+          "delta": 2496,
+          "ratio": 1.1455223880597014
+        },
+        "directory_pages_reused": {
+          "baseline": 0,
+          "candidate": 0,
+          "delta": 0,
+          "ratio": null
+        },
+        "application_io_write_successful_bytes": {
+          "baseline": 118488,
+          "candidate": 122424,
+          "delta": 3936,
+          "ratio": 1.0332185537775977
+        },
+        "application_io_read_successful_bytes": {
+          "baseline": 82656619,
+          "candidate": 39036787,
+          "delta": -43619832,
+          "ratio": 0.47227660013531403
+        },
+        "application_io_flush_successful_calls": {
+          "baseline": 635,
+          "candidate": 635,
+          "delta": 0,
+          "ratio": 1.0
+        },
+        "application_io_write_backward_transitions": {
+          "baseline": 549,
+          "candidate": 569,
+          "delta": 20,
+          "ratio": 1.0364298724954462
+        }
+      }
+    },
+    {
+      "case": "large_roots",
+      "size": 128,
+      "metrics": {
+        "directory_pages_written": {
+          "baseline": 6,
+          "candidate": 0,
+          "delta": -6,
+          "ratio": 0.0
+        },
+        "directory_payload_bytes": {
+          "baseline": 17152,
+          "candidate": 0,
+          "delta": -17152,
+          "ratio": 0.0
+        },
+        "directory_pages_reused": {
+          "baseline": 0,
+          "candidate": 24,
+          "delta": 24,
+          "ratio": null
+        },
+        "application_io_write_successful_bytes": {
+          "baseline": 47174,
+          "candidate": 29590,
+          "delta": -17584,
+          "ratio": 0.6272522999957604
+        },
+        "application_io_read_successful_bytes": {
+          "baseline": 16567462,
+          "candidate": 11936010,
+          "delta": -4631452,
+          "ratio": 0.7204489136597989
+        },
+        "application_io_flush_successful_calls": {
+          "baseline": 6,
+          "candidate": 6,
+          "delta": 0,
+          "ratio": 1.0
+        },
+        "application_io_write_backward_transitions": {
+          "baseline": 31,
+          "candidate": 25,
+          "delta": -6,
+          "ratio": 0.8064516129032258
+        }
+      }
+    },
+    {
+      "case": "large_array",
+      "size": 128,
+      "metrics": {
+        "directory_pages_written": {
+          "baseline": 6,
+          "candidate": 0,
+          "delta": -6,
+          "ratio": 0.0
+        },
+        "directory_payload_bytes": {
+          "baseline": 17152,
+          "candidate": 0,
+          "delta": -17152,
+          "ratio": 0.0
+        },
+        "directory_pages_reused": {
+          "baseline": 0,
+          "candidate": 24,
+          "delta": 24,
+          "ratio": null
+        },
+        "application_io_write_successful_bytes": {
+          "baseline": 45134,
+          "candidate": 27550,
+          "delta": -17584,
+          "ratio": 0.6104045730491425
+        },
+        "application_io_read_successful_bytes": {
+          "baseline": 16913838,
+          "candidate": 12282386,
+          "delta": -4631452,
+          "ratio": 0.7261737992287735
+        },
+        "application_io_flush_successful_calls": {
+          "baseline": 6,
+          "candidate": 6,
+          "delta": 0,
+          "ratio": 1.0
+        },
+        "application_io_write_backward_transitions": {
+          "baseline": 31,
+          "candidate": 25,
+          "delta": -6,
+          "ratio": 0.8064516129032258
+        }
+      }
+    }
+  ],
+  "library_tests": {
+    "default": {
+      "passed": 1418,
+      "failed": 0,
+      "ignored": 10,
+      "seconds": 44.33
+    },
+    "mvcc": {
+      "passed": 1557,
+      "failed": 0,
+      "ignored": 10,
+      "seconds": 47.8
+    }
+  }
+}
