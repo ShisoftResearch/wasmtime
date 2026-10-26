@@ -532,3 +532,20 @@ Parent review rejected the first prefix-rollover model for selecting the newest
 readable bundle rather than selecting committed authority before validating its
 body. The worker is correcting that model and adding malformed-newest scenarios;
 its earlier 59 passing cases are not an accepted gate for runtime trimming.
+
+## Prefix and rollover model, corrected reader gate
+
+Parent reviewed revision 2 and independently ran 79 checks: 28 positive,
+41 fault controls, and 10 reachability witnesses. All matched their expected
+outcomes; 83 executable input hashes and all 79 log hashes were verified.
+Evidence: [prefix TLC report](gc-evidence/2026-10-26-scan-prefix-tlc.json).
+The corrected reader selects the newest committed seal before checking its
+body, rejecting missing, incomplete, wrong-generation or corrupt newest
+bundles even with an older readable bundle retained.
+
+The finite models cover exact closed prefixes, separate object/root/layout/undo
+carriers, independent bootstrap, transferred closure, cumulative trim facts,
+progress preservation and predecessor retirement. Carriers and seals are
+semantic/atomic assumptions; byte parsing, physical allocation, root/undo carrier
+construction, arbitrary histories and runtime refinement remain unproved. This
+gate permits implementing those protocols, not claiming runtime reclamation done.

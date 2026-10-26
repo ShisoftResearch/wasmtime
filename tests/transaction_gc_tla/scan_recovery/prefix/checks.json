@@ -1,0 +1,606 @@
+[
+  {
+    "name": "BootstrapObjectSafe",
+    "module": "PrefixBootstrap.tla",
+    "config": "BootstrapObjectSafe.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "BootstrapObjectLiveness",
+    "module": "PrefixBootstrap.tla",
+    "config": "BootstrapObjectLiveness.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "BootstrapMixedSafe",
+    "module": "PrefixBootstrap.tla",
+    "config": "BootstrapMixedSafe.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "BootstrapMixedLiveness",
+    "module": "PrefixBootstrap.tla",
+    "config": "BootstrapMixedLiveness.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "BootstrapCarriedSafe",
+    "module": "PrefixBootstrap.tla",
+    "config": "BootstrapCarriedSafe.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "BootstrapCarriedLiveness",
+    "module": "PrefixBootstrap.tla",
+    "config": "BootstrapCarriedLiveness.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "BootstrapGapSafe",
+    "module": "PrefixBootstrap.tla",
+    "config": "BootstrapGapSafe.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "BootstrapGapLiveness",
+    "module": "PrefixBootstrap.tla",
+    "config": "BootstrapGapLiveness.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "BootstrapNonzeroSafe",
+    "module": "PrefixBootstrap.tla",
+    "config": "BootstrapNonzeroSafe.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "BootstrapNonzeroLiveness",
+    "module": "PrefixBootstrap.tla",
+    "config": "BootstrapNonzeroLiveness.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "BootstrapInteriorSafe",
+    "module": "PrefixBootstrap.tla",
+    "config": "BootstrapInteriorSafe.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "BootstrapInteriorLiveness",
+    "module": "PrefixBootstrap.tla",
+    "config": "BootstrapInteriorLiveness.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "BootstrapScopeSafe",
+    "module": "PrefixBootstrap.tla",
+    "config": "BootstrapScopeSafe.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "BootstrapScopeLiveness",
+    "module": "PrefixBootstrap.tla",
+    "config": "BootstrapScopeLiveness.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "BootstrapGenerationSafe",
+    "module": "PrefixBootstrap.tla",
+    "config": "BootstrapGenerationSafe.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "BootstrapGenerationLiveness",
+    "module": "PrefixBootstrap.tla",
+    "config": "BootstrapGenerationLiveness.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "BootstrapUncommittedSafe",
+    "module": "PrefixBootstrap.tla",
+    "config": "BootstrapUncommittedSafe.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "BootstrapUncommittedLiveness",
+    "module": "PrefixBootstrap.tla",
+    "config": "BootstrapUncommittedLiveness.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "BootstrapEarlyReceipt",
+    "module": "PrefixBootstrap.tla",
+    "config": "BootstrapEarlyReceipt.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "PublishedBytesComplete"
+  },
+  {
+    "name": "BootstrapObjectOnlyMixedTrim",
+    "module": "PrefixBootstrap.tla",
+    "config": "BootstrapObjectOnlyMixedTrim.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "PublishedClassesExact"
+  },
+  {
+    "name": "BootstrapDropRoot",
+    "module": "PrefixBootstrap.tla",
+    "config": "BootstrapDropRoot.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "PublishedClassesExact"
+  },
+  {
+    "name": "BootstrapDropLayout",
+    "module": "PrefixBootstrap.tla",
+    "config": "BootstrapDropLayout.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "PublishedClassesExact"
+  },
+  {
+    "name": "BootstrapDropUndo",
+    "module": "PrefixBootstrap.tla",
+    "config": "BootstrapDropUndo.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "PublishedClassesExact"
+  },
+  {
+    "name": "BootstrapStaleCapture",
+    "module": "PrefixBootstrap.tla",
+    "config": "BootstrapStaleCapture.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "PublishedClassesExact"
+  },
+  {
+    "name": "BootstrapAnchorStaged",
+    "module": "PrefixBootstrap.tla",
+    "config": "BootstrapAnchorStaged.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "AnchorCommitted"
+  },
+  {
+    "name": "BootstrapRetireUncommitted",
+    "module": "PrefixBootstrap.tla",
+    "config": "BootstrapRetireUncommitted.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "RetirementAuthorized"
+  },
+  {
+    "name": "BootstrapOvertrimMixed",
+    "module": "PrefixBootstrap.tla",
+    "config": "BootstrapOvertrimMixed.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "RetiredOnlyCovered"
+  },
+  {
+    "name": "BootstrapReuseSuffix",
+    "module": "PrefixBootstrap.tla",
+    "config": "BootstrapReuseSuffix.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "LiveSuffixGeneration"
+  },
+  {
+    "name": "BootstrapAcceptBadScope",
+    "module": "PrefixBootstrap.tla",
+    "config": "BootstrapAcceptBadScope.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "SelectedReceiptValid"
+  },
+  {
+    "name": "BootstrapAcceptBadGeneration",
+    "module": "PrefixBootstrap.tla",
+    "config": "BootstrapAcceptBadGeneration.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "SelectedReceiptValid"
+  },
+  {
+    "name": "BootstrapAcceptPartialCut",
+    "module": "PrefixBootstrap.tla",
+    "config": "BootstrapAcceptPartialCut.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "SelectedReceiptValid"
+  },
+  {
+    "name": "BootstrapAcceptUncommitted",
+    "module": "PrefixBootstrap.tla",
+    "config": "BootstrapAcceptUncommitted.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "SelectedReceiptValid"
+  },
+  {
+    "name": "BootstrapGuessNonzero",
+    "module": "PrefixBootstrap.tla",
+    "config": "BootstrapGuessNonzero.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "ReplayStartAuthorized"
+  },
+  {
+    "name": "BootstrapSkipGap",
+    "module": "PrefixBootstrap.tla",
+    "config": "BootstrapSkipGap.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "ReplayStartAuthorized"
+  },
+  {
+    "name": "BootstrapReadDeletedClosure",
+    "module": "PrefixBootstrap.tla",
+    "config": "BootstrapReadDeletedClosure.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "GoodRecoverySucceeds"
+  },
+  {
+    "name": "BootstrapWitnessClosureTransfer",
+    "module": "PrefixBootstrap.tla",
+    "config": "BootstrapWitnessClosureTransfer.cfg",
+    "expect": "invariant",
+    "category": "witness",
+    "invariant": "NoTransferredClosureWitness"
+  },
+  {
+    "name": "BootstrapWitnessMixedCarriers",
+    "module": "PrefixBootstrap.tla",
+    "config": "BootstrapWitnessMixedCarriers.cfg",
+    "expect": "invariant",
+    "category": "witness",
+    "invariant": "NoMixedCarriersWitness"
+  },
+  {
+    "name": "BootstrapWitnessLostAck",
+    "module": "PrefixBootstrap.tla",
+    "config": "BootstrapWitnessLostAck.cfg",
+    "expect": "invariant",
+    "category": "witness",
+    "invariant": "NoLostAckWitness"
+  },
+  {
+    "name": "RolloverSafe",
+    "module": "PrefixRollover.tla",
+    "config": "RolloverSafe.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "RolloverLiveness",
+    "module": "PrefixRollover.tla",
+    "config": "RolloverLiveness.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "RolloverEarlySeal",
+    "module": "PrefixRollover.tla",
+    "config": "RolloverEarlySeal.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "CurrentBundleDurable"
+  },
+  {
+    "name": "RolloverDropBootstrapSeal",
+    "module": "PrefixRollover.tla",
+    "config": "RolloverDropBootstrapSeal.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "LatestPhysicallyDiscoverable"
+  },
+  {
+    "name": "RolloverDropOldTrim",
+    "module": "PrefixRollover.tla",
+    "config": "RolloverDropOldTrim.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "OldTrimFactsPreserved"
+  },
+  {
+    "name": "RolloverDropRoot",
+    "module": "PrefixRollover.tla",
+    "config": "RolloverDropRoot.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "ExactRootDischarge"
+  },
+  {
+    "name": "RolloverDropLayout",
+    "module": "PrefixRollover.tla",
+    "config": "RolloverDropLayout.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "ExactLayoutDischarge"
+  },
+  {
+    "name": "RolloverDropUndo",
+    "module": "PrefixRollover.tla",
+    "config": "RolloverDropUndo.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "ExactUndoDischarge"
+  },
+  {
+    "name": "RolloverStaleRoot",
+    "module": "PrefixRollover.tla",
+    "config": "RolloverStaleRoot.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "ExactRootDischarge"
+  },
+  {
+    "name": "RolloverObjectCutOnly",
+    "module": "PrefixRollover.tla",
+    "config": "RolloverObjectCutOnly.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "ClassCutsExact"
+  },
+  {
+    "name": "RolloverDropProgress",
+    "module": "PrefixRollover.tla",
+    "config": "RolloverDropProgress.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "ProgressPreserved"
+  },
+  {
+    "name": "RolloverWrongGeneration",
+    "module": "PrefixRollover.tla",
+    "config": "RolloverWrongGeneration.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "ControlClosureExact"
+  },
+  {
+    "name": "RolloverWrongPredecessor",
+    "module": "PrefixRollover.tla",
+    "config": "RolloverWrongPredecessor.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "PredecessorExact"
+  },
+  {
+    "name": "RolloverRetireBeforeSeal",
+    "module": "PrefixRollover.tla",
+    "config": "RolloverRetireBeforeSeal.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "RetirementAfterReplacement"
+  },
+  {
+    "name": "RolloverReuseNewBundle",
+    "module": "PrefixRollover.tla",
+    "config": "RolloverReuseNewBundle.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "CurrentBundleDurable"
+  },
+  {
+    "name": "RolloverChooseOld",
+    "module": "PrefixRollover.tla",
+    "config": "RolloverChooseOld.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "RecoveryLatest"
+  },
+  {
+    "name": "RolloverAcceptStaged",
+    "module": "PrefixRollover.tla",
+    "config": "RolloverAcceptStaged.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "RecoveryLatest"
+  },
+  {
+    "name": "RolloverRequireRetiredPredecessor",
+    "module": "PrefixRollover.tla",
+    "config": "RolloverRequireRetiredPredecessor.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "RecoverySucceeds"
+  },
+  {
+    "name": "RolloverWitnessIndependentBundle",
+    "module": "PrefixRollover.tla",
+    "config": "RolloverWitnessIndependentBundle.cfg",
+    "expect": "invariant",
+    "category": "witness",
+    "invariant": "NoIndependentBundleWitness"
+  },
+  {
+    "name": "RolloverWitnessLostAckCommitted",
+    "module": "PrefixRollover.tla",
+    "config": "RolloverWitnessLostAckCommitted.cfg",
+    "expect": "invariant",
+    "category": "witness",
+    "invariant": "NoLostAckCommittedWitness"
+  },
+  {
+    "name": "RolloverWitnessLostAckAbsent",
+    "module": "PrefixRollover.tla",
+    "config": "RolloverWitnessLostAckAbsent.cfg",
+    "expect": "invariant",
+    "category": "witness",
+    "invariant": "NoLostAckAbsentWitness"
+  },
+  {
+    "name": "RolloverMissingNewestSafe",
+    "module": "PrefixRollover.tla",
+    "config": "RolloverMissingNewestSafe.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "RolloverMissingNewestLiveness",
+    "module": "PrefixRollover.tla",
+    "config": "RolloverMissingNewestLiveness.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "RolloverFallbackMissingNewest",
+    "module": "PrefixRollover.tla",
+    "config": "RolloverFallbackMissingNewest.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "NewestCommittedSealSelected"
+  },
+  {
+    "name": "RolloverIgnoreMissingNewest",
+    "module": "PrefixRollover.tla",
+    "config": "RolloverIgnoreMissingNewest.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "MalformedNewestRejected"
+  },
+  {
+    "name": "RolloverWitnessRejectMissingNewest",
+    "module": "PrefixRollover.tla",
+    "config": "RolloverWitnessRejectMissingNewest.cfg",
+    "expect": "invariant",
+    "category": "witness",
+    "invariant": "NoBadNewestRejectionWitness"
+  },
+  {
+    "name": "RolloverIncompleteNewestSafe",
+    "module": "PrefixRollover.tla",
+    "config": "RolloverIncompleteNewestSafe.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "RolloverIncompleteNewestLiveness",
+    "module": "PrefixRollover.tla",
+    "config": "RolloverIncompleteNewestLiveness.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "RolloverFallbackIncompleteNewest",
+    "module": "PrefixRollover.tla",
+    "config": "RolloverFallbackIncompleteNewest.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "NewestCommittedSealSelected"
+  },
+  {
+    "name": "RolloverIgnoreIncompleteNewest",
+    "module": "PrefixRollover.tla",
+    "config": "RolloverIgnoreIncompleteNewest.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "MalformedNewestRejected"
+  },
+  {
+    "name": "RolloverWitnessRejectIncompleteNewest",
+    "module": "PrefixRollover.tla",
+    "config": "RolloverWitnessRejectIncompleteNewest.cfg",
+    "expect": "invariant",
+    "category": "witness",
+    "invariant": "NoBadNewestRejectionWitness"
+  },
+  {
+    "name": "RolloverWrongGenerationNewestSafe",
+    "module": "PrefixRollover.tla",
+    "config": "RolloverWrongGenerationNewestSafe.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "RolloverWrongGenerationNewestLiveness",
+    "module": "PrefixRollover.tla",
+    "config": "RolloverWrongGenerationNewestLiveness.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "RolloverFallbackWrongGenerationNewest",
+    "module": "PrefixRollover.tla",
+    "config": "RolloverFallbackWrongGenerationNewest.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "NewestCommittedSealSelected"
+  },
+  {
+    "name": "RolloverIgnoreWrongGenerationNewest",
+    "module": "PrefixRollover.tla",
+    "config": "RolloverIgnoreWrongGenerationNewest.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "MalformedNewestRejected"
+  },
+  {
+    "name": "RolloverWitnessRejectWrongGenerationNewest",
+    "module": "PrefixRollover.tla",
+    "config": "RolloverWitnessRejectWrongGenerationNewest.cfg",
+    "expect": "invariant",
+    "category": "witness",
+    "invariant": "NoBadNewestRejectionWitness"
+  },
+  {
+    "name": "RolloverCorruptNewestSafe",
+    "module": "PrefixRollover.tla",
+    "config": "RolloverCorruptNewestSafe.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "RolloverCorruptNewestLiveness",
+    "module": "PrefixRollover.tla",
+    "config": "RolloverCorruptNewestLiveness.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "RolloverFallbackCorruptNewest",
+    "module": "PrefixRollover.tla",
+    "config": "RolloverFallbackCorruptNewest.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "NewestCommittedSealSelected"
+  },
+  {
+    "name": "RolloverIgnoreCorruptNewest",
+    "module": "PrefixRollover.tla",
+    "config": "RolloverIgnoreCorruptNewest.cfg",
+    "expect": "invariant",
+    "category": "fault",
+    "invariant": "MalformedNewestRejected"
+  },
+  {
+    "name": "RolloverWitnessRejectCorruptNewest",
+    "module": "PrefixRollover.tla",
+    "config": "RolloverWitnessRejectCorruptNewest.cfg",
+    "expect": "invariant",
+    "category": "witness",
+    "invariant": "NoBadNewestRejectionWitness"
+  }
+]
