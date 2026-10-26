@@ -327,3 +327,35 @@ Safe rollover of the replacement GC control evidence is also required: retaining
 a new receipt stream forever is only an intermediate implementation, not final
 completion of storage reclamation. Publication must carry forward all necessary
 recovery/progress facts before old evidence is physically retired or reused.
+
+### Additional mixed-size lifetime qualification and scan proof smoke
+
+After commit `61835e715a`, added
+`volatile_arena_heap_seeded_mixed_size_churn_preserves_all_survivors`: three
+fixed seeds, 4,096 replacements each, 32 live slots, ten array lengths including
+zero and allocation-size boundaries. An independent expected-value/location
+list checks every survivor periodically and at the end; each replaced handle
+must fail reads and cannot free its replacement. Final occupied/slack/debt
+counts must be zero. This tests volatile storage, not persistent recovery.
+
+Focused default and `transaction-mvcc` runs both passed (one test per run).
+Command: `cargo test -p wasmtime --lib --offline -j4
+[--features transaction-mvcc] volatile_arena_heap_seeded_mixed_size_churn
+-- --test-threads=1`, using the shared target directory. No production source
+changed after the previously recorded full suites. Final rustfmt change was
+whitespace only.
+
+- `/tmp/transaction-gc-mixed-arena-default.log` SHA-256 `19f030ebfe725013b58876d12530b6ac74f2135ae3b91711c33b62ec37cf767f`.
+- `/tmp/transaction-gc-mixed-arena-mvcc.log` SHA-256 `a59a508d564a42e1a8ed6632976926c08f129eb4e5c5de64d83948d6ee9833d0`.
+
+Coordinator independently copied and ran the preliminary scan copy-certificate
+TLA model in `/home/shisoft/.cache/wasmtime-gc-tlc/scan-copy-parent-smoke`.
+TLC checked 2,015 distinct states (2,654 generated), depth 25, with no errors.
+This is a smoke check of atomic protocol transitions, not the complete new
+formal gate or evidence of runtime scan recovery. Fault controls, graph
+liveness, prefix receipts, control rollover and implementation validation
+remain open.
+
+- Frozen `CopyCertificate.tla` SHA-256 `70276c36182453394c8e12a4048753eb8494e02bfd41105f68e41ce657a118f4`.
+- Frozen `CopySafe.cfg` SHA-256 `986a39aa6b23ce822224adb6cd304dfe2060228fa57f08ff52a2b3bb560581c1`.
+- Frozen `run.log` SHA-256 `a52cee14ebcb056c8f609c119f26f310865df8da1207861b7795e8fe89b9ab6e`.

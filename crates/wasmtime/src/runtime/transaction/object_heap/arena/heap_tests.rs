@@ -23,6 +23,62 @@ fn allocate(heap: &mut ObjectHeap, value: i32, length: usize) -> TxRecordHandle 
 }
 
 #[test]
+fn volatile_arena_heap_seeded_mixed_size_churn_preserves_all_survivors() {
+    // Keep an independent payload/location oracle while differently sized
+    // holes split, coalesce, and get reused around long-lived neighbors.
+    for seed in [1u64, 0x5eed, 0xdead_beef] {
+        let mut random = seed;
+        let mut heap = ObjectHeap::with_limits(ObjectHeapLimits {
+            max_record_cells: 32,
+            max_volatile_bytes: 16 * BLOCK_SIZE,
+            ..Default::default()
+        })
+        .unwrap();
+        let mut live = (0..32).map(|_| None).collect::<Vec<_>>();
+        for round in 0..4096 {
+            random ^= random << 13;
+            random ^= random >> 7;
+            random ^= random << 17;
+            let slot = random as usize % live.len();
+            let previous = live[slot].take();
+            if let Some((handle, _, _, _)) = previous {
+                assert!(heap.discard_unreferenced_record(handle).unwrap());
+            }
+            let length = [0, 1, 55, 56, 57, 65, 127, 255, 511, 1024][(random >> 32) as usize % 10];
+            let value = round + 1;
+            let handle = allocate(&mut heap, value, length);
+            let location = heap.record_location(handle).unwrap();
+            live[slot] = Some((handle, value, length, location));
+            if let Some((stale, _, _, _)) = previous {
+                let before = heap.usage();
+                assert!(heap.record_bytes(stale).is_err());
+                assert!(!heap.discard_unreferenced_record(stale).unwrap());
+                assert_eq!(heap.usage(), before);
+            }
+            if round % 64 == 0 || round == 4095 {
+                for &(handle, value, length, location) in live.iter().flatten() {
+                    assert_eq!(heap.record_location(handle).unwrap(), location);
+                    assert_eq!(heap.header(handle).unwrap().object_id, value as u64);
+                    assert_eq!(
+                        heap.payload(handle).unwrap(),
+                        ObjectPayload::Array(vec![ObjectValue::I32(value); length]),
+                        "seed {seed}, round {round}"
+                    );
+                }
+            }
+        }
+        for (handle, _, _, _) in live.into_iter().flatten() {
+            assert!(heap.discard_unreferenced_record(handle).unwrap());
+        }
+        let usage = heap.usage();
+        assert_eq!(usage.arena_occupied_bytes, 0);
+        assert_eq!(usage.arena_internal_slack_bytes, 0);
+        assert_eq!(usage.arena_reclamation_debt_bytes, 0);
+        assert!(usage.arena_reused_line_bytes > heap.volatile_capacity_bytes() as u64);
+    }
+}
+
+#[test]
 fn volatile_arena_heap_churn_exceeds_cap_without_growth_and_preserves_generations() {
     let mut heap = ObjectHeap::with_limits(limits()).unwrap();
     let anchor = allocate(&mut heap, 1, 1);
