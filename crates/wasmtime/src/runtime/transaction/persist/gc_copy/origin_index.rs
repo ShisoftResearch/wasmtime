@@ -567,6 +567,7 @@ mod tests {
             assert!(index.bind_ordinary(kind, a.origin).is_err());
         }
         for stream in [
+            0x1fff_fff9,
             0x1fff_fffa,
             0x1fff_fffb,
             0x1fff_fffc,

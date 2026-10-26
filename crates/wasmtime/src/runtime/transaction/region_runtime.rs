@@ -613,6 +613,20 @@ impl TransactionRegionRuntime {
         Ok(())
     }
 
+    /// Observe committed versions before recovery filters dead objects. Absence
+    /// from the resident live table must not reset a logical publication clock.
+    pub(crate) fn observe_recovered_object_versions(
+        &self,
+        versions: impl IntoIterator<Item = (ObjectId, u32)>,
+    ) -> Result<()> {
+        let mut metadata = self.lock_persistent_metadata()?;
+        for (object, observed) in versions {
+            let version = metadata.object_versions.entry(object).or_insert(observed);
+            *version = (*version).max(observed);
+        }
+        Ok(())
+    }
+
     pub(crate) fn allocate_persistent_object_id_at_least(
         &self,
         min_object_index: u64,
@@ -2191,25 +2205,11 @@ impl TransactionRegionRuntime {
             crate::runtime::vm::block_region::reopen_and_recover_file_backed_region_for_runtime(
                 tx_log_path,
             )?;
-        let object_winners = recovered.committed_object_winners()?;
+        let (allocation_frontier, versions) = recovered.committed_object_floors()?;
+        let reachable_winners = recovered.materialize_reachable_objects()?;
         let mapped_source = recovered
             .cloned_mapped_region_source()
             .context("recovered file-backed region does not expose a mapped region source")?;
-        let report = ObjectTable::persistent_recovery_gc_report_mapped(
-            &recovered.type_layouts,
-            &object_winners,
-            &recovered.root_object_ids,
-            mapped_source.clone(),
-        )?;
-        let reachable_winners = object_winners
-            .iter()
-            .filter(|winner| {
-                report.mark.reachable.contains(&ObjectId {
-                    object_index: winner.object_id,
-                })
-            })
-            .cloned()
-            .collect::<Vec<_>>();
         let tx_log_blocks = u32::try_from(
             std::fs::metadata(tx_log_path)
                 .with_context(|| {
@@ -2228,9 +2228,12 @@ impl TransactionRegionRuntime {
             &reachable_winners,
             mapped_source,
         )?;
-        runtime.observe_recovered_object_ids(object_winners.iter().map(|winner| ObjectId {
-            object_index: winner.object_id,
-        }))?;
+        runtime.observe_persistent_object_allocation_frontier(allocation_frontier)?;
+        runtime.observe_recovered_object_versions(
+            versions
+                .into_iter()
+                .map(|(id, version)| (ObjectId { object_index: id }, version)),
+        )?;
         Ok(runtime)
     }
 
@@ -2735,6 +2738,44 @@ mod gc_access_tests {
             data_record_offset: source.location.data_record_offset as usize,
             record_len: source.location.record_len,
         }
+    }
+
+    #[test]
+    fn recovered_version_floors_survive_absence_and_do_not_regress() {
+        let runtime = TransactionRegionRuntime::default();
+        let dead = ObjectId { object_index: 41 };
+        runtime
+            .observe_recovered_object_versions([(dead, 19), (dead, 3)])
+            .unwrap();
+        assert!(
+            runtime
+                .persistent_object_directory_entry(dead)
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(
+            runtime
+                .reserve_persistent_object_record_versions([dead])
+                .unwrap()[&dead],
+            20
+        );
+        runtime
+            .observe_recovered_object_versions([(dead, 7)])
+            .unwrap();
+        assert_eq!(
+            runtime
+                .reserve_persistent_object_record_versions([dead])
+                .unwrap()[&dead],
+            21
+        );
+        runtime
+            .observe_recovered_object_versions([(dead, u32::MAX)])
+            .unwrap();
+        assert!(
+            runtime
+                .reserve_persistent_object_record_versions([dead])
+                .is_err()
+        );
     }
 
     #[test]

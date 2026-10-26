@@ -10,6 +10,97 @@ use crate::runtime::transaction::persist::{GcCopyCertificate, GcCopyOriginIndex}
 use crate::runtime::transaction::read_gc_object_ref_in_view;
 use core::sync::atomic::{AtomicBool, Ordering};
 
+/// One committed ordinary object/version and its optional latest copy. This is
+/// metadata, not a validated body. Keep every version through global conflict
+/// checks and floor observation, then materialize only selected reachable IDs.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct ObjectCandidate {
+    pub(crate) ordinary: copy_origins::OrdinaryCopyOrigin,
+    pub(crate) certificate: Option<GcCopyCertificate>,
+}
+
+impl ObjectCandidate {
+    fn selected_entry(&self) -> Result<TxLogEntry> {
+        let mut entry = self.ordinary.entry;
+        ensure!(
+            entry.validate_crc32() && entry.role()? == TxLogEntryRole::TObjectPub,
+            "invalid ordinary object candidate entry"
+        );
+        let (kind, _) = unpack_object_granule_id(entry.logical_id)?;
+        if let Some(certificate) = self.certificate {
+            certificate.validate()?;
+            ensure!(
+                kind as u32 == certificate.kind
+                    && self
+                        .ordinary
+                        .bind(certificate.origin.initial, certificate.kind)?
+                        == certificate.origin,
+                "object candidate certificate differs from canonical ordinary publication"
+            );
+            entry.data_block = certificate.replacement.block;
+            entry.data_offset = certificate.replacement.offset;
+            entry.set_data_block_generation(certificate.replacement.generation)?;
+            entry.seal_crc32();
+        }
+        Ok(entry)
+    }
+
+    /// Select the current address using metadata only, without probing allocation
+    /// state or bytes at any original, intermediate or final object address.
+    pub(crate) fn winner(&self) -> Result<RecoveryWinner> {
+        let entry = self.selected_entry()?;
+        Ok(RecoveryWinner {
+            logical_id: entry.logical_id,
+            version: entry.version,
+            data_block: entry.data_block,
+            data_offset: entry.data_offset,
+        })
+    }
+
+    /// The caller routes the candidate to its original mapped-region index and
+    /// calls this only for a selected reachable object (or applicable live proof).
+    /// Missing bodies are errors; no old-version or certificate-origin fallback.
+    pub(crate) fn validate_materialize(
+        &self,
+        view: &BlockRegionBackendView<'_>,
+    ) -> Result<RecoveredObjectWinner> {
+        ensure!(
+            view.replay_incarnation()? == self.ordinary.publication.final_lp.incarnation,
+            "object candidate storage incarnation mismatch"
+        );
+        let selected = self.selected_entry()?;
+        let winner = self.winner()?;
+        let (kind, object) = unpack_object_granule_id(winner.logical_id)?;
+        if let Some(certificate) = self.certificate {
+            let bytes = read_gc_object_ref_in_view(
+                view,
+                view.storage_incarnation()?,
+                certificate.replacement,
+                false,
+            )?;
+            let header = TxDataRecordHeader::from_bytes(&bytes[..24])?;
+            ensure!(
+                header.logical_id == winner.logical_id
+                    && header.version == winner.version
+                    && u32::from(header.kind) == certificate.kind,
+                "GC relocation changed publication kind or logical version"
+            );
+            validate_gc_record_blocks(view, selected, bytes.len() - 24)?;
+        } else {
+            ensure!(
+                validate_entry_data_block(view, selected)?,
+                "selected reachable ordinary object data is missing"
+            );
+        }
+        validate_committed_entry(view, &DataChunkIndex, selected)?;
+        let materialized = classify_object_winner(view, &DataChunkIndex, &winner, kind, object)?;
+        // Validate the entire selected ordinary extent as well as its first
+        // block. Classification supplies the checked object identity/length.
+        validate_gc_record_blocks(view, selected, usize::try_from(materialized.record_len)?)?;
+        Ok(materialized)
+    }
+}
+
 #[derive(Debug)]
 struct Chain {
     original_entry: TxLogEntry,
@@ -24,6 +115,15 @@ pub(crate) struct RelocationIndex {
 }
 
 impl RelocationIndex {
+    /// Enumerate all committed ordinary versions, including versions without a
+    /// copy. No filtering by physical presence or liveness is performed here.
+    pub(crate) fn candidates(&self) -> impl Iterator<Item = ObjectCandidate> + '_ {
+        self.ordinary.iter().map(|(key, ordinary)| ObjectCandidate {
+            ordinary: *ordinary,
+            certificate: self.chains.get(key).map(|chain| chain.certificate),
+        })
+    }
+
     /// Resolve only committed metadata. No source, destination, allocation
     /// generation or object body is read before winner reduction.
     pub(super) fn redirect_metadata(&self, entry: TxLogEntry) -> Result<TxLogEntry> {
@@ -58,48 +158,6 @@ impl RelocationIndex {
         Ok(redirected)
     }
 
-    /// Validate only the object version selected by metadata reduction. Missing
-    /// ordinary storage retains the existing conservative discard behavior;
-    /// a missing or corrupt selected copy is always an error. Neither outcome
-    /// permits fallback to an older object version.
-    pub(super) fn validate_selected(
-        &self,
-        view: &BlockRegionBackendView<'_>,
-        data_chunk_index: &DataChunkIndex,
-        winner: &RecoveryWinner,
-    ) -> Result<bool> {
-        let (kind, object) = unpack_object_granule_id(winner.logical_id)?;
-        let ordinary = self
-            .ordinary
-            .get(&(object, winner.version))
-            .context("selected object has no canonical ordinary publication")?;
-        let selected = self.redirect_metadata(ordinary.entry)?;
-        ensure!(
-            winner.logical_id == selected.logical_id
-                && winner.version == selected.version
-                && winner.data_block == selected.data_block
-                && winner.data_offset == selected.data_offset,
-            "selected object differs from current committed source"
-        );
-        if let Some(chain) = self.chains.get(&(object, winner.version)) {
-            let last = chain.certificate.replacement;
-            let bytes = read_gc_object_ref_in_view(view, view.storage_incarnation()?, last, false)?;
-            let header = TxDataRecordHeader::from_bytes(&bytes[..24])?;
-            ensure!(
-                header.logical_id == winner.logical_id
-                    && header.version == winner.version
-                    && u32::from(header.kind) == chain.certificate.kind
-                    && kind as u32 == chain.certificate.kind,
-                "GC relocation changed publication kind or logical version"
-            );
-            validate_gc_record_blocks(view, selected, bytes.len() - 24)?;
-        } else if !validate_entry_data_block(view, selected)? {
-            return Ok(false);
-        }
-        validate_committed_entry(view, data_chunk_index, selected)?;
-        Ok(true)
-    }
-
     pub(super) fn validate_origins(&self) -> Result<()> {
         ensure!(
             self.chains
@@ -111,13 +169,16 @@ impl RelocationIndex {
     }
 }
 
-pub(super) fn recover_relocations(view: &BlockRegionBackendView<'_>) -> Result<RelocationIndex> {
+pub(super) fn recover_relocations(
+    view: &BlockRegionBackendView<'_>,
+    region: u32,
+) -> Result<RelocationIndex> {
     // Metadata-only discovery retains the complete certificate log sequence.
     // The normal replay discovery may summarize maintenance streams.
     let mut complete = discover_streams(view)?;
-    let certificates = certificates::capture_copy_certificates(view, 0, &complete)?;
+    let certificates = certificates::capture_copy_certificates(view, region, &complete)?;
     complete.retain(|stream| closed_cuts::is_application_log_stream(stream.stream_id));
-    let ordinary = copy_origins::capture_copy_origins(view, 0, &complete)?;
+    let ordinary = copy_origins::capture_copy_origins(view, region, &complete)?;
     let mut provenance = GcCopyOriginIndex::new();
     let mut result = RelocationIndex {
         ordinary,

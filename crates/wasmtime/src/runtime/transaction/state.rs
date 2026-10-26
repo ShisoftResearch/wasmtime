@@ -159,6 +159,41 @@ fn decode_paged_runtime_context(bytes: &[u8]) -> Result<(GcPageRef, u64, GcPageR
     ))
 }
 
+/// Recovery-only full traversal of a context blob. Unlike per-step lookups,
+/// admission must reject missing deep dependencies even when old roots will
+/// not be used to load bodies. Only one context leaf is buffered at a time.
+fn visit_recovery_context(
+    store: &mut impl durable_gc::page_store::GcPageStore,
+    reference: GcPageRef,
+    tag: ContextTag,
+    mut visit: impl FnMut(u64, &[u8]) -> Result<()>,
+) -> Result<u64> {
+    let len = gc_blob_len(store, reference)?;
+    // blob_len has validated the context header/checksum; bind its tag to the
+    // runtime descriptor role as well (Roots and Frontier are not exchangeable).
+    ensure!(
+        store.read_page(reference)?.get(4) == Some(&(tag as u8)),
+        "GC recovery context tag mismatch"
+    );
+    let mut offset = 0u64;
+    while offset < len {
+        let (page, at) = read_gc_blob_leaf(store, reference, offset)?;
+        let part = page
+            .get(at..)
+            .context("GC recovery context leaf cursor invalid")?;
+        let end = offset
+            .checked_add(part.len() as u64)
+            .context("GC recovery context offset overflow")?;
+        ensure!(
+            !part.is_empty() && end <= len,
+            "GC recovery context coverage mismatch"
+        );
+        visit(offset, part)?;
+        offset = end;
+    }
+    Ok(len)
+}
+
 struct PagedRuntimeGraph<'a> {
     objects: &'a mut ObjectTable,
     roots: Vec<u64>,
@@ -4687,20 +4722,75 @@ impl TransactionState {
                     .context("GC root manifest length overflow")?,
             "GC root manifest coverage mismatch"
         );
+        ensure!(
+            collector.report().root_cursor <= root_count,
+            "GC recovery root cursor exceeds captured roots"
+        );
+        visit_recovery_context(&mut store, roots, ContextTag::Roots, |_, part| {
+            ensure!(
+                part.len() % 8 == 0,
+                "GC recovery root leaf is not ID aligned"
+            );
+            Ok(())
+        })?;
         let expected =
             gc_manifest_encode(&[], application_frontier, collector.view().birth_frontier);
-        let mut same = gc_blob_len(&mut store, frontier)? == expected.len() as u64;
-        let mut offset = 0;
-        while same && offset < expected.len() {
-            let (page, at) = read_gc_blob_leaf(&mut store, frontier, offset as u64)?;
-            let part = &page[at..];
-            ensure!(!part.is_empty(), "empty runtime frontier page");
-            if expected.get(offset..offset + part.len()) != Some(part) {
-                same = false;
-                break;
-            }
-            offset += part.len();
-        }
+        let frontier_len = gc_blob_len(&mut store, frontier)?;
+        let mut same = frontier_len == expected.len() as u64;
+        let mut record = [0u8; 12];
+        let mut filled = 0;
+        let mut previous_stream = None;
+        visit_recovery_context(
+            &mut store,
+            frontier,
+            ContextTag::Frontier,
+            |offset, part| {
+                if same {
+                    let at = usize::try_from(offset).context("GC frontier offset overflow")?;
+                    same = at
+                        .checked_add(part.len())
+                        .and_then(|end| expected.get(at..end))
+                        == Some(part);
+                }
+                let records = if offset == 0 {
+                    let header = part
+                        .get(..28)
+                        .context("GC runtime frontier header truncated")?;
+                    let streams = u64::from_le_bytes(header[12..20].try_into().unwrap());
+                    ensure!(
+                        &header[..4] == b"RGC3"
+                            && u64::from_le_bytes(header[4..12].try_into().unwrap()) == 0
+                            && u64::from_le_bytes(header[20..28].try_into().unwrap())
+                                == collector.view().birth_frontier
+                            && streams.checked_mul(12).and_then(|n| n.checked_add(28))
+                                == Some(frontier_len),
+                        "invalid GC runtime frontier schema or coverage"
+                    );
+                    &part[28..]
+                } else {
+                    part
+                };
+                for &byte in records {
+                    record[filled] = byte;
+                    filled += 1;
+                    if filled == record.len() {
+                        let stream = u32::from_le_bytes(record[..4].try_into().unwrap());
+                        ensure!(
+                            crate::runtime::vm::block_region::is_application_log_stream(stream)
+                                && previous_stream.is_none_or(|previous| previous < stream),
+                            "invalid GC runtime frontier stream ordering"
+                        );
+                        previous_stream = Some(stream);
+                        filled = 0;
+                    }
+                }
+                Ok(())
+            },
+        )?;
+        ensure!(
+            frontier_len >= 28 && filled == 0,
+            "GC runtime frontier record truncated"
+        );
         let complete = collector.complete();
         ensure!(
             !self.gc_maintenance_replay || (complete && same),
@@ -4710,6 +4800,22 @@ impl TransactionState {
             complete || same,
             "application changed during unfinished quiescent GC"
         );
+        if complete {
+            // Validate every mark dependency without requiring bodies that were
+            // reachable only through a former process's host handles. These IDs
+            // are structural evidence, not additional roots for a fresh trace.
+            let mut cursor = durable_gc::paged::LiveCursor::default();
+            let mut count = 0u64;
+            while collector.next_live(&mut store, &mut cursor)?.is_some() {
+                count = count
+                    .checked_add(1)
+                    .context("GC recovered mark count overflow")?;
+            }
+            ensure!(
+                count == collector.report().discovered,
+                "GC recovered mark coverage mismatch"
+            );
+        }
         if let Some(runtime) = &self.shared_region_runtime {
             runtime
                 .observe_persistent_object_allocation_frontier(collector.view().birth_frontier)?;
@@ -4735,6 +4841,40 @@ impl TransactionState {
         });
         self.durable_gc_recovery_retraced = complete && !same;
         Ok(!complete || same)
+    }
+
+    /// Call after prepare_durable_gc_recovery and before tracing object bodies.
+    /// An unfinished fixed-view mark still needs ALL captured roots, including
+    /// host/bridge roots whose slots have already been scanned. Their transitive
+    /// closure supplies pending and already marked dependencies on resume. An
+    /// uncertain post-mark relocation also needs these roots until source
+    /// reconciliation completes, even though its mark is already complete.
+    pub(crate) fn durable_gc_recovery_required_roots(&mut self) -> Result<Vec<u64>> {
+        let Some(cycle) = &self.paged_gc else {
+            return Ok(Vec::new());
+        };
+        if cycle.collector.complete() && !self.gc_maintenance_replay {
+            return Ok(Vec::new());
+        }
+        let (roots, count, _) = decode_paged_runtime_context(cycle.collector.context())?;
+        let mut store = match &self.recovery_gc_reader {
+            Some(reader) => reader.clone(),
+            None => self.durable_log.gc_page_reader()?,
+        };
+        let mut required = Vec::new();
+        let len = visit_recovery_context(&mut store, roots, ContextTag::Roots, |_, part| {
+            ensure!(part.len() % 8 == 0, "GC recovery roots are not ID aligned");
+            required.extend(
+                part.chunks_exact(8)
+                    .map(|bytes| u64::from_le_bytes(bytes.try_into().unwrap())),
+            );
+            Ok(())
+        })?;
+        ensure!(
+            count.checked_mul(8) == Some(len) && u64::try_from(required.len()).ok() == Some(count),
+            "GC recovery root count mismatch"
+        );
+        Ok(required)
     }
 
     pub(crate) fn durable_gc_recovery_contains(&mut self, object: ObjectId) -> Result<bool> {
@@ -4902,6 +5042,10 @@ impl TransactionState {
     }
 
     fn recover_gc_maintenance_objects(&mut self, objects: &mut ObjectTable) -> Result<()> {
+        // Lost acknowledgment may have moved a detached live host/bridge
+        // object. Keep its captured root closure until physical sources have
+        // been reconciled, rather than tracing only current durable roots.
+        let required_roots = self.durable_gc_recovery_required_roots()?;
         let cycle = self
             .paged_gc
             .as_ref()
@@ -4921,7 +5065,7 @@ impl TransactionState {
                 // Recovery has already validated committed redirect chains before
                 // decoding application publications. Preserve handle-to-ID aliases
                 // while reconciling their physical source locations in place.
-                for winner in recovered.committed_object_winners()? {
+                for winner in recovered.materialize_reachable_objects_with_roots(&required_roots)? {
                     if winner.object_id < cycle.collector.view().birth_frontier
                         && !cycle
                             .collector
@@ -5770,13 +5914,30 @@ impl TransactionState {
             has_unreachable: bool,
         }
 
+        // This opt-in compactor needs exact extents for the report's explicit
+        // live/dead candidates, including unrooted dead records. Root-only
+        // recovery would hide those records and stall mixed-chunk reclamation.
+        // Do not trace dead graphs or materialize unrelated selected bodies.
+        let candidate_ids = recovery_report
+            .mark
+            .reachable
+            .iter()
+            .chain(recovery_report.mark.unreachable_persistent.iter())
+            .map(|id| id.object_index)
+            .collect::<Vec<_>>();
+        let reachable_ids = recovery_report
+            .mark
+            .reachable
+            .iter()
+            .map(|id| id.object_index)
+            .collect::<Vec<_>>();
         let mut chunks = BTreeMap::<u32, ChunkCandidate>::new();
         let consumed =
             self.durable_log
                 .with_recovered_region_snapshot(&mut |recovered, mapped_source| {
                     let _mapped_source = mapped_source
                         .context("persistent object compaction requires mapped durable region")?;
-                    let winners = recovered.committed_object_winners()?;
+                    let winners = recovered.materialize_selected_object_records(&candidate_ids)?;
                     for winner in &winners {
                         let object_id = ObjectId {
                             object_index: winner.object_id,
@@ -5871,7 +6032,8 @@ impl TransactionState {
                 .with_recovered_region_snapshot(&mut |recovered, mapped_source| {
                     let _mapped_source = mapped_source
                         .context("persistent object compaction requires mapped durable region")?;
-                    let winners_after = recovered.committed_object_winners()?;
+                    let winners_after =
+                        recovered.materialize_selected_object_records(&reachable_ids)?;
                     reachable_after = winners_after
                         .iter()
                         .filter_map(|winner| {
@@ -7673,5 +7835,183 @@ impl TransactionState {
         object_table: &mut ObjectTable,
     ) -> Result<()> {
         self.begin_terminal_commit_with_object_cleanup(object_table)
+    }
+}
+
+#[cfg(test)]
+mod recovery_snapshot_tests {
+    use super::*;
+    use durable_gc::page_store::GcPageStore;
+
+    struct RecordedPages<'a> {
+        inner: persist::TxGcPageStore<'a>,
+        leaves: Vec<GcPageRef>,
+    }
+    impl GcPageStore for RecordedPages<'_> {
+        fn read_page(&mut self, r: GcPageRef) -> Result<Vec<u8>> {
+            self.inner.read_page(r)
+        }
+        fn append_page(&mut self, bytes: &[u8]) -> Result<GcPageRef> {
+            let reference = self.inner.append_page(bytes)?;
+            if bytes.starts_with(b"GPL1") {
+                self.leaves.push(reference);
+            }
+            Ok(reference)
+        }
+        fn publish(&mut self, bytes: &[u8]) -> Result<GcPageRef> {
+            self.inner.publish(bytes)
+        }
+    }
+
+    // These roots model the durable, host-handle, and volatile-bridge portions
+    // of one captured cut. They occupy different mark leaves. There are NO
+    // object-body publications: metadata-only recovery must not require them
+    // when the old completed host/bridge roots are no longer current roots.
+    const CAPTURED: [u64; 3] = [1, 257, 513];
+    struct SnapshotGraph;
+    impl durable_gc::GcGraph for SnapshotGraph {
+        type Error = crate::Error;
+        fn root_at(
+            &mut self,
+            _: durable_gc::GcView,
+            cursor: u64,
+            _: durable_gc::ReadBudget,
+        ) -> Result<durable_gc::ScanRead> {
+            Ok(match CAPTURED.get(cursor as usize) {
+                Some(&id) => durable_gc::ScanRead::Item {
+                    target: Some(id),
+                    next_cursor: cursor + 1,
+                    bytes: 8,
+                    work: 1,
+                },
+                None => durable_gc::ScanRead::End { bytes: 0, work: 1 },
+            })
+        }
+        fn edge_at(
+            &mut self,
+            _: durable_gc::GcView,
+            _: u64,
+            _: u64,
+            _: durable_gc::ReadBudget,
+        ) -> Result<durable_gc::ScanRead> {
+            Ok(durable_gc::ScanRead::End { bytes: 0, work: 1 })
+        }
+    }
+
+    fn published_snapshot(
+        complete: bool,
+    ) -> Result<(tempfile::TempDir, TransactionState, GcPageRef, GcPageRef)> {
+        let directory = tempfile::tempdir()?;
+        let mut log = TxDurableLog::create_file_backed(&directory.path().join("gc"), 64)?;
+        let mut pages = RecordedPages {
+            inner: persist::TxGcPageStore::new(&mut log, persist::PAGED_GC_STREAM, 7, 0, 1)?,
+            leaves: Vec::new(),
+        };
+        let mut roots = GcRootBuilder::new(ContextTag::Roots);
+        for id in CAPTURED {
+            roots.push(&mut pages, id)?;
+        }
+        let roots_ref = roots.finish(&mut pages)?;
+        let mut frontier = GcRootBuilder::new(ContextTag::Frontier);
+        frontier.write(&mut pages, &gc_manifest_encode(&[], &BTreeMap::new(), 1000))?;
+        let frontier_ref = frontier.finish(&mut pages)?;
+        let mut collector = PagedDurableGc::begin(
+            7,
+            durable_gc::GcView {
+                generation: 1,
+                publication_cut: 7,
+                birth_frontier: 1000,
+            },
+            0,
+            &paged_runtime_context(roots_ref, CAPTURED.len() as u64, frontier_ref),
+            PagedGcConfig::default(),
+        )?;
+        collector.slice(
+            &mut SnapshotGraph,
+            &mut pages,
+            durable_gc::SliceBudget {
+                // Four reads pass every captured root and end the root stream.
+                edges: if complete { 100 } else { 4 },
+                bytes: 1024,
+                work: 100,
+            },
+        )?;
+        assert_eq!(collector.report().root_cursor, CAPTURED.len() as u64);
+        let reference = loop {
+            let report = collector.flush_step(&mut pages, 64 * 1024)?;
+            if let Some(reference) = report.published {
+                break reference;
+            }
+        };
+        assert_eq!(collector.complete(), complete);
+        let leaf = *pages.leaves.last().context("snapshot has no mark leaves")?;
+        drop(pages);
+        let mut state = TransactionState::default();
+        state.durable_log = log;
+        Ok((directory, state, reference, leaf))
+    }
+
+    #[test]
+    fn unfinished_snapshot_keeps_host_and_bridge_roots_before_resume_cursor() -> Result<()> {
+        let (_directory, mut state, manifest, _) = published_snapshot(false)?;
+        assert!(state.recover_paged_gc(manifest, &BTreeMap::new())?);
+        assert_eq!(
+            state
+                .paged_gc
+                .as_ref()
+                .unwrap()
+                .collector
+                .report()
+                .root_cursor,
+            3
+        );
+        assert_eq!(state.durable_gc_recovery_required_roots()?, CAPTURED);
+        assert!(!state.durable_gc_needs_root_handles());
+        Ok(())
+    }
+
+    #[test]
+    fn completed_snapshot_checks_metadata_without_requiring_old_host_bodies() -> Result<()> {
+        let (_directory, mut state, manifest, _) = published_snapshot(true)?;
+        assert!(state.recover_paged_gc(manifest, &BTreeMap::new())?);
+        assert!(state.durable_gc_recovery_required_roots()?.is_empty());
+        let cycle = state.paged_gc.as_ref().unwrap();
+        assert!(cycle.cleanup_done);
+        assert!(cycle.anchor.is_none());
+        assert!(cycle.copy_context.is_none());
+        assert!(state.durable_gc_needs_root_handles());
+        Ok(())
+    }
+
+    #[test]
+    fn completed_uncertain_maintenance_keeps_host_and_bridge_roots_until_reconciled() -> Result<()>
+    {
+        let (_directory, mut state, manifest, _) = published_snapshot(true)?;
+        state.gc_maintenance_replay = true;
+        state.recover_paged_gc(manifest, &BTreeMap::new())?;
+        assert_eq!(state.durable_gc_recovery_required_roots()?, CAPTURED);
+        // Only successful reconciliation clears this hold. Ordinary completed
+        // recovery then goes back to tracing current durable roots alone.
+        state.gc_maintenance_replay = false;
+        assert!(state.durable_gc_recovery_required_roots()?.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn corrupt_deep_completed_snapshot_is_rejected_before_fresh_body_trace() -> Result<()> {
+        use crate::runtime::vm::block_region::{
+            BLOCK_SIZE, BlockRegionBackend, FileBackedMemoryBlockRegion,
+        };
+        let (directory, mut state, manifest, leaf) = published_snapshot(true)?;
+        let mut region = FileBackedMemoryBlockRegion::open_for_test(&directory.path().join("gc"))?;
+        // Corrupt a referenced mark leaf, not the manifest/root index. The
+        // recovery root check alone succeeds; the full metadata scrub must fail.
+        let offset = leaf.block as usize * BLOCK_SIZE + leaf.offset as usize + 40;
+        region.write(offset, &[0xff])?;
+        region.flush(offset, 1)?;
+        region.fence()?;
+        assert!(state.recover_paged_gc(manifest, &BTreeMap::new()).is_err());
+        assert!(state.paged_gc.is_none());
+        Ok(())
     }
 }

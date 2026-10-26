@@ -7,7 +7,7 @@ pub(crate) use super::recovery::{
     certificates::capture_copy_certificates,
     closed_cuts::is_application_log_stream,
     copy_origins::{OrdinaryCopyOrigin, capture_copy_origins},
-    discover_streams,
+    discover_streams, recover_region_with_region_index,
 };
 #[cfg(test)]
 pub(crate) mod io_measurement;
@@ -6966,6 +6966,26 @@ pub fn reopen_and_recover_file_backed_region(
     path: &Path,
 ) -> Result<TransactionPersistenceRecoveredRegion> {
     let recovered = reopen_and_recover_file_backed_region_for_runtime(path)?;
+    let objects = recovered.materialize_reachable_objects()?;
+    summarize_recovered_region(recovered, objects)
+}
+
+/// Inspect committed publication bodies for storage/parser tests. This is
+/// deliberately separate from persistent runtime recovery and liveness.
+#[cfg(test)]
+pub(crate) fn reopen_and_inspect_file_backed_publications_for_test(
+    path: &Path,
+) -> Result<TransactionPersistenceRecoveredRegion> {
+    let region = FileBackedMemoryBlockRegion::open_for_test(path)?;
+    let recovered = recover_file_backed_region_snapshot(&region)?;
+    let objects = recovered.materialize_objects_for_diagnostics(&region.view())?;
+    summarize_recovered_region(recovered, objects)
+}
+
+fn summarize_recovered_region(
+    recovered: super::recovery::RecoveredRegion,
+    objects: Vec<super::recovery::RecoveredObjectWinner>,
+) -> Result<TransactionPersistenceRecoveredRegion> {
     let committed_tmemory_pages = recovered.committed_file_backed_tmemory_pages()?;
     let mapped_source = recovered
         .cloned_mapped_region_source()
@@ -6979,8 +6999,7 @@ pub fn reopen_and_recover_file_backed_region(
                 version: winner.version,
             })
             .collect(),
-        object_winners: recovered
-            .object_winners
+        object_winners: objects
             .into_iter()
             .map(|winner| {
                 let mut record_bytes = Vec::new();

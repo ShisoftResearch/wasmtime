@@ -237,6 +237,7 @@ pub(crate) fn is_application_log_stream(stream: u32) -> bool {
         && !matches!(
             stream,
             REMOVED_DIRECTORY_STREAM
+                | super::control::GC_CONTROL_STREAM
                 | GC_COPY_STREAM
                 | GC_RELOCATION_STREAM
                 | PAGED_GC_STREAM

@@ -1,0 +1,452 @@
+use super::*;
+use crate::runtime::transaction::{
+    GcObjectRecordRef, ObjectId, ObjectPayload, ObjectValue, encode_object_record_for_test,
+    read_gc_object_ref_in_view,
+};
+use crate::runtime::vm::block_region::{FileBackedMemoryBlockRegion, PersistentGcRegion};
+use crate::runtime::vm::pack_object_granule_id;
+
+fn publication(
+    region: &mut FileBackedMemoryBlockRegion,
+    stream_id: u32,
+    logical: u64,
+    version: u32,
+    kind: u16,
+    layout: u32,
+    body: &[u8],
+) -> GcObjectRecordRef {
+    let bytes =
+        TMemory::encode_publication_data_record(logical, version, kind, layout, body).unwrap();
+    let stream = region.stream_cursor(stream_id);
+    let at = region.append_data_record(stream, &bytes).unwrap();
+    let generation = region.view().block_meta(at.data_block).unwrap().generation;
+    let mut entry = TxLogEntry::new(
+        logical,
+        version,
+        (version << 1) | 1,
+        at.data_block,
+        at.data_offset,
+    );
+    entry.set_data_block_generation(generation).unwrap();
+    entry.seal_crc32();
+    region.append_log_entry(stream, entry).unwrap();
+    let incarnation = region.storage_incarnation().unwrap();
+    GcObjectRecordRef {
+        incarnation_high: incarnation.high,
+        incarnation_low: incarnation.low,
+        region: 0,
+        chunk: at.chunk_start_block,
+        block: at.data_block,
+        generation,
+        offset: at.data_offset,
+        len: bytes.len() as u32,
+        object: logical & ((1 << 60) - 1),
+        version,
+        layout,
+        checksum: crc32fast::hash(&bytes),
+    }
+}
+
+fn object(
+    region: &mut FileBackedMemoryBlockRegion,
+    stream: u32,
+    id: u64,
+    version: u32,
+    fields: Vec<ObjectValue>,
+) -> GcObjectRecordRef {
+    let layout = TypeLayoutId::DEFAULT_STRUCT.get();
+    let body =
+        encode_object_record_for_test(id, version, layout, &ObjectPayload::Struct(fields)).unwrap();
+    publication(
+        region,
+        stream,
+        pack_object_granule_id(PackedGranuleDomain::TStruct, id).unwrap(),
+        version,
+        PackedGranuleDomain::TStruct as u16,
+        layout,
+        &body,
+    )
+}
+
+fn root(region: &mut FileBackedMemoryBlockRegion, version: u32, id: Option<u64>) {
+    let raw = id.map_or(0, |id| id + 1);
+    publication(
+        region,
+        20,
+        (PackedGranuleDomain::TGlobal as u64) << 60,
+        version,
+        PackedGranuleDomain::TGlobal as u16,
+        0,
+        &raw.to_le_bytes(),
+    );
+}
+
+fn damage(region: &mut FileBackedMemoryBlockRegion, source: GcObjectRecordRef, retire: bool) {
+    if retire {
+        region
+            .retire_chunk_for_gc(source.chunk, BlockKind::ObjectData)
+            .unwrap();
+    } else {
+        region
+            .write(
+                source.block as usize * BLOCK_SIZE + source.offset as usize,
+                &[255; 24],
+            )
+            .unwrap();
+        assert_eq!(
+            region.view().block_meta(source.block).unwrap().generation,
+            source.generation
+        );
+    }
+    assert!(
+        read_gc_object_ref_in_view(
+            &region.view(),
+            region.storage_incarnation().unwrap(),
+            source,
+            false
+        )
+        .is_err()
+    );
+}
+
+fn scan(region: &FileBackedMemoryBlockRegion, index: u32) -> RecoveredRegion {
+    recover_region_with_region_index(
+        &region.view(),
+        region.load_type_layout_metadata().unwrap(),
+        RecoveryOptions::default(),
+        index,
+    )
+    .unwrap()
+}
+
+fn input(region: &FileBackedMemoryBlockRegion, index: u32) -> RecoveredRegionInput {
+    RecoveredRegionInput {
+        recovered: scan(region, index),
+        mapped_source: region.view().mapped_region_source().unwrap(),
+        mapped_len: region.view().bytes_len(),
+    }
+}
+
+#[test]
+fn metadata_root_trace_skips_dead_missing_and_corrupt_bodies_but_rejects_reached_ones() {
+    let directory = tempfile::tempdir().unwrap();
+    for retire in [false, true] {
+        for reached in [false, true] {
+            let path = directory.path().join(format!("damage-{retire}-{reached}"));
+            let mut region = FileBackedMemoryBlockRegion::create_for_test(&path, 64).unwrap();
+            let dead = object(&mut region, 3, 90, 19, vec![ObjectValue::I32(9)]);
+            object(&mut region, 4, 1, 2, vec![ObjectValue::I32(2)]);
+            root(&mut region, 1, Some(if reached { 90 } else { 1 }));
+            damage(&mut region, dead, retire);
+            region.flush(0, region.view().bytes_len()).unwrap();
+            region.fence().unwrap();
+            drop(region);
+            let region = FileBackedMemoryBlockRegion::open_for_test(&path).unwrap();
+            let recovered = scan(&region, 0); // Metadata never reads the damaged object.
+            assert!(recovered.object_winners.is_empty());
+            let (frontier, floors) = recovered.committed_object_floors().unwrap();
+            assert_eq!(frontier, 91);
+            assert_eq!(floors[&90], 19);
+            let result = recovered.materialize_reachable_objects();
+            if reached {
+                assert!(result.is_err());
+            } else {
+                let live = result.unwrap();
+                assert_eq!(
+                    live.iter()
+                        .map(|w| (w.object_id, w.version))
+                        .collect::<Vec<_>>(),
+                    [(1, 2)]
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn metadata_root_trace_rejects_dangling_child_and_missing_newest_without_fallback() {
+    let directory = tempfile::tempdir().unwrap();
+    for missing_newest in [false, true] {
+        let mut region = FileBackedMemoryBlockRegion::create_for_test(
+            &directory.path().join(format!("missing-{missing_newest}")),
+            64,
+        )
+        .unwrap();
+        if missing_newest {
+            object(&mut region, 3, 2, 1, vec![ObjectValue::I32(1)]);
+            let newest = object(&mut region, 4, 2, 2, vec![ObjectValue::I32(2)]);
+            damage(&mut region, newest, true);
+        }
+        object(
+            &mut region,
+            5,
+            1,
+            1,
+            vec![ObjectValue::Ref(Some(ObjectId { object_index: 2 }))],
+        );
+        root(&mut region, 1, Some(1));
+        let recovered = scan(&region, 0);
+        assert!(recovered.materialize_reachable_objects().is_err());
+    }
+}
+
+#[test]
+fn metadata_root_trace_empty_replacement_does_not_resurrect_older_bodies() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut region =
+        FileBackedMemoryBlockRegion::create_for_test(&directory.path().join("empty"), 64).unwrap();
+    let old = object(&mut region, 3, 1, 1, vec![ObjectValue::I32(1)]);
+    root(&mut region, 1, Some(1));
+    root(&mut region, 2, None);
+    damage(&mut region, old, false);
+    let recovered = scan(&region, 0);
+    assert!(recovered.root_object_ids.is_empty());
+    assert!(
+        recovered
+            .materialize_reachable_objects()
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(recovered.committed_object_floors().unwrap().0, 2);
+}
+
+#[test]
+fn metadata_root_trace_merges_regions_before_following_cross_region_edges_and_cycles() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut first =
+        FileBackedMemoryBlockRegion::create_for_test(&directory.path().join("first"), 64).unwrap();
+    let mut second =
+        FileBackedMemoryBlockRegion::create_for_test(&directory.path().join("second"), 64).unwrap();
+    object(
+        &mut first,
+        3,
+        1,
+        1,
+        vec![ObjectValue::Ref(Some(ObjectId { object_index: 2 }))],
+    );
+    object(
+        &mut second,
+        4,
+        2,
+        1,
+        vec![ObjectValue::Ref(Some(ObjectId { object_index: 1 }))],
+    );
+    root(&mut second, 1, Some(1));
+    let recovered =
+        RecoveredRegion::merge_region_set(vec![input(&first, 0), input(&second, 1)]).unwrap();
+    let live = recovered.materialize_reachable_objects().unwrap();
+    assert_eq!(live.iter().map(|w| w.object_id).collect::<Vec<_>>(), [1, 2]);
+    assert!(live[1].data_block >= first.view().num_blocks() as u32);
+}
+
+#[test]
+fn metadata_global_conflicts_in_older_versions_are_not_hidden_by_newer_candidates() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut first =
+        FileBackedMemoryBlockRegion::create_for_test(&directory.path().join("first"), 64).unwrap();
+    let mut second =
+        FileBackedMemoryBlockRegion::create_for_test(&directory.path().join("second"), 64).unwrap();
+    object(&mut first, 3, 1, 1, vec![ObjectValue::I32(1)]);
+    object(&mut second, 4, 1, 1, vec![ObjectValue::I32(1)]);
+    object(&mut second, 5, 1, 2, vec![ObjectValue::I32(2)]);
+    let error =
+        RecoveredRegion::merge_region_set(vec![input(&first, 0), input(&second, 1)]).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("distinct committed ordinary origins")
+    );
+}
+
+#[test]
+fn metadata_global_newest_missing_never_falls_back_to_valid_other_region() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut first =
+        FileBackedMemoryBlockRegion::create_for_test(&directory.path().join("first"), 64).unwrap();
+    let mut second =
+        FileBackedMemoryBlockRegion::create_for_test(&directory.path().join("second"), 64).unwrap();
+    object(&mut first, 3, 1, 1, vec![ObjectValue::I32(1)]);
+    root(&mut first, 1, Some(1));
+    let newest = object(&mut second, 4, 1, 2, vec![ObjectValue::I32(2)]);
+    damage(&mut second, newest, true);
+    let recovered =
+        RecoveredRegion::merge_region_set(vec![input(&first, 0), input(&second, 1)]).unwrap();
+    assert!(recovered.materialize_reachable_objects().is_err());
+    assert_eq!(recovered.committed_object_floors().unwrap().1[&1], 2);
+}
+
+#[test]
+fn metadata_root_trace_requires_body_layout_only_when_reached() {
+    let directory = tempfile::tempdir().unwrap();
+    for reached in [false, true] {
+        let mut region = FileBackedMemoryBlockRegion::create_for_test(
+            &directory.path().join(format!("layout-{reached}")),
+            64,
+        )
+        .unwrap();
+        let layout = 777;
+        let body = encode_object_record_for_test(
+            1,
+            1,
+            layout,
+            &ObjectPayload::Struct(vec![ObjectValue::I32(1)]),
+        )
+        .unwrap();
+        publication(
+            &mut region,
+            3,
+            pack_object_granule_id(PackedGranuleDomain::TStruct, 1).unwrap(),
+            1,
+            PackedGranuleDomain::TStruct as u16,
+            layout,
+            &body,
+        );
+        if reached {
+            root(&mut region, 1, Some(1));
+        }
+        let recovered = scan(&region, 0);
+        let result = recovered.materialize_reachable_objects();
+        if reached {
+            assert!(result.is_err());
+        } else {
+            assert!(result.unwrap().is_empty());
+        }
+    }
+}
+
+#[test]
+fn metadata_resume_root_union_retains_past_snapshot_closure_and_durable_roots() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut region =
+        FileBackedMemoryBlockRegion::create_for_test(&directory.path().join("resume-union"), 64)
+            .unwrap();
+    object(&mut region, 3, 1, 1, vec![ObjectValue::I32(1)]);
+    object(
+        &mut region,
+        4,
+        2,
+        1,
+        vec![ObjectValue::Ref(Some(ObjectId { object_index: 3 }))],
+    );
+    let dependency = object(&mut region, 5, 3, 1, vec![ObjectValue::I32(3)]);
+    root(&mut region, 1, Some(1));
+    let recovered = scan(&region, 0);
+    assert_eq!(
+        recovered
+            .materialize_reachable_objects()
+            .unwrap()
+            .iter()
+            .map(|w| w.object_id)
+            .collect::<Vec<_>>(),
+        [1]
+    );
+    assert_eq!(
+        recovered
+            .materialize_reachable_objects_with_roots(&[2, 2])
+            .unwrap()
+            .iter()
+            .map(|w| w.object_id)
+            .collect::<Vec<_>>(),
+        [1, 2, 3]
+    );
+    damage(&mut region, dependency, false);
+    let recovered = scan(&region, 0);
+    assert!(recovered.materialize_reachable_objects().is_ok());
+    assert!(
+        recovered
+            .materialize_reachable_objects_with_roots(&[2])
+            .is_err()
+    );
+}
+
+#[test]
+fn metadata_resume_roots_never_suppress_missing_current_durable_root() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut region = FileBackedMemoryBlockRegion::create_for_test(
+        &directory.path().join("missing-current-root"),
+        64,
+    )
+    .unwrap();
+    object(&mut region, 3, 2, 1, vec![ObjectValue::I32(2)]);
+    root(&mut region, 1, Some(1));
+    let recovered = scan(&region, 0);
+    let error = recovered
+        .materialize_reachable_objects_with_roots(&[2])
+        .unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("missing reachable committed object 1")
+    );
+}
+
+#[test]
+fn metadata_explicit_record_requests_are_current_only_without_root_or_graph_substitution() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut region = FileBackedMemoryBlockRegion::create_for_test(
+        &directory.path().join("explicit-records"),
+        64,
+    )
+    .unwrap();
+    object(&mut region, 3, 1, 1, vec![ObjectValue::I32(1)]);
+    object(
+        &mut region,
+        4,
+        1,
+        2,
+        vec![ObjectValue::Ref(Some(ObjectId { object_index: 90 }))],
+    );
+    object(&mut region, 5, 2, 1, vec![ObjectValue::I32(2)]);
+    object(&mut region, 6, 90, 1, vec![ObjectValue::I32(90)]);
+    let newest = object(&mut region, 7, 90, 2, vec![ObjectValue::I32(91)]);
+    root(&mut region, 1, Some(2));
+    damage(&mut region, newest, false);
+    let recovered = scan(&region, 0);
+    assert!(
+        recovered
+            .materialize_selected_object_records(&[])
+            .unwrap()
+            .is_empty()
+    );
+    // Object 1 is unrooted and references damaged object90. Explicit record
+    // selection must read neither the unrelated root nor the selected child's body.
+    let selected = recovered.materialize_selected_object_records(&[1]).unwrap();
+    assert_eq!(
+        selected
+            .iter()
+            .map(|w| (w.object_id, w.version))
+            .collect::<Vec<_>>(),
+        [(1, 2)]
+    );
+    let selected = recovered
+        .materialize_selected_object_records(&[2, 1, 1])
+        .unwrap();
+    assert_eq!(
+        selected.iter().map(|w| w.object_id).collect::<Vec<_>>(),
+        [1, 2]
+    );
+    assert!(
+        recovered
+            .materialize_selected_object_records(&[90])
+            .is_err()
+    );
+    assert!(
+        recovered
+            .materialize_selected_object_records(&[999])
+            .is_err()
+    );
+    assert!(
+        recovered
+            .materialize_reachable_objects_with_roots(&[1])
+            .is_err()
+    );
+    assert_eq!(
+        recovered
+            .materialize_reachable_objects()
+            .unwrap()
+            .iter()
+            .map(|w| w.object_id)
+            .collect::<Vec<_>>(),
+        [2]
+    );
+}

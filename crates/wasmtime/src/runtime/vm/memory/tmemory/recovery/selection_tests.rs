@@ -1,5 +1,6 @@
-//! Selection-stage tests only: roots/liveness are handled by the next stage.
-//! All fixtures use actual file-backed logs and independently encoded bodies.
+//! Parser-isolated selection regressions with actual file-backed publications.
+//! Reached-object checks explicitly inject root IDs into recovered metadata;
+//! durable root publication semantics are covered by object_metadata tests.
 
 use super::super::block_region::{FileBackedMemoryBlockRegion, PersistentGcRegion};
 use super::*;
@@ -151,13 +152,17 @@ fn assert_unreadable(region: &FileBackedMemoryBlockRegion, source: GcObjectRecor
 
 fn assert_selected(
     region: &FileBackedMemoryBlockRegion,
-    recovered: &RecoveredRegion,
+    recovered: &mut RecoveredRegion,
     source: GcObjectRecordRef,
     expected_bytes: &[u8],
 ) {
     assert_eq!(recovered.winners.len(), 1);
-    assert_eq!(recovered.object_winners.len(), 1);
-    let winner = &recovered.object_winners[0];
+    assert!(recovered.object_winners.is_empty());
+    // Explicit test-only root injection: this fixture isolates object selection.
+    recovered.root_object_ids = vec![41];
+    let live = recovered.materialize_reachable_objects().unwrap();
+    assert_eq!(live.len(), 1);
+    let winner = &live[0];
     assert_eq!((winner.object_id, winner.version), (41, source.version));
     assert_eq!(
         (winner.data_block, winner.data_offset),
@@ -182,6 +187,35 @@ fn assert_selected(
     assert_eq!(
         recovered.application_frontier,
         BTreeMap::from([(3, 1), (4, 1)])
+    );
+}
+
+fn assert_dead_latest_then_reached_error(recovered: &mut RecoveredRegion, message: &str) {
+    assert!(recovered.root_object_ids.is_empty());
+    assert!(recovered.object_winners.is_empty());
+    assert_eq!(recovered.winners.len(), 1);
+    assert_eq!(recovered.winners[0].version, 2);
+    assert!(
+        recovered
+            .materialize_reachable_objects()
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        recovered.committed_object_floors().unwrap(),
+        (42, BTreeMap::from([(41, 2)]))
+    );
+    // Explicit test-only root injection on the SAME metadata: no rescan or
+    // earlier-version fallback can hide the selected damaged version.
+    recovered.root_object_ids = vec![41];
+    let error = recovered.materialize_reachable_objects().unwrap_err();
+    assert!(
+        format!("{error:#}").contains(message),
+        "unexpected error: {error:#}"
+    );
+    assert_eq!(
+        recovered.committed_object_floors().unwrap(),
+        (42, BTreeMap::from([(41, 2)]))
     );
 }
 
@@ -210,13 +244,13 @@ fn selection_ordinary_latest_skips_corrupt_or_reused_older_body_with_retained_lp
             assert!(orphan.generation > older.generation);
             assert_unreadable(&region, older);
         }
-        let recovered = recover_region(&region.view(), TypeLayoutRegistry::default()).unwrap();
-        assert_selected(&region, &recovered, newest, &newest_bytes);
+        let mut recovered = recover_region(&region.view(), TypeLayoutRegistry::default()).unwrap();
+        assert_selected(&region, &mut recovered, newest, &newest_bytes);
     }
 }
 
 #[test]
-fn selection_missing_latest_ordinary_is_omitted_without_older_fallback() {
+fn selection_dead_missing_latest_preserves_floors_and_reached_latest_never_falls_back() {
     let directory = tempfile::tempdir().unwrap();
     let mut region =
         FileBackedMemoryBlockRegion::create_for_test(&directory.path().join("missing-latest"), 64)
@@ -236,11 +270,8 @@ fn selection_missing_latest_ordinary_is_omitted_without_older_fallback() {
         )
         .is_ok()
     );
-    let recovered = recover_region(&region.view(), TypeLayoutRegistry::default()).unwrap();
-    // Exact selection-stage behavior. Root tracing will later decide whether
-    // this missing selected identity is required; v1 must never become current.
-    assert!(recovered.winners.is_empty());
-    assert!(recovered.object_winners.is_empty());
+    let mut recovered = recover_region(&region.view(), TypeLayoutRegistry::default()).unwrap();
+    assert_dead_latest_then_reached_error(&mut recovered, "missing");
     assert_eq!(
         recovered.application_frontier,
         BTreeMap::from([(3, 1), (4, 1)])
@@ -248,7 +279,7 @@ fn selection_missing_latest_ordinary_is_omitted_without_older_fallback() {
 }
 
 #[test]
-fn selection_corrupt_latest_ordinary_errors_without_older_fallback() {
+fn selection_dead_corrupt_latest_preserves_floors_and_reached_latest_never_falls_back() {
     let directory = tempfile::tempdir().unwrap();
     let mut region =
         FileBackedMemoryBlockRegion::create_for_test(&directory.path().join("corrupt-latest"), 64)
@@ -265,7 +296,8 @@ fn selection_corrupt_latest_ordinary_errors_without_older_fallback() {
         )
         .is_ok()
     );
-    assert!(recover_region(&region.view(), TypeLayoutRegistry::default()).is_err());
+    let mut recovered = recover_region(&region.view(), TypeLayoutRegistry::default()).unwrap();
+    assert_dead_latest_then_reached_error(&mut recovered, "invalid reachable object");
 }
 
 #[test]
@@ -284,8 +316,8 @@ fn selection_newer_ordinary_skips_missing_obsolete_copy_destination() {
         .retire_chunk_for_gc(copied.chunk, BlockKind::ObjectData)
         .unwrap();
     assert_unreadable(&region, copied);
-    let recovered = recover_region(&region.view(), TypeLayoutRegistry::default()).unwrap();
-    assert_selected(&region, &recovered, newest, &newest_bytes);
+    let mut recovered = recover_region(&region.view(), TypeLayoutRegistry::default()).unwrap();
+    assert_selected(&region, &mut recovered, newest, &newest_bytes);
     assert!(recovered.gc_records.is_empty());
 }
 
@@ -303,11 +335,10 @@ fn selection_missing_latest_copy_destination_errors_without_ordinary_fallback() 
         .retire_chunk_for_gc(copied.chunk, BlockKind::ObjectData)
         .unwrap();
     assert_unreadable(&region, copied);
-    let error = recover_region(&region.view(), TypeLayoutRegistry::default()).unwrap_err();
-    assert!(
-        error
-            .to_string()
-            .contains("GC object chunk generation or extent mismatch")
+    let mut recovered = recover_region(&region.view(), TypeLayoutRegistry::default()).unwrap();
+    assert_dead_latest_then_reached_error(
+        &mut recovered,
+        "GC object chunk generation or extent mismatch",
     );
 }
 
@@ -337,5 +368,41 @@ fn selection_newer_version_does_not_hide_older_canonical_conflict_before_body_re
             .to_string()
             .contains("distinct committed ordinary origins"),
         "older conflict was not rejected before body access: {error:#}"
+    );
+}
+
+#[test]
+fn selection_cross_region_newest_does_not_hide_older_origin_conflict() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut first =
+        FileBackedMemoryBlockRegion::create_for_test(&directory.path().join("first"), 64).unwrap();
+    let mut second =
+        FileBackedMemoryBlockRegion::create_for_test(&directory.path().join("second"), 64).unwrap();
+    let old_a = append_object(&mut first, 3, &body(1, 111), true);
+    let latest = append_object(&mut first, 4, &body(2, 222), true);
+    let old_b = append_object(&mut second, 5, &body(1, 111), true);
+    corrupt(&mut first, old_a);
+    corrupt(&mut first, latest);
+    corrupt(&mut second, old_b);
+    let mut inputs = Vec::new();
+    for (index, region) in [&first, &second].into_iter().enumerate() {
+        let view = region.view();
+        let recovered = recover_region_with_region_index(
+            &view,
+            TypeLayoutRegistry::default(),
+            RecoveryOptions::default(),
+            index as u32,
+        )
+        .unwrap();
+        inputs.push(RecoveredRegionInput {
+            recovered,
+            mapped_source: view.mapped_region_source().unwrap(),
+            mapped_len: view.bytes_len(),
+        });
+    }
+    let error = RecoveredRegion::merge_region_set(inputs).unwrap_err();
+    assert!(
+        format!("{error:#}").contains("distinct committed ordinary origins"),
+        "global conflict must precede body reads: {error:#}"
     );
 }

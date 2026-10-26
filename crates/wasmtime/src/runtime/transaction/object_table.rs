@@ -3348,7 +3348,7 @@ impl ObjectTable {
         Ok(out)
     }
 
-    fn trace_recovered_winner_object_ids_mapped(
+    pub(crate) fn trace_recovered_winner_object_ids_mapped(
         layouts: &ObjectTable,
         winner: &crate::runtime::vm::RecoveredObjectWinner,
         mapped_source: &dyn MappedRegionSource,
@@ -3626,7 +3626,12 @@ pub fn retire_unreachable_object_chunks_for_test(
     let mut reachable = Vec::new();
     let mut unreachable = Vec::new();
 
-    for winner in recovered.committed_object_winners()? {
+    // This explicit test operation partitions the committed record inventory
+    // supplied by the caller, including unrooted records. Normal recovery only
+    // materializes the closure of durable and required GC-resume roots.
+    let (_, versions) = recovered.committed_object_floors()?;
+    let candidates = versions.into_keys().collect::<Vec<_>>();
+    for winner in recovered.materialize_selected_object_records(&candidates)? {
         let location = recovered_record_location_from_winner(&winner);
         if unreachable_object_ids.contains(&winner.object_id) {
             unreachable.push(location);

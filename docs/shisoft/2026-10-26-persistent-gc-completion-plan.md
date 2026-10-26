@@ -29,6 +29,13 @@ winner reconstruction, safe prefix retirement and control rollover must replace
 those dependencies before long-run reclamation is complete. The old GCRL1 codec
 and publisher have been removed; older region images are explicitly rejected.
 
+Global metadata-first selection and root-driven body materialization are now
+implemented and verified in both full library configurations. Dead missing bodies
+are skipped, live missing bodies fail, and unfinished GC roots/version floors are
+preserved. Independent control-seal discovery is implemented and tested, but its
+semantic bundle/receipt writer and admission remain inactive. These are progress
+toward milestone 2, not completion of safe history retirement.
+
 ## Objective and scope
 
 Keep the original Wasmtime WasmGC collectors unchanged. Changes are limited to

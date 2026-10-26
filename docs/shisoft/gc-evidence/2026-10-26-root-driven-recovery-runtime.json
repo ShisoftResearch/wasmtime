@@ -1,0 +1,89 @@
+{
+  "scope": "Metadata-first global object selection, root/unfinished-GC-resume tracing, committed ID/version floors, explicit record inspection for maintenance, and inactive metadata-only GC control-seal bootstrap. No certificate-only admission or log trimming is enabled. Original Wasmtime/WasmGC collectors unchanged by this patch.",
+  "base_commit": "13b57849e3ecf910ebab24177b27a0510a846db9",
+  "sources": {
+    "crates/wasmtime/src/runtime/store.rs": "6c17beae7de2c8cff217c5c4fdbd2f35ffa7d63f06c335605108f832fd75d03d",
+    "crates/wasmtime/src/runtime/transaction/object_table.rs": "45ae4dc537d88adc7c3823e4e46edf5aeb0504c099d71f08b5509023a328fa25",
+    "crates/wasmtime/src/runtime/transaction/persist.rs": "44a97402490a9ad1784bac88e1033f312334e303da77fd6d02cb7b76a3b59ad4",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_copy/origin_index.rs": "fac2d084601eec5bafc6fa0b66552e9b0f5b8943a29fd13d0a7318ab21c7c7dc",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_copy/tests.rs": "5d897e5e8de10604315f4421f1c7f835ecdb47000017bae4d1b22aabce3c314d",
+    "crates/wasmtime/src/runtime/transaction/persist_region_set.rs": "95dd9111a2829196e571e384f6f0f171ca3712f7734d183bd9469529fb5f846b",
+    "crates/wasmtime/src/runtime/transaction/region_runtime.rs": "bec97da1ad05e87bdc9c9898b0adc3fe9a2e37b3946c9a24c6d9b2527e64529c",
+    "crates/wasmtime/src/runtime/transaction/state.rs": "651658a83a3f8c02b58d83b87863c3321e3f2c1adde7755301460a0038a529bc",
+    "crates/wasmtime/src/runtime/transaction/tests.rs": "d5d8e3a80d7e902252cf07c98bc982e4b8b3930f62fb8b22ad53959afb772ca9",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs": "3572d63ad078e17c1373adc2d474504d472c14f804c9bf3d6f9f6cc351e2c369",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery.rs": "e67f70d553d9229e21f195a0bdf45992ab3e3c8ba00bae0d3117f63bc315757d",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/closed_cuts.rs": "a40cac26adf8b3affd59ae21d093730e99a998b01960df2becc20519ddc1bcde",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/paged_tests.rs": "8acd750d59cc80cd8289a6b9ebc0936b0fd3737a17175a0b2e8874ffd7e7a180",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/relocations.rs": "3ed48fcb226cb2d741bf25bb661c74328b95128ed6941f759d2d422fac44f57d",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/selection_tests.rs": "1ba9d8ec1206006dc1f2fa6923cacfca180a829ede0af481ccfff60659463155",
+    "crates/wasmtime/tests/transaction_persistence.rs": "1fd0e9836a7fa9144a6794de11f6e3375bd1fb1a0650617c4ee222303de4ac7a",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control.rs": "40e4aec4c4f0558f7bc9a798d6e445370a1c9e86fcb97dbe300d2aedbb06332d",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/tests.rs": "9c1c1085e3b8a178e81dd24a6bf3afedf68b9295bb0a986b580d17ca34a2ea65",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/object_metadata.rs": "c17b6da77fed850dc197e36312e6674b921feeef33e6a9d1c7fbda98c7731750",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/object_metadata/tests.rs": "0a16b6cfc2d744223ab87159aa88878aef0d105fca668bb52122995984a72b1a"
+  },
+  "environment": {
+    "CARGO_NET_OFFLINE": "true",
+    "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target"
+  },
+  "runs": [
+    {
+      "feature": "default",
+      "command": "cargo test -p wasmtime --lib --offline -j4 -- --test-threads=4",
+      "log": "/tmp/transaction-gc-root-full-default-second.log",
+      "sha256": "3ec201e336139f3199a7cdcd0605f63db621f7122cafd8fede9117c746d50dad",
+      "result": "test result: ok. 1512 passed; 0 failed; 10 ignored; 0 measured; 0 filtered out; finished in 42.45s"
+    },
+    {
+      "feature": "mvcc",
+      "command": "cargo test -p wasmtime --lib --features transaction-mvcc --offline -j4 -- --test-threads=4",
+      "log": "/tmp/transaction-gc-root-full-mvcc.log",
+      "sha256": "6bb8421d5b309943daaa95c2f6e7872a4fb76a96f98f3e6613a96c5838725e02",
+      "result": "test result: ok. 1651 passed; 0 failed; 10 ignored; 0 measured; 0 filtered out; finished in 45.63s"
+    },
+    {
+      "feature": "default",
+      "command": "cargo test -p wasmtime --test transaction_persistence --offline -j4 file_backed_ -- --test-threads=4",
+      "log": "/tmp/transaction-gc-root-public-facade-final.log",
+      "sha256": "2a2d16558a1681da57f354edc44c4bcd27da8dabbf499a23b1e53ea15cca2741",
+      "result": "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 28 filtered out; finished in 0.01s"
+    },
+    {
+      "feature": "mvcc",
+      "command": "cargo test -p wasmtime --test transaction_persistence --features transaction-mvcc --offline -j4 file_backed_ -- --test-threads=4",
+      "log": "/tmp/transaction-gc-root-public-facade-mvcc.log",
+      "sha256": "a94b15f4c5fbc7348912d8e423e6f6c17a3712b2521e177b46b3510e681a2053",
+      "result": "test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 28 filtered out; finished in 0.02s"
+    }
+  ],
+  "superseded_failures": [
+    {
+      "log": "/tmp/transaction-gc-root-control-first.log",
+      "sha256": "df736b58101fb053afb72ab642a4fea29c6e8fdd277730139c1e029ec1594307"
+    },
+    {
+      "log": "/tmp/transaction-gc-root-recovery-first-binary.log",
+      "sha256": "0c00b2673a9ea98bcb1e826fa535af03606c3697f0611e2129b6ea9f65e9836d"
+    },
+    {
+      "log": "/tmp/transaction-gc-root-full-default-first.log",
+      "sha256": "a6866f80ebb1be14ed66e7d1b8d96730d83c5ce94ebfa0c58a66cf44233f02c5"
+    },
+    {
+      "log": "/tmp/transaction-gc-root-public-facade.log",
+      "sha256": "f36e33ae4b4a7c4c4934e89e66ef3dd347b95d5decc15f81a385da7b2114c7b5",
+      "reason": "Only expected CRC error wording changed; corrupt storage was still rejected."
+    }
+  ],
+  "post_library_test_only_change": {
+    "path": "crates/wasmtime/tests/transaction_persistence.rs",
+    "previous_sha256": "6fece0aaf44b3b53af4d3f7e3427e415c09c7638b62ef43af9a2b85cea646595",
+    "reason": "External integration CRC assertion now names the earlier committed-metadata validation phase. Runtime and library-test sources unchanged."
+  },
+  "measurement_smoke": {
+    "ledger": "/tmp/transaction-gc-root-smoke-mvcc-1793048706825.jsonl",
+    "sha256": "2739690e8f5e66db59abf699d0ec98d07fe141e044541bf99f1d83b087af2de7",
+    "scope": "Saved MVCC binary, unchanged_heap size32, three rounds, collection/reopen/value/identity checks passed; 33 marked objects and 2 durable batches per round. RAM-cap override absent and JSON null. Not a performance conclusion."
+  }
+}

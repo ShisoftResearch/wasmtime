@@ -112,7 +112,10 @@ fn file_backed_region_rejects_corrupted_log_crc() {
     corrupt_first_log_crc(&path).unwrap();
 
     let err = reopen_and_recover_file_backed_region(&path).unwrap_err();
-    assert!(err.to_string().contains("corrupt log entry"));
+    assert!(
+        format!("{err:#}").contains("corrupt committed scan log entry"),
+        "{err:#}"
+    );
 }
 
 #[test]
@@ -123,6 +126,7 @@ fn file_backed_region_recovers_committed_struct_object() {
     create_file_backed_region_image(&path, 128).unwrap();
     publish_committed_struct_object(&path, 1, 41, 1, 12, &[9, 8, 7]).unwrap();
 
+    publish_committed_global_object_root(&path, 2, 41).unwrap();
     let recovered = reopen_and_recover_file_backed_region(&path).unwrap();
     assert_eq!(recovered.object_winners.len(), 1);
     assert_eq!(recovered.object_winners[0].object_id, 41);
@@ -140,8 +144,12 @@ fn file_backed_recovery_ignores_stale_generation_object_publication() {
 
     let recovered = reopen_and_recover_file_backed_region(&path).unwrap();
 
-    assert!(recovered.winners.is_empty());
+    // Committed metadata survives even when the dead physical body is gone.
+    assert_eq!(recovered.winners.len(), 1);
+    assert_eq!(recovered.winners[0].version, 1);
     assert!(recovered.object_winners.is_empty());
+    publish_committed_global_object_root(&path, 2, 41).unwrap();
+    assert!(reopen_and_recover_file_backed_region(&path).is_err());
 }
 
 #[test]
@@ -155,6 +163,7 @@ fn file_backed_object_chunk_reuse_does_not_resurrect_old_object() {
     retire_unreachable_object_chunks_for_test(&path, &[41]).unwrap();
     publish_committed_struct_object(&path, 2, 42, 1, 12, &[2, 2, 2]).unwrap();
 
+    publish_committed_global_object_root(&path, 3, 42).unwrap();
     let recovered = reopen_and_recover_file_backed_region(&path).unwrap();
     let object_ids = recovered
         .object_winners
@@ -176,6 +185,7 @@ fn file_backed_linear_undo_chunk_reuse_does_not_roll_back_committed_transaction(
     retire_completed_linear_undo_chunks_for_test(&path).unwrap();
     publish_committed_struct_object(&path, 2, 42, 1, 12, &[2, 2, 2]).unwrap();
 
+    publish_committed_global_object_root(&path, 3, 42).unwrap();
     let recovered = reopen_and_recover_file_backed_region(&path).unwrap();
 
     assert!(recovered.tmemory_undo_rollbacks.is_empty());

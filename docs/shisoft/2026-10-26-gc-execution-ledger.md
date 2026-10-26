@@ -676,3 +676,61 @@ zero failures and ten ignored each. A saved-MVCC-binary measurement smoke ran
 unchanged_heap size32 for three rounds: collection, reopen, value and identity
 checks passed, with absent metadata cache configuration reported as JSON null.
 [Exact commands, source/log hashes and smoke ledger](gc-evidence/2026-10-26-selection-and-growable-buffers.json).
+
+## Global metadata selection and root-driven body materialization
+
+Region recovery now retains committed ordinary/copy candidates as metadata,
+including missing physical records. Region-set merging checks every canonical
+origin/version group before selecting the newest version globally. It then
+traces actual durable roots across region boundaries and validates each selected
+body only when reached. Missing or corrupt dead bodies are skipped; missing live
+roots/children and corrupt current live bodies fail without older-version fallback.
+Layout checks follow reached bodies. Allocation and per-object version floors
+come from all committed candidates before liveness filtering, including dead IDs.
+
+Store recovery validates GC context first. Unfinished cycles add all captured
+roots, including previously scanned host/bridge roots, to the actual durable-root
+set. Completed ordinary reopen validates proof metadata without forcing expired
+host-only bodies into the table. In-process relocation replay still retains the
+completed snapshot roots until alias reconciliation succeeds. Explicit record
+inspection serves compaction and test diagnostics; it is not a normal recovery
+fallback. The superseded eager selection helper has been removed.
+
+Tests exercise damaged dead/reached bodies, newer missing versions, unknown
+layouts, empty replacement roots, cross-region cycles/conflicts, resume roots,
+version floors, metadata dependency corruption and explicit maintenance targets.
+Older publication-parser tests now explicitly inspect records; semantic recovery
+tests publish real roots. Their payload, identity, visibility and retirement
+assertions remain. Both original Wasmtime/WasmGC collectors are untouched.
+
+## Independent control-seal bootstrap foundation
+
+The new reserved control stream uses the final LP's full u64 logical ID as its
+bundle serial, separate from transaction IDs and the future bundle's GC epoch.
+Physical discovery reads only log metadata, checks geometry, validates singleton
+transactions in logical sequence order, rejects duplicate positions/serials, and
+selects the highest committed seal before reading any body. Missing, reused,
+truncated or corrupt selected bodies error, even if older bodies remain readable.
+The selected envelope also binds its companion data stream.
+
+Ten file-backed tests cover these rules, provisional tails, reversed physical
+order, full-width serials, and physical old-prefix removal/reuse followed by
+close/reopen. This implements discovery/framing only: no semantic bundle writer,
+prefix-receipt admission or history retirement is enabled. Normal recovery
+explicitly rejects the new control authority until semantic integration exists.
+The accepted 79-case prefix model remains the finite protocol gate, not a proof
+of the full byte implementation or its composition with runtime root tracing.
+
+Verification against the frozen runtime snapshot: **1,512 default** and **1,651
+MVCC** library tests passed, zero failures and ten ignored each. Focused public
+file-backed recovery integration passed **7 default / 10 MVCC**; other integration
+tests were not run in this checkpoint. Saved-MVCC measurement smoke passed three
+unchanged_heap size32 collection/reopen/value/identity rounds with uncapped RAM
+configuration. Initial fixture/caller failures are preserved in the evidence.
+[Exact commands, hashes and logs](gc-evidence/2026-10-26-root-driven-recovery-runtime.json).
+
+Still open: certificate-only candidates after certified origin-prefix removal,
+class-aware receipts and control rollover, large-object range copying, more than
+region-zero routed copying, physical long-run history reclamation, the Rust oracle
+adapter, and the full scaling/write-footprint matrix. No completion or bounded
+storage/RAM claim is made.

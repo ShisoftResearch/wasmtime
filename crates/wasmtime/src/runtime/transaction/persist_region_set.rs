@@ -313,7 +313,7 @@ where
                         })?;
                     }
                     let input = region
-                        .recovered_region_input_with_options(options)
+                        .recovered_region_input_with_options(options, u32::try_from(index)?)
                         .with_context(|| {
                             format!("failed to recover multi-region durable log region {index}")
                         })?;
@@ -1692,7 +1692,17 @@ mod tests {
         let recovered = TxDurableLogBackend::recover_region_snapshot(&backend)
             .unwrap()
             .unwrap();
-        let winners = recovered.committed_object_winners().unwrap();
+        // This test supplies its own explicit live/dead inventory for physical
+        // retirement; ordinary rooted recovery has no roots in this fixture.
+        assert!(
+            recovered
+                .materialize_reachable_objects()
+                .unwrap()
+                .is_empty()
+        );
+        let winners = recovered
+            .materialize_selected_object_records(&[41, 99])
+            .unwrap();
         let reachable = winners
             .iter()
             .find(|winner| winner.object_id == 41)
@@ -1701,7 +1711,7 @@ mod tests {
                 version: winner.version,
                 data_block: winner.data_block,
                 data_offset: winner.data_offset,
-                record_len: winner.record_len,
+                record_len: winner.durable_data_record_len().unwrap(),
             })
             .into_iter()
             .collect::<Vec<_>>();
@@ -1713,7 +1723,7 @@ mod tests {
                 version: winner.version,
                 data_block: winner.data_block,
                 data_offset: winner.data_offset,
-                record_len: winner.record_len,
+                record_len: winner.durable_data_record_len().unwrap(),
             })
             .into_iter()
             .collect::<Vec<_>>();
@@ -1807,10 +1817,17 @@ mod tests {
         append_committed_publication_to_region_log(&mut backend.regions[1], 12, &publication_v2)
             .unwrap();
 
+        append_committed_publication_to_region_log(
+            &mut backend.regions[0],
+            30,
+            &PendingPublication::persistent_global_root(0, 1, [Some(41)]).unwrap(),
+        )
+        .unwrap();
+
         let recovered = TxDurableLogBackend::recover_region_snapshot(&backend)
             .unwrap()
             .unwrap();
-        let winners = recovered.committed_object_winners().unwrap();
+        let winners = recovered.materialize_reachable_objects().unwrap();
 
         assert_eq!(winners.len(), 1);
         assert_eq!(winners[0].object_id, 41);
@@ -1829,7 +1846,7 @@ mod tests {
         let mut callback_seen = false;
         TxDurableLogBackend::with_recovered_region_snapshot(&backend, &mut |recovered, source| {
             let source = source.expect("merged region recovery should provide a mapped source");
-            let winner = recovered.committed_object_winners()?.remove(0);
+            let winner = recovered.materialize_reachable_objects()?.remove(0);
             let mut callback_record = Vec::new();
             winner.with_source_record_bytes(source.as_ref(), &mut |bytes| {
                 callback_record.extend_from_slice(bytes);
@@ -1866,10 +1883,24 @@ mod tests {
         )
         .unwrap();
 
+        // Roots in each region name the object owned by the other region.
+        append_committed_publication_to_region_log(
+            &mut backend.regions[0],
+            30,
+            &PendingPublication::persistent_global_root(0, 1, [Some(99)]).unwrap(),
+        )
+        .unwrap();
+        append_committed_publication_to_region_log(
+            &mut backend.regions[1],
+            31,
+            &PendingPublication::persistent_global_root(1, 1, [Some(41)]).unwrap(),
+        )
+        .unwrap();
+
         let recovered = TxDurableLogBackend::recover_region_snapshot(&backend)
             .unwrap()
             .unwrap();
-        let mut winners = recovered.committed_object_winners().unwrap();
+        let mut winners = recovered.materialize_reachable_objects().unwrap();
         winners.sort_by_key(|winner| winner.object_id);
 
         assert_eq!(winners.len(), 2);

@@ -30,8 +30,10 @@ use core::mem::size_of;
 pub(crate) mod certificates;
 pub(crate) mod closed_cuts;
 pub(crate) mod committed_scan;
+pub(crate) mod control;
 pub(crate) mod copy_origins;
 pub(crate) mod manifests;
+pub(crate) mod object_metadata;
 #[cfg(test)]
 mod paged_tests;
 pub(crate) mod relocations;
@@ -64,6 +66,7 @@ pub(crate) struct RecoveredRegion {
     pub(crate) streams: Vec<RecoveredStream>,
     pub(crate) winners: Vec<RecoveryWinner>,
     pub(crate) object_winners: Vec<RecoveredObjectWinner>,
+    pub(crate) object_metadata: object_metadata::RecoveredObjectMetadata,
     pub(crate) tmemory_size_winners: Vec<RecoveredTMemorySizeWinner>,
     pub(crate) type_layouts: TypeLayoutRegistry,
     pub(crate) root_object_ids: Vec<u64>,
@@ -315,6 +318,16 @@ pub(crate) fn recover_region_with_options(
     type_layouts: TypeLayoutRegistry,
     options: RecoveryOptions,
 ) -> Result<RecoveredRegion> {
+    recover_region_with_region_index(region, type_layouts, options, 0)
+}
+
+/// Metadata scan for one explicitly scoped region; object bodies are deferred.
+pub(crate) fn recover_region_with_region_index(
+    region: &BlockRegionBackendView<'_>,
+    type_layouts: TypeLayoutRegistry,
+    options: RecoveryOptions,
+    region_index: u32,
+) -> Result<RecoveredRegion> {
     let discovered = discover_region(region)?;
     ensure!(
         !discovered
@@ -322,6 +335,13 @@ pub(crate) fn recover_region_with_options(
             .iter()
             .any(|stream| (stream.stream_id & 0x3fff_ffff) == closed_cuts::REMOVED_DIRECTORY_STREAM),
         "unsupported durable object-directory storage format"
+    );
+    ensure!(
+        !discovered
+            .streams
+            .iter()
+            .any(|stream| (stream.stream_id & 0x3fff_ffff) == control::GC_CONTROL_STREAM),
+        "unsupported GC control authority: semantic bundle recovery is not implemented"
     );
     let gc_manifest = if discovered
         .streams
@@ -338,12 +358,25 @@ pub(crate) fn recover_region_with_options(
     let mut application_frontier = BTreeMap::new();
     let mut tmemory_undo_rollbacks = Vec::new();
 
-    let (replays, winners) = replay_streams_into_resident_winners(
+    let builder = std::sync::Mutex::new(resident_winners::ResidentWinnerBuilder::new());
+    let (replays, relocations) = replay_streams_with_sink(
         region,
         &discovered.streams,
         &discovered.data_chunk_index,
         options,
+        Some(&builder),
+        region_index,
     )?;
+    let winners = builder
+        .into_inner()
+        .map_err(|_| format_err!("recovery winner builder mutex poisoned"))?
+        .finish()?;
+    let object_metadata = object_metadata::RecoveredObjectMetadata::from_region(
+        region,
+        region_index,
+        relocations.candidates().collect(),
+    )?;
+    object_metadata.validate_global_origins()?;
     #[cfg(test)]
     let mut recovery_worker_nodes_for_test = replays.worker_nodes;
     for (stream, replay) in discovered.streams.iter().zip(replays.value) {
@@ -354,8 +387,13 @@ pub(crate) fn recover_region_with_options(
         tmemory_undo_rollbacks.extend(replay.tmemory_undo_rollbacks);
     }
     validate_gc_record_identities(&gc_records)?;
+    let nonobjects = winners
+        .iter()
+        .copied()
+        .filter(|w| unpack_object_granule_id(w.logical_id).is_err())
+        .collect::<Vec<_>>();
     let classified =
-        classify_recovered_winners(region, &discovered.data_chunk_index, &winners, options)?;
+        classify_recovered_winners(region, &discovered.data_chunk_index, &nonobjects, options)?;
     #[cfg(test)]
     recovery_worker_nodes_for_test.extend(classified.worker_nodes);
     let classified = classified.value;
@@ -375,6 +413,7 @@ pub(crate) fn recover_region_with_options(
         streams: discovered.streams,
         winners,
         object_winners: classified.object_winners,
+        object_metadata,
         tmemory_size_winners: classified.tmemory_size_winners,
         type_layouts,
         root_object_ids: classified.root_object_ids,
@@ -613,40 +652,8 @@ fn replay_streams(
     data_chunk_index: &DataChunkIndex,
     options: RecoveryOptions,
 ) -> Result<RecoveryPhaseResult<Vec<StreamReplay>>> {
-    replay_streams_with_sink(region, streams, data_chunk_index, options, None)
+    replay_streams_with_sink(region, streams, data_chunk_index, options, None, 0)
         .map(|(replays, _)| replays)
-}
-
-fn replay_streams_into_resident_winners(
-    region: &BlockRegionBackendView<'_>,
-    streams: &[RecoveredStream],
-    data_chunk_index: &DataChunkIndex,
-    options: RecoveryOptions,
-) -> Result<(RecoveryPhaseResult<Vec<StreamReplay>>, Vec<RecoveryWinner>)> {
-    let builder = std::sync::Mutex::new(resident_winners::ResidentWinnerBuilder::new());
-    let (replays, relocations) =
-        replay_streams_with_sink(region, streams, data_chunk_index, options, Some(&builder))?;
-    let mut winners = builder
-        .into_inner()
-        .map_err(|_| format_err!("recovery winner builder mutex poisoned"))?
-        .finish()?;
-    // Select logical versions before reading any object body. In particular,
-    // a damaged or reused older version cannot shadow a newer committed one.
-    // Compact in place; never fall back to an older physical record when the
-    // selected ordinary source is no longer present.
-    let mut retained = 0;
-    for index in 0..winners.len() {
-        let winner = winners[index];
-        if unpack_object_granule_id(winner.logical_id).is_ok()
-            && !relocations.validate_selected(region, data_chunk_index, &winner)?
-        {
-            continue;
-        }
-        winners[retained] = winner;
-        retained += 1;
-    }
-    winners.truncate(retained);
-    Ok((replays, winners))
 }
 
 fn replay_streams_with_sink(
@@ -655,11 +662,12 @@ fn replay_streams_with_sink(
     data_chunk_index: &DataChunkIndex,
     options: RecoveryOptions,
     winner_sink: Option<&std::sync::Mutex<resident_winners::ResidentWinnerBuilder>>,
+    region_index: u32,
 ) -> Result<(
     RecoveryPhaseResult<Vec<StreamReplay>>,
     relocations::RelocationIndex,
 )> {
-    let relocations = relocations::recover_relocations(region)?;
+    let relocations = relocations::recover_relocations(region, region_index)?;
     let worker_count = recovery_worker_count(options, streams.len());
     let result = if worker_count == 1 {
         RecoveryPhaseResult {
@@ -809,6 +817,7 @@ impl RecoveredRegion {
         let mut application_frontier = BTreeMap::<u32, u64>::new();
         let mut winners = Vec::new();
         let mut object_winners = Vec::new();
+        let mut object_metadata = object_metadata::RecoveredObjectMetadata::default();
         let mut type_layouts = TypeLayoutRegistry::default();
         let mut tmemory_undo_rollbacks = Vec::new();
         let mut next_stream_id = 0u32;
@@ -824,6 +833,11 @@ impl RecoveredRegion {
             let block_count =
                 u32::try_from(block_count).context("recovered region block count overflow")?;
 
+            object_metadata.append_region_set(
+                core::mem::take(&mut input.recovered.object_metadata),
+                u32::try_from(region_index)?,
+                byte_base,
+            )?;
             adjust_recovered_region_offsets(&mut input.recovered, byte_base, block_base)?;
             if let Some(mut reference) = input.recovered.gc_manifest {
                 // Addressed refs remain region-local; composite byte offsets
@@ -869,6 +883,7 @@ impl RecoveredRegion {
             composite_segments,
             byte_base,
         )) as Arc<dyn MappedRegionSource>;
+        object_metadata.validate_global_origins()?;
         let winners = reduce_recovery_winners_vec(winners)?;
         validate_gc_record_identities(&gc_records)?;
         let object_winners = reduce_recovered_object_winners_vec(object_winners)?;
@@ -882,6 +897,7 @@ impl RecoveredRegion {
             streams,
             winners,
             object_winners,
+            object_metadata,
             tmemory_size_winners: classified.tmemory_size_winners,
             type_layouts,
             root_object_ids: classified.root_object_ids,
@@ -899,7 +915,53 @@ impl RecoveredRegion {
     }
 
     pub(crate) fn committed_object_winners(&self) -> Result<Vec<RecoveredObjectWinner>> {
-        Ok(self.object_winners.clone())
+        self.materialize_reachable_objects()
+    }
+
+    /// Validate and trace only selected objects reached from recovered roots.
+    /// No candidate disappears before this operation can diagnose a missing root.
+    pub(crate) fn materialize_reachable_objects(&self) -> Result<Vec<RecoveredObjectWinner>> {
+        self.materialize_reachable_objects_with_roots(&[])
+    }
+
+    /// Add dependencies of a validated unfinished GC snapshot. They supplement
+    /// current durable roots, never replace them. The caller first validates
+    /// snapshot coverage and the unchanged application frontier under admission.
+    pub(crate) fn materialize_reachable_objects_with_roots(
+        &self,
+        required_gc_roots: &[u64],
+    ) -> Result<Vec<RecoveredObjectWinner>> {
+        let mut roots = self.root_object_ids.clone();
+        roots.extend_from_slice(required_gc_roots);
+        self.object_metadata.materialize_reachable(
+            &self.type_layouts,
+            &roots,
+            self.mapped_region_source(),
+        )
+    }
+
+    /// Materialize only explicitly requested current records, without tracing
+    /// references or applying durable-root selection. This is for callers with
+    /// their own checked GC selection; it grants no liveness or retirement proof.
+    pub(crate) fn materialize_selected_object_records(
+        &self,
+        ids: &[u64],
+    ) -> Result<Vec<RecoveredObjectWinner>> {
+        self.object_metadata.materialize_selected_records(ids)
+    }
+
+    /// Storage-parser tests may explicitly validate unrooted selected records.
+    /// Production admission always calls `materialize_reachable_objects`.
+    #[cfg(test)]
+    pub(crate) fn materialize_objects_for_diagnostics(
+        &self,
+        view: &BlockRegionBackendView<'_>,
+    ) -> Result<Vec<RecoveredObjectWinner>> {
+        self.object_metadata.materialize_for_diagnostics(view)
+    }
+
+    pub(crate) fn committed_object_floors(&self) -> Result<(u64, BTreeMap<u64, u32>)> {
+        self.object_metadata.committed_floors()
     }
 
     pub(crate) fn mapped_region_source(&self) -> Option<&dyn MappedRegionSource> {
@@ -1640,6 +1702,7 @@ fn discover_streams_impl(
                     header.stream_id,
                     crate::runtime::transaction::PAGED_GC_STREAM
                         | closed_cuts::REMOVED_DIRECTORY_STREAM
+                        | control::GC_CONTROL_STREAM
                 ) || (header.stream_id == crate::runtime::transaction::GC_RELOCATION_STREAM
                     && data_chunk_index.is_some())
                 {
@@ -1668,6 +1731,7 @@ fn discover_streams_impl(
                         | crate::runtime::transaction::GC_RELOCATION_STREAM
                         | crate::runtime::transaction::GC_COPY_STREAM
                         | closed_cuts::REMOVED_DIRECTORY_STREAM
+                        | control::GC_CONTROL_STREAM
                 ) {
                     retain_latest_gc_part(chunks, header.chunk_seq, start_block)?;
                     // Addressed GC pages use their own validated reader. They
@@ -1761,6 +1825,7 @@ fn replay_stream(
         crate::runtime::transaction::PAGED_GC_STREAM
             | crate::runtime::transaction::GC_RELOCATION_STREAM
             | closed_cuts::REMOVED_DIRECTORY_STREAM
+            | control::GC_CONTROL_STREAM
     ) {
         return Ok(replay);
     }
@@ -2045,6 +2110,37 @@ mod tests {
         PackedGranuleDomain, pack_object_granule_id, pack_tmemory_size_logical_id,
     };
 
+    struct ParserViewSource<'a, 'b>(&'a BlockRegionBackendView<'b>);
+    impl core::fmt::Debug for ParserViewSource<'_, '_> {
+        fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+            f.debug_struct("ParserViewSource").finish_non_exhaustive()
+        }
+    }
+    impl MappedRegionSource for ParserViewSource<'_, '_> {
+        fn with_mapped_slice(
+            &self,
+            offset: usize,
+            len: usize,
+            visit: &mut dyn FnMut(&[u8]) -> Result<()>,
+        ) -> Result<()> {
+            self.0.with_mapped_slice(offset, len, visit)
+        }
+    }
+
+    fn trace_parser_objects(
+        region: &VMemoryBlockRegion,
+        recovered: &RecoveredRegion,
+        objects: &[RecoveredObjectWinner],
+        roots: &[u64],
+    ) -> Result<crate::runtime::transaction::PersistentRecoveryGcReport> {
+        crate::runtime::transaction::ObjectTable::persistent_recovery_gc_report(
+            &recovered.type_layouts,
+            objects,
+            roots,
+            &ParserViewSource(&region.view()),
+        )
+    }
+
     fn append_gc_for_test(
         region: &mut VMemoryBlockRegion,
         record: &RecoveredGcRecord,
@@ -2103,7 +2199,14 @@ mod tests {
     fn gc_application_frontier_counts_retired_application_commit() {
         let region = sample_region_with_stale_generation_committed_entry();
         let recovered = recover_region_for_test(&region).unwrap();
-        assert!(recovered.winners.is_empty());
+        assert_eq!(recovered.winners.len(), 1); // Committed metadata survives missing backing.
+        assert!(
+            recovered
+                .materialize_reachable_objects()
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(recovered.committed_object_floors().unwrap().1[&41], 9);
         assert_eq!(recovered.application_frontier, BTreeMap::from([(1, 1)]));
     }
 
@@ -2793,7 +2896,9 @@ mod tests {
     fn recovery_replays_latest_object_record_per_object_id() {
         let region = sample_region_with_competing_object_updates();
         let recovered = recover_region_for_test(&region).unwrap();
-        let objects = recovered.committed_object_winners().unwrap();
+        let objects = recovered
+            .materialize_objects_for_diagnostics(&region.view())
+            .unwrap();
 
         assert_eq!(objects.len(), 1);
         assert_eq!(objects[0].object_id, 41);
@@ -2841,7 +2946,9 @@ mod tests {
         write_log_entries(&mut region, log_block, &[entry]);
 
         let recovered = recover_region(&region.view(), TypeLayoutRegistry::default()).unwrap();
-        let winners = recovered.committed_object_winners().unwrap();
+        let winners = recovered
+            .materialize_objects_for_diagnostics(&region.view())
+            .unwrap();
         let mut observed = Vec::new();
         winners[0]
             .with_view_record_bytes(&region.view(), &mut |bytes| {
@@ -2862,6 +2969,7 @@ mod tests {
             streams: Vec::new(),
             winners: Vec::new(),
             object_winners: Vec::new(),
+            object_metadata: Default::default(),
             tmemory_size_winners: vec![
                 RecoveredTMemorySizeWinner {
                     owner_instance: Some(7),
@@ -2969,29 +3077,109 @@ mod tests {
         );
     }
 
+    // Semantic merge fixtures contain real committed origins and durable roots.
+    // Synthetic descriptor fixtures below test offset arithmetic only.
+    fn rooted_file_object_input(
+        path: &std::path::Path,
+        region_index: u32,
+        version: u32,
+        value: i32,
+    ) -> (RecoveredRegionInput, DataRecordLocation) {
+        use super::super::block_region::FileBackedMemoryBlockRegion;
+        let mut region = FileBackedMemoryBlockRegion::create_for_test(path, 32).unwrap();
+        let stream_id = 7 + region_index;
+        let stream = region.stream_cursor(stream_id);
+        let record = encode_object_record_for_test(
+            41,
+            version,
+            TypeLayoutId::DEFAULT_STRUCT.get(),
+            &ObjectPayload::Struct(vec![ObjectValue::I32(value)]),
+        )
+        .unwrap();
+        let logical = pack_object_granule_id(PackedGranuleDomain::TStruct, 41).unwrap();
+        let bytes = TMemory::encode_publication_data_record(
+            logical,
+            version,
+            PackedGranuleDomain::TStruct as u16,
+            TypeLayoutId::DEFAULT_STRUCT.get(),
+            &record,
+        )
+        .unwrap();
+        let location = region.append_data_record(stream, &bytes).unwrap();
+        let mut entry = TxLogEntry::new(
+            logical,
+            version,
+            3,
+            location.data_block,
+            location.data_offset,
+        );
+        entry
+            .set_data_block_generation(
+                region
+                    .view()
+                    .block_meta(location.data_block)
+                    .unwrap()
+                    .generation,
+            )
+            .unwrap();
+        entry.seal_crc32();
+        region.append_log_entry(stream, entry).unwrap();
+        let root_logical = (PackedGranuleDomain::TGlobal as u64) << 60;
+        let root_bytes = TMemory::encode_publication_data_record(
+            root_logical,
+            version,
+            PackedGranuleDomain::TGlobal as u16,
+            0,
+            &42u64.to_le_bytes(),
+        )
+        .unwrap();
+        let root = region.append_data_record(stream, &root_bytes).unwrap();
+        let mut entry =
+            TxLogEntry::new(root_logical, version, 5, root.data_block, root.data_offset);
+        entry
+            .set_data_block_generation(
+                region
+                    .view()
+                    .block_meta(root.data_block)
+                    .unwrap()
+                    .generation,
+            )
+            .unwrap();
+        entry.seal_crc32();
+        region.append_log_entry(stream, entry).unwrap();
+        let recovered = recover_region_with_region_index(
+            &region.view(),
+            region.load_type_layout_metadata().unwrap(),
+            RecoveryOptions::default(),
+            region_index,
+        )
+        .unwrap();
+        let input = RecoveredRegionInput {
+            recovered,
+            mapped_source: region.view().mapped_region_source().unwrap(),
+            mapped_len: region.view().bytes_len(),
+        };
+        (input, location)
+    }
+
     #[test]
     fn merged_recovered_regions_latest_object_version_across_two_inputs_wins() {
-        let input1 = synthetic_object_region_input(
-            41,
-            1,
-            TypeLayoutId::DEFAULT_STRUCT.get(),
-            ObjectPayload::Struct(vec![ObjectValue::I32(11)]),
-        );
-        let input2 = synthetic_object_region_input(
-            41,
-            3,
-            TypeLayoutId::DEFAULT_STRUCT.get(),
-            ObjectPayload::Struct(vec![ObjectValue::I32(33)]),
-        );
-
+        let dir = tempfile::tempdir().unwrap();
+        let (input1, _) = rooted_file_object_input(&dir.path().join("first"), 0, 1, 11);
+        let (input2, selected) = rooted_file_object_input(&dir.path().join("second"), 1, 3, 33);
+        let block_base = u32::try_from(input1.mapped_len / BLOCK_SIZE).unwrap();
         let merged = RecoveredRegion::merge_region_set(vec![input1, input2]).unwrap();
-        let winners = merged.committed_object_winners().unwrap();
-
+        assert_eq!(merged.root_object_ids, [41]);
+        let winners = merged.materialize_reachable_objects().unwrap();
         assert_eq!(winners.len(), 1);
         assert_eq!(winners[0].object_id, 41);
         assert_eq!(winners[0].version, 3);
-        assert_eq!(winners[0].data_block, 1);
-        assert_eq!(winners[0].data_record_offset, BLOCK_SIZE);
+        assert_eq!(winners[0].data_block, block_base + selected.data_block);
+        assert_eq!(
+            winners[0].data_record_offset,
+            (block_base + selected.data_block) as usize * BLOCK_SIZE
+                + selected.data_offset as usize
+        );
     }
 
     #[test]
@@ -3036,30 +3224,19 @@ mod tests {
             &ObjectPayload::Struct(vec![ObjectValue::I32(33)]),
         )
         .unwrap();
-        let input1 = synthetic_object_region_input(
-            41,
-            1,
-            TypeLayoutId::DEFAULT_STRUCT.get(),
-            ObjectPayload::Struct(vec![ObjectValue::I32(11)]),
-        );
-        let input2 = synthetic_object_region_input(
-            41,
-            3,
-            TypeLayoutId::DEFAULT_STRUCT.get(),
-            ObjectPayload::Struct(vec![ObjectValue::I32(33)]),
-        );
-
+        let dir = tempfile::tempdir().unwrap();
+        let (input1, _) = rooted_file_object_input(&dir.path().join("first"), 0, 1, 11);
+        let (input2, _) = rooted_file_object_input(&dir.path().join("second"), 1, 3, 33);
         let merged = RecoveredRegion::merge_region_set(vec![input1, input2]).unwrap();
-        let mapped_source = merged.cloned_mapped_region_source().unwrap();
-        let winner = merged.committed_object_winners().unwrap().remove(0);
+        let source = merged.cloned_mapped_region_source().unwrap();
+        let winner = merged.materialize_reachable_objects().unwrap().remove(0);
         let mut observed = Vec::new();
         winner
-            .with_source_record_bytes(mapped_source.as_ref(), &mut |bytes| {
+            .with_source_record_bytes(source.as_ref(), &mut |bytes| {
                 observed.extend_from_slice(bytes);
                 Ok(())
             })
             .unwrap();
-
         assert_eq!(observed, expected_record);
     }
 
@@ -3126,6 +3303,7 @@ mod tests {
                     data_record_offset: 0,
                     record_len: 32,
                 }],
+                object_metadata: Default::default(),
                 tmemory_size_winners: Vec::new(),
                 type_layouts: TypeLayoutRegistry::default(),
                 root_object_ids: Vec::new(),
@@ -3192,7 +3370,16 @@ mod tests {
     fn recovery_keeps_unreachable_object_record_with_missing_type_layout_metadata() {
         let region = sample_region_with_missing_object_type_layout_metadata();
         let recovered = recover_region_for_test(&region).unwrap();
-        let objects = recovered.committed_object_winners().unwrap();
+        assert!(
+            recovered
+                .materialize_reachable_objects()
+                .unwrap()
+                .is_empty()
+        );
+        let objects = recovered
+            .materialize_objects_for_diagnostics(&region.view())
+            .unwrap();
+        assert!(trace_parser_objects(&region, &recovered, &objects, &[41]).is_err());
 
         assert!(recovered.root_object_ids.is_empty());
         assert_eq!(objects.len(), 1);
@@ -3206,7 +3393,16 @@ mod tests {
     fn recovery_keeps_unreachable_object_record_kind_layout_mismatch() {
         let region = sample_region_with_object_kind_layout_mismatch();
         let recovered = recover_region_for_test(&region).unwrap();
-        let objects = recovered.committed_object_winners().unwrap();
+        assert!(
+            recovered
+                .materialize_reachable_objects()
+                .unwrap()
+                .is_empty()
+        );
+        let objects = recovered
+            .materialize_objects_for_diagnostics(&region.view())
+            .unwrap();
+        assert!(trace_parser_objects(&region, &recovered, &objects, &[41]).is_err());
 
         assert!(recovered.root_object_ids.is_empty());
         assert_eq!(objects.len(), 1);
@@ -3229,9 +3425,15 @@ mod tests {
         let layout = struct_layout(101);
         let region = sample_region_with_matching_struct_layout(layout.clone());
         let recovered = recover_region_for_test(&region).unwrap();
-        let objects = recovered.committed_object_winners().unwrap();
+        let objects = recovered
+            .materialize_objects_for_diagnostics(&region.view())
+            .unwrap();
 
         assert_eq!(objects.len(), 1);
+        let mark = trace_parser_objects(&region, &recovered, &objects, &[41]).unwrap();
+        assert_eq!(mark.mark.reachable.len(), 1);
+        assert!(mark.mark.invalid_roots.is_empty());
+        assert!(mark.mark.dangling_refs.is_empty());
         assert_eq!(objects[0].object_id, 41);
         assert_eq!(objects[0].type_layout_id, layout.id().get());
         assert!(recovered.type_layouts.contains(layout.id()));
@@ -3242,9 +3444,15 @@ mod tests {
         let layout = array_layout(102);
         let region = sample_region_with_matching_array_layout(layout.clone());
         let recovered = recover_region_for_test(&region).unwrap();
-        let objects = recovered.committed_object_winners().unwrap();
+        let objects = recovered
+            .materialize_objects_for_diagnostics(&region.view())
+            .unwrap();
 
         assert_eq!(objects.len(), 1);
+        let mark = trace_parser_objects(&region, &recovered, &objects, &[42]).unwrap();
+        assert_eq!(mark.mark.reachable.len(), 1);
+        assert!(mark.mark.invalid_roots.is_empty());
+        assert!(mark.mark.dangling_refs.is_empty());
         assert_eq!(objects[0].object_id, 42);
         assert_eq!(objects[0].type_layout_id, layout.id().get());
         assert!(recovered.type_layouts.contains(layout.id()));
@@ -3300,11 +3508,22 @@ mod tests {
     }
 
     #[test]
-    fn recovery_skips_stale_generation_committed_entry_before_payload_decode() {
+    fn recovery_retains_stale_generation_metadata_without_reading_dead_body() {
         let region = sample_region_with_stale_generation_committed_entry();
         let recovered = recover_region_for_test(&region).unwrap();
 
-        assert!(recovered.winners.is_empty());
+        assert_eq!(recovered.winners.len(), 1);
+        assert!(
+            recovered
+                .materialize_reachable_objects()
+                .unwrap()
+                .is_empty()
+        );
+        assert!(
+            recovered
+                .materialize_objects_for_diagnostics(&region.view())
+                .is_err()
+        );
         assert!(recovered.object_winners.is_empty());
     }
 
@@ -3359,7 +3578,11 @@ mod tests {
     #[test]
     fn model_recovery_rejects_object_publication_data_role_mismatch() {
         let region = sample_region_with_object_publication_data_role_mismatch();
-        let err = recover_region_for_test(&region).unwrap_err();
+        let recovered = recover_region_for_test(&region).unwrap();
+        // Explicit parser validation; metadata scanning never reads this body.
+        let err = recovered
+            .materialize_objects_for_diagnostics(&region.view())
+            .unwrap_err();
 
         assert!(err.to_string().contains("non-publication role"));
     }
@@ -3418,7 +3641,11 @@ mod tests {
     #[test]
     fn model_recovery_rejects_object_publication_outer_type_layout_id_mismatch() {
         let region = sample_region_with_object_publication_outer_type_layout_id_mismatch();
-        let err = recover_region_for_test(&region).unwrap_err();
+        let recovered = recover_region_for_test(&region).unwrap();
+        // Explicit parser validation; metadata scanning never reads this body.
+        let err = recovered
+            .materialize_objects_for_diagnostics(&region.view())
+            .unwrap_err();
 
         assert!(
             err.to_string()
@@ -3429,7 +3656,11 @@ mod tests {
     #[test]
     fn model_recovery_rejects_object_publication_outer_domain_kind_mismatch() {
         let region = sample_region_with_object_publication_outer_domain_kind_mismatch();
-        let err = recover_region_for_test(&region).unwrap_err();
+        let recovered = recover_region_for_test(&region).unwrap();
+        // Explicit parser validation; metadata scanning never reads this body.
+        let err = recovered
+            .materialize_objects_for_diagnostics(&region.view())
+            .unwrap_err();
 
         assert!(
             err.to_string()
@@ -3440,9 +3671,17 @@ mod tests {
     #[test]
     fn model_recovery_rejects_publication_pointer_outside_data_chunk() {
         let region = sample_region_with_publication_pointer_outside_data_chunk();
-        let err = recover_region_for_test(&region).unwrap_err();
+        let recovered = recover_region_for_test(&region).unwrap();
+        // Explicit parser validation; metadata scanning never reads this body.
+        let err = recovered
+            .materialize_objects_for_diagnostics(&region.view())
+            .unwrap_err();
 
-        assert!(err.to_string().contains("data chunk"));
+        let chain = format!("{err:#}");
+        assert!(
+            chain.contains("publication data chunk header mismatch"),
+            "{chain}"
+        );
     }
 
     #[test]
@@ -4517,6 +4756,7 @@ mod tests {
                 streams: Vec::new(),
                 winners: Vec::new(),
                 object_winners: vec![winner],
+                object_metadata: Default::default(),
                 tmemory_size_winners: Vec::new(),
                 type_layouts: TypeLayoutRegistry::default(),
                 root_object_ids: Vec::new(),
@@ -4546,6 +4786,7 @@ mod tests {
                 streams: Vec::new(),
                 winners: Vec::new(),
                 object_winners: Vec::new(),
+                object_metadata: Default::default(),
                 tmemory_size_winners: Vec::new(),
                 type_layouts,
                 root_object_ids: Vec::new(),
@@ -4598,6 +4839,7 @@ mod tests {
                 streams: Vec::new(),
                 winners: vec![root_winner, tmemory_size_winner],
                 object_winners: Vec::new(),
+                object_metadata: Default::default(),
                 tmemory_size_winners: stale_tmemory_size_winners,
                 type_layouts: TypeLayoutRegistry::default(),
                 root_object_ids: stale_root_object_ids,

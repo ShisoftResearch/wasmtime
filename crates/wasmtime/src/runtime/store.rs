@@ -2058,39 +2058,45 @@ impl StoreOpaque {
                                     "transaction log size changed while opening storage"
                                 );
                                 let mut recovered_object_table = ObjectTable::default();
-                                let use_gc_proof = state.prepare_durable_gc_recovery(recovered)?;
+                                let (allocation_frontier, version_floors) =
+                                    recovered.committed_object_floors()?;
+                                // Validate persisted GC context before loading any objects.
+                                // An unfinished collector may still need host/bridge snapshot
+                                // roots that are absent from the current durable root bindings.
+                                state.prepare_durable_gc_recovery(recovered)?;
+                                let required_gc_roots =
+                                    state.durable_gc_recovery_required_roots()?;
+                                let object_winners = recovered
+                                    .materialize_reachable_objects_with_roots(&required_gc_roots)?;
+                                // Both durable and required resume roots are strict, including
+                                // for unchecked module opens; no old-version fallback exists.
                                 runtime.install_recovered_type_layouts(&recovered.type_layouts)?;
-                                    let object_winners = recovered.committed_object_winners()?;
-                                if use_gc_proof {
-                                    state.validate_durable_gc_recovery_winners(&object_winners)?;
-                                    recovered_object_table.rebuild_from_mapped_recovered_object_winners_selected(
-                                        &recovered.type_layouts, &object_winners, mapped_source.clone(),
-                                        |object| state.durable_gc_recovery_contains(object),
+                                recovered_object_table
+                                    .rebuild_from_mapped_recovered_object_winners(
+                                        &recovered.type_layouts,
+                                        &object_winners,
+                                        mapped_source.clone(),
                                     )?;
-                                    runtime.install_recovered_persistent_object_directory_entries_selected(
-                                        &object_winners, mapped_source.clone(),
-                                        |object| state.durable_gc_recovery_contains(object),
-                                    )?;
-                                } else {
-                                    let report = recovered_object_table
-                                        .rebuild_reachable_from_mapped_recovered_object_winners(
-                                            &recovered.type_layouts, &object_winners,
-                                            &recovered.root_object_ids, mapped_source.clone(),
-                                        )?;
-                                    ensure!(
-                                        !checked_reopen || (report.mark.dangling_refs.is_empty() && report.mark.invalid_roots.is_empty()),
-                                        "checked module recovery contains missing durable objects"
-                                    );
-                                    runtime.install_recovered_persistent_object_directory_entries_selected(
-                                        &object_winners, mapped_source.clone(),
-                                        |object| Ok(report.mark.reachable.contains(&object)),
-                                    )?;
-                                }
-                                    runtime.observe_recovered_object_ids(object_winners.iter().map(
-                                        |winner| ObjectId { object_index: winner.object_id },
-                                    ))?;
+                                runtime.install_recovered_persistent_object_directory_entries(
+                                    &object_winners,
+                                    mapped_source.clone(),
+                                )?;
+                                runtime.observe_persistent_object_allocation_frontier(
+                                    allocation_frontier,
+                                )?;
+                                recovered_object_table
+                                    .observe_object_allocation_frontier(allocation_frontier)?;
+                                recovered_object_table.next_record_version = recovered_object_table
+                                    .next_record_version
+                                    .max(version_floors.values().copied().max().unwrap_or(0));
+                                runtime.observe_recovered_object_versions(
+                                    version_floors.into_iter().map(|(object_index, version)| {
+                                        (ObjectId { object_index }, version)
+                                    }),
+                                )?;
                                 if let Some(frontier) = state.durable_gc_allocation_frontier() {
-                                    recovered_object_table.observe_object_allocation_frontier(frontier)?;
+                                    recovered_object_table
+                                        .observe_object_allocation_frontier(frontier)?;
                                 }
                                 recovered_object_table
                                     .set_shared_region_runtime(Some(runtime.clone()));

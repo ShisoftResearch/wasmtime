@@ -669,26 +669,40 @@ fn production_recovery_resident_reduction_returns_only_current_winners() {
         entry.seal_crc32();
         region.append_log_entry(stream, entry).unwrap();
     }
-    let discovered = discover_region(&region.view()).unwrap();
-    let (replays, winners) = replay_streams_into_resident_winners(
+    let serial = recover_region_with_options(
         &region.view(),
-        &discovered.streams,
-        &discovered.data_chunk_index,
+        TypeLayoutRegistry::default(),
         RecoveryOptions {
             parallelism: RecoveryParallelism::Serial,
         },
     )
     .unwrap();
-    assert!(replays.value.iter().all(|replay| replay.winners.is_empty()));
-    assert_eq!(winners.len(), 1);
-    assert_eq!(winners[0].logical_id, logical_id);
-    assert_eq!(winners[0].version, 4200);
-    let recovered = recover_region(&region.view(), TypeLayoutRegistry::default()).unwrap();
-    assert_eq!(recovered.winners.len(), 1);
-    assert_eq!(recovered.winners[0].logical_id, logical_id);
-    assert_eq!(recovered.winners[0].version, 4200);
-    assert_eq!(recovered.winners, winners);
-    assert_eq!(recovered.application_frontier, BTreeMap::from([(3, 4200)]));
+    let default = recover_region(&region.view(), TypeLayoutRegistry::default()).unwrap();
+    assert_eq!(default.winners, serial.winners);
+    assert_eq!(default.application_frontier, serial.application_frontier);
+    assert_eq!(default.next_stream_id, serial.next_stream_id);
+    assert_eq!(default.root_object_ids, serial.root_object_ids);
+    assert_eq!(default.object_winners, serial.object_winners);
+    assert_eq!(default.tmemory_size_winners, serial.tmemory_size_winners);
+    assert_eq!(
+        default.tmemory_undo_rollbacks,
+        serial.tmemory_undo_rollbacks
+    );
+    for recovered in [&serial, &default] {
+        assert_eq!(recovered.winners.len(), 1);
+        assert_eq!(recovered.winners[0].logical_id, logical_id);
+        assert_eq!(recovered.winners[0].version, 4200);
+        assert_eq!(recovered.application_frontier, BTreeMap::from([(3, 4200)]));
+        assert_eq!(recovered.next_stream_id, 4);
+        assert_eq!(recovered.streams.len(), 1);
+        assert_eq!(recovered.streams[0].stream_id, 3);
+        assert!(recovered.root_object_ids.is_empty());
+        assert!(recovered.object_winners.is_empty());
+        assert!(recovered.tmemory_size_winners.is_empty());
+        assert!(recovered.tmemory_undo_rollbacks.is_empty());
+        assert!(recovered.gc_records.is_empty());
+        assert!(recovered.gc_manifest.is_none());
+    }
 }
 
 #[test]
@@ -962,8 +976,13 @@ fn relocation_chain_recovers_before_reading_retired_original_or_intermediate() {
     drop(region);
     let region = FileBackedMemoryBlockRegion::open_for_test(&path).unwrap();
     let recovered = recover_region(&region.view(), TypeLayoutRegistry::default()).unwrap();
-    assert_eq!(recovered.object_winners.len(), 1);
-    let winner = &recovered.object_winners[0];
+    // Storage-parser fixture: inspect the selected physical copy, independently
+    // of root tracing (this raw record fixture publishes no layout or roots).
+    let winners = recovered
+        .materialize_objects_for_diagnostics(&region.view())
+        .unwrap();
+    assert_eq!(winners.len(), 1);
+    let winner = &winners[0];
     assert_eq!((winner.object_id, winner.version), (41, 3));
     assert_eq!(
         (winner.data_block, winner.data_offset),
@@ -1042,14 +1061,11 @@ fn recovery_without_gc_rejects_identical_ordinary_entries_at_distinct_final_lps(
     let bytes = raw_object_bytes();
     let source = append_raw_object(&mut region, 3, &bytes, true);
     let baseline = recover_region(&region.view(), TypeLayoutRegistry::default()).unwrap();
-    assert_eq!(baseline.object_winners.len(), 1);
-    assert_eq!(
-        (
-            baseline.object_winners[0].object_id,
-            baseline.object_winners[0].version
-        ),
-        (41, 3)
-    );
+    let winners = baseline
+        .materialize_objects_for_diagnostics(&region.view())
+        .unwrap();
+    assert_eq!(winners.len(), 1);
+    assert_eq!((winners[0].object_id, winners[0].version), (41, 3));
     let streams = discover_streams(&region.view()).unwrap();
     assert!(streams.iter().all(|s| s.stream_id != GC_RELOCATION_STREAM));
     let application = streams.iter().find(|s| s.stream_id == 3).unwrap();
@@ -1167,10 +1183,19 @@ fn relocation_missing_final_destination_is_corruption_not_dead() {
     region
         .retire_chunk_for_gc(replacement.chunk, BlockKind::ObjectData)
         .unwrap();
-    let error = recover_region(&region.view(), TypeLayoutRegistry::default()).unwrap_err();
+    drop(region);
+    super::super::block_region::publish_committed_global_object_root(
+        &dir.path().join("missing"),
+        20,
+        41,
+    )
+    .unwrap();
+    let region = FileBackedMemoryBlockRegion::open_for_test(&dir.path().join("missing")).unwrap();
+    let recovered = recover_region(&region.view(), TypeLayoutRegistry::default()).unwrap();
+    assert_eq!(recovered.root_object_ids, vec![41]);
+    let error = recovered.materialize_reachable_objects().unwrap_err();
     assert!(
-        error
-            .to_string()
-            .contains("GC object chunk generation or extent mismatch")
+        format!("{error:#}").contains("GC object chunk generation or extent mismatch"),
+        "{error:#}"
     );
 }

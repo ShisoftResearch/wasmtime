@@ -1158,7 +1158,7 @@ impl TxDurableLog {
     pub(crate) fn recover_file_backed_for_test(
         path: &Path,
     ) -> Result<crate::runtime::vm::block_region::TransactionPersistenceRecoveredRegion> {
-        crate::runtime::vm::block_region::reopen_and_recover_file_backed_region(path)
+        crate::runtime::vm::block_region::reopen_and_inspect_file_backed_publications_for_test(path)
     }
 
     #[cfg(test)]
@@ -2016,16 +2016,22 @@ where
     pub(super) fn recovered_region_input(
         &self,
     ) -> Result<crate::runtime::vm::RecoveredRegionInput> {
-        self.recovered_region_input_with_options(crate::runtime::vm::RecoveryOptions::default())
+        self.recovered_region_input_with_options(crate::runtime::vm::RecoveryOptions::default(), 0)
     }
 
     pub(super) fn recovered_region_input_with_options(
         &self,
         options: crate::runtime::vm::RecoveryOptions,
+        region_index: u32,
     ) -> Result<crate::runtime::vm::RecoveredRegionInput> {
         self.with_shared_storage_lock_ref(|this| {
-            let recovered = this.region.recover_region_snapshot_with_options(options)?;
             let view = this.region.view();
+            let recovered = crate::runtime::vm::block_region::recover_region_with_region_index(
+                &view,
+                this.region.load_type_layout_metadata()?,
+                options,
+                region_index,
+            )?;
             let mapped_source = view
                 .mapped_region_source()
                 .context("durable region recovery requires mapped source")?;
@@ -3163,9 +3169,18 @@ mod tests {
         );
         let recovered = log.recover_region_snapshot().unwrap().unwrap();
         assert_eq!(recovered.winners.len(), 1);
-        assert_eq!(recovered.object_winners.len(), 1);
+        assert_eq!(
+            recovered
+                .materialize_selected_object_records(&[41])
+                .unwrap()
+                .len(),
+            1
+        );
         assert_eq!(recovered.application_frontier, BTreeMap::from([(7, 1)]));
-        let winner = &recovered.object_winners[0];
+        let records = recovered
+            .materialize_selected_object_records(&[41])
+            .unwrap();
+        let winner = &records[0];
         let unreachable = PersistentRecoveredRecordLocation {
             object_id: crate::runtime::transaction::ObjectId { object_index: 41 },
             version: winner.version,
@@ -3200,7 +3215,13 @@ mod tests {
         assert_eq!(reopened.recover_gc_records().unwrap(), records);
         let recovered = reopened.recover_region_snapshot().unwrap().unwrap();
         assert_eq!(recovered.gc_records, records);
-        assert_eq!(recovered.object_winners.len(), 1);
+        assert_eq!(
+            recovered
+                .materialize_selected_object_records(&[41])
+                .unwrap()
+                .len(),
+            1
+        );
         reopened.append_gc_record(7, 5, 10, 1, b"resumed").unwrap();
         drop(reopened);
         let reopened = TxDurableLog::open_file_backed(&path).unwrap();
@@ -3260,7 +3281,10 @@ mod tests {
         let marker = publish_record_for_gc_cleaner_test(log, 7, 3, &object);
         assert_eq!(metadata.chunk_start_block, marker.chunk_start_block);
         let recovered = log.recover_region_snapshot().unwrap().unwrap();
-        let winner = &recovered.object_winners[0];
+        let records = recovered
+            .materialize_selected_object_records(&[41])
+            .unwrap();
+        let winner = &records[0];
         let unreachable = PersistentRecoveredRecordLocation {
             object_id: crate::runtime::transaction::ObjectId { object_index: 41 },
             version: winner.version,
@@ -3369,7 +3393,10 @@ mod tests {
                 &PendingPublication::persistent_global_root(1, 2, [None]).unwrap(),
             );
             let recovered = log.recover_region_snapshot().unwrap().unwrap();
-            let winner = &recovered.object_winners[0];
+            let records = recovered
+                .materialize_selected_object_records(&[41])
+                .unwrap();
+            let winner = &records[0];
             let unreachable = PersistentRecoveredRecordLocation {
                 object_id: crate::runtime::transaction::ObjectId { object_index: 41 },
                 version: winner.version,
@@ -3383,7 +3410,12 @@ mod tests {
                 vec![old.chunk_start_block]
             );
             let recovered = log.recover_region_snapshot().unwrap().unwrap();
-            assert!(recovered.object_winners.is_empty());
+            assert!(
+                recovered
+                    .materialize_reachable_objects()
+                    .unwrap()
+                    .is_empty()
+            );
             assert!(recovered.root_object_ids.is_empty());
             assert_eq!(
                 recovered.application_frontier,
@@ -3394,7 +3426,12 @@ mod tests {
         let reopened = TxDurableLog::open_file_backed(&path).unwrap();
         let recovered = reopened.recover_region_snapshot().unwrap().unwrap();
         assert!(recovered.root_object_ids.is_empty());
-        assert!(recovered.object_winners.is_empty());
+        assert!(
+            recovered
+                .materialize_reachable_objects()
+                .unwrap()
+                .is_empty()
+        );
     }
 
     #[test]
@@ -3418,7 +3455,10 @@ mod tests {
         );
         let marker = publish_record_for_gc_cleaner_test(&mut log, 7, 1, &object);
         let recovered = log.recover_region_snapshot().unwrap().unwrap();
-        let winner = &recovered.object_winners[0];
+        let records = recovered
+            .materialize_selected_object_records(&[41])
+            .unwrap();
+        let winner = &records[0];
         let unreachable = PersistentRecoveredRecordLocation {
             object_id: crate::runtime::transaction::ObjectId { object_index: 41 },
             version: winner.version,
@@ -3432,7 +3472,12 @@ mod tests {
             vec![marker.chunk_start_block]
         );
         let recovered = log.recover_region_snapshot().unwrap().unwrap();
-        assert!(recovered.object_winners.is_empty());
+        assert!(
+            recovered
+                .materialize_reachable_objects()
+                .unwrap()
+                .is_empty()
+        );
         assert_eq!(recovered.application_frontier, BTreeMap::from([(7, 1)]));
         log.append_gc_record(7, 2, 1, 0, b"checkpoint").unwrap();
         publish_record_for_gc_cleaner_test(
@@ -4064,7 +4109,9 @@ mod tests {
         }
 
         let recovered = log.recover_region_snapshot().unwrap().unwrap();
-        let object_winners = recovered.committed_object_winners().unwrap();
+        let object_winners = recovered
+            .materialize_selected_object_records(&[41])
+            .unwrap();
         assert_eq!(object_winners.len(), 1);
         assert_eq!(object_winners[0].object_id, 41);
         assert!(
@@ -4160,7 +4207,7 @@ mod tests {
         log.with_recovered_region_snapshot(&mut |recovered, mapped_source| {
             let mapped_source = mapped_source.expect("mapped durable log backend");
             let winner = recovered
-                .committed_object_winners()?
+                .materialize_selected_object_records(&[41])?
                 .into_iter()
                 .find(|winner| winner.object_id == 41)
                 .expect("recovered object winner");
@@ -4207,7 +4254,7 @@ mod tests {
 
         let recovered = log.recover_region_snapshot().unwrap().unwrap();
         let first_winner = recovered
-            .committed_object_winners()
+            .materialize_selected_object_records(&[41])
             .unwrap()
             .into_iter()
             .find(|winner| winner.object_id == 41)
@@ -4599,7 +4646,7 @@ mod tests {
             timing.region_worker_nodes.len(),
             regions.len()
         );
-        let recovered_winners = recovered.committed_object_winners()?;
+        let recovered_winners = recovered.materialize_selected_object_records(&[41])?;
         let expected_object_count = regions
             .iter()
             .map(|region| region.object_count)
@@ -4949,7 +4996,7 @@ mod tests {
         let recovered = log
             .recover_region_snapshot()?
             .context("expected DAX PMEM durable log recovery snapshot")?;
-        let recovered_winners = recovered.committed_object_winners()?;
+        let recovered_winners = recovered.materialize_selected_object_records(&[41])?;
         let recovered_object_count = recovered_winners.len();
         let recovery_workers = crate::runtime::vm::recovery_worker_count_for_test(
             crate::runtime::vm::RecoveryOptions::default(),
@@ -6069,7 +6116,10 @@ total_recovery_mibps={:.1} total_recovered={}MiB total_recovery_elapsed={:.3}s",
         }
 
         let recovered = log.recover_region_snapshot()?.unwrap();
-        let winners = recovered.committed_object_winners()?;
+        // Explicit publication-record inspection; this workload has no durable
+        // roots and does not ask normal recovery to retain all 512 bodies.
+        let winners =
+            recovered.materialize_selected_object_records(&(0..512).collect::<Vec<_>>())?;
         assert_eq!(winners.len(), 512);
         let recovered_object_ids = winners
             .iter()

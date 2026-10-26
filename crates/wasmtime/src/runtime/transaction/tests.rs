@@ -18204,18 +18204,8 @@ fn file_backed_mixed_commit_recovers_tmemory_and_reuses_committed_linear_undo_ch
     state
         .stage_struct_field(&mut objects, object, 0, ObjectValue::I32(9))
         .unwrap();
-    let mut publications = Vec::new();
-    assert!(
-        state
-            .commit_object_payloads_into(&mut objects, &mut publications)
-            .unwrap()
-    );
-    let object_marker = state
-        .publish_object_publications_before_commit(31, 31, &objects, &publications)
-        .unwrap();
-    state
-        .publish_commit_lp(31, 31, object_marker.unwrap_or(tmemory_marker))
-        .unwrap();
+    state.stage_global(0, GlobalSnapshot::GcRef(0x101)).unwrap();
+    commit_active_file_backed_publications_for_test(31, 31, &mut objects, &mut state).unwrap();
     drop(state);
     clear_current_thread_transaction_for_test();
 
@@ -18413,7 +18403,7 @@ mod file_backed_object_layout_recovery {
     #[test]
     fn persistent_struct_with_only_scalars_recovers_payload_and_layout() {
         let ((object, layout_id), recovered) =
-            recover_file_backed_object_layout_case_for_test(201, |objects, state| {
+            inspect_file_backed_object_layout_case_for_test(201, |objects, state| {
                 let object = objects
                     .allocate_persistent_struct_for_gc_ref_with_wasmtime_type_namespace(
                         0x901,
@@ -18450,7 +18440,7 @@ mod file_backed_object_layout_recovery {
     #[test]
     fn persistent_struct_with_object_reference_recovers_payload_and_identity() {
         let ((owner, target, owner_layout_id), recovered) =
-            recover_file_backed_object_layout_case_for_test(202, |objects, state| {
+            inspect_file_backed_object_layout_case_for_test(202, |objects, state| {
                 let target = objects
                     .allocate_persistent_struct_for_gc_ref_with_wasmtime_type_namespace(
                         0x902,
@@ -18507,7 +18497,7 @@ mod file_backed_object_layout_recovery {
         };
 
         let ((object, layout_id), recovered) =
-            recover_file_backed_object_layout_case_for_test(206, |objects, state| {
+            inspect_file_backed_object_layout_case_for_test(206, |objects, state| {
                 let object = objects
                     .allocate_persistent_struct_for_gc_ref_with_wasmtime_type_namespace(
                         0x920,
@@ -18543,7 +18533,7 @@ mod file_backed_object_layout_recovery {
     #[test]
     fn persistent_array_of_scalars_recovers_payload_and_layout() {
         let ((object, layout_id), recovered) =
-            recover_file_backed_object_layout_case_for_test(203, |objects, state| {
+            inspect_file_backed_object_layout_case_for_test(203, |objects, state| {
                 let object = objects
                     .allocate_persistent_array_for_gc_ref_with_wasmtime_fixed_type_namespace(
                         0x904,
@@ -18584,7 +18574,7 @@ mod file_backed_object_layout_recovery {
     #[test]
     fn persistent_array_of_object_references_recovers_payload_and_identity() {
         let ((array, first, second, layout_id), recovered) =
-            recover_file_backed_object_layout_case_for_test(204, |objects, state| {
+            inspect_file_backed_object_layout_case_for_test(204, |objects, state| {
                 let first = objects
                     .allocate_persistent_struct_for_gc_ref_with_wasmtime_type_namespace(
                         0x905,
@@ -18647,22 +18637,9 @@ mod file_backed_object_layout_recovery {
 
         let recovered =
             recover_file_backed_object_without_layout_metadata_for_test(&publication).unwrap();
-        assert_eq!(recovered.root_object_ids, Vec::<u64>::new());
+        assert_eq!(recovered.root_object_ids, vec![41]);
         assert_eq!(recovered.type_layouts.iter().count(), 0);
-        let object_winners = recovered.committed_object_winners().unwrap();
-        assert_eq!(object_winners.len(), 1);
-        assert_eq!(object_winners[0].object_id, 41);
-        assert_eq!(object_winners[0].type_layout_id, 701);
-
-        let mut rebuilt = ObjectTable::default();
-        let err = rebuilt
-            .rebuild_reachable_from_recovery_with_source_for_test(
-                &recovered.type_layouts,
-                &object_winners,
-                &[41],
-                recovered_mapped_source_for_test(&recovered),
-            )
-            .unwrap_err();
+        let err = recovered.materialize_reachable_objects().unwrap_err();
 
         assert!(
             err.to_string()
@@ -18674,7 +18651,7 @@ mod file_backed_object_layout_recovery {
     #[test]
     fn volatile_object_table_metadata_is_rebuilt_by_object_id_after_recovery() {
         let ((target, owner), recovered) =
-            recover_file_backed_object_layout_case_for_test(205, |objects, state| {
+            inspect_file_backed_object_layout_case_for_test(205, |objects, state| {
                 let target = objects
                     .allocate_persistent_struct_for_gc_ref_with_wasmtime_type_namespace(
                         0x908,
@@ -18750,7 +18727,7 @@ mod file_backed_object_layout_recovery {
         .unwrap();
 
         let (recovered_region, object_winners) =
-            recover_file_backed_recovery_inputs_for_test(&tx_log_path).unwrap();
+            inspect_file_backed_object_publications_for_test(&tx_log_path).unwrap();
         let mut rebuilt = ObjectTable::default();
         let report = rebuilt
             .rebuild_reachable_from_recovery_with_source_for_test(
@@ -18761,6 +18738,16 @@ mod file_backed_object_layout_recovery {
             )
             .unwrap();
 
+        let reachable = recovered_region.materialize_reachable_objects().unwrap();
+        assert_eq!(
+            reachable
+                .iter()
+                .map(|w| ObjectId {
+                    object_index: w.object_id
+                })
+                .collect::<BTreeSet<_>>(),
+            report.mark.reachable
+        );
         assert_eq!(recovered_region.root_object_ids, vec![root.object_index]);
         assert_eq!(report.installed_winners, vec![root.object_index]);
         assert!(
@@ -18794,6 +18781,7 @@ mod file_backed_object_layout_recovery {
             type_layout::TypeLayoutId::DEFAULT_STRUCT.get(),
             &[7],
         )?;
+        crate::runtime::vm::block_region::publish_committed_global_object_root(&path, 8, 41)?;
         region.refresh_from_image()?;
 
         let recovered =
@@ -18849,6 +18837,7 @@ mod file_backed_object_layout_recovery {
             type_layout::TypeLayoutId::DEFAULT_STRUCT.get(),
             &[7],
         )?;
+        crate::runtime::vm::block_region::publish_committed_global_object_root(&path, 8, 41)?;
         region.refresh_from_image()?;
 
         let recovered =
@@ -19614,7 +19603,7 @@ mod file_backed_object_layout_recovery {
         drop(state);
 
         let (recovered, object_winners) =
-            recover_file_backed_recovery_inputs_for_test(&tx_log_path).unwrap();
+            inspect_file_backed_object_publications_for_test(&tx_log_path).unwrap();
         assert_eq!(recovered.root_object_ids, vec![object_b.object_index]);
         assert!(
             object_winners
@@ -19637,6 +19626,16 @@ mod file_backed_object_layout_recovery {
             )
             .unwrap();
 
+        let reachable = recovered.materialize_reachable_objects().unwrap();
+        assert_eq!(
+            reachable
+                .iter()
+                .map(|w| ObjectId {
+                    object_index: w.object_id
+                })
+                .collect::<BTreeSet<_>>(),
+            report.mark.reachable
+        );
         assert_eq!(report.mark.reachable, object_set([object_b]));
         assert_eq!(report.mark.unreachable_persistent, object_set([object_a]));
         assert!(rebuilt.payload(object_a).is_err());
@@ -19699,7 +19698,7 @@ mod file_backed_object_layout_recovery {
         drop(state);
 
         let (recovered, object_winners) =
-            recover_file_backed_recovery_inputs_for_test(&tx_log_path).unwrap();
+            inspect_file_backed_object_publications_for_test(&tx_log_path).unwrap();
         let object_a_winner =
             recovered_object_winner_by_id_for_test(&object_winners, object_a).clone();
         let (retired_chunk_start, retired_generation) =
@@ -19714,6 +19713,16 @@ mod file_backed_object_layout_recovery {
                 recovered_mapped_source_for_test(&recovered),
             )
             .unwrap();
+        let reachable = recovered.materialize_reachable_objects().unwrap();
+        assert_eq!(
+            reachable
+                .iter()
+                .map(|w| ObjectId {
+                    object_index: w.object_id
+                })
+                .collect::<BTreeSet<_>>(),
+            report.mark.reachable
+        );
         assert_eq!(report.mark.reachable, object_set([object_b]));
         assert_eq!(report.mark.unreachable_persistent, object_set([object_a]));
 
@@ -19733,13 +19742,20 @@ mod file_backed_object_layout_recovery {
         )
         .unwrap();
 
-        let (_, republished_winners) =
+        let (mut republished, reachable_winners) =
             recover_file_backed_recovery_inputs_for_test(&tx_log_path).unwrap();
+        assert_eq!(republished.root_object_ids, vec![object_b.object_index]);
+        assert_eq!(reachable_winners.len(), 1);
+        assert_eq!(reachable_winners[0].object_id, object_b.object_index);
         assert!(
-            republished_winners
+            reachable_winners
                 .iter()
-                .all(|winner| winner.object_id != object_a.object_index)
+                .all(|w| w.object_id != object_a.object_index)
         );
+        // Explicit test-only selection for physical address inspection: C was
+        // published without a root. Do not validate A's deliberately retired body.
+        republished.root_object_ids = vec![object_c.object_index];
+        let republished_winners = republished.materialize_reachable_objects().unwrap();
         let object_c_winner =
             recovered_object_winner_by_id_for_test(&republished_winners, object_c);
         let (reused_chunk_start, reused_generation) =
@@ -19793,7 +19809,7 @@ mod file_backed_object_layout_recovery {
         drop(state);
 
         let (recovered, object_winners) =
-            recover_file_backed_recovery_inputs_for_test(&tx_log_path).unwrap();
+            inspect_file_backed_object_publications_for_test(&tx_log_path).unwrap();
         let live_winner = recovered_object_winner_by_id_for_test(&object_winners, live);
         let dead_winner = recovered_object_winner_by_id_for_test(&object_winners, dead);
         let (live_chunk_start, _) =
@@ -19811,6 +19827,16 @@ mod file_backed_object_layout_recovery {
                 recovered_mapped_source_for_test(&recovered),
             )
             .unwrap();
+        let reachable = recovered.materialize_reachable_objects().unwrap();
+        assert_eq!(
+            reachable
+                .iter()
+                .map(|w| ObjectId {
+                    object_index: w.object_id
+                })
+                .collect::<BTreeSet<_>>(),
+            report.mark.reachable
+        );
         assert_eq!(report.mark.reachable, object_set([live]));
         assert_eq!(report.mark.unreachable_persistent, object_set([dead]));
 
@@ -19862,7 +19888,7 @@ mod file_backed_object_layout_recovery {
             .unwrap();
 
         let (before_recovered, before_winners) =
-            recover_file_backed_recovery_inputs_for_test(&tx_log_path).unwrap();
+            inspect_file_backed_object_publications_for_test(&tx_log_path).unwrap();
         let live_before = recovered_object_winner_by_id_for_test(&before_winners, live).clone();
         let dead_before = recovered_object_winner_by_id_for_test(&before_winners, dead).clone();
         let (old_chunk, old_generation) =
@@ -19883,6 +19909,16 @@ mod file_backed_object_layout_recovery {
                 recovered_mapped_source_for_test(&before_recovered),
             )
             .unwrap();
+        let reachable = before_recovered.materialize_reachable_objects().unwrap();
+        assert_eq!(
+            reachable
+                .iter()
+                .map(|w| ObjectId {
+                    object_index: w.object_id
+                })
+                .collect::<BTreeSet<_>>(),
+            report.mark.reachable
+        );
         assert_eq!(report.mark.reachable, object_set([live]));
         assert_eq!(report.mark.unreachable_persistent, object_set([dead]));
 
@@ -19893,7 +19929,7 @@ mod file_backed_object_layout_recovery {
         assert!(compact.retired_chunks.is_empty());
 
         let (after_recovered, after_winners) =
-            recover_file_backed_recovery_inputs_for_test(&tx_log_path).unwrap();
+            inspect_file_backed_object_publications_for_test(&tx_log_path).unwrap();
         assert_eq!(after_recovered.root_object_ids, vec![live.object_index]);
         let live_after = recovered_object_winner_by_id_for_test(&after_winners, live);
         assert!(
@@ -19918,7 +19954,7 @@ mod file_backed_object_layout_recovery {
         )
         .unwrap();
         let (reused_recovered, reused_winners) =
-            recover_file_backed_recovery_inputs_for_test(&tx_log_path).unwrap();
+            inspect_file_backed_object_publications_for_test(&tx_log_path).unwrap();
         assert_eq!(reused_recovered.root_object_ids, vec![live.object_index]);
         let object_c_winner = recovered_object_winner_by_id_for_test(&reused_winners, object_c);
         let (reused_chunk, _) =
@@ -20144,7 +20180,7 @@ mod file_backed_object_layout_recovery {
         drop(state);
 
         let (recovered_region, object_winners) =
-            recover_file_backed_recovery_inputs_for_test(&tx_log_path).unwrap();
+            inspect_file_backed_object_publications_for_test(&tx_log_path).unwrap();
         let recovered_roots = recovered_region
             .root_object_ids
             .iter()
@@ -20163,6 +20199,16 @@ mod file_backed_object_layout_recovery {
             )
             .unwrap();
 
+        let reachable = recovered_region.materialize_reachable_objects().unwrap();
+        assert_eq!(
+            reachable
+                .iter()
+                .map(|w| ObjectId {
+                    object_index: w.object_id
+                })
+                .collect::<BTreeSet<_>>(),
+            report.mark.reachable
+        );
         assert_eq!(
             report.mark.reachable,
             object_set([new_global_root, table_root])
@@ -20225,7 +20271,7 @@ mod file_backed_mixed_tmemory_object_recovery {
         let undo = tmemory
             .prepare_tmemory_undo_record(Some(7), 0, 0, &new_granule)
             .unwrap();
-        let tmemory_marker = state
+        state
             .publish_tmemory_undo_before_in_place_write(301, 301, &undo)
             .unwrap();
         tmemory
@@ -20236,17 +20282,8 @@ mod file_backed_mixed_tmemory_object_recovery {
         state
             .stage_struct_field(&mut objects, object, 0, ObjectValue::I32(9))
             .unwrap();
-        let mut publications = Vec::new();
-        assert!(
-            state
-                .commit_object_payloads_into(&mut objects, &mut publications)
-                .unwrap()
-        );
-        let object_marker = state
-            .publish_object_publications_before_commit(301, 301, &objects, &publications)
-            .unwrap();
-        state
-            .publish_commit_lp(301, 301, object_marker.unwrap_or(tmemory_marker))
+        state.stage_global(0, GlobalSnapshot::GcRef(0xA01)).unwrap();
+        commit_active_file_backed_publications_for_test(301, 301, &mut objects, &mut state)
             .unwrap();
         drop(state);
 
@@ -20686,11 +20723,10 @@ mod model_mixed_participants {
                 );
             }
 
-            let recovered_region =
-                crate::runtime::vm::block_region::reopen_and_recover_file_backed_region_for_test(
-                    &tx_log_path,
-                )?;
-            let object_winners = recovered_region.committed_object_winners()?;
+            // Publication/undo model oracle: inventory committed bodies without
+            // asserting that every published object is a durable root.
+            let (recovered_region, object_winners) =
+                inspect_file_backed_object_publications_for_test(&tx_log_path)?;
             let object_winner_count = object_winners.len();
             let mut recovered_objects = ObjectTable::default();
             recovered_objects.rebuild_from_recovery_with_source_for_test(
@@ -21827,11 +21863,10 @@ mod model_object_rebuild {
         }
         drop(log);
 
-        let recovered_region =
-            crate::runtime::vm::block_region::reopen_and_recover_file_backed_region_for_test(
-                &path,
-            )?;
-        let object_winners = recovered_region.committed_object_winners()?;
+        // This model checks publication reduction and ObjectTable rebuilding,
+        // independently of root admission.
+        let (recovered_region, object_winners) =
+            inspect_file_backed_object_publications_for_test(&path)?;
         let mut rebuilt = ObjectTable::default();
         rebuilt.rebuild_from_recovery_with_source_for_test(
             &recovered_region.type_layouts,
@@ -21860,8 +21895,16 @@ mod model_object_rebuild {
         let expected = expected_latest_committed_by_object(history);
         let recovered = recover_object_history(history)?;
         let rebuilt = &recovered.rebuilt;
+        let (_, version_floors) = recovered.recovered_region.committed_object_floors()?;
+        ensure!(
+            version_floors
+                == expected
+                    .iter()
+                    .map(|(&id, record)| (id, record.version))
+                    .collect(),
+            "committed metadata floors differ from the publication model"
+        );
         let recovered_versions = recovered
-            .recovered_region
             .object_winners
             .iter()
             .map(|winner| (winner.object_id, winner.version))
@@ -24793,6 +24836,7 @@ fn shared_runtime_deref_rejects_refreshed_payload_under_stale_read_authority() -
         Ok(())
     };
 
+    publisher_state.stage_global(0, GlobalSnapshot::GcRef(0x7151))?;
     publisher_state.acquire_object_write(&mut publisher_objects, object)?;
     publisher_state.stage_struct_field(&mut publisher_objects, object, 0, ObjectValue::I32(11))?;
     commit_active_file_backed_publications_for_test(
@@ -25514,10 +25558,13 @@ fn object_table_rebuilds_latest_slots_from_heap_publication_metadata() {
 fn object_index_rebuilds_from_recovered_object_winners() {
     let region = sample_region_with_two_object_winners();
     let recovered = crate::runtime::vm::recover_region_for_test(&region).unwrap();
+    // Explicit publication inventory for this isolated parser/ObjectTable/marker fixture.
     let (winners, recovered_source) =
         copy_recovered_winners_from_view_into_synthetic_source_for_test(
             &region.view(),
-            &recovered.committed_object_winners().unwrap(),
+            &recovered
+                .materialize_objects_for_diagnostics(&region.view())
+                .unwrap(),
         );
     let mut objects = ObjectTable::default();
 
@@ -25631,7 +25678,7 @@ struct FileBackedRecoveredObjectCase {
     rebuilt: ObjectTable,
 }
 
-fn recover_file_backed_object_layout_case_for_test<T, F>(
+fn inspect_file_backed_object_layout_case_for_test<T, F>(
     txid: u32,
     prepare: F,
 ) -> Result<(T, FileBackedRecoveredObjectCase)>
@@ -25666,7 +25713,20 @@ where
     state.publish_commit_lp(txid, txid, marker)?;
     state.install_committed_mapped_object_publications(&mut objects, &publications, &markers)?;
     drop(state);
-    let recovered = recover_file_backed_objects_from_path_for_test(&tx_log_path)?;
+    // These fixtures exercise payload/layout decoding, not durable root admission.
+    let (recovered_region, object_winners) =
+        inspect_file_backed_object_publications_for_test(&tx_log_path)?;
+    let mut rebuilt = ObjectTable::default();
+    rebuilt.rebuild_from_recovery_with_source_for_test(
+        &recovered_region.type_layouts,
+        &object_winners,
+        recovered_mapped_source_for_test(&recovered_region),
+    )?;
+    let recovered = FileBackedRecoveredObjectCase {
+        recovered_region,
+        object_winners,
+        rebuilt,
+    };
     Ok((expected, recovered))
 }
 
@@ -25699,6 +25759,22 @@ fn recover_file_backed_recovery_inputs_for_test(
         crate::runtime::vm::block_region::reopen_and_recover_file_backed_region_for_test(path)?;
     let object_winners = recovered_region.committed_object_winners()?;
     Ok((recovered_region, object_winners))
+}
+
+/// Explicit storage inspection for parser and physical-chunk tests. Semantic
+/// recovery continues to use `recover_file_backed_recovery_inputs_for_test`.
+fn inspect_file_backed_object_publications_for_test(
+    path: &std::path::Path,
+) -> Result<(
+    crate::runtime::vm::RecoveredRegion,
+    Vec<crate::runtime::vm::RecoveredObjectWinner>,
+)> {
+    let region =
+        crate::runtime::vm::block_region::FileBackedMemoryBlockRegion::open_for_test(path)?;
+    let recovered =
+        crate::runtime::vm::block_region::reopen_and_recover_file_backed_region_for_test(path)?;
+    let winners = recovered.materialize_objects_for_diagnostics(&region.view())?;
+    Ok((recovered, winners))
 }
 
 fn recovered_object_winner_by_id_for_test<'a>(
@@ -25832,6 +25908,7 @@ fn recover_file_backed_object_without_layout_metadata_for_test(
         publisher.publish_commit_lp(marker)?;
     }
     drop(durable_log);
+    crate::runtime::vm::block_region::publish_committed_global_object_root(&tx_log_path, 42, 41)?;
     crate::runtime::vm::block_region::reopen_and_recover_file_backed_region_for_test(&tx_log_path)
 }
 
@@ -25874,18 +25951,53 @@ fn persistent_promotion_commit_path_publishes_promoted_root_object() {
 
 #[test]
 fn persistent_root_commit_root_only_writes_final_marker() {
-    let (root, recovered_region, object_winners) =
-        commit_file_backed_publications_for_test(702, |objects, state| {
-            let root = objects
-                .allocate_persistent_struct_for_gc_ref(0x702, vec![ObjectValue::I32(2)])
-                .unwrap();
-            state.stage_global(0, GlobalSnapshot::GcRef(0x702))?;
-            Ok(root)
-        })
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("root-only.bin");
+    let log = TxDurableLog::create_file_backed(&path, 64).unwrap();
+    let mut state =
+        TransactionState::new_for_test_with_durable_log(TransactionId::from_raw(701), log);
+    let _cleanup = clear_current_thread_transaction_on_drop_for_test();
+    let mut objects = ObjectTable::default();
+    let root = objects
+        .allocate_persistent_struct_for_gc_ref(0x702, vec![ObjectValue::I32(2)])
         .unwrap();
+    state.acquire_object_write(&mut objects, root).unwrap();
+    state
+        .stage_struct_field(&mut objects, root, 0, ObjectValue::I32(9))
+        .unwrap();
+    commit_active_file_backed_publications_for_test(701, 701, &mut objects, &mut state).unwrap();
+    let (_, before) = inspect_file_backed_object_publications_for_test(&path).unwrap();
+    assert_eq!(before.len(), 1);
 
-    assert!(object_winners.is_empty());
-    assert_eq!(recovered_region.root_object_ids, vec![root.object_index]);
+    let tx = state.begin().unwrap();
+    state.stage_global(0, GlobalSnapshot::GcRef(0x702)).unwrap();
+    let mut publications = Vec::new();
+    state
+        .commit_object_payloads_into(&mut objects, &mut publications)
+        .unwrap();
+    assert!(
+        publications.is_empty(),
+        "root-only transaction must not republish the body"
+    );
+    commit_active_file_backed_publications_for_test(
+        702,
+        u32::try_from(tx.as_raw()).unwrap(),
+        &mut objects,
+        &mut state,
+    )
+    .unwrap();
+    drop(state);
+
+    let (recovered, winners) = recover_file_backed_recovery_inputs_for_test(&path).unwrap();
+    assert_eq!(recovered.root_object_ids, vec![root.object_index]);
+    assert_eq!(
+        recovered.application_frontier,
+        BTreeMap::from([(701, 1), (702, 1)])
+    );
+    assert_eq!(
+        winners, before,
+        "root-only final LP preserves the committed body and version"
+    );
 }
 
 #[test]
@@ -27768,7 +27880,7 @@ fn file_backed_persistent_gc_migrated_graph_recovers_only_reachable() {
     drop(state);
 
     let (recovered, object_winners) =
-        recover_file_backed_recovery_inputs_for_test(&tx_log_path).unwrap();
+        inspect_file_backed_object_publications_for_test(&tx_log_path).unwrap();
     let mut rebuilt = ObjectTable::default();
     let report = rebuilt
         .rebuild_reachable_from_recovery_with_source_for_test(
@@ -27779,6 +27891,16 @@ fn file_backed_persistent_gc_migrated_graph_recovers_only_reachable() {
         )
         .unwrap();
 
+    let reachable = recovered.materialize_reachable_objects().unwrap();
+    assert_eq!(
+        reachable
+            .iter()
+            .map(|w| ObjectId {
+                object_index: w.object_id
+            })
+            .collect::<BTreeSet<_>>(),
+        object_set([root, leaf])
+    );
     assert_eq!(report.mark.reachable, object_set([root, leaf]));
     assert_eq!(report.mark.unreachable_persistent, object_set([garbage]));
     assert_eq!(
@@ -29797,10 +29919,13 @@ fn persistent_object_marker_rejects_active_transaction() {
 fn persistent_object_marker_marks_recovered_root_ids() {
     let region = sample_region_with_two_object_winners_and_global_root();
     let recovered = crate::runtime::vm::recover_region_for_test(&region).unwrap();
+    // Explicit publication inventory for this isolated parser/ObjectTable/marker fixture.
     let (winners, recovered_source) =
         copy_recovered_winners_from_view_into_synthetic_source_for_test(
             &region.view(),
-            &recovered.committed_object_winners().unwrap(),
+            &recovered
+                .materialize_objects_for_diagnostics(&region.view())
+                .unwrap(),
         );
     let mut rebuilt = ObjectTable::default();
     rebuilt
@@ -29833,7 +29958,10 @@ mod persistent_gc_recovery_locations {
     fn persistent_gc_recovery_winner_records_data_location() {
         let region = sample_region_with_two_object_winners();
         let recovered = crate::runtime::vm::recover_region_for_test(&region).unwrap();
-        let winners = recovered.committed_object_winners().unwrap();
+        // Explicit publication inventory for this isolated parser/ObjectTable/marker fixture.
+        let winners = recovered
+            .materialize_objects_for_diagnostics(&region.view())
+            .unwrap();
         let winner = winners
             .into_iter()
             .find(|winner| winner.object_id == 41)

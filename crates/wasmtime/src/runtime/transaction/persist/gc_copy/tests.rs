@@ -104,8 +104,11 @@ fn gc_copy_backend_unpublished_tail_and_exact_encoded_cap() {
         .is_err()
     );
     let recovered = log.recover_region_snapshot().unwrap().unwrap();
-    assert_eq!(recovered.object_winners[0].data_block, source.block);
-    assert_eq!(recovered.object_winners[0].data_offset, source.offset);
+    let objects = recovered
+        .materialize_objects_for_diagnostics(&region.view())
+        .unwrap();
+    assert_eq!(objects[0].data_block, source.block);
+    assert_eq!(objects[0].data_offset, source.offset);
     drop(region);
     // The unpublished extent can be overwritten/restarted from the original.
     let mut copy = log.begin_gc_object_copy(source).unwrap();
@@ -207,8 +210,13 @@ fn gc_copy_backend_relocation_replays_after_source_retired_and_reused() {
     let mut log = TxDurableLog::open_file_backed(&path).unwrap();
     let recovered = log.recover_region_snapshot().unwrap().unwrap();
     assert_eq!(recovered.application_frontier.get(&7), Some(&2));
-    assert_eq!(recovered.object_winners.len(), 1);
-    let winner = &recovered.object_winners[0];
+    // Select the copied live object explicitly; the other original in the
+    // retired chunk is dead and must not be materialized during recovery.
+    let objects = recovered
+        .materialize_reachable_objects_with_roots(&[1])
+        .unwrap();
+    assert_eq!(objects.len(), 1);
+    let winner = &objects[0];
     assert_eq!(
         (winner.object_id, winner.version, winner.type_layout_id),
         (1, 1, 101)
@@ -257,7 +265,10 @@ fn gc_copy_backend_relocation_replays_after_source_retired_and_reused() {
     drop(log);
     let log = TxDurableLog::open_file_backed(&path).unwrap();
     let recovered = log.recover_region_snapshot().unwrap().unwrap();
-    assert_eq!(recovered.object_winners[0].data_block, replacement.block);
+    let objects = recovered
+        .materialize_reachable_objects_with_roots(&[1])
+        .unwrap();
+    assert_eq!(objects[0].data_block, replacement.block);
 }
 
 #[test]

@@ -1,0 +1,230 @@
+//! Committed object metadata and root-driven materialization.
+//!
+//! Ordinary LPs, complete relocation logs/certificates, root replacements and
+//! layouts remain retained in this stage. No missing-prefix or certificate-only
+//! authority is inferred. Callers hold recovery admission and keep every source
+//! region stable until the complete traced table has been installed.
+
+use super::relocations::ObjectCandidate;
+use super::*;
+use crate::runtime::transaction::ObjectTable;
+use crate::runtime::vm::block_region::MappedGcReadBackend;
+
+#[derive(Debug)]
+struct ObjectRegion {
+    index: u32,
+    byte_base: usize,
+    reader: Option<MappedGcReadBackend>,
+    candidates: Vec<ObjectCandidate>,
+}
+
+/// Scan-derived RAM state. Dead candidates remain metadata, never loaded bodies.
+#[derive(Debug, Default)]
+pub(crate) struct RecoveredObjectMetadata {
+    regions: Vec<ObjectRegion>,
+}
+
+impl RecoveredObjectMetadata {
+    pub(super) fn from_region(
+        view: &BlockRegionBackendView<'_>,
+        index: u32,
+        candidates: Vec<ObjectCandidate>,
+    ) -> Result<Self> {
+        let reader = if view.mapped_region_source().is_some() {
+            Some(MappedGcReadBackend::from_view(view)?)
+        } else {
+            None
+        };
+        Ok(Self {
+            regions: vec![ObjectRegion {
+                index,
+                byte_base: 0,
+                reader,
+                candidates,
+            }],
+        })
+    }
+
+    pub(super) fn append_region_set(
+        &mut self,
+        other: Self,
+        global_index: u32,
+        byte_base: usize,
+    ) -> Result<()> {
+        for mut region in other.regions {
+            ensure!(
+                region.index == global_index,
+                "object metadata region index mismatch"
+            );
+            region.byte_base = region
+                .byte_base
+                .checked_add(byte_base)
+                .context("object metadata composite offset overflow")?;
+            self.regions.push(region);
+        }
+        Ok(())
+    }
+
+    /// Includes every committed version, before selection or liveness filtering.
+    /// This also validates cross-region ordinary conflicts in older versions.
+    fn groups(&self) -> Result<BTreeMap<(u64, u32), (usize, &ObjectCandidate)>> {
+        let mut groups = BTreeMap::new();
+        for (region_index, region) in self.regions.iter().enumerate() {
+            for candidate in &region.candidates {
+                ensure!(
+                    candidate.ordinary.region == region.index,
+                    "object candidate region mismatch"
+                );
+                let (_, object) = unpack_object_granule_id(candidate.ordinary.entry.logical_id)?;
+                let key = (object, candidate.ordinary.entry.version);
+                if let Some((_, previous)) = groups.get(&key) {
+                    ensure!(
+                        *previous == candidate,
+                        "distinct committed ordinary origins for object {object} version {} across regions",
+                        key.1
+                    );
+                } else {
+                    groups.insert(key, (region_index, candidate));
+                }
+            }
+        }
+        Ok(groups)
+    }
+
+    pub(crate) fn committed_floors(&self) -> Result<(u64, BTreeMap<u64, u32>)> {
+        let mut frontier = 0;
+        let mut versions = BTreeMap::new();
+        for ((object, version), _) in self.groups()? {
+            frontier = frontier.max(
+                object
+                    .checked_add(1)
+                    .context("committed object allocation frontier overflow")?,
+            );
+            versions
+                .entry(object)
+                .and_modify(|floor: &mut u32| *floor = (*floor).max(version))
+                .or_insert(version);
+        }
+        Ok((frontier, versions))
+    }
+
+    pub(super) fn validate_global_origins(&self) -> Result<()> {
+        self.groups().map(|_| ())
+    }
+
+    /// Explicit storage-parser diagnostics, never used by persistent admission.
+    #[cfg(test)]
+    pub(crate) fn materialize_for_diagnostics(
+        &self,
+        view: &BlockRegionBackendView<'_>,
+    ) -> Result<Vec<RecoveredObjectWinner>> {
+        ensure!(
+            self.regions.len() <= 1,
+            "diagnostic view requires one region"
+        );
+        let mut selected = BTreeMap::new();
+        for ((object, _), (_, candidate)) in self.groups()? {
+            selected.insert(object, candidate);
+        }
+        selected
+            .into_values()
+            .map(|candidate| candidate.validate_materialize(view))
+            .collect()
+    }
+
+    fn selected(&self) -> Result<BTreeMap<u64, (usize, &ObjectCandidate)>> {
+        let mut selected = BTreeMap::new();
+        for ((object, _), candidate) in self.groups()? {
+            // Highest committed version wins even if its backing is missing.
+            selected.insert(object, candidate);
+        }
+        Ok(selected)
+    }
+
+    fn materialize_one(
+        &self,
+        region_index: usize,
+        candidate: &ObjectCandidate,
+    ) -> Result<RecoveredObjectWinner> {
+        let region = &self.regions[region_index];
+        let backend = region
+            .reader
+            .as_ref()
+            .context("object record requires mapped recovery storage")?;
+        let mut winner = candidate.validate_materialize(&BlockRegionBackendView::new(backend))?;
+        let block_base = u32::try_from(region.byte_base / BLOCK_SIZE)?;
+        adjust_block_id(
+            &mut winner.data_block,
+            block_base,
+            "object record composite block",
+        )?;
+        winner.data_record_offset = winner
+            .data_record_offset
+            .checked_add(region.byte_base)
+            .context("object record composite offset overflow")?;
+        Ok(winner)
+    }
+
+    /// Explicit caller-selected storage records, not a liveness traversal.
+    /// Validate only the requested current candidates, without reading children
+    /// or replacing the request with durable roots. Missing/corrupt requests fail.
+    pub(crate) fn materialize_selected_records(
+        &self,
+        ids: &[u64],
+    ) -> Result<Vec<RecoveredObjectWinner>> {
+        let selected = self.selected()?;
+        let mut records = BTreeMap::new();
+        for &object in ids {
+            if records.contains_key(&object) {
+                continue;
+            }
+            let &(region_index, candidate) = selected
+                .get(&object)
+                .with_context(|| format!("missing requested committed object {object}"))?;
+            let record = self
+                .materialize_one(region_index, candidate)
+                .with_context(|| format!("invalid requested object {object}"))?;
+            records.insert(object, record);
+        }
+        Ok(records.into_values().collect())
+    }
+
+    pub(crate) fn materialize_reachable(
+        &self,
+        layouts: &TypeLayoutRegistry,
+        roots: &[u64],
+        composite_source: Option<&dyn MappedRegionSource>,
+    ) -> Result<Vec<RecoveredObjectWinner>> {
+        let selected = self.selected()?;
+        let mut layout_table = ObjectTable::default();
+        layout_table.install_recovered_type_layouts(layouts)?;
+        let mut visited = BTreeSet::new();
+        let mut pending = roots.to_vec();
+        let mut live = BTreeMap::new();
+        while let Some(object) = pending.pop() {
+            if !visited.insert(object) {
+                continue;
+            }
+            let &(region_index, candidate) = selected
+                .get(&object)
+                .with_context(|| format!("missing reachable committed object {object}"))?;
+            let winner = self
+                .materialize_one(region_index, candidate)
+                .with_context(|| format!("invalid reachable object {object}"))?;
+            let source =
+                composite_source.context("reachable object has no mapped composite source")?;
+            for child in ObjectTable::trace_recovered_winner_object_ids_mapped(
+                &layout_table,
+                &winner,
+                source,
+            )? {
+                pending.push(child.object_index);
+            }
+            live.insert(object, winner);
+        }
+        Ok(live.into_values().collect())
+    }
+}
+
+#[cfg(test)]
+mod tests;
