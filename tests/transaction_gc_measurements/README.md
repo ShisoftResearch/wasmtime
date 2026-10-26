@@ -77,11 +77,13 @@ features. Keep the executable and its original build command/commit together.
 
 ## Workloads and semantics
 
-One entry point runs six cases at each default size **32 and 128**, with one
+One entry point runs seven cases at each default size **32 and 128**, with one
 separately recorded setup collection followed by three measured rounds. Every
-case gets fresh storage and one seed transaction. There are `size` distinct
-self-linked nodes, one persistent reference array, and an anchor alias to node
-zero. Node zero survives all rounds. All values, null slots, self identities,
+case gets fresh storage and one seed transaction. The original six cases have
+`size` distinct self-linked nodes, one persistent reference array, and an anchor
+alias to node zero. Node zero survives all rounds in those six cases. The appended
+`cycle_graph` case uses a separate module described below; the original module,
+case indices 0..5 and SplitMix64 schedules remain unchanged. All values, null slots, self identities,
 array length, and persistent root aliases are checked before/after each measured
 collection and after closing and reopening the Store. Reopen time covers only
 `open_transaction_storage`; instantiation/validation are outside that timer.
@@ -94,8 +96,10 @@ collection and after closing and reopening the Store. Reopen time covers only
 | `churn` | Replace every node except zero; stable live count, accumulating allocation history |
 | `large_roots` | No mutation; add `size` actual persistent globals aliasing the array's nodes |
 | `large_array` | No mutation; array length is `size * 16`, with extra slots aliasing node zero |
+| `cycle_graph` | N-node directed ring: intact aliases, retain through alias only when rounds >= 3, then drop the whole ring |
 
-All non-large-array cases have array length `size`. Persistent root slots number
+The original non-large-array cases have array length `size`; `cycle_graph` has
+`array_length = 0` and no persistent reference array. Persistent root slots number
 two normally, or `size + 2` for large roots. Removed/replaced nodes contain self
 cycles, so dropping an array edge exercises reachability. Read-only guest
 validation and reopening happen outside the GC timer but may affect caches and
@@ -119,7 +123,7 @@ Unspecified flags inherit the environment; the effective settings are recorded.
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `SIZES` | `32,128` | Comma-separated distinct node counts, each >= 2 |
-| `CASES` | All six cases | Comma-separated distinct case names; runner `--case`/`--cases` may repeat |
+| `CASES` | All seven cases | Comma-separated distinct case names; runner `--case`/`--cases` may repeat |
 | `ROUNDS` | `3` | Measured collections per case after setup |
 | `SEED` | `1` | Unsigned 64-bit deterministic workload seed |
 | `UPDATES` | `2` | Few-update count, capped at `size - 1` |
@@ -153,7 +157,8 @@ rows keyed by case/size/zero-based round, one `scenario_complete` row per select
 case/size after all rounds and final Store closure, and a final `complete` sentinel. A
 partial ledger is failure evidence, never a successful benchmark. Files are
 created exclusively and never appended to or overwritten.
-The default run requires exactly **36 measurement rows and 12 scenario summaries**.
+The default seven-case run requires exactly **42 measurement rows and 14 scenario summaries**.
+Explicitly selecting the original six cases retains 36 rows and 12 summaries.
 For a subset, required counts are cases × sizes × rounds and cases × sizes,
 respectively. The validator checks summary keys/counts, per-call deltas and
 aggregates, and that all GC snapshots progress monotonically within their
@@ -164,10 +169,11 @@ The header records seed, effective workload/GC config, execution-time commit and
 dirty status, relevant compiled features (including MVCC and CC policy), debug
 assertions, OS/architecture, and binary path. The runner adds exact argv, requested
 features/default-feature choice, execution-time tool versions, tracked diff hash,
-harness/runner hashes, selected build environment overrides, and optional
+harness/runner and separate cycle-module hashes, selected build environment overrides, and optional
 saved-binary hash/build label. Full compiled
 feature enumeration is unavailable and explicitly null. Untracked source file
-contents other than the harness/runner are not covered by the tracked diff hash.
+contents other than the harness, cycle module and runner are not covered by the
+recorded source hashes.
 Build environment provenance includes `CARGO_NET_OFFLINE`, `CARGO_BUILD_JOBS`,
 and `CARGO_TARGET_DIR`, as well as the recorded Rust flags/profile overrides.
 
@@ -260,7 +266,7 @@ The comparison script requires identical effective settings, compiled relevant
 features, build mode, platform, and mutation schedules, and reports per-round
 payload/copy/work/timing changes and final storage capacity differences. It does
 not impose performance thresholds or claim a statistically significant speedup.
-When runner provenance is present, the harness hash and recorded build environment
+When runner provenance is present, the harness/cycle-module hashes and recorded build environment
 must also match. Custom Cargo configuration and unrecorded environment remain the
 operator's responsibility; preserve the original build command with saved binaries.
 The comparer also reports directory page/payload/reuse deltas, all application
@@ -315,7 +321,8 @@ teardown are outside the reported run timing; external process wall time still
 includes them. Sum each level separately: setup/round details are nested within
 scenario totals, and scenario totals are nested within run totals.
 
-Each validation stage records `slots_checked`, `non_null_slots` and `guest_calls`.
+For each of the original six cases, validation records `slots_checked`,
+`non_null_slots` and `guest_calls`.
 These count successful host-to-guest calls from `verify`, not internal Wasm calls,
 decoded elements or allocated bytes. Validation checks array length, each slot's
 nullness, each non-null value/self identity, and two root checks. Thus calls equal
@@ -337,3 +344,81 @@ Validate a focused small saved-binary run before repeating the scale matrix:
 ```sh
 python3 tests/transaction_gc_measurements/run.py --test-binary /absolute/path/to/new-schema5-binary --binary-source-commit BUILD_LABEL --ledger /tmp/gc-phase-small.jsonl --case large_array --sizes 2 --rounds 1
 ```
+
+
+## Directed multi-node cycle workload
+
+`cycle_graph` is appended at canonical case index 6. It uses the separate
+`durable_gc_measurement_tests/cycle_graph.rs` guest and no persistent reference
+array. Exactly N >= 2 distinct nodes have `value`, `self` and `next` fields;
+`next` forms one directed N-node ring. Two persistent globals alias its single
+entry node. There are only N live objects, not N+1 for an array. The original
+six-case guest and mutation schedules are unchanged.
+
+The seed transaction builds the ring using node references in guest locals,
+then closes the final `next` edge to the first node and installs both aliases.
+No host-held object references or extra per-node persistent roots keep nodes
+alive. A read-only guest `inspect` traverses the ring and returns seven scalars:
+root mask, visited count, all-values-exact flag, all-self-identities flag,
+early-entry-return count, final-entry-identity flag and shared-alias-identity
+flag. Every visited value is compared exactly with signed-low-32(seed) XOR
+its traversal ordinal, not reduced to an XOR checksum. Values are distinct for
+the supported ordinal range. Exact ordered values, no early entry return and
+return to the same entry after N `next` edges establish the intended N-node
+ring; self links alone cannot satisfy the checks. A null intermediate edge
+traps, and a short/incorrect cycle fails values/early-return/closure checks.
+The harness keeps only the scalar result. Validation never reads a whole guest
+array, and requires one host-to-guest call per validation pass.
+
+The setup collection validates the intact ring before and after GC. With the
+default three measured rounds, round 0 keeps both aliases (root mask 3), round 1
+clears the primary anchor but retains the shared alias (mask 2), and round 2
+clears the remaining alias (mask 0). Model live counts are **N, N, 0**. Longer
+runs repeat alias-only retention until the final round; two rounds cover both
+aliases then whole-cycle removal. `cycle_graph` requires ROUNDS >= 2. Selecting
+only the original six cases still permits a one-round smoke run; all-case
+ROUNDS=1 now gives a clear error because it includes the cycle case.
+
+Each round validates before/after collection and after closing/reopening the
+Store. Final GC marked count and resident object-table live count must equal
+the model, as must live counts immediately after open and after reinstantiation/
+validation. Thus dropping the last alias checks actual collection and rooted
+recovery of an unreachable multi-node cycle, including an empty resident table.
+The ledger's expected live count is not merely a descriptive label.
+
+Schema remains 5 with a strict case-specific `cycle_model` and validation shape.
+The model records ring size, exact expected reachable count, root mask, signed
+seed and `persistent_reference_array = false`. Root transitions and expected
+counts are independently derived by the reader from case/size/round/settings;
+incorrect marks, reopened counts or mutation schedules reject the ledger.
+Comparison requires matching cycle models, validation work, settings and source
+provenance. These records do not expose or claim numeric persistent ObjectIds.
+
+For a nonempty validation pass, counters are N `nodes_visited`, N `value_checks`,
+N `self_identity_checks`, N `next_edges_followed`, N-1 `early_return_checks`,
+one `closure_identity_checks`, two `root_slots_checked`, one
+`shared_alias_identity_checks` when both globals are present (otherwise zero),
+and one `guest_calls`. Counters derive from the returned visited count and the
+fixed per-node operations in the guest. Root-slot count means distinct root
+bindings checked, not total global-load instructions. For an empty pass,
+node/edge/closure/alias-identity counters are zero while root-slot count remains
+two and guest-call count remains one. Cycle/closure/alias-only semantic evidence
+is explicitly null where no such observation occurred; an empty graph is not
+labelled a measured cycle closure. With three rounds there are 11 verification
+passes, eight N-node traversals and three empty checks, for **8N node visits
+and 11 guest calls** total. Mutation and seed calls are outside those counters.
+
+A focused parent-built binary run (no Cargo invocation by this saved-binary
+command) is:
+
+```sh
+python3 tests/transaction_gc_measurements/run.py \
+  --test-binary /absolute/path/to/new-cycle-binary --binary-source-commit BUILD_LABEL \
+  --ledger /tmp/gc-cycle-small.jsonl --case cycle_graph --sizes 2 --rounds 3
+```
+
+Run the focused small case before scale measurements. Python synthetic ledger
+checks validate reader/comparer rejection behavior; they do not establish that
+the Rust guest parsed, ran, collected or reopened correctly. Runtime execution
+and default/MVCC validation are performed separately by the parent. No native
+Wasmtime/WasmGC collector behavior is modified by this workload.

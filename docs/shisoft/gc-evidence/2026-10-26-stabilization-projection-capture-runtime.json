@@ -1,0 +1,150 @@
+{
+  "base_commit": "6adba2e83f2a99351a155b3130bbd3a8316893e6",
+  "sources": {
+    "crates/wasmtime/src/runtime/transaction/durable_gc_measurement_tests.rs": "7e82955f5e34dddc3f3f0f66d72c79165d31f0b3d3f201d0b49e6af112f7913f",
+    "crates/wasmtime/src/runtime/transaction/durable_gc_measurement_tests/cycle_graph.rs": "6f46b630a67aa16fc6186a254bac286c957d9b179b717a7cbc1a5fd66753af6e",
+    "crates/wasmtime/src/runtime/transaction/mvcc/domains.rs": "da5a0cc0927a90088174262716cf3b8ab9c23479d93b686b0b2be2cb98888ddb",
+    "crates/wasmtime/src/runtime/transaction/mvcc/mod.rs": "f3056548f72f8eefd08698bfae54930712addbb0d97fd3cb8db6008f43088888",
+    "crates/wasmtime/src/runtime/transaction/object_heap.rs": "6ab49a79ba33a141c15aa49b0c92b2121caf0417bc7bd1e41d51efba86f08f7d",
+    "crates/wasmtime/src/runtime/transaction/object_heap/projection_tests.rs": "32cc47b15e95322da16193ce372f7f944006ac58339ed3eabbc25f6a6c8b68e8",
+    "crates/wasmtime/src/runtime/transaction/object_table.rs": "56feeda88ab3aa9e739105f7daa6b2cac185b10e357d726ff96c2c8f3d5e6a50",
+    "crates/wasmtime/src/runtime/transaction/object_value.rs": "ab00fc48a1ea95d84e129cc00de1ec43579884e237c5d4aaed74332371fec3a6",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_control.rs": "92150fffb2f93074551bf7365e0b64da984e14e0cf31c091390a509fa0e31baf",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_control/tests.rs": "d886707b9cc83d900f4f510458d83538ed60ead3a2d71c2144560ef311f8a94e",
+    "crates/wasmtime/src/runtime/transaction/state.rs": "0950fd4ae78b1c27cb14064f4f23aeeea95dd3400828cc8eb3d8e9e7d3f0c5b4",
+    "crates/wasmtime/src/runtime/transaction/state/projection_tests.rs": "8b893b890742c3af7501b89ef91e734d646dca1f102131f911a13bea9815f466",
+    "crates/wasmtime/src/runtime/transaction/visibility.rs": "5eb7182ea7982ae41caeee1d89526fb9e91e3382ab6a8d00273913b206275fa3",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs": "31c3092a7893de331b341e96c00dc0a8451654ce0450092efcfd253416503374",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/gc_retirement_recovery_tests.rs": "585bd36977cd86b8c490b8d11181daff87b02c0e6f9db1a110941bd5d65313b7",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/retirement_repair.rs": "37f854c641c504b70641604c7d9440fb5a71b4d58afcab9d59f45b669a1854c1",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/committed_scan/certified_tests.rs": "ef188419ccee7fdcc364e25dde11bc45d0d8593ec6cfed0ed9111754bcee5ea2",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control.rs": "e434edfd979e184af374a2cfba395e0c816b6be103b2efa041b0778abf8f0532",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/certified_start.rs": "9e2b4a82dda346f8b1c9b1f0e5197c307143f6983ca3ae209f6055fa155b5b96",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/inventory.rs": "97bcf9caa3150fab33d253fc8633431d03bc133c900242e4a44152f90b147072",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/inventory/tests.rs": "c55ac57b697e80e7bd1b40c729f1bfca35b8ea8af0b023f7aaaa706b968fd562",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/tests.rs": "8cc8e1684dee39bc69040766b55faaf3e6c1fa211124c428f8f76370470c5d00",
+    "tests/transaction_gc_measurements/README.md": "149b635bd27dfb8410180fc1a9e2ee2fd3a2601e81baa53f0ca97e2e1e591d3d",
+    "tests/transaction_gc_measurements/compare.py": "f885cf6cafad33bd87699a57ffe8e499ac645eecb6cea18e6394646ef49cba84",
+    "tests/transaction_gc_measurements/run.py": "d8cffc26da0af2ece5b1a2f1110243d06c0d26179eea30d1f3d9e7e441469285",
+    "tests/transaction_gc_measurements/test_cycle_graph.py": "d18638698771ae3de5fcf9cb0b5719f538063941875fd11e2a6e8a1abebc1c5f"
+  },
+  "environment": {
+    "CARGO_NET_OFFLINE": "true",
+    "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target"
+  },
+  "runs": [
+    {
+      "command": "cargo test --offline -j4 -p wasmtime --lib -- --test-threads=4",
+      "log": "/tmp/transaction-gc-combined-full-default-second.log",
+      "sha256": "b1087a3a10106ccc722a283df1325770ff11df7009104ffa801e4228d0c9ffcc",
+      "result": "test result: ok. 1597 passed; 0 failed; 10 ignored; 0 measured; 0 filtered out; finished in 42.49s",
+      "selected_pass_counts": {
+        "object_read_projection": 8,
+        "gc_retirement_recovery_tests": 12,
+        "gc_control::tests": 19,
+        "control::inventory::tests": 8,
+        "committed_scan::certified_tests": 13
+      }
+    },
+    {
+      "command": "cargo test --offline -j4 -p wasmtime --lib --features transaction-mvcc -- --test-threads=4",
+      "log": "/tmp/transaction-gc-combined-full-mvcc.log",
+      "sha256": "6389cfe70b9df2733608073e08a3976c50cb2846ffb1cb4dc9cd25168b06c152",
+      "result": "test result: ok. 1739 passed; 0 failed; 10 ignored; 0 measured; 0 filtered out; finished in 46.29s",
+      "selected_pass_counts": {
+        "object_read_projection": 11,
+        "gc_retirement_recovery_tests": 12,
+        "gc_control::tests": 19,
+        "control::inventory::tests": 8,
+        "committed_scan::certified_tests": 13
+      }
+    },
+    {
+      "command": "cargo test --offline -j4 -p wasmtime --lib gc_retirement_recovery_tests -- --nocapture",
+      "log": "/tmp/transaction-gc-retirement-stabilization-focused.log",
+      "sha256": "998eec3cd7d0a94e5f92c828ff4b8c0b062c0c262dbd377fca2ed4a5141a3260",
+      "result": "test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 1595 filtered out; finished in 0.66s"
+    }
+  ],
+  "cycles": [
+    {
+      "feature": "default",
+      "ledger": "/tmp/transaction-gc-cycle-default.jsonl",
+      "sha256": "44225a4106c0fb66a4ab4002650a87dc90763bfdf77b65e3c85d72303df29391",
+      "rows": 9,
+      "scenarios": 3,
+      "sizes": [
+        2,
+        4,
+        32
+      ],
+      "rounds": 3,
+      "expected_reachable_counts": "N,N,0; roots both,alias-only,none",
+      "compiled_features": [
+        "std",
+        "runtime",
+        "cranelift",
+        "wat",
+        "gc",
+        "gc-copying",
+        "gc-drc",
+        "gc-null",
+        "transaction",
+        "transaction-cc-lockbased"
+      ]
+    },
+    {
+      "feature": "mvcc",
+      "ledger": "/tmp/transaction-gc-cycle-mvcc.jsonl",
+      "sha256": "257fa761a9e12a9ba30d9000fa91203df04503d7d28fa8c02921192d257a7210",
+      "rows": 9,
+      "scenarios": 3,
+      "sizes": [
+        2,
+        4,
+        32
+      ],
+      "rounds": 3,
+      "expected_reachable_counts": "N,N,0; roots both,alias-only,none",
+      "compiled_features": [
+        "std",
+        "runtime",
+        "cranelift",
+        "wat",
+        "gc",
+        "gc-copying",
+        "gc-drc",
+        "gc-null",
+        "transaction",
+        "transaction-mvcc",
+        "transaction-cc-lockbased"
+      ]
+    }
+  ],
+  "python_integrity": "32 tests pass",
+  "control_empty_sha256_independently_verified": "2765adac49be4e2403b2404fc28905297b0c14c9a938042224cac948d443ea95",
+  "superseded_failures": {
+    "/tmp/transaction-gc-projection-focused-default.log": "8893ca6a7695154ce01972846dd9e623648a3bb1008e281b2a082ca42fe09714",
+    "/tmp/transaction-gc-capture-focused.log": "41d6db83c4c432598a01c06035f561a917f5d7aa1633411a696734cc77ed03a4",
+    "/tmp/transaction-gc-combined-full-default.log": "575d8bfafdf44cbc7aa2dc44d00fa0d145c5e202d61dce7f7214bc377e0f7f00"
+  },
+  "fixture_corrections": [
+    "Publish durable root for shared mapped-object projection fixture; root-driven recovery correctly omitted the unrooted object.",
+    "Use GCSL9999 for unknown-schema fixtures after active structural codec became GCSL0002. Explicit GCSL0001 rejection retained."
+  ],
+  "limitations": [
+    "Control and inventory modules remain structural; no production semantic authority or safe history retirement activation.",
+    "Retirement recovery stabilizes observed Free/Retired metadata with flush/fence even without rewriting; refresh cost scales with physical metadata.",
+    "Retirement tests cover coherent metadata images and explicit I/O failures, not arbitrary byte tears or physical DAX power failures.",
+    "Projection counters cover actual payload Vec clone/decode and mapped-slot reads, not all allocations or whole-process memory.",
+    "Cycle measurements are small correctness workloads, not storage bounds or terabyte performance.",
+    "No original Wasmtime collector changes."
+  ],
+  "post_test_format_only": {
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control.rs": {
+      "tested_sha256": "e434edfd979e184af374a2cfba395e0c816b6be103b2efa041b0778abf8f0532",
+      "formatted_sha256": "f0a75b148130b8df14edd3e1f71f35887c74f6c057fe6c3e745fd950cd15ee25",
+      "change": "Sort two sibling mod declarations per rustfmt; module contents unchanged"
+    }
+  }
+}

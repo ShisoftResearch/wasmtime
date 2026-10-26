@@ -1017,3 +1017,48 @@ before allocator rebuild. The tested runtime checkpoint is explicitly
 superseded; correction and retry regressions are pending. No runtime completion
 claim is made from the green suites.
 [Exact superseded runtime evidence](gc-evidence/2026-10-26-retirement-repair-runtime.json).
+
+## Durable retry stabilization, direct field reads and capture inventory
+
+The supported refresh retry gap is corrected in file and DAX metadata recovery.
+All Retired extents and canonical Free entries are preflighted before any repair
+write or allocator reset. Observed Free/Retired metadata is flushed and fenced
+even if already uniform: page-cache reads alone do not establish durability.
+Only unfinished spans are rewritten. Orphan generation values survive cleanup.
+Twelve focused tests cover persisted cuts, repeated repair/reuse, late conflicts,
+flush/fence failures, cached/fresh-mapping retries and zero redundant writes.
+The conservative stabilization adds metadata flush work on refresh; it is not
+a zero-flush or constant-cost optimization. Physical DAX power failure and
+arbitrary intra-record tears remain outside these tests.
+
+Transactional scalar/field/element reads now share the full read's permission,
+shared refresh, source-priority and MVCC snapshot checks but select only the
+requested value. Mapped records validate every value tag at admission; later
+element reads validate the retained source and decode one slot. Tests instrument
+actual payload Vec clone/decode sites with positive controls. Eight default and
+eleven MVCC projection tests cover local/staged/volatile/mapped data, old
+snapshots, invisible versions, permissions, invalid fields and stale sources.
+These counters are not whole-process allocation measurements.
+
+The structural control format now includes a digest-bound capture inventory,
+explicit never-committed streams and separate object/undo sequence floors. Old
+structural schemas are rejected. The new physical inventory scan retains every
+maintenance log/data header, checks extent identities and duplicate sequences,
+and does not read object bodies. Untrimmed boundary capture uses real final LPs
+and rejects unresolved tails or an unexplained missing prefix. Eight inventory
+tests, nineteen codec tests and thirteen certified-cursor tests pass. This is
+still not production semantic authority or permission to reclaim history.
+
+A dedicated ring workload has no persistent reference array: two globals alias
+an N-node cycle, one alias is cleared, then both are cleared. Guest traversal
+checks every value, node identity, next edge and exact closure. Sizes 2/4/32 with
+three rounds produced nine validated rows in each of default and MVCC; reachable
+counts are N,N,0 across collection and reopen. All 32 Python ledger integrity
+tests also pass.
+
+Full suites on the same frozen source hashes: **1,597 default and 1,739 MVCC**,
+zero failures, ten ignored each. Initial fixture failures are preserved: an
+unrooted publication was correctly omitted, and two unknown-schema fixtures
+accidentally named the new current format. No runtime checks were weakened.
+Original Wasmtime collectors remain unchanged.
+[Exact source, command, result and artifact evidence](gc-evidence/2026-10-26-stabilization-projection-capture-runtime.json).

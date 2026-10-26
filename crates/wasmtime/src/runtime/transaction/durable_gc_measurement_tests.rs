@@ -14,14 +14,17 @@ use std::process::Command;
 use std::str::FromStr;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
+mod cycle_graph;
+
 const PREFIX: &str = "WASMTIME_GC_MEASURE_";
-const CASES: [&str; 6] = [
+const CASES: [&str; 7] = [
     "unchanged_heap",
     "few_updates",
     "root_removal",
     "churn",
     "large_roots",
     "large_array",
+    "cycle_graph",
 ];
 
 fn setting<T: FromStr>(name: &str, default: &str) -> Result<T> {
@@ -126,6 +129,10 @@ impl Settings {
                 && settings.max_calls > 0
                 && settings.updates > 0,
             "counts must be positive"
+        );
+        ensure!(
+            !settings.cases.contains(&"cycle_graph") || settings.rounds >= 2,
+            "cycle_graph requires ROUNDS >= 2; select the original six cases explicitly for a one-round run"
         );
         for &size in &settings.sizes {
             let length = size
@@ -292,6 +299,20 @@ fn verify(
         json!({"slots_checked": length, "non_null_slots": non_null_slots,
         "guest_calls": guest_calls}),
     )
+}
+
+fn verify_workload(
+    store: &mut Store<()>,
+    instance: &Instance,
+    expected: &[Option<i32>],
+    length: usize,
+    cycle: Option<cycle_graph::Model>,
+) -> Result<Value> {
+    if let Some(model) = cycle {
+        model.verify(store, instance)
+    } else {
+        verify(store, instance, expected, length)
+    }
 }
 
 fn storage(directory: &Path) -> Result<Value> {
@@ -655,14 +676,21 @@ fn durable_gc_measurements() -> Result<()> {
             let case_start = Instant::now();
             let mut case_times = PhaseTimes::new();
             let mut setup_times = PhaseTimes::new();
+            let is_cycle = *case == "cycle_graph";
             let root_count = if *case == "large_roots" { size } else { 0 };
-            let length = if *case == "large_array" {
+            let length = if is_cycle {
+                0
+            } else if *case == "large_array" {
                 size * settings.array_factor
             } else {
                 size
             };
             let start = Instant::now();
-            let text = graph(root_count);
+            let text = if is_cycle {
+                cycle_graph::GRAPH.to_owned()
+            } else {
+                graph(root_count)
+            };
             setup_times.record("graph_generate", start)?;
             let start = Instant::now();
             let module = Module::new(&engine, text)?;
@@ -696,29 +724,40 @@ fn durable_gc_measurements() -> Result<()> {
                 )?;
             setup_times.record("seed", start)?;
             let start = Instant::now();
-            let mut expected: Vec<_> = (0..size)
-                .map(|i| Some(settings.seed as i32 ^ i as i32))
-                .collect();
+            let mut cycle = is_cycle.then(|| cycle_graph::Model::new(size, settings.seed));
+            let mut expected: Vec<_> = if is_cycle {
+                Vec::new()
+            } else {
+                (0..size)
+                    .map(|i| Some(settings.seed as i32 ^ i as i32))
+                    .collect()
+            };
             setup_times.record("expected_model", start)?;
             let start = Instant::now();
-            let setup_verify_before = verify(&mut store, &instance, &expected, length)?;
+            let setup_verify_before =
+                verify_workload(&mut store, &instance, &expected, length, cycle)?;
             setup_times.record("verify_before_gc", start)?;
             // One measured, separately labelled setup collection establishes a checkpoint.
             let start = Instant::now();
             let setup = collect(&mut store, &settings, directory.path())?;
             setup_times.record("collect_wall", start)?;
             let start = Instant::now();
-            let setup_verify_after = verify(&mut store, &instance, &expected, length)?;
+            if let Some(model) = cycle {
+                model.verify_gc(&setup)?;
+            }
+            let setup_verify_after =
+                verify_workload(&mut store, &instance, &expected, length, cycle)?;
             setup_times.record("verify_after_gc", start)?;
             let setup_timing = setup_times.finish()?;
             case_times.add("setup", setup_timing["elapsed_ns"].as_u64().unwrap())?;
             let start = Instant::now();
-            emit(
-                &mut ledger,
-                json!({"record": "setup", "case": case, "size": size,
+            let mut setup_row = json!({"record": "setup", "case": case, "size": size,
                 "array_length": length, "persistent_root_slots": root_count + 2, "gc": setup,
-                "timing": setup_timing, "validation_counts": {"before_gc": setup_verify_before, "after_gc": setup_verify_after}}),
-            )?;
+                "timing": setup_timing, "validation_counts": {"before_gc": setup_verify_before, "after_gc": setup_verify_after}});
+            if let Some(model) = cycle {
+                setup_row["cycle_model"] = model.json();
+            }
+            emit(&mut ledger, setup_row)?;
             case_times.record("setup_ledger_emit", start)?;
             let mut state = settings.seed ^ size as u64 ^ ((case_index as u64) << 32);
             for round in 0..settings.rounds {
@@ -726,6 +765,14 @@ fn durable_gc_measurements() -> Result<()> {
                 let start = Instant::now();
                 let mut changes = Vec::new();
                 match *case {
+                    "cycle_graph" => {
+                        changes = cycle.as_mut().context("missing cycle model")?.mutate(
+                            &mut store,
+                            &instance,
+                            round,
+                            settings.rounds,
+                        )?;
+                    }
                     "few_updates" => {
                         let first = (random(&mut state) % (size - 1) as u64) as usize;
                         let update =
@@ -762,13 +809,18 @@ fn durable_gc_measurements() -> Result<()> {
                 }
                 round_times.record("mutation_and_expected_model", start)?;
                 let start = Instant::now();
-                let verify_before = verify(&mut store, &instance, &expected, length)?;
+                let verify_before =
+                    verify_workload(&mut store, &instance, &expected, length, cycle)?;
                 round_times.record("verify_before_gc", start)?;
                 let start = Instant::now();
                 let measurement = collect(&mut store, &settings, directory.path())?;
                 round_times.record("collect_wall", start)?;
                 let start = Instant::now();
-                let verify_after = verify(&mut store, &instance, &expected, length)?;
+                if let Some(model) = cycle {
+                    model.verify_gc(&measurement)?;
+                }
+                let verify_after =
+                    verify_workload(&mut store, &instance, &expected, length, cycle)?;
                 round_times.record("verify_after_gc", start)?;
                 let start = Instant::now();
                 drop(store);
@@ -782,34 +834,52 @@ fn durable_gc_measurements() -> Result<()> {
                 round_times.add("storage_open", reopen_ns)?;
                 let start = Instant::now();
                 let objects_after_open = store_objects(&store);
+                if let Some(model) = cycle {
+                    model.verify_objects(&objects_after_open)?;
+                }
                 let memory_after_open = process_memory();
                 round_times.record("after_open_observations", start)?;
                 let start = Instant::now();
                 instance = Instance::new(&mut store, &module, &[])?;
                 round_times.record("instantiate", start)?;
                 let start = Instant::now();
-                let verify_reopen = verify(&mut store, &instance, &expected, length)?;
+                let verify_reopen =
+                    verify_workload(&mut store, &instance, &expected, length, cycle)?;
+                if let Some(model) = cycle {
+                    model.verify_objects(&store_objects(&store))?;
+                }
                 round_times.record("verify_after_reopen", start)?;
                 let round_timing = round_times.finish()?;
                 case_times.add("rounds", round_timing["elapsed_ns"].as_u64().unwrap())?;
                 let start = Instant::now();
-                emit(
-                    &mut ledger,
-                    json!({
-                        "record": "measurement", "case": case, "size": size, "round": round,
-                        "array_length": length, "persistent_root_slots": root_count + 2,
-                        "expected_live_objects": expected.iter().filter(|v| v.is_some()).count() + 1,
-                        "changes": changes, "gc": measurement, "reopen_elapsed_ns": reopen_ns,
-                        "timing": round_timing, "validation_counts": {"before_gc": verify_before,
-                            "after_gc": verify_after, "after_reopen": verify_reopen},
-                        "store_objects_after_open": objects_after_open,
-                        "store_objects_after_reopen_validation": store_objects(&store),
-                        "process_memory_after_open": memory_after_open,
-                        "process_memory_after_reopen_validation": process_memory(),
-                        "semantic_checks": {"before_gc": true, "after_gc": true, "after_reopen": true,
-                            "all_values": true, "self_identity": true, "root_aliases": true},
-                    }),
-                )?;
+                let expected_live = cycle.map_or_else(
+                    || expected.iter().filter(|v| v.is_some()).count() + 1,
+                    |model| model.live(),
+                );
+                let checks = cycle.map_or_else(
+                    || {
+                        json!({"before_gc": true, "after_gc": true, "after_reopen": true,
+                        "all_values": true, "self_identity": true, "root_aliases": true})
+                    },
+                    |model| model.checks(),
+                );
+                let mut row = json!({
+                    "record": "measurement", "case": case, "size": size, "round": round,
+                    "array_length": length, "persistent_root_slots": root_count + 2,
+                    "expected_live_objects": expected_live,
+                    "changes": changes, "gc": measurement, "reopen_elapsed_ns": reopen_ns,
+                    "timing": round_timing, "validation_counts": {"before_gc": verify_before,
+                        "after_gc": verify_after, "after_reopen": verify_reopen},
+                    "store_objects_after_open": objects_after_open,
+                    "store_objects_after_reopen_validation": store_objects(&store),
+                    "process_memory_after_open": memory_after_open,
+                    "process_memory_after_reopen_validation": process_memory(),
+                    "semantic_checks": checks,
+                });
+                if let Some(model) = cycle {
+                    row["cycle_model"] = model.json();
+                }
+                emit(&mut ledger, row)?;
                 case_times.record("round_ledger_and_final_observations", start)?;
                 rows += 1;
             }

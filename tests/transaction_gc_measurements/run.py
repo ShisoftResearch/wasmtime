@@ -13,7 +13,8 @@ TEST = "runtime::transaction::durable_gc_measurement_tests::durable_gc_measureme
 PREFIX = "WASMTIME_GC_MEASURE_"
 REQUIRED_FEATURES = ["transaction", "cranelift", "wat", "gc-copying"]
 CASES = {
-    "unchanged_heap", "few_updates", "root_removal", "churn", "large_roots", "large_array"
+    "unchanged_heap", "few_updates", "root_removal", "churn", "large_roots", "large_array",
+    "cycle_graph",
 }
 
 
@@ -58,13 +59,90 @@ def validate_timing(timing, phases):
         raise ValueError("inconsistent disjoint phase accounting")
 
 
-def validate_counts(row):
+def cycle_model(settings, size, round_=None):
+    rounds = settings["rounds"]
+    seed = settings["seed"]
+    if (type(size) is not int or size < 2 or type(rounds) is not int or rounds < 2
+            or type(seed) is not int or not 0 <= seed <= (1 << 64) - 1):
+        raise ValueError("cycle_graph requires size >= 2, ROUNDS >= 2 and a u64 seed")
+    if round_ is not None and (type(round_) is not int or not 0 <= round_ < rounds):
+        raise ValueError("invalid cycle round")
+    mask = 3 if round_ in (None, 0) else 0 if round_ + 1 == rounds else 2
+    low = seed & 0xffffffff
+    signed = low if low < (1 << 31) else low - (1 << 32)
+    return {"shape": "directed_ring", "node_count": size,
+            "expected_reachable_nodes": size if mask else 0, "root_mask": mask,
+            "value_seed_i32": signed, "persistent_reference_array": False}
+
+
+def cycle_counts(model):
+    n, mask = model["expected_reachable_nodes"], model["root_mask"]
+    return {"nodes_visited": n, "value_checks": n, "self_identity_checks": n,
+            "next_edges_followed": n, "early_return_checks": max(n - 1, 0),
+            "closure_identity_checks": int(n != 0), "root_slots_checked": 2,
+            "shared_alias_identity_checks": int(mask == 3), "guest_calls": 1}
+
+
+def cycle_semantics(model):
+    live = True if model["expected_reachable_nodes"] else None
+    return {"before_gc": True, "after_gc": True, "after_reopen": True,
+            "all_values": True, "self_identity": True, "root_aliases": True,
+            "next_edges": live, "cycle_closure": live, "distinct_cycle_nodes": live,
+            "no_early_anchor_return": live,
+            "shared_alias_identity": True if model["root_mask"] == 3 else None,
+            "model_live_count": True}
+
+
+def validate_cycle(row, settings):
+    measured = row["record"] == "measurement"
+    round_ = row["round"] if measured else None
+    model = cycle_model(settings, row["size"], round_)
+    observed_model = row.get("cycle_model")
+    if (observed_model != model or any(type(observed_model[k]) is not type(v) for k, v in model.items())
+            or type(row["array_length"]) is not int or row["array_length"] != 0
+            or row["persistent_root_slots"] != 2):
+        raise ValueError("cycle model or workload dimensions differ")
+    count = cycle_counts(model)
+    for observed in row["validation_counts"].values():
+        if (observed != count or any(type(v) is not int or v < 0 for v in observed.values())):
+            raise ValueError("cycle validation work count differs from traversal")
+    live = model["expected_reachable_nodes"]
+    calls = row["gc"]["calls"]
+    observed_live = calls[-1].get("store_objects_after", {}).get("resident_object_table_live_count") if calls else None
+    observed_marked = calls[-1].get("marked_objects") if calls else None
+    if (type(observed_live) is not int or observed_live != live
+            or type(observed_marked) is not int or observed_marked != live):
+        raise ValueError("cycle GC live/mark count differs from model")
+    if measured:
+        if type(row["expected_live_objects"]) is not int or row["expected_live_objects"] != live:
+            raise ValueError("cycle expected live count differs from model")
+        previous = cycle_model(settings, row["size"], round_ - 1 if round_ else None)["root_mask"]
+        mask = model["root_mask"]
+        changes = [] if mask == previous else [{
+            "operation": "drop_cycle" if mask == 0 else "clear_primary",
+            "root_mask_before": previous, "root_mask_after": mask, "reachable_nodes_after": live}]
+        if row["changes"] != changes:
+            raise ValueError("cycle mutation schedule differs from model")
+        expected = cycle_semantics(model)
+        actual = row["semantic_checks"]
+        if set(actual) != set(expected) or any(actual[k] is not v for k, v in expected.items()):
+            raise ValueError("cycle semantic validation failed")
+        for key in ("store_objects_after_open", "store_objects_after_reopen_validation"):
+            count = row.get(key, {}).get("resident_object_table_live_count")
+            if type(count) is not int or count != live:
+                raise ValueError("cycle reopened live count differs from model")
+
+
+def validate_counts(row, settings):
     stages = {"before_gc", "after_gc"}
     if row["record"] == "measurement":
         stages.add("after_reopen")
     counts = row["validation_counts"]
     if set(counts) != stages:
         raise ValueError("invalid validation stage set")
+    if row["case"] == "cycle_graph":
+        validate_cycle(row, settings)
+        return
     length = row["array_length"]
     non_null = (row["expected_live_objects"] - 1 + length - row["size"]
                 if row["record"] == "measurement" else length)
@@ -104,7 +182,7 @@ def read_ledger(path, *, include_scenarios=False):
         raise ValueError("missing or duplicate setup rows")
     for row in [r for r in records if r["record"] in {"setup", "measurement"}]:
         validate_timing(row["timing"], SETUP_PHASES if row["record"] == "setup" else ROUND_PHASES)
-        validate_counts(row)
+        validate_counts(row, settings)
         if row["timing"]["phase_ns"]["collect_wall"] < row["gc"]["elapsed_ns"]:
             raise ValueError("GC API time exceeds enclosing collection wall time")
         if row["record"] == "measurement" and row["timing"]["phase_ns"]["storage_open"] != row["reopen_elapsed_ns"]:
@@ -114,7 +192,7 @@ def read_ledger(path, *, include_scenarios=False):
             raise ValueError("invalid GC completion sequence")
         if row["gc"]["elapsed_ns"] != sum(call["elapsed_ns"] for call in calls):
             raise ValueError("GC API duration differs from summed invocation durations")
-        if row["record"] == "measurement" and (
+        if row["record"] == "measurement" and row["case"] != "cycle_graph" and (
                 set(row["semantic_checks"]) != {"before_gc", "after_gc", "after_reopen", "all_values", "self_identity", "root_aliases"}
                 or any(value is not True for value in row["semantic_checks"].values())):
             raise ValueError("semantic validation failed")
@@ -229,6 +307,10 @@ def main():
         if len(selected) != len(set(selected)) or not set(selected) <= CASES:
             parser.error("--case requires distinct supported case names: " + ", ".join(sorted(CASES)))
         overrides[PREFIX + "CASES"] = ",".join(selected)
+    effective_cases = overrides.get(PREFIX + "CASES", os.environ.get(PREFIX + "CASES", ",".join(sorted(CASES))))
+    effective_rounds = int(overrides.get(PREFIX + "ROUNDS", os.environ.get(PREFIX + "ROUNDS", "3")))
+    if "cycle_graph" in [case.strip() for case in effective_cases.split(",")] and effective_rounds < 2:
+        parser.error("cycle_graph requires ROUNDS >= 2; for a one-round run select the original six cases explicitly")
     if args.storage_dir:
         storage_dir = args.storage_dir.resolve(strict=True)
         if not storage_dir.is_dir():
@@ -244,6 +326,7 @@ def main():
         "source_status_at_execution": capture(["git", "status", "--porcelain=v1", "--untracked-files=normal"], cwd).decode(),
         "runner_sha256": sha256(Path(__file__)),
         "harness_sha256": sha256(cwd / "crates/wasmtime/src/runtime/transaction/durable_gc_measurement_tests.rs"),
+        "cycle_workload_sha256": sha256(cwd / "crates/wasmtime/src/runtime/transaction/durable_gc_measurement_tests/cycle_graph.rs"),
         "requested_features": None if args.test_binary else features,
         "default_features_requested": None if args.test_binary else not args.no_default_features,
         "binary_source_commit_user_label": args.binary_source_commit,

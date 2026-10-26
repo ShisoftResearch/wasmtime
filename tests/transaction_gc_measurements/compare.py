@@ -54,7 +54,7 @@ def main():
     for field in ["schema", "settings", "compiled_relevant_features", "debug_assertions", "os", "arch"]:
         if baseline[field] != candidate[field]:
             raise ValueError(f"incomparable {field}; use the same workload, build mode, and budgets")
-    for field in ["harness_sha256", "build_environment"]:
+    for field in ["harness_sha256", "cycle_workload_sha256", "build_environment"]:
         a = (baseline.get("runner_provenance") or {}).get(field)
         b = (candidate.get("runner_provenance") or {}).get(field)
         if a != b:
@@ -64,7 +64,10 @@ def main():
     comparisons = []
     for before in old:
         after = new[key(before)]
-        for field in ["array_length", "persistent_root_slots", "expected_live_objects", "changes"]:
+        fields = ["array_length", "persistent_root_slots", "expected_live_objects", "changes"]
+        if before["case"] == "cycle_graph":
+            fields.append("cycle_model")
+        for field in fields:
             if before[field] != after[field]:
                 raise ValueError(f"workload differs at {key(before)}: {field}")
         if before["validation_counts"] != after["validation_counts"]:
@@ -102,6 +105,8 @@ def main():
     setup_comparisons = []
     for key_, before in old_setup.items():
         after = new_setup[key_]
+        if key_[0] == "cycle_graph" and before["cycle_model"] != after["cycle_model"]:
+            raise ValueError("setup cycle model differs")
         if before["validation_counts"] != after["validation_counts"]:
             raise ValueError("setup validation work counts differ")
         setup_comparisons.append({"case": key_[0], "size": key_[1],
