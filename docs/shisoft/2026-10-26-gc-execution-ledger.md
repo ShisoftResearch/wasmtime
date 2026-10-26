@@ -359,3 +359,23 @@ remain open.
 - Frozen `CopyCertificate.tla` SHA-256 `70276c36182453394c8e12a4048753eb8494e02bfd41105f68e41ce657a118f4`.
 - Frozen `CopySafe.cfg` SHA-256 `986a39aa6b23ce822224adb6cd304dfe2060228fa57f08ff52a2b3bb560581c1`.
 - Frozen `run.log` SHA-256 `a52cee14ebcb056c8f609c119f26f310865df8da1207861b7795e8fe89b9ab6e`.
+
+### Scan control-rollover component check
+
+Added `tests/transaction_gc_tla/scan_control_rollover/`: a finite three-generation
+control-authority model, eleven named configurations and a frozen-input runner.
+All eleven expectations matched at
+`/home/shisoft/.cache/wasmtime-gc-tlc/scan-control-rollover-first/report.json`.
+The safety check exhausted 171 distinct states; eight deliberate faults failed
+the exact named invariant; two separate reachability witnesses demonstrate
+retirement/reuse and committed lost acknowledgement. Independent worker review
+is pending. The README lists abstraction boundaries: this does not authorize
+replacing the runtime checkpoint until bootstrap, receipt closure, copy-proof
+and nonobject dependencies are established together.
+
+Independent execution reproduced all eleven outcomes in
+`/home/shisoft/.cache/wasmtime-gc-tlc/scan-control-rollover-independent-8c1bd83e370d`.
+Coordinator compared every executable source hash to the current files and
+preserved the report in `gc-evidence/2026-10-26-scan-control-rollover-tlc.json`.
+This is independent execution of the component model, not completion of the
+remaining physical-bootstrap or complete scan-recovery gate.

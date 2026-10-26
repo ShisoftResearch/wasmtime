@@ -1,0 +1,68 @@
+[
+  {
+    "name": "Safe",
+    "config": "Safe.cfg",
+    "expected_invariant": null,
+    "kind": "positive"
+  },
+  {
+    "name": "EarlyCommit",
+    "config": "EarlyCommit.cfg",
+    "expected_invariant": "LatestDependenciesDurable",
+    "kind": "fault"
+  },
+  {
+    "name": "DropCut",
+    "config": "DropCut.cfg",
+    "expected_invariant": "RecoveredFacts",
+    "kind": "fault"
+  },
+  {
+    "name": "DropProgress",
+    "config": "DropProgress.cfg",
+    "expected_invariant": "RecoveredFacts",
+    "kind": "fault"
+  },
+  {
+    "name": "DropShared",
+    "config": "DropShared.cfg",
+    "expected_invariant": "LatestDependenciesDurable",
+    "kind": "fault"
+  },
+  {
+    "name": "FreeUncertain",
+    "config": "FreeUncertain.cfg",
+    "expected_invariant": "LatestDependenciesDurable",
+    "kind": "fault"
+  },
+  {
+    "name": "ForgetReceipt",
+    "config": "ForgetReceipt.cfg",
+    "expected_invariant": "LatestReceiptExists",
+    "kind": "fault"
+  },
+  {
+    "name": "ReuseCurrent",
+    "config": "ReuseCurrent.cfg",
+    "expected_invariant": "LatestDependenciesDurable",
+    "kind": "fault"
+  },
+  {
+    "name": "OldChain",
+    "config": "OldChain.cfg",
+    "expected_invariant": "RecoveryComplete",
+    "kind": "fault"
+  },
+  {
+    "name": "RolloverWitness",
+    "config": "RolloverWitness.cfg",
+    "expected_invariant": "NoRolloverWitness",
+    "kind": "witness"
+  },
+  {
+    "name": "LostAckWitness",
+    "config": "LostAckWitness.cfg",
+    "expected_invariant": "NoLostAckWitness",
+    "kind": "witness"
+  }
+]
