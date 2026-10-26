@@ -6,6 +6,8 @@ mod gc_copy;
 #[cfg(test)]
 mod gc_retirement_recovery_tests;
 mod retirement_repair;
+#[cfg(test)]
+pub(crate) use super::durable_log::BlockMeta as GcBlockMeta;
 pub(crate) use super::recovery::{
     certificates::capture_copy_certificates,
     closed_cuts::is_application_log_stream,

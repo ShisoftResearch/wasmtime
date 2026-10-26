@@ -12,6 +12,55 @@ fn key(chunk: u32, span_blocks: u32, generation: u32) -> SourceKey {
     }
 }
 
+#[test]
+fn try_retirement_backpressure_is_atomic_and_never_consumes_an_intent_or_serial() {
+    let registry = SourceLeaseRegistry::new(1, 1).unwrap();
+    let lease = registry.acquire(key(10, 2, 7)).unwrap();
+    let serial = registry.lock().unwrap().next_serial;
+    assert!(
+        registry
+            .try_begin_retirement(key(11, 1, 8))
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(registry.lock().unwrap().next_serial, serial);
+    assert_eq!(registry.usage().unwrap().live_intents, 0);
+    drop(lease);
+    let intent = registry
+        .try_begin_retirement(key(10, 2, 7))
+        .unwrap()
+        .unwrap();
+    let serial = registry.lock().unwrap().next_serial;
+    assert!(
+        registry
+            .try_begin_retirement(key(20, 1, 0))
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        registry
+            .try_begin_retirement(key(11, 1, 8))
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(registry.lock().unwrap().next_serial, serial);
+    assert_eq!(registry.usage().unwrap().live_intents, 1);
+    intent.finish_rejected().unwrap();
+    let intent = registry
+        .try_begin_retirement(key(20, 1, 0))
+        .unwrap()
+        .unwrap();
+    drop(intent);
+    assert!(
+        registry
+            .try_begin_retirement(key(20, 1, 1))
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(registry.usage().unwrap().quarantined_intents, 1);
+    assert!(registry.try_begin_retirement(key(20, 0, 1)).is_err());
+}
+
 fn directory_source() -> ObjectSourceRef {
     ObjectSourceRef {
         incarnation_high: 1,

@@ -263,9 +263,16 @@ fn gc_copy_backend_relocation_replays_after_source_retired_and_reused() {
     drop(region);
     let mut log = TxDurableLog::open_file_backed(&path).unwrap();
     let mut cursor = GcObjectRetirementCursor::default();
+    let runtime = crate::runtime::transaction::TransactionRegionRuntime::default();
+    let _store = runtime.attach_store();
+    runtime.set_durable_gc_pending(true).unwrap();
+    let admission = runtime.begin_durable_gc_with_policy().unwrap();
+    let authority = runtime
+        .source_retirement_authority(admission.permit())
+        .unwrap();
     while !cursor.done {
         let report = log
-            .retire_dead_object_chunks_step(&mut cursor, 1, &mut |_| Ok(false))
+            .retire_dead_object_chunks_step(&mut cursor, 1, &mut |_| Ok(false), &authority)
             .unwrap();
         assert!(!report.retired_data_chunks.contains(&replacement.chunk));
     }

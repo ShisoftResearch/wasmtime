@@ -74,6 +74,22 @@ pub(crate) struct PersistentGcRegionPermit {
     runtime: TransactionRegionRuntime,
 }
 
+/// Borrowed capability: cannot outlive the actual GC permit or be fabricated
+/// from a liveness predicate. Beginning each exclusion rechecks admission.
+pub(crate) struct SourceRetirementAuthority<'a> {
+    runtime: &'a TransactionRegionRuntime,
+    permit: &'a PersistentGcRegionPermit,
+}
+
+impl SourceRetirementAuthority<'_> {
+    pub(crate) fn try_begin(&self, key: SourceKey) -> Result<Option<SourceRetirementToken>> {
+        self.runtime
+            .lock_source_maintenance(self.permit)?
+            .source_leases()?
+            .try_begin_retirement(key)
+    }
+}
+
 #[derive(Debug)]
 pub(super) struct RegionStoreAttachment {
     runtime: TransactionRegionRuntime,
@@ -178,6 +194,10 @@ pub(super) struct PersistentGcRegionAdmission {
 }
 
 impl PersistentGcRegionAdmission {
+    pub(super) fn permit(&self) -> &PersistentGcRegionPermit {
+        &self._permit
+    }
+
     pub(super) fn policy(&self) -> &dyn TransactionPersistentGc {
         self.policy.as_ref()
     }
@@ -1096,6 +1116,17 @@ impl TransactionRegionRuntime {
         self.lock_source_maintenance(admission)?
             .source_leases()?
             .begin_retirement(key)
+    }
+
+    pub(crate) fn source_retirement_authority<'a>(
+        &'a self,
+        permit: &'a PersistentGcRegionPermit,
+    ) -> Result<SourceRetirementAuthority<'a>> {
+        drop(self.lock_source_maintenance(permit)?);
+        Ok(SourceRetirementAuthority {
+            runtime: self,
+            permit,
+        })
     }
 
     fn lock_source_maintenance(

@@ -287,28 +287,35 @@ impl SourceLeaseRegistry {
     /// Parent checks all non-lease dependency authority under gc_state as well.
     /// At most lease_capacity + intent_capacity cell probes; no allocation.
     pub(crate) fn begin_retirement(&self, key: SourceKey) -> Result<RetirementToken> {
+        self.try_begin_retirement(key)?
+            .context("source retirement blocked by leases, intents, or capacity")
+    }
+
+    /// Atomic backpressure outcome. No intent is installed on refusal.
+    pub(crate) fn try_begin_retirement(&self, key: SourceKey) -> Result<Option<RetirementToken>> {
         key.validate()?;
         let mut state = self.lock()?;
-        ensure!(
-            !state
-                .leases
-                .iter()
-                .flatten()
-                .any(|lease| lease.key.overlaps_validated(key)),
-            "source span still has live leases"
-        );
+        if state
+            .leases
+            .iter()
+            .flatten()
+            .any(|lease| lease.key.overlaps_validated(key))
+        {
+            return Ok(None);
+        }
         let mut free = None;
         for (slot, intent) in state.intents.iter().enumerate() {
             if let Some(intent) = intent {
-                ensure!(
-                    !intent.key.overlaps_validated(key),
-                    "source span already retiring or quarantined"
-                );
+                if intent.key.overlaps_validated(key) {
+                    return Ok(None);
+                }
             } else if free.is_none() {
                 free = Some(slot);
             }
         }
-        let slot = free.context("retirement intent capacity exhausted")?;
+        let Some(slot) = free else {
+            return Ok(None);
+        };
         let serial = state.serial()?;
         state.intents[slot] = Some(IntentCell {
             serial,
@@ -321,11 +328,11 @@ impl SourceLeaseRegistry {
             slot,
             serial,
         };
-        Ok(RetirementToken {
+        Ok(Some(RetirementToken {
             registry: self.clone(),
             id: Some(id),
             key,
-        })
+        }))
     }
 
     fn finish(

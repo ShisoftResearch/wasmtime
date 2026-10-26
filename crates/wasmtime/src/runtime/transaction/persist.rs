@@ -1,4 +1,5 @@
 use crate::prelude::*;
+use super::region_runtime::SourceRetirementAuthority;
 #[cfg(test)]
 use crate::runtime::transaction::PersistentObjectRefRaw;
 use crate::runtime::transaction::PersistentRecoveredRecordLocation;
@@ -620,6 +621,7 @@ pub(crate) trait TxDurableLogBackend: core::fmt::Debug + Send + Sync {
         _cursor: &mut GcObjectRetirementCursor,
         _work: usize,
         _retain: &mut dyn FnMut(u64) -> Result<bool>,
+        _authority: &SourceRetirementAuthority<'_>,
     ) -> Result<GcRetirementReport> {
         bail!("durable backend does not support bounded object retirement")
     }
@@ -2186,9 +2188,10 @@ where
         cursor: &mut GcObjectRetirementCursor,
         work: usize,
         retain: &mut dyn FnMut(u64) -> Result<bool>,
+        authority: &SourceRetirementAuthority<'_>,
     ) -> Result<GcRetirementReport> {
         self.with_shared_storage_lock(|this| {
-            gc_retirement::retire_objects_in_region(this, cursor, work, retain)
+            gc_retirement::retire_objects_in_region(this, cursor, work, retain, authority)
         })
     }
     fn gc_storage_incarnation(&self, region: u32) -> Result<StorageIncarnation> {

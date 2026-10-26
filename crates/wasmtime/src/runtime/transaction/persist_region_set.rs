@@ -641,6 +641,7 @@ where
         cursor: &mut super::persist::GcObjectRetirementCursor,
         work: usize,
         retain: &mut dyn FnMut(u64) -> Result<bool>,
+        authority: &super::region_runtime::SourceRetirementAuthority<'_>,
     ) -> Result<super::persist::GcRetirementReport> {
         let index = cursor.region as usize;
         if index >= self.regions.len() {
@@ -651,7 +652,7 @@ where
             });
         }
         let mut report =
-            self.regions[index].retire_dead_object_chunks_step(cursor, work, retain)?;
+            self.regions[index].retire_dead_object_chunks_step(cursor, work, retain, authority)?;
         if report.done {
             cursor.next_region();
             cursor.done = cursor.region as usize == self.regions.len();
@@ -1079,6 +1080,28 @@ impl MultiRegionDurableLogBackend<crate::runtime::vm::block_region::DaxPmemBlock
 
 #[cfg(all(test, target_os = "linux"))]
 impl MultiRegionDurableLogBackend<crate::runtime::vm::block_region::FileBackedMemoryBlockRegion> {
+    pub(super) fn from_opened_file_backed_regions_for_test(
+        opened: Vec<crate::runtime::vm::block_region::FileBackedMemoryBlockRegion>,
+    ) -> Result<Self> {
+        ensure!(
+            !opened.is_empty(),
+            "test multi-region backend requires regions"
+        );
+        let placements = vec![RegionPlacement::default(); opened.len()];
+        let regions = opened
+            .into_iter()
+            .map(|region| bind_opened_file_backed_region(region, None))
+            .collect::<Result<Vec<_>>>()?;
+        Ok(Self {
+            backend_id: next_multi_region_backend_id(),
+            regions,
+            selection: RegionSelection::Pinned(0),
+            placements,
+            last_planned_recovery_worker_counts: Mutex::new(Vec::new()),
+            last_recovery_timing: Mutex::new(None),
+        })
+    }
+
     pub(super) fn create_file_backed_regions_for_test(
         regions: Vec<TMemoryRegionConfig>,
     ) -> Result<Self> {

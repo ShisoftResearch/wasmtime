@@ -4978,7 +4978,7 @@ impl TransactionState {
             self.can_collect_volatile_objects(),
             "persistent collection requires quiescent transaction state"
         );
-        self.with_persistent_gc_admission(objects, true, |_, _, state, objects| {
+        self.with_persistent_gc_admission(objects, true, |_, _, permit, state, objects| {
             let mut report = TransactionPersistentGcReport {
                 recovery_retraced: state.durable_gc_recovery_retraced,
                 ..Default::default()
@@ -5052,7 +5052,8 @@ impl TransactionState {
                 }
                 Self::flush_paged_gc(&mut state.durable_log, &mut cycle, &mut report)?;
             }
-            let result = state.advance_paged_gc_cycle(objects, config, &mut cycle, &mut report);
+            let result =
+                state.advance_paged_gc_cycle(objects, config, &mut cycle, &mut report, permit);
             // Any uncertain operation must rediscover the durable publication.
             if result.is_err() && cycle.collector.complete() {
                 state.gc_maintenance_replay = true;
@@ -5418,7 +5419,8 @@ impl TransactionState {
         config: TransactionPersistentGcConfig,
         cycle: &mut RuntimePagedGc,
         report: &mut TransactionPersistentGcReport,
-    ) -> Result<()> {
+        permit: Option<&region_runtime::PersistentGcRegionPermit>,
+    ) -> Result<bool> {
         let runtime = self
             .shared_region_runtime
             .as_ref()
@@ -5430,8 +5432,12 @@ impl TransactionState {
         );
         let work = config.slice_work.min(config.metadata_work).min(64) as usize;
         let mut reader = self.durable_log.gc_page_reader()?;
+        let mut blocked = false;
         match cycle.postmark {
             PagedPostmark::WholeDead => {
+                let authority = runtime.source_retirement_authority(
+                    permit.context("whole-dead retirement requires GC permit")?,
+                )?;
                 let retired = self.durable_log.retire_dead_object_chunks_step(
                     &mut cycle.retirement,
                     work,
@@ -5439,7 +5445,9 @@ impl TransactionState {
                         Ok(id >= cycle.collector.view().birth_frontier
                             || cycle.collector.contains_live(&mut reader, id)?)
                     },
+                    &authority,
                 )?;
+                blocked = retired.blocked;
                 report.reclaimed_chunks.extend(retired.retired_data_chunks);
                 if retired.done {
                     cycle.postmark = PagedPostmark::Mixed;
@@ -5452,7 +5460,7 @@ impl TransactionState {
                     // bodies are not read to populate this derived context.
                     cycle.copy_context = Some(reader.capture_copy_context()?);
                     report.slices += 1;
-                    return Ok(());
+                    return Ok(false);
                 }
                 let cleaned = cycle.cleaner.step(
                     &mut self.durable_log,
@@ -5510,7 +5518,7 @@ impl TransactionState {
             }
         }
         report.slices += 1;
-        Ok(())
+        Ok(blocked)
     }
 
     fn advance_paged_gc_cycle(
@@ -5519,6 +5527,7 @@ impl TransactionState {
         config: TransactionPersistentGcConfig,
         cycle: &mut RuntimePagedGc,
         report: &mut TransactionPersistentGcReport,
+        permit: Option<&region_runtime::PersistentGcRegionPermit>,
     ) -> Result<()> {
         report.epoch = cycle.collector.epoch();
         let mut batch_slices = 0;
@@ -5557,7 +5566,11 @@ impl TransactionState {
                     continue;
                 }
                 if cycle.cleanup.done {
-                    self.advance_paged_postmark(objects, config, cycle, report)?;
+                    if self.advance_paged_postmark(objects, config, cycle, report, permit)? {
+                        // A live source lease/capacity refusal is backpressure,
+                        // not completion or an uncertain backend mutation.
+                        return Ok(());
+                    }
                     if cycle.cleanup_done {
                         break;
                     }
@@ -5668,7 +5681,9 @@ impl TransactionState {
             &mut ObjectTable,
         ) -> Result<T>,
     ) -> Result<T> {
-        self.with_persistent_gc_admission(objects, false, operation)
+        self.with_persistent_gc_admission(objects, false, |policy, mvcc, _, state, objects| {
+            operation(policy, mvcc, state, objects)
+        })
     }
 
     #[cfg(feature = "transaction-mvcc")]
@@ -5679,6 +5694,7 @@ impl TransactionState {
         operation: impl FnOnce(
             &dyn TransactionPersistentGc,
             Option<&dyn TransactionMvccGcView>,
+            Option<&region_runtime::PersistentGcRegionPermit>,
             &mut Self,
             &mut ObjectTable,
         ) -> Result<T>,
@@ -5725,7 +5741,13 @@ impl TransactionState {
             GcMvccMode::CurrentStateOnly => None,
             GcMvccMode::MvccCompliant => Some(&metadata),
         };
-        operation(policy, mvcc, self, objects)
+        operation(
+            policy,
+            mvcc,
+            shared_admission.as_ref().map(|a| a.permit()),
+            self,
+            objects,
+        )
     }
 
     #[cfg(not(feature = "transaction-mvcc"))]
@@ -5736,6 +5758,7 @@ impl TransactionState {
         operation: impl FnOnce(
             &dyn TransactionPersistentGc,
             Option<&dyn TransactionMvccGcView>,
+            Option<&region_runtime::PersistentGcRegionPermit>,
             &mut Self,
             &mut ObjectTable,
         ) -> Result<T>,
@@ -5762,7 +5785,13 @@ impl TransactionState {
             (None, Some(policy)) => policy.as_ref(),
             _ => unreachable!("persistent GC policy authority must be selected exactly once"),
         };
-        operation(policy, None, self, objects)
+        operation(
+            policy,
+            None,
+            shared_admission.as_ref().map(|a| a.permit()),
+            self,
+            objects,
+        )
     }
 
     pub(crate) fn persistent_mark_sweep_collect(

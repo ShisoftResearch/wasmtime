@@ -1,6 +1,7 @@
 //! Conservative bounded retirement. GC log blocks precede GC data retirement;
 //! surviving application log coordinates and commit counts are never rewritten.
 use super::*;
+use crate::runtime::transaction::region_runtime::{SourceKey, SourceRetirementAuthority};
 use crate::runtime::vm::block_region::{
     GcBlockKind as BlockKind, GcDataRecordHeader as DataHeader, GcDataRecordRole as DataRole,
 };
@@ -11,6 +12,8 @@ pub(crate) struct GcRetirementReport {
     pub(crate) retired_log_blocks: Vec<u32>,
     pub(crate) retired_data_chunks: Vec<u32>,
     pub(crate) done: bool,
+    /// The current candidate remains retryable; no retirement was attempted.
+    pub(crate) blocked: bool,
 }
 
 /// Caller holds quiescent admission and supplies a complete transitive
@@ -110,9 +113,19 @@ impl TxDurableLog {
         cursor: &mut GcObjectRetirementCursor,
         work: usize,
         retain: &mut dyn FnMut(u64) -> Result<bool>,
+        authority: &SourceRetirementAuthority<'_>,
     ) -> Result<GcRetirementReport> {
+        if cursor.done {
+            return Ok(GcRetirementReport {
+                done: true,
+                ..Default::default()
+            });
+        }
+        // Verify the externally addressed region before a leaf backend uses
+        // its local block coordinates with the global cursor region.
+        self.storage.gc_storage_incarnation(cursor.region)?;
         self.storage
-            .retire_dead_object_chunks_step(cursor, work, retain)
+            .retire_dead_object_chunks_step(cursor, work, retain, authority)
     }
 }
 
@@ -373,6 +386,7 @@ pub(super) fn retire_objects_in_region<R: DurableRegionStorage>(
     cursor: &mut GcObjectRetirementCursor,
     work: usize,
     retain: &mut dyn FnMut(u64) -> Result<bool>,
+    authority: &SourceRetirementAuthority<'_>,
 ) -> Result<GcRetirementReport> {
     let mut result = GcRetirementReport::default();
     while !cursor.done && result.work < work {
@@ -437,11 +451,26 @@ pub(super) fn retire_objects_in_region<R: DurableRegionStorage>(
             if !refused {
                 continue;
             }
-        } else if log
-            .region
-            .gc_retire_generation(cursor.block, meta.generation, false)?
-        {
-            result.retired_data_chunks.push(cursor.block);
+        } else {
+            let key = SourceKey {
+                incarnation_high: log.storage_incarnation.high,
+                incarnation_low: log.storage_incarnation.low,
+                region: cursor.region,
+                chunk: cursor.block,
+                span_blocks: meta.chunk_blocks,
+                generation: meta.generation,
+            };
+            let Some(retired) = retire_candidate(authority, key, || {
+                log.region
+                    .gc_retire_generation(cursor.block, meta.generation, false)
+            })?
+            else {
+                result.blocked = true;
+                break;
+            };
+            if retired {
+                result.retired_data_chunks.push(cursor.block);
+            }
         }
         cursor.block = cursor
             .block
@@ -452,3 +481,25 @@ pub(super) fn retire_objects_in_region<R: DurableRegionStorage>(
     result.done = cursor.done;
     Ok(result)
 }
+
+fn retire_candidate(
+    authority: &SourceRetirementAuthority<'_>,
+    key: SourceKey,
+    retire: impl FnOnce() -> Result<bool>,
+) -> Result<Option<bool>> {
+    let Some(token) = authority.try_begin(key)? else {
+        return Ok(None);
+    };
+    // No gc_state/registry mutex is held during I/O. The actual exclusion token
+    // spans every metadata write, flush and fence. Errors quarantine on drop.
+    let retired = retire()?;
+    if retired {
+        token.finish_committed()?;
+    } else {
+        token.finish_rejected()?;
+    }
+    Ok(Some(retired))
+}
+
+#[cfg(test)]
+mod tests;
