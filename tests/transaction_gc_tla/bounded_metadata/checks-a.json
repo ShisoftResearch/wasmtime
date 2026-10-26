@@ -1,0 +1,252 @@
+[
+  {
+    "name": "DemandCacheSafe",
+    "module": "DemandCache.tla",
+    "config": "DemandCacheSafe.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "DemandCacheLive",
+    "module": "DemandCache.tla",
+    "config": "DemandCacheLive.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "AuthorityViewsSafe",
+    "module": "AuthorityViews.tla",
+    "config": "AuthorityViewsSafe.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "AuthorityViewsLive",
+    "module": "AuthorityViews.tla",
+    "config": "AuthorityViewsLive.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "EpochFloorsSafe",
+    "module": "EpochFloors.tla",
+    "config": "EpochFloorsSafe.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "EpochFloorsLive",
+    "module": "EpochFloors.tla",
+    "config": "EpochFloorsLive.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "ResidentMissIsAbsent",
+    "module": "DemandCache.tla",
+    "config": "ResidentMissIsAbsent.cfg",
+    "expect": "invariant",
+    "invariant": "ExistenceIndependent",
+    "category": "fault"
+  },
+  {
+    "name": "EvictDropsTypeBinding",
+    "module": "DemandCache.tla",
+    "config": "EvictDropsTypeBinding.cfg",
+    "expect": "invariant",
+    "invariant": "TypeIdentityStable",
+    "category": "fault"
+  },
+  {
+    "name": "EvictRebindsAlias",
+    "module": "DemandCache.tla",
+    "config": "EvictRebindsAlias.cfg",
+    "expect": "invariant",
+    "invariant": "AliasIdentityStable",
+    "category": "fault"
+  },
+  {
+    "name": "PinAfterRetireCheck",
+    "module": "DemandCache.tla",
+    "config": "PinAfterRetireCheck.cfg",
+    "expect": "invariant",
+    "invariant": "LeasesReadable",
+    "category": "fault"
+  },
+  {
+    "name": "ReuseWithReader",
+    "module": "DemandCache.tla",
+    "config": "ReuseWithReader.cfg",
+    "expect": "invariant",
+    "invariant": "LeasesReadable",
+    "category": "fault"
+  },
+  {
+    "name": "CacheDropReleasesOtherReaders",
+    "module": "DemandCache.tla",
+    "config": "CacheDropReleasesOtherReaders.cfg",
+    "expect": "invariant",
+    "invariant": "ViewsLeased",
+    "category": "fault"
+  },
+  {
+    "name": "EvictUsesCurrentForSnapshot",
+    "module": "DemandCache.tla",
+    "config": "EvictUsesCurrentForSnapshot.cfg",
+    "expect": "invariant",
+    "invariant": "SnapshotVersionExact",
+    "category": "fault"
+  },
+  {
+    "name": "PrunePinnedPredecessor",
+    "module": "DemandCache.tla",
+    "config": "PrunePinnedPredecessor.cfg",
+    "expect": "invariant",
+    "invariant": "LeasesReadable",
+    "category": "fault"
+  },
+  {
+    "name": "RetireOnCacheMiss",
+    "module": "DemandCache.tla",
+    "config": "RetireOnCacheMiss.cfg",
+    "expect": "invariant",
+    "invariant": "AuthorityReadable",
+    "category": "fault"
+  },
+  {
+    "name": "UnchargedPayloadClone",
+    "module": "DemandCache.tla",
+    "config": "UnchargedPayloadClone.cfg",
+    "expect": "invariant",
+    "invariant": "PayloadCharged",
+    "category": "fault"
+  },
+  {
+    "name": "EvictPinnedCell",
+    "module": "DemandCache.tla",
+    "config": "EvictPinnedCell.cfg",
+    "expect": "invariant",
+    "invariant": "PinnedCellPreserved",
+    "category": "fault"
+  },
+  {
+    "name": "ReuseCacheGeneration",
+    "module": "DemandCache.tla",
+    "config": "ReuseCacheGeneration.cfg",
+    "expect": "invariant",
+    "invariant": "CacheHandleNoABA",
+    "category": "fault"
+  },
+  {
+    "name": "PrepareMakesVisible",
+    "module": "AuthorityViews.tla",
+    "config": "PrepareMakesVisible.cfg",
+    "expect": "invariant",
+    "invariant": "PreparedInvisible",
+    "category": "fault"
+  },
+  {
+    "name": "ReplaceHeldGuard",
+    "module": "AuthorityViews.tla",
+    "config": "ReplaceHeldGuard.cfg",
+    "expect": "invariant",
+    "invariant": "OldGuardImmutable",
+    "category": "fault"
+  },
+  {
+    "name": "SnapshotReadsWinner",
+    "module": "AuthorityViews.tla",
+    "config": "SnapshotReadsWinner.cfg",
+    "expect": "invariant",
+    "invariant": "ReadVersionExact",
+    "category": "fault"
+  },
+  {
+    "name": "RefreshBypassesPermission",
+    "module": "AuthorityViews.tla",
+    "config": "RefreshBypassesPermission.cfg",
+    "expect": "invariant",
+    "invariant": "ReadHasPermission",
+    "category": "fault"
+  },
+  {
+    "name": "EvictBurnedFloor",
+    "module": "EpochFloors.tla",
+    "config": "EvictBurnedFloor.cfg",
+    "expect": "invariant",
+    "invariant": "EpochBurnsPreserved",
+    "category": "fault"
+  },
+  {
+    "name": "RebaseDropsAbsentFloor",
+    "module": "EpochFloors.tla",
+    "config": "RebaseDropsAbsentFloor.cfg",
+    "expect": "invariant",
+    "invariant": "EpochBurnsPreserved",
+    "category": "fault"
+  },
+  {
+    "name": "LiveMaxIsFrontier",
+    "module": "EpochFloors.tla",
+    "config": "LiveMaxIsFrontier.cfg",
+    "expect": "invariant",
+    "invariant": "IdentityFrontierPreserved",
+    "category": "fault"
+  },
+  {
+    "name": "RecoverUnrecordedVolatileFloor",
+    "module": "EpochFloors.tla",
+    "config": "RecoverUnrecordedVolatileFloor.cfg",
+    "expect": "invariant",
+    "invariant": "RecoveryUsesRecordedOnly",
+    "category": "fault"
+  },
+  {
+    "name": "AReadOnlyWitness",
+    "module": "DemandCache.tla",
+    "config": "AReadOnlyWitness.cfg",
+    "expect": "invariant",
+    "invariant": "NoTemporaryViewWitness",
+    "category": "witness"
+  },
+  {
+    "name": "ABackpressureWitness",
+    "module": "DemandCache.tla",
+    "config": "ABackpressureWitness.cfg",
+    "expect": "invariant",
+    "invariant": "NoBackpressureWitness",
+    "category": "witness"
+  },
+  {
+    "name": "AHeldOldGuardWitness",
+    "module": "AuthorityViews.tla",
+    "config": "AHeldOldGuardWitness.cfg",
+    "expect": "invariant",
+    "invariant": "NoHeldOldGuardAtNewHead",
+    "category": "witness"
+  },
+  {
+    "name": "ALostAckWitness",
+    "module": "AuthorityViews.tla",
+    "config": "ALostAckWitness.cfg",
+    "expect": "invariant",
+    "invariant": "NoLostAckWitness",
+    "category": "witness"
+  },
+  {
+    "name": "AVolatileResetWitness",
+    "module": "EpochFloors.tla",
+    "config": "AVolatileResetWitness.cfg",
+    "expect": "invariant",
+    "invariant": "NoVolatileResetWitness",
+    "category": "witness"
+  },
+  {
+    "name": "AAbsentBurnWitness",
+    "module": "EpochFloors.tla",
+    "config": "AAbsentBurnWitness.cfg",
+    "expect": "invariant",
+    "invariant": "NoAbsentBurnWitness",
+    "category": "witness"
+  }
+]

@@ -1,0 +1,158 @@
+[
+  {
+    "name": "DerivedSpillSafe",
+    "module": "DerivedSpill.tla",
+    "config": "DerivedSpillSafe.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "DerivedSpillLive",
+    "module": "DerivedSpill.tla",
+    "config": "DerivedSpillLive.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "ReservationFloorsSafe",
+    "module": "ReservationFloors.tla",
+    "config": "ReservationFloorsSafe.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "ReservationFloorsLive",
+    "module": "ReservationFloors.tla",
+    "config": "ReservationFloorsLive.cfg",
+    "expect": "pass",
+    "category": "positive"
+  },
+  {
+    "name": "BaseReadBeforeOverlay",
+    "module": "DerivedSpill.tla",
+    "config": "BaseReadBeforeOverlay.cfg",
+    "expect": "invariant",
+    "invariant": "NoSupersededBaseRead",
+    "category": "fault"
+  },
+  {
+    "name": "ScratchLossMeansEmpty",
+    "module": "DerivedSpill.tla",
+    "config": "ScratchLossMeansEmpty.cfg",
+    "expect": "invariant",
+    "invariant": "LookupFailClosed",
+    "category": "fault"
+  },
+  {
+    "name": "LookupErrorMeansDead",
+    "module": "DerivedSpill.tla",
+    "config": "LookupErrorMeansDead.cfg",
+    "expect": "invariant",
+    "invariant": "LookupFailClosed",
+    "category": "fault"
+  },
+  {
+    "name": "UnpublishedSpillGrantsAuthority",
+    "module": "DerivedSpill.tla",
+    "config": "UnpublishedSpillGrantsAuthority.cfg",
+    "expect": "invariant",
+    "invariant": "CommittedWinnerExact",
+    "category": "fault"
+  },
+  {
+    "name": "PartialTraversalGrantsCoverage",
+    "module": "DerivedSpill.tla",
+    "config": "PartialTraversalGrantsCoverage.cfg",
+    "expect": "invariant",
+    "invariant": "CommittedWinnerExact",
+    "category": "fault"
+  },
+  {
+    "name": "CommitBeforeOverlayReserve",
+    "module": "DerivedSpill.tla",
+    "config": "CommitBeforeOverlayReserve.cfg",
+    "expect": "invariant",
+    "invariant": "LPHasReservation",
+    "category": "fault"
+  },
+  {
+    "name": "IgnoreOldNewOverlap",
+    "module": "DerivedSpill.tla",
+    "config": "IgnoreOldNewOverlap.cfg",
+    "expect": "invariant",
+    "invariant": "AggregateRootBound",
+    "category": "fault"
+  },
+  {
+    "name": "RestoreOldBaseOnFailure",
+    "module": "DerivedSpill.tla",
+    "config": "RestoreOldBaseOnFailure.cfg",
+    "expect": "invariant",
+    "invariant": "CommittedWinnerExact",
+    "category": "fault"
+  },
+  {
+    "name": "RetryUnknownCommitAsNew",
+    "module": "DerivedSpill.tla",
+    "config": "RetryUnknownCommitAsNew.cfg",
+    "expect": "invariant",
+    "invariant": "ExactlyOnceLP",
+    "category": "fault"
+  },
+  {
+    "name": "CrashBeforeReservationDurable",
+    "module": "ReservationFloors.tla",
+    "config": "CrashBeforeReservationDurable.cfg",
+    "expect": "invariant",
+    "invariant": "ReturnedTokenDurable",
+    "category": "fault"
+  },
+  {
+    "name": "AckLossReusesToken",
+    "module": "ReservationFloors.tla",
+    "config": "AckLossReusesToken.cfg",
+    "expect": "invariant",
+    "invariant": "ReservationBlocksUnique",
+    "category": "fault"
+  },
+  {
+    "name": "BInstalledSpillWitness",
+    "module": "DerivedSpill.tla",
+    "config": "BInstalledSpillWitness.cfg",
+    "expect": "invariant",
+    "invariant": "NoCommittedSpillWitness",
+    "category": "witness"
+  },
+  {
+    "name": "BLostAckRecoveryWitness",
+    "module": "DerivedSpill.tla",
+    "config": "BLostAckRecoveryWitness.cfg",
+    "expect": "invariant",
+    "invariant": "NoLostAckRecoveryWitness",
+    "category": "witness"
+  },
+  {
+    "name": "BDurableAbsentBurnWitness",
+    "module": "ReservationFloors.tla",
+    "config": "BDurableAbsentBurnWitness.cfg",
+    "expect": "invariant",
+    "invariant": "NoAbsentBurnWitness",
+    "category": "witness"
+  },
+  {
+    "name": "CheckpointDropsBurnedFloor",
+    "module": "ReservationFloors.tla",
+    "config": "CheckpointDropsBurnedFloor.cfg",
+    "expect": "invariant",
+    "invariant": "DurableAuthorityCoversBurns",
+    "category": "fault"
+  },
+  {
+    "name": "BCheckpointRetirementWitness",
+    "module": "ReservationFloors.tla",
+    "config": "BCheckpointRetirementWitness.cfg",
+    "expect": "invariant",
+    "invariant": "NoCheckpointRetirementWitness",
+    "category": "witness"
+  }
+]

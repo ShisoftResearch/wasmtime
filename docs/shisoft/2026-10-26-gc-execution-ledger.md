@@ -193,3 +193,38 @@ unbounded runtime metadata, full recovery RAM and application metadata random
 writes remain explicit requirements. The next runtime change must pass the
 bounded-access gate before implementation; new formal models are still work
 in progress and are not accepted evidence.
+
+
+## Milestone 3: initial formal gate and implementation in progress
+
+The independently rerun initial cache/lease gate matched **32/32 outcomes**:
+six positive checks, twenty fault controls and six reachability witnesses.
+All 37 frozen executable input hashes and every evidence-log hash were verified.
+The [Gate A evidence](gc-evidence/2026-10-26-bounded-metadata-a-tlc.json) records
+commands and state counts. The three finite models deliberately check fixed
+one-crash trajectories (113, 21 and 47 distinct states in their positive searches),
+not all cache histories. They separate live-process burned floors from restart
+reconstruction of actually recorded versions. This gate passed before the new
+runtime primitives were authorized.
+
+The separate spill/reservation component gate independently matched **20/20**
+expected outcomes; its [evidence](gc-evidence/2026-10-26-bounded-metadata-b-components-tlc.json)
+does not prove joint object/root/floor checkpoint cuts or frontier coupling.
+A separate coupled model is required and in progress before floor-record runtime
+implementation. No durable reservation-block guarantee is attributed to today's
+process-local maps.
+
+Initial runtime work now provides owned metadata independent of slots and raw
+metadata lookup in both production immutable indexes. Overlay/tombstone selection
+precedes external access, and unsupported source-independent access fails explicitly.
+The real-file relocation fixture now preserves a derived recovery index while
+its obsolete object source is physically retired: raw metadata lookup/iteration
+still succeeds, while materializing that old source fails. The focused directory
+suite passed **67 tests**, zero failed, in 1.05 seconds
+(`/tmp/transaction-gc-owned-metadata-focused.log`).
+
+This is an intermediate integration result. Source leases, generation-checked
+heap cells, owner budgets, guarded object access and type/alias separation are
+being connected. Eager startup installation remains until all direct callers and
+default/MVCC visibility paths support real eviction. Neither this primitive gate
+nor metadata-only lookup closes milestone 3 or enables a bounded-cache claim.
