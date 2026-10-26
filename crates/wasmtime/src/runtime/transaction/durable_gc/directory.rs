@@ -21,6 +21,8 @@ mod radix;
 pub(crate) const ENTRY_BYTES: usize = 128;
 pub(crate) const MAX_BUILDER_BYTES: usize = context::MAX_BUILDER_BYTES;
 pub(crate) const MAX_STEP_BYTES: usize = context::MAX_STEP_BYTES;
+// The smallest supported root is an empty DGI3 index: header, CRC, envelope.
+const MIN_ROOT_BYTES: usize = 32 + 4 + 44;
 const MAX_ROOT_BYTES: usize = 32 + 64 * GcPageRef::ENCODED_LEN + 8 + 44;
 
 /// Recognize the supported radix namespace without forcing large unknown
@@ -142,7 +144,8 @@ impl DirectoryRoot {
         // backend allocates its addressed payload buffer, including corruption.
         self.root.validate()?;
         ensure!(
-            self.root.kind == 0 && (84..=MAX_ROOT_BYTES).contains(&(self.root.len as usize)),
+            self.root.kind == 0
+                && (MIN_ROOT_BYTES..=MAX_ROOT_BYTES).contains(&(self.root.len as usize)),
             "directory root exceeds supported framing bounds"
         );
         let bytes = store.read_page(self.root)?;

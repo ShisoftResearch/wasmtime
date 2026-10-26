@@ -14,6 +14,8 @@ const HEADER: usize = 32;
 const CRC: usize = 4;
 const FRAME: usize = 44;
 const LINK_BYTES: usize = GcPageRef::ENCODED_LEN + 8;
+// DGI2 used all sixteen links. DGI3 stores only bitmap-selected links, with
+// the same maximum size, decoded frame capacity, and append-burst ceiling.
 const INDEX_BYTES: usize = HEADER + 16 * LINK_BYTES + CRC;
 const LEAF_MAX: usize = HEADER + 16 * ENTRY_BYTES + CRC;
 const STREAM: u32 = 0x1fff_fffa;
@@ -36,7 +38,7 @@ struct Node {
 }
 
 pub(crate) fn is_page(bytes: &[u8]) -> bool {
-    bytes.starts_with(b"DGL2") || bytes.starts_with(b"DGI2")
+    bytes.starts_with(b"DGL2") || bytes.starts_with(b"DGI2") || bytes.starts_with(b"DGI3")
 }
 
 fn u64_at(bytes: &[u8], at: usize) -> u64 {
@@ -63,7 +65,10 @@ fn check_reference(reference: GcPageRef, level: u8) -> Result<()> {
             (HEADER + CRC + FRAME..=LEAF_MAX + FRAME).contains(&len)
                 && (len - HEADER - CRC - FRAME) % ENTRY_BYTES == 0
         } else {
-            level <= LEVELS && len == INDEX_BYTES + FRAME
+            level <= LEVELS
+                && (HEADER + CRC + FRAME..=INDEX_BYTES + FRAME).contains(&len)
+                && (len - HEADER - CRC - FRAME) % LINK_BYTES == 0
+                && (level == LEVELS || len > HEADER + CRC + FRAME)
         },
         "invalid radix addressed length"
     );
@@ -136,18 +141,28 @@ impl Node {
                 ordinal += 1;
             }
         } else {
+            let compact = bytes.starts_with(b"DGI3");
             ensure!(
-                bitmap == 0 && bytes.len() == INDEX_BYTES,
+                if compact {
+                    bytes.len() == HEADER + bitmap.count_ones() as usize * LINK_BYTES + CRC
+                } else {
+                    bitmap == 0 && bytes.len() == INDEX_BYTES
+                },
                 "invalid radix index framing"
             );
             let mut total = 0u64;
+            let mut encoded_slot = 0;
             for (s, child) in children.iter_mut().enumerate() {
-                let at = HEADER + s * LINK_BYTES;
+                if compact && bitmap & (1 << s) == 0 {
+                    continue;
+                }
+                let at = HEADER + encoded_slot * LINK_BYTES;
+                encoded_slot += 1;
                 let encoded = &bytes[at..at + GcPageRef::ENCODED_LEN];
                 let n = u64_at(&bytes, at + GcPageRef::ENCODED_LEN);
                 if n == 0 {
                     ensure!(
-                        encoded.iter().all(|b| *b == 0),
+                        !compact && encoded.iter().all(|b| *b == 0),
                         "noncanonical empty radix link"
                     );
                 } else {
@@ -237,7 +252,7 @@ fn find(
 
 fn header(level: u8, p: u64, count: u64, bitmap: u16, capacity: usize) -> Vec<u8> {
     let mut bytes = Vec::with_capacity(capacity);
-    bytes.extend_from_slice(if level == 0 { b"DGL2" } else { b"DGI2" });
+    bytes.extend_from_slice(if level == 0 { b"DGL2" } else { b"DGI3" });
     bytes.extend_from_slice(&[level, 0, 0, 0]);
     bytes.extend_from_slice(&p.to_le_bytes());
     bytes.extend_from_slice(&count.to_le_bytes());
@@ -350,19 +365,19 @@ impl RadixBuilder {
         let frame = &self.frames[(level - 1) as usize];
         let p = frame.prefix;
         let mut count = 0u64;
-        for child in frame.children.iter().flatten() {
-            count = count
-                .checked_add(child.count)
-                .context("radix count overflow")?;
-        }
-        let mut bytes = header(level, p, count, 0, INDEX_BYTES);
-        for child in frame.children {
+        let mut bitmap = 0u16;
+        for (s, child) in frame.children.iter().enumerate() {
             if let Some(child) = child {
-                bytes.extend_from_slice(&child.reference.encode());
-                bytes.extend_from_slice(&child.count.to_le_bytes());
-            } else {
-                bytes.extend_from_slice(&[0; LINK_BYTES]);
+                bitmap |= 1 << s;
+                count = count
+                    .checked_add(child.count)
+                    .context("radix count overflow")?;
             }
+        }
+        let mut bytes = header(level, p, count, bitmap, INDEX_BYTES);
+        for child in frame.children.into_iter().flatten() {
+            bytes.extend_from_slice(&child.reference.encode());
+            bytes.extend_from_slice(&child.count.to_le_bytes());
         }
         let link = self.finish_node(store, level, p, count, bytes)?;
         self.frames[(level - 1) as usize].children = [None; 16];

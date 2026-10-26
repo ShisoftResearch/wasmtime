@@ -1,0 +1,83 @@
+{
+  "commit": "fc3bc847e4c8e1f66cebf432537869747ae7ea60",
+  "full_scope_complete": false,
+  "tests": [
+    {
+      "name": "directory-focused",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "directory",
+        "--",
+        "--test-threads=4"
+      ],
+      "passed": 63,
+      "failed": 0,
+      "ignored": 0,
+      "seconds": 2.18,
+      "log": "/tmp/transaction-gc-incremental-directory-targeted-2.log",
+      "log_sha256": "01876ee5651a6fa37d83cf1bcf17b062917b86b641b5103db36e7a478dc8e563"
+    },
+    {
+      "name": "default-library",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4"
+      ],
+      "passed": 1414,
+      "failed": 0,
+      "ignored": 10,
+      "seconds": 44.28,
+      "log": "/tmp/transaction-gc-incremental-directory-default.log",
+      "log_sha256": "2f76e39fc18b6918e72e66fccca248936e7a3b3e5fc7ac6e1133d206c1fc9cd7"
+    },
+    {
+      "name": "mvcc-library",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--features",
+        "transaction-mvcc",
+        "--offline",
+        "-j4"
+      ],
+      "passed": 1553,
+      "failed": 0,
+      "ignored": 10,
+      "seconds": 47.48,
+      "log": "/tmp/transaction-gc-incremental-directory-mvcc.log",
+      "log_sha256": "8c30b2b615704f6b14d36836d81ab6d02a795698a9650bb57c4384bef7cc760d"
+    }
+  ],
+  "fixed_leaf_change": {
+    "test": "one_leaf_mutation_writes_sixteen_nodes_independent_of_heap_size",
+    "unrelated_leaf_counts": [
+      1,
+      64,
+      2048
+    ],
+    "changed_pages": 16,
+    "encoded_bytes": 22528,
+    "scope": "one-entry leaf; unit memory-store accounting, not backend/device bytes"
+  },
+  "maximum_append_burst_encoded_bytes": 24448,
+  "benchmark_status": "Both configurations measured; compact-index optimization required to address small-heap write regression",
+  "limitations": [
+    "Full current-entry traversal and mark/cut writes remain.",
+    "Existing resident runtime metadata and nonobject recovery remain unbounded and are milestone 3 work.",
+    "Application-controlled random metadata writes remain milestone 6 work."
+  ]
+}

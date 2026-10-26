@@ -324,7 +324,7 @@ fn directory_backend_unpublished_radix_chunk_physically_retires_reuses_and_reope
             .unwrap()
             .read_page(orphan.root)
             .unwrap()
-            .starts_with(b"DGI2")
+            .starts_with(b"DGI3")
     );
     let mut scan = GcManifestScanCursor::default();
     while !scan.done {
@@ -443,7 +443,7 @@ fn directory_backend_positional_v1_migrates_to_radix_retires_and_reopens() {
             .unwrap()
             .read_page(manifest.directory_root)
             .unwrap()
-            .starts_with(b"DGI2")
+            .starts_with(b"DGI3")
     );
     assert_ne!(legacy.root.chunk, manifest.directory_root.chunk);
     let report = retire(&mut log, &authority);

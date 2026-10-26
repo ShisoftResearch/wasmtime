@@ -94,5 +94,66 @@ combined predicate now recognizes supported directory pages before falling
 through to cut membership. A memory-store regression and real-file retirement
 fixtures cover this behavior. The full default library suite subsequently passed **1,414 tests**, zero failed,
 ten ignored, in 44.28 seconds (`/tmp/transaction-gc-incremental-directory-default.log`).
-The MVCC suite and identical-workload comparisons remain required before closing
-milestone 2.
+The MVCC library suite passed **1,553 tests**, zero failed, ten ignored, in
+47.48 seconds (`/tmp/transaction-gc-incremental-directory-mvcc.log`).
+The [runtime evidence](gc-evidence/2026-10-26-incremental-directory-runtime.json)
+binds these runs to commit `fc3bc847e4c8e1f66cebf432537869747ae7ea60`.
+
+
+### First measured candidate: fixed-width radix indexes
+
+Clean-checkout default measurements at `fc3bc847e4` completed all 36 GC rows
+and twelve scenario summaries, validated by the frozen schema-3 runner and
+comparison tool. MVCC measurements also completed all 36 rows and twelve summaries on the same
+clean commit. Both runs passed the frozen comparison validator.
+The [measurement evidence](gc-evidence/2026-10-26-incremental-directory-measurements.json)
+records source/ledger hashes and final-round metrics for all cases.
+
+Unchanged directories wrote zero replacement pages in all rounds at both sizes.
+At size 32, GC-call successful mapping writes fell from 32,270 to 27,550 bytes;
+at size 128, from 45,134 to 27,550 bytes. This excludes setup and is explicitly
+application mapping traffic, not device traffic. Whole-scenario totals remain
+available separately in the complete comparison JSON.
+
+The changed-directory measurements exposed a regression: fifteen fixed-width
+ancestor pages cost more than the old small positional tree. In the final
+few-updates round, directory payload rose from 4,504 to 23,744 bytes at size 32
+and from 17,152 to 23,744 bytes at size 128. Root-removal/relocation also increases
+writes. Read traffic increases even for unchanged captures. Fixed-path bounds
+alone do not establish write efficiency. A compact bitmap index encoding is
+being implemented and must be tested/measured as a new candidate; milestone 2
+remains open pending that comparison. The full seven-milestone goal remains active.
+
+
+The compact-format regression is reproduced before the fix in
+`/tmp/transaction-gc-compact-directory-red.log`: the existing public Store
+fixture updated one logical object and wrote sixteen directory pages with
+22,080 payload bytes, failing a new 4 KiB small-update bound. The old 64 KiB
+assertion checked only the coarse burst ceiling and did not prevent this
+amplification. The reproduction ran on the fixed-width commit plus only this
+test assertion; the clean verification checkout was restored afterward.
+
+
+### Compact-index follow-up
+
+The writer now emits `DGI3` bitmap-selected child links and retains explicit
+`DGI2` reads. Fixed-width indexes migrate once; equal `DGL2` leaves remain shared.
+The compact layout preserves stable ranges, counts, exact page identities and
+the already-gated publication/retirement protocol. One-child indexes shrink
+from 1,488 to 168 encoded bytes, without increasing the worst-case 24,448-byte
+append burst or builder reservation.
+
+All **67 directory-focused tests passed**, zero failed, in 1.03 seconds:
+`/tmp/transaction-gc-compact-directory-focused-2.log`. This includes the real
+Store's newly enforced 4 KiB small-update payload bound, independent fixed-width
+fixtures, corrupt/truncated bitmaps, pre-I/O length validation, empty recovery,
+and actual retirement/reuse. The initial integration run exposed an 84-byte
+minimum-root assumption; the supported compact empty root is 80 bytes. The
+format-dispatch guard now admits that framed size while each schema retains
+its structural checks. Physical tests assert the new writer magic.
+
+A 32-object core hot-update test now writes 4,032 payload bytes (4,736 encoded),
+compared with 23,744 payload bytes in the measured fixed-width candidate.
+These are different evidence scopes: the core byte test is not a new end-to-end
+benchmark. Full default/MVCC runs and identical-workload measurements for this
+follow-up remain pending, so milestone 2 stays open.

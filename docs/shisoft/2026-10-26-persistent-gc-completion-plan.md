@@ -378,9 +378,10 @@ tests and finite models alone do not supply them.
 ## Immediate next actions
 
 - [x] Preserve the existing tested baseline and validation evidence in commits.
-- [ ] Establish the measurement ledger and repeatable baseline workloads.
-- [ ] Specify stable-key directory pages, change inputs, sharing, and format handling.
-- [ ] Check incremental-directory publication and shared-page retirement in TLA+.
+- [x] Establish the measurement ledger and repeatable baseline workloads (full
+  component/pin accounting remains open in the execution ledger).
+- [x] Specify stable-key directory pages, change inputs, sharing, and format handling.
+- [x] Check incremental-directory publication and shared-page retirement in TLA+.
 - [ ] Implement milestone 2 with focused recovery and write-amplification tests.
 - [ ] Report the results and remaining limits before advancing to milestone 3.
 

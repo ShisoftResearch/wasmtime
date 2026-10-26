@@ -36,8 +36,12 @@ under exclusive admission. It does not introduce concurrent collection.
   An empty tree has an explicit zero-count root, not a missing root reference.
 
 Directory pages use distinct version-two page magics (`DGL2` leaves and `DGI2`
-indexes). The outer directory manifest continues to carry its addressed root and
-count. Readers explicitly dispatch between version-one positional pages and
+indexes). The first measured writer used fixed-width `DGI2` indexes; the
+follow-up writer uses `DGI3`, with a presence bitmap and only present child
+links. Leaves remain `DGL2`. Both index encodings remain explicitly readable;
+legacy fixed-width indexes migrate once while equal leaves can remain shared.
+Unknown encodings remain errors. The outer directory manifest continues to
+carry its addressed root and count. Readers explicitly dispatch between version-one positional pages and
 version-two stable-key pages. Unknown formats fail validation. Existing positional
 checkpoints are read and migrated through one full new tree construction; their
 pages remain protected until replacement commits. A new tree never embeds an old
@@ -78,7 +82,8 @@ builder allowance. The marking collector remains released while the builder
 and cut builder run in separate phases.
 
 One input step can finish at most a leaf and fifteen index pages. The maximum encoded append burst is 24,448 bytes: one 2,128-byte leaf and
-fifteen 1,488-byte indexes. This fits the existing 64 KiB capture ceiling.
+fifteen maximally populated 1,488-byte indexes. A one-child compact index is
+168 encoded bytes, instead of the original fixed 1,488 bytes. This fits the existing 64 KiB capture ceiling.
 Capture breaks its input loop after an append burst, retaining its source/cursor
 for the next slice. Failed writes poison the builder.
 
@@ -111,6 +116,12 @@ Before runtime implementation, check multiple shared generations, changed leaves
 insertions/deletions, incomplete capture, staged-but-unpublished pages, dependency
 ordering, uncertain outcomes, crashes, and retirement in the new finite model.
 Named negative controls must expose removed safeguards.
+
+The compact index follow-up changes page framing only. It preserves the gated
+stable-key ranges, counts, exact immutable links, dependency publication order,
+and retirement protocol. The finite model abstracts page encoding; it does not
+prove either decoder. Runtime framing, legacy-reader, corruption and byte-count
+tests are required for the new encoding before its measured acceptance.
 
 Then verify the real Store path:
 

@@ -87,7 +87,10 @@ fn durable_gc_public_reuses_unchanged_directory_pages() -> Result<()> {
             (1..=16).contains(&changed.directory_pages_written),
             "one leaf update exceeded its fixed radix path: {changed:?}"
         );
-        assert!(changed.directory_payload_bytes <= 64 * 1024);
+        assert!(
+            changed.directory_payload_bytes <= 4 * 1024,
+            "small update has excessive directory write amplification: {changed:?}"
+        );
         assert_eq!(
             instance
                 .get_typed_func::<(), i32>(&mut store, "value")?
