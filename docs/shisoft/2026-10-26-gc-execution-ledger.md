@@ -511,3 +511,24 @@ Ledger SHA-256: `d906dba590adc621596c4494ddc45c15a53d6286f4dfefc8f2b979bdad29514
 Each measured collection reported 25,458 bytes of GC metadata payload, no
 object-copy bytes and no retired-chunk events. This small smoke validates the
 updated harness, not sustained reclamation or a storage/performance bound.
+
+## Committed copy-origin prepass
+
+The recovery module now exposes a metadata-only ordinary-publication capture.
+It preserves final commit position and transaction entry ordinal, detects
+equal-version conflicts even at identical body addresses, ignores incomplete
+transactions, and rejects corrupt log entries. A binding helper checks the
+shared identity against a caller-validated initial object reference without
+reading that body or inventing layout/checksum evidence.
+
+Focused command: `cargo test -p wasmtime --lib --offline -j4
+[--features transaction-mvcc] copy_origins_ -- --test-threads=4`, shared target.
+Results and source hashes are recorded in
+[copy-origin evidence](gc-evidence/2026-10-26-copy-origins.json). This is a
+building block, not active GCRL2 recovery: the active writer/reader still uses
+retained-origin relocation authority.
+
+Parent review rejected the first prefix-rollover model for selecting the newest
+readable bundle rather than selecting committed authority before validating its
+body. The worker is correcting that model and adding malformed-newest scenarios;
+its earlier 59 passing cases are not an accepted gate for runtime trimming.

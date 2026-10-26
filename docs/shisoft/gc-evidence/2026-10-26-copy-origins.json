@@ -1,0 +1,22 @@
+{
+  "scope": "Eight ordinary origin capture/binding tests only; active certificate publication and prefix retirement remain incomplete.",
+  "results": [
+    {
+      "configuration": "default",
+      "log": "/tmp/transaction-gc-copy-origins-default.log",
+      "sha256": "af0fdd82af3acdfd57a48f7f338d3df4edbd5987f29e01ee54f78759a6864a50",
+      "result": "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 1432 filtered out; finished in 0.00s"
+    },
+    {
+      "configuration": "mvcc",
+      "log": "/tmp/transaction-gc-copy-origins-mvcc.log",
+      "sha256": "06d914da6654d08a6fae0be25310f8fd8c37d1f59382971688ff1133d643e840",
+      "result": "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 1571 filtered out; finished in 0.00s"
+    }
+  ],
+  "source_sha256": {
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/copy_origins.rs": "10a2c7c144f57d3bdbaee6b4e6a58be3f7f8881ef9d2f7b492e64b6eb2f1ebb6",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery.rs": "83bb2d260174520b1ee87cad16bf44a32cef0b50cd2739ff7d4fda1b650ad76b",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_copy.rs": "6588901cb04613d6c84410494ecca9c6a200a480b1644338f15b6e29b6c50078"
+  }
+}

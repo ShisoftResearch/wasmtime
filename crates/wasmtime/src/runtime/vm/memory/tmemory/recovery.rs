@@ -29,6 +29,7 @@ use core::mem::size_of;
 
 pub(crate) mod closed_cuts;
 pub(crate) mod committed_scan;
+pub(crate) mod copy_origins;
 pub(crate) mod external_index;
 pub(crate) mod manifests;
 #[cfg(test)]
