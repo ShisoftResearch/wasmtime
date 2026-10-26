@@ -3,6 +3,9 @@
 #![allow(dead_code)]
 
 mod gc_copy;
+#[cfg(test)]
+mod gc_retirement_recovery_tests;
+mod retirement_repair;
 pub(crate) use super::recovery::{
     certificates::capture_copy_certificates,
     closed_cuts::is_application_log_stream,
@@ -4704,8 +4707,13 @@ impl DaxPmemBlockRegion {
     }
 
     fn rebuild_state_from_image(&mut self) -> Result<()> {
-        self.reset_recovered_state();
         let reserved_metadata_blocks = reserved_metadata_blocks(self.num_blocks())?;
+        // Global preflight precedes every repair write and allocator mutation.
+        // Complete and fence retirement before orphan cleanup loses identities.
+        let retirement_plan = retirement_repair::plan(&self.block_metas, reserved_metadata_blocks)?;
+        let free_runs = retirement_repair::free_runs(&self.block_metas, reserved_metadata_blocks)?;
+        retirement_repair::apply_for_rebuild(self, &retirement_plan, &free_runs)?;
+        self.reset_recovered_state();
         self.mark_blocks_used(0, reserved_metadata_blocks)?;
 
         let mut chunk_tails = BTreeMap::<u32, (u32, u32)>::new();
@@ -4816,7 +4824,7 @@ impl DaxPmemBlockRegion {
                 && kind != BlockKind::Metadata
                 && matches!(state, BlockState::Active | BlockState::Sealed);
             if orphaned_reservation {
-                self.write_block_meta(block, BlockMeta::free())?;
+                self.write_block_meta(block, retirement_repair::orphan_free(meta))?;
                 self.block_entries[block] = BlockEntry::default();
                 if let Some(start) = repair_start {
                     if start + repair_len == block {
@@ -6107,8 +6115,13 @@ impl FileBackedMemoryBlockRegion {
     }
 
     fn rebuild_state_from_image(&mut self) -> Result<()> {
-        self.reset_recovered_state();
         let reserved_metadata_blocks = reserved_metadata_blocks(self.num_blocks())?;
+        // Global preflight precedes every repair write and allocator mutation.
+        // Complete and fence retirement before orphan cleanup loses identities.
+        let retirement_plan = retirement_repair::plan(&self.block_metas, reserved_metadata_blocks)?;
+        let free_runs = retirement_repair::free_runs(&self.block_metas, reserved_metadata_blocks)?;
+        retirement_repair::apply_for_rebuild(self, &retirement_plan, &free_runs)?;
+        self.reset_recovered_state();
         self.mark_blocks_used(0, reserved_metadata_blocks)?;
 
         let mut chunk_tails = BTreeMap::<u32, (u32, u32)>::new();
@@ -6199,7 +6212,7 @@ impl FileBackedMemoryBlockRegion {
                 && kind != BlockKind::Metadata
                 && matches!(state, BlockState::Active | BlockState::Sealed);
             if orphaned_reservation {
-                self.write_block_meta(block, BlockMeta::free())?;
+                self.write_block_meta(block, retirement_repair::orphan_free(meta))?;
                 self.block_entries[block] = BlockEntry::default();
                 if let Some(start) = repair_start {
                     if start + repair_len == block {
@@ -8605,7 +8618,10 @@ mod tests {
             let region = FileBackedMemoryBlockRegion::open_for_test(&path).unwrap();
             assert_eq!(
                 region.block_meta_for_test(orphan_block).unwrap(),
-                BlockMeta::free()
+                BlockMeta {
+                    generation: 7,
+                    ..BlockMeta::free()
+                }
             );
             assert_eq!(region.block_entries[orphan_block].used, 0);
         }
