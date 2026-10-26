@@ -1,0 +1,504 @@
+[
+  {
+    "name": "FreshSafe",
+    "module": "StreamBirth.tla",
+    "config": "FreshSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "FreshLiveness",
+    "module": "StreamBirth.tla",
+    "config": "FreshLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "UnusedLeaseSafe",
+    "module": "StreamBirth.tla",
+    "config": "UnusedLeaseSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "UnusedLeaseLiveness",
+    "module": "StreamBirth.tla",
+    "config": "UnusedLeaseLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "CrossRegionSafe",
+    "module": "StreamBirth.tla",
+    "config": "CrossRegionSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "CrossRegionLiveness",
+    "module": "StreamBirth.tla",
+    "config": "CrossRegionLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "ObservedHighSafe",
+    "module": "StreamBirth.tla",
+    "config": "ObservedHighSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "ObservedHighLiveness",
+    "module": "StreamBirth.tla",
+    "config": "ObservedHighLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "KnownClosedSafe",
+    "module": "StreamBirth.tla",
+    "config": "KnownClosedSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "KnownClosedLiveness",
+    "module": "StreamBirth.tla",
+    "config": "KnownClosedLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "KnownAnchorSafe",
+    "module": "StreamBirth.tla",
+    "config": "KnownAnchorSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "KnownAnchorLiveness",
+    "module": "StreamBirth.tla",
+    "config": "KnownAnchorLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "ProvisionalSafe",
+    "module": "StreamBirth.tla",
+    "config": "ProvisionalSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "ProvisionalLiveness",
+    "module": "StreamBirth.tla",
+    "config": "ProvisionalLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "ObjectOnlySafe",
+    "module": "StreamBirth.tla",
+    "config": "ObjectOnlySafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "ObjectOnlyLiveness",
+    "module": "StreamBirth.tla",
+    "config": "ObjectOnlyLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "UndoOnlySafe",
+    "module": "StreamBirth.tla",
+    "config": "UndoOnlySafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "UndoOnlyLiveness",
+    "module": "StreamBirth.tla",
+    "config": "UndoOnlyLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "BelowFloorSafe",
+    "module": "StreamBirth.tla",
+    "config": "BelowFloorSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "BelowFloorLiveness",
+    "module": "StreamBirth.tla",
+    "config": "BelowFloorLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "MissingZeroSafe",
+    "module": "StreamBirth.tla",
+    "config": "MissingZeroSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "MissingZeroLiveness",
+    "module": "StreamBirth.tla",
+    "config": "MissingZeroLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "MiddleGapSafe",
+    "module": "StreamBirth.tla",
+    "config": "MiddleGapSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "MiddleGapLiveness",
+    "module": "StreamBirth.tla",
+    "config": "MiddleGapLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "KnownResetSafe",
+    "module": "StreamBirth.tla",
+    "config": "KnownResetSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "KnownResetLiveness",
+    "module": "StreamBirth.tla",
+    "config": "KnownResetLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "AnchorReusedSafe",
+    "module": "StreamBirth.tla",
+    "config": "AnchorReusedSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "AnchorReusedLiveness",
+    "module": "StreamBirth.tla",
+    "config": "AnchorReusedLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "MaintenanceSafe",
+    "module": "StreamBirth.tla",
+    "config": "MaintenanceSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "MaintenanceLiveness",
+    "module": "StreamBirth.tla",
+    "config": "MaintenanceLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "UnknownScopeSafe",
+    "module": "StreamBirth.tla",
+    "config": "UnknownScopeSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "UnknownScopeLiveness",
+    "module": "StreamBirth.tla",
+    "config": "UnknownScopeLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "ExhaustionSafe",
+    "module": "StreamBirth.tla",
+    "config": "ExhaustionSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "ExhaustionLiveness",
+    "module": "StreamBirth.tla",
+    "config": "ExhaustionLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "MissingNewestSafe",
+    "module": "StreamBirth.tla",
+    "config": "MissingNewestSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "MissingNewestLiveness",
+    "module": "StreamBirth.tla",
+    "config": "MissingNewestLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "FreshGen1Safe",
+    "module": "StreamBirth.tla",
+    "config": "FreshGen1Safe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "FreshGen1Liveness",
+    "module": "StreamBirth.tla",
+    "config": "FreshGen1Liveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "UnusedLeaseGen1Safe",
+    "module": "StreamBirth.tla",
+    "config": "UnusedLeaseGen1Safe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "UnusedLeaseGen1Liveness",
+    "module": "StreamBirth.tla",
+    "config": "UnusedLeaseGen1Liveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "ProvisionalGen1Safe",
+    "module": "StreamBirth.tla",
+    "config": "ProvisionalGen1Safe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "ProvisionalGen1Liveness",
+    "module": "StreamBirth.tla",
+    "config": "ProvisionalGen1Liveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "DropIssuedHighwater",
+    "module": "StreamBirth.tla",
+    "config": "DropIssuedHighwater.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "HighwaterCoversIssuedNames"
+  },
+  {
+    "name": "KeepUnusedLease",
+    "module": "StreamBirth.tla",
+    "config": "KeepUnusedLease.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "UnusedLeaseRebound"
+  },
+  {
+    "name": "KeepCrossRegion",
+    "module": "StreamBirth.tla",
+    "config": "KeepCrossRegion.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "CrossRegionOldNameRebound"
+  },
+  {
+    "name": "UseScopedFloor",
+    "module": "StreamBirth.tla",
+    "config": "UseScopedFloor.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "FreshNamesAboveCapturedHighwater"
+  },
+  {
+    "name": "AllowBelowFloor",
+    "module": "StreamBirth.tla",
+    "config": "AllowBelowFloor.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "ReaderBirthEligibility"
+  },
+  {
+    "name": "AllowMissingZero",
+    "module": "StreamBirth.tla",
+    "config": "AllowMissingZero.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "ReaderBirthEligibility"
+  },
+  {
+    "name": "AllowMiddleGap",
+    "module": "StreamBirth.tla",
+    "config": "AllowMiddleGap.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "ReaderBirthEligibility"
+  },
+  {
+    "name": "KnownAsGenesis",
+    "module": "StreamBirth.tla",
+    "config": "KnownAsGenesis.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "ReaderKnownDescriptorExact"
+  },
+  {
+    "name": "IgnoreAnchor",
+    "module": "StreamBirth.tla",
+    "config": "IgnoreAnchor.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "ReaderKnownDescriptorExact"
+  },
+  {
+    "name": "AllowMaintenance",
+    "module": "StreamBirth.tla",
+    "config": "AllowMaintenance.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "ReaderBirthEligibility"
+  },
+  {
+    "name": "AllowUnknownScope",
+    "module": "StreamBirth.tla",
+    "config": "AllowUnknownScope.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "ReaderBirthEligibility"
+  },
+  {
+    "name": "EarlyTrim",
+    "module": "StreamBirth.tla",
+    "config": "EarlyTrim.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "NoUncapturedPrefixTrim"
+  },
+  {
+    "name": "OmitPrevious",
+    "module": "StreamBirth.tla",
+    "config": "OmitPrevious.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "CumulativeInventory"
+  },
+  {
+    "name": "OmitBirth",
+    "module": "StreamBirth.tla",
+    "config": "OmitBirth.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "CumulativeInventory"
+  },
+  {
+    "name": "RestoreScoped",
+    "module": "StreamBirth.tla",
+    "config": "RestoreScoped.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "RestoredAllocatorExact"
+  },
+  {
+    "name": "IgnoreObserved",
+    "module": "StreamBirth.tla",
+    "config": "IgnoreObserved.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "RestoredAllocatorExact"
+  },
+  {
+    "name": "SkipRollback",
+    "module": "StreamBirth.tla",
+    "config": "SkipRollback.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "NoUnresolvedAdmission"
+  },
+  {
+    "name": "ApplyProvisional",
+    "module": "StreamBirth.tla",
+    "config": "ApplyProvisional.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "NoUncommittedEffects"
+  },
+  {
+    "name": "WrapName",
+    "module": "StreamBirth.tla",
+    "config": "WrapName.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "CheckedNameExhaustion"
+  },
+  {
+    "name": "ChooseOldSeal",
+    "module": "StreamBirth.tla",
+    "config": "ChooseOldSeal.cfg",
+    "category": "fault",
+    "expect": "invariant",
+    "invariant": "LatestSealBeforeBody"
+  },
+  {
+    "name": "WitnessUnusedLeaseRebinding",
+    "module": "StreamBirth.tla",
+    "config": "WitnessUnusedLeaseRebinding.cfg",
+    "category": "witness",
+    "expect": "invariant",
+    "invariant": "NoUnusedLeaseRebindingWitness"
+  },
+  {
+    "name": "WitnessCrossRegionRebinding",
+    "module": "StreamBirth.tla",
+    "config": "WitnessCrossRegionRebinding.cfg",
+    "category": "witness",
+    "expect": "invariant",
+    "invariant": "NoCrossRegionWitness"
+  },
+  {
+    "name": "WitnessGenerationOneBirth",
+    "module": "StreamBirth.tla",
+    "config": "WitnessGenerationOneBirth.cfg",
+    "category": "witness",
+    "expect": "invariant",
+    "invariant": "NoGenerationOneBirthWitness"
+  },
+  {
+    "name": "WitnessProvisionalRollback",
+    "module": "StreamBirth.tla",
+    "config": "WitnessProvisionalRollback.cfg",
+    "category": "witness",
+    "expect": "invariant",
+    "invariant": "NoProvisionalRollbackWitness"
+  },
+  {
+    "name": "WitnessRepeatedSealRetainedBirth",
+    "module": "StreamBirth.tla",
+    "config": "WitnessRepeatedSealRetainedBirth.cfg",
+    "category": "witness",
+    "expect": "invariant",
+    "invariant": "NoRepeatedSealRetainedBirthWitness"
+  },
+  {
+    "name": "WitnessObservedMaximumRestore",
+    "module": "StreamBirth.tla",
+    "config": "WitnessObservedMaximumRestore.cfg",
+    "category": "witness",
+    "expect": "invariant",
+    "invariant": "NoObservedMaximumRestoreWitness"
+  }
+]

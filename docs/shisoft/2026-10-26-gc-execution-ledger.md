@@ -1274,3 +1274,25 @@ finite model is being prepared for captured global birth floors and monotonic
 fresh names, including unused pre-seal leases and cross-region first use. The
 existing 105-case inventory gate remains unchanged and does not prove that new
 protocol. No runtime birth exception has been enabled yet.
+
+### Post-seal application-stream birth gate
+
+The independent parent run of `scan_stream_birth` matched **68/68** expected
+outcomes: 42 positive checks, 20 unsafe fault controls and six reachability
+witnesses. All 71 executable live/frozen input hashes, 68 log hashes and the TLC
+jar hash were verified against the completed report. Exact commands and hashes
+are in [the evidence record](gc-evidence/2026-10-26-stream-birth-model.json).
+
+This finite extension covers fresh names above the selected global issuance
+floor, unused old leases, cross-region first use, complete sequence-zero replay,
+provisional rollback, cumulative recapture, observed-name restoration and checked
+exhaustion. Known captured streams retain their exact authority; they never fall
+back to genesis. It uses two regions, names 1 through 7, two seals and at most one
+crash along fixed trajectories. It does not prove arbitrary histories, physical
+write ordering or durable reservation of a lease with no durable record.
+
+The gate is accepted for dependent runtime implementation. The existing 105-case
+capture-inventory gate remains unchanged. Production control recovery is still
+disabled; reader classification, allocator restoration and capture publication
+must be integrated and tested before activation. Original Wasmtime/WasmGC
+collector directories were checked against the task baseline and are unchanged.
