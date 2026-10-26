@@ -501,3 +501,13 @@ decisions/copy endpoints. The isolated GCRL2 codec is not yet the active publish
 or recovery scanner. Self-contained committed-copy transfer, class-aware log
 trimming, control rollover, large records/regions and final measurements remain
 required. Do not claim a finite long-run log envelope from these passing suites.
+
+Directory removal committed as `60d07e9e16`. A schema-4 measurement smoke run
+then validated four measurements: unchanged-heap and churn, size 32, two rounds
+each, with successful value/reopen checks. Command: `python3
+tests/transaction_gc_measurements/run.py --ledger /home/shisoft/.cache/wasmtime-gc-measurements/directory-free-smoke.jsonl
+--case unchanged_heap --case churn --sizes 32 --rounds 2`, offline/shared target.
+Ledger SHA-256: `d906dba590adc621596c4494ddc45c15a53d6286f4dfefc8f2b979bdad29514d`.
+Each measured collection reported 25,458 bytes of GC metadata payload, no
+object-copy bytes and no retired-chunk events. This small smoke validates the
+updated harness, not sustained reclamation or a storage/performance bound.
