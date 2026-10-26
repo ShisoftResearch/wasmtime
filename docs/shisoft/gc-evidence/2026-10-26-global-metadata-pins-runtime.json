@@ -1,0 +1,100 @@
+{
+  "base_commit": "96eb2540eb34b64087c3f9443a14422dc31fbf0a",
+  "sources": {
+    "crates/wasmtime/src/runtime/transaction/mod.rs": "33b59c385aa5775617e7155aba8993577b5734d155a6ddce5eecaf44e7d9fe7b",
+    "crates/wasmtime/src/runtime/transaction/persist.rs": "ddbd3734fa01adc3733ab87da7a4080150418c9a290cc248febeaaeb63e44916",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_copy/tests.rs": "3199a45b2ea81c6155f6c61805bff2cca83be9511d2b0063e35e85690a8bae37",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_retirement.rs": "db7e45297e1d8a2823193fa413402e6092935bb1551084d94b4b6aaa254e4385",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_retirement/tests.rs": "4620e8489fbe9b840a42e57c84068540a03f1b19f470eabec1f98a7522904742",
+    "crates/wasmtime/src/runtime/transaction/persist_region_set.rs": "1fc453a06deb8803df8dd1f7af549136a463b981e022f059cb6c50f89fc69a15",
+    "crates/wasmtime/src/runtime/transaction/region_runtime.rs": "4df2dc5e5265cc511da4472eed9876cdb47db4c42574ebc6e6eb02550fe3e1b4",
+    "crates/wasmtime/src/runtime/transaction/region_runtime/source_leases.rs": "93cbbe7bb66d2eb467181f5df60084f4a2208db65d6f4c4369509535105cf755",
+    "crates/wasmtime/src/runtime/transaction/region_runtime/source_leases/tests.rs": "589b72c0aa74d5c1153c133417eac65b3b494f8507c38b9999a6ed14d9720f76",
+    "crates/wasmtime/src/runtime/transaction/state.rs": "30f795a4544230b44c016b71dee9e443dcb5f5d91350c7bdda6a640c12f0fe0b",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs": "0cd186580047ab1fb04a276b3178cc49ac7472156cbed5b1dca8182db79c5947",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery.rs": "c5df75a4046a2ad0ba2559ff1864dd21dcb406f0dfb6bbfc2405ffaaf90b1667",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/committed_scan.rs": "85bc6c5241e9652059bc7404cce8dd7942d666e9fd75d37aafb5cf971b905370",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control.rs": "ed2276d0a9e5626701e6bc5aa0e6e20a90896033ec46d18cae910503779620ed",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/inventory.rs": "1809c195494e7f43a58e74496362918045d9ed726b9c737394aced7b43b0d5b4",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/inventory/tests.rs": "21e4f42e9da2735abbddff6d8d30353cb3e5e8a1548547094975a2a12519e30a",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/nonobject_metadata.rs": "c862a093b84f5aaade107d41967de3c317bf252933b493ea761e25579046eb98",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/nonobject_metadata/tests.rs": "6c7d2e88ec3ada27055dd67032afe088326965d195d382d28a71d0e498995288",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/object_metadata.rs": "eb20fa5da4ab59832cb16c70674d2048c976b1362128a7202595884744d8fa57",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/object_metadata/carried_tests.rs": "2e8b06822ec1b539cef204038b5e851aea99c98f90704e2f17891169644344f5",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/relocations.rs": "f6e4e3f59740a6e08a8bfdd0931644df936cb9e70b0685071b35e11b4ec4aeae"
+  },
+  "source_checkpoint": "cf4454a3e01e31cd8eaf50007a469a3c612c4a44",
+  "environment": {
+    "CARGO_NET_OFFLINE": "true",
+    "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target"
+  },
+  "runs": [
+    {
+      "command": "cargo test --offline -j4 -p wasmtime --lib recovery:: -- --nocapture",
+      "log": "/tmp/transaction-gc-global-metadata-focused-final.log",
+      "sha256": "41fb3d3ebf58521b23e6ed15afcb88de2e93ad592df13c7d9b34bd7ff0afe71b",
+      "exit_code": 0,
+      "result": "test result: ok. 257 passed; 0 failed; 0 ignored; 0 measured; 1407 filtered out; finished in 0.19s"
+    },
+    {
+      "command": "cargo test --offline -j4 -p wasmtime --lib whole_dead_ -- --nocapture",
+      "log": "/tmp/transaction-gc-whole-dead-pins-focused.log",
+      "sha256": "e53fd6e7b5eb45fd0a62d80fd3697b8c30c875218bee552d8b28a20eabd16cee",
+      "exit_code": 0,
+      "result": "test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1658 filtered out; finished in 0.02s"
+    },
+    {
+      "command": "cargo test --offline -j4 -p wasmtime --lib try_retirement_backpressure_ -- --nocapture",
+      "log": "/tmp/transaction-gc-retirement-backpressure-focused.log",
+      "sha256": "3af20a52acb2df5c7ed4f35bc82dd1f644a542cf4cf7b16700a97467d9d41e11",
+      "exit_code": 0,
+      "result": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1663 filtered out; finished in 0.00s"
+    },
+    {
+      "command": "cargo test --offline -j4 -p wasmtime --lib -- --test-threads=4",
+      "log": "/tmp/transaction-gc-global-metadata-pins-full-default.log",
+      "sha256": "69225ee8cae1da0b7e590d647186c3834db7d013c291c71b969f3e31f5ba1ff0",
+      "exit_code": 0,
+      "result": "test result: ok. 1653 passed; 0 failed; 11 ignored; 0 measured; 0 filtered out; finished in 43.10s"
+    },
+    {
+      "command": "cargo test --offline -j4 -p wasmtime --lib --features transaction-mvcc -- --test-threads=4",
+      "log": "/tmp/transaction-gc-global-metadata-pins-full-mvcc.log",
+      "sha256": "3768f7270789db83ae860141fc6a6f23b047617698d3796dfd3122ab9a29fb50",
+      "exit_code": 0,
+      "result": "test result: ok. 1795 passed; 0 failed; 11 ignored; 0 measured; 0 filtered out; finished in 46.97s"
+    }
+  ],
+  "preserved_failures": [
+    {
+      "log": "/tmp/transaction-gc-global-metadata-focused.log",
+      "sha256": "74a36a884a2539d8a75598cf322ecc06a184a4e7951745ea6cfa57fd0c752c19",
+      "exit_code": 101,
+      "reason": "Compile error: test retirement call was ambiguous between two traits; qualified PersistentGcRegion method."
+    },
+    {
+      "log": "/tmp/transaction-gc-global-metadata-focused-fixed.log",
+      "sha256": "65c0fff2b0b1df97d106d9c99cce77f4fb7773e8cf2cce21414a0cb5f62c4aa8",
+      "exit_code": 101,
+      "reason": "256 passed and one assertion failed because candidate conflict diagnostic omitted object/version. Restored diagnostic detail without weakening conflict checks."
+    }
+  ],
+  "post_test_format_only": {
+    "files": {
+      "crates/wasmtime/src/runtime/transaction/persist.rs": {
+        "tested_sha256": "ddbd3734fa01adc3733ab87da7a4080150418c9a290cc248febeaaeb63e44916",
+        "current_sha256": "b10768cdcc39213a2cceafa5226826a8ee1c2302b99bb5085ff90255a78cafce"
+      }
+    },
+    "description": "rustfmt reordered two independent use lines and wrapped one recover(...) call in persist.rs. No behavior changed; all other 20 source hashes equal the tested snapshot."
+  },
+  "limitations": [
+    "Control writer/replay activation remains incomplete; production recovery still rejects control streams.",
+    "Carried fixture physically erases original LP/source and intermediate relocation proofs, but does not allocate/reuse them or retire old control/carrier batches.",
+    "Strict capture requires already validated cut authority; it does not authorize publication or retirement.",
+    "Nonobject canonical scan and global merge are synchronous and retain all committed versions until reduction; no bounded RAM or measured performance improvement claimed.",
+    "Whole-dead injected failures exercise test observers and actual refresh/reuse, not real device power loss.",
+    "Legitimate post-capture stream births need a separate modeled allocation protocol before activation."
+  ],
+  "native_gc_scope": "No changes against baseline517be9f314 in runtime/vm/gc or runtime/gc."
+}

@@ -1218,3 +1218,59 @@ A separate audit found that whole-dead-chunk retirement needs source-pin review;
 the current green suites do not settle that lifetime obligation. Candidate and
 whole-dead-pin implementation workers were released only after the checkpoint
 suites and sparse runs completed.
+
+### Global nonobject selection, carried copies and whole-dead pins
+
+Checkpoint `cf4454a3e0`; [runtime evidence](gc-evidence/2026-10-26-global-metadata-pins-runtime.json)
+records the exact 21-file tested snapshot, commands, log hashes, initial failures
+and the final formatting-only difference in `persist.rs`.
+
+- `8a5e6f0491`: strict capture resumes after opaque certified cuts, rejects
+  abandoned/unresolved uncovered transactions, counts only new final LPs and
+  retains the previous boundary when nothing committed. A single strict scanner
+  replaces the extra raw-entry prepass. Five new tests include covered corrupt
+  bytes, absent prefixes, exact successors and ownership changes after inventory.
+- `50731a5408`: object candidates carry either retained ordinary provenance or
+  opaque selected-control witnesses. Canonical origins and all observed copy
+  serial/predecessor conflicts are checked before selection/liveness. Eight
+  carried-candidate tests include actual physical retirement and erasure of
+  original object/LP and intermediate relocation-proof records before reopen.
+  They do not demonstrate physical reuse or complete old control/carrier rollover.
+- `5b300da1f5`: whole-dead chunk retirement now requires authority borrowed from
+  the real quiescent permit. Atomic intent acquisition protects all span writes,
+  flushes and fences. Pins/intents/capacity yield blocked/incomplete progress
+  without advancing the candidate; errors quarantine exclusion. Five new whole-
+  dead tests plus one registry test cover 17-block spans, aliases, other-region
+  pins, public collection yielding, writable-tail refusal and failure recovery.
+- `cf4454a3e0`: every root/size version retains canonical region/incarnation,
+  final-LP and ordinal provenance. Region parts defer root/size body validation;
+  global merge checks all versions before selecting and reading bodies. Same
+  data pointers do not make separate publications identical. Missing older
+  records cannot block a newer cross-region value, and missing selected records
+  cannot resurrect old values. Fourteen module tests plus a real-file merge
+  regression cover typed empty roots, sizes, carried facts and conflict cases.
+
+Final default library suite: **1653 passed, 0 failed, 11 ignored**, 43.10s.
+Final MVCC library suite: **1795 passed, 0 failed, 11 ignored**, 46.97s.
+Focused recovery: **257 passed**. Whole-dead selector: **6 passed** (five new
+plus an existing test). Atomic retirement backpressure selector: **1 passed**.
+Initial failures were a test-only ambiguous trait call and a conflict diagnostic
+that omitted the expected object/version; both are corrected without relaxing
+runtime validation. Original Wasmtime/WasmGC collectors remain unchanged.
+
+The [sparse-ID measurement report](2026-10-26-gc-sparse-id-measurements.md) is
+preserved in `251eaed7ed`; all twelve referenced artifact hashes were verified.
+It belongs to the earlier tested snapshot, not this later implementation. Sparse
+IDs add two dirty leaf/ancestor paths per collection in the existing GC mark
+encoding, explaining the measured metadata increase exactly; device-write and
+component-RAM observations remain unavailable.
+
+The full goal is still active. Production control replay/capture publication,
+allocator floor restoration, real history/control/PGC rollover, reserves and
+multi-region copying remain incomplete. A newly identified activation obligation
+is legitimate stream birth after a seal: current complete-inventory validation
+rejects unknown streams, while thread leases can allocate/reuse names. A separate
+finite model is being prepared for captured global birth floors and monotonic
+fresh names, including unused pre-seal leases and cross-region first use. The
+existing 105-case inventory gate remains unchanged and does not prove that new
+protocol. No runtime birth exception has been enabled yet.
