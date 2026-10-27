@@ -1671,3 +1671,26 @@ whole completion plan. Cross-runtime execution ownership, complete control
 capture/replay/atomic installation, maintenance-history rollover and sustained
 storage/cost measurements remain open. The design handoff is
 [production orchestration](2026-10-26-control-activation-orchestration.md).
+
+### PGC supersession and abandoned-stream protocol gate
+
+The coordinator independently reproduced all **74 expected outcomes** for the
+new capture-supersession extension: 30 positive checks, 17 fault controls and
+27 reachability witnesses. Every live/frozen input, tool jar and TLC log hash
+was verified. [Exact evidence](gc-evidence/2026-10-27-capture-supersession-gate.json).
+The accepted earlier capture-inventory model remains unchanged.
+
+The model makes the complete selected control seal the sole receipt for resetting
+old PGC state and discharging an immutable abandoned application-stream endpoint.
+It requires resolved uncertain commits, fenced current linear bytes, complete
+durable/host graph coverage, exact endpoint/successor and allocation floors, and
+no live writer, raw-copy or unsettled retirement capability. No abort or extra
+GC completion LP is invented. Recovery before sealing retains old authority;
+recovery afterward uses the new replacement even during partial retirement.
+
+This is a finite two-cycle, three-object, one-crash protocol check. Its producer
+predicates are runtime implementation obligations, not caller assertions or a
+proof of production activation, arbitrary histories or device power-loss safety.
+The first independent run passed but exposed a copied report label; the corrected
+runner was frozen and independently rerun in a fresh output directory. Only the
+correctly labeled second report is the accepted evidence above.

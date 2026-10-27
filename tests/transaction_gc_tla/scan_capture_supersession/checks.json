@@ -1,0 +1,564 @@
+[
+  {
+    "name": "normalSafe",
+    "module": "CaptureSupersession.tla",
+    "config": "normalSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "normalLiveness",
+    "module": "CaptureSupersession.tla",
+    "config": "normalLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "ackAbortSafe",
+    "module": "CaptureSupersession.tla",
+    "config": "ackAbortSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "ackAbortLiveness",
+    "module": "CaptureSupersession.tla",
+    "config": "ackAbortLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "graphSafe",
+    "module": "CaptureSupersession.tla",
+    "config": "graphSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "graphLiveness",
+    "module": "CaptureSupersession.tla",
+    "config": "graphLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "classSafe",
+    "module": "CaptureSupersession.tla",
+    "config": "classSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "classLiveness",
+    "module": "CaptureSupersession.tla",
+    "config": "classLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "ownerSafe",
+    "module": "CaptureSupersession.tla",
+    "config": "ownerSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "ownerLiveness",
+    "module": "CaptureSupersession.tla",
+    "config": "ownerLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "leaseSafe",
+    "module": "CaptureSupersession.tla",
+    "config": "leaseSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "leaseLiveness",
+    "module": "CaptureSupersession.tla",
+    "config": "leaseLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "unknownSafe",
+    "module": "CaptureSupersession.tla",
+    "config": "unknownSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "unknownLiveness",
+    "module": "CaptureSupersession.tla",
+    "config": "unknownLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "rawSafe",
+    "module": "CaptureSupersession.tla",
+    "config": "rawSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "rawLiveness",
+    "module": "CaptureSupersession.tla",
+    "config": "rawLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "intentSafe",
+    "module": "CaptureSupersession.tla",
+    "config": "intentSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "intentLiveness",
+    "module": "CaptureSupersession.tla",
+    "config": "intentLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "endSafe",
+    "module": "CaptureSupersession.tla",
+    "config": "endSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "endLiveness",
+    "module": "CaptureSupersession.tla",
+    "config": "endLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "successorSafe",
+    "module": "CaptureSupersession.tla",
+    "config": "successorSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "successorLiveness",
+    "module": "CaptureSupersession.tla",
+    "config": "successorLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "objectFloorSafe",
+    "module": "CaptureSupersession.tla",
+    "config": "objectFloorSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "objectFloorLiveness",
+    "module": "CaptureSupersession.tla",
+    "config": "objectFloorLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "undoFloorSafe",
+    "module": "CaptureSupersession.tla",
+    "config": "undoFloorSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "undoFloorLiveness",
+    "module": "CaptureSupersession.tla",
+    "config": "undoFloorLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "epochSafe",
+    "module": "CaptureSupersession.tla",
+    "config": "epochSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "epochLiveness",
+    "module": "CaptureSupersession.tla",
+    "config": "epochLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "unfencedSafe",
+    "module": "CaptureSupersession.tla",
+    "config": "unfencedSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "unfencedLiveness",
+    "module": "CaptureSupersession.tla",
+    "config": "unfencedLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "Badgraph",
+    "module": "CaptureSupersession.tla",
+    "config": "Badgraph.cfg",
+    "category": "negative",
+    "expect": "invariant",
+    "invariant": "SealHasCompleteReplacement"
+  },
+  {
+    "name": "Badclass",
+    "module": "CaptureSupersession.tla",
+    "config": "Badclass.cfg",
+    "category": "negative",
+    "expect": "invariant",
+    "invariant": "SealHasCompleteReplacement"
+  },
+  {
+    "name": "Badowner",
+    "module": "CaptureSupersession.tla",
+    "config": "Badowner.cfg",
+    "category": "negative",
+    "expect": "invariant",
+    "invariant": "SealHasCompleteReplacement"
+  },
+  {
+    "name": "Badlease",
+    "module": "CaptureSupersession.tla",
+    "config": "Badlease.cfg",
+    "category": "negative",
+    "expect": "invariant",
+    "invariant": "SealHasCompleteReplacement"
+  },
+  {
+    "name": "Badunknown",
+    "module": "CaptureSupersession.tla",
+    "config": "Badunknown.cfg",
+    "category": "negative",
+    "expect": "invariant",
+    "invariant": "SealHasCompleteReplacement"
+  },
+  {
+    "name": "Badraw",
+    "module": "CaptureSupersession.tla",
+    "config": "Badraw.cfg",
+    "category": "negative",
+    "expect": "invariant",
+    "invariant": "SealHasCompleteReplacement"
+  },
+  {
+    "name": "Badintent",
+    "module": "CaptureSupersession.tla",
+    "config": "Badintent.cfg",
+    "category": "negative",
+    "expect": "invariant",
+    "invariant": "SealHasCompleteReplacement"
+  },
+  {
+    "name": "Badend",
+    "module": "CaptureSupersession.tla",
+    "config": "Badend.cfg",
+    "category": "negative",
+    "expect": "invariant",
+    "invariant": "SealHasCompleteReplacement"
+  },
+  {
+    "name": "Badsuccessor",
+    "module": "CaptureSupersession.tla",
+    "config": "Badsuccessor.cfg",
+    "category": "negative",
+    "expect": "invariant",
+    "invariant": "SealHasCompleteReplacement"
+  },
+  {
+    "name": "BadobjectFloor",
+    "module": "CaptureSupersession.tla",
+    "config": "BadobjectFloor.cfg",
+    "category": "negative",
+    "expect": "invariant",
+    "invariant": "SealHasCompleteReplacement"
+  },
+  {
+    "name": "BadundoFloor",
+    "module": "CaptureSupersession.tla",
+    "config": "BadundoFloor.cfg",
+    "category": "negative",
+    "expect": "invariant",
+    "invariant": "SealHasCompleteReplacement"
+  },
+  {
+    "name": "Badepoch",
+    "module": "CaptureSupersession.tla",
+    "config": "Badepoch.cfg",
+    "category": "negative",
+    "expect": "invariant",
+    "invariant": "SealHasCompleteReplacement"
+  },
+  {
+    "name": "Badunfenced",
+    "module": "CaptureSupersession.tla",
+    "config": "Badunfenced.cfg",
+    "category": "negative",
+    "expect": "invariant",
+    "invariant": "SealHasCompleteReplacement"
+  },
+  {
+    "name": "BadearlyRetire",
+    "module": "CaptureSupersession.tla",
+    "config": "BadearlyRetire.cfg",
+    "category": "negative",
+    "expect": "invariant",
+    "invariant": "OldAuthorityBeforeSeal"
+  },
+  {
+    "name": "BadfakeCommit",
+    "module": "CaptureSupersession.tla",
+    "config": "BadfakeCommit.cfg",
+    "category": "negative",
+    "expect": "invariant",
+    "invariant": "NoFakeCommit"
+  },
+  {
+    "name": "BadreplayOldUndo",
+    "module": "CaptureSupersession.tla",
+    "config": "BadreplayOldUndo.cfg",
+    "category": "negative",
+    "expect": "invariant",
+    "invariant": "NoStaleUndo"
+  },
+  {
+    "name": "WitnessnormalNeverBeforeCrash",
+    "module": "CaptureSupersession.tla",
+    "config": "WitnessnormalNeverBeforeCrash.cfg",
+    "category": "witness",
+    "expect": "invariant",
+    "invariant": "NeverBeforeCrash"
+  },
+  {
+    "name": "WitnessackAbortNeverBeforeCrash",
+    "module": "CaptureSupersession.tla",
+    "config": "WitnessackAbortNeverBeforeCrash.cfg",
+    "category": "witness",
+    "expect": "invariant",
+    "invariant": "NeverBeforeCrash"
+  },
+  {
+    "name": "WitnessnormalNeverAfterCrash",
+    "module": "CaptureSupersession.tla",
+    "config": "WitnessnormalNeverAfterCrash.cfg",
+    "category": "witness",
+    "expect": "invariant",
+    "invariant": "NeverAfterCrash"
+  },
+  {
+    "name": "WitnessackAbortNeverAfterCrash",
+    "module": "CaptureSupersession.tla",
+    "config": "WitnessackAbortNeverAfterCrash.cfg",
+    "category": "witness",
+    "expect": "invariant",
+    "invariant": "NeverAfterCrash"
+  },
+  {
+    "name": "WitnessnormalNeverResolvedAck",
+    "module": "CaptureSupersession.tla",
+    "config": "WitnessnormalNeverResolvedAck.cfg",
+    "category": "witness",
+    "expect": "invariant",
+    "invariant": "NeverResolvedAck"
+  },
+  {
+    "name": "WitnessackAbortNeverResolvedAck",
+    "module": "CaptureSupersession.tla",
+    "config": "WitnessackAbortNeverResolvedAck.cfg",
+    "category": "witness",
+    "expect": "invariant",
+    "invariant": "NeverResolvedAck"
+  },
+  {
+    "name": "WitnessnormalNeverReset",
+    "module": "CaptureSupersession.tla",
+    "config": "WitnessnormalNeverReset.cfg",
+    "category": "witness",
+    "expect": "invariant",
+    "invariant": "NeverReset"
+  },
+  {
+    "name": "WitnessackAbortNeverReset",
+    "module": "CaptureSupersession.tla",
+    "config": "WitnessackAbortNeverReset.cfg",
+    "category": "witness",
+    "expect": "invariant",
+    "invariant": "NeverReset"
+  },
+  {
+    "name": "WitnessnormalNeverReuse",
+    "module": "CaptureSupersession.tla",
+    "config": "WitnessnormalNeverReuse.cfg",
+    "category": "witness",
+    "expect": "invariant",
+    "invariant": "NeverReuse"
+  },
+  {
+    "name": "WitnessackAbortNeverReuse",
+    "module": "CaptureSupersession.tla",
+    "config": "WitnessackAbortNeverReuse.cfg",
+    "category": "witness",
+    "expect": "invariant",
+    "invariant": "NeverReuse"
+  },
+  {
+    "name": "WitnessnormalNeverFullReclaim",
+    "module": "CaptureSupersession.tla",
+    "config": "WitnessnormalNeverFullReclaim.cfg",
+    "category": "witness",
+    "expect": "invariant",
+    "invariant": "NeverFullReclaim"
+  },
+  {
+    "name": "WitnessackAbortNeverFullReclaim",
+    "module": "CaptureSupersession.tla",
+    "config": "WitnessackAbortNeverFullReclaim.cfg",
+    "category": "witness",
+    "expect": "invariant",
+    "invariant": "NeverFullReclaim"
+  },
+  {
+    "name": "WitnessRejectedgraph",
+    "module": "CaptureSupersession.tla",
+    "config": "WitnessRejectedgraph.cfg",
+    "category": "witness",
+    "expect": "invariant",
+    "invariant": "NeverRejected"
+  },
+  {
+    "name": "WitnessRejectedclass",
+    "module": "CaptureSupersession.tla",
+    "config": "WitnessRejectedclass.cfg",
+    "category": "witness",
+    "expect": "invariant",
+    "invariant": "NeverRejected"
+  },
+  {
+    "name": "WitnessRejectedowner",
+    "module": "CaptureSupersession.tla",
+    "config": "WitnessRejectedowner.cfg",
+    "category": "witness",
+    "expect": "invariant",
+    "invariant": "NeverRejected"
+  },
+  {
+    "name": "WitnessRejectedlease",
+    "module": "CaptureSupersession.tla",
+    "config": "WitnessRejectedlease.cfg",
+    "category": "witness",
+    "expect": "invariant",
+    "invariant": "NeverRejected"
+  },
+  {
+    "name": "WitnessRejectedunknown",
+    "module": "CaptureSupersession.tla",
+    "config": "WitnessRejectedunknown.cfg",
+    "category": "witness",
+    "expect": "invariant",
+    "invariant": "NeverRejected"
+  },
+  {
+    "name": "WitnessRejectedraw",
+    "module": "CaptureSupersession.tla",
+    "config": "WitnessRejectedraw.cfg",
+    "category": "witness",
+    "expect": "invariant",
+    "invariant": "NeverRejected"
+  },
+  {
+    "name": "WitnessRejectedintent",
+    "module": "CaptureSupersession.tla",
+    "config": "WitnessRejectedintent.cfg",
+    "category": "witness",
+    "expect": "invariant",
+    "invariant": "NeverRejected"
+  },
+  {
+    "name": "WitnessRejectedend",
+    "module": "CaptureSupersession.tla",
+    "config": "WitnessRejectedend.cfg",
+    "category": "witness",
+    "expect": "invariant",
+    "invariant": "NeverRejected"
+  },
+  {
+    "name": "WitnessRejectedsuccessor",
+    "module": "CaptureSupersession.tla",
+    "config": "WitnessRejectedsuccessor.cfg",
+    "category": "witness",
+    "expect": "invariant",
+    "invariant": "NeverRejected"
+  },
+  {
+    "name": "WitnessRejectedobjectFloor",
+    "module": "CaptureSupersession.tla",
+    "config": "WitnessRejectedobjectFloor.cfg",
+    "category": "witness",
+    "expect": "invariant",
+    "invariant": "NeverRejected"
+  },
+  {
+    "name": "WitnessRejectedundoFloor",
+    "module": "CaptureSupersession.tla",
+    "config": "WitnessRejectedundoFloor.cfg",
+    "category": "witness",
+    "expect": "invariant",
+    "invariant": "NeverRejected"
+  },
+  {
+    "name": "WitnessRejectedepoch",
+    "module": "CaptureSupersession.tla",
+    "config": "WitnessRejectedepoch.cfg",
+    "category": "witness",
+    "expect": "invariant",
+    "invariant": "NeverRejected"
+  },
+  {
+    "name": "WitnessRejectedunfenced",
+    "module": "CaptureSupersession.tla",
+    "config": "WitnessRejectedunfenced.cfg",
+    "category": "witness",
+    "expect": "invariant",
+    "invariant": "NeverRejected"
+  },
+  {
+    "name": "BadStaleWriter",
+    "module": "CaptureSupersession.tla",
+    "config": "BadStaleWriter.cfg",
+    "category": "negative",
+    "expect": "invariant",
+    "invariant": "NoFutureWriter"
+  },
+  {
+    "name": "WitnessPartialRetirementCrash",
+    "module": "CaptureSupersession.tla",
+    "config": "WitnessPartialRetirementCrash.cfg",
+    "category": "witness",
+    "expect": "invariant",
+    "invariant": "NeverPartialRetirementCrash"
+  },
+  {
+    "name": "WitnessAbortPartialRetirementCrash",
+    "module": "CaptureSupersession.tla",
+    "config": "WitnessAbortPartialRetirementCrash.cfg",
+    "category": "witness",
+    "expect": "invariant",
+    "invariant": "NeverPartialRetirementCrash"
+  }
+]
