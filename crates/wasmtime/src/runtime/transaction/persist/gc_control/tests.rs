@@ -72,6 +72,7 @@ fn cut() -> ControlCut {
 }
 fn floors() -> ControlFloors {
     ControlFloors {
+        forgotten_application_commits: 0,
         scope: id().scope,
         next_object_id: 100,
         next_stream_id: 12,
@@ -167,13 +168,16 @@ fn empty_batch_sha256_has_independent_known_answer() {
     let (e, records) = accumulate(vec![]).finish().unwrap();
     assert!(records.is_empty());
     assert_eq!(e.total, 0);
-    // Python hashlib over the specified little-endian envelope (digest zeroed).
+    // Independent Python hashlib input (144-byte envelope, zero digest):
+    // b"wasmtime-transaction-control-closure-v4\0" +
+    // struct.pack("<8sIQQIQQ", b"GCSL0004", 144, 1, 2, 3, 4, 5) + bytes(96).
+    // The 96 zero bytes encode total, seven class counts, and the digest.
     assert_eq!(
         e.digest,
         [
-            0xef, 0x69, 0x55, 0x0c, 0x57, 0x31, 0x8c, 0x07, 0xde, 0xc4, 0xef, 0x01, 0x1c, 0xc4,
-            0xc4, 0xd2, 0xde, 0x8d, 0xfc, 0x0c, 0xcc, 0xc5, 0x06, 0xa6, 0xc0, 0xf7, 0x06, 0x1e,
-            0xbf, 0x03, 0xa3, 0x00
+            0x2c, 0x02, 0x34, 0x74, 0x61, 0xcd, 0xdd, 0x1a, 0xfc, 0x57, 0xed, 0x1b, 0x33, 0xbf,
+            0x1a, 0x0b, 0xe3, 0x4d, 0xe8, 0x36, 0x97, 0xc5, 0x69, 0x77, 0x59, 0x3d, 0xd2, 0xa3,
+            0xb8, 0x43, 0xba, 0xb4
         ]
     );
     assert!(accumulate(vec![]).verify(&e).is_ok());
@@ -718,7 +722,7 @@ fn capture_decoder_checks_counts_frames_policy_and_tags_before_allocation() {
     // Payload: policy, region count, region[20], stream count, stream frame len,
     // then scope[20], stream, state, optional-anchor tag, three floors.
     for (at, value) in [
-        (0, 1),
+        (0, u32::MAX), // v4 policies 0 and 1 are both valid
         (4, u32::MAX),
         (28, u32::MAX),
         (32, u32::MAX),
@@ -839,4 +843,99 @@ fn every_closed_resume_binds_both_data_floors_in_wire_and_closure() {
             assert!(ControlEnvelope::decode(&old).is_err());
         }
     }
+}
+
+#[test]
+fn v4_rejects_v3_envelopes_and_carriers_without_fallback() {
+    let mut c = carriers()[0].encode().unwrap();
+    assert_eq!(&c[..8], b"GCCR0004");
+    c[..8].copy_from_slice(b"GCCR0003");
+    assert!(ControlCarrier::decode(&c).is_err());
+    let (e, _) = accumulate(carriers()).finish().unwrap();
+    let mut bytes = e.encode().unwrap();
+    assert_eq!(&bytes[..8], b"GCSL0004");
+    bytes[..8].copy_from_slice(b"GCSL0003");
+    assert!(ControlEnvelope::decode(&bytes).is_err());
+}
+
+#[test]
+fn v4_endpoint_roundtrip_lengths_and_strict_shape() {
+    let endpoint = CapturedEndpoint {
+        last_log: Some(ControlLogPosition {
+            block: 7,
+            generation: 0,
+            sequence: 2,
+            entry: 0,
+        }),
+        next_log_sequence: 3,
+        next_object_data_sequence: 9,
+        next_undo_data_sequence: 11,
+        application_commits: 0,
+        next_txid: 4,
+    };
+    let mut variants = vec![CapturedStreamState::Abandoned(AbandonedStream {
+        endpoint: endpoint.clone(),
+        last_committed: None,
+    })];
+    for replacement in [
+        MaintenanceReplacement::Pgc { through_epoch: 4 },
+        MaintenanceReplacement::PreviousControl,
+        MaintenanceReplacement::PreviousCarriers,
+    ] {
+        for resume in [
+            MaintenanceResume::EmptyFrontier,
+            MaintenanceResume::RequiredTail(ControlLogPosition {
+                block: 8,
+                generation: 0,
+                sequence: 3,
+                entry: 0,
+            }),
+        ] {
+            variants.push(CapturedStreamState::SupersededPrefix(MaintenancePrefix {
+                endpoint: endpoint.clone(),
+                resume,
+                replacement,
+            }));
+        }
+    }
+    for state in variants {
+        let stream = match &state {
+            CapturedStreamState::Abandoned(_) => 7,
+            CapturedStreamState::SupersededPrefix(p) => match p.replacement {
+                MaintenanceReplacement::Pgc { .. } => super::super::gc_pages::PAGED_GC_STREAM,
+                MaintenanceReplacement::PreviousControl => {
+                    crate::runtime::vm::block_region::GC_CONTROL_STREAM
+                }
+                MaintenanceReplacement::PreviousCarriers => {
+                    crate::runtime::vm::block_region::GC_CARRIER_STREAM
+                }
+            },
+            _ => unreachable!(),
+        };
+        let value = CapturedStream {
+            scope: ControlScope {
+                incarnation_high: 1,
+                incarnation_low: 2,
+                region: 0,
+            },
+            stream,
+            state,
+        };
+        value.validate().unwrap();
+        let mut bytes = Vec::new();
+        value.encode(&mut bytes);
+        assert_eq!(bytes.len(), value.encoded_len());
+        let mut r = Reader::new(&bytes);
+        assert_eq!(CapturedStream::decode(&mut r).unwrap(), value);
+        r.end().unwrap();
+        for n in 0..bytes.len() {
+            assert!(CapturedStream::decode(&mut Reader::new(&bytes[..n])).is_err());
+        }
+    }
+    let mut bad = endpoint.clone();
+    bad.next_log_sequence = 4;
+    assert!(bad.validate().is_err());
+    let mut bad = endpoint;
+    bad.next_txid = 0;
+    assert!(bad.validate().is_err());
 }

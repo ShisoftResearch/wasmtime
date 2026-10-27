@@ -7,7 +7,9 @@ use super::{
     GcCopyCertificate, GcCopyOriginIndex, GcCopyProvenance, GcCopyScope, GcObjectRecordRef,
 };
 use crate::prelude::*;
-use crate::runtime::vm::block_region::OrdinaryCopyOrigin;
+use crate::runtime::vm::block_region::{
+    OrdinaryCopyOrigin, SelectedCopyMetadata, ValidatedControlBundle,
+};
 use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
 
@@ -21,6 +23,39 @@ pub(crate) struct GcCopyContext {
 }
 
 impl GcCopyContext {
+    /// Join exactly the selected authority's opaque carried proofs with its
+    /// authenticated uncovered suffix. Neither an absent predecessor nor an
+    /// absent ordinary LP is replaced by an invented ordinary publication.
+    pub(crate) fn from_selected_scans(
+        selected: &ValidatedControlBundle,
+        metadata: SelectedCopyMetadata,
+    ) -> Result<Self> {
+        let (ordinary, carried, mut committed) = metadata.into_parts();
+        for witness in carried {
+            ensure!(
+                witness.batch() == selected.id(),
+                "GC copy context witness belongs to another selected batch"
+            );
+            committed.push(*witness.certificate());
+        }
+        committed.sort_by_key(|c| (GcCopyScope::of(c.expected), c.serial));
+        let mut context = Self::from_scans(ordinary, committed)?;
+        for floor in selected.floors() {
+            context.observe_serial_floor(
+                GcCopyScope {
+                    incarnation_high: floor.scope.incarnation_high,
+                    incarnation_low: floor.scope.incarnation_low,
+                    region: floor.scope.region,
+                },
+                floor
+                    .next_copy_serial
+                    .checked_sub(1)
+                    .context("selected GC copy serial floor is zero")?,
+            )?;
+        }
+        Ok(context)
+    }
+
     /// Caller supplies complete, stable ordinary scans and certificates whose
     /// committed LP/envelope/scope the scanner has already validated. Order
     /// must increase per object's retained chain, apart from exact replays.
@@ -29,6 +64,23 @@ impl GcCopyContext {
         ordinary: OrdinaryCopyOriginMaps,
         committed: Vec<GcCopyCertificate>,
     ) -> Result<Self> {
+        // Ordinary identity is global across the cohort. This check must run
+        // even with no certificates, and before selecting any live source.
+        // Borrow the existing entries; do not clone the canonical maps.
+        let mut global = BTreeMap::new();
+        for region in &ordinary {
+            for (&key, origin) in region {
+                if let Some(previous) = global.insert(key, origin) {
+                    ensure!(
+                        previous == origin,
+                        "distinct committed ordinary origins for object {} version {}",
+                        key.0,
+                        key.1
+                    );
+                }
+            }
+        }
+        drop(global);
         let mut context = Self {
             ordinary,
             copies: GcCopyOriginIndex::new(),
@@ -285,5 +337,46 @@ mod tests {
         };
         assert!(GcCopyContext::from_scans(ordinary.clone(), vec![a, c]).is_err());
         assert!(GcCopyContext::from_scans(ordinary, vec![a, b, c]).is_ok());
+    }
+
+    /// Two independent real storage incarnations publish the same logical
+    /// version. No certificate exists to trigger a later binding check; neither
+    /// publication can disappear merely because liveness selected the other.
+    #[test]
+    fn real_cross_region_ordinary_conflict_rejects_without_any_certificates() {
+        fn capture(region_index: u32, object: u64) -> BTreeMap<(u64, u32), OrdinaryCopyOrigin> {
+            let directory = tempfile::tempdir().unwrap();
+            let mut region = FileBackedMemoryBlockRegion::create_for_test(
+                &directory.path().join("ordinary-no-copy"),
+                32,
+            )
+            .unwrap();
+            let mut entry =
+                TxLogEntry::new((6u64 << 60) | object, 7, (8 << 1) | 1, u32::MAX - 1, 32);
+            entry.set_data_block_generation(3).unwrap();
+            entry.seal_crc32();
+            let stream = region.stream_cursor(3);
+            let block = region.append_log_entry(stream, entry).unwrap();
+            region.flush_log_block(block).unwrap();
+            region.fence().unwrap();
+            capture_copy_origins(
+                &region.view(),
+                region_index,
+                &discover_streams(&region.view()).unwrap(),
+            )
+            .unwrap()
+        }
+        let first = capture(0, 42);
+        let second = capture(1, 42);
+        assert_ne!(first[&(42, 7)], second[&(42, 7)]);
+        let error = GcCopyContext::from_scans(vec![first.clone(), second], vec![]).unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("distinct committed ordinary origins for object 42 version 7")
+        );
+        // Region membership itself is not an error: distinct logical objects
+        // in independent mapped slots remain valid metadata-only input.
+        GcCopyContext::from_scans(vec![first, capture(1, 43)], vec![]).unwrap();
     }
 }

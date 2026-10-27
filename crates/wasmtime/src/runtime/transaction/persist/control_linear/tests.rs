@@ -1,0 +1,341 @@
+//! Actual owner-backed linear rollback and typed capture proof. No mocked
+//! commit bits or decoded receipt can mint ReconciledLinearCapture here.
+use super::*;
+mod region_set_tests;
+mod pgc_tests;
+use crate::runtime::transaction::region_runtime::{
+    PersistentGcRegionAdmission, RegionStoreAttachment,
+};
+use crate::runtime::transaction::{PendingGranuleUndo, TMEMORY_GRANULE_SIZE};
+use crate::runtime::vm::block_region::{
+    CapturedNonobjects, MappingIoFaultKind, MappingIoFaultTiming, inject_mapping_io_fault,
+    io_measurement,
+};
+
+struct Fixture {
+    _directory: tempfile::TempDir,
+    runtime: TransactionRegionRuntime,
+    _attachment: RegionStoreAttachment,
+    log: TxDurableLog,
+    native_alias: FileBackedMemoryBlockRegion,
+    memory: TMemory,
+    config: TransactionConfig,
+    linear_path: std::path::PathBuf,
+    log_path: std::path::PathBuf,
+}
+impl Fixture {
+    fn new() -> Result<Self> {
+        let directory = tempfile::tempdir()?;
+        let linear_path = directory.path().join("linear");
+        let log_path = directory.path().join("transactions");
+        let runtime = TransactionRegionRuntime::default();
+        let attachment = runtime.attach_store_for_test();
+        let owner = runtime.storage_execution_owner()?;
+        let log =
+            TxDurableLog::create_file_backed_for_execution(&log_path, 32, None, owner.clone())?;
+        let create = TransactionConfig::with_file_backed_tmemory_path(linear_path.clone())?;
+        let mut memory = TMemory::new_with_execution_owner(create, 1, Some(1), owner)?;
+        memory.commit_range(0, &vec![10; TMEMORY_GRANULE_SIZE])?;
+        let config =
+            TransactionConfig::with_file_backed_tmemory_existing_path(linear_path.clone())?;
+        let native_alias = FileBackedMemoryBlockRegion::open_with_execution_owner(
+            &log_path,
+            Some(runtime.storage_execution_owner()?),
+        )?;
+        Ok(Self {
+            _directory: directory,
+            runtime,
+            _attachment: attachment,
+            log,
+            native_alias,
+            memory,
+            config,
+            linear_path,
+            log_path,
+        })
+    }
+
+    /// The real prepared/bound sink determines actual stream identity before
+    /// the publisher writes undo and before the in-place linear mutation.
+    fn publish_write(&mut self, txid: u32, bytes: u8, commit: bool, granule: u64) -> Result<u32> {
+        let replacement = vec![bytes; TMEMORY_GRANULE_SIZE];
+        let undo = self
+            .memory
+            .prepare_tmemory_undo_record(None, 0, granule, &replacement)?;
+        self.publish_undo_and_write(txid, undo, Some((granule, replacement)), commit)
+    }
+    fn publish_undo_and_write(
+        &mut self,
+        txid: u32,
+        undo: PendingGranuleUndo,
+        replacement: Option<(u64, Vec<u8>)>,
+        commit: bool,
+    ) -> Result<u32> {
+        let target = self.log.prepare_publication_target(&self.runtime)?;
+        let segment = self.runtime.acquire_log_segment()?;
+        let (segment, binding) = target.bind(&self.runtime, segment, txid)?;
+        let stream = binding.stream_id();
+        {
+            let mut sink = self.log.bound_stream_sink(&binding)?;
+            let mut publisher = StreamPublisher::new(&mut sink, stream, binding.txid());
+            let marker = publisher.publish_tmemory_undo_before_in_place_write(&undo)?;
+            if let Some((granule, bytes)) = replacement {
+                self.memory.commit_staged_tmemory_granule(granule, &bytes)?;
+            }
+            if commit {
+                publisher.publish_commit_lp(marker)?;
+            }
+        }
+        drop(binding);
+        self.runtime.retire_log_segment_pending_cleanup(segment)?;
+        Ok(stream)
+    }
+    fn capture(&mut self) -> Result<(PersistentGcRegionAdmission, CaptureBarrier<'static>)> {
+        self.log.bootstrap_publication_allocator(&self.runtime)?;
+        let admission = self.runtime.begin_durable_gc_with_policy()?;
+        self.runtime.set_durable_gc_pending(true)?;
+        let session = self.runtime.begin_capture_session(admission.permit())?;
+        let mut preparation = self
+            .log
+            .begin_control_preparation(admission.permit(), session)?;
+        let barrier = preparation.into_capture(admission.permit())?;
+        Ok((admission, barrier))
+    }
+    fn granule(&self) -> Result<Vec<u8>> {
+        self.memory.read_committed(0..TMEMORY_GRANULE_SIZE)
+    }
+    fn assert_excluded(
+        &mut self,
+        barrier: &CaptureBarrier<'_>,
+        reader: &GcPageReader,
+    ) -> Result<()> {
+        barrier.validate_reader(reader)?;
+        ensure!(
+            self.runtime.begin_user_transaction_region().is_err(),
+            "user admission escaped capture"
+        );
+        ensure!(
+            self.log.prepare_publication_target(&self.runtime).is_err(),
+            "publication escaped capture"
+        );
+        let bytes = std::fs::read(&self.log_path)?;
+        let error = self
+            .native_alias
+            .alloc_log_block(0x2000_0040, 0)
+            .unwrap_err();
+        ensure!(
+            format!("{error:#}").contains("excluded by a capture"),
+            "{error:#}"
+        );
+        ensure!(
+            std::fs::read(&self.log_path)? == bytes,
+            "native alias changed excluded storage"
+        );
+        Ok(())
+    }
+}
+
+#[test]
+fn typed_linear_capture_reconciles_real_provisional_undo_and_fences_actual_bytes() -> Result<()> {
+    let _measurement = io_measurement::begin();
+    let mut f = Fixture::new()?;
+    let stream = f.publish_write(11, 99, false, 0)?;
+    assert_eq!(f.granule()?, vec![99; TMEMORY_GRANULE_SIZE]);
+    let (admission, barrier) = f.capture()?;
+    let reader = f.log.gc_page_reader()?;
+    let strict_error = CapturedNonobjects::read(&barrier, &reader, 0).unwrap_err();
+    assert!(format!("{strict_error:#}").contains("unresolved application transaction"));
+    let before = io_measurement::snapshot();
+    let proof =
+        f.log
+            .reconcile_linear_for_capture(&f.runtime, admission.permit(), &barrier, &f.config)?;
+    let after = io_measurement::snapshot();
+    assert_eq!(proof.rollback_bytes(), TMEMORY_GRANULE_SIZE as u64);
+    assert_eq!(
+        after.write_successful_bytes - before.write_successful_bytes,
+        TMEMORY_GRANULE_SIZE as u64
+    );
+    assert_eq!(
+        after.flush_successful_requested_bytes - before.flush_successful_requested_bytes,
+        TMEMORY_GRANULE_SIZE as u64
+    );
+    assert!(
+        after.fence_all_successful_calls + after.fence_data_successful_calls
+            > before.fence_all_successful_calls + before.fence_data_successful_calls
+    );
+    assert_eq!(f.granule()?, vec![10; TMEMORY_GRANULE_SIZE]);
+    assert_eq!(
+        &std::fs::read(&f.linear_path)?[..TMEMORY_GRANULE_SIZE],
+        &vec![10; TMEMORY_GRANULE_SIZE]
+    );
+    proof.validate(&barrier, &reader)?;
+    assert!(
+        CapturedNonobjects::read_reconciled(&barrier, &reader, 0, &proof)?
+            .payloads()
+            .is_empty()
+    );
+    assert!(
+        f.log
+            .recover_region_snapshot()?
+            .unwrap()
+            .application_frontier
+            .get(&stream)
+            .is_none()
+    );
+    f.assert_excluded(&barrier, &reader)?;
+    Ok(())
+}
+
+#[test]
+fn typed_linear_capture_unsealed_two_streams_preserve_later_committed_update() -> Result<()> {
+    let _measurement = io_measurement::begin();
+    let mut f = Fixture::new()?;
+    let abandoned = f.publish_write(11, 99, false, 0)?;
+    let committed = f.publish_write(12, 50, true, 0)?;
+    assert_ne!(abandoned, committed);
+    let recovered = f.log.recover_region_snapshot()?.unwrap();
+    assert!(recovered.selected_control().is_none());
+    assert!(recovered.tmemory_undo_rollbacks.is_empty());
+    assert_eq!(
+        recovered.application_frontier,
+        BTreeMap::from([(committed, 1)])
+    );
+    let (admission, barrier) = f.capture()?;
+    let reader = f.log.gc_page_reader()?;
+    assert!(CapturedNonobjects::read(&barrier, &reader, 0).is_err());
+    let before = io_measurement::snapshot();
+    let proof =
+        f.log
+            .reconcile_linear_for_capture(&f.runtime, admission.permit(), &barrier, &f.config)?;
+    let after = io_measurement::snapshot();
+    assert_eq!(proof.rollback_bytes(), 0);
+    assert_eq!(after.write_attempted_calls, before.write_attempted_calls);
+    assert_eq!(after.flush_attempted_calls, before.flush_attempted_calls);
+    assert_eq!(f.granule()?, vec![50; TMEMORY_GRANULE_SIZE]);
+    CapturedNonobjects::read_reconciled(&barrier, &reader, 0, &proof)?;
+    f.assert_excluded(&barrier, &reader)?;
+    Ok(())
+}
+
+#[test]
+fn typed_linear_capture_malformed_late_undo_preflights_before_any_rollback_write() -> Result<()> {
+    let _measurement = io_measurement::begin();
+    let mut f = Fixture::new()?;
+    f.publish_write(11, 99, false, 0)?;
+    // Genuine publisher, valid CRC/body framing; invalid actual rollback extent
+    // is a deliberate corruption fixture, not a fictitious commit decision.
+    let malformed = PendingGranuleUndo::tmemory(0x1000_0000_0000_0001, 1, vec![7; 3]);
+    f.publish_undo_and_write(12, malformed, None, false)?;
+    let (admission, barrier) = f.capture()?;
+    let reader = f.log.gc_page_reader()?;
+    let bytes = std::fs::read(&f.linear_path)?;
+    let log_bytes = std::fs::read(&f.log_path)?;
+    let before = io_measurement::snapshot();
+    let error = f
+        .log
+        .reconcile_linear_for_capture(&f.runtime, admission.permit(), &barrier, &f.config)
+        .unwrap_err();
+    assert!(
+        format!("{error:#}").contains("rollback length differs"),
+        "{error:#}"
+    );
+    let after = io_measurement::snapshot();
+    assert_eq!(after.write_attempted_calls, before.write_attempted_calls);
+    assert_eq!(after.flush_attempted_calls, before.flush_attempted_calls);
+    assert_eq!(
+        after.fence_all_attempted_calls,
+        before.fence_all_attempted_calls
+    );
+    assert_eq!(
+        after.fence_data_attempted_calls,
+        before.fence_data_attempted_calls
+    );
+    assert_eq!(std::fs::read(&f.linear_path)?, bytes);
+    assert_eq!(std::fs::read(&f.log_path)?, log_bytes);
+    assert_eq!(f.granule()?, vec![99; TMEMORY_GRANULE_SIZE]);
+    f.assert_excluded(&barrier, &reader)?;
+    Ok(())
+}
+
+#[test]
+fn typed_linear_capture_proof_rejects_another_actual_backing() -> Result<()> {
+    let mut first = Fixture::new()?;
+    first.publish_write(11, 99, false, 0)?;
+    let (admission, barrier) = first.capture()?;
+    let proof = first.log.reconcile_linear_for_capture(
+        &first.runtime,
+        admission.permit(),
+        &barrier,
+        &first.config,
+    )?;
+    let mut second = Fixture::new()?;
+    let (_other_admission, other_barrier) = second.capture()?;
+    let other_reader = second.log.gc_page_reader()?;
+    let error = proof.validate(&other_barrier, &other_reader).unwrap_err();
+    assert!(
+        format!("{error:#}").contains("metadata changed"),
+        "{error:#}"
+    );
+    assert!(CapturedNonobjects::read_reconciled(&other_barrier, &other_reader, 0, &proof).is_err());
+    second.assert_excluded(&other_barrier, &other_reader)?;
+    assert_eq!(first.granule()?, vec![10; TMEMORY_GRANULE_SIZE]);
+    assert_eq!(second.granule()?, vec![10; TMEMORY_GRANULE_SIZE]);
+    Ok(())
+}
+
+#[test]
+fn typed_linear_capture_actual_mapping_failures_mint_no_proof_and_keep_aliases_excluded()
+-> Result<()> {
+    let _measurement = io_measurement::begin();
+    for kind in [
+        MappingIoFaultKind::Write,
+        MappingIoFaultKind::Flush,
+        MappingIoFaultKind::FenceData,
+    ] {
+        for timing in [MappingIoFaultTiming::Before, MappingIoFaultTiming::After] {
+            let mut f = Fixture::new()?;
+            f.publish_write(11, 99, false, 0)?;
+            let (admission, barrier) = f.capture()?;
+            let reader = f.log.gc_page_reader()?;
+            let key = StorageBackingPin::open_existing(&f.linear_path)?
+                .key()
+                .clone();
+            let fault = inject_mapping_io_fault(key, kind, 1, timing);
+            let error = f
+                .log
+                .reconcile_linear_for_capture(&f.runtime, admission.permit(), &barrier, &f.config)
+                .unwrap_err();
+            assert!(
+                format!("{error:#}").contains("injected actual mapping"),
+                "{kind:?} {timing:?}: {error:#}"
+            );
+            // Before-write fails with 99 still visible. Other failures include
+            // a real rollback write; a lost flush/fence acknowledgment still
+            // cannot mint a proof or release the same capture/session exclusion.
+            let expected =
+                if kind == MappingIoFaultKind::Write && timing == MappingIoFaultTiming::Before {
+                    99
+                } else {
+                    10
+                };
+            assert_eq!(f.granule()?, vec![expected; TMEMORY_GRANULE_SIZE]);
+            f.assert_excluded(&barrier, &reader)?;
+            assert!(CapturedNonobjects::read(&barrier, &reader, 0).is_err());
+            drop(fault);
+            // Resolve uncertainty by an actual successful repeat under the
+            // still-held authority, never by converting the failed Result.
+            let proof = f.log.reconcile_linear_for_capture(
+                &f.runtime,
+                admission.permit(),
+                &barrier,
+                &f.config,
+            )?;
+            assert_eq!(proof.rollback_bytes(), TMEMORY_GRANULE_SIZE as u64);
+            assert_eq!(f.granule()?, vec![10; TMEMORY_GRANULE_SIZE]);
+            proof.validate(&barrier, &reader)?;
+            CapturedNonobjects::read_reconciled(&barrier, &reader, 0, &proof)?;
+            f.assert_excluded(&barrier, &reader)?;
+        }
+    }
+    Ok(())
+}

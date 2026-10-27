@@ -28,6 +28,18 @@ pub(crate) struct PublicationBootstrapRegion {
     mapped: MappedGcReadBackend,
 }
 
+impl PublicationBootstrapRegion {
+    pub(super) fn coordinator_slot(&self) -> &Arc<AppendPolicySlot> {
+        &self.slot
+    }
+    pub(crate) fn backing_key(&self) -> &StorageCoordinationKey {
+        &self.backing
+    }
+    pub(crate) fn operation_lock(&self) -> Arc<Mutex<()>> {
+        self.operation.clone()
+    }
+}
+
 impl TxDurableLog {
     /// Reconcile observed headers, selected floors, and process-local unused
     /// issuance BEFORE first user admission. Every call revalidates the full

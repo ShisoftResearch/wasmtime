@@ -160,7 +160,9 @@ pub(crate) use promotion::{
     OrdinaryGcPromotionAdapter, OrdinaryGcPromotionSource, OrdinaryGcPromotionValue,
 };
 pub(crate) use region_runtime::{
-    DurableStreamIssuer, PersistentGcRegionPermit, TransactionRegionRuntime,
+    DurableStreamIssuer, PersistentGcCaptureSession, PersistentGcRegionPermit, TransactionRegionRuntime,
+    PreparedControlRuntimeAuthority,
+    DurableStreamAllocatorSnapshot, SourceKey,
 };
 use type_layout::TypeLayoutId;
 #[cfg(test)]

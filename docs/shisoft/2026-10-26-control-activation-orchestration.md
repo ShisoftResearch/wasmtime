@@ -1,11 +1,11 @@
 # Production control capture and recovery activation: implementation proposal
 
-Status: inspected implementation, not an activation or milestone-completion
-claim. No runtime changes accompany this document. The 138-case allocation
-extension was independently accepted and committed as `f0ef7266c3`; the gate
-remains frozen. The existing
-completion plan's milestone 2 remains incomplete until actual-file recovery
-works after original LP/history retirement and reuse.
+Status: historical implementation proposal. Its missing-join table and proposed
+APIs describe the pre-activation baseline, not current executable behavior.
+The active capture/recovery/retirement implementation and remaining completion
+work are recorded in [the runtime checkpoint](2026-10-27-scan-gc-runtime.md) and
+[execution ledger](2026-10-26-gc-execution-ledger.md). The accepted 138-case
+allocation gate remains unchanged. This proposal is retained as design history.
 
 Path shorthand below uses `crates/wasmtime/src/runtime/` as the base:
 `recovery/` and `block_region/` are under `vm/memory/tmemory/`;
@@ -275,6 +275,74 @@ after Store detachment, accepted metadata-only issuer aliases, and permitted
 shared-runtime attachment with the existing multi-Store GC rejection. No runtime
 changes are made while the current tests run; producer activation must await this
 proof or a concrete existing equivalent demonstrated by its owner.
+
+## Abandoned streams: required finite-history producer input
+
+Verified in the current code: `TxLogEntryRole` has only TObjectPub, TMemoryUndo
+and Gc. `persist.rs::StreamPublisher::abort_transaction` is a no-op; its
+`abort_does_not_publish_lp` test asserts zero final LPs. `state.rs::abort` /
+`clear_active` release workspace/lease state, while
+`region_runtime.rs::release_log_segment` changes RAM accounting and burns the
+numeric name. None of these operations produces a durable abort certificate.
+`clear_active` correctly rejects uncertain commit outcomes rather than guessing
+that they aborted.
+
+Recovery's `replay_stream` collects loose-end undo at txid changes and stream end;
+`loose_end_tmemory_undo_rollbacks` reads undo payloads.
+`TMemory::apply_recovered_tmemory_undo_rollbacks` restores selected granules via
+`commit_range_within_capacity`; the file-backed implementation writes, flushes
+and fences. That is a storage effect, not a durable closed-stream descriptor.
+The existing recovery helper skips invalid-generation undo references; it cannot
+by itself certify that a missing undo obligation was safely discharged.
+
+`capture_nonobjects::require_complete_transactions` and `closed_cuts` therefore
+correctly reject provisional/abandoned transactions. But keeping that as the only
+capture path strands immutable streams after ordinary abort churn. Retaining
+those streams forever is not the completion protocol.
+
+Proposed extension, requiring protocol/schema review before implementation:
+
+1. Under real execution-owner/admission exclusion, enumerate every physical LP
+   transaction, including abandoned interior transactions and terminal provisionals.
+   Resolve uncertain final-LP publication using actual committed metadata. Require
+   no assigned writer lease/token for a stream certified permanently closed.
+2. Derive complete current linear state across committed and aborted transactions.
+   Resolve rollback and deferred cleanup, validate required undo bodies, and fence
+   correct current bytes and size before sealing. Do not blindly replay an old
+   abandoned undo over a later committed update. Missing required evidence is an
+   error; an earlier selected discharge can replace it only through actual authority.
+3. The private producer returns an opaque abandoned-stream discharge tied to the
+   exact scoped physical endpoint: header generations/sequences/counts and observed
+   transaction identities, committed prefix/count (possibly absent/zero), paired
+   object/undo floors, and global name floor preventing rebirth. Include complete
+   object/root/table/size replacement coverage for any committed entries in the
+   same stream. Uncommitted object/root bodies never become publications.
+4. Encode that endpoint as a distinct capture state, not `Closed(ControlCut)` with
+   a fabricated final LP, and not `GenesisRetained` forever. The complete selected
+   control seal is the durable discharge receipt; no per-abort receipt is required
+   merely because the original stream lacked an Abort role. Reader validation must
+   distinguish retained endpoint validation from legitimately fully retired bytes.
+5. Only after verified selected closure and atomic installation may physical
+   log/object/undo extents retire. Until sealing, old undo/restart evidence stays
+   usable; after sealing, readers must exclude discharged provisional undo so it
+   cannot roll back the new authoritative linear state. Stale writers cannot
+   reopen the certified abandoned name. Descriptor omission is a later forgetting
+   transition, not automatic permission from this discharge.
+
+Keep the ordinary committed scanner strict. Add a producer-side raw transaction
+classification/discharge path and a typed selected replay-plan consumer; never a
+`skip_incomplete` boolean. The capture model currently rejects pending/abandoned
+capture unless resolved, but does not encode a certified physical provisional end.
+That distinction needs an explicit finite transition/control before activation.
+
+Actual-file acceptance: repeat undo-before-in-place-write followed by abort on
+fresh names; include abandoned A then committed B, same-granule later commits,
+provisional object/root records, and uncertain final-LP acknowledgment. Seal a
+complete replacement, retire and reuse every discharged extent, reopen, and check
+current linear bytes, roots, counts and fresh names. Inject crashes before/after
+rollback fences, seal, installation and partial retirement. Assert no post-seal
+stale undo application, no leaked live pins, and reclamation progress under repeated
+abort cycles; cumulative descriptor forgetting remains a separate measured bound.
 
 ## Producer API boundary for the next assignment
 

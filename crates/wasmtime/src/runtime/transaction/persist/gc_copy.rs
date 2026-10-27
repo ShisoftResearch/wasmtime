@@ -113,6 +113,9 @@ impl GcObjectExtent {
     pub(crate) fn address(self) -> GcObjectRecordRef {
         self.reference
     }
+    pub(crate) fn remap_region(&mut self, region: u32) {
+        self.reference.region = region;
+    }
 }
 
 /// Private-constructor proof of a complete ranged validation under the caller's
@@ -548,6 +551,14 @@ impl TxDurableLog {
     ) -> Result<GcObjectRecordRef> {
         self.storage.describe_gc_object_source(location)
     }
+    /// Fixed header/extent description only; callers must advance the ranged
+    /// validator before treating any source bytes as verified.
+    pub(crate) fn describe_gc_object_extent(
+        &self,
+        location: PersistentRecoveredRecordLocation,
+    ) -> Result<GcObjectExtent> {
+        self.storage.describe_gc_object_extent(location)
+    }
     /// Called under quiescent GC admission after the failed maintenance cursor
     /// has been dropped. No abandoned scratch bytes become commit evidence.
     pub(crate) fn refresh_after_gc_failure(&mut self) -> Result<()> {
@@ -653,6 +664,23 @@ pub(super) fn describe_in_region<R: DurableRegionStorage>(
     log: &DurableRegionLog<R>,
     location: PersistentRecoveredRecordLocation,
 ) -> Result<GcObjectRecordRef> {
+    let extent = describe_extent_in_region(log, location)?;
+    // Explicit synchronous descriptor API for non-maintenance callers. It
+    // hashes ranges without allocating a record-sized temporary buffer.
+    let mut validation = GcObjectValidation::from_extent(extent)?;
+    while !validation
+        .step(&log.region.view(), MAX_GC_COPY_INCREMENT, 1)?
+        .done
+    {}
+    Ok(validation.finish()?.reference())
+}
+
+/// Read only fixed metadata and the outer data header. No payload CRC, span
+/// scan, or durable-publication claim is hidden in this description.
+pub(super) fn describe_extent_in_region<R: DurableRegionStorage>(
+    log: &DurableRegionLog<R>,
+    location: PersistentRecoveredRecordLocation,
+) -> Result<GcObjectExtent> {
     let total = location
         .record_len
         .checked_add(24)
@@ -683,11 +711,8 @@ pub(super) fn describe_in_region<R: DurableRegionStorage>(
         layout: header.type_info,
         checksum: 0,
     };
-    // Explicit synchronous descriptor API for non-maintenance callers. It
-    // hashes ranges without allocating a record-sized temporary buffer.
-    let mut validation = GcObjectValidation::from_extent(GcObjectExtent { reference: r })?;
-    while !validation.step(&view, MAX_GC_COPY_INCREMENT, 1)?.done {}
-    Ok(validation.finish()?.reference())
+    r.validate()?;
+    Ok(GcObjectExtent { reference: r })
 }
 
 fn ensure_copy_reservation(

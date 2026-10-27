@@ -516,3 +516,70 @@ fn raw_closed_position_still_rejects_an_interior_mixed_transaction_cut() {
     assert!(cut(&r, b, 1).validate(&r.view(), 0).is_err());
     assert!(cut(&r, b, 2).validate(&r.view(), 0).is_ok());
 }
+
+#[test]
+fn raw_classifier_keeps_abandoned_interior_and_tail_without_fabricating_commits() {
+    let (_dir, mut region) = fixture();
+    let block = region.alloc_log_block(STREAM, 0).unwrap();
+    write_entries(
+        &mut region,
+        block,
+        &[
+            entry(1, 11, false, TxLogEntryRole::TMemoryUndo),
+            entry(2, 12, false, TxLogEntryRole::TObjectPub),
+            entry(3, 12, true, TxLogEntryRole::TObjectPub),
+            entry(4, 13, false, TxLogEntryRole::TMemoryUndo),
+        ],
+    );
+    let mut transactions = Vec::new();
+    CommittedStreamCursor::new(region.view().storage_incarnation().unwrap(), STREAM)
+        .classify_transactions(&region.view(), &index(vec![block]), &mut |transaction| {
+            transactions.push(transaction);
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(
+        transactions
+            .iter()
+            .map(|t| (t.txid, t.entries.len(), t.final_lp.is_some()))
+            .collect::<Vec<_>>(),
+        vec![(11, 1, false), (12, 2, true), (13, 1, false)]
+    );
+    assert_eq!(
+        transactions[1].final_lp.unwrap(),
+        position(&region, block, 2)
+    );
+}
+
+#[test]
+fn raw_classifier_starts_after_exact_certified_boundary_and_rejects_corruption() {
+    let (_dir, mut region) = fixture();
+    let block = region.alloc_log_block(STREAM, 0).unwrap();
+    let covered = entry(1, 3, true, TxLogEntryRole::TObjectPub);
+    let pending = entry(2, 4, false, TxLogEntryRole::TMemoryUndo);
+    write_entries(&mut region, block, &[covered, pending]);
+    let start = grant(cut(&region, block, 1), CertifiedResume::RetainedBoundary);
+    let indexed = index(vec![block]);
+    let cursor =
+        CommittedStreamCursor::from_certified_start(&region.view(), 0, &indexed, &start).unwrap();
+    let mut transactions = Vec::new();
+    cursor
+        .classify_transactions(&region.view(), &indexed, &mut |transaction| {
+            transactions.push(transaction);
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(transactions.len(), 1);
+    assert_eq!(transactions[0].txid, 4);
+    assert!(transactions[0].final_lp.is_none());
+    assert_eq!(transactions[0].entries[0].1.entry, 1);
+    let mut corrupt = pending;
+    corrupt.crc32 ^= 1;
+    write_entries(&mut region, block, &[covered, corrupt]);
+    let cursor =
+        CommittedStreamCursor::from_certified_start(&region.view(), 0, &indexed, &start).unwrap();
+    let error = cursor
+        .classify_transactions(&region.view(), &indexed, &mut |_| Ok(()))
+        .unwrap_err();
+    assert!(format!("{error:#}").contains("corrupt committed scan log entry"));
+}

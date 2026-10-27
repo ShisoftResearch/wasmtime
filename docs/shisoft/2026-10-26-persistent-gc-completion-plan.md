@@ -20,21 +20,19 @@ The user explicitly requested:
   machinery now. Establish simple, efficient, correct behavior first, test it
   broadly, and use measurements to decide whether bounds are necessary.
 
-The previous plan and implementations remain reviewable in git history. The
-whole durable object-directory subsystem has now been removed and both library
-configurations pass. This is not completion of scan-native authority transfer:
-the active relocation path now publishes and reads GCRL2 certificates, but still
-requires retained ordinary origin LPs and relocation history. Certificate-only
-winner reconstruction, safe prefix retirement and control rollover must replace
-those dependencies before long-run reclamation is complete. The old GCRL1 codec
-and publisher have been removed; older region images are explicitly rejected.
+The directory subsystem is removed. Full RAM object tables and scan recovery
+are active. The current runtime also produces complete v4 control captures,
+reconciles linear undo, restores selected cohort authority, installs it atomically,
+and physically retires covered application, relocation, PGC and prior control
+history. Source pins, exact generations and retained dependencies protect reuse.
 
-Global metadata-first selection and root-driven body materialization are now
-implemented and verified in both full library configurations. Dead missing bodies
-are skipped, live missing bodies fail, and unfinished GC roots/version floors are
-preserved. Independent control-seal discovery is implemented and tested, but its
-semantic bundle/receipt writer and admission remain inactive. These are progress
-toward milestone 2, not completion of safe history retirement.
+The accepted checkpoint passed 1,908 default and 2,050 MVCC tests, with zero
+failures and 11 ignored in each. See [runtime details](2026-10-27-scan-gc-runtime.md)
+and [exact evidence](gc-evidence/2026-10-27-control-retirement-runtime.json).
+The plan remains active: dropped-publication rediscovery, automatic descriptor
+forgetting, copy reuse, safe space reserves, sustained workloads and complete
+cost measurements still require implementation/verification. Earlier inactive-
+control descriptions in the design history are superseded by this checkpoint.
 
 ## Objective and scope
 

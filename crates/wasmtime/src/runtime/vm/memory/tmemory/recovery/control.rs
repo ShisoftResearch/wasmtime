@@ -30,6 +30,12 @@ pub(crate) struct ControlSeal {
 }
 
 impl ControlSeal {
+    pub(crate) fn position(self) -> ReplayPosition {
+        self.position
+    }
+    pub(crate) fn entry(self) -> TxLogEntry {
+        self.entry
+    }
     pub(crate) fn serial(self) -> u64 {
         self.entry.logical_id
     }

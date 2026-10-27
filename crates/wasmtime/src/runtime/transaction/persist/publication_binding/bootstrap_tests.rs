@@ -277,6 +277,7 @@ fn next_seal(
             dependencies: CaptureDependencyPolicy::RetainImmutableLayoutsAndPgc,
         }),
         ControlPayload::Floors(ControlFloors {
+            forgotten_application_commits: 0,
             scope,
             next_object_id: 100,
             next_stream_id: next_stream,

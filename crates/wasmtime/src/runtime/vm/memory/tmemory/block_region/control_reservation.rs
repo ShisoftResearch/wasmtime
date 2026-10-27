@@ -12,6 +12,9 @@ use super::*;
 use crate::runtime::transaction::persist::gc_control::ControlScope;
 use crate::runtime::transaction::persist::gc_control_writer::ControlPublicationPlan;
 use std::fmt;
+mod retry;
+pub(crate) use retry::ControlRetryOutcome;
+use retry::ReservedWriteMode;
 
 #[derive(Debug)]
 pub(crate) struct ControlSpaceDeficit {
@@ -649,21 +652,26 @@ pub(crate) enum ControlRegionWriter<'a> {
 /// Any preparation/error/drop after the first write leaves the barrier pending.
 #[must_use]
 pub(crate) struct ControlReservation<'gc> {
-    barrier: append_policy::CaptureBarrier<'gc>,
+    pub(super) barrier: append_policy::CaptureBarrier<'gc>,
     reader: crate::runtime::transaction::persist::GcPageReader,
     cohort: ControlCohortPlan,
     extent_order: Vec<(u32, usize)>,
     next_extent: usize,
     next_record: usize,
     failed: bool,
+    last_receipt: Option<NativeLogAppendReceipt>,
+    seal_stabilized: bool,
 }
 impl<'gc> ControlReservation<'gc> {
     pub(crate) fn reserve(
-        barrier: append_policy::CaptureBarrier<'gc>,
+        barrier_slot: &mut Option<append_policy::CaptureBarrier<'gc>>,
         reader: crate::runtime::transaction::persist::GcPageReader,
         publication: ControlPublicationPlan,
         participants: &[ControlReservationRegion<'_>],
     ) -> Result<Self> {
+        let barrier = barrier_slot
+            .as_ref()
+            .context("control reservation capture already consumed")?;
         barrier.validate_reader(&reader)?;
         let inputs: Vec<_> = participants
             .iter()
@@ -770,13 +778,17 @@ impl<'gc> ControlReservation<'gc> {
                 .extend((plan.successors.len()..plan.claims.len()).map(|claim| (region, claim)));
         }
         Ok(Self {
-            barrier,
+            barrier: barrier_slot
+                .take()
+                .expect("validated capture must remain present"),
             reader,
             cohort,
             extent_order,
             next_extent: 0,
             next_record: 0,
             failed: false,
+            last_receipt: None,
+            seal_stabilized: false,
         })
     }
     pub(crate) fn publication(&self) -> &ControlPublicationPlan {
@@ -855,6 +867,8 @@ impl<'gc> ControlReservation<'gc> {
                 native.append_control_record(&access, geometry, placement, record)?
             }
         };
+        self.seal_stabilized = false;
+        self.last_receipt = Some(receipt);
         self.next_record += 1;
         self.failed = false;
         Ok(receipt)
@@ -875,11 +889,21 @@ macro_rules! reserved_native_io {
                 plan: &ControlRegionPlan,
                 claim: ControlExtentClaim,
             ) -> Result<()> {
+                self.initialize_control_extent_with_mode(access, plan, claim, ReservedWriteMode::Initial)
+            }
+            fn initialize_control_extent_with_mode(
+                &mut self, access: &append_policy::CaptureAccess<'_, '_>, plan: &ControlRegionPlan,
+                claim: ControlExtentClaim, mode: ReservedWriteMode,
+            ) -> Result<()> {
                 access.validate_view(&self.view())?;
                 let start = claim.start as usize;
                 let count = claim.blocks as usize;
                 let end = start.checked_add(count).context("reserved extent overflow")?;
                 ensure!(start >= reserved_metadata_blocks(self.num_blocks())? && count > 0 && end <= self.num_blocks(), "reserved extent outside allocator payload");
+                let (mut state, previous_log, previous_data) = if mode == ReservedWriteMode::Retry {
+                    let inputs = retry::extent_inputs(&self.view(), plan, claim, &self.streams, &self.block_entries)?;
+                    (inputs.state_before, inputs.previous_log, inputs.previous_data)
+                } else {
                 let mut metas = self.block_metas.clone();
                 for block in start..end {
                     let actual = self.current_block_meta(block as u32)?;
@@ -912,6 +936,8 @@ macro_rules! reserved_native_io {
                         && h.next_chunk == NO_NEXT_BLOCK && h.chunk_blocks == m.chunk_blocks
                         && h.chunk_seq.checked_add(1) == Some(claim.sequence), "reserved data predecessor changed");
                 }
+                    (state, previous_log, previous_data)
+                };
                 // Retained bytes can contain a valid old header and committed
                 // LPs. Make the new empty header durable BEFORE any Active span
                 // can reach persistence, so those bytes cannot be reinterpreted
@@ -965,23 +991,36 @@ macro_rules! reserved_native_io {
                 at: ControlRecordPlacement,
                 record: &crate::runtime::transaction::persist::gc_control_writer::ControlPlannedRecord,
             ) -> Result<NativeLogAppendReceipt> {
+                self.append_control_record_with_mode(access, plan, at, record, ReservedWriteMode::Initial)
+            }
+            fn append_control_record_with_mode(
+                &mut self, access: &append_policy::CaptureAccess<'_, '_>, plan: &ControlRegionPlan,
+                at: ControlRecordPlacement,
+                record: &crate::runtime::transaction::persist::gc_control_writer::ControlPlannedRecord,
+                mode: ReservedWriteMode,
+            ) -> Result<NativeLogAppendReceipt> {
                 access.validate_view(&self.view())?;
                 let data = plan.claims[at.data_claim];
                 let log = plan.claims[at.log_claim];
                 ensure!(data.stream == record.data_stream() && log.stream == record.stream(), "reserved record stream mismatch");
+                let (mut dh, mut lh) = if mode == ReservedWriteMode::Retry {
+                    retry::record_headers(&self.view(), plan, at, record)?
+                } else {
                 for claim in [data, log] {
                     let expected = BlockMeta::active(claim.kind, claim.generation, claim.stream, claim.start, claim.blocks);
                     for block in claim.start..claim.start.checked_add(claim.blocks).context("reserved span overflow")? {
                         ensure!(self.current_block_meta(block)? == expected, "reserved record allocation changed");
                     }
                 }
-                let mut dh = self.data_chunk_header(data.start)?;
+                let dh = self.data_chunk_header(data.start)?;
                 let tail = dh.tail_block_delta as usize * BLOCK_SIZE + dh.tail_in_block as usize;
-                let mut lh = self.log_block_header(log.start)?;
+                let lh = self.log_block_header(log.start)?;
                 ensure!(dh.magic == DATA_CHUNK_MAGIC && dh.stream_id == data.stream && dh.chunk_seq == data.sequence && dh.chunk_blocks == data.blocks && tail == at.data_offset,
                     "reserved record data tail changed");
                 ensure!(lh.magic == LOG_BLOCK_MAGIC && lh.stream_id == log.stream && lh.block_seq == log.sequence && lh.entry_count == at.log_entry,
                     "reserved record LP position changed");
+                    (dh, lh)
+                };
                 let end = at.data_offset.checked_add(record.encoded_data().len()).context("reserved data offset overflow")?;
                 ensure!(end <= data.blocks as usize * BLOCK_SIZE, "reserved record exceeds its extent");
                 self.write_for_capture(access, data.start as usize * BLOCK_SIZE + at.data_offset, record.encoded_data())?;
@@ -1002,7 +1041,7 @@ macro_rules! reserved_native_io {
                 // through entry_count; one shared LP/count fence is insufficient.
                 self.flush_for_capture(access, offset, size_of::<TxLogEntry>())?;
                 self.fence_for_capture(access)?;
-                lh.entry_count = lh.entry_count.checked_add(1).context("reserved LP count overflow")?;
+                lh.entry_count = at.log_entry.checked_add(1).context("reserved LP count overflow")?;
                 self.write_for_capture(access, log.start as usize * BLOCK_SIZE, &lh.as_bytes())?;
                 let receipt = NativeLogAppendReceipt::capture(&self.view(), log.stream, log.start, entry)?;
                 self.flush_for_capture(access, log.start as usize * BLOCK_SIZE, size_of::<LogBlockHeader>())?;
@@ -1014,3 +1053,287 @@ macro_rules! reserved_native_io {
 }
 reserved_native_io!(FileBackedMemoryBlockRegion);
 reserved_native_io!(DaxPmemBlockRegion);
+
+/// Selected readback evidence, never constructible from a completion boolean.
+pub(crate) struct VerifiedControlPublication<'gc> {
+    pub(super) reservation: ControlReservation<'gc>,
+    pub(super) selected: Arc<ValidatedControlBundle>,
+}
+impl<'gc> ControlReservation<'gc> {
+    /// Also accepts a lost acknowledgement: the exact reserved LP is read back,
+    /// not reconstructed as an append receipt. Any error keeps capture pending.
+    pub(crate) fn verify_finish(
+        slot: &mut Option<Self>,
+    ) -> Result<VerifiedControlPublication<'gc>> {
+        let reservation = slot
+            .as_ref()
+            .context("control reservation already consumed")?;
+        reservation.barrier.validate_reader(&reservation.reader)?;
+        ensure!(
+            (!reservation.failed
+                && reservation.next_record == reservation.publication().records().len())
+                || reservation.seal_stabilized,
+            "uncertain final control seal requires exact durability stabilization"
+        );
+        ensure!(
+            reservation.next_extent == reservation.extent_order.len(),
+            "control extents incomplete"
+        );
+        let ordinal = reservation
+            .publication()
+            .records()
+            .len()
+            .checked_sub(1)
+            .context("control plan lacks seal")?;
+        let record = &reservation.publication().records()[ordinal];
+        ensure!(
+            record.kind()
+                == crate::runtime::transaction::persist::gc_control_writer::ControlRecordKind::Seal,
+            "last planned control record is not seal"
+        );
+        let publisher = record.scope().region;
+        let geometry = &reservation.cohort.regions[&publisher];
+        let at = geometry.records[ordinal];
+        let log = geometry.claims[at.log_claim];
+        let data = geometry.claims[at.data_claim];
+        let lp = record.lp_metadata();
+        let mut expected = TxLogEntry::new(
+            lp.logical_id(),
+            lp.version(),
+            lp.tx_meta(),
+            data.start
+                .checked_add(u32::try_from(at.data_offset / BLOCK_SIZE)?)
+                .context("seal data address overflow")?,
+            u32::try_from(at.data_offset % BLOCK_SIZE)?,
+        );
+        expected.set_role(lp.role());
+        expected.set_data_block_generation(data.generation)?;
+        expected.seal_crc32();
+        reservation.reader.with_region_view(publisher, |view| {
+            let inventory =
+                super::super::recovery::control::PhysicalInventory::scan(view, publisher)?;
+            let mut cursor =
+                super::super::recovery::control::attempts::ControlAttemptCursor::default();
+            while !cursor.step(view, &inventory, 256)? {}
+            let mut seals =
+                super::super::recovery::control::ControlSealCursor::from_attempts(cursor.finish()?);
+            while !seals.step(view, publisher, 256)? {}
+            let seal = seals
+                .latest()?
+                .context("expected final control seal is not selected")?;
+            let position = seal.position();
+            ensure!(
+                position.block == log.start
+                    && position.generation == log.generation
+                    && position.sequence == log.sequence
+                    && position.entry == at.log_entry
+                    && position.stream == log.stream
+                    && seal.entry() == expected,
+                "selected final control LP differs from reserved physical plan"
+            );
+            ensure!(
+                seal.read_envelope(view, publisher)? == *reservation.publication().envelope(),
+                "selected control envelope differs from expected publication"
+            );
+            if !reservation.failed
+                && reservation.next_record == reservation.publication().records().len()
+            {
+                let receipt = reservation
+                    .last_receipt
+                    .context("acknowledged seal lacks actual append receipt")?;
+                receipt.validate_current(view)?;
+                ensure!(
+                    receipt.block() == position.block
+                        && receipt.generation() == position.generation
+                        && receipt.sequence() == position.sequence
+                        && receipt.entry() == position.entry
+                        && receipt.stream() == position.stream
+                        && receipt.preimage() == expected,
+                    "actual final append receipt differs from selected control LP"
+                );
+            }
+            Ok(())
+        })?;
+        let selected = Arc::new(
+            ValidatedControlBundle::read_selected(&reservation.reader, publisher)?
+                .context("expected control publication absent from readback")?,
+        );
+        ensure!(
+            selected.envelope() == reservation.publication().envelope(),
+            "semantic selected envelope changed"
+        );
+        Ok(VerifiedControlPublication {
+            reservation: slot
+                .take()
+                .expect("validated reservation must remain present"),
+            selected,
+        })
+    }
+}
+impl<'gc> VerifiedControlPublication<'gc> {
+    pub(crate) fn selected(&self) -> &ValidatedControlBundle {
+        &self.selected
+    }
+    pub(crate) fn prepare_install<'a>(
+        slot: &mut Option<Self>,
+        writers: Vec<ControlRegionWriter<'a>>,
+    ) -> Result<append_policy::PreparedControlInstall<'gc, 'a>> {
+        let verified = slot
+            .as_ref()
+            .context("verified control publication already consumed")?;
+        let parts = append_policy::PreparedControlInstall::prepare_parts(
+            &verified.reservation.barrier,
+            &verified.reservation.reader,
+            verified.selected.clone(),
+            writers,
+        )?;
+        let verified = slot
+            .take()
+            .expect("validated publication must remain present");
+        Ok(append_policy::PreparedControlInstall::from_parts(
+            verified, parts,
+        ))
+    }
+}
+
+#[cfg(test)]
+mod verification_tests;
+
+#[cfg(test)]
+std::thread_local! { static SEAL_STABILIZE_FAULT: core::cell::Cell<Option<bool>> = const { core::cell::Cell::new(None) }; }
+impl ControlReservation<'_> {
+    /// One bounded persistence operation for an uncertain final count fence.
+    /// Visibility of the expected count implies the native data/LP fences ran
+    /// first; it does not prove the count itself survived a failed final fence.
+    pub(crate) fn stabilize_final_seal(&mut self, writer: ControlRegionWriter<'_>) -> Result<()> {
+        self.barrier.validate_reader(&self.reader)?;
+        ensure!(
+            self.next_extent == self.extent_order.len(),
+            "control extents incomplete"
+        );
+        let ordinal = self
+            .publication()
+            .records()
+            .len()
+            .checked_sub(1)
+            .context("control plan lacks final seal")?;
+        let record = &self.publication().records()[ordinal];
+        ensure!(
+            record.kind()
+                == crate::runtime::transaction::persist::gc_control_writer::ControlRecordKind::Seal,
+            "final planned record is not seal"
+        );
+        let scope = record.scope();
+        let plan = &self.cohort.regions[&scope.region];
+        let at = plan.records[ordinal];
+        let log = plan.claims[at.log_claim];
+        let data = plan.claims[at.data_claim];
+        let lp = record.lp_metadata();
+        let mut expected = TxLogEntry::new(
+            lp.logical_id(),
+            lp.version(),
+            lp.tx_meta(),
+            data.start
+                .checked_add(u32::try_from(at.data_offset / BLOCK_SIZE)?)
+                .context("seal data address overflow")?,
+            u32::try_from(at.data_offset % BLOCK_SIZE)?,
+        );
+        expected.set_role(lp.role());
+        expected.set_data_block_generation(data.generation)?;
+        expected.seal_crc32();
+        self.reader.with_region_view(scope.region, |view| {
+            for claim in [log, data] {
+                let expected = BlockMeta::active(
+                    claim.kind,
+                    claim.generation,
+                    claim.stream,
+                    claim.start,
+                    claim.blocks,
+                );
+                for block in claim.start
+                    ..claim
+                        .start
+                        .checked_add(claim.blocks)
+                        .context("seal span overflow")?
+                {
+                    ensure!(
+                        view.block_meta(block)? == expected,
+                        "seal stabilization allocation changed"
+                    );
+                }
+            }
+            let header = view.log_block_header(log.start)?;
+            ensure!(
+                header.magic == LOG_BLOCK_MAGIC
+                    && header.stream_id == log.stream
+                    && header.block_seq == log.sequence
+                    && header.next_block == NO_NEXT_BLOCK
+                    && header.entry_count
+                        == at
+                            .log_entry
+                            .checked_add(1)
+                            .context("seal entry count overflow")?
+                    && view.log_block_entry(log.start, at.log_entry)? == expected,
+                "seal stabilization LP differs from exact reserved publication"
+            );
+            let header = view.data_chunk_header(data.start)?;
+            ensure!(
+                header.magic == DATA_CHUNK_MAGIC
+                    && header.stream_id == data.stream
+                    && header.chunk_seq == data.sequence
+                    && header.chunk_blocks == data.blocks,
+                "seal stabilization data header changed"
+            );
+            let offset = (data.start as usize)
+                .checked_mul(BLOCK_SIZE)
+                .and_then(|x| x.checked_add(at.data_offset))
+                .context("seal offset overflow")?;
+            view.with_mapped_slice(offset, record.encoded_data().len(), &mut |bytes| {
+                ensure!(
+                    bytes == record.encoded_data(),
+                    "seal stabilization expected envelope bytes differ"
+                );
+                Ok(())
+            })
+        })?;
+        let access = self.barrier.access(scope.region)?;
+        let view = match &writer {
+            ControlRegionWriter::File(n) => n.view(),
+            ControlRegionWriter::Dax(n) => n.view(),
+        };
+        access.validate_view(&view)?;
+        self.seal_stabilized = false;
+        #[cfg(test)]
+        let fault = SEAL_STABILIZE_FAULT.with(|f| f.take());
+        #[cfg(test)]
+        ensure!(
+            fault != Some(false),
+            "injected stabilization failure before flush"
+        );
+        let offset = (log.start as usize)
+            .checked_mul(BLOCK_SIZE)
+            .context("seal header offset overflow")?;
+        match writer {
+            ControlRegionWriter::File(n) => {
+                n.flush_for_capture(&access, offset, size_of::<LogBlockHeader>())?;
+                #[cfg(test)]
+                ensure!(
+                    fault != Some(true),
+                    "injected stabilization failure after flush"
+                );
+                n.fence_for_capture(&access)?;
+            }
+            ControlRegionWriter::Dax(n) => {
+                n.flush_for_capture(&access, offset, size_of::<LogBlockHeader>())?;
+                #[cfg(test)]
+                ensure!(
+                    fault != Some(true),
+                    "injected stabilization failure after flush"
+                );
+                n.fence_for_capture(&access)?;
+            }
+        }
+        self.seal_stabilized = true;
+        Ok(())
+    }
+}

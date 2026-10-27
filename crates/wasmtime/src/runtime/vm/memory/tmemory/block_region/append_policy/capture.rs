@@ -3,13 +3,20 @@
 //! identity, rather than incarnation alone, binds every participant and reader.
 use super::*;
 use crate::runtime::transaction::persist::{GcPageReader, shared_allocator_lock_for_storage};
-use crate::runtime::transaction::{PersistentGcRegionPermit, TransactionRegionRuntime};
-use std::sync::atomic::{AtomicBool, Ordering};
+use crate::runtime::transaction::{
+    PersistentGcCaptureSession, PersistentGcRegionPermit, TransactionRegionRuntime,
+};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-#[derive(Debug, Default)]
-struct CaptureIdentity {
+#[derive(Default)]
+pub(in super::super) struct CaptureIdentity {
     preparing: AtomicBool,
     pending: AtomicBool,
+    writer_enabled: AtomicBool,
+    releasing: AtomicBool,
+    live: AtomicU64,
+    members: OnceLock<Vec<Arc<PendingBacking>>>,
+    session: OnceLock<Arc<PersistentGcCaptureSession>>,
 }
 
 #[derive(Debug, Default)]
@@ -91,6 +98,39 @@ impl NativeExclusion {
         Ok(NativeMutationGuard {
             native: self.clone(),
             _owner: requested_owner.clone(),
+            preparation: None,
+        })
+    }
+    pub(in super::super) fn begin_preparation_mutation(
+        self: &Arc<Self>,
+        requested_owner: &Option<Arc<StorageExecutionOwner>>,
+        grant: &Arc<CaptureIdentity>,
+    ) -> Result<NativeMutationGuard> {
+        grant
+            .session
+            .get()
+            .context("preparation lacks runtime session")?
+            .validate()?;
+        let mut state = self.lock()?;
+        ensure!(
+            state
+                .capture
+                .as_ref()
+                .is_some_and(|id| Arc::ptr_eq(id, grant))
+                && grant.writer_enabled.load(Ordering::Acquire),
+            "preparation writer grant revoked"
+        );
+        check_storage_execution_owner(&self.key, requested_owner.as_ref())?;
+        let active = state
+            .active
+            .checked_add(1)
+            .context("native mutation counter overflow")?;
+        grant.retain_live()?;
+        state.active = active;
+        Ok(NativeMutationGuard {
+            native: self.clone(),
+            _owner: requested_owner.clone(),
+            preparation: Some(grant.clone()),
         })
     }
     pub(in super::super) fn begin_owner_claim(&self) -> Result<NativeOwnershipClaimGuard<'_>> {
@@ -129,6 +169,7 @@ pub(in super::super) struct NativeOwnershipClaimGuard<'a> {
 pub(crate) struct NativeMutationGuard {
     native: Arc<NativeExclusion>,
     _owner: Option<Arc<StorageExecutionOwner>>,
+    preparation: Option<Arc<CaptureIdentity>>,
 }
 impl Drop for NativeMutationGuard {
     fn drop(&mut self) {
@@ -137,6 +178,10 @@ impl Drop for NativeMutationGuard {
             .active
             .checked_sub(1)
             .expect("native mutation guard released twice");
+        drop(state);
+        if let Some(identity) = &self.preparation {
+            identity.release_live();
+        }
     }
 }
 
@@ -150,6 +195,7 @@ struct Participant {
     // Keep the actual file/mapping alive even if the caller drops its reader
     // and native handles. An inode identity must not be recycled mid-capture.
     pending_pin: Arc<PendingBacking>,
+    primary_bound: AtomicBool,
 }
 
 /// Capturing is not permission to publish application records or trim storage.
@@ -161,7 +207,8 @@ pub(crate) struct CaptureBarrier<'gc> {
     participants: Vec<Participant>,
     identity: Arc<CaptureIdentity>,
     runtime: TransactionRegionRuntime,
-    _permit: &'gc PersistentGcRegionPermit,
+    _permit: Option<&'gc PersistentGcRegionPermit>,
+    armed: bool,
 }
 impl core::fmt::Debug for CaptureBarrier<'_> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
@@ -225,6 +272,7 @@ impl<'gc> CaptureBarrier<'gc> {
                 block_size,
                 blocks,
                 pending_pin,
+                primary_bound: AtomicBool::new(false),
             });
         }
         // Same canonical operation Arcs as existing publishers. Take all of
@@ -329,7 +377,8 @@ impl<'gc> CaptureBarrier<'gc> {
             participants,
             identity,
             runtime: runtime.clone(),
-            _permit: permit,
+            _permit: Some(permit),
+            armed: true,
         };
         // Recheck mapped identities after exclusion is live. Failure cleanly
         // releases it; a racing native mutation could not cross installation.
@@ -352,7 +401,15 @@ impl<'gc> CaptureBarrier<'gc> {
         Ok(self.participant(region)?.revision)
     }
     pub(crate) fn validate(&self) -> Result<()> {
-        self.runtime.validate_capture_admission(self._permit)?;
+        if let Some(permit) = self._permit {
+            self.runtime.validate_capture_admission(permit)?;
+        } else {
+            self.identity
+                .session
+                .get()
+                .context("owned capture lacks runtime session")?
+                .validate()?;
+        }
         ensure!(
             !self.identity.pending.load(Ordering::Acquire),
             "capture preparation is quarantined"
@@ -397,6 +454,24 @@ impl<'gc> CaptureBarrier<'gc> {
         );
         Ok(())
     }
+    /// Forgetting needs the actual barrier's runtime and an empty physical
+    /// source registry; a caller-supplied runtime/snapshot is never authority.
+    pub(crate) fn forgetting_runtime_snapshot(
+        &self,
+    ) -> Result<crate::runtime::transaction::DurableStreamAllocatorSnapshot> {
+        self.validate()?;
+        if let Some(session) = self.identity.session.get() {
+            return session.capture_durable_stream_allocator();
+        }
+        if let Some(usage) = self.runtime.source_lease_usage()? {
+            ensure!(
+                usage.live_leases == 0 && usage.live_intents == 0 && usage.quarantined_intents == 0,
+                "forgetting requires no source leases or retirement intents"
+            );
+        }
+        self.runtime
+            .capture_durable_stream_allocator(self._permit.context("capture lacks GC admission")?)
+    }
     pub(crate) fn validate_reader(&self, reader: &GcPageReader) -> Result<()> {
         ensure!(
             reader.region_count()? as usize == self.participants.len(),
@@ -423,6 +498,9 @@ impl<'gc> CaptureBarrier<'gc> {
 }
 impl Drop for CaptureBarrier<'_> {
     fn drop(&mut self) {
+        if !self.armed {
+            return;
+        }
         if self.identity.preparing.load(Ordering::Acquire) {
             self.identity.pending.store(true, Ordering::Release);
             // Every entry was installed at handle creation and remains live
@@ -550,3 +628,204 @@ impl DaxPmemBlockRegion {
         self.mapping.persist.fence()
     }
 }
+
+impl CaptureIdentity {
+    pub(in super::super) fn retain_live(&self) -> Result<()> {
+        self.live
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |n| n.checked_add(1))
+            .map_err(|_| crate::format_err!("preparation live token count overflow"))?;
+        Ok(())
+    }
+    fn release_live(&self) {
+        assert!(self.live.fetch_sub(1, Ordering::AcqRel) > 0);
+        self.release_if_idle();
+    }
+    fn release_if_idle(&self) {
+        if !self.releasing.load(Ordering::Acquire) || self.live.load(Ordering::Acquire) != 0 {
+            return;
+        }
+        if let Some(members) = self.members.get() {
+            for member in members {
+                let native = &member._native;
+                let mut state = native.state.lock().unwrap_or_else(|e| e.into_inner());
+                if state
+                    .capture
+                    .as_ref()
+                    .is_some_and(|id| std::ptr::eq(id.as_ref(), self))
+                {
+                    state.capture = None;
+                }
+            }
+        }
+    }
+}
+
+/// A raw-copy reservation pins the exclusion even between native I/O calls.
+#[derive(Debug)]
+pub(in super::super) struct PreparationLiveGuard(pub(in super::super) Arc<CaptureIdentity>);
+impl Drop for PreparationLiveGuard {
+    fn drop(&mut self) {
+        self.0.release_live();
+    }
+}
+
+/// Owned ordinary-GC exclusion. This grants no control publication authority.
+#[derive(Debug)]
+pub(crate) struct PreparationExclusion {
+    barrier: Option<CaptureBarrier<'static>>,
+}
+impl PreparationExclusion {
+    pub(crate) fn acquire(
+        ticket: PersistentGcCaptureSession,
+        permit: &PersistentGcRegionPermit,
+        reader: &GcPageReader,
+    ) -> Result<Self> {
+        ticket.validate()?;
+        let runtime = ticket.runtime().clone();
+        let mut borrowed = CaptureBarrier::acquire(&runtime, permit, reader)?;
+        borrowed
+            .identity
+            .members
+            .set(
+                borrowed
+                    .participants
+                    .iter()
+                    .map(|p| p.pending_pin.clone())
+                    .collect(),
+            )
+            .map_err(|_| crate::format_err!("preparation members already initialized"))?;
+        borrowed
+            .identity
+            .session
+            .set(Arc::new(ticket))
+            .map_err(|_| crate::format_err!("preparation session already initialized"))?;
+        let barrier = CaptureBarrier {
+            participants: std::mem::take(&mut borrowed.participants),
+            identity: borrowed.identity.clone(),
+            runtime,
+            _permit: None,
+            armed: true,
+        };
+        borrowed.armed = false;
+        barrier
+            .identity
+            .writer_enabled
+            .store(true, Ordering::Release);
+        Ok(Self {
+            barrier: Some(barrier),
+        })
+    }
+    pub(crate) fn validate(&self) -> Result<()> {
+        self.barrier
+            .as_ref()
+            .context("preparation consumed")?
+            .validate()
+    }
+    fn bind_mapping(&self, mapping: &FileBackedMapping) -> Result<()> {
+        let barrier = self.barrier.as_ref().context("preparation consumed")?;
+        barrier.validate()?;
+        let key = mapping.storage_coordination_key()?;
+        let participant = barrier
+            .participants
+            .iter()
+            .find(|p| p.slot.backing == key)
+            .context("preparation writer outside cohort")?;
+        let native = participant.slot.native.lock()?;
+        ensure!(
+            native
+                .capture
+                .as_ref()
+                .is_some_and(|id| Arc::ptr_eq(id, &barrier.identity))
+                && barrier.identity.writer_enabled.load(Ordering::Acquire),
+            "preparation writer grant revoked"
+        );
+        ensure!(
+            !participant.primary_bound.load(Ordering::Acquire),
+            "preparation backing already has a primary writer binding"
+        );
+        let mut context = mapping
+            .preparation_writer
+            .lock()
+            .map_err(|_| crate::format_err!("preparation writer context poisoned"))?;
+        // The native cell serializes duplicate binds and capture transfer.
+        // No fallible operation remains after marking this backing as bound.
+        participant.primary_bound.store(true, Ordering::Release);
+        *context = Some(Arc::downgrade(&barrier.identity));
+        Ok(())
+    }
+    pub(crate) fn bind_primary_file(&self, native: &mut FileBackedMemoryBlockRegion) -> Result<()> {
+        self.bind_mapping(&native.mapping)
+    }
+    pub(crate) fn bind_primary_dax(&self, native: &mut DaxPmemBlockRegion) -> Result<()> {
+        self.bind_mapping(&native.mapping.mapping)
+    }
+    pub(crate) fn into_capture(
+        &mut self,
+        permit: &PersistentGcRegionPermit,
+    ) -> Result<CaptureBarrier<'static>> {
+        let barrier = self.barrier.as_ref().context("preparation consumed")?;
+        barrier.runtime.validate_capture_admission(permit)?;
+        barrier.validate()?;
+        let mut slots = Vec::with_capacity(barrier.participants.len());
+        for p in &barrier.participants {
+            slots.push(p.slot.lock()?);
+        }
+        let mut natives = Vec::with_capacity(barrier.participants.len());
+        for p in &barrier.participants {
+            natives.push(p.slot.native.lock()?);
+        }
+        ensure!(
+            barrier.identity.live.load(Ordering::Acquire) == 0,
+            "live preparation mutations or copy reservations prevent capture transfer"
+        );
+        for (p, (slot, native)) in barrier.participants.iter().zip(slots.iter().zip(&natives)) {
+            ensure!(
+                slot.revision == p.revision
+                    && slot.active_writers == 0
+                    && !slot.recovery_required
+                    && native.active == 0
+                    && native
+                        .capture
+                        .as_ref()
+                        .is_some_and(|id| Arc::ptr_eq(id, &barrier.identity)),
+                "preparation changed before transfer"
+            );
+        }
+        barrier
+            .identity
+            .writer_enabled
+            .store(false, Ordering::Release);
+        drop(natives);
+        drop(slots);
+        Ok(self.barrier.take().unwrap())
+    }
+}
+impl Drop for PreparationExclusion {
+    fn drop(&mut self) {
+        if let Some(mut barrier) = self.barrier.take() {
+            barrier
+                .identity
+                .writer_enabled
+                .store(false, Ordering::Release);
+            barrier.identity.releasing.store(true, Ordering::Release);
+            barrier.armed = false;
+            barrier.identity.release_if_idle();
+        }
+    }
+}
+
+impl core::fmt::Debug for CaptureIdentity {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("CaptureIdentity")
+            .field("preparing", &self.preparing)
+            .field("pending", &self.pending)
+            .field("live", &self.live)
+            .finish_non_exhaustive()
+    }
+}
+
+mod installation;
+pub(crate) use installation::PreparedControlInstall;
+
+#[cfg(test)]
+mod preparation_tests;

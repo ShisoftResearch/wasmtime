@@ -28,6 +28,68 @@ pub(super) struct TMemoryRegion {
 }
 
 impl TMemoryRegion {
+    /// Temporary logical storage view for recovery maintenance. Existing guest
+    /// mappings keep their fixed windows; this view uses ordinary OS-selected
+    /// addresses and opens existing files only. It never initializes or grows.
+    pub(super) fn open_for_capture(
+        config: &crate::runtime::transaction::TransactionConfig,
+        owner: Arc<StorageExecutionOwner>,
+    ) -> Result<(Self, usize)> {
+        use crate::runtime::transaction::{TMemoryBackend, TMemoryFileBacking};
+        let paths = match config.tmemory_backend() {
+            TMemoryBackend::FileBackedMemory => match config.tmemory_file_backing() {
+                Some(TMemoryFileBacking::Path(path) | TMemoryFileBacking::ExistingPath(path)) => vec![(path, None)],
+                Some(TMemoryFileBacking::Regions(regions) | TMemoryFileBacking::ExistingRegions(regions)) => regions.into_iter().map(|r| (r.path, Some(r.reserved_len))).collect(),
+                _ => bail!("capture rollback requires named durable linear storage"),
+            },
+            TMemoryBackend::DaxPmem => match config.tmemory_dax_pmem_backing() {
+                Some(TMemoryDaxPmemBacking::FsDaxPath(path) | TMemoryDaxPmemBacking::ExistingFsDaxPath(path)) => vec![(path, None)],
+                Some(TMemoryDaxPmemBacking::FsDaxRegions(regions) | TMemoryDaxPmemBacking::ExistingFsDaxRegions(regions)) => regions.into_iter().map(|r| (r.path, Some(r.reserved_len))).collect(),
+                _ => bail!("capture rollback requires named durable linear storage"),
+            },
+            TMemoryBackend::VMemory => bail!("durable undo cannot be discharged into volatile linear memory"),
+        };
+        let multi = paths.len() > 1;
+        let expected = paths.iter().map(|(path, _)| super::block_region::StorageBackingPin::open_existing(path)).collect::<Result<Vec<_>>>()?;
+        for pin in &expected { owner.validate(pin.key())?; }
+        let mut children = Vec::new();
+        let mut chunks = Vec::new();
+        let mut base = 0usize;
+        let mut logical_capacity = 0usize;
+        for (path, reserved) in paths {
+            let (backend, chunk, payload_len): (Box<dyn LinearRegionBackend>, Option<RegionChunk>, usize) = match config.tmemory_backend() {
+                TMemoryBackend::FileBackedMemory => {
+                    let mapping = FileBackedMapping::open_existing_path_with_execution_owner(path, Some(owner.clone()))?;
+                    ensure!(!multi || mapping.len() % BLOCK_SIZE == 0, "capture multi-region linear file is not block aligned");
+                    let payload_len = mapping.len();
+                    let blocks = mapping.len().div_ceil(BLOCK_SIZE);
+                    let backend = FileBackedLinearRegion::with_mapping(mapping, blocks);
+                    (Box::new(backend), (blocks > 0).then(|| RegionChunk::new(0, blocks)), payload_len)
+                }
+                TMemoryBackend::DaxPmem => {
+                    let mut backend = DaxPmemBlockRegion::open_fsdax_path_with_role_and_execution_owner(path, 0, true, Some(owner.clone()))?;
+                    let chunk = backend.existing_payload_chunk_from_image(0)?;
+                    let payload_len = chunk.as_ref().map(|c| c.block_count() * BLOCK_SIZE).unwrap_or(0);
+                    (Box::new(backend), chunk, payload_len)
+                }
+                TMemoryBackend::VMemory => unreachable!(),
+            };
+            ensure!(reserved.is_none_or(|len| backend.bytes_len() <= len), "capture linear backing exceeds configured region extent");
+            if let Some(chunk) = chunk {
+                chunks.push(RegionChunk::new(base / BLOCK_SIZE + chunk.start_block(), chunk.block_count()));
+            }
+            base = base.checked_add(backend.bytes_len()).context("capture linear span overflow")?;
+            logical_capacity = logical_capacity.checked_add(payload_len).context("capture linear capacity overflow")?;
+            children.push(CompositeLinearRegionChild::new(backend));
+        }
+        let view = Self::new_multi_region(0, children, chunks, "capture", true)?;
+        let actual = view.storage_backing_pins()?;
+        ensure!(actual.len() == expected.len() && actual.iter().zip(&expected).all(|(a,b)| a.key() == b.key()), "capture linear path identity changed while opening mappings");
+        Ok((view, logical_capacity))
+    }
+    pub(super) fn storage_backing_pins(&self) -> Result<Vec<Arc<super::block_region::StorageBackingPin>>> {
+        self.linear.backend.storage_backing_pins()
+    }
     pub(super) fn new(byte_capacity: usize) -> Result<Self> {
         let block_count = byte_capacity.div_ceil(BLOCK_SIZE);
         let mut backend = VMemoryBlockRegion::new(block_count)?;
@@ -426,6 +488,9 @@ impl FileBackedLinearRegion {
 }
 
 impl BlockRegionBackend for FileBackedLinearRegion {
+    fn storage_backing_pins(&self) -> Result<Vec<Arc<super::block_region::StorageBackingPin>>> {
+        Ok(vec![self.mapping.backing_lifetime_pin()?])
+    }
     fn block_size(&self) -> usize {
         BLOCK_SIZE
     }
@@ -593,6 +658,13 @@ impl CompositeLinearRegion {
 }
 
 impl BlockRegionBackend for CompositeLinearRegion {
+    fn storage_backing_pins(&self) -> Result<Vec<Arc<super::block_region::StorageBackingPin>>> {
+        let mut pins = Vec::new();
+        for child in &self.children {
+            pins.extend(child.backend.storage_backing_pins()?);
+        }
+        Ok(pins)
+    }
     fn block_size(&self) -> usize {
         BLOCK_SIZE
     }

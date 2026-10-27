@@ -9,8 +9,10 @@
 //! tail after the writer has resolved it under the store's admission barrier.
 
 use super::super::durable_log::{LogBlockHeader, StorageIncarnation};
+use super::control::semantic::CertifiedPrefixStart;
 use super::control::{CertifiedResume, CertifiedStreamStart};
 use super::*;
+use crate::runtime::transaction::persist::gc_control::MaintenanceResume;
 
 /// An address at a transaction boundary, not a count or a raw append frontier.
 /// `entry` may equal the block's entry count (the boundary after its last LP).
@@ -113,6 +115,16 @@ pub(crate) enum CommittedScanEvent {
     },
 }
 
+/// Raw transaction classification for recovery/rollback preparation. This is
+/// not a committed-publication witness and cannot construct an ordinary origin.
+/// Entries are resident metadata; callers have no constant-memory guarantee.
+#[derive(Debug)]
+pub(crate) struct ClassifiedTransaction {
+    pub(crate) txid: u32,
+    pub(crate) entries: Vec<(TxLogEntry, ReplayPosition)>,
+    pub(crate) final_lp: Option<ReplayPosition>,
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum ScanStatus {
     More,
@@ -140,6 +152,7 @@ pub(crate) struct CommittedStreamCursor {
     safe_position: Option<ReplayPosition>,
     initial_boundary: Option<ReplayPosition>,
     certified_start: Option<CertifiedStreamStart>,
+    certified_prefix: Option<CertifiedPrefixStart>,
     initial_certified_start: Option<CertifiedStreamStart>,
     poisoned: bool,
     reject_abandoned: bool,
@@ -167,6 +180,7 @@ impl CommittedStreamCursor {
             safe_position: None,
             initial_boundary: None,
             certified_start: None,
+            certified_prefix: None,
             initial_certified_start: None,
             poisoned: false,
             reject_abandoned: false,
@@ -292,6 +306,169 @@ impl CommittedStreamCursor {
         Ok(cursor)
     }
 
+    /// Start after an authenticated raw maintenance endpoint. This authority is
+    /// distinct from an application commit boundary: no final LP is invented.
+    pub(crate) fn from_certified_prefix(
+        view: &BlockRegionBackendView<'_>,
+        region: u32,
+        index: &dyn RecoveryLogIndex,
+        start: &CertifiedPrefixStart,
+    ) -> Result<Self> {
+        start.validate_scope(view, region)?;
+        let next = start.endpoint().next_log_sequence;
+        let mut ordinal = 0usize;
+        let mut previous = None;
+        let mut first = None;
+        while let Some(address) = index.block_at(view, ordinal)? {
+            validate_certified_block(view, address, start.stream())?;
+            if let Some(old) = previous {
+                ensure!(
+                    address.sequence > old,
+                    "maintenance replay index is not strictly ordered"
+                );
+                if old >= next {
+                    ensure!(
+                        old.checked_add(1) == Some(address.sequence),
+                        "maintenance replay suffix has a gap"
+                    );
+                }
+            }
+            if let Some(end) = start.endpoint().last_log {
+                if address.sequence == end.sequence {
+                    ensure!(
+                        address.block == end.block
+                            && address.generation == end.generation
+                            && view.log_block_header(address.block)?.entry_count == end.entry,
+                        "retained maintenance endpoint changed"
+                    );
+                }
+            }
+            if address.sequence >= next && first.is_none() {
+                first = Some((ordinal, address));
+            }
+            previous = Some(address.sequence);
+            ordinal = ordinal
+                .checked_add(1)
+                .context("maintenance replay ordinal overflow")?;
+        }
+        match (start.resume(), first) {
+            (MaintenanceResume::RequiredTail(expected), Some((_, actual))) => ensure!(
+                actual.sequence == next
+                    && actual.sequence == expected.sequence
+                    && actual.block == expected.block
+                    && actual.generation == expected.generation
+                    && expected.entry == 0,
+                "maintenance replay required successor changed"
+            ),
+            (MaintenanceResume::RequiredTail(_), None) => {
+                bail!("maintenance replay required successor missing")
+            }
+            (MaintenanceResume::EmptyFrontier, Some((_, actual))) => ensure!(
+                actual.sequence == next,
+                "maintenance replay does not begin at exact sequence floor"
+            ),
+            (MaintenanceResume::EmptyFrontier, None) => {}
+        }
+        let inc = view.storage_incarnation()?;
+        let mut cursor = Self::new(inc, start.stream());
+        cursor.read.ordinal = first.map_or(ordinal, |(at, _)| at);
+        if let Some((_, address)) = first {
+            cursor.initial_boundary = Some(ReplayPosition {
+                incarnation: inc,
+                stream: start.stream(),
+                block: address.block,
+                generation: address.generation,
+                sequence: address.sequence,
+                entry: 0,
+            });
+        }
+        cursor.certified_prefix = Some(start.clone());
+        Ok(cursor)
+    }
+
+    /// Actual retained log descriptors from this unused authenticated start,
+    /// including an empty required tail or retained-boundary block. This is
+    /// metadata for dependency protection, never authority to retire a prefix.
+    pub(crate) fn uncovered_log_blocks(
+        &self,
+        view: &BlockRegionBackendView<'_>,
+        index: &dyn RecoveryLogIndex,
+    ) -> Result<Vec<IndexedLogBlock>> {
+        ensure!(
+            !self.poisoned
+                && self.pending.is_none()
+                && self.emitting.is_none()
+                && self.read.previous_block.is_none(),
+            "uncovered log inventory requires unused replay cursor"
+        );
+        let mut result = Vec::new();
+        let mut ordinal = self.read.ordinal;
+        while let Some(address) = index.block_at(view, ordinal)? {
+            validate_certified_block(view, address, self.stream)?;
+            result.push(address);
+            ordinal = ordinal
+                .checked_add(1)
+                .context("uncovered log ordinal overflow")?;
+        }
+        Ok(result)
+    }
+
+    /// Consume a newly constructed, authenticated replay start and classify
+    /// every uncovered transaction, including abandoned interior/tail entries.
+    /// Uses exactly the strict metadata reader used by committed scanning. No
+    /// final LP is fabricated, and covered/discharged prefixes are never read.
+    pub(crate) fn classify_transactions(
+        mut self,
+        view: &BlockRegionBackendView<'_>,
+        index: &dyn RecoveryLogIndex,
+        emit: &mut dyn FnMut(ClassifiedTransaction) -> Result<()>,
+    ) -> Result<()> {
+        ensure!(
+            !self.poisoned
+                && self.pending.is_none()
+                && self.emitting.is_none()
+                && self.read.previous_block.is_none()
+                && !self.reject_abandoned,
+            "raw transaction classification requires an unused replay cursor"
+        );
+        if let Some(start) = self.certified_start {
+            start.validate_scope(view, start.closed().region)?;
+        }
+        if let Some(start) = &self.certified_prefix {
+            start.validate_scope(view, start.scope().region)?;
+        }
+        let mut pending: Option<ClassifiedTransaction> = None;
+        loop {
+            let mut read = self.read;
+            let result = self.read_one(view, index, &mut read)?;
+            self.read = read;
+            match result {
+                ReadResult::Entry(entry, position) => {
+                    if pending.as_ref().is_some_and(|p| p.txid != txid(entry)) {
+                        emit(pending.take().unwrap())?;
+                    }
+                    let transaction = pending.get_or_insert_with(|| ClassifiedTransaction {
+                        txid: txid(entry),
+                        entries: Vec::new(),
+                        final_lp: None,
+                    });
+                    transaction.entries.push((entry, position));
+                    if is_final_lp(entry) {
+                        transaction.final_lp = Some(position);
+                        emit(pending.take().unwrap())?;
+                    }
+                }
+                ReadResult::BlockEnd => {}
+                ReadResult::End => {
+                    if let Some(transaction) = pending.take() {
+                        emit(transaction)?;
+                    }
+                    return Ok(());
+                }
+            }
+        }
+    }
+
     pub(crate) fn step(
         &mut self,
         region: &BlockRegionBackendView<'_>,
@@ -314,6 +491,9 @@ impl CommittedStreamCursor {
                 self.poisoned = true;
                 return Err(error);
             }
+        }
+        if let Some(start) = &self.certified_prefix {
+            start.validate_scope(region, start.scope().region)?;
         }
         let result = self.step_inner(region, index, operation_budget, emit);
         if result.is_err() {
@@ -459,7 +639,10 @@ impl CommittedStreamCursor {
             }
             return Ok(ReadResult::End);
         };
-        if self.certified_start.is_some() || self.reject_abandoned {
+        if self.certified_start.is_some()
+            || self.certified_prefix.is_some()
+            || self.reject_abandoned
+        {
             validate_certified_block(region, address, self.stream)?;
         }
         let meta = region.block_meta(address.block)?;

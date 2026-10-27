@@ -1,0 +1,406 @@
+//! Exhaustive preparation of the flat committed copy evidence for a control
+//! capture. This is not a serialized object lookup table, snapshot-completeness
+//! authority for other record classes, or permission to trim application logs.
+//!
+//! Enumerate the authoritative resident table after completed liveness cleanup,
+//! including host/bridge survivors and post-birth objects. Unlike the mixed
+//! chunk cleaner, this includes writable tails, mixed chunks and prior copies.
+//! Every survivor gets a genuine raw copy, readback and committed GCRL2 record.
+//! Thus preparation writes O(live encoded object bytes), even for unchanged
+//! objects. The final flat certificate vector and provenance scans use growing
+//! RAM; metadata discovery/encoding/allocation are synchronous, not bounded work.
+
+use super::*;
+use crate::runtime::transaction::object_table::MappedChunkScope;
+use crate::runtime::transaction::persist::{
+    GcCopyCertificate, GcCopyContext, GcCopyScope, GcObjectChunkRef, GcObjectCopy,
+    GcObjectRecordRef, GcObjectValidation, GcPageReader, GcValidatedObject, MAX_GC_COPY_INCREMENT,
+};
+use crate::runtime::vm::block_region::{CaptureBarrier, PreparationExclusion};
+
+mod finalization;
+mod metadata;
+pub(super) use finalization::FinalControlCapture;
+
+#[derive(Debug)]
+pub(super) enum ControlCaptureCycle {
+    Preparing(PreparedControlCapture),
+    Finalizing(FinalControlCapture),
+}
+impl ControlCaptureCycle {
+    pub(super) fn is_finalizing(&self) -> bool {
+        matches!(self, Self::Finalizing(_))
+    }
+    pub(super) fn preparing_mut(&mut self) -> Result<&mut PreparedControlCapture> {
+        match self {
+            Self::Preparing(p) => Ok(p),
+            _ => bail!("control preparation already finalized"),
+        }
+    }
+}
+
+#[derive(Debug)]
+enum CopyPhase {
+    Select,
+    Validate {
+        expected: PersistentObjectDirectoryEntry,
+        validation: GcObjectValidation,
+    },
+    Allocate {
+        expected: PersistentObjectDirectoryEntry,
+        source: GcValidatedObject,
+    },
+    Copy {
+        expected: PersistentObjectDirectoryEntry,
+        copy: GcObjectCopy,
+    },
+    Verify {
+        expected: PersistentObjectDirectoryEntry,
+        copy: GcObjectCopy,
+    },
+    Finish {
+        expected: PersistentObjectDirectoryEntry,
+        copy: GcObjectCopy,
+    },
+    Publish {
+        expected: PersistentObjectDirectoryEntry,
+        certificate: GcCopyCertificate,
+        source: GcValidatedObject,
+        destination: GcValidatedObject,
+        replacement: PersistentObjectRecordSource,
+    },
+    Check {
+        after: Option<ObjectId>,
+        ordinal: usize,
+    },
+    Ready,
+    Poisoned,
+}
+
+/// Construction requires a real runtime session and native exclusion. Field
+/// order is intentional: all raw-copy reservations drop before exclusion and
+/// its owned runtime session. An uncertain operation poisons this preparation;
+/// the existing maintenance replay must reconcile durable copies before retry.
+#[derive(Debug)]
+pub(super) struct PreparedControlCapture {
+    phase: CopyPhase,
+    context: GcCopyContext,
+    certificates: Vec<GcCopyCertificate>,
+    after: Option<ObjectId>,
+    epoch: u64,
+    preparation: PreparationExclusion,
+}
+
+#[derive(Debug, Default)]
+pub(super) struct CopyPreparationProgress {
+    pub(super) bytes: usize,
+    pub(super) copied_objects: u64,
+    pub(super) copied_bytes: u64,
+    pub(super) metadata_entries: u64,
+    pub(super) ready: bool,
+}
+
+impl PreparedControlCapture {
+    pub(super) fn context_mut(&mut self) -> &mut GcCopyContext {
+        &mut self.context
+    }
+    pub(super) fn begin(
+        log: &mut TxDurableLog,
+        runtime: &TransactionRegionRuntime,
+        permit: &region_runtime::PersistentGcRegionPermit,
+        epoch: u64,
+    ) -> Result<Self> {
+        ensure!(epoch > 0, "control copy preparation needs a GC epoch");
+        let session = runtime.begin_capture_session(permit)?;
+        let preparation = log.begin_control_preparation(permit, session)?;
+        // Capture after excluding every native alias. Any bad newest authority
+        // or global ordinary-origin conflict fails before copying any bytes.
+        let context = log.gc_page_reader()?.capture_copy_context()?;
+        preparation.validate()?;
+        Ok(Self {
+            phase: CopyPhase::Select,
+            context,
+            certificates: Vec::new(),
+            after: None,
+            epoch,
+            preparation,
+        })
+    }
+
+    /// Exactly one preparation transition. Only bulk source/copy/readback bytes
+    /// obey this byte budget; fixed headers and synchronous metadata operations
+    /// are separate. No total working-buffer limit or spill protocol is assumed.
+    pub(super) fn step(
+        &mut self,
+        log: &mut TxDurableLog,
+        runtime: &TransactionRegionRuntime,
+        objects: &mut ObjectTable,
+        byte_budget: usize,
+    ) -> Result<CopyPreparationProgress> {
+        self.preparation.validate()?;
+        ensure!(
+            byte_budget >= 56,
+            "control copy needs fixed validation budget"
+        );
+        let bytes = byte_budget.min(MAX_GC_COPY_INCREMENT);
+        let phase = core::mem::replace(&mut self.phase, CopyPhase::Poisoned);
+        let mut progress = CopyPreparationProgress::default();
+        self.phase = match phase {
+            CopyPhase::Select => {
+                if let Some((id, entry)) =
+                    runtime.next_persistent_directory_candidate(self.after)?
+                {
+                    let expected = entry.context("control survivor has no resident metadata")?;
+                    ensure!(expected.object_id == id, "control resident key mismatch");
+                    let source = expected
+                        .record_source
+                        .as_ref()
+                        .context("control survivor has no durable source")?;
+                    let extent =
+                        log.describe_gc_object_extent(PersistentRecoveredRecordLocation {
+                            object_id: id,
+                            version: expected.record_version,
+                            data_block: source.location.data_block,
+                            data_offset: source.location.data_offset,
+                            record_len: source.location.record_len,
+                        })?;
+                    check_resident_source(&log.gc_page_reader()?, &expected, extent.address())?;
+                    progress.metadata_entries = 1;
+                    CopyPhase::Validate {
+                        expected,
+                        validation: GcObjectValidation::from_extent(extent)?,
+                    }
+                } else {
+                    CopyPhase::Check {
+                        after: None,
+                        ordinal: 0,
+                    }
+                }
+            }
+            CopyPhase::Validate {
+                expected,
+                mut validation,
+            } => {
+                let p = log.validate_gc_object_step(&mut validation, bytes, 1)?;
+                progress.bytes = p.bytes;
+                if p.done {
+                    let source = validation.finish()?;
+                    ensure!(
+                        source.kind() == object_kind(expected.kind)?,
+                        "control source kind mismatch"
+                    );
+                    self.context
+                        .prepare_source(source.reference(), source.kind())?;
+                    CopyPhase::Allocate { expected, source }
+                } else {
+                    CopyPhase::Validate {
+                        expected,
+                        validation,
+                    }
+                }
+            }
+            CopyPhase::Allocate { expected, source } => CopyPhase::Copy {
+                expected,
+                copy: log.begin_gc_object_copy(source)?,
+            },
+            CopyPhase::Copy { expected, mut copy } => {
+                let before = copy.written;
+                let done = log.gc_copy_object_step(&mut copy, bytes)?;
+                progress.bytes = copy
+                    .written
+                    .checked_sub(before)
+                    .context("control copy regressed")?;
+                ensure!(
+                    progress.bytes <= bytes && (done || progress.bytes > 0),
+                    "control copy made invalid progress"
+                );
+                if done {
+                    CopyPhase::Verify { expected, copy }
+                } else {
+                    CopyPhase::Copy { expected, copy }
+                }
+            }
+            CopyPhase::Verify { expected, mut copy } => {
+                let p = log.verify_gc_copy_step(&mut copy, bytes, 1)?;
+                progress.bytes = p.bytes;
+                if p.done {
+                    CopyPhase::Finish { expected, copy }
+                } else {
+                    CopyPhase::Verify { expected, copy }
+                }
+            }
+            CopyPhase::Finish { expected, mut copy } => {
+                let (destination, replacement) = log.finish_gc_object_copy(&mut copy)?;
+                let source = copy.source_proof().clone();
+                let provenance = self
+                    .context
+                    .prepare_source(source.reference(), source.kind())?;
+                let certificate = GcCopyCertificate {
+                    serial: self
+                        .context
+                        .max_serial(GcCopyScope::of(source.reference()))
+                        .checked_add(1)
+                        .context("control copy serial exhausted")?,
+                    epoch: self.epoch,
+                    predecessor_serial: provenance.predecessor_serial,
+                    kind: source.kind(),
+                    origin: provenance.origin,
+                    expected: source.reference(),
+                    replacement: destination.reference(),
+                };
+                certificate.validate()?;
+                CopyPhase::Publish {
+                    expected,
+                    certificate,
+                    source,
+                    destination,
+                    replacement,
+                }
+            }
+            CopyPhase::Publish {
+                expected,
+                certificate,
+                source,
+                destination,
+                replacement,
+            } => {
+                let current = runtime
+                    .persistent_object_directory_entry(expected.object_id)?
+                    .context("control source disappeared before publication")?;
+                ensure!(
+                    same_source(&current, &expected),
+                    "control source changed before publication"
+                );
+                log.publish_gc_copy_certificate(certificate, &source, &destination)?;
+                self.context.note_committed(certificate)?;
+                let installed = runtime
+                    .apply_committed_persistent_relocation(&expected, replacement)?
+                    .context("control committed copy requires maintenance replay")?;
+                objects.install_persistent_object_directory_entry(installed)?;
+                progress.copied_objects = 1;
+                progress.copied_bytes = u64::from(certificate.replacement.len);
+                self.after = Some(expected.object_id);
+                self.certificates.push(certificate);
+                CopyPhase::Select
+            }
+            CopyPhase::Check { after, ordinal } => {
+                if let Some((id, entry)) = runtime.next_persistent_directory_candidate(after)? {
+                    let certificate = self
+                        .certificates
+                        .get(ordinal)
+                        .context("control final inventory has an uncopied survivor")?;
+                    ensure!(
+                        id.object_index == certificate.replacement.object,
+                        "control survivor inventory changed"
+                    );
+                    check_resident_source(
+                        &log.gc_page_reader()?,
+                        &entry.context("control survivor disappeared")?,
+                        certificate.replacement,
+                    )?;
+                    progress.metadata_entries = 1;
+                    CopyPhase::Check {
+                        after: Some(id),
+                        ordinal: ordinal
+                            .checked_add(1)
+                            .context("control survivor count overflow")?,
+                    }
+                } else {
+                    ensure!(
+                        ordinal == self.certificates.len(),
+                        "control copied survivor disappeared"
+                    );
+                    progress.ready = true;
+                    CopyPhase::Ready
+                }
+            }
+            CopyPhase::Ready => {
+                progress.ready = true;
+                CopyPhase::Ready
+            }
+            CopyPhase::Poisoned => bail!("control preparation requires maintenance replay"),
+        };
+        self.preparation.validate()?;
+        Ok(progress)
+    }
+
+    /// Consume the preparation only after complete resident reconciliation.
+    /// Transfer revokes ordinary writer grants without an exclusion gap. The
+    /// returned flat proofs still need all other classes captured under barrier.
+    pub(super) fn into_captured_objects(
+        &mut self,
+        permit: &region_runtime::PersistentGcRegionPermit,
+    ) -> Result<(CaptureBarrier<'static>, Vec<GcCopyCertificate>)> {
+        ensure!(
+            matches!(self.phase, CopyPhase::Ready),
+            "control objects not completely prepared"
+        );
+        // The transfer borrows preparation: a rejected transfer retains the
+        // original exclusion and all evidence, rather than dropping it.
+        let barrier = self.preparation.into_capture(permit)?;
+        self.phase = CopyPhase::Poisoned;
+        Ok((barrier, core::mem::take(&mut self.certificates)))
+    }
+}
+
+fn object_kind(kind: ObjectKind) -> Result<u32> {
+    match kind {
+        ObjectKind::Struct => Ok(6),
+        ObjectKind::Array => Ok(7),
+        _ => bail!("control capture selected nonpersistent object kind"),
+    }
+}
+
+fn same_source(a: &PersistentObjectDirectoryEntry, b: &PersistentObjectDirectoryEntry) -> bool {
+    a.object_id == b.object_id
+        && a.kind == b.kind
+        && a.directory_version == b.directory_version
+        && a.record_version == b.record_version
+        && a.type_layout_id == b.type_layout_id
+        && a.runtime_type_index == b.runtime_type_index
+        && match (&a.record_source, &b.record_source) {
+            (Some(a), Some(b)) => {
+                a.location == b.location && Arc::ptr_eq(&a.mapped_source, &b.mapped_source)
+            }
+            _ => false,
+        }
+}
+
+fn check_resident_source(
+    reader: &GcPageReader,
+    expected: &PersistentObjectDirectoryEntry,
+    reference: GcObjectRecordRef,
+) -> Result<()> {
+    ensure!(
+        expected.object_id.object_index == reference.object
+            && expected.record_version == reference.version
+            && expected.type_layout_id == reference.layout,
+        "control source semantic identity mismatch"
+    );
+    let source = expected
+        .record_source
+        .as_ref()
+        .context("control survivor source absent")?;
+    reader.with_region_view(reference.region, |view| {
+        let meta = view.block_meta(reference.chunk)?;
+        let scope = MappedChunkScope::new(
+            view,
+            GcObjectChunkRef {
+                incarnation_high: reference.incarnation_high,
+                incarnation_low: reference.incarnation_low,
+                region: reference.region,
+                chunk: reference.chunk,
+                generation: reference.generation,
+                blocks: meta.chunk_blocks,
+            },
+        )?;
+        ensure!(
+            scope.names_record(source, reference)?,
+            "control resident source belongs to another backing or extent"
+        );
+        Ok(())
+    })
+}
+
+#[cfg(all(test, unix))]
+mod tests;

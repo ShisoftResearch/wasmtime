@@ -19,8 +19,22 @@ use super::visibility::{
 };
 use super::*;
 
+mod control_capture;
+mod frontier;
+mod recovered_install;
+pub(crate) use recovered_install::PreparedRecoveredState;
+
 const TRANSACTION_LOCAL_OBJECT_ID_BASE: u64 = 1u64 << 63;
 static NEXT_VOLATILE_GLOBAL_DOMAIN: AtomicU64 = AtomicU64::new(1);
+
+fn fresh_gc_epoch(previous: u64, selected_floor: u64) -> Result<u64> {
+    let epoch = previous
+        .checked_add(1)
+        .context("GC epoch overflow")?
+        .max(selected_floor);
+    epoch.checked_add(1).context("GC epoch exhausted")?;
+    Ok(epoch)
+}
 
 /// Work and durability budgets for quiescent persistent collection.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -96,6 +110,18 @@ pub struct TransactionPersistentGcReport {
     pub retained_oversize_chunks: u64,
     /// Whether opening this Store performed a fresh reachability trace.
     pub recovery_retraced: bool,
+    /// Complete encoded control carrier/seal data bytes, excluding LPs and
+    /// allocator metadata. Re-encoding after capacity refusal is counted again.
+    pub control_capture_encoded_bytes: u64,
+    /// Number of encoded carrier and seal records, including repeated encoding.
+    pub control_capture_encoded_records: u64,
+    /// Synchronous metadata, reconciliation and encoding wall time; includes
+    /// actual rollback I/O and is outside the payload slice byte budget.
+    pub control_capture_synchronous_nanos: u64,
+    /// Linear undo payload bytes restored and fenced during control capture.
+    pub control_capture_rollback_bytes: u64,
+    /// Physical bytes retired under freshly installed control authority.
+    pub control_retired_bytes: u64,
 }
 
 #[derive(Debug)]
@@ -108,8 +134,9 @@ pub(super) struct RuntimePagedGc {
     resident_done: bool,
     retirement: persist::GcObjectRetirementCursor,
     cleaner: durable_gc::cleaner::MixedChunkCleaner,
-    // Derived once per admitted cleaning cycle; discarded on uncertain writes.
-    copy_context: Option<persist::GcCopyContext>,
+    // Raw cleaner tokens above must drop before this owned native exclusion.
+    control: Option<control_capture::ControlCaptureCycle>,
+    retirement_control: Option<persist::ControlRetirementCursor>,
     anchor: Option<persist::GcManifestCandidate>,
     history: Option<persist::GcHistoryRetirementCursor>,
     cleanup_done: bool,
@@ -121,6 +148,8 @@ pub(super) struct RuntimePagedGc {
 enum PagedPostmark {
     WholeDead,
     Mixed,
+    Control,
+    ControlRetire,
     PgcHistory,
     Complete,
 }
@@ -228,6 +257,7 @@ pub(super) struct RuntimeGcCapture {
     candidate: Option<ObjectId>,
     current: Option<(ObjectId, u64)>,
     frontier: BTreeMap<u32, u64>,
+    anonymous_frontier: u64,
     frontier_pages: GcRootBuilder,
     roots_ref: Option<GcPageRef>,
     frontier_ref: Option<GcPageRef>,
@@ -323,20 +353,10 @@ fn gc_manifest_encode(
     roots: &[u64],
     application_frontier: &BTreeMap<u32, u64>,
     birth_frontier: u64,
-) -> Vec<u8> {
-    let mut bytes = b"RGC3".to_vec();
-    for count in [roots.len(), application_frontier.len()] {
-        bytes.extend_from_slice(&(count as u64).to_le_bytes());
-    }
-    bytes.extend_from_slice(&birth_frontier.to_le_bytes());
-    for root in roots {
-        bytes.extend_from_slice(&root.to_le_bytes());
-    }
-    for (&stream, &count) in application_frontier {
-        bytes.extend_from_slice(&stream.to_le_bytes());
-        bytes.extend_from_slice(&count.to_le_bytes());
-    }
-    bytes
+    anonymous: u64,
+) -> Result<Vec<u8>> {
+    ensure!(roots.is_empty(), "GC roots require their addressed context");
+    frontier::encode(application_frontier, birth_frontier, anonymous)
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -360,6 +380,9 @@ pub(crate) struct TransactionState {
     /// An uncertain post-mark operation must replay durable authority before
     /// any new copy, retirement, or release of mutation admission.
     pub(super) gc_maintenance_replay: bool,
+    /// Next usable epoch from selected control authority. PGC replacement or
+    /// reset must never discard this independently durable allocation floor.
+    pub(super) gc_epoch_floor: u64,
     pub(super) durable_gc_recovery_retraced: bool,
     pub(super) persistent_gc_policy: Arc<dyn TransactionPersistentGc>,
     pub(super) persistent_roots: BTreeMap<PersistentRootKey, BTreeSet<ObjectId>>,
@@ -591,6 +614,7 @@ impl Default for TransactionState {
             gc_capture: None,
             recovery_gc_reader: None,
             gc_maintenance_replay: false,
+            gc_epoch_floor: 0,
             durable_gc_recovery_retraced: false,
             persistent_gc_policy: Arc::new(CurrentStatePersistentGc),
             persistent_roots: BTreeMap::new(),
@@ -1832,12 +1856,19 @@ impl TransactionState {
             Arc<dyn crate::runtime::vm::block_region::MappedRegionSource>,
             u32,
         ) -> Result<T>,
-    ) -> Result<T> {
+    ) -> Result<(T, PreparedRecoveredState)> {
+        ensure!(
+            self.can_collect_volatile_objects(),
+            "storage recovery requires inactive transaction state"
+        );
         let runtime = self
             .shared_region_runtime
             .as_ref()
             .context("storage transition requires its execution runtime")?
             .clone();
+        let mut staged = TransactionState::default();
+        staged.checked_module_layouts = self.checked_module_layouts.clone();
+        staged.gc_epoch_floor = self.gc_epoch_floor;
         let output = TxDurableLog::open_file_backed_transition_for_runtime(
             shared.tx_log_path(),
             shared.durable_log_allocator_lock(),
@@ -1846,15 +1877,23 @@ impl TransactionState {
                 // Recovery's paged liveness predicate reads through this opened
                 // backend. Installing it afterwards would read the default
                 // in-memory log and lose the mapped storage identity.
-                self.durable_log = durable_log;
-                self.recovery_gc_reader = Some(reader);
-                let output = transition(self, recovered, mapped_source, mapped_blocks);
-                self.recovery_gc_reader = None;
+                staged.durable_log = durable_log;
+                staged.recovery_gc_reader = Some(reader);
+                if let Some(selected) = recovered.selected_control() {
+                    staged.gc_epoch_floor = staged.gc_epoch_floor.max(
+                        selected
+                            .floors()
+                            .map(|f| f.next_gc_epoch)
+                            .max()
+                            .unwrap_or(0),
+                    );
+                }
+                let output = transition(&mut staged, recovered, mapped_source, mapped_blocks);
+                staged.recovery_gc_reader = None;
                 output
             },
         )?;
-        self.ensure_publication_allocator_initialized()?;
-        Ok(output)
+        Ok((output, PreparedRecoveredState::new(staged)))
     }
 
     pub(crate) fn install_durable_log(&mut self, durable_log: TxDurableLog) -> Result<()> {
@@ -4984,7 +5023,11 @@ impl TransactionState {
             "unsupported retired durable GC format"
         );
         if let Some(reference) = recovered.gc_manifest {
-            return self.recover_paged_gc(reference, &recovered.application_frontier);
+            return self.recover_paged_gc(
+                reference,
+                &recovered.application_frontier,
+                recovered.forgotten_application_commits,
+            );
         }
         self.durable_gc_recovery_retraced = true;
         if let Some(runtime) = &self.shared_region_runtime {
@@ -4997,6 +5040,7 @@ impl TransactionState {
         &mut self,
         reference: GcPageRef,
         application_frontier: &BTreeMap<u32, u64>,
+        anonymous: u64,
     ) -> Result<bool> {
         let mut store = match &self.recovery_gc_reader {
             Some(reader) => reader.clone(),
@@ -5026,8 +5070,12 @@ impl TransactionState {
             );
             Ok(())
         })?;
-        let expected =
-            gc_manifest_encode(&[], application_frontier, collector.view().birth_frontier);
+        let expected = gc_manifest_encode(
+            &[],
+            application_frontier,
+            collector.view().birth_frontier,
+            anonymous,
+        )?;
         let frontier_len = gc_blob_len(&mut store, frontier)?;
         let mut same = frontier_len == expected.len() as u64;
         let mut record = [0u8; 12];
@@ -5046,20 +5094,8 @@ impl TransactionState {
                         == Some(part);
                 }
                 let records = if offset == 0 {
-                    let header = part
-                        .get(..28)
-                        .context("GC runtime frontier header truncated")?;
-                    let streams = u64::from_le_bytes(header[12..20].try_into().unwrap());
-                    ensure!(
-                        &header[..4] == b"RGC3"
-                            && u64::from_le_bytes(header[4..12].try_into().unwrap()) == 0
-                            && u64::from_le_bytes(header[20..28].try_into().unwrap())
-                                == collector.view().birth_frontier
-                            && streams.checked_mul(12).and_then(|n| n.checked_add(28))
-                                == Some(frontier_len),
-                        "invalid GC runtime frontier schema or coverage"
-                    );
-                    &part[28..]
+                    frontier::validate_header(part, frontier_len, collector.view().birth_frontier)?;
+                    &part[frontier::HEADER_LEN..]
                 } else {
                     part
                 };
@@ -5081,7 +5117,7 @@ impl TransactionState {
             },
         )?;
         ensure!(
-            frontier_len >= 28 && filled == 0,
+            frontier_len >= frontier::HEADER_LEN as u64 && filled == 0,
             "GC runtime frontier record truncated"
         );
         let complete = collector.complete();
@@ -5123,7 +5159,8 @@ impl TransactionState {
             resident_done: false,
             retirement: Default::default(),
             cleaner: durable_gc::cleaner::MixedChunkCleaner::new(reference.epoch),
-            copy_context: None,
+            control: None,
+            retirement_control: None,
             anchor: None,
             history: None,
             // A reopened completed mark can start a fresh cycle. No completed
@@ -5243,6 +5280,7 @@ impl TransactionState {
         objects: &mut ObjectTable,
         handles: Vec<u32>,
         config: TransactionPersistentGcConfig,
+        storage_config: &TransactionConfig,
     ) -> Result<TransactionPersistentGcReport> {
         config.validate()?;
         ensure!(
@@ -5257,12 +5295,14 @@ impl TransactionState {
             if state.paged_gc.is_none() && state.gc_capture.is_none() {
                 let mut reference = None;
                 let mut frontier = BTreeMap::new();
+                let mut anonymous = 0;
 
                 state
                     .durable_log
                     .with_recovered_region_snapshot(&mut |recovered, _| {
                         reference = recovered.gc_manifest;
                         frontier = recovered.application_frontier.clone();
+                        anonymous = recovered.forgotten_application_commits;
                         ensure!(
                             !recovered
                                 .gc_records
@@ -5273,7 +5313,7 @@ impl TransactionState {
                         Ok(())
                     })?;
                 if let Some(reference) = reference {
-                    state.recover_paged_gc(reference, &frontier)?;
+                    state.recover_paged_gc(reference, &frontier, anonymous)?;
                 } else {
                     ensure!(
                         !state.gc_maintenance_replay,
@@ -5323,14 +5363,29 @@ impl TransactionState {
                 }
                 Self::flush_paged_gc(&mut state.durable_log, &mut cycle, &mut report)?;
             }
-            let result =
-                state.advance_paged_gc_cycle(objects, config, &mut cycle, &mut report, permit);
+            let result = state.advance_paged_gc_cycle(
+                objects,
+                config,
+                storage_config,
+                &mut cycle,
+                &mut report,
+                permit,
+            );
             // Any uncertain operation must rediscover the durable publication.
             if result.is_err() && cycle.collector.complete() {
+                if cycle
+                    .control
+                    .as_ref()
+                    .is_some_and(|capture| capture.is_finalizing())
+                    || matches!(cycle.postmark, PagedPostmark::ControlRetire)
+                {
+                    state.paged_gc = Some(cycle);
+                    return result.map(|_| report);
+                }
                 state.gc_maintenance_replay = true;
             }
             result?;
-            state.paged_gc = Some(cycle);
+            state.paged_gc = if report.complete { None } else { Some(cycle) };
             Ok(report)
         })
     }
@@ -5388,6 +5443,7 @@ impl TransactionState {
         handles: Vec<u32>,
     ) -> Result<()> {
         let mut application_frontier = BTreeMap::new();
+        let mut anonymous_frontier = 0;
         let mut previous_epoch = self
             .paged_gc
             .as_ref()
@@ -5400,6 +5456,8 @@ impl TransactionState {
                     "persistent GC requires mapped durable storage"
                 );
                 application_frontier = recovered.application_frontier.clone();
+                recovered.total_application_commits()?;
+                anonymous_frontier = recovered.forgotten_application_commits;
                 if let Some(reference) = recovered.gc_manifest {
                     previous_epoch = previous_epoch.max(reference.epoch);
                     next_txid = next_txid.max(reference.txid + 1);
@@ -5413,7 +5471,15 @@ impl TransactionState {
                 );
                 Ok(())
             })?;
-        let epoch = previous_epoch.checked_add(1).context("GC epoch overflow")?;
+        previous_epoch = previous_epoch.max(
+            self.durable_log
+                .gc_page_reader()?
+                .max_observed_pgc_epoch()?,
+        );
+        let epoch = fresh_gc_epoch(previous_epoch, self.gc_epoch_floor)?;
+        // Burn this process's chosen epoch even if preparation later aborts.
+        // The next selected control authority persists the resulting floor.
+        self.gc_epoch_floor = epoch.checked_add(1).context("GC epoch exhausted")?;
         let runtime = self
             .shared_region_runtime
             .as_ref()
@@ -5437,6 +5503,7 @@ impl TransactionState {
             candidate: None,
             current: None,
             frontier: application_frontier,
+            anonymous_frontier,
             frontier_pages: GcRootBuilder::new(ContextTag::Frontier),
             roots_ref: None,
             frontier_ref: None,
@@ -5483,7 +5550,8 @@ impl TransactionState {
                     resident_done: false,
                     retirement: Default::default(),
                     cleaner: durable_gc::cleaner::MixedChunkCleaner::new(capture.epoch),
-                    copy_context: None,
+                    control: None,
+                    retirement_control: None,
                     anchor: None,
                     history: None,
                     cleanup_done: false,
@@ -5617,7 +5685,12 @@ impl TransactionState {
                     // The sealed tree is durable through its addressed root;
                     // release builder paths before constructing the frontier.
                     capture.roots.release_buffers()?;
-                    let header = gc_manifest_encode(&[], &BTreeMap::new(), capture.birth_frontier);
+                    let header = gc_manifest_encode(
+                        &[],
+                        &BTreeMap::new(),
+                        capture.birth_frontier,
+                        capture.anonymous_frontier,
+                    )?;
                     let mut header = header;
                     header[12..20].copy_from_slice(&(capture.frontier.len() as u64).to_le_bytes());
                     capture.frontier_pages.write(&mut store, &header)?;
@@ -5691,6 +5764,7 @@ impl TransactionState {
         &mut self,
         objects: &mut ObjectTable,
         config: TransactionPersistentGcConfig,
+        storage_config: &TransactionConfig,
         cycle: &mut RuntimePagedGc,
         report: &mut TransactionPersistentGcReport,
         permit: Option<&region_runtime::PersistentGcRegionPermit>,
@@ -5707,6 +5781,23 @@ impl TransactionState {
         let work = config.slice_work.min(config.metadata_work).min(64) as usize;
         let mut reader = self.durable_log.gc_page_reader()?;
         let mut blocked = false;
+        if cycle.control.is_none()
+            && !matches!(
+                cycle.postmark,
+                PagedPostmark::ControlRetire | PagedPostmark::Complete
+            )
+        {
+            cycle.control = Some(control_capture::ControlCaptureCycle::Preparing(
+                control_capture::PreparedControlCapture::begin(
+                    &mut self.durable_log,
+                    runtime,
+                    permit.context("control preparation requires GC permit")?,
+                    cycle.collector.epoch(),
+                )?,
+            ));
+            report.slices += 1;
+            return Ok(false);
+        }
         match cycle.postmark {
             PagedPostmark::WholeDead => {
                 let authority = runtime.source_retirement_authority(
@@ -5728,22 +5819,16 @@ impl TransactionState {
                 }
             }
             PagedPostmark::Mixed => {
-                if cycle.copy_context.is_none() {
-                    // Capture log provenance and committed certificates together
-                    // under the same quiescent admission. Historical object
-                    // bodies are not read to populate this derived context.
-                    cycle.copy_context = Some(reader.capture_copy_context()?);
-                    report.slices += 1;
-                    return Ok(false);
-                }
                 let cleaned = cycle.cleaner.step(
                     &mut self.durable_log,
                     objects,
                     runtime,
                     cycle
-                        .copy_context
+                        .control
                         .as_mut()
-                        .context("GC copy context missing")?,
+                        .context("GC control preparation missing")?
+                        .preparing_mut()?
+                        .context_mut(),
                     1,
                     usize::try_from(config.slice_bytes).unwrap_or(usize::MAX),
                     &mut |_, id| {
@@ -5756,7 +5841,100 @@ impl TransactionState {
                 report.retained_oversize_chunks += cleaned.retained_oversize_chunks;
                 report.reclaimed_chunks.extend(cleaned.reclaimed_chunks);
                 if cycle.cleaner.complete() {
-                    cycle.postmark = PagedPostmark::PgcHistory;
+                    cycle.postmark = PagedPostmark::Control;
+                }
+            }
+            PagedPostmark::Control => {
+                let permit = permit.context("control publication requires GC permit")?;
+                let capture = cycle.control.as_mut().context("control cycle missing")?;
+                match capture {
+                    control_capture::ControlCaptureCycle::Preparing(prepared) => {
+                        let progress = prepared.step(
+                            &mut self.durable_log,
+                            runtime,
+                            objects,
+                            usize::try_from(config.slice_bytes)
+                                .unwrap_or(usize::MAX)
+                                .max(56),
+                        )?;
+                        report.copied_objects += progress.copied_objects;
+                        report.copied_bytes += progress.copied_bytes;
+                        if progress.ready {
+                            let finalizing = control_capture::FinalControlCapture::from_prepared(
+                                prepared, permit, &reader,
+                            )?;
+                            *capture = control_capture::ControlCaptureCycle::Finalizing(finalizing);
+                        }
+                    }
+                    control_capture::ControlCaptureCycle::Finalizing(finalizing) => {
+                        let progress = finalizing.step(
+                            &mut self.durable_log,
+                            runtime,
+                            permit,
+                            storage_config,
+                            runtime.persistent_object_allocation_frontier()?,
+                            self.gc_epoch_floor,
+                        )?;
+                        report.control_capture_encoded_bytes += progress.encoded_bytes;
+                        report.control_capture_encoded_records += progress.encoded_records;
+                        report.control_capture_synchronous_nanos = report
+                            .control_capture_synchronous_nanos
+                            .saturating_add(progress.synchronous_nanos);
+                        report.control_capture_rollback_bytes += progress.rollback_bytes;
+                        if progress.install_ready {
+                            let epoch_floor = finalizing
+                                .verified
+                                .as_ref()
+                                .context("verified control missing")?
+                                .selected()
+                                .floors()
+                                .map(|f| f.next_gc_epoch)
+                                .max()
+                                .context("verified control has no epoch floors")?;
+                            let local_epoch = &mut self.gc_epoch_floor;
+                            let local_state = &mut self.persistent_gc_state;
+                            self.durable_log.install_control_publication(
+                                runtime,
+                                &mut finalizing.verified,
+                                || {
+                                    *local_epoch = (*local_epoch).max(epoch_floor);
+                                    *local_state = None;
+                                },
+                            )?;
+                            // Only authenticated installation may consume the
+                            // final session and reopen application admission.
+                            cycle.control = None;
+                            cycle.postmark = PagedPostmark::ControlRetire;
+                        }
+                    }
+                }
+            }
+            PagedPostmark::ControlRetire => {
+                let permit = permit.context("control retirement requires GC permit")?;
+                if cycle.retirement_control.is_none() {
+                    cycle.retirement_control = Some(
+                        self.durable_log
+                            .prepare_control_retirement(runtime, permit)?,
+                    );
+                } else {
+                    let retired = self.durable_log.retire_control_history_step(
+                        cycle.retirement_control.as_mut().unwrap(),
+                        runtime,
+                        permit,
+                        work,
+                    )?;
+                    report.control_retired_bytes += retired.retired_bytes;
+                    report.reclaimed_chunks.extend(retired.retired_data_chunks);
+                    blocked = retired.blocked;
+                    if retired.done {
+                        // The cursor owns a fresh native exclusion/session;
+                        // release that authority before reopening admission.
+                        cycle.retirement_control = None;
+                        runtime.set_durable_gc_pending(false)?;
+                        cycle.cleanup_done = true;
+                        cycle.postmark = PagedPostmark::Complete;
+                        report.complete = true;
+                    }
                 }
             }
             PagedPostmark::PgcHistory => {
@@ -5799,6 +5977,7 @@ impl TransactionState {
         &mut self,
         objects: &mut ObjectTable,
         config: TransactionPersistentGcConfig,
+        storage_config: &TransactionConfig,
         cycle: &mut RuntimePagedGc,
         report: &mut TransactionPersistentGcReport,
         permit: Option<&region_runtime::PersistentGcRegionPermit>,
@@ -5840,7 +6019,18 @@ impl TransactionState {
                     continue;
                 }
                 if cycle.cleanup.done {
-                    if self.advance_paged_postmark(objects, config, cycle, report, permit)? {
+                    let phase = cycle.postmark;
+                    if self
+                        .advance_paged_postmark(
+                            objects,
+                            config,
+                            storage_config,
+                            cycle,
+                            report,
+                            permit,
+                        )
+                        .with_context(|| format!("persistent GC postmark {phase:?}"))?
+                    {
                         // A live source lease/capacity refusal is backpressure,
                         // not completion or an uncertain backend mutation.
                         return Ok(());
@@ -8284,7 +8474,10 @@ mod recovery_snapshot_tests {
         }
         let roots_ref = roots.finish(&mut pages)?;
         let mut frontier = GcRootBuilder::new(ContextTag::Frontier);
-        frontier.write(&mut pages, &gc_manifest_encode(&[], &BTreeMap::new(), 1000))?;
+        frontier.write(
+            &mut pages,
+            &gc_manifest_encode(&[], &BTreeMap::new(), 1000, 0)?,
+        )?;
         let frontier_ref = frontier.finish(&mut pages)?;
         let mut collector = PagedDurableGc::begin(
             7,
@@ -8325,7 +8518,7 @@ mod recovery_snapshot_tests {
     #[test]
     fn unfinished_snapshot_keeps_host_and_bridge_roots_before_resume_cursor() -> Result<()> {
         let (_directory, mut state, manifest, _) = published_snapshot(false)?;
-        assert!(state.recover_paged_gc(manifest, &BTreeMap::new())?);
+        assert!(state.recover_paged_gc(manifest, &BTreeMap::new(), 0)?);
         assert_eq!(
             state
                 .paged_gc
@@ -8342,14 +8535,29 @@ mod recovery_snapshot_tests {
     }
 
     #[test]
+    fn unfinished_snapshot_rejects_changed_anonymous_frontier() -> Result<()> {
+        let (_directory, mut state, manifest, _) = published_snapshot(false)?;
+        let error = state
+            .recover_paged_gc(manifest, &BTreeMap::new(), 1)
+            .unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("application changed during unfinished")
+        );
+        assert!(state.paged_gc.is_none());
+        Ok(())
+    }
+
+    #[test]
     fn completed_snapshot_checks_metadata_without_requiring_old_host_bodies() -> Result<()> {
         let (_directory, mut state, manifest, _) = published_snapshot(true)?;
-        assert!(state.recover_paged_gc(manifest, &BTreeMap::new())?);
+        assert!(state.recover_paged_gc(manifest, &BTreeMap::new(), 0)?);
         assert!(state.durable_gc_recovery_required_roots()?.is_empty());
         let cycle = state.paged_gc.as_ref().unwrap();
         assert!(cycle.cleanup_done);
         assert!(cycle.anchor.is_none());
-        assert!(cycle.copy_context.is_none());
+        assert!(cycle.control.is_none());
         assert!(state.durable_gc_needs_root_handles());
         Ok(())
     }
@@ -8359,7 +8567,7 @@ mod recovery_snapshot_tests {
     {
         let (_directory, mut state, manifest, _) = published_snapshot(true)?;
         state.gc_maintenance_replay = true;
-        state.recover_paged_gc(manifest, &BTreeMap::new())?;
+        state.recover_paged_gc(manifest, &BTreeMap::new(), 0)?;
         assert_eq!(state.durable_gc_recovery_required_roots()?, CAPTURED);
         // Only successful reconciliation clears this hold. Ordinary completed
         // recovery then goes back to tracing current durable roots alone.
@@ -8379,7 +8587,11 @@ mod recovery_snapshot_tests {
         region.write(offset, &[0xff])?;
         region.flush(offset, 1)?;
         region.fence()?;
-        assert!(state.recover_paged_gc(manifest, &BTreeMap::new()).is_err());
+        assert!(
+            state
+                .recover_paged_gc(manifest, &BTreeMap::new(), 0)
+                .is_err()
+        );
         assert!(state.paged_gc.is_none());
         Ok(())
     }

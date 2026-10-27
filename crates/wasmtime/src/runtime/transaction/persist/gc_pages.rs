@@ -56,6 +56,43 @@ pub(crate) struct GcPageReader {
 }
 
 impl GcPageReader {
+    pub(crate) fn from_mapped_regions(regions: Vec<MappedGcReadBackend>) -> Result<Self> {
+        ensure!(!regions.is_empty(), "GC reader requires a mapped cohort");
+        u32::try_from(regions.len()).context("GC reader region count overflow")?;
+        Ok(Self { regions })
+    }
+    /// Allocation observation only, including provisional page attempts. A
+    /// selected control floor preserves removed history; remaining PGC LPs
+    /// preserve maxima even without a manifest or readable data body. This is
+    /// a synchronous complete physical metadata scan, not a bounded slice.
+    pub(crate) fn max_observed_pgc_epoch(&self) -> Result<u64> {
+        let mut maximum = 0;
+        for region in 0..self.region_count()? {
+            maximum = maximum.max(self.with_region_view(region, |view| {
+                let inventory =
+                    crate::runtime::vm::block_region::ControlPhysicalInventory::scan(view, region)?;
+                let mut maximum = 0;
+                if let Some(stream) = inventory.streams.get(&PAGED_GC_STREAM) {
+                    for block in &stream.logs {
+                        let header = view.log_block_header(block.block)?;
+                        for ordinal in 0..header.entry_count {
+                            let entry = view.log_block_entry(block.block, ordinal)?;
+                            ensure!(
+                                entry.validate_crc32()
+                                    && entry.role()? == TxLogEntryRole::Gc
+                                    && entry.version == entry.tx_meta >> 1,
+                                "PGC epoch observation encountered invalid LP metadata"
+                            );
+                            maximum = maximum.max(entry.logical_id);
+                        }
+                    }
+                }
+                Ok(maximum)
+            })?);
+        }
+        Ok(maximum)
+    }
+
     #[cfg(test)]
     pub(crate) fn from_region_views_for_test(views: &[BlockRegionBackendView<'_>]) -> Result<Self> {
         Ok(Self {
@@ -70,6 +107,15 @@ impl GcPageReader {
     /// object bodies. Discovery runs once per mapped region; only committed
     /// certificate payloads and ordinary publication metadata enter the join.
     pub(crate) fn capture_copy_context(&self) -> Result<GcCopyContext> {
+        // Select committed control authority before reading any covered
+        // ordinary origins. A bad newest head is fatal, never genesis replay.
+        if let Some(selected) =
+            crate::runtime::vm::block_region::ValidatedControlBundle::read_selected(self, 0)?
+        {
+            let metadata =
+                crate::runtime::vm::block_region::SelectedCopyMetadata::read(self, &selected)?;
+            return GcCopyContext::from_selected_scans(&selected, metadata);
+        }
         let count = self.region_count()?;
         let mut ordinary = Vec::with_capacity(count as usize);
         let mut certificates = Vec::new();

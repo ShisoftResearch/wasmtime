@@ -23,9 +23,15 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec::Vec;
 use sha2::{Digest, Sha256};
 
-const SEAL_MAGIC: &[u8; 8] = b"GCSL0003";
-const CARRIER_MAGIC: &[u8; 8] = b"GCCR0003";
-const DIGEST_DOMAIN: &[u8] = b"wasmtime-transaction-control-closure-v3\0";
+mod endpoints;
+pub(crate) use endpoints::{
+    AbandonedStream, CapturedEndpoint, CommittedBoundary, MaintenancePrefix,
+    MaintenanceReplacement, MaintenanceResume,
+};
+
+const SEAL_MAGIC: &[u8; 8] = b"GCSL0004";
+const CARRIER_MAGIC: &[u8; 8] = b"GCCR0004";
+const DIGEST_DOMAIN: &[u8] = b"wasmtime-transaction-control-closure-v4\0";
 const COMMON_BYTES: usize = 48;
 const CARRIER_BYTES: usize = COMMON_BYTES + 16;
 pub(crate) const CONTROL_CLASS_COUNT: usize = 7;
@@ -272,6 +278,7 @@ pub(crate) struct CaptureContract {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum CaptureDependencyPolicy {
     RetainImmutableLayoutsAndPgc,
+    RetainImmutableLayouts,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -285,6 +292,8 @@ pub(crate) struct CapturedStream {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum CapturedStreamState {
+    Abandoned(AbandonedStream),
+    SupersededPrefix(MaintenancePrefix),
     /// For retained maintenance namespaces this is an observation, not a cut
     /// permission. The semantic namespace policy must check it before use.
     Closed(ControlCut),
@@ -308,6 +317,29 @@ impl CapturedStream {
             "capture stream is not a base log namespace"
         );
         match &self.state {
+            CapturedStreamState::Abandoned(a) => {
+                a.validate()?;
+                ensure!(
+                    crate::runtime::vm::block_region::is_application_log_stream(self.stream),
+                    "abandoned endpoint is not an application stream"
+                );
+            }
+            CapturedStreamState::SupersededPrefix(p) => {
+                p.validate()?;
+                let expected = match p.replacement {
+                    MaintenanceReplacement::Pgc { .. } => super::gc_pages::PAGED_GC_STREAM,
+                    MaintenanceReplacement::PreviousControl => {
+                        crate::runtime::vm::block_region::GC_CONTROL_STREAM
+                    }
+                    MaintenanceReplacement::PreviousCarriers => {
+                        crate::runtime::vm::block_region::GC_CARRIER_STREAM
+                    }
+                };
+                ensure!(
+                    self.stream == expected,
+                    "maintenance replacement namespace mismatch"
+                );
+            }
             CapturedStreamState::Closed(cut) => {
                 cut.validate()?;
                 ensure!(
@@ -334,6 +366,8 @@ impl CapturedStream {
     }
     fn encoded_len(&self) -> usize {
         28 + match &self.state {
+            CapturedStreamState::Abandoned(a) => a.encoded_len(),
+            CapturedStreamState::SupersededPrefix(p) => p.encoded_len(),
             CapturedStreamState::Closed(c) => c.encoded_len(),
             CapturedStreamState::GenesisRetained { first_log, .. } => {
                 16 + if first_log.is_some() { 16 } else { 0 }
@@ -344,6 +378,14 @@ impl CapturedStream {
         self.scope.encode(out);
         put32(out, self.stream);
         match &self.state {
+            CapturedStreamState::Abandoned(a) => {
+                put32(out, 2);
+                a.encode(out);
+            }
+            CapturedStreamState::SupersededPrefix(p) => {
+                put32(out, 3);
+                p.encode(out);
+            }
             CapturedStreamState::Closed(c) => {
                 put32(out, 0);
                 c.encode(out);
@@ -383,6 +425,8 @@ impl CapturedStream {
                     next_undo_data_sequence: r.u32()?,
                 }
             }
+            2 => CapturedStreamState::Abandoned(AbandonedStream::decode(r)?),
+            3 => CapturedStreamState::SupersededPrefix(MaintenancePrefix::decode(r)?),
             _ => bail!("unknown captured stream state"),
         };
         let value = Self {
@@ -414,6 +458,11 @@ impl CaptureContract {
         for stream in &self.streams {
             stream.validate()?;
             ensure!(
+                !matches!(stream.state, CapturedStreamState::SupersededPrefix(_))
+                    || self.dependencies == CaptureDependencyPolicy::RetainImmutableLayouts,
+                "retained dependency policy cannot supersede maintenance"
+            );
+            ensure!(
                 self.regions.contains(&stream.scope),
                 "capture stream scope is not inventoried"
             );
@@ -444,6 +493,7 @@ impl CaptureContract {
     fn encode(&self, out: &mut Vec<u8>) {
         match self.dependencies {
             CaptureDependencyPolicy::RetainImmutableLayoutsAndPgc => put32(out, 0),
+            CaptureDependencyPolicy::RetainImmutableLayouts => put32(out, 1),
         }
         put32(out, self.regions.len() as u32);
         for scope in &self.regions {
@@ -458,6 +508,7 @@ impl CaptureContract {
     fn decode(r: &mut Reader<'_>) -> Result<Self> {
         let dependencies = match r.u32()? {
             0 => CaptureDependencyPolicy::RetainImmutableLayoutsAndPgc,
+            1 => CaptureDependencyPolicy::RetainImmutableLayouts,
             _ => bail!("unknown capture dependency policy"),
         };
         let region_count = r.u32()? as usize;
@@ -522,10 +573,16 @@ pub(crate) struct ControlFloors {
     pub(crate) next_attempt_nonce: u64,
     pub(crate) next_gc_epoch: u64,
     pub(crate) application_commits: u64,
+    /// Commits whose stream descriptors have been safely forgotten.
+    pub(crate) forgotten_application_commits: u64,
 }
 impl ControlFloors {
     fn validate(&self) -> Result<()> {
         self.scope.validate()?;
+        ensure!(
+            self.forgotten_application_commits <= self.application_commits,
+            "anonymous commits exceed total commits"
+        );
         ensure!(
             self.next_object_id <= 1u64 << 60,
             "control object allocation frontier overflow"
@@ -542,6 +599,7 @@ impl ControlFloors {
             self.next_attempt_nonce,
             self.next_gc_epoch,
             self.application_commits,
+            self.forgotten_application_commits,
         ] {
             put64(out, n);
         }
@@ -556,6 +614,7 @@ impl ControlFloors {
             next_attempt_nonce: r.u64()?,
             next_gc_epoch: r.u64()?,
             application_commits: r.u64()?,
+            forgotten_application_commits: r.u64()?,
         };
         f.validate()?;
         Ok(f)
@@ -709,7 +768,7 @@ impl ControlPayload {
                 .context("control roots length overflow")?,
             Self::Size { .. } => 20,
             Self::Cut(c) => c.encoded_len(),
-            Self::Floors(_) => 72,
+            Self::Floors(_) => 80,
             Self::CaptureContract(c) => c.encoded_len()?,
         };
         u32::try_from(n).context("control payload exceeds u32 framing")?;

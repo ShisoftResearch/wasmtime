@@ -1,0 +1,307 @@
+//! Reclamation after an installed complete capture. The cursor owns native
+//! alias exclusion across calls; its in-memory inventory is never recovery
+//! authority. Restart derives the same permissions from the selected seal.
+use super::super::region_runtime::{
+    PersistentGcRegionPermit, SourceKey, SourceRetirementToken, TransactionRegionRuntime,
+};
+use super::*;
+use crate::runtime::vm::block_region::{GcBlockKind as BlockKind, ValidatedControlBundle};
+use gc_control::{CapturedStreamState, ControlResume, ControlScope};
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ControlRetirementExtent {
+    pub(crate) key: SourceKey,
+    pub(crate) kind: BlockKind,
+    pub(crate) owner: u32,
+}
+
+#[derive(Debug)]
+pub(crate) struct ControlRetirementCursor {
+    owner: Arc<StorageExecutionOwner>,
+    preparation: PreparationExclusion,
+    selected: Arc<ValidatedControlBundle>,
+    candidates: Vec<ControlRetirementExtent>,
+    next: usize,
+    pending: Option<SourceRetirementToken>,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct ControlRetirementReport {
+    pub(crate) work: usize,
+    pub(crate) retired_bytes: u64,
+    pub(crate) retired_log_blocks: Vec<u32>,
+    pub(crate) retired_data_chunks: Vec<u32>,
+    pub(crate) blocked: bool,
+    pub(crate) done: bool,
+}
+
+fn covered_log(state: &CapturedStreamState, sequence: u32, entries: u32, eligible: bool) -> bool {
+    match state {
+        CapturedStreamState::Closed(cut) => {
+            eligible
+                && (sequence < cut.closed.sequence
+                    || (sequence == cut.closed.sequence
+                        && !matches!(cut.resume, ControlResume::RetainedBoundary(_))
+                        && entries == cut.closed.entry))
+        }
+        CapturedStreamState::Abandoned(a) => {
+            sequence < a.endpoint.next_log_sequence
+                && a.endpoint
+                    .last_log
+                    .is_some_and(|p| sequence != p.sequence || entries == p.entry)
+        }
+        CapturedStreamState::SupersededPrefix(p) => {
+            sequence < p.endpoint.next_log_sequence
+                && p.endpoint
+                    .last_log
+                    .is_some_and(|end| sequence != end.sequence || entries == end.entry)
+        }
+        CapturedStreamState::GenesisRetained { .. } => false,
+    }
+}
+
+impl TxDurableLog {
+    /// Synchronous metadata inventory. No fixed RAM cap or heap-independent
+    /// pause bound is claimed. All source bytes remain untouched here.
+    pub(crate) fn prepare_control_retirement(
+        &mut self,
+        runtime: &TransactionRegionRuntime,
+        permit: &PersistentGcRegionPermit,
+    ) -> Result<ControlRetirementCursor> {
+        let session = runtime.begin_capture_session(permit)?;
+        let preparation = self.begin_control_preparation(permit, session)?;
+        let reader = self.gc_page_reader()?;
+        let selected = Arc::new(
+            ValidatedControlBundle::read_selected(&reader, 0)?
+                .context("history retirement requires selected complete capture")?,
+        );
+        let uncovered =
+            crate::runtime::vm::block_region::ProtectedUncoveredLps::read(&reader, &selected)?;
+        ensure!(
+            uncovered.selected_id() == selected.id(),
+            "retirement dependency authority mismatch"
+        );
+        let mut protected = BTreeSet::new();
+        for witness in selected.copies() {
+            let copy = witness.certificate().replacement;
+            protected.insert((copy.region, copy.chunk, copy.generation));
+        }
+        // Protect the entire current online directory, including host-only
+        // survivors. A durable root walk alone is insufficient for this phase.
+        let mut after = None;
+        while let Some((id, entry)) = runtime.next_persistent_directory_candidate(after)? {
+            let entry = entry.context("resident retirement metadata disappeared")?;
+            if let Some(source) = &entry.record_source {
+                let extent = self
+                    .describe_gc_object_extent(PersistentRecoveredRecordLocation {
+                        object_id: id,
+                        version: entry.record_version,
+                        data_block: source.location.data_block,
+                        data_offset: source.location.data_offset,
+                        record_len: source.location.record_len,
+                    })?
+                    .address();
+                ensure!(
+                    extent.object == id.object_index && extent.version == entry.record_version,
+                    "resident retirement source identity mismatch"
+                );
+                reader.with_region_view(extent.region, |view| {
+                    let mapped = view
+                        .mapped_region_source()
+                        .context("resident retirement source is unmapped")?;
+                    ensure!(
+                        mapped.storage_coordination_key()?
+                            == source.mapped_source.storage_coordination_key()?,
+                        "resident retirement source backing mismatch"
+                    );
+                    Ok(())
+                })?;
+                protected.insert((extent.region, extent.chunk, extent.generation));
+            }
+            after = Some(id);
+        }
+        let mut logs = Vec::new();
+        let mut data = Vec::new();
+        for region in 0..reader.region_count()? {
+            reader.with_region_view(region, |view| {
+                let incarnation = view.storage_incarnation()?;
+                let scope = ControlScope {
+                    incarnation_high: incarnation.high,
+                    incarnation_low: incarnation.low,
+                    region,
+                };
+                let inventory =
+                    crate::runtime::vm::block_region::ControlPhysicalInventory::scan(view, region)?;
+                selected.validate_inventory(view, &inventory)?;
+                for (&stream, physical) in &inventory.streams {
+                    let contract = selected
+                        .streams()
+                        .find(|s| s.scope == scope && s.stream == stream);
+                    let eligible =
+                        crate::runtime::vm::block_region::is_prefix_eligible_stream(stream)?;
+                    for block in &physical.logs {
+                        let header = view.log_block_header(block.block)?;
+                        let meta = view.block_meta(block.block)?;
+                        let removable = contract.is_some_and(|s| {
+                            covered_log(&s.state, block.sequence, header.entry_count, eligible)
+                        });
+                        if removable
+                            && !uncovered.protects_extent(
+                                scope,
+                                block.block,
+                                meta.chunk_blocks,
+                                meta.generation,
+                                true,
+                            )?
+                        {
+                            logs.push(ControlRetirementExtent {
+                                key: SourceKey {
+                                    incarnation_high: incarnation.high,
+                                    incarnation_low: incarnation.low,
+                                    region,
+                                    chunk: block.block,
+                                    span_blocks: meta.chunk_blocks,
+                                    generation: meta.generation,
+                                },
+                                kind: BlockKind::Log,
+                                owner: meta.owner_thread,
+                            });
+                        }
+                    }
+                    let (object_floor, undo_floor) =
+                        contract.map(|c| c.state.data_floors()).unwrap_or((0, 0));
+                    for (chunks, floor, kind) in [
+                        (&physical.object_chunks, object_floor, BlockKind::ObjectData),
+                        (&physical.undo_chunks, undo_floor, BlockKind::LinearUndo),
+                    ] {
+                        for (&sequence, &(block, generation)) in chunks {
+                            // Raw copies have no LP; all current replacements and
+                            // directory sources were independently protected above.
+                            let raw_copy =
+                                stream == GC_COPY_STREAM && kind == BlockKind::ObjectData;
+                            let permission = contract.is_some_and(|c| match c.state {
+                                CapturedStreamState::Closed(_) => eligible,
+                                CapturedStreamState::Abandoned(_)
+                                | CapturedStreamState::SupersededPrefix(_) => true,
+                                CapturedStreamState::GenesisRetained { .. } => false,
+                            });
+                            if (sequence < floor && permission) || raw_copy {
+                                let meta = view.block_meta(block)?;
+                                if uncovered.protects_extent(
+                                    scope,
+                                    block,
+                                    meta.chunk_blocks,
+                                    generation,
+                                    false,
+                                )? {
+                                    continue;
+                                }
+                                data.push(ControlRetirementExtent {
+                                    key: SourceKey {
+                                        incarnation_high: incarnation.high,
+                                        incarnation_low: incarnation.low,
+                                        region,
+                                        chunk: block,
+                                        span_blocks: meta.chunk_blocks,
+                                        generation,
+                                    },
+                                    kind,
+                                    owner: meta.owner_thread,
+                                });
+                            }
+                        }
+                    }
+                }
+                Ok(())
+            })?;
+        }
+        // Retire all obsolete LP metadata before any body it previously named.
+        logs.extend(data.into_iter().filter(|candidate| {
+            !protected.contains(&(
+                candidate.key.region,
+                candidate.key.chunk,
+                candidate.key.generation,
+            ))
+        }));
+        preparation.validate()?;
+        Ok(ControlRetirementCursor {
+            owner: runtime.storage_execution_owner()?,
+            preparation,
+            selected,
+            candidates: logs,
+            next: 0,
+            pending: None,
+        })
+    }
+
+    pub(crate) fn retire_control_history_step(
+        &mut self,
+        cursor: &mut ControlRetirementCursor,
+        runtime: &TransactionRegionRuntime,
+        permit: &PersistentGcRegionPermit,
+        work: usize,
+    ) -> Result<ControlRetirementReport> {
+        ensure!(
+            Arc::ptr_eq(&cursor.owner, &runtime.storage_execution_owner()?),
+            "control retirement belongs to another runtime"
+        );
+        cursor.preparation.validate()?;
+        if cursor.pending.is_none() {
+            let reader = self.gc_page_reader()?;
+            let selected = ValidatedControlBundle::read_selected(&reader, 0)?
+                .context("installed control disappeared during retirement")?;
+            ensure!(
+                selected.envelope() == cursor.selected.envelope(),
+                "selected retirement authority changed"
+            );
+        }
+        // An interrupted retirement can leave a matching mixed Active/Retired
+        // extent which a general storage scan must reject. First finish ONLY
+        // that exact already-authorized attempt under its retained token and
+        // uninterrupted preparation exclusion; never infer a new candidate
+        // from a torn inventory.
+        let authority = runtime.source_retirement_authority(permit)?;
+        let mut report = ControlRetirementReport::default();
+        while report.work < work && cursor.next < cursor.candidates.len() {
+            let candidate = cursor.candidates[cursor.next];
+            let report_block = self
+                .storage
+                .gc_global_block(candidate.key.region, candidate.key.chunk)?;
+            if cursor.pending.is_none() {
+                cursor.pending = authority.try_begin(candidate.key)?;
+                if cursor.pending.is_none() {
+                    report.blocked = true;
+                    break;
+                }
+            }
+            // Keep the exact token on every I/O error. A retry must stabilize
+            // this same extent before the exclusion can ever be released.
+            let retired = self.storage.retire_control_extent(candidate)?;
+            let token = cursor.pending.take().unwrap();
+            if retired {
+                token.finish_committed()?;
+                report.retired_bytes = report
+                    .retired_bytes
+                    .checked_add(
+                        u64::from(candidate.key.span_blocks)
+                            .checked_mul(crate::runtime::vm::block_region::BLOCK_SIZE as u64)
+                            .context("retirement byte count overflow")?,
+                    )
+                    .context("retirement byte total overflow")?;
+                if candidate.kind == BlockKind::Log {
+                    report.retired_log_blocks.push(report_block);
+                } else {
+                    report.retired_data_chunks.push(report_block);
+                }
+            } else {
+                token.finish_rejected()?;
+                report.blocked = true;
+                break;
+            }
+            report.work += 1;
+            cursor.next += 1;
+        }
+        report.done = cursor.next == cursor.candidates.len();
+        Ok(report)
+    }
+}

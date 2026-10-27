@@ -22,7 +22,10 @@ enum CandidateEvidence {
         origin: copy_origins::OrdinaryCopyOrigin,
         certificate: Option<GcCopyCertificate>,
     },
-    Carried(control::semantic::CarriedCopyWitness),
+    Carried {
+        witness: control::semantic::CarriedCopyWitness,
+        latest: GcCopyCertificate,
+    },
 }
 
 /// Metadata only. Keep every version through conflict/floor validation, and
@@ -49,8 +52,46 @@ impl ObjectCandidate {
 
     pub(crate) fn from_carried(witness: control::semantic::CarriedCopyWitness) -> Result<Self> {
         let candidate = Self {
-            evidence: CandidateEvidence::Carried(witness),
+            evidence: CandidateEvidence::Carried {
+                witness,
+                latest: *witness.certificate(),
+            },
         };
+        candidate.selected_entry()?;
+        Ok(candidate)
+    }
+
+    /// Advance an authenticated carried/ordinary anchor by one genuinely
+    /// committed suffix certificate. This never fabricates an ordinary LP and
+    /// never reads any predecessor's possibly retired physical body.
+    pub(crate) fn with_committed_successor(self, certificate: GcCopyCertificate) -> Result<Self> {
+        certificate.validate()?;
+        let previous = self
+            .certificate()
+            .context("GC successor has no authenticated copy anchor")?;
+        if *previous == certificate {
+            return Ok(self);
+        }
+        ensure!(
+            certificate.origin == previous.origin
+                && certificate.kind == previous.kind
+                && certificate.serial > previous.serial
+                && certificate.epoch >= previous.epoch
+                && certificate.predecessor_serial == previous.serial
+                && certificate.expected == previous.replacement,
+            "GC copy successor differs from selected authenticated anchor"
+        );
+        let evidence = match self.evidence {
+            CandidateEvidence::Ordinary { origin, .. } => CandidateEvidence::Ordinary {
+                origin,
+                certificate: Some(certificate),
+            },
+            CandidateEvidence::Carried { witness, .. } => CandidateEvidence::Carried {
+                witness,
+                latest: certificate,
+            },
+        };
+        let candidate = Self { evidence };
         candidate.selected_entry()?;
         Ok(candidate)
     }
@@ -58,13 +99,13 @@ impl ObjectCandidate {
     pub(crate) fn ordinary_origin(&self) -> Option<&copy_origins::OrdinaryCopyOrigin> {
         match &self.evidence {
             CandidateEvidence::Ordinary { origin, .. } => Some(origin),
-            CandidateEvidence::Carried(_) => None,
+            CandidateEvidence::Carried { .. } => None,
         }
     }
 
     pub(crate) fn carried_witness(&self) -> Option<&control::semantic::CarriedCopyWitness> {
         match &self.evidence {
-            CandidateEvidence::Carried(witness) => Some(witness),
+            CandidateEvidence::Carried { witness, .. } => Some(witness),
             CandidateEvidence::Ordinary { .. } => None,
         }
     }
@@ -72,14 +113,14 @@ impl ObjectCandidate {
     pub(crate) fn certificate(&self) -> Option<&GcCopyCertificate> {
         match &self.evidence {
             CandidateEvidence::Ordinary { certificate, .. } => certificate.as_ref(),
-            CandidateEvidence::Carried(witness) => Some(witness.certificate()),
+            CandidateEvidence::Carried { latest, .. } => Some(latest),
         }
     }
 
     pub(crate) fn region(&self) -> u32 {
         match &self.evidence {
             CandidateEvidence::Ordinary { origin, .. } => origin.region,
-            CandidateEvidence::Carried(witness) => witness.certificate().origin.initial.region,
+            CandidateEvidence::Carried { latest, .. } => latest.origin.initial.region,
         }
     }
 

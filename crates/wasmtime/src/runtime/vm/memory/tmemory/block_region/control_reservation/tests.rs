@@ -447,7 +447,7 @@ fn control_reservation_real_barrier_capacity_failure_has_no_effects_and_releases
     let before = region.read(0, region.view().bytes_len())?;
     no_io(|| {
         let result = ControlReservation::reserve(
-            barrier,
+            &mut Some(barrier),
             reader,
             plan,
             &[ControlReservationRegion::File {
@@ -474,7 +474,7 @@ fn control_reservation_exact_native_extents_records_and_seal_last() -> Result<()
     let barrier = CaptureBarrier::acquire(&runtime, &permit, &reader)?;
     let plan = publication(&region, 1);
     let mut reservation = ControlReservation::reserve(
-        barrier,
+        &mut Some(barrier),
         reader,
         plan,
         &[ControlReservationRegion::File {
@@ -554,7 +554,7 @@ fn control_reservation_all_aliases_excluded_and_unused_drop_is_reversible() -> R
     let permit = runtime.begin_persistent_gc_for_test()?;
     let barrier = CaptureBarrier::acquire(&runtime, &permit, &reader)?;
     let reservation = ControlReservation::reserve(
-        barrier,
+        &mut Some(barrier),
         reader,
         publication(&region, 1),
         &[ControlReservationRegion::File {
@@ -596,7 +596,7 @@ fn control_reservation_wrong_native_backing_rejected_despite_copied_incarnation(
     no_io(|| {
         assert!(
             ControlReservation::reserve(
-                barrier,
+                &mut Some(barrier),
                 reader,
                 publication(&region, 1),
                 &[ControlReservationRegion::File {
@@ -642,7 +642,7 @@ fn control_reservation_rejects_plan_reusing_observed_abandoned_attempt_before_io
     let before = region.read(0, region.view().bytes_len())?;
     no_io(|| {
         let result = ControlReservation::reserve(
-            barrier,
+            &mut Some(barrier),
             reader,
             plan,
             &[ControlReservationRegion::File {
@@ -700,7 +700,7 @@ fn control_reservation_real_cohort_nonpublisher_capacity_failure_before_any_prep
     ];
     no_io(|| {
         let result = ControlReservation::reserve(
-            barrier,
+            &mut Some(barrier),
             reader,
             plan,
             &[
@@ -742,7 +742,7 @@ fn control_reservation_nonpublisher_successor_precedes_publisher_carrier_initial
     let plan = publication(&first, 1);
     let old = first.block_metas.clone();
     let mut reservation = ControlReservation::reserve(
-        barrier,
+        &mut Some(barrier),
         reader,
         plan,
         &[
@@ -806,7 +806,7 @@ fn control_reservation_exact_lp_fence_precedes_count_exposing_reused_committed_s
     let permit = runtime.begin_persistent_gc_for_test()?;
     let barrier = CaptureBarrier::acquire(&runtime, &permit, &reader)?;
     let mut reservation = ControlReservation::reserve(
-        barrier,
+        &mut Some(barrier),
         reader,
         plan,
         &[ControlReservationRegion::File {
@@ -903,5 +903,123 @@ fn control_reservation_exact_lp_fence_precedes_count_exposing_reused_committed_s
             .contains("duplicate or zero control ordinal"),
         "wrong fault outcome: {error:#}"
     );
+    Ok(())
+}
+
+#[test]
+fn control_reservation_capacity_refusal_retains_owned_session_and_retries_without_recopy()
+-> Result<()> {
+    let (directory, mut region) = fixture();
+    let runtime = TransactionRegionRuntime::new_for_test();
+    let _store = runtime.attach_store_for_test();
+    region.bind_execution_owner(Some(runtime.storage_execution_owner()?))?;
+    let mut alias = FileBackedMemoryBlockRegion::open_with_execution_owner(
+        &directory.path().join("reservation"),
+        Some(runtime.storage_execution_owner()?),
+    )?;
+    let permit = runtime.begin_persistent_gc_for_test()?;
+    runtime.set_durable_gc_pending(true)?;
+    let reader = GcPageReader::from_region_view(&region.view())?;
+    let mut preparation =
+        PreparationExclusion::acquire(runtime.begin_capture_session(&permit)?, &permit, &reader)?;
+    preparation.bind_primary_file(&mut region)?;
+    let body = crate::runtime::transaction::encode_object_record_for_test(
+        41,
+        1,
+        TypeLayoutId::DEFAULT_STRUCT.get(),
+        &ObjectPayload::Struct(vec![crate::runtime::transaction::ObjectValue::I32(17)]),
+    )?;
+    let bytes = TMemory::encode_publication_data_record(
+        pack_object_granule_id(PackedGranuleDomain::TStruct, 41)?,
+        1,
+        PackedGranuleDomain::TStruct as u16,
+        TypeLayoutId::DEFAULT_STRUCT.get(),
+        &body,
+    )?;
+    let mut copy = region.gc_reserve_copy_extent(u32::try_from(bytes.len())?)?;
+    let extent = copy.extent();
+    region.gc_write_copy_extent(&mut copy, 0, &bytes)?;
+    region.gc_finish_copy_extent(copy)?;
+    let mut empty = None;
+    for sequence in 0..free(&region) - 3 {
+        empty = Some(region.alloc_data_chunk(0x4000_0003, sequence as u32, 64)?);
+    }
+    region.flush(0, region.view().bytes_len())?;
+    region.fence()?;
+    region.refresh_from_image()?;
+    let plan = publication(&region, 1);
+    let mut barrier = Some(preparation.into_capture(&permit)?);
+    let revision = barrier.as_ref().unwrap().revision(0)?;
+    let before = region.read(0, region.view().bytes_len())?;
+    let streams = region.streams.clone();
+    no_io(|| {
+        let result = ControlReservation::reserve(
+            &mut barrier,
+            GcPageReader::from_region_view(&region.view()).unwrap(),
+            plan,
+            &[ControlReservationRegion::File {
+                region: 0,
+                native: &region,
+                successors: &[],
+            }],
+        );
+        assert!(matches!(result, Err(ref e) if e.downcast_ref::<ControlSpaceDeficit>().is_some()));
+        assert!(barrier.is_some());
+        assert!(alias.refresh_from_image().is_err());
+        assert!(alias.alloc_log_block(10, 0).is_err());
+    });
+    assert_eq!(region.read(0, region.view().bytes_len())?, before);
+    assert_eq!(region.streams, streams);
+    assert_eq!(barrier.as_ref().unwrap().revision(0)?, revision);
+    // A second session cannot replace the retained identity after refusal.
+    assert!(runtime.begin_capture_session(&permit).is_err());
+    assert!(runtime.set_durable_gc_pending(false).is_err());
+
+    // Test-only maintenance supplies one block of capacity: retire a precisely
+    // identified EMPTY chunk, not application/copy evidence. This uses scoped
+    // capture I/O, never an ordinary alias or a production permission bypass.
+    let empty = empty.unwrap();
+    let meta = region.current_block_meta(empty)?;
+    let header = region.data_chunk_header(empty)?;
+    assert_eq!(meta.chunk_blocks, 1);
+    assert_eq!(meta.chunk_start, empty);
+    assert_eq!(meta.kind()?, BlockKind::ObjectData);
+    assert_eq!(
+        header.tail_block_delta as usize * BLOCK_SIZE + header.tail_in_block as usize,
+        size_of::<DataChunkHeader>()
+    );
+    let mut retired = meta;
+    retired.state = BlockState::Retired as u8;
+    {
+        let access = barrier.as_mut().unwrap().access(0)?;
+        let offset = region.block_meta_offset(empty as usize)?;
+        region.write_for_capture(&access, offset, &retired.as_bytes())?;
+        region.flush_for_capture(&access, offset, BlockMeta::BYTE_LEN)?;
+        region.fence_for_capture(&access)?;
+    }
+    region.block_metas[empty as usize] = retired;
+    region.block_entries[empty as usize].used = 0;
+    region.block_entries[empty as usize].list_num = ListKind::SmallFree as i16;
+    let plan = publication(&region, 1);
+    let reservation = ControlReservation::reserve(
+        &mut barrier,
+        GcPageReader::from_region_view(&region.view())?,
+        plan,
+        &[ControlReservationRegion::File {
+            region: 0,
+            native: &region,
+            successors: &[],
+        }],
+    )?;
+    assert!(barrier.is_none());
+    assert_eq!(reservation.records_written(), 0);
+    let offset = extent.block as usize * BLOCK_SIZE + extent.offset as usize;
+    assert_eq!(region.read(offset, bytes.len())?, bytes);
+    assert!(alias.refresh_from_image().is_err());
+    drop(reservation);
+    // The fixture supplied capacity through a scoped physical metadata write.
+    // Dropping after that write correctly quarantines the capture; only the
+    // authenticated outcome path may release it, even before record append.
+    assert!(alias.refresh_from_image().is_err());
     Ok(())
 }

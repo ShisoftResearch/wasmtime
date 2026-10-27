@@ -40,6 +40,7 @@ fn payloads(region: &FileBackedMemoryBlockRegion) -> Vec<ControlPayload> {
             dependencies: CaptureDependencyPolicy::RetainImmutableLayoutsAndPgc,
         }),
         ControlPayload::Floors(ControlFloors {
+            forgotten_application_commits: 0,
             scope,
             next_object_id: 100,
             next_stream_id: 8,
@@ -570,3 +571,7 @@ fn advancing_application_cut_requires_more_commits_but_relocation_stays_zero() {
         );
     }
 }
+
+mod v4;
+
+mod forgetting;

@@ -11,6 +11,9 @@
 //! therefore first scan every application replay plan in strict-complete mode,
 //! then reuse its canonical all-version reducer and selected-body decoder. This
 //! adds one LP traversal, not another physical inventory discovery or body index.
+//! The alternate read_reconciled path replaces that completeness prepass only
+//! with exact endpoint matches against the privately minted, barrier-bound linear
+//! reconciliation capability. Both paths share the full committed metadata join.
 //! Costs are synchronous O(metadata + selected payload), with resident groups.
 
 use super::super::closed_cuts::is_application_log_stream;
@@ -21,7 +24,7 @@ use super::semantic::ValidatedControlBundle;
 use crate::prelude::*;
 use crate::runtime::transaction::PersistentRootKey;
 use crate::runtime::transaction::persist::{
-    GcPageReader,
+    GcPageReader, ReconciledLinearCapture,
     gc_control::{ControlBatchId, ControlPayload, ControlScope},
 };
 use crate::runtime::vm::block_region::{BlockRegionBackendView, CaptureBarrier};
@@ -45,6 +48,21 @@ impl CapturedNonobjects {
         barrier.validate_reader(reader)?;
         Ok(projection)
     }
+    /// Project committed nonobject facts only after authentic linear rollback
+    /// and fencing have discharged every exact observed application endpoint.
+    /// This does not establish object/copy or whole-class capture completeness.
+    pub(crate) fn read_reconciled(
+        barrier: &CaptureBarrier<'_>,
+        reader: &GcPageReader,
+        publisher_region: u32,
+        proof: &ReconciledLinearCapture,
+    ) -> Result<Self> {
+        proof.validate(barrier, reader)?;
+        let projection =
+            read_projection_with_reconciliation(reader, publisher_region, Some(proof))?;
+        proof.validate(barrier, reader)?;
+        Ok(projection)
+    }
     pub(crate) fn selected_batch(&self) -> Option<ControlBatchId> {
         self.selected_batch
     }
@@ -59,6 +77,14 @@ impl CapturedNonobjects {
 /// Private implementation only, not an alternate production capture API.
 /// Tests may exercise reduction on isolated files without claiming admission.
 fn read_projection(reader: &GcPageReader, publisher_region: u32) -> Result<CapturedNonobjects> {
+    read_projection_with_reconciliation(reader, publisher_region, None)
+}
+
+fn read_projection_with_reconciliation(
+    reader: &GcPageReader,
+    publisher_region: u32,
+    reconciliation: Option<&ReconciledLinearCapture>,
+) -> Result<CapturedNonobjects> {
     let selected = ValidatedControlBundle::read_selected(reader, publisher_region)?;
     let mut metadata = NonobjectMetadata::new();
     if let Some(bundle) = &selected {
@@ -85,12 +111,35 @@ fn read_projection(reader: &GcPageReader, publisher_region: u32) -> Result<Captu
                     plan.scope() == scope && is_application_log_stream(plan.stream())
                 }) {
                     let index = inventory.streams.get(&plan.stream()).unwrap_or(&empty);
-                    require_complete(view, index, plan.cursor(bundle, view)?)?;
+                    if let Some(proof) = reconciliation {
+                        let observed = inventory.observe_capture_endpoint(
+                            view,
+                            plan.stream(),
+                            Some(bundle),
+                        )?;
+                        proof.validate_application_endpoint(
+                            scope,
+                            plan.stream(),
+                            &observed.endpoint,
+                        )?;
+                    } else {
+                        require_complete(view, index, plan.cursor(bundle, view)?)?;
+                    }
                 }
             } else {
                 for (&stream, index) in &inventory.streams {
                     if is_application_log_stream(stream) {
-                        require_complete(view, index, CommittedStreamCursor::new(inc, stream))?;
+                        if let Some(proof) = reconciliation {
+                            let observed =
+                                inventory.observe_capture_endpoint(view, stream, None)?;
+                            proof.validate_application_endpoint(
+                                scope,
+                                stream,
+                                &observed.endpoint,
+                            )?;
+                        } else {
+                            require_complete(view, index, CommittedStreamCursor::new(inc, stream))?;
+                        }
                     }
                 }
             }

@@ -32,6 +32,7 @@ pub(crate) mod certificates;
 pub(crate) mod closed_cuts;
 pub(crate) mod committed_scan;
 pub(crate) mod control;
+pub(crate) mod control_activation;
 pub(crate) mod copy_origins;
 pub(crate) mod manifests;
 pub(crate) mod nonobject_metadata;
@@ -44,7 +45,9 @@ pub(crate) mod resident_winners;
 mod scan_oracle_tests;
 #[cfg(test)]
 mod selection_tests;
+mod undo_recovery;
 pub(crate) mod winner_index;
+use undo_recovery::UndoMetadata;
 
 #[derive(Debug)]
 pub(crate) struct RecoveredStream {
@@ -63,7 +66,13 @@ pub(crate) struct RecoveryWinner {
 
 #[derive(Debug)]
 pub(crate) struct RecoveredRegion {
+    pub(crate) selected_control: Option<Arc<control::semantic::ValidatedControlBundle>>,
+    control_object_allocation_floor: u64,
+    undo_metadata: UndoMetadata,
     pub(crate) application_frontier: BTreeMap<u32, u64>,
+    /// Scoped sealed totals whose permanently forgotten stream names no longer
+    /// appear in application_frontier. This never fabricates a stream identity.
+    pub(crate) forgotten_application_commits: u64,
     pub(crate) gc_records: Vec<RecoveredGcRecord>,
     /// Latest addressed snapshot; leaf pages remain in storage, read on demand.
     pub(crate) gc_manifest: Option<GcPageRef>,
@@ -164,7 +173,8 @@ struct StreamReplay {
     application_commits: u64,
     gc_records: Vec<RecoveredGcRecord>,
     winners: Vec<RecoveryWinner>,
-    tmemory_undo_rollbacks: Vec<RecoveredTMemoryUndoRollback>,
+    loose_undo_entries: Vec<TxLogEntry>,
+    committed_undo_entries: Vec<TxLogEntry>,
 }
 
 #[derive(Debug, Default)]
@@ -367,6 +377,19 @@ fn recover_region_inner(
     region_index: u32,
     defer_nonobjects: bool,
 ) -> Result<RecoveredRegion> {
+    if !defer_nonobjects && region_index == 0 && region.mapped_region_source().is_some() {
+        let reader = crate::runtime::transaction::persist::GcPageReader::from_region_view(region)?;
+        if let Some(activated) = control_activation::recover_selected(
+            &reader,
+            0,
+            &[control_activation::ControlRegionRecoveryInput {
+                type_layouts: type_layouts.clone(),
+                options,
+            }],
+        )? {
+            return Ok(activated.into_parts().0);
+        }
+    }
     let discovered = discover_region(region)?;
     ensure!(
         !discovered
@@ -374,13 +397,6 @@ fn recover_region_inner(
             .iter()
             .any(|stream| (stream.stream_id & 0x3fff_ffff) == closed_cuts::REMOVED_DIRECTORY_STREAM),
         "unsupported durable object-directory storage format"
-    );
-    ensure!(
-        !discovered.streams.iter().any(|stream| matches!(
-            stream.stream_id & 0x3fff_ffff,
-            control::GC_CONTROL_STREAM | control::GC_CARRIER_STREAM
-        )),
-        "unsupported GC control authority: semantic bundle recovery is not implemented"
     );
     let gc_manifest = if discovered
         .streams
@@ -401,7 +417,7 @@ fn recover_region_inner(
     }
     let mut gc_records = Vec::new();
     let mut application_frontier = BTreeMap::new();
-    let mut tmemory_undo_rollbacks = Vec::new();
+    let mut undo_metadata = UndoMetadata::default();
 
     let builder = std::sync::Mutex::new(resident_winners::ResidentWinnerBuilder::new());
     let (replays, relocations) = replay_streams_with_sink(
@@ -438,7 +454,12 @@ fn recover_region_inner(
             application_frontier.insert(stream.stream_id, replay.application_commits);
         }
         gc_records.extend(replay.gc_records);
-        tmemory_undo_rollbacks.extend(replay.tmemory_undo_rollbacks);
+        for entry in replay.loose_undo_entries {
+            undo_metadata.note_pending(region_index, entry);
+        }
+        for entry in replay.committed_undo_entries {
+            undo_metadata.note_committed(region_index, entry);
+        }
     }
     validate_gc_record_identities(&gc_records)?;
     let facts = if defer_nonobjects {
@@ -449,9 +470,18 @@ fn recover_region_inner(
             .materialize_region(region, region_index)?
     };
     let classified = classify_nonobject_facts(facts);
+    let tmemory_undo_rollbacks = if defer_nonobjects {
+        Vec::new()
+    } else {
+        undo_metadata.materialize_region(region, region_index)?
+    };
 
     Ok(RecoveredRegion {
+        selected_control: None,
+        control_object_allocation_floor: 0,
+        undo_metadata,
         application_frontier,
+        forgotten_application_commits: 0,
         gc_records,
         gc_manifest,
         next_stream_id: discovered
@@ -829,6 +859,7 @@ impl RecoveredRegion {
         let mut gc_records = Vec::new();
         let mut gc_manifest = None;
         let mut application_frontier = BTreeMap::<u32, u64>::new();
+        let mut forgotten_application_commits = 0u64;
         let mut winners = Vec::new();
         let mut object_metadata = object_metadata::RecoveredObjectMetadata::default();
         let mut nonobject_parts = Vec::new();
@@ -836,10 +867,30 @@ impl RecoveredRegion {
         let mut type_layouts = TypeLayoutRegistry::default();
         let mut tmemory_undo_rollbacks = Vec::new();
         let mut next_stream_id = 0u32;
+        let mut selected_control: Option<Arc<control::semantic::ValidatedControlBundle>> = None;
+        let mut control_object_allocation_floor = 0;
+        let mut undo_metadata = UndoMetadata::default();
+        let mut undo_block_bases = BTreeMap::new();
         #[cfg(test)]
         let mut recovery_worker_nodes_for_test = Vec::new();
 
         for (region_index, mut input) in inputs.into_iter().enumerate() {
+            forgotten_application_commits = forgotten_application_commits
+                .checked_add(input.recovered.forgotten_application_commits)
+                .context("merged forgotten application commit count overflow")?;
+            undo_block_bases.insert(u32::try_from(region_index)?, block_base);
+            undo_metadata.append(core::mem::take(&mut input.recovered.undo_metadata));
+            if let Some(selected) = input.recovered.selected_control.take() {
+                ensure!(
+                    selected_control
+                        .as_ref()
+                        .is_none_or(|old| old.id() == selected.id()),
+                    "regional recovery parts have different selected control authority"
+                );
+                selected_control = Some(selected);
+            }
+            control_object_allocation_floor = control_object_allocation_floor
+                .max(input.recovered.control_object_allocation_floor);
             ensure!(
                 input.mapped_len % BLOCK_SIZE == 0,
                 "recovered region mapped length must be block-aligned"
@@ -920,9 +971,16 @@ impl RecoveredRegion {
             .selected()?
             .materialize_backends(&nonobject_sources)?;
         let classified = classify_nonobject_facts(facts);
+        tmemory_undo_rollbacks.retain(|r| undo_metadata.is_required(r.logical_id, r.version));
+        tmemory_undo_rollbacks
+            .extend(undo_metadata.materialize_backends(&nonobject_sources, &undo_block_bases)?);
 
         Ok(RecoveredRegion {
+            selected_control,
+            control_object_allocation_floor,
+            undo_metadata,
             application_frontier,
+            forgotten_application_commits,
             gc_records,
             gc_manifest,
             streams,
@@ -994,7 +1052,29 @@ impl RecoveredRegion {
     }
 
     pub(crate) fn committed_object_floors(&self) -> Result<(u64, BTreeMap<u64, u32>)> {
-        self.object_metadata.committed_floors()
+        let (frontier, versions) = self.object_metadata.committed_floors()?;
+        Ok((frontier.max(self.control_object_allocation_floor), versions))
+    }
+
+    pub(crate) fn total_application_commits(&self) -> Result<u64> {
+        self.application_frontier.values().try_fold(
+            self.forgotten_application_commits,
+            |total, count| {
+                total
+                    .checked_add(*count)
+                    .context("recovered application commit count overflow")
+            },
+        )
+    }
+
+    pub(crate) fn selected_control(&self) -> Option<&control::semantic::ValidatedControlBundle> {
+        self.selected_control.as_deref()
+    }
+
+    pub(crate) fn cloned_selected_control(
+        &self,
+    ) -> Option<Arc<control::semantic::ValidatedControlBundle>> {
+        self.selected_control.clone()
     }
 
     pub(crate) fn mapped_region_source(&self) -> Option<&dyn MappedRegionSource> {
@@ -1866,13 +1946,11 @@ fn replay_stream(
 
             if pending.as_ref().is_some_and(|txn| txn.txid != txid) {
                 if let Some(txn) = pending.take() {
-                    replay
-                        .tmemory_undo_rollbacks
-                        .extend(loose_end_tmemory_undo_rollbacks(
-                            region,
-                            data_chunk_index,
-                            txn.entries,
-                        )?);
+                    for entry in txn.entries {
+                        if entry.role()? == TxLogEntryRole::TMemoryUndo {
+                            replay.loose_undo_entries.push(entry);
+                        }
+                    }
                 }
             }
             let txn = pending.get_or_insert_with(|| PendingTransaction {
@@ -1889,6 +1967,10 @@ fn replay_stream(
                 }
                 txn.entries.push(entry);
                 for committed in &txn.entries {
+                    if committed.role()? == TxLogEntryRole::TMemoryUndo {
+                        replay.committed_undo_entries.push(*committed);
+                        continue;
+                    }
                     // Object publications enter reduction as metadata only.
                     // Roots, memory and control records keep their own existing
                     // validation paths; object bodies are checked after version
@@ -1973,13 +2055,11 @@ fn replay_stream(
     }
 
     if let Some(txn) = pending.take() {
-        replay
-            .tmemory_undo_rollbacks
-            .extend(loose_end_tmemory_undo_rollbacks(
-                region,
-                data_chunk_index,
-                txn.entries,
-            )?);
+        for entry in txn.entries {
+            if entry.role()? == TxLogEntryRole::TMemoryUndo {
+                replay.loose_undo_entries.push(entry);
+            }
+        }
     }
 
     Ok(replay)
@@ -3114,7 +3194,11 @@ mod tests {
     #[test]
     fn recovery_file_backed_tmemory_pages_uses_max_across_legacy_owner_keys() {
         let recovered = RecoveredRegion {
+            selected_control: None,
+            control_object_allocation_floor: 0,
+            undo_metadata: UndoMetadata::default(),
             application_frontier: BTreeMap::new(),
+            forgotten_application_commits: 0,
             gc_records: Vec::new(),
             gc_manifest: None,
             streams: Vec::new(),
@@ -3653,12 +3737,13 @@ mod tests {
     }
 
     #[test]
-    fn recovery_skips_stale_generation_loose_end_tmemory_undo_before_payload_decode() {
+    fn recovery_rejects_required_stale_generation_loose_end_tmemory_undo() {
         let region = sample_region_with_stale_generation_loose_end_tmemory_undo();
-        let recovered = recover_region_for_test(&region).unwrap();
-
-        assert_eq!(recovered.winners.len(), 0);
-        assert_eq!(recovered.tmemory_undo_rollbacks.len(), 0);
+        let error = recover_region_for_test(&region).unwrap_err();
+        assert!(
+            format!("{error:#}")
+                .contains("required uncovered tmemory undo body is missing or reused")
+        );
     }
 
     #[test]
@@ -4844,7 +4929,11 @@ mod tests {
         type_layouts.insert(layout).unwrap();
         RecoveredRegionInput {
             recovered: RecoveredRegion {
+                selected_control: None,
+                control_object_allocation_floor: 0,
+                undo_metadata: UndoMetadata::default(),
                 application_frontier: BTreeMap::new(),
+                forgotten_application_commits: 0,
                 gc_records: Vec::new(),
                 gc_manifest: None,
                 streams: Vec::new(),

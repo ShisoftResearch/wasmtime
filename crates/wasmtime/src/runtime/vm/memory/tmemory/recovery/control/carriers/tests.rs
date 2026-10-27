@@ -317,15 +317,27 @@ fn mixed_same_transaction_across_log_blocks_is_not_a_carrier_singleton() {
 }
 
 #[test]
-fn carrier_stream_is_reserved_and_inactive_production_authority_is_rejected() {
+fn orphan_carrier_is_reserved_and_grants_no_production_authority() {
     let (_dir, mut r) = fixture();
     let one = carrier(&r, 1);
     append(&mut r, &one, 7, 1, 1, true);
     assert!(!closed_cuts::is_application_log_stream(GC_CARRIER_STREAM));
-    let error = recover_region(&r.view(), r.load_type_layout_metadata().unwrap()).unwrap_err();
+    // A committed carrier is not a committed control seal. Its alleged root 0
+    // has no body and must not enter ordinary recovery or grant a replay cut.
+    let recovered = recover_region(&r.view(), r.load_type_layout_metadata().unwrap()).unwrap();
+    assert!(recovered.selected_control().is_none());
+    assert!(recovered.application_frontier.is_empty());
+    assert!(recovered.gc_records.is_empty());
+    assert!(recovered.winners.is_empty());
+    assert!(recovered.root_winners.is_empty());
     assert!(
-        error
-            .to_string()
-            .contains("unsupported GC control authority")
+        recovered
+            .materialize_reachable_objects()
+            .unwrap()
+            .is_empty()
     );
+    assert_eq!(recovered.committed_object_floors().unwrap().0, 0);
+    assert_eq!(recovered.next_stream_id, 1);
+    // A committed malformed/newest seal remains fatal; semantic tests exercise
+    // that separately. This fixture deliberately contains no seal at all.
 }

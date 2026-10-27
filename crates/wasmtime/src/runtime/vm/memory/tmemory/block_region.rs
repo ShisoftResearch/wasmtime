@@ -2,20 +2,37 @@
 
 #![allow(dead_code)]
 
+pub(crate) use super::recovery::control::capture_nonobjects::CapturedNonobjects;
+pub(crate) use super::recovery::control::semantic::is_prefix_eligible_stream;
+pub(crate) use super::recovery::control_activation::{
+    ActivatedRecovery, ControlRegionRecoveryInput, ProtectedUncoveredLps, SelectedCopyMetadata,
+    recover_selected,
+};
+
+#[cfg(test)]
+mod mapping_io_fault;
+#[cfg(test)]
+pub(crate) use mapping_io_fault::{
+    MappingIoFaultGuard, MappingIoFaultKind, MappingIoFaultTiming, inject_mapping_io_fault,
+};
+
 mod execution_owner;
 pub(crate) use execution_owner::{StorageExecutionOwner, check_storage_execution_owner};
 mod append_policy;
 pub(crate) use append_policy::NativeMutationGuard;
 pub(crate) use append_policy::{
-    AppendPolicyRevision, AppendPolicySlot, CaptureBarrier, OwnedAppendLease,
+    AppendPolicyRevision, AppendPolicySlot, CaptureBarrier, OwnedAppendLease, PreparationExclusion,
+    PreparedControlInstall, restore_control_cohort,
 };
 mod append_receipt;
 pub(crate) use append_receipt::NativeLogAppendReceipt;
 #[cfg(test)]
 mod append_receipt_tests;
 mod control_reservation;
+mod control_retirement;
 pub(crate) use control_reservation::{
-    ControlRegionWriter, ControlReservation, ControlReservationRegion, ControlSuccessorRequest,
+    ControlRegionWriter, ControlReservation, ControlReservationRegion, ControlRetryOutcome,
+    ControlSuccessorRequest, VerifiedControlPublication,
 };
 mod gc_copy;
 pub(crate) use gc_copy::RawCopyReservation;
@@ -269,6 +286,8 @@ pub(crate) struct FileBackedMapping {
     inner: Arc<FileBackedMappingInner>,
     // Context belongs to this handle/clone, never to the shared mapping inner.
     requested_owner: std::sync::Mutex<Option<Arc<StorageExecutionOwner>>>,
+    preparation_writer:
+        std::sync::Mutex<Option<std::sync::Weak<append_policy::capture::CaptureIdentity>>>,
 }
 
 impl Clone for FileBackedMapping {
@@ -281,6 +300,7 @@ impl Clone for FileBackedMapping {
         Self {
             inner: self.inner.clone(),
             requested_owner: std::sync::Mutex::new(requested),
+            preparation_writer: std::sync::Mutex::new(None),
         }
     }
 }
@@ -298,6 +318,40 @@ struct FileBackedMappingInner {
 }
 
 impl FileBackedMapping {
+    fn native_mutation_guard(&self) -> Result<append_policy::NativeMutationGuard> {
+        let requested = self.requested_execution_owner()?;
+        let grant = self
+            .preparation_writer
+            .lock()
+            .map_err(|_| crate::format_err!("preparation writer context poisoned"))?
+            .as_ref()
+            .and_then(std::sync::Weak::upgrade);
+        if let Some(grant) = grant {
+            self.inner
+                .native_exclusion
+                .begin_preparation_mutation(&requested, &grant)
+        } else {
+            self.inner.native_exclusion.begin_mutation(&requested)
+        }
+    }
+    fn preparation_live_guard(
+        &self,
+    ) -> Result<Option<append_policy::capture::PreparationLiveGuard>> {
+        let grant = self
+            .preparation_writer
+            .lock()
+            .map_err(|_| crate::format_err!("preparation writer context poisoned"))?
+            .as_ref()
+            .and_then(std::sync::Weak::upgrade);
+        match grant {
+            Some(grant) => {
+                let _mutation = self.native_mutation_guard()?;
+                grant.retain_live()?;
+                Ok(Some(append_policy::capture::PreparationLiveGuard(grant)))
+            }
+            None => Ok(None),
+        }
+    }
     pub(crate) fn backing_lifetime_pin(&self) -> Result<Arc<StorageBackingPin>> {
         let key = self.storage_coordination_key()?;
         let pin = Arc::new(StorageBackingPin {
@@ -342,6 +396,7 @@ impl FileBackedMapping {
         let clone = Self {
             inner: self.inner.clone(),
             requested_owner: std::sync::Mutex::new(None),
+            preparation_writer: std::sync::Mutex::new(None),
         };
         clone.bind_execution_owner(requested)?;
         Ok(clone)
@@ -350,6 +405,7 @@ impl FileBackedMapping {
         Self {
             inner: self.inner.clone(),
             requested_owner: std::sync::Mutex::new(None),
+            preparation_writer: std::sync::Mutex::new(None),
         }
     }
 
@@ -575,8 +631,7 @@ impl FileBackedMapping {
     }
 
     pub(crate) fn write(&mut self, offset: usize, bytes: &[u8]) -> Result<()> {
-        let requested = self.requested_execution_owner()?;
-        let _mutation = self.inner.native_exclusion.begin_mutation(&requested)?;
+        let _mutation = self.native_mutation_guard()?;
         self.write_bytes(offset, bytes)
     }
     fn write_bytes(&mut self, offset: usize, bytes: &[u8]) -> Result<()> {
@@ -595,16 +650,19 @@ impl FileBackedMapping {
             end <= memory.len(),
             "file-backed mapping write range out of bounds"
         );
+        #[cfg(test)]
+        mapping_io_fault::before(self, MappingIoFaultKind::Write)?;
         let slice = unsafe { memory.as_mut() };
         slice[offset..end].copy_from_slice(bytes);
         #[cfg(test)]
         measurement.success(0);
+        #[cfg(test)]
+        mapping_io_fault::after(self, MappingIoFaultKind::Write)?;
         Ok(())
     }
 
     pub(crate) fn flush(&self, offset: usize, len: usize) -> Result<()> {
-        let requested = self.requested_execution_owner()?;
-        let _mutation = self.inner.native_exclusion.begin_mutation(&requested)?;
+        let _mutation = self.native_mutation_guard()?;
         self.flush_bytes(offset, len)
     }
     fn flush_bytes(&self, offset: usize, len: usize) -> Result<()> {
@@ -629,6 +687,8 @@ impl FileBackedMapping {
             return Ok(());
         }
         #[cfg(test)]
+        mapping_io_fault::before(self, MappingIoFaultKind::Flush)?;
+        #[cfg(test)]
         let (_, argument_bytes) =
             file_backed_flush_range(memory.len(), offset, len, rustix::param::page_size())?;
         #[cfg(test)]
@@ -640,13 +700,13 @@ impl FileBackedMapping {
         #[cfg(test)]
         if result.is_ok() {
             measurement.success(expanded);
+            mapping_io_fault::after(self, MappingIoFaultKind::Flush)?;
         }
         result
     }
 
     pub(crate) fn fence_data(&self) -> Result<()> {
-        let requested = self.requested_execution_owner()?;
-        let _mutation = self.inner.native_exclusion.begin_mutation(&requested)?;
+        let _mutation = self.native_mutation_guard()?;
         self.fence_data_bytes()
     }
     fn fence_data_bytes(&self) -> Result<()> {
@@ -657,6 +717,8 @@ impl FileBackedMapping {
             0,
             0,
         );
+        #[cfg(test)]
+        mapping_io_fault::before(self, MappingIoFaultKind::FenceData)?;
         let result = self
             .inner
             .file
@@ -665,13 +727,13 @@ impl FileBackedMapping {
         #[cfg(test)]
         if result.is_ok() {
             measurement.success(0);
+            mapping_io_fault::after(self, MappingIoFaultKind::FenceData)?;
         }
         result
     }
 
     pub(crate) fn fence_all(&self) -> Result<()> {
-        let requested = self.requested_execution_owner()?;
-        let _mutation = self.inner.native_exclusion.begin_mutation(&requested)?;
+        let _mutation = self.native_mutation_guard()?;
         self.fence_all_bytes()
     }
     fn fence_all_bytes(&self) -> Result<()> {
@@ -682,6 +744,8 @@ impl FileBackedMapping {
             0,
             0,
         );
+        #[cfg(test)]
+        mapping_io_fault::before(self, MappingIoFaultKind::FenceAll)?;
         let result = self
             .inner
             .file
@@ -690,13 +754,13 @@ impl FileBackedMapping {
         #[cfg(test)]
         if result.is_ok() {
             measurement.success(0);
+            mapping_io_fault::after(self, MappingIoFaultKind::FenceAll)?;
         }
         result
     }
 
     pub(crate) fn remap_len(&mut self, new_len: usize) -> Result<()> {
-        let requested = self.requested_execution_owner()?;
-        let _mutation = self.inner.native_exclusion.begin_mutation(&requested)?;
+        let _mutation = self.native_mutation_guard()?;
         #[cfg(unix)]
         {
             #[cfg(target_os = "linux")]
@@ -1092,11 +1156,7 @@ impl DurableMappedBytes for DaxPmemMapping {
     }
 
     fn flush(&self, offset: usize, len: usize) -> Result<()> {
-        let _mutation = self
-            .mapping
-            .inner
-            .native_exclusion
-            .begin_mutation(&self.mapping.requested_execution_owner()?)?;
+        let _mutation = self.mapping.native_mutation_guard()?;
         let end = offset
             .checked_add(len)
             .context("DAX PMEM mapping flush range overflow")?;
@@ -1111,11 +1171,7 @@ impl DurableMappedBytes for DaxPmemMapping {
     }
 
     fn fence(&self) -> Result<()> {
-        let _mutation = self
-            .mapping
-            .inner
-            .native_exclusion
-            .begin_mutation(&self.mapping.requested_execution_owner()?)?;
+        let _mutation = self.mapping.native_mutation_guard()?;
         self.persist.fence()
     }
 
@@ -1459,6 +1515,7 @@ fn finish_existing_file_backed_mapping(file: File, path: PathBuf) -> Result<File
     let memory = unsafe { map_shared_file(&file, len)? };
     Ok(FileBackedMapping {
         requested_owner: std::sync::Mutex::new(None),
+        preparation_writer: std::sync::Mutex::new(None),
         inner: Arc::new(FileBackedMappingInner {
             native_exclusion,
             #[cfg(test)]
@@ -1490,6 +1547,7 @@ fn finish_existing_file_backed_mapping_in_window(
     let memory = unsafe { map_new_shared_file_in_window(&file, len, window)? };
     Ok(FileBackedMapping {
         requested_owner: std::sync::Mutex::new(None),
+        preparation_writer: std::sync::Mutex::new(None),
         inner: Arc::new(FileBackedMappingInner {
             native_exclusion,
             #[cfg(test)]
@@ -1549,6 +1607,7 @@ fn finish_file_backed_mapping_with_execution_owner(
     };
     Ok(FileBackedMapping {
         requested_owner: std::sync::Mutex::new(requested_owner),
+        preparation_writer: std::sync::Mutex::new(None),
         inner: Arc::new(FileBackedMappingInner {
             native_exclusion,
             #[cfg(test)]
@@ -1623,6 +1682,7 @@ fn finish_file_backed_mapping_in_window_with_execution_owner(
     };
     Ok(FileBackedMapping {
         requested_owner: std::sync::Mutex::new(requested_owner),
+        preparation_writer: std::sync::Mutex::new(None),
         inner: Arc::new(FileBackedMappingInner {
             native_exclusion,
             #[cfg(test)]
@@ -2388,6 +2448,13 @@ pub(crate) trait BlockRegionBackend: Sync {
     fn mapped_region_source(&self) -> Option<Arc<dyn MappedRegionSource>> {
         None
     }
+    fn storage_backing_pins(&self) -> Result<Vec<Arc<StorageBackingPin>>> {
+        match self.mapped_region_source() {
+            Some(source) => Ok(vec![source.backing_lifetime_pin()?]),
+            None => Ok(Vec::new()),
+        }
+    }
+
     fn grow_to_blocks(&mut self, _new_block_count: usize) -> Result<Option<RegionChunk>> {
         bail!("transactional block region backend cannot grow")
     }
@@ -2563,6 +2630,16 @@ pub(crate) trait PersistentGcRegion {
     fn gc_fence(&self) -> Result<()>;
     fn gc_current_log_block(&self, stream: u32) -> Option<u32>;
     fn gc_current_data_chunk(&self, stream: u32) -> Option<u32>;
+
+    /// Caller holds the scoped source-retirement token and selected authority.
+    fn retire_control_extent(
+        &mut self,
+        key: crate::runtime::transaction::SourceKey,
+        kind: GcBlockKind,
+        owner: u32,
+    ) -> Result<bool> {
+        control_retirement::retire(self, key, kind, owner)
+    }
 
     /// Retirement authority comes from a durable replacement and its dependency
     /// checks. Never retire a writable tail, nor match an address after reuse.

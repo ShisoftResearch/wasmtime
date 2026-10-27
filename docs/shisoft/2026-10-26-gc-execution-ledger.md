@@ -1725,3 +1725,46 @@ sidecar errors through its existing OutOfMemory conversion; tests independently
 check the precise owner denial and zero effects. Original Wasmtime/WasmGC
 collector directories remain unchanged. This checkpoint does not complete
 control capture/replay/installation, history rollover or workload measurements.
+
+### Complete capture, selected recovery and physical retirement checkpoint
+
+Default: **1,908 passed, 0 failed, 11 ignored**. MVCC: **2,050 passed, 0 failed,
+11 ignored**. Focused activation passed 188 tests (one ignored); the subsequent
+90-case repair/dependency suite and non-test MVCC check also passed.
+[Exact commands, compiled-source and log hashes](gc-evidence/2026-10-27-control-retirement-runtime.json)
+include the failed exploratory runs and their fixes. Cargo depfiles identify the
+actual compiled source sets; common inputs stayed unchanged between full suites.
+
+The production pipeline now excludes native aliases during exhaustive survivor
+copying, reconciles actual linear rollback, captures all scoped physical streams
+and nonobject facts, reserves the complete carrier/seal publication, retries exact
+uncertain steps, verifies actual selected semantics, and atomically installs
+native, runtime and local authority. Selected replay merges the whole mapped
+cohort before undo materialization or exposing recovered objects.
+
+After installation, a separate cursor keeps user admission closed and native
+aliases excluded. It retires covered logs before body extents, preserving actual
+uncovered LP dependencies, carried replacement bodies, current resident/host
+sources, immutable layouts and source pins. Closed observations of retained
+maintenance streams grant no prefix permission. Whole-span generation/owner checks
+precede writes. Matching partial retirements and uniform Retired metadata are
+flushed and fenced before reuse; I/O errors retain the exact source token.
+
+Actual-file integration removes original history, retries flush/fence failures
+across fresh GC permits, preserves an online host-only survivor, and cold-reopens
+with durable roots only. Independent runtime retirement rejects with zero I/O.
+Additional regressions preserve required pending undo and retained PGC pages
+without reading covered corrupt LPs. Cold writer restoration stages policies
+from actual mapped metadata, not stale alias allocator caches.
+
+The common undo join now validates retained committed undo headers before using
+their version floors. Later authenticated committed versions suppress obsolete
+pending rollback; required missing/reused rollback bytes remain fatal. Opening a
+single region no longer performs implicit whole-cohort undo reclamation. Existing
+PGC-only addressed-manifest history retirement remains supported before control
+activation. v4 control codecs and RGC4 anonymous-count frontiers reject old formats.
+
+This checkpoint is **not completion of the entire plan**. Dropped write-started
+publication rediscovery, automatic forget-only successors, unchanged-copy reuse,
+space reserves and sustained/complete cost measurements remain open. No native
+Wasmtime/WasmGC collector algorithm was changed.

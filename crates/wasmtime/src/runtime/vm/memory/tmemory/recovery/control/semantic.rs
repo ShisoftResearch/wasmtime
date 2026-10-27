@@ -9,12 +9,17 @@
 use super::super::committed_scan::{CommittedScanEvent, CommittedStreamCursor, ScanStatus};
 use super::attempts::ControlAttemptCursor;
 use super::carriers::CarrierScanCursor;
+pub(crate) use super::certified_start::CertifiedPrefixStart;
 use super::inventory::{PhysicalInventory, PhysicalStream};
 use super::*;
+mod forget;
+mod v4;
 use crate::runtime::transaction::PersistentRootKey;
 use crate::runtime::transaction::persist::gc_control::*;
 use crate::runtime::transaction::persist::{GcCopyCertificate, GcCopyOriginIndex, GcPageReader};
 use crate::runtime::transaction::{GC_COPY_STREAM, GC_RELOCATION_STREAM, PAGED_GC_STREAM};
+pub(crate) use forget::StreamForgettingWitness;
+use v4::{origin_before, validate_endpoint_transition};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct CarriedCopyWitness {
@@ -72,6 +77,8 @@ impl CarriedSizeFact {
 pub(crate) enum StreamReplayKind {
     Known,
     BornUntrimmed,
+    Discharged,
+    Maintenance,
 }
 
 #[derive(Debug)]
@@ -92,6 +99,8 @@ pub(crate) struct SelectedStreamReplay {
     batch: ControlBatchId,
     evidence: ReplayEvidence,
     log_entry_counts: Vec<u32>,
+    kind: StreamReplayKind,
+    baseline_commits: u64,
 }
 impl SelectedStreamReplay {
     pub(crate) fn scope(&self) -> ControlScope {
@@ -104,10 +113,7 @@ impl SelectedStreamReplay {
         self.batch
     }
     pub(crate) fn kind(&self) -> StreamReplayKind {
-        match self.evidence {
-            ReplayEvidence::Known { .. } => StreamReplayKind::Known,
-            ReplayEvidence::BornUntrimmed => StreamReplayKind::BornUntrimmed,
-        }
+        self.kind
     }
     /// Uses ONLY the selected bundle's authenticated physical index. Callers
     /// keep the whole recovery session stable, and validate any independently
@@ -117,6 +123,10 @@ impl SelectedStreamReplay {
         bundle: &ValidatedControlBundle,
         view: &BlockRegionBackendView<'_>,
     ) -> Result<CommittedStreamCursor> {
+        ensure!(
+            !self.is_discharged(),
+            "abandoned stream requires discharged replay, not a commit cursor"
+        );
         ensure!(
             self.batch == bundle.id()
                 && bundle
@@ -208,6 +218,8 @@ pub(crate) struct ValidatedControlBundle {
     copies: Vec<CarriedCopyWitness>,
     roots: Vec<CarriedRootFact>,
     sizes: Vec<CarriedSizeFact>,
+    selected_seal: ControlSeal,
+    selected_carriers: Vec<super::attempts::AttemptEntry>,
 }
 impl ValidatedControlBundle {
     /// The caller keeps all mapped views stable for this entire operation.
@@ -230,11 +242,19 @@ impl ValidatedControlBundle {
                 return Ok(None);
             };
             let envelope = seal.read_envelope(view, publisher_region)?;
-            let mut carriers = CarrierScanCursor::from_attempts(envelope.clone(), attempts)?;
+            let mut carriers =
+                CarrierScanCursor::from_attempts(envelope.clone(), Arc::clone(&attempts))?;
             while !carriers.step(view, publisher_region, 256)? {}
-            Ok(Some((envelope, carriers.finish()?)))
+            let records = carriers.finish()?;
+            let selected_carriers = attempts
+                .entries(super::attempts::AttemptStream::Carrier)
+                .iter()
+                .filter(|a| a.entry.tx_meta & 1 != 0 && a.entry.logical_id == envelope.id.nonce)
+                .copied()
+                .collect();
+            Ok(Some((envelope, records, seal, selected_carriers)))
         })?;
-        let Some((envelope, records)) = selected else {
+        let Some((envelope, records, selected_seal, selected_carriers)) = selected else {
             return Ok(None);
         };
         let mut contract = None;
@@ -318,6 +338,8 @@ impl ValidatedControlBundle {
             namespace(stream.stream)?;
         }
         let mut bundle = Self {
+            selected_seal,
+            selected_carriers,
             envelope,
             contract,
             floors,
@@ -329,6 +351,7 @@ impl ValidatedControlBundle {
         };
         bundle.validate_floor_bounds(&certificates)?;
         bundle.build_replay_streams(reader)?;
+        bundle.validate_current_authority(reader)?;
         // Build canonical groups before exposing a witness. Copies with the
         // same object/version must preserve one global origin and kind.
         certificates.sort_by_key(|c| (c.expected.region, c.serial));
@@ -376,6 +399,10 @@ impl ValidatedControlBundle {
                     }
                     let empty = PhysicalStream::default();
                     let physical = inventory.streams.get(&plan.stream()).unwrap_or(&empty);
+                    plan.validate_selected(&bundle, view)?;
+                    if plan.is_discharged() {
+                        continue;
+                    }
                     let mut cursor = plan.cursor(&bundle, view)?;
                     loop {
                         let progress = cursor.step(view, physical, 256, &mut |event| {
@@ -527,6 +554,14 @@ impl ValidatedControlBundle {
                         start,
                     },
                     log_entry_counts: log_entry_counts(view, physical)?,
+                    kind: if captured.state.is_abandoned() {
+                        StreamReplayKind::Discharged
+                    } else if namespace(captured.stream)? == Namespace::Retained {
+                        StreamReplayKind::Maintenance
+                    } else {
+                        StreamReplayKind::Known
+                    },
+                    baseline_commits: captured.state.application_commits(),
                 };
                 ensure!(
                     plans
@@ -545,7 +580,7 @@ impl ValidatedControlBundle {
                         "visible stream absent from capture contract and ineligible for untrimmed birth");
                     validate_untrimmed(physical)?;
                     let plan = SelectedStreamReplay { scope: inventory.scope, stream, batch: self.id(),
-                        evidence: ReplayEvidence::BornUntrimmed, log_entry_counts: log_entry_counts(view, physical)?, };
+                        evidence: ReplayEvidence::BornUntrimmed, log_entry_counts: log_entry_counts(view, physical)?, kind:StreamReplayKind::BornUntrimmed, baseline_commits:0, };
                     plans.insert((inventory.scope, stream), plan);
                 }
                 Ok(())
@@ -595,7 +630,9 @@ impl ValidatedControlBundle {
             .context("stream absent from validated contract")?;
         Ok(match &captured.state {
             CapturedStreamState::Closed(c) => Some(c),
-            CapturedStreamState::GenesisRetained { .. } => None,
+            CapturedStreamState::GenesisRetained { .. }
+            | CapturedStreamState::Abandoned(_)
+            | CapturedStreamState::SupersededPrefix(_) => None,
         })
     }
     pub(crate) fn replay_start(
@@ -614,6 +651,22 @@ impl ValidatedControlBundle {
         physical: &PhysicalStream,
     ) -> Result<()> {
         match &captured.state {
+            CapturedStreamState::Abandoned(a) => super::inventory::validate_endpoint(
+                view,
+                captured.scope,
+                captured.stream,
+                physical,
+                &a.endpoint,
+                None,
+            )?,
+            CapturedStreamState::SupersededPrefix(p) => super::inventory::validate_endpoint(
+                view,
+                captured.scope,
+                captured.stream,
+                physical,
+                &p.endpoint,
+                Some(p.resume),
+            )?,
             CapturedStreamState::GenesisRetained { first_log, .. } => {
                 if let Some(anchor) = first_log {
                     let first = physical
@@ -660,6 +713,22 @@ impl ValidatedControlBundle {
     }
     fn covers_origin(&self, certificate: &GcCopyCertificate) -> Result<bool> {
         let origin = certificate.origin;
+        if let Some(CapturedStream {
+            state: CapturedStreamState::Abandoned(a),
+            ..
+        }) = self.stream(ref_scope(origin.initial), origin.stream)
+        {
+            let Some(boundary) = a.last_committed else {
+                return Ok(false);
+            };
+            return origin_before(
+                origin.final_log_block,
+                origin.final_log_generation,
+                origin.final_log_sequence,
+                origin.final_log_entry,
+                boundary.position,
+            );
+        }
         let Some(cut) = self.cut_for_start(ref_scope(origin.initial), origin.stream)? else {
             return Ok(false);
         };
@@ -695,20 +764,19 @@ impl ValidatedControlBundle {
                         floor.next_stream_id > stream.stream,
                         "capture stream allocation floor too low"
                     );
-                    if let CapturedStreamState::Closed(c) = &stream.state {
-                        commits = commits
-                            .checked_add(c.application_commits)
-                            .context("capture count overflow")?;
-                    }
-                } else if let CapturedStreamState::Closed(c) = &stream.state {
+                    commits = commits
+                        .checked_add(stream.state.application_commits())
+                        .context("capture count overflow")?;
+                } else {
                     ensure!(
-                        c.application_commits == 0,
+                        stream.state.application_commits() == 0,
                         "maintenance stream contributes application commits"
                     );
                 }
             }
             ensure!(
-                floor.application_commits == commits,
+                floor.forgotten_application_commits.checked_add(commits)
+                    == Some(floor.application_commits),
                 "capture application count mismatch"
             );
             if scope == self.envelope.id.scope {
@@ -753,9 +821,32 @@ impl ValidatedControlBundle {
         next: &CaptureContract,
         floors: &[ControlFloors],
     ) -> Result<()> {
+        self.validate_transition_inner(next, floors, None)
+    }
+
+    /// Omission requires an actual previous-absence/owner/pin/lease witness.
+    /// This preflight does not grant publication or physical retirement authority.
+    pub(crate) fn validate_transition_forgetting(
+        &self,
+        reader: &GcPageReader,
+        next: &CaptureContract,
+        floors: &[ControlFloors],
+        witness: &StreamForgettingWitness<'_, '_>,
+    ) -> Result<()> {
+        witness.validate(reader, self, next, floors)?;
+        self.validate_transition_inner(next, floors, Some(witness))
+    }
+
+    fn validate_transition_inner(
+        &self,
+        next: &CaptureContract,
+        floors: &[ControlFloors],
+        witness: Option<&StreamForgettingWitness<'_, '_>>,
+    ) -> Result<()> {
         ensure!(
             next.regions == self.contract.regions
-                && next.dependencies == self.contract.dependencies,
+                && !(self.contract.dependencies == CaptureDependencyPolicy::RetainImmutableLayouts
+                    && next.dependencies == CaptureDependencyPolicy::RetainImmutableLayoutsAndPgc),
             "capture changes mapped scopes or dependency policy"
         );
         // Reuse structural validation without constructing a semantic witness.
@@ -766,17 +857,24 @@ impl ValidatedControlBundle {
         }
         .encode()?;
         for old in &self.contract.streams {
-            let new = next
+            let new = match next
                 .streams
                 .iter()
                 .find(|s| s.scope == old.scope && s.stream == old.stream)
-                .context("capture dropped previous stream")?;
+            {
+                Some(new) => new,
+                None if witness.is_some_and(|w| w.omits(old.scope, old.stream)) => continue,
+                None => bail!("capture dropped previous stream"),
+            };
             let (old_object, old_undo) = data_floors(&old.state);
             let (new_object, new_undo) = data_floors(&new.state);
             ensure!(
                 new_object >= old_object && new_undo >= old_undo,
                 "capture data floor regressed"
             );
+            if validate_endpoint_transition(old, new)? {
+                continue;
+            }
             match (&old.state, &new.state) {
                 (CapturedStreamState::Closed(a), CapturedStreamState::Closed(b)) => {
                     ensure!(
@@ -856,6 +954,12 @@ impl ValidatedControlBundle {
                 .floors
                 .get(&new.scope)
                 .context("transition floor has unknown scope")?;
+            ensure!(
+                new.forgotten_application_commits >= old.forgotten_application_commits
+                    && (witness.is_some()
+                        || new.forgotten_application_commits == old.forgotten_application_commits),
+                "anonymous count transfer lacks forgetting witness"
+            );
             ensure!(
                 new.next_object_id >= old.next_object_id
                     && new.next_stream_id >= old.next_stream_id
@@ -941,15 +1045,9 @@ fn ref_scope(r: crate::runtime::transaction::persist::GcObjectRecordRef) -> Cont
     }
 }
 fn data_floors(state: &CapturedStreamState) -> (u32, u32) {
-    match state {
-        CapturedStreamState::Closed(c) => (c.next_object_data_sequence, c.next_undo_data_sequence),
-        CapturedStreamState::GenesisRetained {
-            next_object_data_sequence,
-            next_undo_data_sequence,
-            ..
-        } => (*next_object_data_sequence, *next_undo_data_sequence),
-    }
+    state.data_floors()
 }
+
 #[cfg(test)]
 mod tests;
 

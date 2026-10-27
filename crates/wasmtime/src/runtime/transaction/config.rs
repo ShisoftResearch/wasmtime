@@ -474,6 +474,22 @@ impl TransactionConfig {
         self.tmemory_backend
     }
 
+    pub(crate) fn durable_linear_backing_paths(&self) -> Vec<PathBuf> {
+        match self.tmemory_backend {
+            TMemoryBackend::FileBackedMemory => match &self.tmemory_file_backing {
+                Some(TMemoryFileBacking::Path(path) | TMemoryFileBacking::ExistingPath(path)) => vec![path.clone()],
+                Some(TMemoryFileBacking::Regions(regions) | TMemoryFileBacking::ExistingRegions(regions)) => regions.iter().map(|r| r.path.clone()).collect(),
+                _ => Vec::new(),
+            },
+            TMemoryBackend::DaxPmem => match &self.tmemory_dax_pmem_backing {
+                Some(TMemoryDaxPmemBacking::FsDaxPath(path) | TMemoryDaxPmemBacking::ExistingFsDaxPath(path)) => vec![path.clone()],
+                Some(TMemoryDaxPmemBacking::FsDaxRegions(regions) | TMemoryDaxPmemBacking::ExistingFsDaxRegions(regions)) => regions.iter().map(|r| r.path.clone()).collect(),
+                _ => Vec::new(),
+            },
+            TMemoryBackend::VMemory => Vec::new(),
+        }
+    }
+
     pub(crate) fn tmemory_persistence_mode(&self) -> TMemoryPersistenceMode {
         self.tmemory_persistence_mode
     }

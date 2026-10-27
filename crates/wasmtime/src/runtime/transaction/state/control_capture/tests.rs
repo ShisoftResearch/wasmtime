@@ -1,0 +1,222 @@
+use super::*;
+use crate::runtime::transaction::object_heap::encode_object_record_for_test;
+use crate::runtime::transaction::persist::{PendingPublication, StreamPublisher};
+use crate::runtime::transaction::type_layout::{
+    PersistentTypeLayout, StructTraceField, TraceSlotKind, TypeLayoutId,
+};
+use crate::runtime::transaction::{ObjectPayload, ObjectValue};
+use crate::runtime::vm::PackedGranuleDomain;
+
+#[path = "pipeline_tests.rs"]
+mod pipeline;
+
+fn publish(log: &mut TxDurableLog, publication: PendingPublication, txid: u32) -> Result<()> {
+    let mut sink = log.stream_sink(7);
+    let mut writer = StreamPublisher::new(&mut sink, 7, txid);
+    let marker = writer.publish_object_publication_before_commit(&publication)?;
+    writer.publish_commit_lp(marker)
+}
+
+fn seed(log: &mut TxDurableLog) -> Result<()> {
+    log.ensure_type_layout(&PersistentTypeLayout::Struct {
+        id: TypeLayoutId::new(101).unwrap(),
+        fingerprint: 101,
+        body_size: 20,
+        fields: vec![StructTraceField {
+            field_index: 0,
+            field_offset: 0,
+            value_size: 20,
+            kind: TraceSlotKind::Scalar,
+        }],
+    })?;
+    for id in [1, 2] {
+        let bytes = encode_object_record_for_test(
+            id,
+            1,
+            101,
+            &ObjectPayload::Struct(vec![ObjectValue::I32(70 + id as i32)]),
+        )?;
+        publish(
+            log,
+            PendingPublication::persistent_object(PackedGranuleDomain::TStruct, id, 1, 101, bytes)?,
+            id as u32,
+        )?;
+    }
+    // Deliberately share the current writable object-data chunk with a root:
+    // the ordinary mixed cleaner must not be the capture inventory oracle.
+    publish(
+        log,
+        PendingPublication::persistent_global_root(0, 1, [Some(1)])?,
+        3,
+    )
+}
+
+fn install(log: &mut TxDurableLog, runtime: &TransactionRegionRuntime) -> Result<ObjectTable> {
+    let mut objects = ObjectTable::default();
+    log.with_recovered_region_snapshot(&mut |recovered, mapped| {
+        // ID 2 is a detached host/bridge survivor, not a durable root. The GC
+        // capture's completed mark must preserve it through this preparation.
+        let winners = recovered.materialize_reachable_objects_with_roots(&[2])?;
+        ensure!(winners.len() == 2, "fixture did not retain host survivor");
+        let source = mapped.context("fixture mapping absent")?;
+        runtime.install_recovered_type_layouts(&recovered.type_layouts)?;
+        let (frontier, versions) = recovered.committed_object_floors()?;
+        runtime.observe_persistent_object_allocation_frontier(frontier)?;
+        runtime.observe_recovered_object_versions(
+            versions
+                .into_iter()
+                .map(|(id, version)| (ObjectId { object_index: id }, version)),
+        )?;
+        runtime.install_recovered_persistent_object_directory_entries(&winners, source.clone())?;
+        objects.rebuild_from_mapped_recovered_object_winners(
+            &recovered.type_layouts,
+            &winners,
+            source,
+        )?;
+        Ok(())
+    })?;
+    objects.set_shared_region_runtime(Some(runtime.clone()));
+    Ok(objects)
+}
+
+/// Create a genuine prior copy under ordinary quiescent admission, so the
+/// exhaustive producer must handle a current GC_COPY source as well as a mixed
+/// writable ordinary source. This fixture never fabricates a certificate.
+fn prior_copy(
+    log: &mut TxDurableLog,
+    runtime: &TransactionRegionRuntime,
+    objects: &mut ObjectTable,
+) -> Result<GcCopyCertificate> {
+    let expected = runtime
+        .persistent_object_directory_entry(ObjectId { object_index: 2 })?
+        .unwrap();
+    let location = &expected.record_source.as_ref().unwrap().location;
+    let extent = log.describe_gc_object_extent(PersistentRecoveredRecordLocation {
+        object_id: expected.object_id,
+        version: expected.record_version,
+        data_block: location.data_block,
+        data_offset: location.data_offset,
+        record_len: location.record_len,
+    })?;
+    let mut validation = GcObjectValidation::from_extent(extent)?;
+    while !log.validate_gc_object_step(&mut validation, 128, 1)?.done {}
+    let source = validation.finish()?;
+    let mut context = log.gc_page_reader()?.capture_copy_context()?;
+    let provenance = context.prepare_source(source.reference(), source.kind())?;
+    let mut copy = log.begin_gc_object_copy(source.clone())?;
+    while !log.gc_copy_object_step(&mut copy, 128)? {}
+    while !log.verify_gc_copy_step(&mut copy, 128, 1)?.done {}
+    let (destination, replacement) = log.finish_gc_object_copy(&mut copy)?;
+    let certificate = GcCopyCertificate {
+        serial: 1,
+        epoch: 1,
+        predecessor_serial: provenance.predecessor_serial,
+        kind: source.kind(),
+        origin: provenance.origin,
+        expected: source.reference(),
+        replacement: destination.reference(),
+    };
+    log.publish_gc_copy_certificate(certificate, &source, &destination)?;
+    let installed = runtime
+        .apply_committed_persistent_relocation(&expected, replacement)?
+        .unwrap();
+    objects.install_persistent_object_directory_entry(installed)?;
+    Ok(certificate)
+}
+
+#[test]
+fn exhaustive_capture_copies_writable_mixed_tail_and_host_prior_copy() -> Result<()> {
+    let directory = tempfile::tempdir()?;
+    let runtime = TransactionRegionRuntime::default();
+    let _attachment = runtime.attach_store();
+    let mut log = TxDurableLog::create_file_backed_for_execution(
+        &directory.path().join("exhaustive"),
+        128,
+        None,
+        runtime.storage_execution_owner()?,
+    )?;
+    seed(&mut log)?;
+    let mut objects = install(&mut log, &runtime)?;
+    let aliases = [1, 2].map(|id| {
+        objects
+            .transaction_ref_handle_for_object_id(ObjectId { object_index: id })
+            .unwrap()
+    });
+    runtime.set_durable_gc_pending(true)?;
+    let permit = runtime.begin_durable_gc_for_test()?;
+    let old_copy = prior_copy(&mut log, &runtime, &mut objects)?;
+    let mut preparation = PreparedControlCapture::begin(&mut log, &runtime, &permit, 2)?;
+    assert!(runtime.set_durable_gc_pending(false).is_err());
+    let mut copied = 0;
+    let mut bytes = 0;
+    for step in 0..1000 {
+        let progress = preparation.step(&mut log, &runtime, &mut objects, 64)?;
+        assert!(progress.bytes <= 64);
+        copied += progress.copied_objects;
+        bytes += progress.copied_bytes;
+        if progress.ready {
+            break;
+        }
+        assert!(step < 999, "capture failed to finish");
+    }
+    assert_eq!(copied, 2);
+    let (barrier, certificates) = preparation.into_captured_objects(&permit)?;
+    assert_eq!(certificates.len(), 2);
+    assert_eq!(
+        bytes,
+        certificates
+            .iter()
+            .map(|c| u64::from(c.replacement.len))
+            .sum::<u64>()
+    );
+    assert_eq!(certificates[1].origin, old_copy.origin);
+    assert_eq!(certificates[1].expected, old_copy.replacement);
+    assert_eq!(certificates[1].predecessor_serial, old_copy.serial);
+    for (i, id) in [1, 2].into_iter().enumerate() {
+        assert_eq!(
+            objects.known_object_id_for_transaction_ref_handle(aliases[i]),
+            Some(ObjectId { object_index: id })
+        );
+        assert_eq!(
+            objects.payload(ObjectId { object_index: id })?,
+            ObjectPayload::Struct(vec![ObjectValue::I32(70 + id as i32)])
+        );
+    }
+    barrier.validate_reader(&log.gc_page_reader()?)?;
+    drop(barrier);
+    drop(preparation);
+    runtime.set_durable_gc_pending(false)?;
+    Ok(())
+}
+
+#[test]
+fn selected_epoch_floor_survives_pgc_reset_and_never_wraps() {
+    assert_eq!(fresh_gc_epoch(0, 91).unwrap(), 91);
+    assert_eq!(fresh_gc_epoch(100, 91).unwrap(), 101);
+    assert_eq!(fresh_gc_epoch(0, 0).unwrap(), 1);
+    assert!(fresh_gc_epoch(u64::MAX, 0).is_err());
+    assert!(fresh_gc_epoch(0, u64::MAX).is_err());
+}
+
+#[test]
+fn pgc_epoch_observation_includes_provisional_attempt_without_body_or_manifest() -> Result<()> {
+    use crate::runtime::vm::TxLogEntry;
+    use crate::runtime::vm::block_region::FileBackedMemoryBlockRegion;
+    let directory = tempfile::tempdir()?;
+    let mut region = FileBackedMemoryBlockRegion::create_for_test(
+        &directory.path().join("provisional-pgc"),
+        32,
+    )?;
+    let mut entry = TxLogEntry::new(50, 1, 1 << 1, u32::MAX, 0);
+    entry.set_role(crate::runtime::vm::TxLogEntryRole::Gc);
+    entry.seal_crc32();
+    let stream = region.stream_cursor(persist::PAGED_GC_STREAM);
+    let block = region.append_log_entry(stream, entry)?;
+    region.flush_log_block(block)?;
+    region.fence()?;
+    let reader = GcPageReader::from_region_view(&region.view())?;
+    assert_eq!(reader.max_observed_pgc_epoch()?, 50);
+    assert_eq!(fresh_gc_epoch(reader.max_observed_pgc_epoch()?, 12)?, 51);
+    assert_eq!(fresh_gc_epoch(reader.max_observed_pgc_epoch()?, 91)?, 91);
+    Ok(())
+}

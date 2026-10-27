@@ -172,3 +172,68 @@ impl CertifiedStreamStart {
         Ok(start)
     }
 }
+
+/// A raw maintenance prefix authenticated by a selected complete replacement.
+/// This is NOT ClosedLogPosition: its endpoint may end in provisional entries.
+#[derive(Clone, Debug)]
+pub(crate) struct CertifiedPrefixStart {
+    scope: crate::runtime::transaction::persist::gc_control::ControlScope,
+    stream: u32,
+    batch: crate::runtime::transaction::persist::gc_control::ControlBatchId,
+    prefix: crate::runtime::transaction::persist::gc_control::MaintenancePrefix,
+}
+impl CertifiedPrefixStart {
+    pub(super) fn from_bundle(
+        bundle: &super::semantic::ValidatedControlBundle,
+        scope: crate::runtime::transaction::persist::gc_control::ControlScope,
+        stream: u32,
+    ) -> Result<Self> {
+        let prefix = bundle
+            .maintenance_prefix(scope, stream)?
+            .context("stream has no selected maintenance replacement")?
+            .clone();
+        Ok(Self {
+            scope,
+            stream,
+            batch: bundle.id(),
+            prefix,
+        })
+    }
+    pub(crate) fn scope(&self) -> crate::runtime::transaction::persist::gc_control::ControlScope {
+        self.scope
+    }
+    pub(crate) fn stream(&self) -> u32 {
+        self.stream
+    }
+    pub(crate) fn batch(&self) -> crate::runtime::transaction::persist::gc_control::ControlBatchId {
+        self.batch
+    }
+    pub(crate) fn endpoint(
+        &self,
+    ) -> &crate::runtime::transaction::persist::gc_control::CapturedEndpoint {
+        &self.prefix.endpoint
+    }
+    pub(crate) fn resume(
+        &self,
+    ) -> crate::runtime::transaction::persist::gc_control::MaintenanceResume {
+        self.prefix.resume
+    }
+    pub(crate) fn validate_scope(
+        &self,
+        view: &BlockRegionBackendView<'_>,
+        region: u32,
+    ) -> Result<()> {
+        let inc = view.storage_incarnation()?;
+        ensure!(
+            region == self.scope.region
+                && inc.high == self.scope.incarnation_high
+                && inc.low == self.scope.incarnation_low,
+            "maintenance prefix storage scope mismatch"
+        );
+        ensure!(
+            self.batch.serial != 0 && self.batch.nonce != 0,
+            "maintenance prefix has no authority"
+        );
+        Ok(())
+    }
+}

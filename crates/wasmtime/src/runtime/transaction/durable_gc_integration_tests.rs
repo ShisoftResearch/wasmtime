@@ -507,11 +507,12 @@ fn durable_gc_public_requires_checked_persistent_storage() -> Result<()> {
 }
 
 #[test]
-fn durable_gc_public_completed_checkpoint_avoids_retracing_unchanged_heap() -> Result<()> {
+fn durable_gc_public_completed_control_checkpoint_retraces_preserved_heap() -> Result<()> {
     let directory = tempfile::tempdir()?;
     let memory = directory.path().join("memory");
     let log = directory.path().join("log");
     let (engine, module) = engine_and_module()?;
+    let previous_epoch;
     {
         let mut store = Store::new(&engine, ());
         store.create_transaction_storage(&module, &memory, &log, 256)?;
@@ -519,23 +520,31 @@ fn durable_gc_public_completed_checkpoint_avoids_retracing_unchanged_heap() -> R
         instance
             .get_typed_func::<i32, ()>(&mut store, "seed")?
             .call(&mut store, 64)?;
-        assert!(
-            store
-                .transaction_persistent_gc(small_slices(None))?
-                .complete
-        );
+        let completed = store.transaction_persistent_gc(small_slices(None))?;
+        assert!(completed.complete);
+        previous_epoch = completed.epoch;
     }
     let mut reopened = Store::new(&engine, ());
     reopened.open_transaction_storage(&module, &memory, &log)?;
     let progress = reopened.transaction_persistent_gc(small_slices(None))?;
     assert!(progress.complete);
-    assert!(!progress.recovery_retraced);
+    // Control authority replaced the old PGC intent. Cold recovery traces its
+    // current roots rather than trusting or dereferencing the superseded mark.
+    assert!(progress.recovery_retraced);
+    assert!(progress.epoch > previous_epoch);
+    assert!(progress.marked_objects >= 3);
     let instance = Instance::new(&mut reopened, &module, &[])?;
     assert_eq!(
         instance
             .get_typed_func::<(), i32>(&mut reopened, "value")?
             .call(&mut reopened, ())?,
         64
+    );
+    assert_eq!(
+        instance
+            .get_typed_func::<(), i32>(&mut reopened, "alias")?
+            .call(&mut reopened, ())?,
+        1
     );
     Ok(())
 }

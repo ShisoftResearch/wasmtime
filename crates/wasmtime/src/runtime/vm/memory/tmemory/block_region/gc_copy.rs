@@ -82,6 +82,7 @@ pub(crate) struct RawCopyReservation {
     written: usize,
     failed: bool,
     finished: bool,
+    _preparation: Option<append_policy::capture::PreparationLiveGuard>,
 }
 impl RawCopyReservation {
     pub(crate) fn extent(&self) -> RawCopyExtent {
@@ -145,6 +146,7 @@ macro_rules! raw_copy_methods {
                     len >= 56,
                     "GC raw copy record is shorter than fixed headers"
                 );
+                let preparation = self.preparation_live_guard()?;
                 let mut guard = RawCopySlot::claim(&self.raw_copy_slot)?;
                 let mut state = self
                     .streams
@@ -227,6 +229,7 @@ macro_rules! raw_copy_methods {
                     written: 0,
                     failed: false,
                     finished: false,
+                    _preparation: preparation,
                 };
                 guard.armed = false;
                 Ok(token)

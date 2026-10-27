@@ -9,10 +9,15 @@ use crate::runtime::transaction::persist::gc_control::{
 };
 use std::sync::{Mutex, OnceLock, Weak};
 
-mod capture;
+mod recovery_admission;
+pub(crate) use recovery_admission::restore_control_cohort;
+
+pub(super) mod capture;
 pub(super) use capture::NativeExclusion;
 pub(crate) use capture::NativeMutationGuard;
-pub(crate) use capture::{CaptureAccess, CaptureBarrier};
+pub(crate) use capture::{
+    CaptureAccess, CaptureBarrier, PreparationExclusion, PreparedControlInstall,
+};
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) struct AppendPolicyRevision {
@@ -155,6 +160,30 @@ impl RegionAppendPolicy {
                             *next_undo_data_sequence,
                             None,
                             false,
+                        )
+                    }
+                    Some(CapturedStreamState::Abandoned(abandoned)) => {
+                        let e = &abandoned.endpoint;
+                        (
+                            e.next_log_sequence,
+                            e.next_object_data_sequence,
+                            e.next_undo_data_sequence,
+                            Some(e.next_log_sequence),
+                            false,
+                        )
+                    }
+                    Some(CapturedStreamState::SupersededPrefix(prefix)) => {
+                        let e = &prefix.endpoint;
+                        let minimum = match prefix.resume {
+                            crate::runtime::transaction::persist::gc_control::MaintenanceResume::RequiredTail(p) => p.sequence,
+                            crate::runtime::transaction::persist::gc_control::MaintenanceResume::EmptyFrontier => e.next_log_sequence,
+                        };
+                        (
+                            e.next_log_sequence,
+                            e.next_object_data_sequence,
+                            e.next_undo_data_sequence,
+                            Some(minimum),
+                            true,
                         )
                     }
                     None => (0, 0, 0, None, false),
@@ -654,11 +683,13 @@ impl Drop for OwnedAppendLease {
 }
 
 macro_rules! native_policy_accessors {
-    ($region:ty, $backing:expr, $requested:expr) => {
+    ($region:ty, $backing:expr, $($mapping:ident).+) => {
         impl $region {
             pub(super) fn native_mutation_guard(&self) -> Result<NativeMutationGuard> {
-                let requested = ($requested)(self)?;
-                self.native_exclusion.begin_mutation(&requested)
+                self.$($mapping).+.native_mutation_guard()
+            }
+            pub(super) fn preparation_live_guard(&self) -> Result<Option<capture::PreparationLiveGuard>> {
+                self.$($mapping).+.preparation_live_guard()
             }
             pub(super) fn raw_append_policy_slot(&self) -> Result<Arc<AppendPolicySlot>> {
                 let backing = ($backing)(self)?;
@@ -714,6 +745,7 @@ macro_rules! native_policy_accessors {
                 let (revision, policy) = slot.writer_state()?;
                 if let Some(policy) = policy {
                     policy.check_stream(stream)?;
+                    ensure!(!policy.captured(stream & 0x3fff_ffff).is_some_and(|state| state.is_abandoned()), "abandoned captured stream is permanently closed to append");
                     return Ok(revision != self.append_policy_revision);
                 }
                 if is_application_log_stream(stream & 0x3fff_ffff) {
@@ -807,12 +839,12 @@ macro_rules! native_policy_accessors {
 native_policy_accessors!(
     FileBackedMemoryBlockRegion,
     |region: &FileBackedMemoryBlockRegion| region.mapping.storage_coordination_key(),
-    |region: &FileBackedMemoryBlockRegion| region.mapping.requested_execution_owner()
+    mapping
 );
 native_policy_accessors!(
     DaxPmemBlockRegion,
     |region: &DaxPmemBlockRegion| region.mapping.mapping.storage_coordination_key(),
-    |region: &DaxPmemBlockRegion| region.mapping.mapping.requested_execution_owner()
+    mapping.mapping
 );
 
 #[cfg(test)]

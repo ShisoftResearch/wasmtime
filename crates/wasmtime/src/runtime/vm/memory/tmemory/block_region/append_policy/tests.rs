@@ -36,6 +36,7 @@ fn values(region: &FileBackedMemoryBlockRegion, serial: u64) -> Vec<ControlPaylo
             dependencies: CaptureDependencyPolicy::RetainImmutableLayoutsAndPgc,
         }),
         ControlPayload::Floors(ControlFloors {
+            forgotten_application_commits: 0,
             scope,
             next_object_id: 100,
             next_stream_id: 8,
@@ -551,3 +552,83 @@ fn append_policy_role_floors_exclude_genesis_and_maintenance_old_tails() {
 }
 
 mod allocation_projection;
+
+#[test]
+fn append_policy_abandoned_prefix_physically_retires_then_refresh_stays_nonappendable() -> Result<()>
+{
+    let (_directory, mut region) = fresh();
+    let cursor = region.stream_cursor(0x4000_0007);
+    let location = region.append_data_record(cursor, &bytes(false))?;
+    region.flush_data_chunk(location.chunk_start_block)?;
+    region.fence()?;
+    let mut entry = TxLogEntry::new(
+        pack_object_granule_id(PackedGranuleDomain::TStruct, 41)?,
+        1,
+        3 << 1,
+        location.data_block,
+        location.data_offset,
+    );
+    entry.set_data_block_generation(region.block_meta(location.data_block)?.generation)?;
+    entry.seal_crc32();
+    let cursor = region.stream_cursor(7);
+    let log = region.append_log_entry(cursor, entry)?;
+    region.flush_log_block(log)?;
+    region.fence()?;
+    let inventory = PhysicalInventory::scan(&region.view(), 0)?;
+    let observed = inventory.observe_capture_endpoint(&region.view(), 7, None)?;
+    assert!(observed.last_committed.is_none());
+    assert_eq!(observed.uncommitted_transactions, 1);
+    let mut payloads = values(&region, 2);
+    let ControlPayload::CaptureContract(contract) = &mut payloads[0] else {
+        unreachable!()
+    };
+    contract
+        .streams
+        .iter_mut()
+        .find(|s| s.stream == 7)
+        .unwrap()
+        .state = CapturedStreamState::Abandoned(AbandonedStream {
+        endpoint: observed.endpoint,
+        last_committed: None,
+    });
+    let selected = publish(&mut region, 2, payloads);
+    install(&mut region, selected.clone());
+    assert_eq!(region.streams[&7].current_log_block_start, None);
+    for (block, kind, owner) in [
+        (log, BlockKind::Log, 7),
+        (
+            location.chunk_start_block,
+            BlockKind::ObjectData,
+            0x4000_0007,
+        ),
+    ] {
+        let meta = region.current_block_meta(block)?;
+        let key = crate::runtime::transaction::SourceKey {
+            incarnation_high: scope(&region).incarnation_high,
+            incarnation_low: scope(&region).incarnation_low,
+            region: 0,
+            chunk: block,
+            span_blocks: meta.chunk_blocks,
+            generation: meta.generation,
+        };
+        assert!(PersistentGcRegion::retire_control_extent(
+            &mut region,
+            key,
+            kind,
+            owner
+        )?);
+    }
+    region.refresh_from_image()?;
+    assert_eq!(region.streams[&7].next_log_block_seq, 1);
+    assert_eq!(region.streams[&7].current_log_block_start, None);
+    assert_eq!(region.streams[&0x4000_0007].current_data_chunk_start, None);
+    let _run = io_measurement::begin();
+    assert!(region.alloc_log_block(7, 1).is_err());
+    let cursor = region.stream_cursor(0x4000_0007);
+    assert!(region.append_data_record(cursor, &bytes(false)).is_err());
+    let observed = io_measurement::snapshot();
+    assert_eq!(observed.write_attempted_calls, 0);
+    assert_eq!(observed.flush_attempted_calls, 0);
+    assert_eq!(observed.fence_data_attempted_calls, 0);
+    Ok(())
+}

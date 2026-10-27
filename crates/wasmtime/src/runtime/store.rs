@@ -2046,94 +2046,133 @@ impl StoreOpaque {
         let runtime = self.transaction_region_runtime.clone();
         self.transaction_state
             .set_shared_region_runtime(Some(runtime.clone()));
-        let (recovered_object_table, recovered_tmemory_pages) = runtime
-            .transition_to_opened_file_backed_storage(
-                &tmemory_path,
-                &tx_log_path,
-                tx_log_blocks,
-                |shared| {
-                    self.transaction_state
-                        .open_shared_file_backed_durable_log_and_recover_during_storage_transition(
-                            shared,
-                            |state, recovered, mapped_source, mapped_blocks| {
-                                ensure!(
-                                    mapped_blocks == tx_log_blocks,
-                                    "transaction log size changed while opening storage"
-                                );
-                                let mut recovered_object_table = ObjectTable::default();
-                                let (allocation_frontier, version_floors) =
-                                    recovered.committed_object_floors()?;
-                                // Validate persisted GC context before loading any objects.
-                                // An unfinished collector may still need host/bridge snapshot
-                                // roots that are absent from the current durable root bindings.
-                                state.prepare_durable_gc_recovery(recovered)?;
-                                let required_gc_roots =
-                                    state.durable_gc_recovery_required_roots()?;
-                                let object_winners = recovered
-                                    .materialize_reachable_objects_with_roots(&required_gc_roots)?;
-                                // Both durable and required resume roots are strict, including
-                                // for unchecked module opens; no old-version fallback exists.
-                                runtime.install_recovered_type_layouts(&recovered.type_layouts)?;
-                                recovered_object_table
-                                    .rebuild_from_mapped_recovered_object_winners(
-                                        &recovered.type_layouts,
-                                        &object_winners,
-                                        mapped_source.clone(),
-                                    )?;
-                                runtime.install_recovered_persistent_object_directory_entries(
+        let recovery_admission = runtime.begin_storage_recovery()?;
+        let owner = runtime.storage_execution_owner()?;
+        let mut backing_pins = vec![crate::runtime::vm::block_region::StorageBackingPin::open_existing(&tx_log_path)?];
+        for path in config.durable_linear_backing_paths() {
+            match std::fs::metadata(&path) {
+                Ok(_) => backing_pins.push(crate::runtime::vm::block_region::StorageBackingPin::open_existing(&path)?),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {},
+                Err(error) => return Err(error.into()),
+            }
+        }
+        owner.claim(backing_pins)?;
+        runtime.transition_to_recovered_file_backed_storage(
+            &recovery_admission,
+            &tmemory_path,
+            &tx_log_path,
+            tx_log_blocks,
+            |shared| {
+                let recovery_runtime = TransactionRegionRuntime::default();
+                let ((recovered_object_table, recovered_tmemory_pages), prepared_state) = self
+                    .transaction_state
+                    .open_shared_file_backed_durable_log_and_recover_during_storage_transition(
+                        shared,
+                        |state, recovered, mapped_source, mapped_blocks| {
+                            ensure!(
+                                mapped_blocks == tx_log_blocks,
+                                "transaction log size changed while opening storage"
+                            );
+                            let mut recovered_object_table = ObjectTable::default();
+                            let (allocation_frontier, version_floors) =
+                                recovered.committed_object_floors()?;
+                            // Validate persisted GC context before loading any objects.
+                            // An unfinished collector may still need host/bridge snapshot
+                            // roots that are absent from the current durable root bindings.
+                            state.prepare_durable_gc_recovery(recovered)?;
+                            let required_gc_roots = state.durable_gc_recovery_required_roots()?;
+                            let object_winners = recovered
+                                .materialize_reachable_objects_with_roots(&required_gc_roots)?;
+                            // Both durable and required resume roots are strict, including
+                            // for unchecked module opens; no old-version fallback exists.
+                            recovery_runtime
+                                .install_recovered_type_layouts(&recovered.type_layouts)?;
+                            recovered_object_table.rebuild_from_mapped_recovered_object_winners(
+                                &recovered.type_layouts,
+                                &object_winners,
+                                mapped_source.clone(),
+                            )?;
+                            recovery_runtime
+                                .install_recovered_persistent_object_directory_entries(
                                     &object_winners,
                                     mapped_source.clone(),
                                 )?;
-                                runtime.observe_persistent_object_allocation_frontier(
-                                    allocation_frontier,
-                                )?;
+                            recovery_runtime.observe_persistent_object_allocation_frontier(
+                                allocation_frontier,
+                            )?;
+                            recovered_object_table
+                                .observe_object_allocation_frontier(allocation_frontier)?;
+                            recovered_object_table.next_record_version = recovered_object_table
+                                .next_record_version
+                                .max(version_floors.values().copied().max().unwrap_or(0));
+                            recovery_runtime.observe_recovered_object_versions(
+                                version_floors.into_iter().map(|(object_index, version)| {
+                                    (ObjectId { object_index }, version)
+                                }),
+                            )?;
+                            if let Some(frontier) = state.durable_gc_allocation_frontier() {
                                 recovered_object_table
-                                    .observe_object_allocation_frontier(allocation_frontier)?;
-                                recovered_object_table.next_record_version = recovered_object_table
-                                    .next_record_version
-                                    .max(version_floors.values().copied().max().unwrap_or(0));
-                                runtime.observe_recovered_object_versions(
-                                    version_floors.into_iter().map(|(object_index, version)| {
-                                        (ObjectId { object_index }, version)
-                                    }),
+                                    .observe_object_allocation_frontier(frontier)?;
+                            }
+                            recovered_object_table.set_shared_region_runtime(Some(runtime.clone()));
+                            let recovered_roots = recovered
+                                .root_object_ids
+                                .iter()
+                                .copied()
+                                .map(|object_index| ObjectId { object_index });
+                            let recovered_versions = recovered
+                                .root_winners
+                                .iter()
+                                .map(|winner| (winner.logical_id, winner.version));
+                            let recovered_roots = recovered_roots.collect::<Vec<_>>();
+                            let recovered_versions = recovered_versions.collect::<Vec<_>>();
+                            recovery_runtime.install_recovered_persistent_root_state(
+                                recovered_roots.iter().copied(),
+                                recovered_versions.iter().copied(),
+                            )?;
+                            state.install_recovered_persistent_root_state(
+                                recovered_roots,
+                                recovered_versions,
+                            )?;
+                            if checked_reopen {
+                                state.install_recovered_global_bindings(
+                                    recovered.committed_global_root_bindings()?,
                                 )?;
-                                if let Some(frontier) = state.durable_gc_allocation_frontier() {
-                                    recovered_object_table
-                                        .observe_object_allocation_frontier(frontier)?;
-                                }
-                                recovered_object_table
-                                    .set_shared_region_runtime(Some(runtime.clone()));
-                                let recovered_roots = recovered
-                                    .root_object_ids
-                                    .iter()
-                                    .copied()
-                                    .map(|object_index| ObjectId { object_index });
-                                let recovered_versions = recovered
-                                    .winners
-                                    .iter()
-                                    .map(|winner| (winner.logical_id, winner.version));
-                                state.install_recovered_persistent_root_state(
-                                    recovered_roots,
-                                    recovered_versions,
-                                )?;
-                                if checked_reopen {
-                                    state.install_recovered_global_bindings(
-                                        recovered.committed_global_root_bindings()?,
+                            }
+                                if !recovered.tmemory_undo_rollbacks.is_empty() || !recovered.tmemory_size_winners.is_empty() {
+                                    let commit_lock = shared.tmemory_commit_lock();
+                                    let _linear = commit_lock.write().map_err(|_| crate::format_err!("linear recovery commit lock poisoned"))?;
+                                    let log_key = mapped_source.storage_coordination_key()?;
+                                    crate::runtime::vm::TMemory::reconcile_capture_rollbacks(
+                                        &config, owner.clone(), &recovered.tmemory_undo_rollbacks,
+                                        recovered.tmemory_size_winners.iter().map(|s| s.new_pages).max(), &[log_key],
                                     )?;
                                 }
-                                Ok((
-                                    recovered_object_table,
-                                    recovered.committed_file_backed_tmemory_pages()?,
-                                ))
-                            },
-                        )
-                },
-            )?;
-        if let Some(tmemory_pages) = recovered_tmemory_pages {
-            self.transaction_region_runtime
-                .record_file_backed_tmemory_pages(tmemory_pages)?;
-        }
-        self.transaction_object_table = recovered_object_table;
+                            Ok((
+                                recovered_object_table,
+                                recovered.committed_file_backed_tmemory_pages()?,
+                            ))
+                        },
+                    )?;
+                let prepared_runtime = runtime.prepare_recovered_runtime_install(
+                    recovery_runtime,
+                    prepared_state.pending_gc(),
+                    &recovery_admission,
+                )?;
+                let displaced = prepared_runtime.commit_with_local(&recovery_admission, || {
+                    (
+                        self.transaction_state
+                            .install_prepared_recovered_state(prepared_state),
+                        core::mem::replace(
+                            &mut self.transaction_object_table,
+                            recovered_object_table,
+                        ),
+                    )
+                })?;
+                drop(displaced);
+                Ok(((), recovered_tmemory_pages))
+            },
+        )?;
         self.transaction_config = config;
         Ok(())
     }

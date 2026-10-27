@@ -1163,8 +1163,9 @@ impl StoreOpaque {
                 handles.extend(instance.handle.get_mut().transaction_element_root_handles());
             }
         }
+        let storage_config = self.transaction_config.clone();
         let (state, objects) = self.transaction_state_and_object_table_mut();
-        state.durable_persistent_gc(objects, handles, config)
+        state.durable_persistent_gc(objects, handles, config, &storage_config)
     }
 
     #[inline]

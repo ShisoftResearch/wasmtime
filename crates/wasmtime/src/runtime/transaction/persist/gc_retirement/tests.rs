@@ -186,23 +186,37 @@ fn whole_dead_full_collection_reports_incomplete_while_pinned_then_completes() {
     let user = runtime.begin_user_transaction_region().unwrap();
     let lease = runtime.acquire_source_lease(key, &user).unwrap();
     drop(user);
-    let before = chunk_metadata(&path, key);
+    // Keep a read-only view of the actual primary mapping. Opening another
+    // native region can rebuild/repair allocator state and is rightly excluded
+    // while the resumable capture owns this backing between GC calls.
+    let reader = state.durable_log.gc_page_reader().unwrap();
+    let snapshot_metadata = || {
+        reader.with_region_view(key.region, |view| {
+            let incarnation = view.storage_incarnation()?;
+            assert_eq!(incarnation.high, key.incarnation_high);
+            assert_eq!(incarnation.low, key.incarnation_low);
+            (key.chunk..key.chunk + key.span_blocks)
+                .map(|block| Ok(view.block_meta(block)?.as_bytes().to_vec()))
+                .collect::<Result<Vec<_>>>()
+        }).unwrap()
+    };
+    let before = snapshot_metadata();
     // No max_slices escape hatch: the state loop must yield on backpressure.
     let config = TransactionPersistentGcConfig::default();
     let first = state
-        .durable_persistent_gc(&mut objects, vec![], config)
+        .durable_persistent_gc(&mut objects, vec![], config, &crate::runtime::transaction::TransactionConfig::default())
         .unwrap();
     assert!(!first.complete && !first.reclaimed_chunks.contains(&key.chunk));
     assert!(!state.gc_maintenance_replay);
     let again = state
-        .durable_persistent_gc(&mut objects, vec![], config)
+        .durable_persistent_gc(&mut objects, vec![], config, &crate::runtime::transaction::TransactionConfig::default())
         .unwrap();
     assert!(!again.complete && again.epoch == first.epoch);
-    assert_eq!(chunk_metadata(&path, key), before);
+    assert_eq!(snapshot_metadata(), before);
     assert!(runtime.begin_user_transaction_region().is_err());
     drop(lease);
     let completed = state
-        .durable_persistent_gc(&mut objects, vec![], config)
+        .durable_persistent_gc(&mut objects, vec![], config, &crate::runtime::transaction::TransactionConfig::default())
         .unwrap();
     assert!(completed.complete);
     assert_eq!(completed.epoch, first.epoch);

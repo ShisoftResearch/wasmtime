@@ -279,6 +279,7 @@ fn shared_reducers_reuse_metadata_and_selected_durable_floors() {
             dependencies: CaptureDependencyPolicy::RetainImmutableLayoutsAndPgc,
         }),
         ControlPayload::Floors(ControlFloors {
+            forgotten_application_commits: 0,
             scope,
             next_object_id: 0,
             next_stream_id: 0,

@@ -109,6 +109,10 @@ impl NonobjectMetadata {
                     && closed_cuts::is_application_log_stream(plan.stream())
             }) {
                 let index = selected.streams.get(&plan.stream()).unwrap_or(&empty);
+                plan.validate_selected(bundle, view)?;
+                if plan.is_discharged() {
+                    continue;
+                }
                 let mut cursor = plan.cursor(bundle, view)?;
                 self.scan_cursor(view, region, index, &mut cursor)?;
             }

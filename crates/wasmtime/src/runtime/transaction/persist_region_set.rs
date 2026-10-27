@@ -13,12 +13,16 @@ use super::type_layout::{PersistentTypeLayout, TypeLayoutId};
 use crate::prelude::*;
 #[cfg(test)]
 use crate::runtime::transaction::config::TMemoryRegionConfig;
+use crate::runtime::vm::block_region::{
+    ControlRegionWriter, ControlReservationRegion, ControlSuccessorRequest, PreparationExclusion,
+};
 #[cfg(test)]
 use crate::runtime::vm::cpus_for_node;
 use crate::runtime::vm::{
     CpuSet, NumaNode, RecoveryOptions, RecoveryParallelism, StorageIncarnation, TxLogEntry,
     current_cpu, node_for_cpu, pin_current_thread,
 };
+use alloc::collections::BTreeMap;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::cell::Cell;
@@ -382,6 +386,33 @@ where
             return Ok(None);
         }
         let total_started = std::time::Instant::now();
+        let mapped = self.regions.iter().map(|region| region.region.view().mapped_region_source().is_some()).collect::<Vec<_>>();
+        if mapped.iter().any(|mapped| *mapped) {
+            ensure!(mapped.iter().all(|mapped| *mapped), "recovery cannot mix mapped and unmapped cohort regions");
+            let reader = super::persist::GcPageReader::from_mapped_regions(self.gc_reader_regions()?)?;
+            let bootstrap = self.publication_bootstrap_regions()?;
+            let mut ordered = bootstrap.iter().collect::<Vec<_>>();
+            ordered.sort_by(|a,b| a.backing_key().cmp(b.backing_key()));
+            let operations = ordered.iter().map(|region| region.operation_lock()).collect::<Vec<_>>();
+            for (index, operation) in operations.iter().enumerate() {
+                ensure!(operations[..index].iter().all(|old| !Arc::ptr_eq(old, operation)), "recovery cohort repeats an operation mutex");
+            }
+            let _operations = operations.iter().map(|operation| operation.lock().map_err(|_| crate::format_err!("cohort recovery operation lock poisoned"))).collect::<Result<Vec<_>>>()?;
+            let inputs = self.regions.iter().enumerate().map(|(region, log)| Ok(crate::runtime::vm::block_region::ControlRegionRecoveryInput {
+                type_layouts: log.region.load_type_layout_metadata()?, options: self.region_recovery_options(region),
+            })).collect::<Result<Vec<_>>>()?;
+            if let Some(activated) = crate::runtime::vm::block_region::recover_selected(&reader, 0, &inputs)? {
+                let (recovered, _) = activated.into_parts();
+                #[cfg(test)] {
+                    self.record_planned_recovery_worker_counts_for_test(vec![1; self.regions.len()]);
+                    let elapsed = total_started.elapsed();
+                    self.record_recovery_timing_for_test(MultiRegionRecoveryTimingForTest {
+                        region_recovery_elapsed: Vec::new(), region_worker_nodes: Vec::new(), merge_elapsed: elapsed, total_elapsed: elapsed,
+                    });
+                }
+                return Ok(Some(recovered));
+            }
+        }
         let (inputs, region_recovery_elapsed, region_worker_nodes) =
             self.recovered_region_inputs()?;
         let merge_started = std::time::Instant::now();
@@ -437,6 +468,59 @@ impl<R> TxDurableLogBackend for MultiRegionDurableLogBackend<R>
 where
     R: DurableRegionStorage,
 {
+    fn gc_global_block(&self, region: u32, block: u32) -> Result<u32> {
+        let target = self.regions.get(region as usize).context("GC report region missing")?;
+        ensure!(block < target.mapped_block_len()?, "GC report block outside region");
+        self.regions[..region as usize].iter().try_fold(block, |base, r| {
+            base.checked_add(r.mapped_block_len()?).context("GC report virtual block overflow")
+        })
+    }
+    fn retire_control_extent(&mut self, extent: super::persist::ControlRetirementExtent) -> Result<bool> {
+        let region = self.regions.get_mut(extent.key.region as usize)
+            .context("control retirement region missing")?;
+        TxDurableLogBackend::retire_control_extent(region, extent)
+    }
+    fn control_participants<'a>(
+        &'a self,
+        successors: &'a BTreeMap<u32, Vec<ControlSuccessorRequest>>,
+    ) -> Result<Vec<ControlReservationRegion<'a>>> {
+        ensure!(
+            successors
+                .keys()
+                .all(|&region| (region as usize) < self.regions.len()),
+            "unknown control successor region"
+        );
+        self.regions
+            .iter()
+            .enumerate()
+            .map(|(index, log)| {
+                let region = u32::try_from(index).context("control region index overflow")?;
+                log.region.control_participant(
+                    region,
+                    successors.get(&region).map(Vec::as_slice).unwrap_or(&[]),
+                )
+            })
+            .collect()
+    }
+    fn control_writer(&mut self, region: u32) -> Result<ControlRegionWriter<'_>> {
+        self.regions
+            .get_mut(region as usize)
+            .context("control publication region is missing")?
+            .region
+            .control_writer()
+    }
+    fn control_writers(&mut self) -> Result<Vec<ControlRegionWriter<'_>>> {
+        self.regions
+            .iter_mut()
+            .map(|log| log.region.control_writer())
+            .collect()
+    }
+    fn bind_control_preparation(&mut self, preparation: &PreparationExclusion) -> Result<()> {
+        for log in &mut self.regions {
+            log.region.bind_control_preparation(preparation)?;
+        }
+        Ok(())
+    }
     fn bind_execution_owner(
         &self,
         owner: Arc<crate::runtime::vm::block_region::StorageExecutionOwner>,
@@ -522,6 +606,17 @@ where
             .get_mut(region as usize)
             .context("GC relocation region missing")?
             .gc_next_relocation_txid(0)
+    }
+    fn describe_gc_object_extent(
+        &self,
+        mut location: super::PersistentRecoveredRecordLocation,
+    ) -> Result<GcObjectExtent> {
+        let route = self.route_virtual_block_required(location.data_block, "GC object extent")?;
+        location.data_block = route.region_local_block;
+        let mut extent = self.regions[route.region_index].describe_gc_object_extent(location)?;
+        extent
+            .remap_region(u32::try_from(route.region_index).context("GC extent region overflow")?);
+        Ok(extent)
     }
     fn describe_gc_object_source(
         &self,

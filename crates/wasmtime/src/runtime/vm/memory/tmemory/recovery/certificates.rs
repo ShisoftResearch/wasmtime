@@ -32,7 +32,23 @@ pub(crate) fn capture_copy_certificates(
         "duplicate relocation stream index"
     );
     let incarnation = view.storage_incarnation()?;
-    let mut cursor = CommittedStreamCursor::new(incarnation, GC_RELOCATION_STREAM);
+    capture_copy_certificates_from_cursor(
+        view,
+        region,
+        stream,
+        CommittedStreamCursor::new(incarnation, GC_RELOCATION_STREAM),
+    )
+}
+
+/// The cursor is constructed by selected semantic membership or explicit
+/// untrimmed discovery. No raw cut or caller boolean grants a replay prefix.
+pub(crate) fn capture_copy_certificates_from_cursor(
+    view: &BlockRegionBackendView<'_>,
+    region: u32,
+    stream: &dyn committed_scan::RecoveryLogIndex,
+    mut cursor: CommittedStreamCursor,
+) -> Result<Vec<GcCopyCertificate>> {
+    let incarnation = view.storage_incarnation()?;
     let mut certificates: Vec<GcCopyCertificate> = Vec::new();
     let mut pending = None;
     loop {

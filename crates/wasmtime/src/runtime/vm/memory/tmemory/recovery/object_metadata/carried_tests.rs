@@ -156,6 +156,7 @@ fn seal(
             dependencies: CaptureDependencyPolicy::RetainImmutableLayoutsAndPgc,
         }),
         ControlPayload::Floors(ControlFloors {
+            forgotten_application_commits: 0,
             scope,
             next_object_id: 100,
             next_stream_id: inventory
@@ -707,4 +708,188 @@ fn carried_candidate_serial_and_known_predecessor_are_scoped_across_objects() {
             );
         }
     }
+}
+
+#[test]
+fn selected_recovery_reopens_after_ordinary_and_predecessor_history_is_physically_deleted() {
+    let f = fixture();
+    // fixture() cold-reopened after retiring and zeroing ordinary LP, original
+    // body, intermediate body and both certificate publications. The selected
+    // complete carrier closure is the remaining commit authority.
+    let recovered = recover_region(&f.region.view(), TypeLayoutRegistry::default()).unwrap();
+    assert_eq!(recovered.selected_control().unwrap().id().serial, 2);
+    assert_eq!(recovered.application_frontier, BTreeMap::from([(7, 1)]));
+    assert_eq!(recovered.committed_object_floors().unwrap().0, 100);
+    assert_eq!(recovered.root_winners.len(), 1);
+    assert_eq!(recovered.root_winners[0].version, 1);
+    assert_eq!(recovered.root_winners[0].roots, vec![41]);
+    let winners = recovered.materialize_reachable_objects().unwrap();
+    assert_eq!(winners.len(), 1);
+    assert_eq!((winners[0].object_id, winners[0].version), (41, 3));
+    assert_eq!(
+        (winners[0].data_block, winners[0].data_offset),
+        (f.last.replacement.block, f.last.replacement.offset)
+    );
+    assert_eq!(
+        read_gc_object_ref_in_view(
+            &f.region.view(),
+            f.region.storage_incarnation().unwrap(),
+            f.last.replacement,
+            false
+        )
+        .unwrap(),
+        f.bytes
+    );
+}
+
+#[test]
+fn selected_recovery_joins_committed_suffix_certificate_to_retired_ordinary_origin() {
+    let mut f = fixture();
+    install_selected_policy(&mut f.region);
+    let copy_stream = 1001;
+    let replacement = append_copy(&mut f.region, copy_stream, &f.bytes, f.last.origin.initial);
+    let successor = GcCopyCertificate {
+        serial: 3,
+        epoch: 3,
+        predecessor_serial: f.last.serial,
+        expected: f.last.replacement,
+        replacement,
+        ..f.last
+    };
+    append_gc(
+        &mut f.region,
+        GC_RELOCATION_STREAM,
+        3,
+        3,
+        3,
+        successor.encode().unwrap().to_vec(),
+    );
+    // The certificate is a committed suffix after the selected seal. It does
+    // not turn the missing ordinary publication into a fabricated final LP.
+    let recovered = recover_region(&f.region.view(), TypeLayoutRegistry::default()).unwrap();
+    assert_eq!(recovered.application_frontier, BTreeMap::from([(7, 1)]));
+    let winners = recovered.materialize_reachable_objects().unwrap();
+    assert_eq!(winners.len(), 1);
+    assert_eq!(
+        (winners[0].data_block, winners[0].data_offset),
+        (replacement.block, replacement.offset)
+    );
+    assert_eq!(
+        read_gc_object_ref_in_view(
+            &f.region.view(),
+            f.region.storage_incarnation().unwrap(),
+            replacement,
+            false
+        )
+        .unwrap(),
+        f.bytes
+    );
+    let path = f._directory.path().join("carried");
+    drop(recovered);
+    drop(f.region);
+    let reopened = FileBackedMemoryBlockRegion::open_for_test(&path).unwrap();
+    let recovered = recover_region(&reopened.view(), TypeLayoutRegistry::default()).unwrap();
+    assert_eq!(
+        recovered.materialize_reachable_objects().unwrap()[0].data_block,
+        replacement.block
+    );
+}
+
+fn append_suffix_undo(
+    f: &mut Fixture,
+    stream: u32,
+    txid: u32,
+    version: u32,
+    committed: bool,
+) -> (TxLogEntry, usize) {
+    let logical = super::super::super::durable_log::pack_tmemory_granule_id(None, 0, 0).unwrap();
+    let bytes = TMemory::encode_granule_undo_data_record(
+        logical,
+        version,
+        PackedGranuleDomain::TMemory as u16,
+        0,
+        &vec![version as u8; crate::runtime::transaction::TMEMORY_GRANULE_SIZE],
+    )
+    .unwrap();
+    let data = f.region.stream_cursor(0x8000_0000 | stream);
+    let at = f.region.append_data_record(data, &bytes).unwrap();
+    let mut entry = TxLogEntry::new(
+        logical,
+        version,
+        (txid << 1) | u32::from(committed),
+        at.data_block,
+        at.data_offset,
+    );
+    entry.set_role(TxLogEntryRole::TMemoryUndo);
+    entry
+        .set_data_block_generation(
+            f.region
+                .view()
+                .block_meta(at.data_block)
+                .unwrap()
+                .generation,
+        )
+        .unwrap();
+    entry.seal_crc32();
+    f.region.flush_data_chunk(at.chunk_start_block).unwrap();
+    f.region.fence().unwrap();
+    let log = f.region.stream_cursor(stream);
+    let block = f.region.append_log_entry(log, entry).unwrap();
+    f.region.flush_log_block(block).unwrap();
+    f.region.fence().unwrap();
+    (
+        entry,
+        at.data_block as usize * BLOCK_SIZE + at.data_offset as usize,
+    )
+}
+
+#[test]
+fn selected_recovery_preserves_actual_uncommitted_suffix_undo_and_rejects_missing_body() {
+    let mut f = fixture();
+    install_selected_policy(&mut f.region);
+    let (entry, at) = append_suffix_undo(&mut f, 1001, 17, 1, false);
+    let recovered = recover_region(&f.region.view(), TypeLayoutRegistry::default()).unwrap();
+    assert_eq!(recovered.application_frontier, BTreeMap::from([(7, 1)]));
+    assert_eq!(recovered.tmemory_undo_rollbacks.len(), 1);
+    assert_eq!(
+        recovered.tmemory_undo_rollbacks[0].logical_id,
+        entry.logical_id
+    );
+    assert_eq!(
+        recovered.tmemory_undo_rollbacks[0].old_granule_bytes,
+        vec![1; crate::runtime::transaction::TMEMORY_GRANULE_SIZE]
+    );
+    // Corruption injection, not authorized reclamation: the actual selected
+    // suffix still requires these bytes and must not infer a discharge.
+    f.region.write(at, &[0; 24]).unwrap();
+    f.region.fence().unwrap();
+    assert!(
+        loose_end_tmemory_undo_rollbacks(&f.region.view(), &DataChunkIndex, vec![entry]).is_err()
+    );
+    assert!(recover_region(&f.region.view(), TypeLayoutRegistry::default()).is_err());
+}
+
+#[test]
+fn selected_recovery_does_not_replay_interior_abort_over_later_committed_granule() {
+    let mut f = fixture();
+    install_selected_policy(&mut f.region);
+    let (old, at) = append_suffix_undo(&mut f, 1001, 17, 1, false);
+    append_suffix_undo(&mut f, 1001, 18, 2, true);
+    // Make reading the obsolete aborted record fail. Its classification remains
+    // in the valid LP metadata; the later real final LP discharges this version.
+    f.region.write(at, &[0; 24]).unwrap();
+    f.region.fence().unwrap();
+    assert!(
+        loose_end_tmemory_undo_rollbacks(&f.region.view(), &DataChunkIndex, vec![old]).is_err()
+    );
+    let recovered = recover_region(&f.region.view(), TypeLayoutRegistry::default()).unwrap();
+    assert_eq!(
+        recovered.application_frontier,
+        BTreeMap::from([(7, 1), (1001, 1)])
+    );
+    assert!(recovered.tmemory_undo_rollbacks.is_empty());
+    assert_eq!(
+        recovered.materialize_reachable_objects().unwrap()[0].object_id,
+        41
+    );
 }

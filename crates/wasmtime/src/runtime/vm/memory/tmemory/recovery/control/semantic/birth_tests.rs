@@ -36,6 +36,7 @@ fn payloads(regions: &[ControlScope], name_floors: &[u32]) -> Vec<ControlPayload
     })];
     for (&scope, &next_stream_id) in regions.iter().zip(name_floors) {
         values.push(ControlPayload::Floors(ControlFloors {
+            forgotten_application_commits: 0,
             scope,
             next_stream_id,
             next_object_id: 100,
@@ -599,13 +600,17 @@ fn birth_selected_global_max_scoped_floor_and_cross_region_old_name() {
         second.fence().unwrap();
         drop(first);
         drop(second);
-        let log = TxDurableLog::open_file_backed_regions_for_test(vec![
+        let result = TxDurableLog::open_file_backed_regions_for_test(vec![
             TMemoryRegionConfig::new_for_test(&paths[0], 0x5570_0000_0000, 128 * BLOCK_SIZE),
             TMemoryRegionConfig::new_for_test(&paths[1], 0x5570_0800_0000, 128 * BLOCK_SIZE),
         ])
-        .unwrap();
-        let reader = log.gc_page_reader().unwrap();
-        let result = ValidatedControlBundle::read_selected(&reader, 0);
+        .and_then(|log| {
+            // Production open now performs selected admission itself. The
+            // deliberately corrupted below-F name may fail there, before a
+            // second explicit semantic read. Both enforce the same invariant.
+            let reader = log.gc_page_reader()?;
+            ValidatedControlBundle::read_selected(&reader, 0)
+        });
         assert_eq!(result.is_ok(), accepted, "target {target} stream {stream}");
         if accepted {
             let bundle = result.unwrap().unwrap();

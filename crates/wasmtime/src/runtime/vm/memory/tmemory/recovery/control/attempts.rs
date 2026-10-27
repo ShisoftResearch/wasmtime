@@ -93,6 +93,8 @@ impl ControlAttemptMetadata {
         let mut nonce = next_u64(self.observed.max_carrier_nonce)?;
         let mut control_txid = self.observed.max_control_txid;
         let mut carrier_txid = self.observed.max_carrier_txid;
+        let mut control_floor = 1;
+        let mut carrier_floor = 1;
         if let Some(bundle) = selected {
             let floors = bundle
                 .floors()
@@ -116,6 +118,14 @@ impl ControlAttemptMetadata {
                         .context("control nonce exhausted")?,
                 );
             }
+            for s in bundle.streams().filter(|s| s.scope == self.scope) {
+                if s.stream == GC_CONTROL_STREAM {
+                    control_floor = control_floor.max(s.state.next_txid_floor());
+                }
+                if s.stream == GC_CARRIER_STREAM {
+                    carrier_floor = carrier_floor.max(s.state.next_txid_floor());
+                }
+            }
             // Captured final txids are additional maxima, never a replacement
             // for observations erased by retirement.
             for s in bundle.streams().filter(|s| s.scope == self.scope) {
@@ -125,12 +135,16 @@ impl ControlAttemptMetadata {
                 }
             }
         }
+        ensure!(
+            control_floor <= u32::MAX >> 1 && carrier_floor <= u32::MAX >> 1,
+            "selected maintenance transaction IDs exhausted"
+        );
         Ok(ControlAllocationFrontiers {
             scope: self.scope,
             next_control_serial: serial,
             next_attempt_nonce: nonce,
-            next_control_txid: next_txid(control_txid)?,
-            next_carrier_txid: next_txid(carrier_txid)?,
+            next_control_txid: next_txid(control_txid)?.max(control_floor),
+            next_carrier_txid: next_txid(carrier_txid)?.max(carrier_floor),
         })
     }
 }

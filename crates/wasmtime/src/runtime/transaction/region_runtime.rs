@@ -4,7 +4,11 @@ use crate::runtime::vm::block_region::{
     AppendPolicyRevision, AppendPolicySlot, SelectedStreamReplay, StorageExecutionOwner,
     StreamReplayKind, ValidatedControlBundle, is_application_log_stream,
 };
+mod control_authority;
 mod source_leases;
+pub(crate) use control_authority::PreparedControlRuntimeAuthority;
+mod recovered_install;
+pub(crate) use recovered_install::PreparedRecoveredRuntimeInstall;
 use source_leases::SourceLeaseRegistry;
 pub(crate) use source_leases::{
     RegistryUsage as SourceLeaseUsage, RetirementId as SourceRetirementId,
@@ -19,6 +23,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 #[cfg(test)]
 use std::sync::TryLockError;
+use std::sync::Weak;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, RwLock};
 #[cfg(test)]
@@ -177,6 +182,50 @@ pub(crate) struct PersistentGcRegionPermit {
     runtime: TransactionRegionRuntime,
 }
 
+/// Owned identity for a resumable exclusive capture. This is not a GC permit:
+/// each operation must still run inside a freshly admitted quiescent GC call.
+/// Keeping the session alive prevents user admission between those calls.
+#[derive(Debug)]
+pub(crate) struct PersistentGcCaptureSession {
+    runtime: TransactionRegionRuntime,
+    identity: Arc<CaptureSessionIdentity>,
+}
+
+#[derive(Debug)]
+struct CaptureSessionIdentity;
+
+impl PersistentGcCaptureSession {
+    pub(crate) fn capture_durable_stream_allocator(&self) -> Result<DurableStreamAllocatorSnapshot> {
+        self.validate()?;
+        let admission = self.runtime.lock_gc_state()?;
+        if let Some(registry) = &admission.source_leases {
+            let usage = registry.usage()?;
+            ensure!(usage.live_leases == 0 && usage.live_intents == 0 && usage.quarantined_intents == 0,
+                "stream forgetting requires no source leases or retirement intents");
+        }
+        self.runtime.durable_stream_snapshot_inner()
+    }
+    pub(crate) fn runtime(&self) -> &TransactionRegionRuntime {
+        &self.runtime
+    }
+
+    pub(crate) fn validate(&self) -> Result<()> {
+        let admission = self.runtime.lock_gc_state()?;
+        ensure!(
+            admission.gc_active
+                && admission.durable_gc_pending
+                && admission.attached_stores == 1
+                && admission.active_user_commits == 0
+                && admission
+                    .capture_session
+                    .upgrade()
+                    .is_some_and(|current| Arc::ptr_eq(&current, &self.identity)),
+            "capture session requires its registered active quiescent GC admission"
+        );
+        Ok(())
+    }
+}
+
 /// Borrowed capability: cannot outlive the actual GC permit or be fabricated
 /// from a liveness predicate. Beginning each exclusion rechecks admission.
 pub(crate) struct SourceRetirementAuthority<'a> {
@@ -194,7 +243,7 @@ impl SourceRetirementAuthority<'_> {
 }
 
 #[derive(Debug)]
-pub(super) struct RegionStoreAttachment {
+pub(crate) struct RegionStoreAttachment {
     runtime: TransactionRegionRuntime,
 }
 
@@ -507,6 +556,7 @@ struct GcCoordinationState {
     gc_active: bool,
     durable_gc_pending: bool,
     persistent_gc_epoch: u64,
+    capture_session: Weak<CaptureSessionIdentity>,
     // Initialized fallibly at first use; runtime construction need not allocate
     // a full pin table. Every acquire/retirement transition holds this mutex
     // before the registry mutex. Tokens never acquire gc_state on drop.
@@ -1428,9 +1478,48 @@ impl TransactionRegionRuntime {
         self.begin_gc_with_policy(true)
     }
 
+    pub(crate) fn begin_storage_recovery(&self) -> Result<PersistentGcRegionPermit> {
+        Ok(self.begin_gc_with_policy(true)?._permit)
+    }
+
     pub(crate) fn set_durable_gc_pending(&self, pending: bool) -> Result<()> {
-        self.lock_gc_state()?.durable_gc_pending = pending;
+        let mut admission = self.lock_gc_state()?;
+        ensure!(
+            pending || admission.capture_session.upgrade().is_none(),
+            "resumable capture must be resolved and released before user admission"
+        );
+        admission.durable_gc_pending = pending;
         Ok(())
+    }
+
+    /// Mint exactly one process-local session under real exclusive admission.
+    /// No persistent completion fact is inferred from the session or its drop.
+    pub(crate) fn begin_capture_session(
+        &self,
+        permit: &PersistentGcRegionPermit,
+    ) -> Result<PersistentGcCaptureSession> {
+        ensure!(
+            Arc::ptr_eq(&self.0, &permit.runtime.0),
+            "foreign capture session permit"
+        );
+        let mut admission = self.lock_gc_state()?;
+        ensure!(
+            admission.gc_active
+                && admission.durable_gc_pending
+                && admission.attached_stores == 1
+                && admission.active_user_commits == 0,
+            "capture session requires exclusive pending GC with one attached Store"
+        );
+        ensure!(
+            admission.capture_session.upgrade().is_none(),
+            "resumable capture session already exists"
+        );
+        let identity = Arc::new(CaptureSessionIdentity);
+        admission.capture_session = Arc::downgrade(&identity);
+        Ok(PersistentGcCaptureSession {
+            runtime: self.clone(),
+            identity,
+        })
     }
 
     pub(crate) fn has_attached_stores(&self) -> Result<bool> {
@@ -1442,6 +1531,24 @@ impl TransactionRegionRuntime {
         RegionStoreAttachment {
             runtime: self.clone(),
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn attach_store_for_test(&self) -> RegionStoreAttachment {
+        self.attach_store()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn begin_durable_gc_for_test(&self) -> Result<PersistentGcRegionPermit> {
+        Ok(self.begin_durable_gc_with_policy()?._permit)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn replace_publication_authority_for_test(
+        &self,
+        authority: Option<Vec<(ControlScope, AppendPolicyRevision)>>,
+    ) -> Result<Option<Vec<(ControlScope, AppendPolicyRevision)>>> {
+        Ok(core::mem::replace(&mut self.lock_log_segments()?.publication_authority, authority))
     }
 
     pub(crate) fn ensure_durable_gc_mutation_allowed(&self) -> Result<()> {
@@ -1641,6 +1748,40 @@ impl TransactionRegionRuntime {
         })
     }
 
+    /// Recovery prepares its complete local/runtime state inside the callback.
+    /// The returned linear size is staged in this same configuration guard, so
+    /// no fallible second configuration update follows authority installation.
+    pub(crate) fn transition_to_recovered_file_backed_storage<T>(
+        &self,
+        permit: &PersistentGcRegionPermit,
+        tmemory_path: &Path,
+        tx_log_path: &Path,
+        tx_log_blocks: u32,
+        transition: impl FnOnce(&SharedFileBackedStorageConfig) -> Result<(T, Option<u64>)>,
+    ) -> Result<T> {
+        self.validate_capture_admission(permit)?;
+        let cleanup = self.lock_deferred_linear_undo_cleanup()?;
+        ensure!(cleanup.is_empty(), "cannot replace storage while deferred cleanup is pending");
+        {
+            let mut current = self.lock_file_backed_storage()?;
+            let mut shared = SharedFileBackedStorageConfig::new(
+                TMemoryFileBacking::ExistingPath(tmemory_path.to_path_buf()),
+                tx_log_path.to_path_buf(),
+                tx_log_blocks,
+            )
+            .with_reused_locks_from(current.as_ref());
+            let (output, pages) = transition(&shared)?;
+            if let Some(pages) = pages {
+                shared.record_tmemory_pages(pages);
+            }
+            *current = Some(shared);
+            self.0
+                .file_backed_storage_configured
+                .store(true, Ordering::Release);
+            Ok(output)
+        }
+    }
+
     pub(crate) fn record_file_backed_tmemory_pages(&self, tmemory_pages: u64) -> Result<()> {
         let mut runtime = self.lock_file_backed_storage()?;
         if let Some(shared) = runtime.as_mut() {
@@ -1688,6 +1829,10 @@ impl TransactionRegionRuntime {
             admission.gc_active && admission.active_user_commits == 0,
             "stream capture requires active quiescent GC admission"
         );
+        self.durable_stream_snapshot_inner()
+    }
+
+    fn durable_stream_snapshot_inner(&self) -> Result<DurableStreamAllocatorSnapshot> {
         let registry = self.lock_log_segments()?;
         Ok(DurableStreamAllocatorSnapshot {
             next_stream_id: registry.current_next()?,
@@ -2668,7 +2813,7 @@ impl TransactionRegionRuntime {
         Ok(())
     }
 
-    pub(super) fn install_recovered_persistent_root_state<I, J>(
+    pub(crate) fn install_recovered_persistent_root_state<I, J>(
         &self,
         roots: I,
         versions: J,
@@ -3165,6 +3310,52 @@ impl Drop for RegionStoreAttachment {
 
 #[cfg(test)]
 mod gc_access_tests {
+    #[test]
+    fn capture_session_requires_fresh_admission_and_blocks_users_between_calls() {
+        let runtime = super::TransactionRegionRuntime::default();
+        let _store = runtime.attach_store();
+        let admission = runtime.begin_durable_gc_with_policy().unwrap();
+        runtime.set_durable_gc_pending(true).unwrap();
+        let session = runtime.begin_capture_session(admission.permit()).unwrap();
+        session.validate().unwrap();
+        assert!(runtime.begin_capture_session(admission.permit()).is_err());
+        assert!(runtime.set_durable_gc_pending(false).is_err());
+        drop(admission);
+        assert!(session.validate().is_err());
+        assert!(runtime.begin_user_transaction_region().is_err());
+
+        let resumed = runtime.begin_durable_gc_with_policy().unwrap();
+        session.validate().unwrap();
+        drop(session);
+        runtime.set_durable_gc_pending(false).unwrap();
+        drop(resumed);
+        let _user = runtime.begin_user_transaction_region().unwrap();
+    }
+
+    #[test]
+    fn capture_session_rejects_foreign_permit_and_multiple_store_owners() {
+        let runtime = super::TransactionRegionRuntime::default();
+        let foreign = super::TransactionRegionRuntime::default();
+        let _store = runtime.attach_store();
+        let _foreign_store = foreign.attach_store();
+        let admission = runtime.begin_durable_gc_with_policy().unwrap();
+        let foreign_admission = foreign.begin_durable_gc_with_policy().unwrap();
+        runtime.set_durable_gc_pending(true).unwrap();
+        assert!(
+            runtime
+                .begin_capture_session(foreign_admission.permit())
+                .is_err()
+        );
+        let second_store = runtime.attach_store();
+        assert!(runtime.begin_capture_session(admission.permit()).is_err());
+        drop(second_store);
+        let session = runtime.begin_capture_session(admission.permit()).unwrap();
+        let second_store = runtime.attach_store();
+        assert!(session.validate().is_err());
+        drop(second_store);
+        session.validate().unwrap();
+    }
+
     #[test]
     fn source_lease_outlives_user_admission_and_blocks_overlapping_gc_reuse() {
         let runtime = super::TransactionRegionRuntime::default();

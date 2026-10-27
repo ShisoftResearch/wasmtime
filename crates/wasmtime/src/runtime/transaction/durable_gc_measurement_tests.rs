@@ -522,6 +522,13 @@ fn collect(store: &mut Store<()>, settings: &Settings, directory: &Path) -> Resu
         (0u64, 0u64, 0u64, 0u64, 0u64, 0u64, 0u64);
     let mut io_total = serde_json::Map::new();
     let mut io_counter_overflowed = false;
+    let (
+        mut control_bytes,
+        mut control_records,
+        mut control_sync_ns,
+        mut rollback_bytes,
+        mut retired_bytes,
+    ) = (0u64, 0u64, 0u64, 0u64, 0u64);
     for _ in 0..settings.max_calls {
         let memory_before = process_memory();
         let objects_before = store_objects(store);
@@ -545,6 +552,11 @@ fn collect(store: &mut Store<()>, settings: &Settings, directory: &Path) -> Resu
         copies += report.copied_bytes;
         objects += report.copied_objects;
         retired += report.reclaimed_chunks.len() as u64;
+        control_bytes += report.control_capture_encoded_bytes;
+        control_records += report.control_capture_encoded_records;
+        control_sync_ns += report.control_capture_synchronous_nanos;
+        rollback_bytes += report.control_capture_rollback_bytes;
+        retired_bytes += report.control_retired_bytes;
         let complete = report.complete;
         calls.push(json!({
             "epoch": report.epoch, "complete": complete, "slices": report.slices,
@@ -555,6 +567,11 @@ fn collect(store: &mut Store<()>, settings: &Settings, directory: &Path) -> Resu
             "marked_objects": report.marked_objects,
             "retained_oversize_chunks": report.retained_oversize_chunks,
             "recovery_retraced": report.recovery_retraced, "elapsed_ns": ns,
+            "control_capture_encoded_bytes": report.control_capture_encoded_bytes,
+            "control_capture_encoded_records": report.control_capture_encoded_records,
+            "control_capture_synchronous_nanos": report.control_capture_synchronous_nanos,
+            "control_capture_rollback_bytes": report.control_capture_rollback_bytes,
+            "control_retired_bytes": report.control_retired_bytes,
             "process_memory_before": memory_before, "process_memory_after": memory_after,
             "store_objects_before": objects_before, "store_objects_after": objects_after,
             "application_io": {"before": io_before, "after": io_after, "delta": io_change},
@@ -564,6 +581,9 @@ fn collect(store: &mut Store<()>, settings: &Settings, directory: &Path) -> Resu
                 json!({"calls": calls, "slices": slices, "durable_batches": batches,
                 "durable_metadata_bytes": payload, "copied_bytes": copies, "copied_objects": objects,
                 "retired_chunk_events": retired, "elapsed_ns": elapsed,
+                "control_capture_encoded_bytes": control_bytes, "control_capture_encoded_records": control_records,
+                "control_capture_synchronous_nanos": control_sync_ns, "control_capture_rollback_bytes": rollback_bytes,
+                "control_retired_bytes": retired_bytes,
                 "application_io": {"counters": io_total, "counter_overflowed": io_counter_overflowed,
                     "scope": "sum of GC-call deltas within one continuous scenario guard; locality predecessors may be outside the GC call",
                     "write_classification": "Unclassified", "dax_supported": false,

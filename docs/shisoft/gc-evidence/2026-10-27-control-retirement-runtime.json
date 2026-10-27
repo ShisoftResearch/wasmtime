@@ -1,0 +1,85 @@
+{
+  "checkpoint": "Complete capture, selected recovery, atomic installation, and physical prefix retirement",
+  "base_commit": "ed8baa571b7992e7de907b1a0a4531b670359acf",
+  "source_manifest": "docs/shisoft/gc-evidence/2026-10-27-control-retirement-sources.json",
+  "source_manifest_sha256": "79c0cc1e389a2f90e7883d2132f10d3b7d062f978ca384bdf2120906c837f34b",
+  "source_binding": "Cargo emitted depfiles identify actual compiled source inputs. Default and MVCC common inputs have identical hashes; all saved hashes were rechecked after both runs. Unlinked worker drafts are excluded.",
+  "environment": {
+    "CARGO_NET_OFFLINE": "true",
+    "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target",
+    "cargo_jobs": 4
+  },
+  "tests": [
+    {
+      "configuration": "focused activation",
+      "command": "cargo test -p wasmtime --lib --offline -j4 --features transaction-mvcc -- selected_recovery_ raw_classifier_ carried_ recovery::control capture_session preparation_ control_reservation control_verified_ v4_ control_capture control_publication typed_linear_capture mapping_fault durable_gc_public control_retirement forgetting_ state::frontier --test-threads=4",
+      "log": "/tmp/transaction-gc-control-retirement-second-focused.log",
+      "sha256": "d1852a3fbd5114303554f9aeba188a6466d6dceda57b6fc0da3645ebf1e79b2c",
+      "passed": 188,
+      "failed": 0,
+      "ignored": 1,
+      "source_scope": "full suites share unchanged compiled inputs; activation focus preceded the documented nine-failure fixes"
+    },
+    {
+      "configuration": "focused fixes and dependency regressions",
+      "command": "cargo test -p wasmtime --lib --offline -j4 --features transaction-mvcc -- gc_control::tests gc_pages::tests whole_dead_full file_backed_open_keeps model_recovery stale_generation_loose control_capture::tests::pipeline retirement_ --test-threads=4",
+      "log": "/tmp/transaction-gc-control-retirement-fourth-focused.log",
+      "sha256": "42acd301e8fb4ba80a6dbcbc06809c0af26935bf5740217898157dac9675a788",
+      "passed": 90,
+      "failed": 0,
+      "ignored": 0,
+      "source_scope": "accepted compiled inputs"
+    },
+    {
+      "configuration": "default",
+      "command": "cargo test -p wasmtime --lib --offline -j4 -- --test-threads=4",
+      "log": "/tmp/transaction-gc-control-retirement-second-full-default.log",
+      "sha256": "72908fd68261f9d493ccfdccf33bd8e6287049aa4679e96b122171cb71f2773b",
+      "passed": 1908,
+      "failed": 0,
+      "ignored": 11,
+      "source_scope": "accepted compiled inputs"
+    },
+    {
+      "configuration": "mvcc",
+      "command": "cargo test -p wasmtime --lib --offline -j4 --features transaction-mvcc -- --test-threads=4",
+      "log": "/tmp/transaction-gc-control-retirement-full-mvcc.log",
+      "sha256": "27925016abb76ffc9ebd5eb008bf12e2a0e99ee7aef2125746bc51e7982970ae",
+      "passed": 2050,
+      "failed": 0,
+      "ignored": 11,
+      "source_scope": "accepted compiled inputs"
+    }
+  ],
+  "non_test_check": {
+    "command": "cargo check -p wasmtime --lib --offline -j4 --features transaction-mvcc",
+    "exit_code": 0,
+    "log": "/tmp/transaction-gc-control-retirement-accepted-check.log",
+    "sha256": "9a49ffcaefd967140002d34c383111a88aa5f5675f9675937494484f11847a81"
+  },
+  "exploratory_failures": [
+    "First retirement focus failed to compile: missing semantic helper reexport.",
+    "First full default: 1896 passed, 9 failed, 11 ignored. Codec fixtures used old domain/policy values; old open-time undo cleanup expectation and repair-capable pin inspection were corrected; legitimate PGC-only unsealed prefix retirement admitted; committed undo role validation fixed; required missing undo now fails and model oracle accounts for later committed granule versions.",
+    "Third focused: 88 passed, 2 failed, both new regression fixtures. PGC closing boundary now derives real maintenance LP rather than application-only helper; cold policy staging now uses actual mapped metadata instead of stale native cached metadata."
+  ],
+  "limitations": [
+    "Publication retained-step I/O retry is active; rediscovery after dropping a write-started reservation is not yet linked.",
+    "Opaque stream-forgetting/count-transfer witness and RGC4 anonymous counter are active; automatic forget-only producer remains unlinked.",
+    "Exhaustive control preparation currently recopies every surviving object; cost/reserve/long-run measurements remain pending.",
+    "Ownership and source pins are process-local. Actual tests use file mappings and research DAX where supported, not physical power-cut or hardware-DAX evidence.",
+    "Original native Wasmtime/WasmGC collector directories remain unchanged against 517be9f314."
+  ],
+  "post_full_suite_source_delta": {
+    "path": "crates/wasmtime/src/runtime/transaction/persist/control_publication/tests.rs",
+    "full_suite_sha256": "706f008ac0ddbd69139333499764199b79289cd073f2b3ab588d12e6550d518d",
+    "final_sha256": "9fc7ef756b51a150b2f92ab65d73cd0e9888f472fdebd9c78f26a3497dc20bb5",
+    "change": "Removed one extra blank line at EOF so staged git diff --check passes; no code changed.",
+    "verification": {
+      "command": "cargo test -p wasmtime --lib --offline -j4 --features transaction-mvcc -- control_publication_actual_two_region_install_and_stale_runtime_rejection --test-threads=1",
+      "passed": 1,
+      "failed": 0,
+      "log": "/tmp/transaction-gc-control-retirement-final-format-check.log",
+      "sha256": "4c2f1ea4f89a3242871fcf92a80b90bee77b517d6614f269d910d82220a7ecde"
+    }
+  }
+}
