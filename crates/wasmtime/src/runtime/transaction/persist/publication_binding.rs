@@ -44,122 +44,152 @@ impl TxDurableLog {
             );
             return Ok(());
         }
+        let execution_owner = runtime.storage_execution_owner()?;
+        for region in &regions {
+            crate::runtime::vm::block_region::check_storage_execution_owner(
+                &region.backing,
+                Some(&execution_owner),
+            )?;
+        }
+        if runtime.has_attached_stores()? {
+            let pins = regions
+                .iter()
+                .map(|region| {
+                    BlockRegionBackendView::new(&region.mapped)
+                        .mapped_region_source()
+                        .context("execution bootstrap lacks mapped storage")?
+                        .backing_lifetime_pin()
+                })
+                .collect::<Result<Vec<_>>>()?;
+            execution_owner.claim(pins)?;
+            self.storage.bind_execution_owner(execution_owner)?;
+        }
         // Reader construction takes per-region operation locks; do this before
         // acquiring the complete cohort lock set below.
         let reader = self.gc_page_reader()?;
-        let mut floor = runtime.durable_stream_allocator_floor()?;
-        let scopes = regions.iter().map(|r| r.scope).collect::<Vec<_>>();
-        let mut ordered = regions.iter().collect::<Vec<_>>();
-        ordered.sort_by(|a, b| a.backing.cmp(&b.backing));
-        for pair in ordered.windows(2) {
-            ensure!(
-                pair[0].backing != pair[1].backing
-                    && !Arc::ptr_eq(&pair[0].operation, &pair[1].operation),
-                "publication cohort repeats a physical backing or operation mutex"
-            );
-        }
-        // Also reject a reused preferred mutex on nonadjacent backing keys,
-        // before locking any participant (otherwise that would self-deadlock).
-        for (index, a) in ordered.iter().enumerate() {
-            ensure!(
-                ordered[..index]
-                    .iter()
-                    .all(|b| !Arc::ptr_eq(&a.operation, &b.operation)),
-                "publication cohort repeats an operation mutex"
-            );
-        }
-        let (issuer, selected_floor, authority) = {
-            let _operations = ordered
-                .iter()
-                .map(|r| {
-                    r.operation.lock().map_err(|_| {
-                        crate::format_err!("publication bootstrap operation lock poisoned")
-                    })
-                })
-                .collect::<Result<Vec<_>>>()?;
-            let policies = regions
-                .iter()
-                .map(|r| r.slot.policy())
-                .collect::<Result<Vec<_>>>()?;
-            let selected_id = policies[0].as_ref().map(|p| p.selected().id());
-            if let Some(policy) = &policies[0] {
-                ensure!(
-                    policy.selected().contract().regions == scopes,
-                    "publication binding does not guard the complete selected storage cohort"
-                );
-            }
-            let current_selected = match selected_id {
-                Some(id) => {
-                    let selected =
-                        crate::runtime::vm::block_region::ValidatedControlBundle::read_selected(
-                            &reader,
-                            id.scope.region,
-                        )?
-                        .context("installed control authority is missing from current storage")?;
-                    ensure!(
-                        selected.id() == id,
-                        "installed control authority is not the current selected seal"
-                    );
-                    Some(selected)
-                }
-                None => None,
-            };
-            let selected_floor = current_selected
-                .as_ref()
-                .map(|selected| selected.birth_floor());
-            let mut authority = Vec::with_capacity(regions.len());
-            for (index, (region, policy)) in regions.iter().zip(&policies).enumerate() {
-                ensure!(
-                    region.scope.region as usize == index,
-                    "publication bootstrap region order differs from scope"
-                );
-                ensure!(
-                    policy.as_ref().map(|p| p.selected().id()) == selected_id,
-                    "publication bootstrap has inconsistent selected authority"
-                );
-                let view = BlockRegionBackendView::new(&region.mapped);
-                let inventory = ControlPhysicalInventory::scan(&view, region.scope.region)?;
-                ensure!(
-                    inventory.scope == region.scope,
-                    "publication bootstrap storage incarnation changed"
-                );
-                if let Some(selected) = &current_selected {
-                    ensure!(
-                        selected.contract().regions == scopes,
-                        "publication bootstrap must include the full selected cohort"
-                    );
-                    selected.validate_inventory(&view, &inventory)?;
-                }
-                let revision = region.slot.revision()?;
-                ensure!(
-                    revision.batch == selected_id,
-                    "publication bootstrap policy revision changed"
-                );
-                authority.push((region.scope, revision));
-                for &stream in inventory.streams.keys() {
-                    if crate::runtime::vm::block_region::is_application_log_stream(stream) {
-                        floor = floor.max(
-                            stream
-                                .checked_add(1)
-                                .context("observed ordinary stream high-water overflow")?,
-                        );
-                    }
-                }
-            }
-            floor = floor.max(selected_floor.unwrap_or(0));
-            let participants = regions
-                .iter()
-                .map(|r| (r.slot.clone(), r.scope))
-                .collect::<Vec<_>>();
-            let issuer = AppendPolicySlot::share_stream_issuer(&participants, floor)?;
-            (issuer, selected_floor, authority)
-        };
-        // The owning runtime interlock is acquired without storage mutexes held.
-        // A later policy revision cannot sneak into a publication: target
-        // preparation obtains fresh owned leases, and binding checks its floor.
-        let slots = regions.iter().map(|region| region.slot.clone()).collect();
-        runtime.attach_durable_stream_issuer(issuer, slots, selected_floor, authority)
+        bootstrap_region_metadata(runtime, regions, reader)
     }
+}
+
+/// Metadata admission shared by ordinary bootstrap and execution reopen. Call
+/// before decoding/materializing a recovered cohort, with its actual owner held.
+pub(super) fn bootstrap_region_metadata(
+    runtime: &TransactionRegionRuntime,
+    regions: Vec<PublicationBootstrapRegion>,
+    reader: GcPageReader,
+) -> Result<()> {
+    let mut floor = runtime.durable_stream_allocator_floor()?;
+    let scopes = regions.iter().map(|r| r.scope).collect::<Vec<_>>();
+    let mut ordered = regions.iter().collect::<Vec<_>>();
+    ordered.sort_by(|a, b| a.backing.cmp(&b.backing));
+    for pair in ordered.windows(2) {
+        ensure!(
+            pair[0].backing != pair[1].backing
+                && !Arc::ptr_eq(&pair[0].operation, &pair[1].operation),
+            "publication cohort repeats a physical backing or operation mutex"
+        );
+    }
+    // Also reject a reused preferred mutex on nonadjacent backing keys,
+    // before locking any participant (otherwise that would self-deadlock).
+    for (index, a) in ordered.iter().enumerate() {
+        ensure!(
+            ordered[..index]
+                .iter()
+                .all(|b| !Arc::ptr_eq(&a.operation, &b.operation)),
+            "publication cohort repeats an operation mutex"
+        );
+    }
+    let (issuer, selected_floor, authority) = {
+        let _operations = ordered
+            .iter()
+            .map(|r| {
+                r.operation.lock().map_err(|_| {
+                    crate::format_err!("publication bootstrap operation lock poisoned")
+                })
+            })
+            .collect::<Result<Vec<_>>>()?;
+        let policies = regions
+            .iter()
+            .map(|r| r.slot.policy())
+            .collect::<Result<Vec<_>>>()?;
+        let selected_id = policies[0].as_ref().map(|p| p.selected().id());
+        if let Some(policy) = &policies[0] {
+            ensure!(
+                policy.selected().contract().regions == scopes,
+                "publication binding does not guard the complete selected storage cohort"
+            );
+        }
+        let current_selected = match selected_id {
+            Some(id) => {
+                let selected =
+                    crate::runtime::vm::block_region::ValidatedControlBundle::read_selected(
+                        &reader,
+                        id.scope.region,
+                    )?
+                    .context("installed control authority is missing from current storage")?;
+                ensure!(
+                    selected.id() == id,
+                    "installed control authority is not the current selected seal"
+                );
+                Some(selected)
+            }
+            None => None,
+        };
+        let selected_floor = current_selected
+            .as_ref()
+            .map(|selected| selected.birth_floor());
+        let mut authority = Vec::with_capacity(regions.len());
+        for (index, (region, policy)) in regions.iter().zip(&policies).enumerate() {
+            ensure!(
+                region.scope.region as usize == index,
+                "publication bootstrap region order differs from scope"
+            );
+            ensure!(
+                policy.as_ref().map(|p| p.selected().id()) == selected_id,
+                "publication bootstrap has inconsistent selected authority"
+            );
+            let view = BlockRegionBackendView::new(&region.mapped);
+            let inventory = ControlPhysicalInventory::scan(&view, region.scope.region)?;
+            ensure!(
+                inventory.scope == region.scope,
+                "publication bootstrap storage incarnation changed"
+            );
+            if let Some(selected) = &current_selected {
+                ensure!(
+                    selected.contract().regions == scopes,
+                    "publication bootstrap must include the full selected cohort"
+                );
+                selected.validate_inventory(&view, &inventory)?;
+            }
+            let revision = region.slot.revision()?;
+            ensure!(
+                revision.batch == selected_id,
+                "publication bootstrap policy revision changed"
+            );
+            authority.push((region.scope, revision));
+            for &stream in inventory.streams.keys() {
+                if crate::runtime::vm::block_region::is_application_log_stream(stream) {
+                    floor = floor.max(
+                        stream
+                            .checked_add(1)
+                            .context("observed ordinary stream high-water overflow")?,
+                    );
+                }
+            }
+        }
+        floor = floor.max(selected_floor.unwrap_or(0));
+        let participants = regions
+            .iter()
+            .map(|r| (r.slot.clone(), r.scope))
+            .collect::<Vec<_>>();
+        let issuer = AppendPolicySlot::share_stream_issuer(&participants, floor)?;
+        (issuer, selected_floor, authority)
+    };
+    // The owning runtime interlock is acquired without storage mutexes held.
+    // A later policy revision cannot sneak into a publication: target
+    // preparation obtains fresh owned leases, and binding checks its floor.
+    let slots = regions.iter().map(|region| region.slot.clone()).collect();
+    runtime.attach_durable_stream_issuer(issuer, slots, selected_floor, authority)
 }
 
 #[derive(Debug)]
@@ -260,6 +290,10 @@ impl PreparedTarget {
             "publication transaction ID exceeds LP encoding"
         );
         self.regions.validate()?;
+        let owner = runtime.storage_execution_owner()?;
+        for lease in &self.regions.leases {
+            lease.validate_execution_owner(&owner)?;
+        }
         self.regions.validate_allocator(runtime)?;
         // Every fallible admission/identity check precedes the failure-atomic
         // allocator rebind. Afterwards token assembly cannot return an error.

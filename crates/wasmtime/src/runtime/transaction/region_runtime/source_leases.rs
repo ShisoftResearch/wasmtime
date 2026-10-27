@@ -15,6 +15,7 @@
 
 use crate::prelude::*;
 use crate::runtime::transaction::persist::ObjectSourceRef;
+use crate::runtime::vm::block_region::StorageExecutionOwner;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::sync::atomic::{AtomicU64, Ordering};
@@ -159,6 +160,10 @@ impl State {
 #[derive(Debug)]
 struct Shared {
     id: u64,
+    // Every guard and retirement token retains Shared. Keep the owner's backing
+    // lifetime pins alive even after the last Store and Runtime have dropped;
+    // this Arc deliberately has no reference back to the runtime.
+    _execution_owner: Arc<StorageExecutionOwner>,
     state: Mutex<State>,
 }
 
@@ -198,7 +203,20 @@ pub(crate) enum RetirementOutcome {
 }
 
 impl SourceLeaseRegistry {
+    #[cfg(test)]
     pub(crate) fn new(lease_capacity: usize, intent_capacity: usize) -> Result<Self> {
+        Self::new_with_execution_owner(
+            lease_capacity,
+            intent_capacity,
+            Arc::new(StorageExecutionOwner::new()),
+        )
+    }
+
+    pub(crate) fn new_with_execution_owner(
+        lease_capacity: usize,
+        intent_capacity: usize,
+        execution_owner: Arc<StorageExecutionOwner>,
+    ) -> Result<Self> {
         ensure!(
             (1..=MAX_SOURCE_LEASES).contains(&lease_capacity),
             "invalid source lease capacity"
@@ -222,6 +240,7 @@ impl SourceLeaseRegistry {
             .map_err(|_| crate::format_err!("source lease registry identity exhausted"))?;
         Ok(Self(Arc::new(Shared {
             id,
+            _execution_owner: execution_owner,
             state: Mutex::new(State {
                 leases,
                 intents,
@@ -519,3 +538,71 @@ impl Drop for RetirementToken {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod execution_owner_lifetime_tests {
+    use super::*;
+    use crate::runtime::transaction::region_runtime::TransactionRegionRuntime;
+
+    fn key() -> SourceKey {
+        SourceKey {
+            incarnation_high: 1,
+            incarnation_low: 2,
+            region: 0,
+            chunk: 8,
+            span_blocks: 1,
+            generation: 3,
+        }
+    }
+
+    #[test]
+    fn source_lease_execution_owner_matches_runtime_and_survives_until_last_pin() -> Result<()> {
+        let runtime = TransactionRegionRuntime::default();
+        let owner = runtime.storage_execution_owner()?;
+        assert!(Arc::ptr_eq(&owner, &runtime.storage_execution_owner()?));
+        let weak = Arc::downgrade(&owner);
+        let user = runtime.begin_user_transaction_region()?;
+        // This unit checks lifetime and identity only. A SourceKey is provisional
+        // metadata, not a fabricated claim on any actual physical backing.
+        let pin = runtime.acquire_source_lease(key(), &user)?;
+        let alias = pin.try_clone()?;
+        assert!(Arc::ptr_eq(&owner, &pin.registry.0._execution_owner));
+        assert!(Arc::ptr_eq(&owner, &alias.registry.0._execution_owner));
+        drop(user);
+        drop(owner);
+        drop(runtime);
+        assert!(
+            weak.upgrade().is_some(),
+            "pin must retain the runtime's owner"
+        );
+        drop(pin);
+        assert!(
+            weak.upgrade().is_some(),
+            "cloned pin must retain the same owner"
+        );
+        drop(alias);
+        assert!(
+            weak.upgrade().is_none(),
+            "last pin drop must release the owner"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn source_lease_execution_owner_supplied_registry_and_standalone_registry_are_distinct()
+    -> Result<()> {
+        let owner = Arc::new(StorageExecutionOwner::new());
+        let weak = Arc::downgrade(&owner);
+        let registry = SourceLeaseRegistry::new_with_execution_owner(2, 1, owner.clone())?;
+        let standalone = SourceLeaseRegistry::new(1, 1)?;
+        assert!(Arc::ptr_eq(&owner, &registry.0._execution_owner));
+        assert!(!Arc::ptr_eq(&owner, &standalone.0._execution_owner));
+        let pin = registry.acquire(key())?;
+        drop(registry);
+        drop(owner);
+        assert!(weak.upgrade().is_some());
+        drop(pin);
+        assert!(weak.upgrade().is_none());
+        Ok(())
+    }
+}

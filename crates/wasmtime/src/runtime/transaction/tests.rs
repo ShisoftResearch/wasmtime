@@ -9014,6 +9014,9 @@ fn shared_region_runtime_file_backed_tmemory_recovers_commits_from_two_stores() 
     );
     first.join().unwrap();
     second.join().unwrap();
+    // Both worker Stores have exited; release the final execution owner before
+    // modeling a fresh runtime restart against the same durable files.
+    drop(runtime);
 
     let reopened_runtime =
         crate::runtime::transaction::TransactionRegionRuntime::open_file_backed_for_test(
@@ -9219,6 +9222,8 @@ fn shared_region_runtime_shared_file_backed_tmemory_uses_physical_owner_key_acro
     assert_eq!(second_size.call(&mut second_store, ()).unwrap(), 2);
     assert_eq!(second_grow.call(&mut second_store, 1).unwrap(), 2);
     drop(second_store);
+    // This is a restart after both Stores exit, not a foreign concurrent open.
+    drop(runtime);
 
     let recovered =
         crate::runtime::vm::block_region::reopen_and_recover_file_backed_region_for_test(
@@ -20103,6 +20108,11 @@ mod file_backed_object_layout_recovery {
             .unwrap();
         assert_eq!(compact.copied_objects, vec![live]);
         assert!(compact.retired_chunks.is_empty());
+        // Compaction is finished. Release its execution runtime and resident
+        // source holders before the fresh recovery/physical-publication checks.
+        drop(state);
+        drop(objects);
+        drop(rebuilt);
 
         let (after_recovered, after_winners) =
             inspect_file_backed_object_publications_for_test(&tx_log_path).unwrap();
@@ -25013,6 +25023,13 @@ fn shared_runtime_deref_rejects_refreshed_payload_under_stale_read_authority() -
     let tx_log_path = dir.path().join("tx-log.bin");
     let durable_log = TxDurableLog::create_file_backed(&tx_log_path, 64)?;
     let runtime = TransactionRegionRuntime::new_for_test();
+    // Publisher and concurrent inspection intentionally share one execution
+    // owner. The initial create above only prepared the metadata fixture.
+    drop(durable_log);
+    let durable_log = TxDurableLog::open_file_backed_for_execution(
+        &tx_log_path,
+        runtime.storage_execution_owner()?,
+    )?;
     let _cleanup = clear_current_thread_transaction_on_drop_for_test();
 
     let mut publisher_objects = ObjectTable::default();
@@ -25025,7 +25042,14 @@ fn shared_runtime_deref_rejects_refreshed_payload_under_stale_read_authority() -
     publisher_state.shared_region_runtime = Some(runtime.clone());
 
     let install_latest_runtime_entry = || -> Result<()> {
-        let (recovered, winners) = recover_file_backed_recovery_inputs_for_test(&tx_log_path)?;
+        let log = TxDurableLog::open_file_backed_for_execution(
+            &tx_log_path,
+            runtime.storage_execution_owner()?,
+        )?;
+        let recovered = log
+            .recover_region_snapshot()?
+            .context("shared-owner inspection has no recovered region")?;
+        let winners = recovered.committed_object_winners()?;
         let winner = recovered_object_winner_by_id_for_test(&winners, object);
         runtime.install_persistent_object_directory_entries([PersistentObjectDirectoryEntry {
             object_id: object,
@@ -33068,6 +33092,9 @@ fn transaction_permission_identity_lifecycle_matrix() {
                             .is_none()
                     );
                 }
+                // Guest calls and all permission-local checks have completed.
+                // Release the Store's execution owner before fresh disk recovery.
+                drop(store);
                 if durable {
                     let recovered =
                         crate::runtime::vm::block_region::reopen_and_recover_file_backed_region(

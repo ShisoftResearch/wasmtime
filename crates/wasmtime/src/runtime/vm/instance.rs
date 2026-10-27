@@ -301,7 +301,12 @@ impl Instance {
                 )),
                 None => None,
             };
-            let mut tmemory = TMemory::new(transaction_config.clone(), min_pages, max_pages)?;
+            let mut tmemory = TMemory::new_with_execution_owner(
+                transaction_config.clone(),
+                min_pages,
+                max_pages,
+                store.transaction_region_runtime().storage_execution_owner()?,
+            )?;
             if transaction_config.tmemory_backend() == TMemoryBackend::FileBackedMemory {
                 if let Some(shared_pages) = store
                     .transaction_region_runtime()

@@ -1,0 +1,89 @@
+{
+  "checkpoint": "Physical execution ownership and lifetime retention",
+  "base_commit": "426b07698d6568f89ff35107d8626f00f87101eb",
+  "sources": {
+    "crates/wasmtime/src/runtime/store.rs": "21655e9fd7a14f6e5d5773f2a25c6a651055eb89f7aa25ac6e1288f2d3077e0f",
+    "crates/wasmtime/src/runtime/transaction/benchmark/storage.rs": "e510c63ef4f5534f126a2915c5bf6c07a76ea9cf1bc1809f9650f92c7c73542c",
+    "crates/wasmtime/src/runtime/transaction/persist.rs": "9ed48cf423f76d045fff5cad42ffd40c8f8492f8fb68c65395c1fe7623337d0a",
+    "crates/wasmtime/src/runtime/transaction/persist/publication_binding.rs": "487cee318e64aa3525bbf28050905f791b517c085b4e3c623213fbfc134bdf85",
+    "crates/wasmtime/src/runtime/transaction/persist_region_set.rs": "fed3f76d336439f57201c758a378e4ddce9a0de6cc9ddca6d32784276f65de58",
+    "crates/wasmtime/src/runtime/transaction/persist_region_set/tests/execution_owner_tests.rs": "be65f5c5f506cd81c2b4fe872108f124175c85a0a4a7dec1fa59ba3637ee8c8c",
+    "crates/wasmtime/src/runtime/transaction/persist_region_set/tests/linear_execution_owner_tests.rs": "03b26296d8c37affa7e66cae3dce4843fd4f6b7de62b2c5144e87935b0450ab6",
+    "crates/wasmtime/src/runtime/transaction/region_runtime.rs": "aaa82136760511fe1afb42e4b72e0c57c76c199fcb7eacdb491737e6d9789b38",
+    "crates/wasmtime/src/runtime/transaction/region_runtime/source_leases.rs": "8a6e39fae375e9197800356acd3cfbae3caf67ad485457084111aed758561473",
+    "crates/wasmtime/src/runtime/transaction/state.rs": "eaf305f35cc55aad412d02e1a226b0703d04299ec9542a5ea962efee3292a91d",
+    "crates/wasmtime/src/runtime/transaction/tests.rs": "3eea97e09abb53645742f248ddfdbf317f6d383d2f75f58b1b6a041161cc13fa",
+    "crates/wasmtime/src/runtime/vm/instance.rs": "8218601d7db47c3b2d71368992d9da6454241479f0530cabbc5597beb78036a1",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory.rs": "c3178d3374b57eaaa851af6b2a88eea2d8ee11f83a02efaaf3871f28c17729fc",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs": "c1a707358ec3eaeeb8251f57a1545b1b08f2622275d6ecaf3759fa4e69f139d2",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/append_policy.rs": "8b5979d86253f3b224ebf002a209df83b2cff023a8124f5f2cf55df633fdc4d4",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/append_policy/capture.rs": "087b77db383155a4fa3d060b4b694067f1bc3692edfdf8b5d074ad9b16b0f9b9",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/execution_owner.rs": "a8c16be0eec76f5aa6e44cb9327a64d73ba0b49df616bf059efa075744a5bf80",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/linear_region.rs": "7dddb870e5f2c53808936330a865416f31585b303e0d327d69c6606e9ae04053"
+  },
+  "full_suite_sources": {
+    "crates/wasmtime/src/runtime/store.rs": "21655e9fd7a14f6e5d5773f2a25c6a651055eb89f7aa25ac6e1288f2d3077e0f",
+    "crates/wasmtime/src/runtime/transaction/benchmark/storage.rs": "e510c63ef4f5534f126a2915c5bf6c07a76ea9cf1bc1809f9650f92c7c73542c",
+    "crates/wasmtime/src/runtime/transaction/persist.rs": "9ed48cf423f76d045fff5cad42ffd40c8f8492f8fb68c65395c1fe7623337d0a",
+    "crates/wasmtime/src/runtime/transaction/persist/publication_binding.rs": "487cee318e64aa3525bbf28050905f791b517c085b4e3c623213fbfc134bdf85",
+    "crates/wasmtime/src/runtime/transaction/persist_region_set.rs": "5d3f490bb1fb4676332c786e13d8eb439b2a6b83a2197be01e52c3ca82a0055d",
+    "crates/wasmtime/src/runtime/transaction/persist_region_set/tests/execution_owner_tests.rs": "be65f5c5f506cd81c2b4fe872108f124175c85a0a4a7dec1fa59ba3637ee8c8c",
+    "crates/wasmtime/src/runtime/transaction/persist_region_set/tests/linear_execution_owner_tests.rs": "03b26296d8c37affa7e66cae3dce4843fd4f6b7de62b2c5144e87935b0450ab6",
+    "crates/wasmtime/src/runtime/transaction/region_runtime.rs": "aaa82136760511fe1afb42e4b72e0c57c76c199fcb7eacdb491737e6d9789b38",
+    "crates/wasmtime/src/runtime/transaction/region_runtime/source_leases.rs": "8a6e39fae375e9197800356acd3cfbae3caf67ad485457084111aed758561473",
+    "crates/wasmtime/src/runtime/transaction/state.rs": "eaf305f35cc55aad412d02e1a226b0703d04299ec9542a5ea962efee3292a91d",
+    "crates/wasmtime/src/runtime/transaction/tests.rs": "3eea97e09abb53645742f248ddfdbf317f6d383d2f75f58b1b6a041161cc13fa",
+    "crates/wasmtime/src/runtime/vm/instance.rs": "8218601d7db47c3b2d71368992d9da6454241479f0530cabbc5597beb78036a1",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory.rs": "c3178d3374b57eaaa851af6b2a88eea2d8ee11f83a02efaaf3871f28c17729fc",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs": "c1a707358ec3eaeeb8251f57a1545b1b08f2622275d6ecaf3759fa4e69f139d2",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/append_policy.rs": "8b5979d86253f3b224ebf002a209df83b2cff023a8124f5f2cf55df633fdc4d4",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/append_policy/capture.rs": "087b77db383155a4fa3d060b4b694067f1bc3692edfdf8b5d074ad9b16b0f9b9",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/execution_owner.rs": "a8c16be0eec76f5aa6e44cb9327a64d73ba0b49df616bf059efa075744a5bf80",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/linear_region.rs": "7dddb870e5f2c53808936330a865416f31585b303e0d327d69c6606e9ae04053"
+  },
+  "source_delta_after_full_suites": "Only persist_region_set.rs import visibility/order changed: Arc is now imported unconditionally from alloc instead of via cfg(test) std; targeted 50-case suite and non-test MVCC check passed afterward. No runtime behavior changed.",
+  "tests": [
+    {
+      "configuration": "default",
+      "log": "/tmp/transaction-gc-execution-owner-default-accepted.log",
+      "sha256": "a6224230e1031083dc4bc5ef57160219754d598a6251981271ee3a588764db76",
+      "passed": 1846,
+      "failed": 0,
+      "ignored": 11
+    },
+    {
+      "configuration": "mvcc",
+      "log": "/tmp/transaction-gc-execution-owner-mvcc-accepted.log",
+      "sha256": "7df91e2cd82fca74940473e66b8696cb08be097e36a5e11c606fdcf00a1c1a04",
+      "passed": 1988,
+      "failed": 0,
+      "ignored": 11
+    },
+    {
+      "configuration": "focused",
+      "log": "/tmp/transaction-gc-execution-owner-final-focused.log",
+      "sha256": "c65c6ecdfdbf137c7beee4b9ee7aceb786223ffbc8b75294c7b0f0f39c2533d4",
+      "passed": 50,
+      "failed": 0,
+      "ignored": 0
+    }
+  ],
+  "non_test_check": {
+    "command": "cargo check -p wasmtime --lib --offline -j4 --features transaction-mvcc",
+    "log": "/tmp/transaction-gc-execution-owner-check-fixed.log",
+    "sha256": "1a9466c1043fdcc11e94f28a41458372d45d24d3b1d61cd48076678832b343c1",
+    "exit_code": 0
+  },
+  "environment": {
+    "CARGO_NET_OFFLINE": "true",
+    "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target",
+    "jobs": 4,
+    "test_threads": 4
+  },
+  "limits": [
+    "Process-local ownership; no cross-process locking guarantee.",
+    "Instance construction still converts transactional sidecar errors to OutOfMemory; direct owner checks and zero exposure/I/O are tested.",
+    "Diagnostics/metadata-only handles may operate on unclaimed backing; native admission rejects ownerless mutation once claimed.",
+    "Control capture/replay/install, finite history rollover and sustained measurements remain incomplete."
+  ]
+}

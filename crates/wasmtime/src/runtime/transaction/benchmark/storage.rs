@@ -82,7 +82,12 @@ impl BenchmarkStorage {
                 let shared = runtime
                     .shared_file_backed_storage()?
                     .context("benchmark file-backed runtime has no shared storage config")?;
-                let tmemory = TMemory::new(shared.transaction_config()?, 1, Some(1))?;
+                let tmemory = TMemory::new_with_execution_owner(
+                    shared.transaction_config()?,
+                    1,
+                    Some(1),
+                    runtime.storage_execution_owner()?,
+                )?;
                 runtime.record_file_backed_tmemory_pages(1)?;
                 (
                     runtime,

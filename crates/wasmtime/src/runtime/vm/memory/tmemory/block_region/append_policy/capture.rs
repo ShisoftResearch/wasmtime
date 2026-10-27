@@ -15,6 +15,7 @@ struct CaptureIdentity {
 #[derive(Debug, Default)]
 pub(super) struct NativeState {
     pub(super) active: u64,
+    pub(super) append_leases: u64,
     capture: Option<Arc<CaptureIdentity>>,
 }
 
@@ -77,15 +78,30 @@ impl NativeExclusion {
         );
         Ok(state)
     }
-    pub(in super::super) fn begin_mutation(self: &Arc<Self>) -> Result<NativeMutationGuard> {
+    pub(in super::super) fn begin_mutation(
+        self: &Arc<Self>,
+        requested_owner: &Option<Arc<StorageExecutionOwner>>,
+    ) -> Result<NativeMutationGuard> {
         let mut state = self.check_unclaimed()?;
+        check_storage_execution_owner(&self.key, requested_owner.as_ref())?;
         state.active = state
             .active
             .checked_add(1)
             .context("native mutation counter overflow")?;
-        Ok(NativeMutationGuard(self.clone()))
+        Ok(NativeMutationGuard {
+            native: self.clone(),
+            _owner: requested_owner.clone(),
+        })
     }
-    fn operation_lock(&self) -> Result<Arc<Mutex<()>>> {
+    pub(in super::super) fn begin_owner_claim(&self) -> Result<NativeOwnershipClaimGuard<'_>> {
+        let state = self.check_unclaimed()?;
+        ensure!(
+            state.active == 0 && state.append_leases == 0,
+            "native mutation or append lease is in flight during owner claim"
+        );
+        Ok(NativeOwnershipClaimGuard { _state: state })
+    }
+    pub(in super::super) fn operation_lock(&self) -> Result<Arc<Mutex<()>>> {
         let canonical = shared_allocator_lock_for_storage(self.key.clone(), None)?;
         let retained = self.operation.get_or_init(|| canonical.clone());
         ensure!(
@@ -94,15 +110,29 @@ impl NativeExclusion {
         );
         Ok(retained.clone())
     }
+    pub(super) fn release_append_lease(&self) {
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        state.append_leases = state
+            .append_leases
+            .checked_sub(1)
+            .expect("native append lease released twice");
+    }
+}
+
+pub(in super::super) struct NativeOwnershipClaimGuard<'a> {
+    _state: std::sync::MutexGuard<'a, NativeState>,
 }
 
 /// Private construction; a whole native operation retains its count through
 /// nested writes, flushes and fences. Drop performs no I/O or allocation.
 #[derive(Debug)]
-pub(crate) struct NativeMutationGuard(Arc<NativeExclusion>);
+pub(crate) struct NativeMutationGuard {
+    native: Arc<NativeExclusion>,
+    _owner: Option<Arc<StorageExecutionOwner>>,
+}
 impl Drop for NativeMutationGuard {
     fn drop(&mut self) {
-        let mut state = self.0.state.lock().unwrap_or_else(|e| e.into_inner());
+        let mut state = self.native.state.lock().unwrap_or_else(|e| e.into_inner());
         state.active = state
             .active
             .checked_sub(1)
@@ -147,6 +177,7 @@ impl<'gc> CaptureBarrier<'gc> {
         reader: &GcPageReader,
     ) -> Result<Self> {
         runtime.validate_capture_admission(permit)?;
+        let requested_owner = runtime.storage_execution_owner()?;
         let count = reader.region_count()?;
         ensure!(count > 0, "capture requires a mapped storage cohort");
         let mut participants = Vec::with_capacity(count as usize);
@@ -273,8 +304,11 @@ impl<'gc> CaptureBarrier<'gc> {
                     "capture does not cover complete shared issuance cohort"
                 );
             }
+            check_storage_execution_owner(&p.slot.backing, Some(&requested_owner))?;
             ensure!(
-                natives[i].active == 0 && natives[i].capture.is_none(),
+                natives[i].active == 0
+                    && natives[i].append_leases == 0
+                    && natives[i].capture.is_none(),
                 "native operation or existing preparation prevents capture"
             );
         }
@@ -332,6 +366,8 @@ impl<'gc> CaptureBarrier<'gc> {
                 "capture coordinator revision changed"
             );
             let native = p.slot.native.lock()?;
+            let owner = self.runtime.storage_execution_owner()?;
+            check_storage_execution_owner(&p.slot.backing, Some(&owner))?;
             ensure!(
                 native.active == 0
                     && native

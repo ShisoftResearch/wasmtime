@@ -1094,17 +1094,20 @@ impl<T> Store<T> {
         runtime: TransactionRegionRuntime,
     ) -> Result<()> {
         let mut config = self.inner.transaction_config().clone();
-        runtime.with_shared_file_backed_tmemory_commit_read_lock(|| {
+        let log = runtime.with_shared_file_backed_tmemory_commit_read_lock(|| {
             if let Some(shared) = runtime.shared_file_backed_storage_for_store_adoption()? {
                 config = shared.transaction_config()?;
-                self.inner
-                    .transaction_state
-                    .open_shared_file_backed_durable_log(&shared)?;
+                return crate::runtime::transaction::TxDurableLog::open_file_backed_with_allocator_lock_for_execution(
+                    shared.tx_log_path(), shared.durable_log_allocator_lock(), runtime.storage_execution_owner()?,
+                ).map(Some);
             }
-            Ok(())
+            Ok(None)
         })?;
         self.inner
             .transaction_attach_region_runtime_for_test(runtime, config)?;
+        if let Some(log) = log {
+            self.inner.transaction_state.install_durable_log(log)?;
+        }
         Ok(())
     }
 
@@ -2145,14 +2148,20 @@ impl StoreOpaque {
             .transaction_region_runtime
             .shared_file_backed_storage_for_store_adoption()?
             .context("shared file-backed storage config was not recorded")?;
-        let recovered =
-            crate::runtime::vm::block_region::reopen_and_recover_file_backed_region_for_runtime(
-                shared.tx_log_path(),
-            )?;
-        let mut tmemory = crate::runtime::vm::TMemory::new(
+        let owner = self.transaction_region_runtime.storage_execution_owner()?;
+        let log = crate::runtime::transaction::TxDurableLog::open_file_backed_for_execution(
+            shared.tx_log_path(),
+            owner.clone(),
+        )?;
+        log.bootstrap_publication_allocator(&self.transaction_region_runtime)?;
+        let recovered = log
+            .recover_region_snapshot()?
+            .context("owned transaction storage has no recovery snapshot")?;
+        let mut tmemory = crate::runtime::vm::TMemory::new_with_execution_owner(
             self.transaction_config.clone(),
             min_pages,
             max_pages,
+            owner,
         )?;
         tmemory.apply_recovered_tmemory_undo_rollbacks(recovered.tmemory_undo_rollbacks)?;
         Ok(tmemory)

@@ -11,7 +11,8 @@ use crate::runtime::transaction::type_layout::{
 pub(crate) use crate::runtime::vm::block_region::RecoveredGcRecord;
 use crate::runtime::vm::block_region::{
     BlockRegionBackendView, DaxPmemBlockRegion, FileBackedMemoryBlockRegion,
-    NativeLogAppendReceipt, RawCopyReservation, StorageCoordinationKey, StreamCursor,
+    NativeLogAppendReceipt, RawCopyReservation, StorageBackingPin, StorageCoordinationKey,
+    StorageExecutionOwner, StreamCursor,
 };
 #[cfg(test)]
 use crate::runtime::vm::unpack_object_granule_id;
@@ -379,6 +380,17 @@ fn open_bound_file_backed_region(
     path: &Path,
     preferred: Option<Arc<Mutex<()>>>,
 ) -> Result<DurableRegionLog<FileBackedMemoryBlockRegion>> {
+    open_bound_file_backed_region_with_execution_owner(path, preferred, None)
+}
+
+fn open_bound_file_backed_region_with_execution_owner(
+    path: &Path,
+    preferred: Option<Arc<Mutex<()>>>,
+    owner: Option<Arc<StorageExecutionOwner>>,
+) -> Result<DurableRegionLog<FileBackedMemoryBlockRegion>> {
+    if let Some(owner) = &owner {
+        owner.claim(vec![StorageBackingPin::open_existing(path)?])?;
+    }
     for _ in 0..STORAGE_BIND_RETRY_LIMIT {
         let observed_key =
             crate::runtime::vm::block_region::file_backed_region_storage_coordination_key(path)?;
@@ -396,7 +408,8 @@ fn open_bound_file_backed_region(
         // Opening reconstructs stream cursors and repairs orphaned block
         // reservations. It must run under the same lock as live publishers or
         // it can mistake an in-flight allocation for a recovery-time orphan.
-        let mut region = FileBackedMemoryBlockRegion::open_for_test(path)?;
+        let mut region =
+            FileBackedMemoryBlockRegion::open_with_execution_owner(path, owner.clone())?;
         let actual_key = region.storage_coordination_key()?;
         let actual_lock =
             shared_allocator_lock_for_storage(actual_key.clone(), Some(operation_lock.clone()))?;
@@ -704,6 +717,13 @@ pub(crate) trait TxDurableLogBackend: core::fmt::Debug + Send + Sync {
     fn publication_is_volatile(&self) -> bool {
         false
     }
+    fn bind_execution_owner(&self, _owner: Arc<StorageExecutionOwner>) -> Result<()> {
+        ensure!(
+            self.publication_is_volatile(),
+            "durable backend does not support execution ownership"
+        );
+        Ok(())
+    }
     fn publication_bootstrap_regions(
         &self,
     ) -> Result<Vec<publication_binding::PublicationBootstrapRegion>> {
@@ -996,6 +1016,9 @@ pub(super) trait DurableRegionStorage: core::fmt::Debug + Send + Sync {
     }
     fn storage_incarnation(&self) -> Result<StorageIncarnation>;
     fn storage_coordination_key(&self) -> Result<StorageCoordinationKey>;
+    fn bind_execution_owner(&self, _owner: Option<Arc<StorageExecutionOwner>>) -> Result<()> {
+        bail!("region does not support execution ownership")
+    }
     fn stream_cursor(&mut self, stream_id: u32) -> StreamCursor;
     fn refresh_from_image(&mut self) -> Result<()>;
     fn append_type_layout_metadata(&mut self, layout: &PersistentTypeLayout) -> Result<()>;
@@ -1323,8 +1346,49 @@ impl TxDurableLog {
         Ok(Self::from_file_backed_backend(backend))
     }
 
+    pub(crate) fn create_file_backed_for_execution(
+        path: &Path,
+        num_blocks: u32,
+        preferred: Option<Arc<Mutex<()>>>,
+        owner: Arc<StorageExecutionOwner>,
+    ) -> Result<Self> {
+        let region = FileBackedMemoryBlockRegion::create_for_execution_owner(
+            path,
+            num_blocks,
+            owner.clone(),
+        )?;
+        let backend = bind_region_allocator_lock(region, preferred)?;
+        owner.claim(vec![
+            backend
+                .region
+                .view()
+                .mapped_region_source()
+                .context("created execution log lacks mapped storage")?
+                .backing_lifetime_pin()?,
+        ])?;
+        Ok(Self::from_file_backed_backend(backend))
+    }
+
     pub(crate) fn open_file_backed(path: &Path) -> Result<Self> {
         Self::open_file_backed_with_shared_allocator_lock(path, None)
+    }
+
+    pub(crate) fn open_file_backed_for_execution(
+        path: &Path,
+        owner: Arc<StorageExecutionOwner>,
+    ) -> Result<Self> {
+        let backend = open_bound_file_backed_region_with_execution_owner(path, None, Some(owner))?;
+        Ok(Self::from_file_backed_backend(backend))
+    }
+
+    pub(crate) fn open_file_backed_with_allocator_lock_for_execution(
+        path: &Path,
+        lock: Arc<Mutex<()>>,
+        owner: Arc<StorageExecutionOwner>,
+    ) -> Result<Self> {
+        let backend =
+            open_bound_file_backed_region_with_execution_owner(path, Some(lock), Some(owner))?;
+        Ok(Self::from_file_backed_backend(backend))
     }
 
     pub(crate) fn open_file_backed_with_allocator_lock(
@@ -1337,6 +1401,7 @@ impl TxDurableLog {
     pub(crate) fn open_file_backed_with_allocator_lock_during_transition<T>(
         path: &Path,
         shared_allocator_lock: Arc<Mutex<()>>,
+        owner: Arc<StorageExecutionOwner>,
         transition: impl FnOnce(
             Self,
             &crate::runtime::vm::RecoveredRegion,
@@ -1345,7 +1410,61 @@ impl TxDurableLog {
             GcPageReader,
         ) -> Result<T>,
     ) -> Result<T> {
-        let mut backend = open_bound_file_backed_region(path, Some(shared_allocator_lock))?;
+        Self::open_file_backed_transition_inner(
+            path,
+            shared_allocator_lock,
+            owner,
+            None,
+            transition,
+        )
+    }
+
+    pub(crate) fn open_file_backed_transition_for_runtime<T>(
+        path: &Path,
+        lock: Arc<Mutex<()>>,
+        runtime: &crate::runtime::transaction::TransactionRegionRuntime,
+        transition: impl FnOnce(
+            Self,
+            &crate::runtime::vm::RecoveredRegion,
+            Arc<dyn crate::runtime::vm::block_region::MappedRegionSource>,
+            u32,
+            GcPageReader,
+        ) -> Result<T>,
+    ) -> Result<T> {
+        Self::open_file_backed_transition_inner(
+            path,
+            lock,
+            runtime.storage_execution_owner()?,
+            Some(runtime),
+            transition,
+        )
+    }
+
+    fn open_file_backed_transition_inner<T>(
+        path: &Path,
+        shared_allocator_lock: Arc<Mutex<()>>,
+        owner: Arc<StorageExecutionOwner>,
+        runtime: Option<&crate::runtime::transaction::TransactionRegionRuntime>,
+        transition: impl FnOnce(
+            Self,
+            &crate::runtime::vm::RecoveredRegion,
+            Arc<dyn crate::runtime::vm::block_region::MappedRegionSource>,
+            u32,
+            GcPageReader,
+        ) -> Result<T>,
+    ) -> Result<T> {
+        let mut backend = open_bound_file_backed_region_with_execution_owner(
+            path,
+            Some(shared_allocator_lock),
+            Some(owner),
+        )?;
+        if let Some(runtime) = runtime {
+            publication_binding::bootstrap_region_metadata(
+                runtime,
+                backend.publication_bootstrap_regions()?,
+                GcPageReader::from_region_view(&backend.region.view())?,
+            )?;
+        }
         let operation_lock = backend
             .shared_allocator_lock
             .clone()
@@ -1824,6 +1943,10 @@ impl TxDurableLogBackend for InMemoryTxDurableLog {
 }
 
 impl DurableRegionStorage for FileBackedMemoryBlockRegion {
+    fn bind_execution_owner(&self, owner: Option<Arc<StorageExecutionOwner>>) -> Result<()> {
+        FileBackedMemoryBlockRegion::bind_execution_owner(self, owner)
+    }
+
     fn append_policy_slot(
         &self,
     ) -> Result<Arc<crate::runtime::vm::block_region::AppendPolicySlot>> {
@@ -2006,6 +2129,10 @@ impl DurableRegionStorage for FileBackedMemoryBlockRegion {
 }
 
 impl DurableRegionStorage for DaxPmemBlockRegion {
+    fn bind_execution_owner(&self, owner: Option<Arc<StorageExecutionOwner>>) -> Result<()> {
+        DaxPmemBlockRegion::bind_execution_owner(self, owner)
+    }
+
     fn append_policy_slot(
         &self,
     ) -> Result<Arc<crate::runtime::vm::block_region::AppendPolicySlot>> {
@@ -2325,6 +2452,9 @@ impl<R> TxDurableLogBackend for DurableRegionLog<R>
 where
     R: DurableRegionStorage,
 {
+    fn bind_execution_owner(&self, owner: Arc<StorageExecutionOwner>) -> Result<()> {
+        self.region.bind_execution_owner(Some(owner))
+    }
     fn publication_bootstrap_regions(
         &self,
     ) -> Result<Vec<publication_binding::PublicationBootstrapRegion>> {

@@ -5,6 +5,7 @@
 
 #![allow(dead_code)]
 
+use self::block_region::StorageExecutionOwner;
 use crate::prelude::*;
 use crate::runtime::transaction::PendingGranuleUndo;
 use crate::runtime::transaction::{
@@ -12,6 +13,7 @@ use crate::runtime::transaction::{
     TMemoryFileBacking, TMemoryPersistenceMode, TransactionConfig,
 };
 use alloc::collections::BTreeMap;
+use alloc::sync::Arc;
 use wasmtime_environ::TMemoryIndex;
 
 pub(crate) mod block_region;
@@ -118,11 +120,28 @@ impl TMemory {
         min_pages: u64,
         max_pages: Option<u64>,
     ) -> Result<Self> {
+        Self::new_with_execution_owner(
+            config,
+            min_pages,
+            max_pages,
+            Arc::new(StorageExecutionOwner::new()),
+        )
+    }
+
+    /// Bind mutable linear-memory exposure to the Store's execution owner.
+    /// Standalone construction deliberately uses a fresh owner instead.
+    pub(crate) fn new_with_execution_owner(
+        config: TransactionConfig,
+        min_pages: u64,
+        max_pages: Option<u64>,
+        execution_owner: Arc<StorageExecutionOwner>,
+    ) -> Result<Self> {
         Self::new_for_backend(
             config.tmemory_backend(),
             config.tmemory_persistence_mode(),
             config.tmemory_file_backing(),
             config.tmemory_dax_pmem_backing(),
+            execution_owner,
             min_pages,
             max_pages,
         )
@@ -142,6 +161,7 @@ impl TMemory {
             TMemoryPersistenceMode::ResearchPretendDaxPmem,
             None,
             (backend == TMemoryBackend::DaxPmem).then_some(TMemoryDaxPmemBacking::ResearchTemp),
+            Arc::new(StorageExecutionOwner::new()),
             min_pages,
             max_pages,
         )
@@ -498,6 +518,7 @@ impl TMemory {
         persistence_mode: TMemoryPersistenceMode,
         file_backing: Option<TMemoryFileBacking>,
         dax_pmem_backing: Option<TMemoryDaxPmemBacking>,
+        execution_owner: Arc<StorageExecutionOwner>,
         min_pages: u64,
         max_pages: Option<u64>,
     ) -> Result<Self> {
@@ -506,17 +527,23 @@ impl TMemory {
             TMemoryBackend::DaxPmem => {
                 let backing =
                     dax_pmem_backing.context("DaxPmem requires DAX PMEM backing configuration")?;
-                Box::new(DaxPmemMemory::new_with_backing(
+                Box::new(DaxPmemMemory::new_with_execution_owner(
                     min_pages,
                     max_pages,
                     persistence_mode,
                     backing,
+                    execution_owner,
                 )?)
             }
             TMemoryBackend::FileBackedMemory => {
                 let file_backing = file_backing
                     .context("FileBackedMemory requires explicit file backing configuration")?;
-                Box::new(FileBackedMemory::new(min_pages, max_pages, file_backing)?)
+                Box::new(FileBackedMemory::new_with_execution_owner(
+                    min_pages,
+                    max_pages,
+                    file_backing,
+                    execution_owner,
+                )?)
             }
         };
         Ok(Self { storage })
@@ -869,6 +896,22 @@ impl DaxPmemMemory {
         persistence_mode: TMemoryPersistenceMode,
         backing: TMemoryDaxPmemBacking,
     ) -> Result<Self> {
+        Self::new_with_execution_owner(
+            min_pages,
+            max_pages,
+            persistence_mode,
+            backing,
+            Arc::new(StorageExecutionOwner::new()),
+        )
+    }
+
+    fn new_with_execution_owner(
+        min_pages: u64,
+        max_pages: Option<u64>,
+        persistence_mode: TMemoryPersistenceMode,
+        backing: TMemoryDaxPmemBacking,
+        execution_owner: Arc<StorageExecutionOwner>,
+    ) -> Result<Self> {
         ensure!(
             matches!(
                 (&persistence_mode, &backing),
@@ -905,11 +948,21 @@ impl DaxPmemMemory {
                 requested_byte_capacity,
                 regions.clone(),
                 false,
+                execution_owner.clone(),
             )?,
             TMemoryDaxPmemBacking::ExistingFsDaxRegions(regions) => {
-                TMemoryRegion::new_dax_pmem_regions(requested_byte_capacity, regions.clone(), true)?
+                TMemoryRegion::new_dax_pmem_regions(
+                    requested_byte_capacity,
+                    regions.clone(),
+                    true,
+                    execution_owner.clone(),
+                )?
             }
-            _ => TMemoryRegion::new_dax_pmem(requested_byte_capacity, backing.clone())?,
+            _ => TMemoryRegion::new_dax_pmem_with_execution_owner(
+                requested_byte_capacity,
+                backing.clone(),
+                execution_owner,
+            )?,
         };
         let byte_capacity = if matches!(
             backing,
@@ -1168,6 +1221,20 @@ impl FileBackedMemory {
         max_pages: Option<u64>,
         file_backing: TMemoryFileBacking,
     ) -> Result<Self> {
+        Self::new_with_execution_owner(
+            min_pages,
+            max_pages,
+            file_backing,
+            Arc::new(StorageExecutionOwner::new()),
+        )
+    }
+
+    fn new_with_execution_owner(
+        min_pages: u64,
+        max_pages: Option<u64>,
+        file_backing: TMemoryFileBacking,
+        execution_owner: Arc<StorageExecutionOwner>,
+    ) -> Result<Self> {
         let requested_max_pages = max_pages;
         let max_pages = max_pages.unwrap_or(DEFAULT_MAX_WASM_PAGES);
         ensure!(min_pages <= max_pages, "tmemory minimum exceeds maximum");
@@ -1182,6 +1249,7 @@ impl FileBackedMemory {
                     requested_byte_capacity,
                     regions.clone(),
                     false,
+                    execution_owner.clone(),
                 )?;
                 (region, requested_byte_capacity)
             }
@@ -1190,6 +1258,7 @@ impl FileBackedMemory {
                     requested_byte_capacity,
                     regions.clone(),
                     true,
+                    execution_owner.clone(),
                 )?;
                 let byte_capacity = region.logical_len().max(requested_byte_capacity);
                 (region, byte_capacity)
@@ -1198,9 +1267,10 @@ impl FileBackedMemory {
                 let byte_capacity =
                     existing_file_backed_len(&file_backing)?.unwrap_or(requested_byte_capacity);
                 let byte_capacity = byte_capacity.max(requested_byte_capacity);
-                let region = TMemoryRegion::new_file_backed(
+                let region = TMemoryRegion::new_file_backed_with_execution_owner(
                     byte_capacity,
                     file_backed_region_mode(&file_backing)?,
+                    execution_owner,
                 )?;
                 (region, byte_capacity)
             }
@@ -1969,6 +2039,107 @@ mod tests {
             memory.immix_line_size_for_test(),
             block_region::IMMIX_LINE_SIZE
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn linear_execution_owner_rejects_foreign_open_and_create_without_mutation() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("owned-linear.tmemory");
+        let mut memory = TMemory::new(
+            TransactionConfig::with_file_backed_tmemory_path(path.clone()).unwrap(),
+            1,
+            Some(1),
+        )
+        .unwrap();
+        memory.commit_range(64, &[41, 42, 43, 44]).unwrap();
+        let before = std::fs::read(&path).unwrap();
+        let existing =
+            TransactionConfig::with_file_backed_tmemory_existing_path(path.clone()).unwrap();
+        let error = TMemory::new(existing, 1, Some(1)).unwrap_err();
+        assert!(format!("{error:#}").contains("storage belongs to another execution runtime"));
+        // Creating with a different size must reject before truncate/set_len.
+        let create = TransactionConfig::with_file_backed_tmemory_path(path.clone()).unwrap();
+        let error = TMemory::new(create, 2, Some(2)).unwrap_err();
+        assert!(format!("{error:#}").contains("storage belongs to another execution runtime"));
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+        assert_eq!(memory.read_committed(64..68).unwrap(), vec![41, 42, 43, 44]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn linear_execution_owner_is_actual_backing_not_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("owned-linear.tmemory");
+        let alias = dir.path().join("hard-link.tmemory");
+        let mut memory = TMemory::new(
+            TransactionConfig::with_file_backed_tmemory_path(path.clone()).unwrap(),
+            1,
+            Some(1),
+        )
+        .unwrap();
+        memory.commit_range(0, &[7, 8]).unwrap();
+        std::fs::hard_link(&path, &alias).unwrap();
+        let before = std::fs::read(&path).unwrap();
+        let error = TMemory::new(
+            TransactionConfig::with_file_backed_tmemory_existing_path(alias).unwrap(),
+            1,
+            Some(1),
+        )
+        .unwrap_err();
+        assert!(format!("{error:#}").contains("storage belongs to another execution runtime"));
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn linear_execution_owner_explicit_runtime_alias_and_mapping_lifetime() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("shared-linear.tmemory");
+        let runtime = crate::runtime::transaction::TransactionRegionRuntime::default();
+        let owner = runtime.storage_execution_owner().unwrap();
+        let weak = Arc::downgrade(&owner);
+        let mut first = TMemory::new_with_execution_owner(
+            TransactionConfig::with_file_backed_tmemory_path(path.clone()).unwrap(),
+            1,
+            Some(1),
+            owner.clone(),
+        )
+        .unwrap();
+        first.commit_range(8, &[11, 12]).unwrap();
+        let mut second = TMemory::new_with_execution_owner(
+            TransactionConfig::with_file_backed_tmemory_existing_path(path.clone()).unwrap(),
+            1,
+            Some(1),
+            owner.clone(),
+        )
+        .unwrap();
+        assert_eq!(second.read_committed(8..10).unwrap(), vec![11, 12]);
+        second.commit_range(8, &[21, 22]).unwrap();
+        assert_eq!(first.read_committed(8..10).unwrap(), vec![21, 22]);
+        drop(owner);
+        drop(runtime);
+        drop(first);
+        assert!(
+            weak.upgrade().is_some(),
+            "a mutable mapping must retain the owner"
+        );
+        let error = TMemory::new(
+            TransactionConfig::with_file_backed_tmemory_existing_path(path.clone()).unwrap(),
+            1,
+            Some(1),
+        )
+        .unwrap_err();
+        assert!(format!("{error:#}").contains("storage belongs to another execution runtime"));
+        drop(second);
+        assert!(weak.upgrade().is_none());
+        let reopened = TMemory::new(
+            TransactionConfig::with_file_backed_tmemory_existing_path(path).unwrap(),
+            1,
+            Some(1),
+        )
+        .unwrap();
+        assert_eq!(reopened.read_committed(8..10).unwrap(), vec![21, 22]);
     }
 
     #[cfg(unix)]

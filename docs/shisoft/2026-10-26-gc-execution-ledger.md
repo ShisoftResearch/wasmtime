@@ -1694,3 +1694,34 @@ proof of production activation, arbitrary histories or device power-loss safety.
 The first independent run passed but exposed a copied report label; the corrected
 runner was frozen and independently rerun in a fresh output directory. Only the
 correctly labeled second report is the accepted evidence above.
+
+### Physical execution ownership checkpoint
+
+The full default library passed **1,846 tests** and MVCC passed **1,988**;
+both failed none and ignored 11. A final 50-case ownership/publication/bootstrap
+suite and non-test MVCC build passed after correcting a test-only Arc import.
+[Exact source and command evidence](gc-evidence/2026-10-27-execution-owner-runtime.json)
+records that import-only delta explicitly rather than attributing earlier full
+suite runs to different source hashes.
+
+One runtime now claims actual File/DAX backing identities before execution
+recovery, native repair or exposing transactional linear memory. Independent
+runtimes overlapping an owned backing reject before effects; intentional aliases
+share the same runtime owner. Source leases retain the same owner after Store,
+Runtime and mapping handles close. Duplicated file descriptors preserve backing
+identity without occupying fixed mmap windows. Append leases participate in the
+native claim interlock, preventing first-owner claims from racing publication.
+
+Concrete tests cover hardlink aliases, zero-I/O rejection, same-runtime sharing,
+separate logs sharing one linear file, real instance creation, and reopening an
+exact fixed window while only a source lease retains the old owner. Five older
+recovery fixtures now release their original owners before modeling a restart;
+the concurrent inspection fixture uses its original owner's explicit token.
+
+Ownership is process-local. Metadata/diagnostic preparation of unclaimed storage
+does not acquire execution rights; native guards prohibit ownerless mutation
+after execution claims it. Instance construction still masks transactional
+sidecar errors through its existing OutOfMemory conversion; tests independently
+check the precise owner denial and zero effects. Original Wasmtime/WasmGC
+collector directories remain unchanged. This checkpoint does not complete
+control capture/replay/installation, history rollover or workload measurements.

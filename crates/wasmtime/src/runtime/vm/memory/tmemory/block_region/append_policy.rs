@@ -465,7 +465,7 @@ impl AppendPolicySlot {
             "append lease incarnation mismatch"
         );
         let mut state = self.lock()?;
-        let _native = self.native.check_unclaimed()?;
+        let mut native = self.native.check_unclaimed()?;
         ensure!(
             !state.recovery_required,
             "append coordinator requires publication recovery"
@@ -482,12 +482,17 @@ impl AppendPolicySlot {
             .active_writers
             .checked_add(1)
             .context("append lease counter overflow")?;
+        let native_active = native
+            .append_leases
+            .checked_add(1)
+            .context("native append lease counter overflow")?;
         let lease = OwnedAppendLease {
             slot: self.clone(),
             scope,
             revision: state.revision,
             policy: state.policy.clone(),
         };
+        native.append_leases = native_active;
         state.active_writers = active;
         state.scope = Some(scope);
         Ok(lease)
@@ -603,6 +608,13 @@ pub(crate) struct OwnedAppendLease {
     policy: Option<Arc<RegionAppendPolicy>>,
 }
 impl OwnedAppendLease {
+    pub(crate) fn validate_execution_owner(
+        &self,
+        owner: &Arc<StorageExecutionOwner>,
+    ) -> Result<()> {
+        self.validate()?;
+        check_storage_execution_owner(&self.slot.backing, Some(owner))
+    }
     pub(crate) fn scope(&self) -> ControlScope {
         self.scope
     }
@@ -637,14 +649,16 @@ impl Drop for OwnedAppendLease {
             .active_writers
             .checked_sub(1)
             .expect("append lease released twice");
+        self.slot.native.release_append_lease();
     }
 }
 
 macro_rules! native_policy_accessors {
-    ($region:ty, $backing:expr) => {
+    ($region:ty, $backing:expr, $requested:expr) => {
         impl $region {
             pub(super) fn native_mutation_guard(&self) -> Result<NativeMutationGuard> {
-                self.native_exclusion.begin_mutation()
+                let requested = ($requested)(self)?;
+                self.native_exclusion.begin_mutation(&requested)
             }
             pub(super) fn raw_append_policy_slot(&self) -> Result<Arc<AppendPolicySlot>> {
                 let backing = ($backing)(self)?;
@@ -792,12 +806,14 @@ macro_rules! native_policy_accessors {
 }
 native_policy_accessors!(
     FileBackedMemoryBlockRegion,
-    |region: &FileBackedMemoryBlockRegion| region.mapping.storage_coordination_key()
+    |region: &FileBackedMemoryBlockRegion| region.mapping.storage_coordination_key(),
+    |region: &FileBackedMemoryBlockRegion| region.mapping.requested_execution_owner()
 );
-native_policy_accessors!(DaxPmemBlockRegion, |region: &DaxPmemBlockRegion| region
-    .mapping
-    .mapping
-    .storage_coordination_key());
+native_policy_accessors!(
+    DaxPmemBlockRegion,
+    |region: &DaxPmemBlockRegion| region.mapping.mapping.storage_coordination_key(),
+    |region: &DaxPmemBlockRegion| region.mapping.mapping.requested_execution_owner()
+);
 
 #[cfg(test)]
 mod tests;

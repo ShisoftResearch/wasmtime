@@ -1741,7 +1741,12 @@ impl TransactionState {
     ) -> Result<()> {
         if let Some(runtime) = self.shared_region_runtime.clone() {
             return runtime.with_no_deferred_cleanup_during_storage_creation(|| {
-                self.durable_log = TxDurableLog::create_file_backed(path, num_blocks)?;
+                self.durable_log = TxDurableLog::create_file_backed_for_execution(
+                    path,
+                    num_blocks,
+                    None,
+                    runtime.storage_execution_owner()?,
+                )?;
                 self.ensure_publication_allocator_initialized()
             });
         }
@@ -1755,10 +1760,11 @@ impl TransactionState {
     ) -> Result<()> {
         if let Some(runtime) = self.shared_region_runtime.clone() {
             return runtime.with_no_deferred_cleanup_during_storage_creation(|| {
-                self.durable_log = TxDurableLog::create_file_backed_with_allocator_lock(
+                self.durable_log = TxDurableLog::create_file_backed_for_execution(
                     shared.tx_log_path(),
                     shared.tx_log_blocks(),
-                    shared.durable_log_allocator_lock(),
+                    Some(shared.durable_log_allocator_lock()),
+                    runtime.storage_execution_owner()?,
                 )?;
                 self.ensure_publication_allocator_initialized()
             });
@@ -1775,16 +1781,26 @@ impl TransactionState {
         &mut self,
         shared: &crate::runtime::transaction::region_runtime::SharedFileBackedStorageConfig,
     ) -> Result<()> {
-        self.durable_log = TxDurableLog::create_file_backed_with_allocator_lock(
+        let owner = self
+            .shared_region_runtime
+            .as_ref()
+            .context("storage transition requires its execution runtime")?
+            .storage_execution_owner()?;
+        self.durable_log = TxDurableLog::create_file_backed_for_execution(
             shared.tx_log_path(),
             shared.tx_log_blocks(),
-            shared.durable_log_allocator_lock(),
+            Some(shared.durable_log_allocator_lock()),
+            owner,
         )?;
         self.ensure_publication_allocator_initialized()
     }
 
     pub(crate) fn open_file_backed_durable_log(&mut self, path: &Path) -> Result<()> {
-        let durable_log = TxDurableLog::open_file_backed(path)?;
+        let durable_log = if let Some(runtime) = &self.shared_region_runtime {
+            TxDurableLog::open_file_backed_for_execution(path, runtime.storage_execution_owner()?)?
+        } else {
+            TxDurableLog::open_file_backed(path)?
+        };
         self.install_durable_log(durable_log)
     }
 
@@ -1792,10 +1808,18 @@ impl TransactionState {
         &mut self,
         shared: &crate::runtime::transaction::region_runtime::SharedFileBackedStorageConfig,
     ) -> Result<()> {
-        let durable_log = TxDurableLog::open_file_backed_with_allocator_lock(
-            shared.tx_log_path(),
-            shared.durable_log_allocator_lock(),
-        )?;
+        let durable_log = if let Some(runtime) = &self.shared_region_runtime {
+            TxDurableLog::open_file_backed_with_allocator_lock_for_execution(
+                shared.tx_log_path(),
+                shared.durable_log_allocator_lock(),
+                runtime.storage_execution_owner()?,
+            )?
+        } else {
+            TxDurableLog::open_file_backed_with_allocator_lock(
+                shared.tx_log_path(),
+                shared.durable_log_allocator_lock(),
+            )?
+        };
         self.install_durable_log(durable_log)
     }
 
@@ -1809,9 +1833,15 @@ impl TransactionState {
             u32,
         ) -> Result<T>,
     ) -> Result<T> {
-        let output = TxDurableLog::open_file_backed_with_allocator_lock_during_transition(
+        let runtime = self
+            .shared_region_runtime
+            .as_ref()
+            .context("storage transition requires its execution runtime")?
+            .clone();
+        let output = TxDurableLog::open_file_backed_transition_for_runtime(
             shared.tx_log_path(),
             shared.durable_log_allocator_lock(),
+            &runtime,
             |durable_log, recovered, mapped_source, mapped_blocks, reader| {
                 // Recovery's paged liveness predicate reads through this opened
                 // backend. Installing it afterwards would read the default
@@ -1827,7 +1857,7 @@ impl TransactionState {
         Ok(output)
     }
 
-    fn install_durable_log(&mut self, durable_log: TxDurableLog) -> Result<()> {
+    pub(crate) fn install_durable_log(&mut self, durable_log: TxDurableLog) -> Result<()> {
         if let Some(runtime) = self.shared_region_runtime.as_ref() {
             runtime.ensure_deferred_cleanup_matches_durable_log(durable_log.cleanup_identity())?;
         }

@@ -1,8 +1,8 @@
 use super::persist::gc_control::ControlScope;
 use crate::prelude::*;
 use crate::runtime::vm::block_region::{
-    AppendPolicyRevision, AppendPolicySlot, SelectedStreamReplay, StreamReplayKind,
-    ValidatedControlBundle, is_application_log_stream,
+    AppendPolicyRevision, AppendPolicySlot, SelectedStreamReplay, StorageExecutionOwner,
+    StreamReplayKind, ValidatedControlBundle, is_application_log_stream,
 };
 mod source_leases;
 use source_leases::SourceLeaseRegistry;
@@ -188,7 +188,7 @@ impl SourceRetirementAuthority<'_> {
     pub(crate) fn try_begin(&self, key: SourceKey) -> Result<Option<SourceRetirementToken>> {
         self.runtime
             .lock_source_maintenance(self.permit)?
-            .source_leases()?
+            .source_leases(&self.runtime.0.storage_execution_owner)?
             .try_begin_retirement(key)
     }
 }
@@ -396,6 +396,9 @@ impl SharedFileBackedStorageConfig {
 
 #[derive(Debug)]
 struct TransactionRegionRuntimeInner {
+    // Identity/lifetime only: actual backing/cohort claims are authenticated by
+    // the storage coordinator before execution, not inferred from this token.
+    storage_execution_owner: Arc<StorageExecutionOwner>,
     next_transaction_id: AtomicU64,
     #[cfg(test)]
     fail_allocate_transaction_id_once_for_test: std::sync::atomic::AtomicBool,
@@ -511,11 +514,15 @@ struct GcCoordinationState {
 }
 
 impl GcCoordinationState {
-    fn source_leases(&mut self) -> Result<&SourceLeaseRegistry> {
+    fn source_leases(
+        &mut self,
+        execution_owner: &Arc<StorageExecutionOwner>,
+    ) -> Result<&SourceLeaseRegistry> {
         if self.source_leases.is_none() {
-            self.source_leases = Some(SourceLeaseRegistry::new(
+            self.source_leases = Some(SourceLeaseRegistry::new_with_execution_owner(
                 source_leases::MAX_SOURCE_LEASES,
                 source_leases::MAX_RETIREMENT_INTENTS,
+                execution_owner.clone(),
             )?);
         }
         Ok(self.source_leases.as_ref().unwrap())
@@ -597,6 +604,7 @@ impl DurableLogSegmentRegistry {
 impl Default for TransactionRegionRuntimeInner {
     fn default() -> Self {
         Self {
+            storage_execution_owner: Arc::new(StorageExecutionOwner::new()),
             next_transaction_id: AtomicU64::new(10_001),
             #[cfg(test)]
             fail_allocate_transaction_id_once_for_test: std::sync::atomic::AtomicBool::new(false),
@@ -644,6 +652,13 @@ fn ensure_matching_persistent_object_metadata(
 }
 
 impl TransactionRegionRuntime {
+    /// Clone the runtime's stable execution identity without I/O. Possessing
+    /// this token alone is not a claim on any physical backing or permission to
+    /// capture, materialize, mutate or reclaim that storage.
+    pub(crate) fn storage_execution_owner(&self) -> Result<Arc<StorageExecutionOwner>> {
+        Ok(self.0.storage_execution_owner.clone())
+    }
+
     pub(crate) fn visibility(&self) -> SelectedTransactionVisibility {
         self.0.visibility.clone()
     }
@@ -1268,7 +1283,9 @@ impl TransactionRegionRuntime {
             !state.gc_active && !state.durable_gc_pending && state.active_user_commits > 0,
             "source access requires active user admission"
         );
-        state.source_leases()?.acquire(key)
+        state
+            .source_leases(&self.0.storage_execution_owner)?
+            .acquire(key)
     }
 
     /// An intent excludes new overlapping guards before backend retirement or
@@ -1280,7 +1297,7 @@ impl TransactionRegionRuntime {
         admission: &PersistentGcRegionPermit,
     ) -> Result<SourceRetirementToken> {
         self.lock_source_maintenance(admission)?
-            .source_leases()?
+            .source_leases(&self.0.storage_execution_owner)?
             .begin_retirement(key)
     }
 
@@ -1414,6 +1431,10 @@ impl TransactionRegionRuntime {
     pub(crate) fn set_durable_gc_pending(&self, pending: bool) -> Result<()> {
         self.lock_gc_state()?.durable_gc_pending = pending;
         Ok(())
+    }
+
+    pub(crate) fn has_attached_stores(&self) -> Result<bool> {
+        Ok(self.lock_gc_state()?.attached_stores != 0)
     }
 
     pub(super) fn attach_store(&self) -> RegionStoreAttachment {
@@ -2765,11 +2786,16 @@ impl TransactionRegionRuntime {
         tx_log_path: &Path,
     ) -> Result<Self> {
         let runtime = Self::default();
-        TxDurableLog::open_file_backed(tx_log_path)?;
-        let recovered =
-            crate::runtime::vm::block_region::reopen_and_recover_file_backed_region_for_runtime(
-                tx_log_path,
-            )?;
+        // Claim the backing before native refresh/repair and keep that same
+        // execution-owned log through metadata recovery and materialization.
+        let log = TxDurableLog::open_file_backed_for_execution(
+            tx_log_path,
+            runtime.storage_execution_owner()?,
+        )?;
+        log.bootstrap_publication_allocator(&runtime)?;
+        let recovered = log
+            .recover_region_snapshot()?
+            .context("execution-owned file-backed recovery snapshot is missing")?;
         let (allocation_frontier, versions) = recovered.committed_object_floors()?;
         let reachable_winners = recovered.materialize_reachable_objects()?;
         let mapped_source = recovered

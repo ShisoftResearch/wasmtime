@@ -2,6 +2,8 @@
 
 #![allow(dead_code)]
 
+mod execution_owner;
+pub(crate) use execution_owner::{StorageExecutionOwner, check_storage_execution_owner};
 mod append_policy;
 pub(crate) use append_policy::NativeMutationGuard;
 pub(crate) use append_policy::{
@@ -210,9 +212,77 @@ pub(crate) struct MappedAddressWindow {
     pub(crate) reserved_len: usize,
 }
 
-#[derive(Clone, Debug)]
+/// Pins the actual open backing without retaining a mapping/address window.
+/// The descriptor is private: this is lifetime evidence, not mutation authority.
+#[derive(Debug)]
+pub(crate) struct StorageBackingPin {
+    file: File,
+    path: PathBuf,
+    key: StorageCoordinationKey,
+}
+impl StorageBackingPin {
+    fn from_file(file: &File, path: &Path) -> Result<Arc<Self>> {
+        let key = file_storage_coordination_key(file, path)?;
+        let pin = Arc::new(Self {
+            file: file
+                .try_clone()
+                .context("failed to duplicate storage backing descriptor")?,
+            path: path.to_path_buf(),
+            key,
+        });
+        pin.validate_key()?;
+        Ok(pin)
+    }
+    pub(crate) fn open_existing(path: &Path) -> Result<Arc<Self>> {
+        #[cfg(unix)]
+        {
+            let file = open_file_read_write_no_follow(path)?;
+            let key = file_storage_coordination_key(&file, path)?;
+            let pin = Arc::new(Self {
+                file,
+                path: path.to_path_buf(),
+                key,
+            });
+            pin.validate_key()?;
+            Ok(pin)
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = path;
+            bail!("owned backing pins require supported file identity");
+        }
+    }
+    pub(crate) fn key(&self) -> &StorageCoordinationKey {
+        &self.key
+    }
+    pub(crate) fn validate_key(&self) -> Result<()> {
+        ensure!(
+            file_storage_coordination_key(&self.file, &self.path)? == self.key,
+            "pinned storage backing identity changed"
+        );
+        Ok(())
+    }
+}
+
+#[derive(Debug)]
 pub(crate) struct FileBackedMapping {
     inner: Arc<FileBackedMappingInner>,
+    // Context belongs to this handle/clone, never to the shared mapping inner.
+    requested_owner: std::sync::Mutex<Option<Arc<StorageExecutionOwner>>>,
+}
+
+impl Clone for FileBackedMapping {
+    fn clone(&self) -> Self {
+        let requested = self
+            .requested_owner
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        Self {
+            inner: self.inner.clone(),
+            requested_owner: std::sync::Mutex::new(requested),
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -228,6 +298,61 @@ struct FileBackedMappingInner {
 }
 
 impl FileBackedMapping {
+    pub(crate) fn backing_lifetime_pin(&self) -> Result<Arc<StorageBackingPin>> {
+        let key = self.storage_coordination_key()?;
+        let pin = Arc::new(StorageBackingPin {
+            file: self
+                .inner
+                .file
+                .try_clone()
+                .context("failed to duplicate storage backing descriptor")?,
+            path: self.inner.path.clone(),
+            key,
+        });
+        pin.validate_key()?;
+        Ok(pin)
+    }
+    pub(crate) fn requested_execution_owner(&self) -> Result<Option<Arc<StorageExecutionOwner>>> {
+        Ok(self
+            .requested_owner
+            .lock()
+            .map_err(|_| crate::format_err!("mapping owner context poisoned"))?
+            .clone())
+    }
+    pub(crate) fn bind_execution_owner(
+        &self,
+        requested: Option<Arc<StorageExecutionOwner>>,
+    ) -> Result<()> {
+        check_storage_execution_owner(&self.storage_coordination_key()?, requested.as_ref())?;
+        let previous = {
+            let mut context = self
+                .requested_owner
+                .lock()
+                .map_err(|_| crate::format_err!("mapping owner context poisoned"))?;
+            std::mem::replace(&mut *context, requested)
+        };
+        // Releasing the last owner can close its backing FDs.
+        drop(previous);
+        Ok(())
+    }
+    pub(crate) fn with_execution_owner(
+        &self,
+        requested: Option<Arc<StorageExecutionOwner>>,
+    ) -> Result<Self> {
+        let clone = Self {
+            inner: self.inner.clone(),
+            requested_owner: std::sync::Mutex::new(None),
+        };
+        clone.bind_execution_owner(requested)?;
+        Ok(clone)
+    }
+    fn metadata_clone(&self) -> Self {
+        Self {
+            inner: self.inner.clone(),
+            requested_owner: std::sync::Mutex::new(None),
+        }
+    }
+
     pub(crate) fn new(mode: FileBackedRegionMode, len: usize) -> Result<Self> {
         match mode {
             FileBackedRegionMode::Temp => Self::new_temp(len),
@@ -237,11 +362,115 @@ impl FileBackedMapping {
             }
         }
     }
+    pub(crate) fn new_with_execution_owner(
+        mode: FileBackedRegionMode,
+        len: usize,
+        requested: Option<Arc<StorageExecutionOwner>>,
+    ) -> Result<Self> {
+        match mode {
+            FileBackedRegionMode::Temp => {
+                #[cfg(unix)]
+                {
+                    new_temp_file_backed_mapping_with_execution_owner(len, requested)
+                }
+                #[cfg(not(unix))]
+                {
+                    let _ = (len, requested);
+                    bail!("owned file mappings are unsupported on this target")
+                }
+            }
+            FileBackedRegionMode::Path(path) => {
+                Self::new_path_with_execution_owner(path, len, requested)
+            }
+            FileBackedRegionMode::OpenExistingPath(path) => {
+                let mapping = Self::open_existing_path_with_execution_owner(path, requested)?;
+                ensure!(
+                    mapping.len() >= len,
+                    "existing owned file mapping is smaller than requested capacity"
+                );
+                Ok(mapping)
+            }
+        }
+    }
+    pub(crate) fn open_existing_path_with_execution_owner(
+        path: PathBuf,
+        requested: Option<Arc<StorageExecutionOwner>>,
+    ) -> Result<Self> {
+        let pin = if let Some(owner) = &requested {
+            let pin = StorageBackingPin::open_existing(&path)?;
+            owner.claim(vec![pin.clone()])?;
+            Some(pin)
+        } else {
+            None
+        };
+        let mapping = Self::open_existing_path(path)?;
+        if let Some(pin) = pin {
+            ensure!(
+                &mapping.storage_coordination_key()? == pin.key(),
+                "owned backing changed while opening mapping"
+            );
+        }
+        if requested.is_some() {
+            mapping.with_execution_owner(requested)
+        } else {
+            Ok(mapping)
+        }
+    }
+    #[cfg(target_os = "linux")]
+    pub(crate) fn open_existing_path_in_window_with_execution_owner(
+        path: PathBuf,
+        window: MappedAddressWindow,
+        requested: Option<Arc<StorageExecutionOwner>>,
+    ) -> Result<Self> {
+        let pin = if let Some(owner) = &requested {
+            let pin = StorageBackingPin::open_existing(&path)?;
+            owner.claim(vec![pin.clone()])?;
+            Some(pin)
+        } else {
+            None
+        };
+        let mapping = Self::open_existing_path_in_window(path, window)?;
+        if let Some(pin) = pin {
+            ensure!(
+                &mapping.storage_coordination_key()? == pin.key(),
+                "owned backing changed while opening mapping"
+            );
+        }
+        if requested.is_some() {
+            mapping.with_execution_owner(requested)
+        } else {
+            Ok(mapping)
+        }
+    }
 
     pub(crate) fn new_temp(len: usize) -> Result<Self> {
         new_temp_file_backed_mapping(len)
     }
 
+    pub(crate) fn new_path_with_execution_owner(
+        path: PathBuf,
+        len: usize,
+        requested: Option<Arc<StorageExecutionOwner>>,
+    ) -> Result<Self> {
+        #[cfg(unix)]
+        {
+            new_file_backed_mapping_with_execution_owner(path, len, false, requested)
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = (path, len, requested);
+            bail!("owned file mappings are unsupported on this target")
+        }
+    }
+    #[cfg(target_os = "linux")]
+    pub(crate) fn new_path_in_window_with_execution_owner(
+        path: PathBuf,
+        len: usize,
+        window: MappedAddressWindow,
+        requested: Option<Arc<StorageExecutionOwner>>,
+    ) -> Result<Self> {
+        new_file_backed_mapping_in_window_with_execution_owner(path, len, false, window, requested)
+    }
     pub(crate) fn new_path(path: PathBuf, len: usize) -> Result<Self> {
         Self::new_path_with_unlink(path, len, false)
     }
@@ -346,7 +575,8 @@ impl FileBackedMapping {
     }
 
     pub(crate) fn write(&mut self, offset: usize, bytes: &[u8]) -> Result<()> {
-        let _mutation = self.inner.native_exclusion.begin_mutation()?;
+        let requested = self.requested_execution_owner()?;
+        let _mutation = self.inner.native_exclusion.begin_mutation(&requested)?;
         self.write_bytes(offset, bytes)
     }
     fn write_bytes(&mut self, offset: usize, bytes: &[u8]) -> Result<()> {
@@ -373,7 +603,8 @@ impl FileBackedMapping {
     }
 
     pub(crate) fn flush(&self, offset: usize, len: usize) -> Result<()> {
-        let _mutation = self.inner.native_exclusion.begin_mutation()?;
+        let requested = self.requested_execution_owner()?;
+        let _mutation = self.inner.native_exclusion.begin_mutation(&requested)?;
         self.flush_bytes(offset, len)
     }
     fn flush_bytes(&self, offset: usize, len: usize) -> Result<()> {
@@ -414,7 +645,8 @@ impl FileBackedMapping {
     }
 
     pub(crate) fn fence_data(&self) -> Result<()> {
-        let _mutation = self.inner.native_exclusion.begin_mutation()?;
+        let requested = self.requested_execution_owner()?;
+        let _mutation = self.inner.native_exclusion.begin_mutation(&requested)?;
         self.fence_data_bytes()
     }
     fn fence_data_bytes(&self) -> Result<()> {
@@ -438,7 +670,8 @@ impl FileBackedMapping {
     }
 
     pub(crate) fn fence_all(&self) -> Result<()> {
-        let _mutation = self.inner.native_exclusion.begin_mutation()?;
+        let requested = self.requested_execution_owner()?;
+        let _mutation = self.inner.native_exclusion.begin_mutation(&requested)?;
         self.fence_all_bytes()
     }
     fn fence_all_bytes(&self) -> Result<()> {
@@ -462,7 +695,8 @@ impl FileBackedMapping {
     }
 
     pub(crate) fn remap_len(&mut self, new_len: usize) -> Result<()> {
-        let _mutation = self.inner.native_exclusion.begin_mutation()?;
+        let requested = self.requested_execution_owner()?;
+        let _mutation = self.inner.native_exclusion.begin_mutation(&requested)?;
         #[cfg(unix)]
         {
             #[cfg(target_os = "linux")]
@@ -610,6 +844,9 @@ impl DurableMappedBytes for FileBackedMapping {
 }
 
 impl MappedRegionSource for FileBackedMapping {
+    fn backing_lifetime_pin(&self) -> Result<Arc<StorageBackingPin>> {
+        FileBackedMapping::backing_lifetime_pin(self)
+    }
     fn storage_coordination_key(&self) -> Result<StorageCoordinationKey> {
         FileBackedMapping::storage_coordination_key(self)
     }
@@ -631,6 +868,98 @@ pub(crate) struct DaxPmemMapping {
 }
 
 impl DaxPmemMapping {
+    fn new_research_temp_with_execution_owner(
+        len: usize,
+        requested: Option<Arc<StorageExecutionOwner>>,
+    ) -> Result<Self> {
+        let mapping = FileBackedMapping::new_with_execution_owner(
+            FileBackedRegionMode::Temp,
+            len,
+            requested,
+        )?;
+        #[cfg(test)]
+        mapping.inner.measurement.exclude_dax();
+        Ok(Self {
+            mapping,
+            persist: PersistEngine::for_mode(PersistenceMode::ResearchPretendDaxPmem)?,
+            require_fsdax: false,
+        })
+    }
+    fn new_fsdax_path_with_execution_owner(
+        path: PathBuf,
+        len: usize,
+        requested: Option<Arc<StorageExecutionOwner>>,
+    ) -> Result<Self> {
+        #[cfg(unix)]
+        {
+            let file = create_file_read_write_no_follow(&path)?;
+            if let Err(error) = ensure_fsdax_file(&file, &path) {
+                cleanup_created_file_path(&file, &path);
+                return Err(error);
+            }
+            if let Some(owner) = &requested {
+                owner.claim(vec![StorageBackingPin::from_file(&file, &path)?])?;
+            }
+            let mapping = finish_file_backed_mapping_with_execution_owner(
+                file,
+                path.clone(),
+                len,
+                true,
+                requested,
+            )?;
+            #[cfg(test)]
+            mapping.inner.measurement.exclude_dax();
+            mapping.fence_all()?;
+            sync_parent_dir(&path)?;
+            let persist = PersistEngine::for_mode(PersistenceMode::RequireDaxPmem)?;
+            mapping.set_unlink_on_drop(false);
+            Ok(Self {
+                mapping,
+                persist,
+                require_fsdax: true,
+            })
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = (path, len, requested);
+            bail!("DAX PMEM fsdax mappings are unsupported on this target")
+        }
+    }
+    #[cfg(target_os = "linux")]
+    fn new_fsdax_path_in_window_with_execution_owner(
+        path: PathBuf,
+        len: usize,
+        window: MappedAddressWindow,
+        requested: Option<Arc<StorageExecutionOwner>>,
+    ) -> Result<Self> {
+        let file = create_file_read_write_no_follow(&path)?;
+        if let Err(error) = ensure_fsdax_file(&file, &path) {
+            cleanup_created_file_path(&file, &path);
+            return Err(error);
+        }
+        if let Some(owner) = &requested {
+            owner.claim(vec![StorageBackingPin::from_file(&file, &path)?])?;
+        }
+        let mapping = finish_file_backed_mapping_in_window_with_execution_owner(
+            file,
+            path.clone(),
+            len,
+            true,
+            window,
+            requested,
+        )?;
+        #[cfg(test)]
+        mapping.inner.measurement.exclude_dax();
+        mapping.fence_all()?;
+        sync_parent_dir(&path)?;
+        let persist = PersistEngine::for_mode(PersistenceMode::RequireDaxPmem)?;
+        mapping.set_unlink_on_drop(false);
+        Ok(Self {
+            mapping,
+            persist,
+            require_fsdax: true,
+        })
+    }
     pub(crate) fn new_research_temp(len: usize) -> Result<Self> {
         let mapping = FileBackedMapping::new_temp(len)?;
         #[cfg(test)]
@@ -763,7 +1092,11 @@ impl DurableMappedBytes for DaxPmemMapping {
     }
 
     fn flush(&self, offset: usize, len: usize) -> Result<()> {
-        let _mutation = self.mapping.inner.native_exclusion.begin_mutation()?;
+        let _mutation = self
+            .mapping
+            .inner
+            .native_exclusion
+            .begin_mutation(&self.mapping.requested_execution_owner()?)?;
         let end = offset
             .checked_add(len)
             .context("DAX PMEM mapping flush range overflow")?;
@@ -778,7 +1111,11 @@ impl DurableMappedBytes for DaxPmemMapping {
     }
 
     fn fence(&self) -> Result<()> {
-        let _mutation = self.mapping.inner.native_exclusion.begin_mutation()?;
+        let _mutation = self
+            .mapping
+            .inner
+            .native_exclusion
+            .begin_mutation(&self.mapping.requested_execution_owner()?)?;
         self.persist.fence()
     }
 
@@ -933,6 +1270,16 @@ fn new_file_backed_mapping(
     len: usize,
     unlink_on_drop: bool,
 ) -> Result<FileBackedMapping> {
+    new_file_backed_mapping_with_execution_owner(path, len, unlink_on_drop, None)
+}
+
+#[cfg(unix)]
+fn new_file_backed_mapping_with_execution_owner(
+    path: PathBuf,
+    len: usize,
+    unlink_on_drop: bool,
+    requested_owner: Option<Arc<StorageExecutionOwner>>,
+) -> Result<FileBackedMapping> {
     let file = OpenOptions::new()
         .read(true)
         .write(true)
@@ -940,12 +1287,23 @@ fn new_file_backed_mapping(
         .truncate(false)
         .open(&path)
         .with_context(|| format!("failed to open file-backed tmemory file {}", path.display()))?;
+    if let Some(owner) = &requested_owner {
+        // Claim the actual opened file before truncation, initialization or
+        // mapping effects. The pin retains its FD without retaining a mapping.
+        owner.claim(vec![StorageBackingPin::from_file(&file, &path)?])?;
+    }
     let exclusion =
         append_policy::NativeExclusion::shared(file_storage_coordination_key(&file, &path)?)?;
-    let _mutation = exclusion.begin_mutation()?;
+    let _mutation = exclusion.begin_mutation(&requested_owner)?;
     file.set_len(0)
         .context("failed to truncate file-backed image for reformat")?;
-    finish_file_backed_mapping(file, path, len, unlink_on_drop)
+    finish_file_backed_mapping_with_execution_owner(
+        file,
+        path,
+        len,
+        unlink_on_drop,
+        requested_owner,
+    )
 }
 
 #[cfg(target_os = "linux")]
@@ -955,6 +1313,17 @@ fn new_file_backed_mapping_in_window(
     unlink_on_drop: bool,
     window: MappedAddressWindow,
 ) -> Result<FileBackedMapping> {
+    new_file_backed_mapping_in_window_with_execution_owner(path, len, unlink_on_drop, window, None)
+}
+
+#[cfg(target_os = "linux")]
+fn new_file_backed_mapping_in_window_with_execution_owner(
+    path: PathBuf,
+    len: usize,
+    unlink_on_drop: bool,
+    window: MappedAddressWindow,
+    requested_owner: Option<Arc<StorageExecutionOwner>>,
+) -> Result<FileBackedMapping> {
     validate_mapped_address_window(window, len)?;
     let file = OpenOptions::new()
         .read(true)
@@ -963,16 +1332,36 @@ fn new_file_backed_mapping_in_window(
         .truncate(false)
         .open(&path)
         .with_context(|| format!("failed to open file-backed tmemory file {}", path.display()))?;
+    if let Some(owner) = &requested_owner {
+        // Claim the actual opened file before truncation, initialization or
+        // mapping effects. The pin retains its FD without retaining a mapping.
+        owner.claim(vec![StorageBackingPin::from_file(&file, &path)?])?;
+    }
     let exclusion =
         append_policy::NativeExclusion::shared(file_storage_coordination_key(&file, &path)?)?;
-    let _mutation = exclusion.begin_mutation()?;
+    let _mutation = exclusion.begin_mutation(&requested_owner)?;
     file.set_len(0)
         .context("failed to truncate file-backed image for reformat")?;
-    finish_file_backed_mapping_in_window(file, path, len, unlink_on_drop, window)
+    finish_file_backed_mapping_in_window_with_execution_owner(
+        file,
+        path,
+        len,
+        unlink_on_drop,
+        window,
+        requested_owner,
+    )
 }
 
 #[cfg(unix)]
 fn new_temp_file_backed_mapping(len: usize) -> Result<FileBackedMapping> {
+    new_temp_file_backed_mapping_with_execution_owner(len, None)
+}
+
+#[cfg(unix)]
+fn new_temp_file_backed_mapping_with_execution_owner(
+    len: usize,
+    requested_owner: Option<Arc<StorageExecutionOwner>>,
+) -> Result<FileBackedMapping> {
     const MAX_ATTEMPTS: usize = 16;
 
     for _ in 0..MAX_ATTEMPTS {
@@ -985,7 +1374,21 @@ fn new_temp_file_backed_mapping(len: usize) -> Result<FileBackedMapping> {
             .open(&path)
         {
             Ok(file) => {
-                let mapping = finish_file_backed_mapping(file, path, len, true)?;
+                if let Some(owner) = &requested_owner {
+                    if let Err(error) =
+                        owner.claim(vec![StorageBackingPin::from_file(&file, &path)?])
+                    {
+                        cleanup_created_file_path(&file, &path);
+                        return Err(error);
+                    }
+                }
+                let mapping = finish_file_backed_mapping_with_execution_owner(
+                    file,
+                    path,
+                    len,
+                    true,
+                    requested_owner,
+                )?;
                 std::fs::remove_file(mapping.path()).with_context(|| {
                     format!(
                         "failed to unlink temp file-backed tmemory file {}",
@@ -1055,6 +1458,7 @@ fn finish_existing_file_backed_mapping(file: File, path: PathBuf) -> Result<File
     .context("file-backed tmemory file length overflow")?;
     let memory = unsafe { map_shared_file(&file, len)? };
     Ok(FileBackedMapping {
+        requested_owner: std::sync::Mutex::new(None),
         inner: Arc::new(FileBackedMappingInner {
             native_exclusion,
             #[cfg(test)]
@@ -1085,6 +1489,7 @@ fn finish_existing_file_backed_mapping_in_window(
     validate_mapped_address_window(window, len)?;
     let memory = unsafe { map_new_shared_file_in_window(&file, len, window)? };
     Ok(FileBackedMapping {
+        requested_owner: std::sync::Mutex::new(None),
         inner: Arc::new(FileBackedMappingInner {
             native_exclusion,
             #[cfg(test)]
@@ -1105,9 +1510,20 @@ fn finish_file_backed_mapping(
     len: usize,
     unlink_on_drop: bool,
 ) -> Result<FileBackedMapping> {
+    finish_file_backed_mapping_with_execution_owner(file, path, len, unlink_on_drop, None)
+}
+
+#[cfg(unix)]
+fn finish_file_backed_mapping_with_execution_owner(
+    file: File,
+    path: PathBuf,
+    len: usize,
+    unlink_on_drop: bool,
+    requested_owner: Option<Arc<StorageExecutionOwner>>,
+) -> Result<FileBackedMapping> {
     let native_exclusion =
         append_policy::NativeExclusion::shared(file_storage_coordination_key(&file, &path)?)?;
-    let _mutation = native_exclusion.begin_mutation()?;
+    let _mutation = native_exclusion.begin_mutation(&requested_owner)?;
     if let Err(error) = file
         .set_len(u64::try_from(len).context("file-backed tmemory length overflow")?)
         .with_context(|| {
@@ -1132,6 +1548,7 @@ fn finish_file_backed_mapping(
         }
     };
     Ok(FileBackedMapping {
+        requested_owner: std::sync::Mutex::new(requested_owner),
         inner: Arc::new(FileBackedMappingInner {
             native_exclusion,
             #[cfg(test)]
@@ -1153,9 +1570,28 @@ fn finish_file_backed_mapping_in_window(
     unlink_on_drop: bool,
     window: MappedAddressWindow,
 ) -> Result<FileBackedMapping> {
+    finish_file_backed_mapping_in_window_with_execution_owner(
+        file,
+        path,
+        len,
+        unlink_on_drop,
+        window,
+        None,
+    )
+}
+
+#[cfg(target_os = "linux")]
+fn finish_file_backed_mapping_in_window_with_execution_owner(
+    file: File,
+    path: PathBuf,
+    len: usize,
+    unlink_on_drop: bool,
+    window: MappedAddressWindow,
+    requested_owner: Option<Arc<StorageExecutionOwner>>,
+) -> Result<FileBackedMapping> {
     let native_exclusion =
         append_policy::NativeExclusion::shared(file_storage_coordination_key(&file, &path)?)?;
-    let _mutation = native_exclusion.begin_mutation()?;
+    let _mutation = native_exclusion.begin_mutation(&requested_owner)?;
     if let Err(error) = validate_mapped_address_window(window, len) {
         if unlink_on_drop {
             cleanup_created_file_path(&file, &path);
@@ -1186,6 +1622,7 @@ fn finish_file_backed_mapping_in_window(
         }
     };
     Ok(FileBackedMapping {
+        requested_owner: std::sync::Mutex::new(requested_owner),
         inner: Arc::new(FileBackedMappingInner {
             native_exclusion,
             #[cfg(test)]
@@ -1844,6 +2281,9 @@ pub(crate) const LINE_FREE: u8 = 0;
 pub(crate) const LINE_MARKED: u8 = 1;
 
 pub(crate) trait MappedRegionSource: core::fmt::Debug + Send + Sync {
+    fn backing_lifetime_pin(&self) -> Result<Arc<StorageBackingPin>> {
+        bail!("mapped source has no authenticated backing lifetime pin")
+    }
     fn storage_coordination_key(&self) -> Result<StorageCoordinationKey> {
         bail!("mapped source has no authenticated backing identity")
     }
@@ -3809,6 +4249,82 @@ pub(crate) struct DaxPmemBlockRegion {
 }
 
 impl DaxPmemBlockRegion {
+    pub(crate) fn new_research_with_execution_owner(
+        payload_blocks: usize,
+        requested: Option<Arc<StorageExecutionOwner>>,
+    ) -> Result<Self> {
+        if payload_blocks == 0 {
+            return Self::with_mapping(
+                DaxPmemMapping::new_research_temp_with_execution_owner(0, requested)?,
+                0,
+            );
+        }
+        let count = dax_pmem_region_blocks_for_payload(payload_blocks)?;
+        let bytes = count
+            .checked_mul(BLOCK_SIZE)
+            .context("owned DAX region length overflow")?;
+        let mut region = Self::with_mapping(
+            DaxPmemMapping::new_research_temp_with_execution_owner(bytes, requested)?,
+            count,
+        )?;
+        region.initialize_region_image()?;
+        Ok(region)
+    }
+    pub(crate) fn create_fsdax_path_with_execution_owner(
+        path: PathBuf,
+        payload_blocks: usize,
+        requested: Option<Arc<StorageExecutionOwner>>,
+    ) -> Result<Self> {
+        let count = dax_pmem_region_blocks_for_payload(payload_blocks)?;
+        let bytes = count
+            .checked_mul(BLOCK_SIZE)
+            .context("owned DAX region length overflow")?;
+        let mut region = Self::with_mapping(
+            DaxPmemMapping::new_fsdax_path_with_execution_owner(path, bytes, requested)?,
+            count,
+        )?;
+        region.initialize_region_image()?;
+        Ok(region)
+    }
+    #[cfg(target_os = "linux")]
+    pub(crate) fn create_fsdax_path_in_window_with_execution_owner(
+        path: PathBuf,
+        payload_blocks: usize,
+        window: MappedAddressWindow,
+        requested: Option<Arc<StorageExecutionOwner>>,
+    ) -> Result<Self> {
+        let count = dax_pmem_region_blocks_for_payload(payload_blocks)?;
+        let bytes = count
+            .checked_mul(BLOCK_SIZE)
+            .context("owned DAX region length overflow")?;
+        let mut region = Self::with_mapping(
+            DaxPmemMapping::new_fsdax_path_in_window_with_execution_owner(
+                path, bytes, window, requested,
+            )?,
+            count,
+        )?;
+        region.initialize_region_image()?;
+        Ok(region)
+    }
+    #[cfg(not(target_os = "linux"))]
+    pub(crate) fn create_fsdax_path_in_window_with_execution_owner(
+        _path: PathBuf,
+        _payload_blocks: usize,
+        _window: MappedAddressWindow,
+        _requested: Option<Arc<StorageExecutionOwner>>,
+    ) -> Result<Self> {
+        bail!("{FIXED_WINDOW_TMEMORY_UNSUPPORTED_MESSAGE}")
+    }
+    #[cfg(not(target_os = "linux"))]
+    pub(crate) fn open_fsdax_path_in_window_with_role_and_execution_owner(
+        _path: PathBuf,
+        _payload_blocks: usize,
+        _window: MappedAddressWindow,
+        _linear_memory: bool,
+        _requested: Option<Arc<StorageExecutionOwner>>,
+    ) -> Result<Self> {
+        bail!("{FIXED_WINDOW_TMEMORY_UNSUPPORTED_MESSAGE}")
+    }
     pub(crate) fn last_log_entry(&self, stream: StreamCursor) -> Result<Option<TxLogEntry>> {
         let block = self
             .streams
@@ -3908,6 +4424,75 @@ impl DaxPmemBlockRegion {
         payload_blocks: usize,
     ) -> Result<Self> {
         Self::open_fsdax_path_with_role(path, payload_blocks, true)
+    }
+
+    pub(crate) fn bind_execution_owner(
+        &self,
+        requested: Option<Arc<StorageExecutionOwner>>,
+    ) -> Result<()> {
+        if let Some(owner) = &requested {
+            owner.claim(vec![self.mapping.mapping.backing_lifetime_pin()?])?;
+        }
+        self.mapping.mapping.bind_execution_owner(requested)?;
+        Ok(())
+    }
+    pub(crate) fn open_fsdax_path_with_role_and_execution_owner(
+        path: PathBuf,
+        payload_blocks: usize,
+        linear_memory: bool,
+        requested: Option<Arc<StorageExecutionOwner>>,
+    ) -> Result<Self> {
+        let mut mapping = DaxPmemMapping::open_existing_fsdax_path(path)?;
+        if let Some(owner) = &requested {
+            owner.claim(vec![mapping.mapping.backing_lifetime_pin()?])?;
+        }
+        mapping.mapping = mapping.mapping.with_execution_owner(requested)?;
+        ensure!(
+            mapping.len() % BLOCK_SIZE == 0,
+            "transactional DAX PMEM block region image length is not block-aligned"
+        );
+        let num_blocks = mapping.len() / BLOCK_SIZE;
+        ensure!(
+            num_blocks >= dax_pmem_region_blocks_for_payload(payload_blocks)?,
+            "transactional DAX PMEM region image is smaller than requested capacity"
+        );
+        let mut region = Self::with_mapping(mapping, num_blocks)?;
+        if linear_memory {
+            region.load_region_image_with_linear_payload(payload_blocks)?;
+        } else {
+            region.load_region_image()?;
+        }
+        Ok(region)
+    }
+    #[cfg(target_os = "linux")]
+    pub(crate) fn open_fsdax_path_in_window_with_role_and_execution_owner(
+        path: PathBuf,
+        payload_blocks: usize,
+        window: MappedAddressWindow,
+        linear_memory: bool,
+        requested: Option<Arc<StorageExecutionOwner>>,
+    ) -> Result<Self> {
+        let mut mapping = DaxPmemMapping::open_existing_fsdax_path_in_window(path, window)?;
+        if let Some(owner) = &requested {
+            owner.claim(vec![mapping.mapping.backing_lifetime_pin()?])?;
+        }
+        mapping.mapping = mapping.mapping.with_execution_owner(requested)?;
+        ensure!(
+            mapping.len() % BLOCK_SIZE == 0,
+            "transactional DAX PMEM block region image length is not block-aligned"
+        );
+        let num_blocks = mapping.len() / BLOCK_SIZE;
+        ensure!(
+            num_blocks >= dax_pmem_region_blocks_for_payload(payload_blocks)?,
+            "transactional DAX PMEM region image is smaller than requested capacity"
+        );
+        let mut region = Self::with_mapping(mapping, num_blocks)?;
+        if linear_memory {
+            region.load_region_image_with_linear_payload(payload_blocks)?;
+        } else {
+            region.load_region_image()?;
+        }
+        Ok(region)
     }
 
     fn open_fsdax_path_with_role(
@@ -5599,7 +6184,7 @@ impl BlockRegionBackend for DaxPmemBlockRegion {
     }
 
     fn mapped_region_source(&self) -> Option<Arc<dyn MappedRegionSource>> {
-        Some(Arc::new(self.mapping.mapping.clone()) as Arc<dyn MappedRegionSource>)
+        Some(Arc::new(self.mapping.mapping.metadata_clone()) as Arc<dyn MappedRegionSource>)
     }
 
     fn grow_to_blocks(&mut self, new_block_count: usize) -> Result<Option<RegionChunk>> {
@@ -5697,6 +6282,51 @@ impl FileBackedMemoryBlockRegion {
         self.line_marks.len()
     }
 
+    pub(crate) fn create_for_execution_owner(
+        path: &Path,
+        num_blocks: u32,
+        owner: Arc<StorageExecutionOwner>,
+    ) -> Result<Self> {
+        let count = usize::try_from(num_blocks)?;
+        ensure!(
+            count >= reserved_metadata_blocks(count)?,
+            "file-backed region lacks reserved metadata blocks"
+        );
+        let mapping = FileBackedMapping::new_path_with_execution_owner(
+            path.to_path_buf(),
+            count
+                .checked_mul(BLOCK_SIZE)
+                .context("owned region length overflow")?,
+            Some(owner),
+        )?;
+        let mut region = Self::with_mapping(mapping, count)?;
+        region.initialize_region_image()?;
+        Ok(region)
+    }
+    #[cfg(target_os = "linux")]
+    pub(crate) fn create_in_window_for_execution_owner(
+        path: &Path,
+        num_blocks: u32,
+        window: MappedAddressWindow,
+        owner: Arc<StorageExecutionOwner>,
+    ) -> Result<Self> {
+        let count = usize::try_from(num_blocks)?;
+        ensure!(
+            count >= reserved_metadata_blocks(count)?,
+            "file-backed region lacks reserved metadata blocks"
+        );
+        let mapping = FileBackedMapping::new_path_in_window_with_execution_owner(
+            path.to_path_buf(),
+            count
+                .checked_mul(BLOCK_SIZE)
+                .context("owned region length overflow")?,
+            window,
+            Some(owner),
+        )?;
+        let mut region = Self::with_mapping(mapping, count)?;
+        region.initialize_region_image()?;
+        Ok(region)
+    }
     pub(crate) fn create_for_test(path: &Path, num_blocks: u32) -> Result<Self> {
         let num_blocks = usize::try_from(num_blocks)
             .context("transactional file-backed region size overflow")?;
@@ -5741,6 +6371,48 @@ impl FileBackedMemoryBlockRegion {
         _window: MappedAddressWindow,
     ) -> Result<Self> {
         bail!("{FIXED_WINDOW_TMEMORY_UNSUPPORTED_MESSAGE}")
+    }
+
+    pub(crate) fn open_with_execution_owner(
+        path: &Path,
+        requested: Option<Arc<StorageExecutionOwner>>,
+    ) -> Result<Self> {
+        let mapping = FileBackedMapping::open_existing_path_with_execution_owner(
+            path.to_path_buf(),
+            requested,
+        )?;
+        Self::open_from_mapping(mapping)
+    }
+    #[cfg(target_os = "linux")]
+    pub(crate) fn open_in_window_with_execution_owner(
+        path: &Path,
+        window: MappedAddressWindow,
+        requested: Option<Arc<StorageExecutionOwner>>,
+    ) -> Result<Self> {
+        let mapping = FileBackedMapping::open_existing_path_in_window_with_execution_owner(
+            path.to_path_buf(),
+            window,
+            requested,
+        )?;
+        Self::open_from_mapping(mapping)
+    }
+    #[cfg(not(target_os = "linux"))]
+    pub(crate) fn open_in_window_with_execution_owner(
+        _path: &Path,
+        _window: MappedAddressWindow,
+        _requested: Option<Arc<StorageExecutionOwner>>,
+    ) -> Result<Self> {
+        bail!("{FIXED_WINDOW_TMEMORY_UNSUPPORTED_MESSAGE}")
+    }
+    pub(crate) fn bind_execution_owner(
+        &self,
+        requested: Option<Arc<StorageExecutionOwner>>,
+    ) -> Result<()> {
+        if let Some(owner) = &requested {
+            owner.claim(vec![self.mapping.backing_lifetime_pin()?])?;
+        }
+        self.mapping.bind_execution_owner(requested)?;
+        Ok(())
     }
 
     pub(crate) fn open_for_test(path: &Path) -> Result<Self> {
@@ -7069,7 +7741,7 @@ impl BlockRegionBackend for FileBackedMemoryBlockRegion {
     }
 
     fn mapped_region_source(&self) -> Option<Arc<dyn MappedRegionSource>> {
-        Some(Arc::new(self.mapping.clone()) as Arc<dyn MappedRegionSource>)
+        Some(Arc::new(self.mapping.metadata_clone()) as Arc<dyn MappedRegionSource>)
     }
 
     fn grow_to_blocks(&mut self, new_block_count: usize) -> Result<Option<RegionChunk>> {

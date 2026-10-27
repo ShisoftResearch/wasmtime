@@ -2,9 +2,10 @@
 
 #![allow(dead_code)]
 
+use super::block_region::StorageExecutionOwner;
 use crate::prelude::*;
 use crate::runtime::transaction::{TMemoryDaxPmemBacking, TMemoryRegionConfig};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 #[cfg(not(target_os = "linux"))]
 use super::block_region::FIXED_WINDOW_TMEMORY_UNSUPPORTED_MESSAGE;
@@ -45,24 +46,49 @@ impl TMemoryRegion {
         byte_capacity: usize,
         backing: TMemoryDaxPmemBacking,
     ) -> Result<Self> {
+        Self::new_dax_pmem_with_execution_owner(
+            byte_capacity,
+            backing,
+            Arc::new(StorageExecutionOwner::new()),
+        )
+    }
+
+    pub(super) fn new_dax_pmem_with_execution_owner(
+        byte_capacity: usize,
+        backing: TMemoryDaxPmemBacking,
+        execution_owner: Arc<StorageExecutionOwner>,
+    ) -> Result<Self> {
         let block_count = byte_capacity.div_ceil(BLOCK_SIZE);
         let (mut backend, use_existing_payload_chunk) = match backing {
-            TMemoryDaxPmemBacking::ResearchTemp => {
-                (DaxPmemBlockRegion::new_research(block_count)?, false)
-            }
+            TMemoryDaxPmemBacking::ResearchTemp => (
+                DaxPmemBlockRegion::new_research_with_execution_owner(
+                    block_count,
+                    Some(execution_owner.clone()),
+                )?,
+                false,
+            ),
             TMemoryDaxPmemBacking::FsDaxPath(path) => (
-                DaxPmemBlockRegion::create_fsdax_path(path, block_count)?,
+                DaxPmemBlockRegion::create_fsdax_path_with_execution_owner(
+                    path,
+                    block_count,
+                    Some(execution_owner.clone()),
+                )?,
                 false,
             ),
             TMemoryDaxPmemBacking::ExistingFsDaxPath(path) => (
-                DaxPmemBlockRegion::open_fsdax_linear_memory_path(path, block_count)?,
+                DaxPmemBlockRegion::open_fsdax_path_with_role_and_execution_owner(
+                    path,
+                    block_count,
+                    true,
+                    Some(execution_owner.clone()),
+                )?,
                 true,
             ),
             TMemoryDaxPmemBacking::FsDaxRegions(regions) => {
-                return Self::new_dax_pmem_regions(byte_capacity, regions, false);
+                return Self::new_dax_pmem_regions(byte_capacity, regions, false, execution_owner);
             }
             TMemoryDaxPmemBacking::ExistingFsDaxRegions(regions) => {
-                return Self::new_dax_pmem_regions(byte_capacity, regions, true);
+                return Self::new_dax_pmem_regions(byte_capacity, regions, true, execution_owner);
             }
         };
         let chunks = if use_existing_payload_chunk {
@@ -85,6 +111,7 @@ impl TMemoryRegion {
         byte_capacity: usize,
         regions: Vec<TMemoryRegionConfig>,
         existing: bool,
+        execution_owner: Arc<StorageExecutionOwner>,
     ) -> Result<Self> {
         let mut children = Vec::with_capacity(regions.len());
         let mut chunks = Vec::new();
@@ -112,16 +139,19 @@ impl TMemoryRegion {
                 reserved_len: region.reserved_len,
             };
             let mut backend = if existing {
-                DaxPmemBlockRegion::open_fsdax_linear_memory_path_in_window(
+                DaxPmemBlockRegion::open_fsdax_path_in_window_with_role_and_execution_owner(
                     region.path,
                     payload_blocks,
                     window,
+                    true,
+                    Some(execution_owner.clone()),
                 )?
             } else {
-                DaxPmemBlockRegion::create_fsdax_path_in_window(
+                DaxPmemBlockRegion::create_fsdax_path_in_window_with_execution_owner(
                     region.path,
                     payload_blocks,
                     window,
+                    Some(execution_owner.clone()),
                 )?
             };
             let child_chunk = backend
@@ -145,8 +175,21 @@ impl TMemoryRegion {
         byte_capacity: usize,
         mode: FileBackedRegionMode,
     ) -> Result<Self> {
+        Self::new_file_backed_with_execution_owner(
+            byte_capacity,
+            mode,
+            Arc::new(StorageExecutionOwner::new()),
+        )
+    }
+
+    pub(super) fn new_file_backed_with_execution_owner(
+        byte_capacity: usize,
+        mode: FileBackedRegionMode,
+        execution_owner: Arc<StorageExecutionOwner>,
+    ) -> Result<Self> {
         let block_count = byte_capacity.div_ceil(BLOCK_SIZE);
-        let mut backend = FileBackedLinearRegion::new(block_count, byte_capacity, mode)?;
+        let mut backend =
+            FileBackedLinearRegion::new(block_count, byte_capacity, mode, execution_owner)?;
         let chunks = if block_count == 0 {
             Vec::new()
         } else {
@@ -162,6 +205,7 @@ impl TMemoryRegion {
         byte_capacity: usize,
         regions: Vec<TMemoryRegionConfig>,
         existing: bool,
+        execution_owner: Arc<StorageExecutionOwner>,
     ) -> Result<Self> {
         let mut children = Vec::with_capacity(regions.len());
         let mut chunks = Vec::new();
@@ -178,9 +222,18 @@ impl TMemoryRegion {
                 reserved_len: region.reserved_len,
             };
             let mut backend = if existing {
-                FileBackedLinearRegion::open_existing_in_window(region.path, window)?
+                FileBackedLinearRegion::open_existing_in_window(
+                    region.path,
+                    window,
+                    execution_owner.clone(),
+                )?
             } else {
-                FileBackedLinearRegion::create_in_window(region.path, usable_blocks, window)?
+                FileBackedLinearRegion::create_in_window(
+                    region.path,
+                    usable_blocks,
+                    window,
+                    execution_owner.clone(),
+                )?
             };
             if backend.num_blocks() == 0 {
                 continue;
@@ -292,9 +345,14 @@ struct FileBackedLinearRegion {
 }
 
 impl FileBackedLinearRegion {
-    fn new(block_count: usize, bytes_len: usize, mode: FileBackedRegionMode) -> Result<Self> {
+    fn new(
+        block_count: usize,
+        bytes_len: usize,
+        mode: FileBackedRegionMode,
+        execution_owner: Arc<StorageExecutionOwner>,
+    ) -> Result<Self> {
         Ok(Self::with_mapping(
-            FileBackedMapping::new(mode, bytes_len)?,
+            FileBackedMapping::new_with_execution_owner(mode, bytes_len, Some(execution_owner))?,
             block_count,
         ))
     }
@@ -312,12 +370,18 @@ impl FileBackedLinearRegion {
         path: std::path::PathBuf,
         block_count: usize,
         window: MappedAddressWindow,
+        execution_owner: Arc<StorageExecutionOwner>,
     ) -> Result<Self> {
         let bytes_len = block_count
             .checked_mul(BLOCK_SIZE)
             .context("transactional linear file-backed region size overflow")?;
         Ok(Self::with_mapping(
-            FileBackedMapping::new_path_in_window(path, bytes_len, window)?,
+            FileBackedMapping::new_path_in_window_with_execution_owner(
+                path,
+                bytes_len,
+                window,
+                Some(execution_owner),
+            )?,
             block_count,
         ))
     }
@@ -327,6 +391,7 @@ impl FileBackedLinearRegion {
         _path: std::path::PathBuf,
         _block_count: usize,
         _window: MappedAddressWindow,
+        _execution_owner: Arc<StorageExecutionOwner>,
     ) -> Result<Self> {
         bail!("{FIXED_WINDOW_TMEMORY_UNSUPPORTED_MESSAGE}")
     }
@@ -335,8 +400,13 @@ impl FileBackedLinearRegion {
     fn open_existing_in_window(
         path: std::path::PathBuf,
         window: MappedAddressWindow,
+        execution_owner: Arc<StorageExecutionOwner>,
     ) -> Result<Self> {
-        let mapping = FileBackedMapping::open_existing_path_in_window(path, window)?;
+        let mapping = FileBackedMapping::open_existing_path_in_window_with_execution_owner(
+            path,
+            window,
+            Some(execution_owner),
+        )?;
         ensure!(
             mapping.len() % BLOCK_SIZE == 0,
             "existing multi-region file-backed tmemory length is not block-aligned"
@@ -349,6 +419,7 @@ impl FileBackedLinearRegion {
     fn open_existing_in_window(
         _path: std::path::PathBuf,
         _window: MappedAddressWindow,
+        _execution_owner: Arc<StorageExecutionOwner>,
     ) -> Result<Self> {
         bail!("{FIXED_WINDOW_TMEMORY_UNSUPPORTED_MESSAGE}")
     }

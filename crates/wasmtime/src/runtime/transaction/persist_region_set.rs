@@ -19,6 +19,7 @@ use crate::runtime::vm::{
     CpuSet, NumaNode, RecoveryOptions, RecoveryParallelism, StorageIncarnation, TxLogEntry,
     current_cpu, node_for_cpu, pin_current_thread,
 };
+use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::cell::Cell;
 use core::sync::atomic::{AtomicUsize, Ordering};
@@ -436,6 +437,15 @@ impl<R> TxDurableLogBackend for MultiRegionDurableLogBackend<R>
 where
     R: DurableRegionStorage,
 {
+    fn bind_execution_owner(
+        &self,
+        owner: Arc<crate::runtime::vm::block_region::StorageExecutionOwner>,
+    ) -> Result<()> {
+        for region in &self.regions {
+            region.bind_execution_owner(owner.clone())?;
+        }
+        Ok(())
+    }
     fn publication_bootstrap_regions(
         &self,
     ) -> Result<Vec<super::persist::publication_binding::PublicationBootstrapRegion>> {
@@ -1247,6 +1257,8 @@ impl MultiRegionDurableLogBackend<crate::runtime::vm::block_region::FileBackedMe
 
 #[cfg(test)]
 mod tests {
+    mod execution_owner_tests;
+    mod linear_execution_owner_tests;
     mod publication_binding_tests;
     mod receipt_tests;
     use super::{
