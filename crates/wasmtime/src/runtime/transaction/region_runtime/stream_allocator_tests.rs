@@ -411,3 +411,170 @@ fn stream_allocator_concurrent_fresh_issuance_is_unique() {
     );
     assert!(snapshot(&runtime).assigned.is_empty());
 }
+
+#[test]
+fn stream_allocator_unsealed_binding_requires_admission_and_preserves_scoped_history() {
+    let runtime = TransactionRegionRuntime::default();
+    let scope = ControlScope {
+        incarnation_high: 1,
+        incarnation_low: 2,
+        region: 0,
+    };
+    let old = runtime.acquire_log_segment().unwrap();
+    let before = snapshot(&runtime);
+    assert!(
+        runtime
+            .bind_unsealed_log_segment_for_scope(old, scope)
+            .is_err()
+    );
+    assert_eq!(snapshot(&runtime), before);
+    let _user = runtime.begin_user_transaction_region().unwrap();
+    assert_eq!(
+        runtime
+            .bind_unsealed_log_segment_for_scope(old, scope)
+            .unwrap(),
+        old
+    );
+    let bound = snapshot(&runtime);
+    assert_eq!(
+        runtime
+            .bind_unsealed_log_segment_for_scope(old, scope)
+            .unwrap(),
+        old
+    );
+    assert_eq!(snapshot(&runtime), bound);
+    let replacement = runtime
+        .bind_unsealed_log_segment_for_scope(old, ControlScope { region: 1, ..scope })
+        .unwrap();
+    assert!(replacement.stream_id > old.stream_id);
+    assert!(snapshot(&runtime).retired.contains(&old.stream_id));
+    let after = snapshot(&runtime);
+    runtime.release_log_segment_reusable(old).unwrap();
+    assert_eq!(snapshot(&runtime), after);
+    assert!(
+        runtime
+            .bind_unsealed_log_segment_for_scope(old, scope)
+            .is_err()
+    );
+    assert_eq!(snapshot(&runtime), after);
+}
+
+#[test]
+fn stream_allocator_unsealed_rejects_selected_floor_and_failed_rebind_is_atomic() {
+    let runtime = TransactionRegionRuntime::default();
+    let scope = ControlScope {
+        incarnation_high: 1,
+        incarnation_low: 2,
+        region: 0,
+    };
+    let old = runtime.acquire_log_segment().unwrap();
+    runtime
+        .restore_durable_stream_allocator(None, [MAX_DURABLE_LOG_SEGMENT_STREAM_ID])
+        .unwrap();
+    {
+        let _user = runtime.begin_user_transaction_region().unwrap();
+        runtime
+            .bind_unsealed_log_segment_for_scope(old, scope)
+            .unwrap();
+        let before = snapshot(&runtime);
+        assert!(
+            runtime
+                .bind_unsealed_log_segment_for_scope(old, ControlScope { region: 1, ..scope })
+                .is_err()
+        );
+        assert_eq!(snapshot(&runtime), before);
+        assert!(
+            runtime
+                .bind_unsealed_log_segment_for_scope(
+                    old,
+                    ControlScope {
+                        incarnation_high: 0,
+                        incarnation_low: 0,
+                        ..scope
+                    }
+                )
+                .is_err()
+        );
+        assert_eq!(snapshot(&runtime), before);
+    }
+    runtime
+        .restore_durable_stream_allocator(Some(MAX_DURABLE_LOG_SEGMENT_STREAM_ID), [])
+        .unwrap();
+    let _user = runtime.begin_user_transaction_region().unwrap();
+    let before = snapshot(&runtime);
+    assert!(
+        runtime
+            .bind_unsealed_log_segment_for_scope(old, scope)
+            .is_err()
+    );
+    assert_eq!(snapshot(&runtime), before);
+}
+
+#[test]
+fn stream_allocator_gc_issuance_authenticates_permit_and_assigns_fresh_scoped_names() {
+    let runtime = TransactionRegionRuntime::default();
+    let scope = ControlScope {
+        incarnation_high: 3,
+        incarnation_low: 4,
+        region: 1,
+    };
+    let other = TransactionRegionRuntime::default();
+    let foreign = other.begin_persistent_gc().unwrap();
+    let before = snapshot(&runtime);
+    assert!(
+        runtime
+            .acquire_gc_log_segment(&foreign, scope, None)
+            .is_err()
+    );
+    assert_eq!(snapshot(&runtime), before);
+    let permit = runtime.begin_persistent_gc().unwrap();
+    let a = runtime
+        .acquire_gc_log_segment(&permit, scope, None)
+        .unwrap();
+    runtime.retire_log_segment_pending_cleanup(a).unwrap();
+    let b = runtime
+        .acquire_gc_log_segment(&permit, scope, None)
+        .unwrap();
+    assert!(b.stream_id > a.stream_id);
+    assert_eq!(
+        runtime
+            .lock_log_segments()
+            .unwrap()
+            .assigned_log_segment_stream_ids[&b.stream_id]
+            .scope,
+        Some(scope)
+    );
+    assert!(snapshot(&runtime).retired.contains(&a.stream_id));
+}
+
+#[test]
+fn stream_allocator_gc_issuance_requires_installed_selected_floor_and_never_bypasses_it() {
+    let (_directory, _region, bundle) = selected_known_fixture();
+    let scope = bundle.contract().regions[0];
+    let runtime = TransactionRegionRuntime::default();
+    {
+        let permit = runtime.begin_persistent_gc().unwrap();
+        let before = snapshot(&runtime);
+        assert!(
+            runtime
+                .acquire_gc_log_segment(&permit, scope, Some(&bundle))
+                .is_err()
+        );
+        assert_eq!(snapshot(&runtime), before);
+    }
+    runtime
+        .restore_durable_stream_allocator(Some(bundle.birth_floor()), [])
+        .unwrap();
+    let permit = runtime.begin_persistent_gc().unwrap();
+    let before = snapshot(&runtime);
+    assert!(
+        runtime
+            .acquire_gc_log_segment(&permit, scope, None)
+            .is_err()
+    );
+    assert_eq!(snapshot(&runtime), before);
+    let stream = runtime
+        .acquire_gc_log_segment(&permit, scope, Some(&bundle))
+        .unwrap();
+    assert!(stream.stream_id >= bundle.birth_floor());
+}

@@ -436,6 +436,29 @@ impl<R> TxDurableLogBackend for MultiRegionDurableLogBackend<R>
 where
     R: DurableRegionStorage,
 {
+    fn prepare_publication_regions(
+        &self,
+    ) -> Result<super::persist::publication_binding::PreparedRegions> {
+        let selected = u32::try_from(self.selected_region_index()?)
+            .context("publication region index overflow")?;
+        let leases = self
+            .regions
+            .iter()
+            .enumerate()
+            .map(|(index, region)| {
+                region.acquire_publication_lease(
+                    u32::try_from(index).context("publication region index overflow")?,
+                )
+            })
+            .collect::<Result<Vec<_>>>()?;
+        Ok(super::persist::publication_binding::PreparedRegions { selected, leases })
+    }
+    fn publication_backend(&mut self, region: u32) -> Result<&mut dyn TxDurableLogBackend> {
+        Ok(self
+            .regions
+            .get_mut(region as usize)
+            .context("bound publication region is missing")?)
+    }
     #[cfg(test)]
     fn force_gc_stream_rollover_for_test(
         &mut self,
@@ -1211,6 +1234,7 @@ impl MultiRegionDurableLogBackend<crate::runtime::vm::block_region::FileBackedMe
 
 #[cfg(test)]
 mod tests {
+    mod publication_binding_tests;
     mod receipt_tests;
     use super::{
         MultiRegionDurableLogBackend, RegionPlacement, RegionSelection,

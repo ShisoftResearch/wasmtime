@@ -2,6 +2,8 @@
 
 #![allow(dead_code)]
 
+mod append_policy;
+pub(crate) use append_policy::{AppendPolicyRevision, AppendPolicySlot, OwnedAppendLease};
 mod append_receipt;
 pub(crate) use append_receipt::NativeLogAppendReceipt;
 #[cfg(test)]
@@ -16,11 +18,14 @@ mod terminal_tail_tests;
 #[cfg(test)]
 pub(crate) use super::durable_log::BlockMeta as GcBlockMeta;
 #[cfg(test)]
-pub(crate) use super::recovery::control::semantic::birth_tests::selected_known_fixture;
+pub(crate) use super::recovery::control::semantic::birth_tests::{
+    selected_known_fixture, selected_two_region_fixture,
+};
 pub(crate) use super::recovery::{
     certificates::capture_copy_certificates,
     closed_cuts::is_application_log_stream,
     control::semantic::{SelectedStreamReplay, StreamReplayKind, ValidatedControlBundle},
+    control::{GC_CARRIER_STREAM, GC_CONTROL_STREAM, attempts::ControlAllocationFrontiers},
     copy_origins::{OrdinaryCopyOrigin, capture_copy_origins},
     discover_streams, recover_region_part, recover_region_with_region_index,
 };
@@ -3660,6 +3665,8 @@ pub(crate) struct DaxPmemBlockRegion {
     streams: BTreeMap<u32, StreamState>,
     linear_payload_chunk: Option<RegionChunk>,
     raw_copy_slot: Arc<gc_copy::RawCopySlot>,
+    append_policy_revision: AppendPolicyRevision,
+    append_policy_slot: std::sync::OnceLock<Arc<AppendPolicySlot>>,
 }
 
 impl DaxPmemBlockRegion {
@@ -3691,6 +3698,8 @@ impl DaxPmemBlockRegion {
                 line_count
             ],
             streams: BTreeMap::new(),
+            append_policy_slot: std::sync::OnceLock::new(),
+            append_policy_revision: AppendPolicyRevision::default(),
             raw_copy_slot: Arc::new(gc_copy::RawCopySlot::default()),
             linear_payload_chunk: None,
         })
@@ -3952,6 +3961,10 @@ impl DaxPmemBlockRegion {
         stream: StreamCursor,
         bytes: &[u8],
     ) -> Result<bool> {
+        self.policy_check_data_kind(stream.stream_id, block_kind_for_data_record(bytes)?)?;
+        if self.policy_requires_refresh(stream.stream_id)? {
+            return Ok(true);
+        }
         let kind = block_kind_for_data_record(bytes)?;
         let state = self.streams.get(&stream.stream_id).with_context(|| {
             format!("transactional stream {} is not allocated", stream.stream_id)
@@ -3978,6 +3991,10 @@ impl DaxPmemBlockRegion {
         &self,
         stream: StreamCursor,
     ) -> Result<bool> {
+        self.policy_check_log_role(stream.stream_id)?;
+        if self.policy_requires_refresh(stream.stream_id)? {
+            return Ok(true);
+        }
         let state = self.streams.get(&stream.stream_id).with_context(|| {
             format!("transactional stream {} is not allocated", stream.stream_id)
         })?;
@@ -4007,6 +4024,8 @@ impl DaxPmemBlockRegion {
         stream: StreamCursor,
         bytes: &[u8],
     ) -> Result<DataRecordLocation> {
+        self.policy_check_data_kind(stream.stream_id, block_kind_for_data_record(bytes)?)?;
+        self.policy_before_append(stream.stream_id)?;
         let kind = block_kind_for_data_record(bytes)?;
         let mut state = *self.streams.get(&stream.stream_id).with_context(|| {
             format!("transactional stream {} is not allocated", stream.stream_id)
@@ -4106,6 +4125,8 @@ impl DaxPmemBlockRegion {
         stream: StreamCursor,
         entry: TxLogEntry,
     ) -> Result<u32> {
+        self.policy_check_log_role(stream.stream_id)?;
+        self.policy_before_append(stream.stream_id)?;
         let mut state = *self.streams.get(&stream.stream_id).with_context(|| {
             format!("transactional stream {} is not allocated", stream.stream_id)
         })?;
@@ -4189,6 +4210,8 @@ impl DaxPmemBlockRegion {
         stream: StreamCursor,
         receipt: NativeLogAppendReceipt,
     ) -> Result<u32> {
+        self.policy_check_log_role(stream.stream_id)?;
+        self.policy_before_lp(stream.stream_id, receipt)?;
         let state = *self.streams.get(&stream.stream_id).with_context(|| {
             format!("transactional stream {} is not allocated", stream.stream_id)
         })?;
@@ -4241,6 +4264,7 @@ impl DaxPmemBlockRegion {
     }
 
     pub(crate) fn alloc_log_block(&mut self, stream_id: u32, block_seq: u32) -> Result<u32> {
+        self.policy_before_allocation(stream_id, block_seq, true)?;
         let chunk = self.alloc_chunk_for_kind(1, BlockKind::Log, stream_id)?;
         let start_block = u32::try_from(chunk.start_block())
             .context("transactional log block start block overflow")?;
@@ -4280,6 +4304,8 @@ impl DaxPmemBlockRegion {
         kind: BlockKind,
         total_bytes: usize,
     ) -> Result<u32> {
+        self.policy_check_data_kind(stream_id, kind)?;
+        self.policy_before_allocation(stream_id, chunk_seq, false)?;
         let chunk_blocks = match class {
             DataChunkClass::Small | DataChunkClass::Medium => 1,
             DataChunkClass::Large => self.required_data_chunk_blocks(total_bytes)?,
@@ -4803,6 +4829,7 @@ impl DaxPmemBlockRegion {
     }
 
     fn rebuild_state_from_image(&mut self) -> Result<()> {
+        let (policy_revision, policy_states) = self.prepare_policy_refresh()?;
         self.gc_validate_live_copy_before_rebuild()?;
         let reserved_metadata_blocks = reserved_metadata_blocks(self.num_blocks())?;
         // Global preflight precedes every repair write and allocator mutation.
@@ -4960,6 +4987,10 @@ impl DaxPmemBlockRegion {
                 .current_log_block_start = Some(start_block);
         }
 
+        if let Some(states) = policy_states {
+            self.streams = states;
+        }
+        self.append_policy_revision = policy_revision;
         self.gc_finish_copy_rebuild()?;
         Ok(())
     }
@@ -5362,6 +5393,8 @@ pub(crate) struct FileBackedMemoryBlockRegion {
     line_marks: Vec<LineMark>,
     streams: BTreeMap<u32, StreamState>,
     raw_copy_slot: Arc<gc_copy::RawCopySlot>,
+    append_policy_revision: AppendPolicyRevision,
+    append_policy_slot: std::sync::OnceLock<Arc<AppendPolicySlot>>,
 }
 
 impl FileBackedMemoryBlockRegion {
@@ -5393,6 +5426,8 @@ impl FileBackedMemoryBlockRegion {
                 line_count
             ],
             streams: BTreeMap::new(),
+            append_policy_slot: std::sync::OnceLock::new(),
+            append_policy_revision: AppendPolicyRevision::default(),
             raw_copy_slot: Arc::new(gc_copy::RawCopySlot::default()),
         })
     }
@@ -5578,6 +5613,7 @@ impl FileBackedMemoryBlockRegion {
     }
 
     pub(crate) fn alloc_log_block(&mut self, stream_id: u32, block_seq: u32) -> Result<u32> {
+        self.policy_before_allocation(stream_id, block_seq, true)?;
         let chunk = self.alloc_chunk_for_kind(1, BlockKind::Log, stream_id)?;
         let start_block = u32::try_from(chunk.start_block())
             .context("transactional log block start block overflow")?;
@@ -5637,6 +5673,10 @@ impl FileBackedMemoryBlockRegion {
         stream: StreamCursor,
         bytes: &[u8],
     ) -> Result<bool> {
+        self.policy_check_data_kind(stream.stream_id, block_kind_for_data_record(bytes)?)?;
+        if self.policy_requires_refresh(stream.stream_id)? {
+            return Ok(true);
+        }
         let kind = block_kind_for_data_record(bytes)?;
         let state = self.streams.get(&stream.stream_id).with_context(|| {
             format!("transactional stream {} is not allocated", stream.stream_id)
@@ -5663,6 +5703,10 @@ impl FileBackedMemoryBlockRegion {
         &self,
         stream: StreamCursor,
     ) -> Result<bool> {
+        self.policy_check_log_role(stream.stream_id)?;
+        if self.policy_requires_refresh(stream.stream_id)? {
+            return Ok(true);
+        }
         let state = self.streams.get(&stream.stream_id).with_context(|| {
             format!("transactional stream {} is not allocated", stream.stream_id)
         })?;
@@ -5692,6 +5736,8 @@ impl FileBackedMemoryBlockRegion {
         stream: StreamCursor,
         bytes: &[u8],
     ) -> Result<DataRecordLocation> {
+        self.policy_check_data_kind(stream.stream_id, block_kind_for_data_record(bytes)?)?;
+        self.policy_before_append(stream.stream_id)?;
         let kind = block_kind_for_data_record(bytes)?;
         let mut state = *self.streams.get(&stream.stream_id).with_context(|| {
             format!("transactional stream {} is not allocated", stream.stream_id)
@@ -5791,6 +5837,8 @@ impl FileBackedMemoryBlockRegion {
         stream: StreamCursor,
         entry: TxLogEntry,
     ) -> Result<u32> {
+        self.policy_check_log_role(stream.stream_id)?;
+        self.policy_before_append(stream.stream_id)?;
         let mut state = *self.streams.get(&stream.stream_id).with_context(|| {
             format!("transactional stream {} is not allocated", stream.stream_id)
         })?;
@@ -5874,6 +5922,8 @@ impl FileBackedMemoryBlockRegion {
         stream: StreamCursor,
         receipt: NativeLogAppendReceipt,
     ) -> Result<u32> {
+        self.policy_check_log_role(stream.stream_id)?;
+        self.policy_before_lp(stream.stream_id, receipt)?;
         let state = *self.streams.get(&stream.stream_id).with_context(|| {
             format!("transactional stream {} is not allocated", stream.stream_id)
         })?;
@@ -6254,6 +6304,7 @@ impl FileBackedMemoryBlockRegion {
     }
 
     fn rebuild_state_from_image(&mut self) -> Result<()> {
+        let (policy_revision, policy_states) = self.prepare_policy_refresh()?;
         self.gc_validate_live_copy_before_rebuild()?;
         let reserved_metadata_blocks = reserved_metadata_blocks(self.num_blocks())?;
         // Global preflight precedes every repair write and allocator mutation.
@@ -6391,6 +6442,10 @@ impl FileBackedMemoryBlockRegion {
                 .current_log_block_start = Some(start_block);
         }
 
+        if let Some(states) = policy_states {
+            self.streams = states;
+        }
+        self.append_policy_revision = policy_revision;
         self.gc_finish_copy_rebuild()?;
         Ok(())
     }
@@ -6436,6 +6491,8 @@ impl FileBackedMemoryBlockRegion {
         kind: BlockKind,
         total_bytes: usize,
     ) -> Result<u32> {
+        self.policy_check_data_kind(stream_id, kind)?;
+        self.policy_before_allocation(stream_id, chunk_seq, false)?;
         let chunk_blocks = match class {
             DataChunkClass::Small | DataChunkClass::Medium => 1,
             DataChunkClass::Large => self.required_data_chunk_blocks(total_bytes)?,

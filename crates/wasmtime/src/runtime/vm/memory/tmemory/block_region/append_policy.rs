@@ -1,0 +1,678 @@
+//! Process-local writer coordination derived from selected control authority.
+//! No disk selection or production recovery activation occurs here.
+use super::super::recovery::committed_scan::CommittedStreamCursor;
+use super::super::recovery::control::PhysicalInventory;
+use super::super::recovery::control::{CertifiedResume, semantic::is_prefix_eligible_stream};
+use super::*;
+use crate::runtime::transaction::persist::gc_control::{
+    CapturedStreamState, ControlBatchId, ControlScope,
+};
+use std::sync::{Mutex, OnceLock, Weak};
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct AppendPolicyRevision {
+    pub(crate) revision: u64,
+    pub(crate) batch: Option<ControlBatchId>,
+}
+
+#[derive(Debug)]
+pub(crate) struct RegionAppendPolicy {
+    backing: StorageCoordinationKey,
+    scope: ControlScope,
+    selected: Arc<ValidatedControlBundle>,
+}
+impl RegionAppendPolicy {
+    fn captured(&self, stream: u32) -> Option<&CapturedStreamState> {
+        self.selected
+            .streams()
+            .find(|c| c.scope == self.scope && c.stream == stream)
+            .map(|c| &c.state)
+    }
+    fn check_stream(&self, physical_stream: u32) -> Result<()> {
+        let stream = physical_stream & 0x3fff_ffff;
+        ensure!(physical_stream >> 30 != 3, "unsupported append data role");
+        ensure!(
+            self.captured(stream).is_some()
+                || (is_application_log_stream(stream) && stream >= self.selected.birth_floor()),
+            "append stream is neither captured nor an authenticated untrimmed birth"
+        );
+        Ok(())
+    }
+    fn check_lp(&self, stream: u32, sequence: u32, entry: u32) -> Result<()> {
+        self.check_stream(stream)?;
+        if matches!(self.captured(stream), Some(CapturedStreamState::Closed(_)))
+            && is_prefix_eligible_stream(stream)?
+        {
+            let start = self
+                .selected
+                .replay_start(self.scope, stream)?
+                .context("closed append stream lacks certified start")?;
+            let cut = start.closed();
+            let allowed = match start.resume() {
+                CertifiedResume::RetainedBoundary => {
+                    sequence > cut.block_sequence
+                        || (sequence == cut.block_sequence && entry >= cut.next_entry)
+                }
+                CertifiedResume::RequiredTail(p) => sequence >= p.sequence,
+                CertifiedResume::EmptyFrontier {
+                    next_log_sequence, ..
+                } => sequence >= next_log_sequence,
+            };
+            ensure!(
+                allowed,
+                "append LP is covered by selected control authority"
+            );
+        }
+        Ok(())
+    }
+
+    /// Stage the complete writer state before repair, orphan cleanup or
+    /// allocator reset. This reads metadata, never object bodies or transaction
+    /// contents. A provisional tail is allowed; a missing required tail isn't.
+    fn refresh_states(
+        &self,
+        view: &BlockRegionBackendView<'_>,
+    ) -> Result<BTreeMap<u32, StreamState>> {
+        let physical = PhysicalInventory::scan(view, self.scope.region)?;
+        ensure!(physical.scope == self.scope, "append refresh scope changed");
+        let empty = Default::default();
+        let mut ids: BTreeSet<u32> = physical.streams.keys().copied().collect();
+        ids.extend(
+            self.selected
+                .streams()
+                .filter(|c| c.scope == self.scope)
+                .map(|c| c.stream),
+        );
+        let mut states = BTreeMap::new();
+        for stream in ids {
+            self.check_stream(stream)?;
+            let actual = physical.streams.get(&stream).unwrap_or(&empty);
+            let captured = self.captured(stream);
+            let (log_floor, object_floor, undo_floor, log_minimum, _prefix_permission) =
+                match captured {
+                    Some(CapturedStreamState::Closed(cut)) => {
+                        let eligible = is_prefix_eligible_stream(stream)?;
+                        let next = cut
+                            .closed
+                            .sequence
+                            .checked_add(1)
+                            .context("append log floor overflow")?;
+                        let minimum = if eligible {
+                            let start = self
+                                .selected
+                                .replay_start(self.scope, stream)?
+                                .context("closed append stream lacks certified start")?;
+                            CommittedStreamCursor::from_certified_start(
+                                view,
+                                self.scope.region,
+                                actual,
+                                &start,
+                            )?;
+                            Some(match start.resume() {
+                                CertifiedResume::RetainedBoundary => cut.closed.sequence,
+                                CertifiedResume::RequiredTail(p) => p.sequence,
+                                CertifiedResume::EmptyFrontier {
+                                    next_log_sequence, ..
+                                } => next_log_sequence,
+                            })
+                        } else {
+                            None
+                        };
+                        (
+                            next,
+                            cut.next_object_data_sequence,
+                            cut.next_undo_data_sequence,
+                            minimum,
+                            eligible,
+                        )
+                    }
+                    Some(CapturedStreamState::GenesisRetained {
+                        first_log,
+                        next_log_sequence,
+                        next_object_data_sequence,
+                        next_undo_data_sequence,
+                    }) => {
+                        if let Some(anchor) = first_log {
+                            let first = actual
+                                .logs
+                                .first()
+                                .context("append genesis anchor missing")?;
+                            ensure!(
+                                first.block == anchor.block
+                                    && first.generation == anchor.generation
+                                    && first.sequence == anchor.sequence,
+                                "append genesis anchor changed"
+                            );
+                        }
+                        (
+                            *next_log_sequence,
+                            *next_object_data_sequence,
+                            *next_undo_data_sequence,
+                            None,
+                            false,
+                        )
+                    }
+                    None => (0, 0, 0, None, false),
+                };
+            // Genesis and retained maintenance have no prefix permission.
+            if log_minimum.is_none() {
+                ensure!(
+                    actual.logs.first().is_none_or(|b| b.sequence == 0)
+                        && actual
+                            .logs
+                            .windows(2)
+                            .all(|p| p[0].sequence.checked_add(1) == Some(p[1].sequence)),
+                    "untrimmed append log has a missing prefix or gap"
+                );
+                if let Some(previous) = self.selected.inventory(self.scope)?.streams.get(&stream) {
+                    for old in &previous.logs {
+                        ensure!(
+                            actual.logs.iter().any(|b| b.block == old.block
+                                && b.generation == old.generation
+                                && b.sequence == old.sequence),
+                            "retained append log identity missing"
+                        );
+                    }
+                    // GC_COPY contains raw replacement records, not the
+                    // certificate log. Its observed chunks are not semantic
+                    // dependencies: a later committed certificate and seal
+                    // can supersede a predecessor before this backend refreshes.
+                    // Keep log checks above and allocation floors below; those
+                    // neither pin obsolete bodies nor authorize retirement.
+                    if !is_prefix_eligible_stream(stream)?
+                        && stream != crate::runtime::transaction::GC_COPY_STREAM
+                    {
+                        for (seq, addr) in &previous.object_chunks {
+                            ensure!(
+                                actual.object_chunks.get(seq) == Some(addr),
+                                "retained object chunk identity missing"
+                            );
+                        }
+                        for (seq, addr) in &previous.undo_chunks {
+                            ensure!(
+                                actual.undo_chunks.get(seq) == Some(addr),
+                                "retained undo chunk identity missing"
+                            );
+                        }
+                    }
+                }
+            }
+            let next_log = actual.next_log_sequence.max(log_floor);
+            let log_tail = actual
+                .logs
+                .last()
+                .filter(|b| {
+                    b.sequence.checked_add(1) == Some(next_log)
+                        && log_minimum.is_none_or(|minimum| b.sequence >= minimum)
+                })
+                .map(|b| b.block);
+            let log_tail = match log_tail {
+                Some(block) if view.log_block_header(block)?.next_block == NO_NEXT_BLOCK => {
+                    Some(block)
+                }
+                _ => None,
+            };
+            states.insert(
+                stream,
+                StreamState {
+                    next_log_block_seq: next_log,
+                    current_log_block_start: log_tail,
+                    ..StreamState::default()
+                },
+            );
+            for (tag, floor, chunks, observed) in [
+                (
+                    0x4000_0000,
+                    object_floor,
+                    &actual.object_chunks,
+                    actual.next_object_sequence,
+                ),
+                (
+                    0x8000_0000,
+                    undo_floor,
+                    &actual.undo_chunks,
+                    actual.next_undo_sequence,
+                ),
+            ] {
+                let next = floor.max(observed);
+                let tail = chunks
+                    .last_key_value()
+                    .filter(|(seq, _)| {
+                        seq.checked_add(1) == Some(next) && (captured.is_none() || **seq >= floor)
+                    })
+                    .map(|(_, (block, _))| *block);
+                let tail = match tail {
+                    Some(block) if view.data_chunk_header(block)?.next_chunk == NO_NEXT_BLOCK => {
+                        Some(block)
+                    }
+                    _ => None,
+                };
+                states.insert(
+                    tag | stream,
+                    StreamState {
+                        next_data_chunk_seq: next,
+                        current_data_chunk_start: tail,
+                        ..StreamState::default()
+                    },
+                );
+            }
+        }
+        Ok(states)
+    }
+    pub(crate) fn selected(&self) -> &ValidatedControlBundle {
+        &self.selected
+    }
+    pub(crate) fn scope(&self) -> ControlScope {
+        self.scope
+    }
+    fn derive(
+        backing: StorageCoordinationKey,
+        view: &BlockRegionBackendView<'_>,
+        region: u32,
+        selected: Arc<ValidatedControlBundle>,
+    ) -> Result<Arc<Self>> {
+        let physical = PhysicalInventory::scan(view, region)?;
+        selected.validate_inventory(view, &physical)?;
+        selected.inventory(physical.scope)?;
+        Ok(Arc::new(Self {
+            backing,
+            scope: physical.scope,
+            selected,
+        }))
+    }
+}
+
+#[derive(Debug, Default)]
+struct SharedState {
+    revision: AppendPolicyRevision,
+    policy: Option<Arc<RegionAppendPolicy>>,
+    scope: Option<ControlScope>,
+    active_writers: u64,
+    recovery_required: bool,
+    authority_required: bool,
+    // Refreshed under the existing storage-operation lock. Any refresh or
+    // control allocation invalidates this shared negative observation.
+    unsealed_verified: bool,
+}
+
+#[derive(Debug)]
+pub(crate) struct AppendPolicySlot {
+    backing: StorageCoordinationKey,
+    incarnation: StorageIncarnation,
+    state: Mutex<SharedState>,
+}
+
+type Registry = BTreeMap<(StorageCoordinationKey, StorageIncarnation), Weak<AppendPolicySlot>>;
+static SLOTS: OnceLock<Mutex<Registry>> = OnceLock::new();
+
+impl AppendPolicySlot {
+    fn shared(
+        backing: StorageCoordinationKey,
+        incarnation: StorageIncarnation,
+    ) -> Result<Arc<Self>> {
+        let mut registry = SLOTS
+            .get_or_init(|| Mutex::new(BTreeMap::new()))
+            .lock()
+            .map_err(|_| crate::format_err!("append policy registry poisoned"))?;
+        let key = (backing.clone(), incarnation);
+        if let Some(slot) = registry.get(&key).and_then(Weak::upgrade) {
+            return Ok(slot);
+        }
+        let slot = Arc::new(Self {
+            backing,
+            incarnation,
+            state: Mutex::new(SharedState::default()),
+        });
+        registry.insert(key, Arc::downgrade(&slot));
+        Ok(slot)
+    }
+    fn lock(&self) -> Result<std::sync::MutexGuard<'_, SharedState>> {
+        self.state
+            .lock()
+            .map_err(|_| crate::format_err!("append policy coordinator poisoned"))
+    }
+    pub(crate) fn revision(&self) -> Result<AppendPolicyRevision> {
+        Ok(self.lock()?.revision)
+    }
+    #[cfg(test)]
+    pub(crate) fn active_writers_for_test(&self) -> Result<u64> {
+        Ok(self.lock()?.active_writers)
+    }
+    pub(crate) fn policy(&self) -> Result<Option<Arc<RegionAppendPolicy>>> {
+        Ok(self.lock()?.policy.clone())
+    }
+    pub(crate) fn acquire_writer(
+        self: &Arc<Self>,
+        scope: ControlScope,
+    ) -> Result<OwnedAppendLease> {
+        ensure!(
+            scope.incarnation_high == self.incarnation.high
+                && scope.incarnation_low == self.incarnation.low,
+            "append lease incarnation mismatch"
+        );
+        let mut state = self.lock()?;
+        ensure!(
+            !state.recovery_required,
+            "append coordinator requires publication recovery"
+        );
+        ensure!(
+            state.policy.is_some() || !state.authority_required,
+            "control authority requires validated append policy installation"
+        );
+        ensure!(
+            state.scope.is_none_or(|bound| bound == scope),
+            "append lease region binding mismatch"
+        );
+        let active = state
+            .active_writers
+            .checked_add(1)
+            .context("append lease counter overflow")?;
+        let lease = OwnedAppendLease {
+            slot: self.clone(),
+            scope,
+            revision: state.revision,
+            policy: state.policy.clone(),
+        };
+        state.active_writers = active;
+        state.scope = Some(scope);
+        Ok(lease)
+    }
+    pub(crate) fn install(&self, policy: Arc<RegionAppendPolicy>) -> Result<AppendPolicyRevision> {
+        ensure!(
+            policy.backing == self.backing
+                && policy.scope.incarnation_high == self.incarnation.high
+                && policy.scope.incarnation_low == self.incarnation.low,
+            "append policy backing mismatch"
+        );
+        let mut state = self.lock()?;
+        ensure!(
+            !state.recovery_required,
+            "publication recovery must precede policy installation"
+        );
+        ensure!(
+            state.scope.is_none_or(|scope| scope == policy.scope),
+            "append policy region binding mismatch"
+        );
+        if let Some(old) = &state.policy {
+            let a = old.selected.id();
+            let b = policy.selected.id();
+            ensure!(
+                a.scope == b.scope && b.serial >= a.serial && (b.serial != a.serial || b == a),
+                "append policy selected batch regressed or conflicted"
+            );
+            if a == b {
+                return Ok(state.revision);
+            }
+        }
+        ensure!(
+            state.active_writers == 0,
+            "live append leases prevent policy replacement"
+        );
+        let revision = AppendPolicyRevision {
+            revision: state
+                .revision
+                .revision
+                .checked_add(1)
+                .context("append policy revision exhausted")?,
+            batch: Some(policy.selected.id()),
+        };
+        state.scope = Some(policy.scope);
+        state.policy = Some(policy);
+        state.revision = revision;
+        Ok(revision)
+    }
+    fn verify_unsealed(&self, view: &BlockRegionBackendView<'_>) -> Result<()> {
+        {
+            let state = self.lock()?;
+            if state.policy.is_some() || state.unsealed_verified {
+                return Ok(());
+            }
+            ensure!(
+                !state.authority_required,
+                "control headers require validated append policy; unsealed fallback rejected"
+            );
+        }
+        let mapped = MappedGcReadBackend::from_view(view)?;
+        let actual = BlockRegionBackendView::new(&mapped);
+        for block in 0..actual.num_blocks() {
+            let meta = actual.block_meta(u32::try_from(block)?)?;
+            if !meta.is_active_or_sealed()? {
+                continue;
+            }
+            let control = match meta.kind()? {
+                BlockKind::Log => {
+                    matches!(meta.owner_thread, GC_CONTROL_STREAM | GC_CARRIER_STREAM)
+                }
+                BlockKind::ObjectData => matches!(
+                    meta.owner_thread & 0x3fff_ffff,
+                    GC_CONTROL_STREAM | GC_CARRIER_STREAM
+                ),
+                _ => false,
+            };
+            if control {
+                self.lock()?.authority_required = true;
+                break;
+            }
+        }
+        let mut state = self.lock()?;
+        ensure!(
+            state.policy.is_some() || !state.authority_required,
+            "control headers require validated append policy; unsealed fallback rejected"
+        );
+        state.unsealed_verified = true;
+        Ok(())
+    }
+    fn invalidate_unsealed(&self, control_allocation: bool) -> Result<()> {
+        let mut state = self.lock()?;
+        state.unsealed_verified = false;
+        state.authority_required |= control_allocation;
+        Ok(())
+    }
+    fn writer_state(&self) -> Result<(AppendPolicyRevision, Option<Arc<RegionAppendPolicy>>)> {
+        let state = self.lock()?;
+        ensure!(
+            !state.recovery_required,
+            "append coordinator requires publication recovery"
+        );
+        Ok((state.revision, state.policy.clone()))
+    }
+}
+
+#[derive(Debug)]
+#[must_use = "the append lease retains cohort admission until publication terminal handling"]
+pub(crate) struct OwnedAppendLease {
+    slot: Arc<AppendPolicySlot>,
+    scope: ControlScope,
+    revision: AppendPolicyRevision,
+    policy: Option<Arc<RegionAppendPolicy>>,
+}
+impl OwnedAppendLease {
+    pub(crate) fn scope(&self) -> ControlScope {
+        self.scope
+    }
+    pub(crate) fn revision(&self) -> AppendPolicyRevision {
+        self.revision
+    }
+    pub(crate) fn selected(&self) -> Option<&ValidatedControlBundle> {
+        self.policy.as_deref().map(RegionAppendPolicy::selected)
+    }
+    pub(crate) fn policy(&self) -> Option<&Arc<RegionAppendPolicy>> {
+        self.policy.as_ref()
+    }
+    pub(crate) fn validate(&self) -> Result<()> {
+        let state = self.slot.lock()?;
+        ensure!(
+            !state.recovery_required
+                && state.revision == self.revision
+                && state.scope == Some(self.scope),
+            "append lease no longer matches installed authority"
+        );
+        Ok(())
+    }
+    pub(crate) fn mark_recovery_required(&self) -> Result<()> {
+        self.slot.lock()?.recovery_required = true;
+        Ok(())
+    }
+}
+impl Drop for OwnedAppendLease {
+    fn drop(&mut self) {
+        let mut state = self.slot.state.lock().unwrap_or_else(|e| e.into_inner());
+        state.active_writers = state
+            .active_writers
+            .checked_sub(1)
+            .expect("append lease released twice");
+    }
+}
+
+macro_rules! native_policy_accessors {
+    ($region:ty, $backing:expr) => {
+        impl $region {
+            fn raw_append_policy_slot(&self) -> Result<Arc<AppendPolicySlot>> {
+                let backing = ($backing)(self)?;
+                let incarnation = self.storage_incarnation()?;
+                let candidate = AppendPolicySlot::shared(backing.clone(), incarnation)?;
+                let slot = self.append_policy_slot.get_or_init(|| candidate);
+                ensure!(
+                    slot.backing == backing && slot.incarnation == incarnation,
+                    "native append backing changed"
+                );
+                Ok(slot.clone())
+            }
+            pub(crate) fn append_policy_slot(&self) -> Result<Arc<AppendPolicySlot>> {
+                let slot = self.raw_append_policy_slot()?;
+                slot.verify_unsealed(&self.view())?;
+                Ok(slot)
+            }
+            pub(crate) fn prepare_append_policy(
+                &self,
+                selected: Arc<ValidatedControlBundle>,
+                region: u32,
+            ) -> Result<Arc<RegionAppendPolicy>> {
+                RegionAppendPolicy::derive(($backing)(self)?, &self.view(), region, selected)
+            }
+            pub(crate) fn install_append_policy(
+                &self,
+                policy: Arc<RegionAppendPolicy>,
+            ) -> Result<AppendPolicyRevision> {
+                self.raw_append_policy_slot()?.install(policy)
+            }
+            pub(super) fn prepare_policy_refresh(
+                &self,
+            ) -> Result<(AppendPolicyRevision, Option<BTreeMap<u32, StreamState>>)> {
+                let slot = self.raw_append_policy_slot()?;
+                slot.invalidate_unsealed(false)?;
+                let (revision, policy) = slot.writer_state()?;
+                let states = policy
+                    .map(|policy| policy.refresh_states(&self.view()))
+                    .transpose()?;
+                Ok((revision, states))
+            }
+            /// A changed shared revision follows the existing locked-refresh
+            /// route before allocating. Direct paths never normalize stale RAM
+            /// state silently after another alias installs authority.
+            pub(super) fn policy_requires_refresh(&self, stream: u32) -> Result<bool> {
+                let slot = self.raw_append_policy_slot()?;
+                let (revision, policy) = slot.writer_state()?;
+                if let Some(policy) = policy {
+                    policy.check_stream(stream)?;
+                    return Ok(revision != self.append_policy_revision);
+                }
+                if is_application_log_stream(stream & 0x3fff_ffff) {
+                    slot.verify_unsealed(&self.view())?;
+                }
+                Ok(false)
+            }
+            pub(super) fn policy_before_append(&self, stream: u32) -> Result<()> {
+                ensure!(
+                    !self.policy_requires_refresh(stream)?,
+                    "append policy revision changed; locked refresh required"
+                );
+                Ok(())
+            }
+            pub(super) fn policy_check_data_kind(
+                &self,
+                stream: u32,
+                kind: BlockKind,
+            ) -> Result<()> {
+                if self.raw_append_policy_slot()?.policy()?.is_some() {
+                    let expected = match kind {
+                        BlockKind::ObjectData => 1,
+                        BlockKind::LinearUndo => 2,
+                        _ => bail!("unsupported append data kind"),
+                    };
+                    ensure!(
+                        stream >> 30 == expected,
+                        "append data namespace does not match record kind"
+                    );
+                }
+                Ok(())
+            }
+            pub(super) fn policy_check_log_role(&self, stream: u32) -> Result<()> {
+                if self.raw_append_policy_slot()?.policy()?.is_some() {
+                    ensure!(
+                        stream >> 30 == 0,
+                        "append log namespace carries a data role"
+                    );
+                }
+                Ok(())
+            }
+            pub(super) fn policy_before_allocation(
+                &self,
+                stream: u32,
+                sequence: u32,
+                log: bool,
+            ) -> Result<()> {
+                self.policy_before_append(stream)?;
+                let slot = self.raw_append_policy_slot()?;
+                if slot.policy()?.is_some() {
+                    ensure!(
+                        if log {
+                            stream >> 30 == 0
+                        } else {
+                            matches!(stream >> 30, 1 | 2)
+                        },
+                        "append allocation namespace does not match role"
+                    );
+                    let state = self.streams.get(&stream).copied().unwrap_or_default();
+                    let expected = if log {
+                        state.next_log_block_seq
+                    } else {
+                        state.next_data_chunk_seq
+                    };
+                    ensure!(
+                        sequence == expected,
+                        "append allocation does not match restored sequence floor"
+                    );
+                }
+                if matches!(stream & 0x3fff_ffff, GC_CONTROL_STREAM | GC_CARRIER_STREAM) {
+                    // Before metadata can become visible through any alias.
+                    // Failure retains conservative authority-required state.
+                    slot.invalidate_unsealed(true)?;
+                }
+                Ok(())
+            }
+            pub(super) fn policy_before_lp(
+                &self,
+                stream: u32,
+                receipt: NativeLogAppendReceipt,
+            ) -> Result<()> {
+                self.policy_before_append(stream)?;
+                if let Some(policy) = self.raw_append_policy_slot()?.policy()? {
+                    policy.check_lp(stream, receipt.sequence(), receipt.entry())?;
+                }
+                Ok(())
+            }
+        }
+    };
+}
+native_policy_accessors!(
+    FileBackedMemoryBlockRegion,
+    |region: &FileBackedMemoryBlockRegion| region.mapping.storage_coordination_key()
+);
+native_policy_accessors!(DaxPmemBlockRegion, |region: &DaxPmemBlockRegion| region
+    .mapping
+    .mapping
+    .storage_coordination_key());
+
+#[cfg(test)]
+mod tests;

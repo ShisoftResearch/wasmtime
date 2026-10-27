@@ -89,6 +89,7 @@ pub(super) trait TransactionPersistentGc: Debug + Send + Sync + 'static {
         state: &mut TransactionState,
         objects: &mut ObjectTable,
         recovery_report: &PersistentRecoveryGcReport,
+        permit: Option<&super::region_runtime::PersistentGcRegionPermit>,
     ) -> Result<PersistentObjectCompactionReport>;
 }
 
@@ -147,9 +148,10 @@ impl TransactionPersistentGc for CurrentStatePersistentGc {
         state: &mut TransactionState,
         objects: &mut ObjectTable,
         recovery_report: &PersistentRecoveryGcReport,
+        permit: Option<&super::region_runtime::PersistentGcRegionPermit>,
     ) -> Result<PersistentObjectCompactionReport> {
         Self::ensure_current_state_view(mvcc)?;
-        state.compact_persistent_object_chunks_uncoordinated(objects, recovery_report)
+        state.compact_persistent_object_chunks_uncoordinated(objects, recovery_report, permit)
     }
 }
 

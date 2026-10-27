@@ -20,13 +20,7 @@ fn inventory_retains_all_maintenance_headers_and_separate_data_floors() {
         super::super::GC_CONTROL_STREAM,
         super::super::GC_CARRIER_STREAM,
     ];
-    for id in ids {
-        // Reverse physical order must not change logical order, even for GC.
-        r.alloc_log_block(id, 1).unwrap();
-        r.alloc_log_block(id, 0).unwrap();
-        r.alloc_data_chunk(0x4000_0000 | id, 4, 64).unwrap();
-        r.alloc_data_chunk(0x4000_0000 | id, 2, 64).unwrap();
-    }
+    // Ordinary undo allocation precedes unselected control-header construction.
     let undo = TMemory::encode_granule_undo_data_record(
         0,
         1,
@@ -37,6 +31,13 @@ fn inventory_retains_all_maintenance_headers_and_separate_data_floors() {
     .unwrap();
     let stream = r.stream_cursor(0x8000_0000 | 7);
     r.append_data_record(stream, &undo).unwrap();
+    for id in ids {
+        // Reverse physical order must not change logical order, even for GC.
+        r.alloc_log_block(id, 1).unwrap();
+        r.alloc_log_block(id, 0).unwrap();
+        r.alloc_data_chunk(0x4000_0000 | id, 4, 64).unwrap();
+        r.alloc_data_chunk(0x4000_0000 | id, 2, 64).unwrap();
+    }
     let got = PhysicalInventory::scan(&r.view(), 3).unwrap();
     assert_eq!(got.scope.region, 3);
     assert_eq!(got.streams.len(), ids.len());

@@ -140,7 +140,8 @@ fn control_selects_newest_committed_before_missing_corrupt_or_reused_body() {
                     .retire_chunk_for_gc(chunk, BlockKind::ObjectData)
                     .unwrap();
                 if damage == "reused" {
-                    let stream = region.stream_cursor(33);
+                    let stream = region
+                        .stream_cursor(0x4000_0000 | crate::runtime::transaction::GC_COPY_STREAM);
                     let location = region.append_data_record(stream, &[0; 64]).unwrap();
                     assert_eq!(location.chunk_start_block, chunk);
                     assert_ne!(
@@ -217,7 +218,9 @@ fn control_bootstrap_survives_prefix_removal_and_physical_reuse() {
         .unwrap();
     let mut reused = false;
     for sequence in 0..region.view().num_blocks() as u32 {
-        let allocated = region.alloc_log_block(35, sequence).unwrap();
+        let allocated = region
+            .alloc_log_block(crate::runtime::transaction::GC_COPY_STREAM, sequence)
+            .unwrap();
         if allocated == old_seal.position.block {
             reused = true;
             break;

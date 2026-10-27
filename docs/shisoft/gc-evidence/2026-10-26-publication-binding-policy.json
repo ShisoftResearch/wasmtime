@@ -1,0 +1,87 @@
+{
+  "base": "1602f07f099fffa28e37742c4bab6e2256a89afd",
+  "sources": {
+    "crates/wasmtime/src/runtime/transaction/object_gc.rs": "e5070f870f6780e939eb9545b97bd258b5cfcddc49f3a59483da04c1106301ec",
+    "crates/wasmtime/src/runtime/transaction/persist.rs": "c7ab7e0425f7c8edff532567b49823f03956b568ee4d8c41767bafeae741d53d",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_control_writer.rs": "b286b02a37b9d9f79db0ce82a892dbac68178f72465624f49d42b28f72fd9219",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_control_writer/tests.rs": "325570d0be3b26e3f23fdc6282af53ab9dca1bc1ce7446b234984613e0700aa4",
+    "crates/wasmtime/src/runtime/transaction/persist/publication_binding.rs": "f53dad675f53f6c8a438d2ef112829a5a90d4a5f9390fa9ffff32d42a9118299",
+    "crates/wasmtime/src/runtime/transaction/persist_region_set.rs": "fe0b4958ef22ddd1b941bfdd91f535de6e4156c3252a1e5e212030f6b4944cab",
+    "crates/wasmtime/src/runtime/transaction/persist_region_set/tests/publication_binding_tests.rs": "e8aa9700811e09d88229a1dbe647fc7aff8b3ab093246f086a1f09cac04a5ee5",
+    "crates/wasmtime/src/runtime/transaction/region_runtime.rs": "412a2aa8018a96c84daa2e60178052c16506ed7abc5571a5ef7264283c962cf5",
+    "crates/wasmtime/src/runtime/transaction/region_runtime/stream_allocator_tests.rs": "6385324e067954802931269b0977884ef7494bfa6cddabe78f3c098c6dda97c3",
+    "crates/wasmtime/src/runtime/transaction/state.rs": "6041de69e146485cf326346f799f4285ebd61aca4e805ce6ca68ee8131e43241",
+    "crates/wasmtime/src/runtime/transaction/state/publication_tests.rs": "b5e2cbc971f72183c56fb1e70f4acfe65d224e606d187fb21e1976b9f583e44b",
+    "crates/wasmtime/src/runtime/transaction/tests.rs": "96eb632ace603260e0875e494265c352732d4a891870c9c495ec02df9be20549",
+    "crates/wasmtime/src/runtime/vm/libcalls.rs": "63731aa5eb0e783d74644f31a53e5d3fef5e4fdba94e84600695d7f93c5c13c8",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs": "ce87386fa6e3dda8afc3aae359adb1c4054b0803bcc10616da58d61f79959ff4",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/append_policy.rs": "a46499db7949b5504cb63f7c236d8c6629bab5eedb388581013f0da966d423f3",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/append_policy/tests.rs": "1e120c3cd7a90bf0e1bee9626d76d4d1013f87b8ab0ffbff2f0ed55d7fd6021a",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control.rs": "569712449154e6735188aaa34fd6cbcff68561b7c3e706956f2f3d7820dbc5cd",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/carriers/tests.rs": "fe87eb4e373289477862c448d5b1b8057cbedc662c73c5da7d90637f375aa3e2",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/inventory/tests.rs": "c0965f12e39a6c8f072ea1afe1674821ee1a1ab5930f6bd327e98a6d7cc44cc3",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/semantic.rs": "6e5fee086f1525799fd0e51eae3a37ba00e146b5c4fd4c9ee95499d6b41c490a",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/semantic/birth_tests.rs": "5fc6cf7090e4c1fd6a98f8a6df6d1f53438b1573dad8d93b2556a2411ee95efa",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/semantic/tests.rs": "4dd94379ae2c7f099cb5f5520a9ec87701100e5318dc6f17035e9486267321e5",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/tests.rs": "313a5c22e6670979f7bf0619d839d29073c1118e943a694d47c8ffab0d8f858d",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/nonobject_metadata/tests.rs": "a735ec92be84ccc0a335f513699c01bf4cf247dbfe434a574bb9ce45d12d70d6",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/object_metadata/carried_tests.rs": "7aa4207ae8439a3cb22f51cffb852d77269f91a04b757db3e566f736fbf1e354"
+  },
+  "runs": [
+    {
+      "command": "cargo test -p wasmtime --lib --offline -j4 carried_tests -- --test-threads=4",
+      "log": "/tmp/transaction-gc-live-refresh-regression.log",
+      "sha256": "081b3d95034166e85543e9bfe95529783eba8951dc76a872ad6f431d6a6f1451",
+      "exit_code": 0,
+      "counts": [
+        8,
+        0,
+        0
+      ]
+    },
+    {
+      "command": "cargo test -p wasmtime --lib --offline -j4 -- --test-threads=4",
+      "log": "/tmp/transaction-gc-binding-policy-default-accepted.log",
+      "sha256": "a3a5abfb889b490412717d82f25656f2b8b7bf5612ca8ce2d22404fecf1267d0",
+      "exit_code": 0,
+      "counts": [
+        1759,
+        0,
+        11
+      ]
+    },
+    {
+      "command": "cargo test -p wasmtime --lib --offline -j4 --features transaction-mvcc -- --test-threads=4",
+      "log": "/tmp/transaction-gc-binding-policy-mvcc-accepted.log",
+      "sha256": "938b22472eb458c8f771a7e0d6a01bcc2a8023dbfe84cee53b534ebb9cfb03cd",
+      "exit_code": 0,
+      "counts": [
+        1901,
+        0,
+        11
+      ]
+    },
+    {
+      "command": "cargo check -p wasmtime --lib --offline -j4 --features transaction-mvcc",
+      "log": "/tmp/transaction-gc-binding-policy-check-accepted.log",
+      "sha256": "1d852346d676f34c4054f96ea3765bfaf503c243035a83e48119092d4cf25dc2",
+      "exit_code": 0,
+      "counts": null
+    }
+  ],
+  "environment": {
+    "CARGO_NET_OFFLINE": "true",
+    "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target",
+    "rustc": "rustc 1.100.0-nightly (5db7f4be8 2026-09-01)"
+  },
+  "original_wasmtime_gc_unchanged_against": "517be9f314",
+  "excluded_unlinked_drafts": [
+    "block_region/control_reservation.rs and child tests",
+    "recovery/control/capture_nonobjects.rs and child tests"
+  ],
+  "limitations": [
+    "Production complete control capture/admission/recovery activation pending",
+    "Physical claims and finite history rollover pending",
+    "No sustained storage bound or device power-loss claim"
+  ]
+}

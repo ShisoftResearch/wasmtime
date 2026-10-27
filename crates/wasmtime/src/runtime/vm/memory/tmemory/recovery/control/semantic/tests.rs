@@ -224,7 +224,20 @@ fn genesis_none_accepts_future_zero_chain_but_not_nonzero_start() {
         let (_dir, mut region) = fixture();
         let values = payloads(&region);
         publish(&mut region, values);
-        region.alloc_log_block(7, sequence).unwrap();
+        let bundle = Arc::new(read(&region).unwrap().unwrap());
+        let policy = region.prepare_append_policy(bundle, 0).unwrap();
+        region.install_append_policy(policy).unwrap();
+        region.refresh_from_image().unwrap();
+        let block = region.alloc_log_block(7, 0).unwrap();
+        if sequence != 0 {
+            // Corrupt a valid post-seal zero allocation at the physical-image
+            // boundary, rather than bypassing the writer's restored floor.
+            let mut header = region.view().log_block_header(block).unwrap();
+            header.block_seq = sequence;
+            region
+                .write(block as usize * BLOCK_SIZE, &header.as_bytes())
+                .unwrap();
+        }
         assert_eq!(read(&region).is_err(), sequence != 0);
     }
 }
@@ -451,6 +464,10 @@ fn genesis_none_future_provisional_entry_is_not_capture_authority_or_reader_erro
     let (_dir, mut region) = fixture();
     let values = payloads(&region);
     publish(&mut region, values);
+    let bundle = Arc::new(read(&region).unwrap().unwrap());
+    let policy = region.prepare_append_policy(bundle, 0).unwrap();
+    region.install_append_policy(policy).unwrap();
+    region.refresh_from_image().unwrap();
     let cursor = region.stream_cursor(7);
     let mut entry = TxLogEntry::new(0, 1, 2, 0, 0);
     entry.set_role(TxLogEntryRole::TMemoryUndo);

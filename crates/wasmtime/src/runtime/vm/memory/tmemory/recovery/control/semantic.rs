@@ -917,6 +917,10 @@ enum Namespace {
     Eligible,
     Retained,
 }
+pub(crate) fn is_prefix_eligible_stream(stream: u32) -> Result<bool> {
+    Ok(namespace(stream)? == Namespace::Eligible)
+}
+
 fn namespace(stream: u32) -> Result<Namespace> {
     if closed_cuts::is_application_log_stream(stream) || stream == GC_RELOCATION_STREAM {
         return Ok(Namespace::Eligible);

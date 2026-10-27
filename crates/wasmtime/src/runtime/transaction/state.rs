@@ -400,7 +400,9 @@ pub(crate) struct TransactionState {
     pub(super) granule_versions: BTreeMap<GranuleId, u64>,
     pub(super) read_granules: BTreeSet<GranuleId>,
     pub(super) write_granules: BTreeSet<GranuleId>,
-    pub(super) durable_log_segment: Option<DurableLogSegmentLease>,
+    pub(super) active_publication: Option<ActivePublication>,
+    #[cfg(test)]
+    pub(super) publication_runtime_for_test: Option<TransactionRegionRuntime>,
     pub(super) uncommitted_publication_streams: BTreeSet<u32>,
     pub(super) pending_linear_undo_chunks: BTreeMap<u32, BTreeSet<persist::LinearUndoChunkId>>,
     pub(super) post_commit_linear_undo_chunks: BTreeMap<u32, BTreeSet<persist::LinearUndoChunkId>>,
@@ -438,7 +440,7 @@ pub(super) struct TransactionWorkspace {
     conflict_aborted: bool,
     read_granules: BTreeSet<GranuleId>,
     write_granules: BTreeSet<GranuleId>,
-    durable_log_segment: Option<DurableLogSegmentLease>,
+    active_publication: Option<ActivePublication>,
     uncommitted_publication_streams: BTreeSet<u32>,
     pending_linear_undo_chunks: BTreeMap<u32, BTreeSet<persist::LinearUndoChunkId>>,
     scratch: Vec<u8>,
@@ -456,6 +458,72 @@ pub(super) struct DurableLogSegmentLease {
     release: DurableLogSegmentRelease,
 }
 
+/// One immutable publication route, retained with its transaction workspace.
+/// Numeric IDs alone never authorize durable publication.
+#[derive(Debug)]
+pub(super) struct ActivePublication {
+    transaction: Option<TransactionId>,
+    lease: Option<DurableLogSegmentLease>,
+    binding: Arc<persist::BoundPublication>,
+    phase: PublicationPhase,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum PublicationPhase {
+    Prepared,
+    EffectsStarted,
+    CommitAttempted,
+    CommitAcknowledged,
+    RecoveryRequired,
+}
+
+impl ActivePublication {
+    fn stream_id(&self) -> u32 {
+        self.binding.stream_id()
+    }
+
+    fn mark_uncommitted(&mut self) {
+        self.phase = PublicationPhase::EffectsStarted;
+        if let Some(lease) = &mut self.lease {
+            lease.mark_uncommitted();
+        }
+    }
+
+    fn mark_commit_lp(&mut self, has_pending_cleanup: bool) {
+        self.phase = PublicationPhase::CommitAcknowledged;
+        if let Some(lease) = &mut self.lease {
+            lease.mark_commit_lp(has_pending_cleanup);
+        }
+    }
+
+    fn release(mut self) -> Result<()> {
+        if matches!(
+            self.phase,
+            PublicationPhase::CommitAttempted | PublicationPhase::RecoveryRequired
+        ) {
+            self.binding.mark_recovery_required()?;
+            bail!("durable publication outcome requires recovery");
+        }
+        if let Some(lease) = self.lease.take() {
+            lease.release()?;
+        }
+        Ok(())
+    }
+}
+
+impl Drop for ActivePublication {
+    fn drop(&mut self) {
+        // Quarantine is coordinator-owned: releasing the last binding/permit
+        // must never turn an uncertain final LP into an aborted transaction.
+        if matches!(
+            self.phase,
+            PublicationPhase::CommitAttempted | PublicationPhase::RecoveryRequired
+        ) {
+            let _ = self.binding.mark_recovery_required();
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum DurableLogSegmentRelease {
     Reusable,
@@ -470,12 +538,6 @@ impl DurableLogSegmentLease {
             segment: Some(segment),
             release: DurableLogSegmentRelease::Reusable,
         }
-    }
-
-    fn stream_id(&self) -> u32 {
-        self.segment
-            .expect("active durable log segment lease has no segment")
-            .stream_id()
     }
 
     fn mark_uncommitted(&mut self) {
@@ -567,7 +629,9 @@ impl Default for TransactionState {
             granule_versions: BTreeMap::new(),
             read_granules: BTreeSet::new(),
             write_granules: BTreeSet::new(),
-            durable_log_segment: None,
+            active_publication: None,
+            #[cfg(test)]
+            publication_runtime_for_test: None,
             uncommitted_publication_streams: BTreeSet::new(),
             pending_linear_undo_chunks: BTreeMap::new(),
             post_commit_linear_undo_chunks: BTreeMap::new(),
@@ -1184,6 +1248,17 @@ impl TransactionState {
             self.abort()?;
             return Ok(true);
         }
+        ensure!(
+            !self
+                .suspended
+                .get(&transaction)
+                .and_then(|workspace| workspace.active_publication.as_ref())
+                .is_some_and(|publication| matches!(
+                    publication.phase,
+                    PublicationPhase::CommitAttempted | PublicationPhase::RecoveryRequired
+                )),
+            "suspended durable publication outcome requires recovery"
+        );
         self.retry_post_commit_linear_undo_retirement();
         if let Some(workspace) = self.suspended.get(&transaction) {
             ensure!(
@@ -1217,6 +1292,17 @@ impl TransactionState {
         if self.active == Some(transaction) {
             return self.abort_allocated_objects(object_table).map(|()| true);
         }
+        ensure!(
+            !self
+                .suspended
+                .get(&transaction)
+                .and_then(|workspace| workspace.active_publication.as_ref())
+                .is_some_and(|publication| matches!(
+                    publication.phase,
+                    PublicationPhase::CommitAttempted | PublicationPhase::RecoveryRequired
+                )),
+            "suspended durable publication outcome requires recovery"
+        );
         self.retry_post_commit_linear_undo_retirement();
         let mut result = self
             .drain_conflict_aborted_allocated_objects(object_table)
@@ -1264,7 +1350,7 @@ impl TransactionState {
         &self,
         workspace: &mut TransactionWorkspace,
     ) -> Result<()> {
-        let Some(lease) = workspace.durable_log_segment.take() else {
+        let Some(lease) = workspace.active_publication.take() else {
             return Ok(());
         };
         lease.release()
@@ -1450,11 +1536,18 @@ impl TransactionState {
         &mut self,
         terminal: MvccTerminalCommitState,
     ) -> Result<()> {
-        self.ensure_active()?;
+        // Retaining an uncertain terminal is bookkeeping, not permission to
+        // mutate. `ensure_active` intentionally blocks such mutations, so check
+        // ownership directly while preserving every permit and pending record.
         ensure!(
-            self.mvcc_terminal_commit.replace(terminal).is_none(),
+            self.active.is_some() && current_thread_transaction() == self.active,
+            "terminal commit state requires its active transaction"
+        );
+        ensure!(
+            self.mvcc_terminal_commit.is_none(),
             "MVCC terminal commit state is already installed"
         );
+        self.mvcc_terminal_commit = Some(terminal);
         Ok(())
     }
 
@@ -1472,23 +1565,144 @@ impl TransactionState {
         Ok(self.active_transaction_required()?.as_raw())
     }
 
-    pub(crate) fn durable_publication_ids(&mut self) -> Result<(u32, u32)> {
-        let transaction_id = self.active_transaction_required_raw()?;
-        let txid = u32::try_from(transaction_id)
+    /// Prepare once, before layout/data/undo writes, and keep the binding until
+    /// terminal completion or a completed abort. Repeated calls never rebind a
+    /// dirty lease or reselect a thread-local destination.
+    pub(crate) fn prepare_active_publication(&mut self) -> Result<()> {
+        let transaction = self.active_transaction_required()?;
+        if let Some(publication) = &self.active_publication {
+            ensure!(
+                publication.transaction == Some(transaction),
+                "publication belongs to a different transaction"
+            );
+            ensure!(
+                !matches!(
+                    publication.phase,
+                    PublicationPhase::CommitAttempted | PublicationPhase::RecoveryRequired
+                ),
+                "durable publication outcome requires recovery"
+            );
+            return Ok(());
+        }
+        let txid = u32::try_from(transaction.as_raw())
             .context("transaction id does not fit durable transaction id")?;
-        let Some(runtime) = self.shared_region_runtime_for_publication().cloned() else {
-            return Ok((txid, txid));
-        };
-        let stream_id = match self.durable_log_segment.as_ref() {
-            Some(lease) => lease.stream_id(),
-            None => {
+        let (lease, binding) =
+            if let Some(runtime) = self.shared_region_runtime_for_publication().cloned() {
+                // Target preparation acquires actual admission and freezes the
+                // destination/revision before even attempting lease binding.
+                let target = self.durable_log.prepare_publication_target(&runtime)?;
                 let segment = runtime.acquire_log_segment()?;
-                let stream_id = segment.stream_id();
-                self.durable_log_segment = Some(DurableLogSegmentLease::new(runtime, segment));
-                stream_id
-            }
+                let mut lease = DurableLogSegmentLease::new(runtime.clone(), segment);
+                let (segment, binding) = target.bind(&runtime, segment, txid)?;
+                // No fallible operation may intervene after successful rebinding:
+                // otherwise dropping the old lease could orphan the replacement.
+                lease.segment = Some(segment);
+                (Some(lease), binding)
+            } else {
+                // This API rejects every durable backend. Transaction IDs are
+                // never accepted as a substitute for durable birth authority.
+                (
+                    None,
+                    self.durable_log.prepare_volatile_publication(txid, txid)?,
+                )
+            };
+        self.active_publication = Some(ActivePublication {
+            transaction: Some(transaction),
+            lease,
+            binding,
+            phase: PublicationPhase::Prepared,
+        });
+        Ok(())
+    }
+
+    pub(crate) fn durable_publication_ids(&mut self) -> Result<(u32, u32)> {
+        self.prepare_active_publication()?;
+        let publication = self.active_publication.as_ref().unwrap();
+        Ok((publication.binding.stream_id(), publication.binding.txid()))
+    }
+
+    fn publication_binding(
+        &self,
+        stream_id: u32,
+        txid: u32,
+    ) -> Result<Arc<persist::BoundPublication>> {
+        let publication = self
+            .active_publication
+            .as_ref()
+            .context("publication requires an explicitly prepared binding")?;
+        ensure!(
+            publication.transaction == self.active
+                && self.active.is_some()
+                && current_thread_transaction() == self.active,
+            "publication binding is not owned by the current transaction"
+        );
+        ensure!(
+            publication.binding.stream_id() == stream_id && publication.binding.txid() == txid,
+            "publication IDs differ from the prepared binding"
+        );
+        ensure!(
+            !matches!(
+                publication.phase,
+                PublicationPhase::CommitAttempted | PublicationPhase::RecoveryRequired
+            ),
+            "durable publication outcome requires recovery"
+        );
+        Ok(publication.binding.clone())
+    }
+
+    pub(crate) fn publication_requires_recovery(&self) -> bool {
+        self.active_publication.as_ref().is_some_and(|publication| {
+            matches!(
+                publication.phase,
+                PublicationPhase::CommitAttempted | PublicationPhase::RecoveryRequired
+            )
+        })
+    }
+
+    fn ensure_publication_outcome_known(&self) -> Result<()> {
+        ensure!(
+            !self.publication_requires_recovery(),
+            "durable publication outcome requires recovery"
+        );
+        Ok(())
+    }
+
+    /// Explicit fixture preparation through the production target and allocator
+    /// APIs. A publication-only runtime preserves local fixture visibility/root
+    /// semantics and survives successive transactions; no bare IDs are installed.
+    #[cfg(test)]
+    pub(super) fn prepare_publication_for_test(&mut self) -> Result<(u32, u32)> {
+        let transaction = self.active_transaction_required()?;
+        if self.active_publication.is_some() {
+            return self.durable_publication_ids();
+        }
+        let runtime = match self.shared_region_runtime.as_ref() {
+            Some(runtime) => runtime.clone(),
+            None => self
+                .publication_runtime_for_test
+                .get_or_insert_with(TransactionRegionRuntime::default)
+                .clone(),
         };
-        Ok((stream_id, txid))
+        let txid = u32::try_from(transaction.as_raw())
+            .context("transaction id does not fit durable transaction id")?;
+        let target = self.durable_log.prepare_publication_target(&runtime)?;
+        let segment = runtime.acquire_log_segment()?;
+        let mut lease = DurableLogSegmentLease::new(runtime.clone(), segment);
+        let (segment, binding) = target.bind(&runtime, segment, txid)?;
+        lease.segment = Some(segment);
+        let ids = (binding.stream_id(), binding.txid());
+        self.active_publication = Some(ActivePublication {
+            transaction: Some(transaction),
+            lease: Some(lease),
+            binding,
+            phase: PublicationPhase::Prepared,
+        });
+        Ok(ids)
+    }
+
+    #[cfg(test)]
+    pub(super) fn fixture_publication_runtime_for_test(&self) -> Option<&TransactionRegionRuntime> {
+        self.publication_runtime_for_test.as_ref()
     }
 
     pub(crate) fn shared_region_runtime_for_publication(
@@ -1615,7 +1829,8 @@ impl TransactionState {
         txid: u32,
         undo: &PendingGranuleUndo,
     ) -> Result<PendingCommitLogEntry> {
-        if let Some(lease) = self.durable_log_segment.as_mut() {
+        let binding = self.publication_binding(stream_id, txid)?;
+        if let Some(lease) = self.active_publication.as_mut() {
             ensure!(
                 lease.stream_id() == stream_id,
                 "tmemory undo stream does not match the active durable log segment lease"
@@ -1623,7 +1838,7 @@ impl TransactionState {
             lease.mark_uncommitted();
         }
         self.uncommitted_publication_streams.insert(stream_id);
-        let mut sink = self.durable_log.stream_sink(stream_id);
+        let mut sink = self.durable_log.bound_stream_sink(&binding)?;
         let mut publisher = StreamPublisher::new(&mut sink, stream_id, txid);
         let marker = publisher.publish_tmemory_undo_before_in_place_write(undo)?;
         self.pending_linear_undo_chunks
@@ -1661,7 +1876,8 @@ impl TransactionState {
         if publications.is_empty() {
             return Ok(Vec::new());
         }
-        if let Some(lease) = self.durable_log_segment.as_mut() {
+        let binding = self.publication_binding(stream_id, txid)?;
+        if let Some(lease) = self.active_publication.as_mut() {
             ensure!(
                 lease.stream_id() == stream_id,
                 "object publication stream does not match the active durable log segment lease"
@@ -1680,10 +1896,10 @@ impl TransactionState {
             }
         }
         for layout in required_layouts {
-            self.durable_log.ensure_type_layout(layout)?;
+            self.durable_log.ensure_type_layout_for(&binding, layout)?;
         }
 
-        let mut sink = self.durable_log.stream_sink(stream_id);
+        let mut sink = self.durable_log.bound_stream_sink(&binding)?;
         let mut publisher = StreamPublisher::new(&mut sink, stream_id, txid);
         publisher.publish_object_publications_before_commit_with_markers(publications)
     }
@@ -1751,22 +1967,34 @@ impl TransactionState {
         txid: u32,
         marker: PendingCommitLogEntry,
     ) -> Result<()> {
+        let binding = self.publication_binding(stream_id, txid)?;
         let has_pending_cleanup = self
             .pending_linear_undo_chunks
             .get(&stream_id)
             .is_some_and(|chunks| !chunks.is_empty());
-        if let Some(lease) = self.durable_log_segment.as_ref() {
+        if let Some(lease) = self.active_publication.as_ref() {
             ensure!(
                 lease.stream_id() == stream_id,
                 "commit LP stream does not match the active durable log segment lease"
             );
         }
-        {
-            let mut sink = self.durable_log.stream_sink(stream_id);
+        // Sink construction validates routing/revision without attempting an LP.
+        // Quarantine begins only once the durable commit operation is entered.
+        let result = {
+            let mut sink = self.durable_log.bound_stream_sink(&binding)?;
+            self.active_publication.as_mut().unwrap().phase = PublicationPhase::CommitAttempted;
             let mut publisher = StreamPublisher::new(&mut sink, stream_id, txid);
-            publisher.publish_commit_lp_deferred_retirement(marker)?;
+            publisher.publish_commit_lp_deferred_retirement(marker)
+        };
+        if let Err(error) = result {
+            self.active_publication.as_mut().unwrap().phase = PublicationPhase::RecoveryRequired;
+            return Self::combine_results(
+                Err(error),
+                binding.mark_recovery_required(),
+                "failed to quarantine an uncertain durable publication",
+            );
         }
-        if let Some(lease) = self.durable_log_segment.as_mut() {
+        if let Some(lease) = self.active_publication.as_mut() {
             lease.mark_commit_lp(has_pending_cleanup);
         }
         self.uncommitted_publication_streams.remove(&stream_id);
@@ -2488,6 +2716,7 @@ impl TransactionState {
     }
 
     fn finish_commit_after_policy_hook(&mut self, transaction: TransactionId) -> Result<()> {
+        self.ensure_publication_outcome_known()?;
         let result = self.commit_transaction_authority(transaction);
         if result.is_ok() {
             self.committed_segment_drops
@@ -5950,8 +6179,8 @@ impl TransactionState {
         self.ensure_persistent_gc_inactive(
             "persistent object compaction cannot run while a transaction is active or suspended",
         )?;
-        self.with_persistent_gc_policy(objects, |policy, mvcc, state, objects| {
-            policy.compact_persistent_object_chunks(mvcc, state, objects, recovery_report)
+        self.with_persistent_gc_admission(objects, false, |policy, mvcc, permit, state, objects| {
+            policy.compact_persistent_object_chunks(mvcc, state, objects, recovery_report, permit)
         })
     }
 
@@ -5959,6 +6188,7 @@ impl TransactionState {
         &mut self,
         objects: &mut ObjectTable,
         recovery_report: &PersistentRecoveryGcReport,
+        permit: Option<&region_runtime::PersistentGcRegionPermit>,
     ) -> Result<PersistentObjectCompactionReport> {
         recovery_report.mark.ensure_sweepable()?;
 
@@ -6062,24 +6292,47 @@ impl TransactionState {
             publications.push(publication);
         }
 
-        let stream_id =
-            u32::try_from(self.next_id).context("GC maintenance transaction id overflow")?;
+        let txid = u32::try_from(self.next_id).context("GC maintenance transaction id overflow")?;
         self.next_id = self
             .next_id
             .checked_add(1)
             .context("transaction id overflow")?;
-        let markers = self.publish_object_publications_before_commit_with_markers(
-            stream_id,
-            stream_id,
-            objects,
-            &publications,
+        let runtime = self
+            .shared_region_runtime
+            .as_ref()
+            .context("persistent object compaction requires a shared runtime")?;
+        let maintenance = self.durable_log.prepare_maintenance_publication(
+            runtime,
+            permit.context("persistent object compaction requires GC admission")?,
+            txid,
         )?;
-        let marker = markers
-            .last()
-            .copied()
-            .context("GC maintenance transaction did not publish copied object records")?;
-        self.publish_commit_lp(stream_id, stream_id, marker)?;
+        let mut layout_ids = BTreeSet::new();
+        for publication in &publications {
+            if let Some(id) = publication.persistent_object_type_layout_id()? {
+                if layout_ids.insert(id) {
+                    maintenance.ensure_type_layout(
+                        &mut self.durable_log,
+                        objects.require_type_layout(id)?,
+                    )?;
+                }
+            }
+        }
+        let markers = {
+            let mut sink = maintenance.stream_sink(&mut self.durable_log)?;
+            let mut publisher =
+                StreamPublisher::new(&mut sink, maintenance.stream_id(), maintenance.txid());
+            let markers =
+                publisher.publish_object_publications_before_commit_with_markers(&publications)?;
+            let marker = markers
+                .last()
+                .copied()
+                .context("GC maintenance transaction did not publish copied object records")?;
+            publisher.publish_commit_lp_deferred_retirement(marker)?;
+            markers
+        };
         self.install_committed_mapped_object_publications(objects, &publications, &markers)?;
+
+        drop(maintenance);
 
         let mut reachable_after = Vec::new();
         let consumed =
@@ -6740,6 +6993,7 @@ impl TransactionState {
     }
 
     pub(super) fn active_transaction_required(&self) -> Result<TransactionId> {
+        self.ensure_publication_outcome_known()?;
         ensure!(
             current_thread_transaction() == self.active,
             "thread transaction state does not match active transaction"
@@ -6749,6 +7003,7 @@ impl TransactionState {
     }
 
     pub(super) fn ensure_active(&self) -> Result<()> {
+        self.ensure_publication_outcome_known()?;
         ensure!(
             self.active.is_some(),
             "transaction operation requires an active transaction"
@@ -6803,7 +7058,7 @@ impl TransactionState {
             conflict_aborted: mem::take(&mut self.active_conflict_aborted),
             read_granules: mem::take(&mut self.read_granules),
             write_granules: mem::take(&mut self.write_granules),
-            durable_log_segment: self.durable_log_segment.take(),
+            active_publication: self.active_publication.take(),
             uncommitted_publication_streams: mem::take(&mut self.uncommitted_publication_streams),
             pending_linear_undo_chunks: mem::take(&mut self.pending_linear_undo_chunks),
             scratch: mem::take(&mut self.scratch),
@@ -6835,7 +7090,7 @@ impl TransactionState {
         self.active_conflict_aborted = workspace.conflict_aborted;
         self.read_granules = workspace.read_granules;
         self.write_granules = workspace.write_granules;
-        self.durable_log_segment = workspace.durable_log_segment;
+        self.active_publication = workspace.active_publication;
         self.uncommitted_publication_streams = workspace.uncommitted_publication_streams;
         self.pending_linear_undo_chunks = workspace.pending_linear_undo_chunks;
         self.scratch = workspace.scratch;
@@ -6851,9 +7106,19 @@ impl TransactionState {
     }
 
     pub(super) fn clear_active(&mut self) -> Result<()> {
+        ensure!(
+            !self
+                .active_publication
+                .as_ref()
+                .is_some_and(|publication| matches!(
+                    publication.phase,
+                    PublicationPhase::CommitAttempted | PublicationPhase::RecoveryRequired
+                )),
+            "cannot clear a transaction with an uncertain durable publication; recovery required"
+        );
         let visibility = self.selected_visibility.take();
         let snapshot = self.visibility_snapshot.take();
-        let log_segment = self.durable_log_segment.take();
+        let log_segment = self.active_publication.take();
         let mut result = Ok(());
         if let Some(transaction) = self.active {
             if self.terminal_commit_active {
@@ -7573,6 +7838,7 @@ impl TransactionState {
         &mut self,
         tmemory: &std::sync::Mutex<TMemory>,
     ) -> Result<bool> {
+        self.ensure_publication_outcome_known()?;
         let mut terminal = self
             .benchmark_mvcc_terminal_commit
             .take()
@@ -7778,6 +8044,13 @@ impl TransactionState {
         mut terminal: BenchmarkMvccTerminalCommitState,
         original: String,
     ) -> Result<bool> {
+        if self.publication_requires_recovery() {
+            terminal.completion_error = Some(original.clone());
+            self.benchmark_mvcc_terminal_commit = Some(terminal);
+            bail!(
+                "{original}; durable publication outcome requires recovery, rollback not attempted"
+            );
+        }
         terminal.decision = MvccTerminalDecision::Rollback;
         terminal.completion_error = Some(original.clone());
         let abort_record = match terminal.pending.as_mut() {
@@ -8072,3 +8345,7 @@ mod recovery_snapshot_tests {
 #[cfg(test)]
 #[path = "state/projection_tests.rs"]
 mod projection_tests;
+
+#[cfg(all(test, target_os = "linux"))]
+#[path = "state/publication_tests.rs"]
+mod publication_tests;

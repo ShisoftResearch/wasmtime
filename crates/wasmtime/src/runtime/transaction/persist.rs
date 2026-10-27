@@ -34,8 +34,11 @@ pub(crate) use gc_retirement::*;
 mod gc_copy;
 pub(crate) use gc_copy::*;
 pub(crate) mod gc_control;
+pub(crate) mod gc_control_writer;
+pub(super) mod publication_binding;
 #[cfg(test)]
 mod receipt_tests;
+pub(crate) use publication_binding::BoundPublication;
 
 #[cfg(test)]
 use super::persist_region_set::MultiRegionDurableLogBackend;
@@ -646,6 +649,12 @@ pub(crate) struct DurableDataRecordPointer {
 }
 
 pub(crate) trait DurableSink {
+    fn validate_publication(&self, _stream: u32, _txid: u32) -> Result<()> {
+        Ok(())
+    }
+    fn quarantine_uncertain_commit(&mut self) -> Result<()> {
+        Ok(())
+    }
     fn append_data_record(
         &mut self,
         record: &[u8],
@@ -682,6 +691,7 @@ pub(crate) trait DurableSink {
 pub(crate) struct TxDurableLog {
     storage: Box<dyn TxDurableLogBackend>,
     cleanup_identity: DurableLogCleanupIdentity,
+    publication_instance: u64,
 }
 
 /// Storage backend for the transaction-owned durable log.
@@ -691,6 +701,13 @@ pub(crate) struct TxDurableLog {
 /// fence primitives for log entries and role-specific data records. File-backed
 /// storage is one implementation of this trait, not a separate commit path.
 pub(crate) trait TxDurableLogBackend: core::fmt::Debug + Send + Sync {
+    fn publication_is_volatile(&self) -> bool {
+        false
+    }
+    fn prepare_publication_regions(&self) -> Result<publication_binding::PreparedRegions> {
+        bail!("backend does not support authenticated publication binding")
+    }
+    fn publication_backend(&mut self, region: u32) -> Result<&mut dyn TxDurableLogBackend>;
     /// Route the entire GC publication, including durability operations, to one
     /// explicit region. Leaf backends have only region zero.
     fn append_gc_record_in_region(
@@ -940,6 +957,11 @@ pub(crate) struct MultiRegionRecoveryTimingForTest {
 }
 
 pub(super) trait DurableRegionStorage: core::fmt::Debug + Send + Sync {
+    fn append_policy_slot(
+        &self,
+    ) -> Result<Arc<crate::runtime::vm::block_region::AppendPolicySlot>> {
+        bail!("durable backend does not support append policy coordination")
+    }
     #[cfg(test)]
     fn force_gc_stream_rollover_for_test(&mut self, _: u32, _: bool, _: bool) -> Result<()> {
         bail!("rollover hook requires native region")
@@ -1064,6 +1086,7 @@ pub(super) struct DurableRegionLog<R> {
 pub(crate) struct TxDurableLogSink<'a> {
     log: &'a mut TxDurableLog,
     stream_id: u32,
+    binding: Option<Arc<BoundPublication>>,
 }
 
 impl Default for TxDurableLog {
@@ -1138,6 +1161,7 @@ impl TxDurableLog {
         Self {
             storage: Box::new(backend),
             cleanup_identity: DurableLogCleanupIdentity::unique_instance(),
+            publication_instance: publication_binding::next_instance(),
         }
     }
 
@@ -1145,6 +1169,7 @@ impl TxDurableLog {
         TxDurableLogSink {
             log: self,
             stream_id,
+            binding: None,
         }
     }
 
@@ -1522,6 +1547,16 @@ fn validate_gc_transaction_boundary(entry: TxLogEntry, previous: Option<TxLogEnt
 }
 
 impl TxDurableLogBackend for InMemoryTxDurableLog {
+    fn publication_is_volatile(&self) -> bool {
+        true
+    }
+    fn prepare_publication_regions(&self) -> Result<publication_binding::PreparedRegions> {
+        Ok(publication_binding::PreparedRegions::volatile())
+    }
+    fn publication_backend(&mut self, region: u32) -> Result<&mut dyn TxDurableLogBackend> {
+        ensure!(region == 0, "volatile publication region is missing");
+        Ok(self)
+    }
     fn verify_gc_manifest_candidate(&self, candidate: GcManifestCandidate) -> Result<()> {
         let entry = self
             .streams
@@ -1780,6 +1815,11 @@ impl TxDurableLogBackend for InMemoryTxDurableLog {
 }
 
 impl DurableRegionStorage for FileBackedMemoryBlockRegion {
+    fn append_policy_slot(
+        &self,
+    ) -> Result<Arc<crate::runtime::vm::block_region::AppendPolicySlot>> {
+        FileBackedMemoryBlockRegion::append_policy_slot(self)
+    }
     #[cfg(test)]
     fn force_gc_stream_rollover_for_test(
         &mut self,
@@ -1957,6 +1997,11 @@ impl DurableRegionStorage for FileBackedMemoryBlockRegion {
 }
 
 impl DurableRegionStorage for DaxPmemBlockRegion {
+    fn append_policy_slot(
+        &self,
+    ) -> Result<Arc<crate::runtime::vm::block_region::AppendPolicySlot>> {
+        DaxPmemBlockRegion::append_policy_slot(self)
+    }
     #[cfg(test)]
     fn force_gc_stream_rollover_for_test(
         &mut self,
@@ -2280,6 +2325,16 @@ impl<R> TxDurableLogBackend for DurableRegionLog<R>
 where
     R: DurableRegionStorage,
 {
+    fn prepare_publication_regions(&self) -> Result<publication_binding::PreparedRegions> {
+        Ok(publication_binding::PreparedRegions {
+            selected: 0,
+            leases: vec![self.acquire_publication_lease(0)?],
+        })
+    }
+    fn publication_backend(&mut self, region: u32) -> Result<&mut dyn TxDurableLogBackend> {
+        ensure!(region == 0, "publication region is missing");
+        Ok(self)
+    }
     #[cfg(test)]
     fn force_gc_stream_rollover_for_test(
         &mut self,
@@ -2693,14 +2748,45 @@ where
 }
 
 impl DurableSink for TxDurableLogSink<'_> {
+    fn validate_publication(&self, stream: u32, txid: u32) -> Result<()> {
+        ensure!(
+            stream == self.stream_id,
+            "publisher differs from actual append stream"
+        );
+        ensure!(
+            txid <= u32::MAX >> 1,
+            "publication transaction ID exceeds LP encoding"
+        );
+        if let Some(binding) = &self.binding {
+            ensure!(
+                txid == binding.txid(),
+                "publisher differs from bound transaction"
+            );
+            binding.validate(self.log)?;
+        }
+        Ok(())
+    }
+    fn quarantine_uncertain_commit(&mut self) -> Result<()> {
+        if let Some(binding) = &self.binding {
+            binding.mark_recovery_required()?;
+        }
+        Ok(())
+    }
     fn append_data_record(
         &mut self,
         record: &[u8],
         data_stream: DurableDataStream,
     ) -> Result<DurableDataRecordPointer> {
-        self.log
-            .storage
-            .append_data_record(self.stream_id, data_stream, record)
+        let stream = self.stream_id;
+        let region = self.publication_region();
+        let bound = self.binding.is_some();
+        let mut pointer =
+            self.publication_backend()?
+                .append_data_record(stream, data_stream, record)?;
+        if bound {
+            pointer.durable_region_index = region;
+        }
+        Ok(pointer)
     }
 
     fn append_log_entry(
@@ -2730,37 +2816,61 @@ impl DurableSink for TxDurableLogSink<'_> {
         )?;
         entry.set_role(role);
         entry.seal_crc32();
-        self.log.storage.append_log_entry(self.stream_id, entry)
+        if let Some(binding) = &self.binding {
+            ensure!(
+                tx_meta >> 1 == binding.txid(),
+                "publication transaction differs from bound transaction"
+            );
+        }
+        let stream = self.stream_id;
+        let region = self.publication_region();
+        let bound = self.binding.is_some();
+        let receipt = self
+            .publication_backend()?
+            .append_log_entry(stream, entry)?;
+        Ok(if bound {
+            receipt.in_region(region)
+        } else {
+            receipt
+        })
     }
 
     fn mark_last_log_entry_committed(&mut self, marker: PendingCommitLogEntry) -> Result<()> {
-        self.log
-            .storage
-            .mark_last_log_entry_committed(self.stream_id, marker)
+        let stream = self.stream_id;
+        if let Some(binding) = &self.binding {
+            ensure!(
+                marker.receipt.region() == self.publication_region()
+                    && marker.receipt.txid() == binding.txid(),
+                "commit marker differs from publication destination or transaction"
+            );
+        }
+        self.publication_backend()?
+            .mark_last_log_entry_committed(stream, marker)
     }
 
     fn flush_log_for(&mut self, receipt: LogAppendReceipt) -> Result<()> {
-        self.log.storage.flush_log_for(receipt)
+        self.publication_backend()?.flush_log_for(receipt)
     }
 
     fn fence_for(&mut self, receipt: LogAppendReceipt) -> Result<()> {
-        self.log.storage.fence_for(receipt)
+        self.publication_backend()?.fence_for(receipt)
     }
 
     fn flush_data(&mut self) -> Result<()> {
-        self.log.storage.flush_data()
+        self.publication_backend()?.flush_data()
     }
 
     fn flush_log(&mut self) -> Result<()> {
-        self.log.storage.flush_log()
+        self.publication_backend()?.flush_log()
     }
 
     fn fence(&mut self) -> Result<()> {
-        self.log.storage.fence()
+        self.publication_backend()?.fence()
     }
 
     fn retire_committed_linear_undo_chunk(&mut self, chunk: LinearUndoChunkId) -> Result<()> {
-        self.log.storage.retire_committed_linear_undo_chunk(chunk)
+        self.publication_backend()?
+            .retire_committed_linear_undo_chunk(chunk)
     }
 }
 
@@ -2786,7 +2896,7 @@ where
         &mut self,
         undo: &PendingGranuleUndo,
     ) -> Result<PendingCommitLogEntry> {
-        let _ = self.stream_id;
+        self.sink.validate_publication(self.stream_id, self.txid)?;
 
         let record = encode_undo_data_record(undo)?;
         let pointer = self
@@ -2831,7 +2941,7 @@ where
         &mut self,
         pub_: &PendingPublication,
     ) -> Result<PendingCommitLogEntry> {
-        let _ = self.stream_id;
+        self.sink.validate_publication(self.stream_id, self.txid)?;
 
         let record = encode_data_record(pub_)?;
         let pointer = self
@@ -2886,7 +2996,7 @@ where
         &mut self,
         publications: &[PendingPublication],
     ) -> Result<Vec<PendingCommitLogEntry>> {
-        let _ = self.stream_id;
+        self.sink.validate_publication(self.stream_id, self.txid)?;
         if publications.is_empty() {
             return Ok(Vec::new());
         }
@@ -2957,10 +3067,17 @@ where
             marker.receipt.txid() == self.txid,
             "commit publisher txid differs from append receipt"
         );
-        self.sink.mark_last_log_entry_committed(marker)?;
-        self.sink.flush_log_for(marker.receipt)?;
-        self.sink.fence_for(marker.receipt)?;
-        Ok(())
+        let result = (|| {
+            self.sink.mark_last_log_entry_committed(marker)?;
+            self.sink.flush_log_for(marker.receipt)?;
+            self.sink.fence_for(marker.receipt)
+        })();
+        if result.is_err() {
+            // The final LP may have become durable despite an error. Releasing
+            // an owned writer must not let a fresh transaction assume abortion.
+            self.sink.quarantine_uncertain_commit()?;
+        }
+        result
     }
 
     pub(crate) fn abort_transaction(&mut self, _pubs: &[PendingPublication]) -> Result<()> {
@@ -3035,6 +3152,16 @@ impl RecordingTxDurableLogBackend {
 
 #[cfg(test)]
 impl TxDurableLogBackend for RecordingTxDurableLogBackend {
+    fn publication_is_volatile(&self) -> bool {
+        true
+    }
+    fn prepare_publication_regions(&self) -> Result<publication_binding::PreparedRegions> {
+        Ok(publication_binding::PreparedRegions::volatile())
+    }
+    fn publication_backend(&mut self, region: u32) -> Result<&mut dyn TxDurableLogBackend> {
+        ensure!(region == 0, "recording publication region is missing");
+        Ok(self)
+    }
     fn ensure_type_layout(&mut self, layout: &PersistentTypeLayout) -> Result<()> {
         self.type_layouts.insert(layout.clone())?;
         self.push_event(RecordingBackendEvent::EnsureTypeLayout(layout.id().get()));

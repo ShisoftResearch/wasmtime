@@ -1442,3 +1442,67 @@ control capture/recovery activation, shared append exclusions and complete
 transaction binding, finite history rollover/reserves, and measurements remain
 unfinished. These tests do not establish a storage bound or device power-loss
 guarantee.
+
+### Publication binding integration in progress
+
+After checkpoint `1602f07f09`, transaction preparation now fixes a destination,
+holds runtime/cohort admission, and retains its binding with suspended workspaces.
+Data, LP, flush and fence operations use that destination. Layout fanout requires
+all participant guards. Publisher stream/transaction checks precede data writes.
+Uncertain final LP outcomes quarantine the cohort and cannot be cleared through
+ordinary abort. Synchronous compaction uses a capability borrowing its real GC
+permit; it does not acquire a fictitious user-transaction permit.
+
+Intermediate checks passed 28 binding/state/allocator cases. An exploratory full
+default run passed 1,688, failed 51, and ignored 11: direct publication fixtures
+mostly lack the newly required binding; one replaces its backend after binding.
+Those callers are being migrated through real preparation, preserving their
+assertions. This is **not a green or completed checkpoint**. Native append-policy
+floor/eligibility integration and final default/MVCC reruns are still required.
+[Intermediate log hashes](gc-evidence/2026-10-26-publication-binding-integration-pending.json)
+are retained separately from accepted checkpoint evidence.
+
+The exact control-record publication plan passed eight focused tests. It checks
+framing/closure, fresh serial/nonce/transaction ranges, ordered carrier encoding
+and seal-last encoding, including records above 64 KiB. The plan is immutable
+input for concrete physical reservation; it grants no capture, commit or trim
+authority. The reserved publisher and complete semantic capture remain pending.
+
+### Publication binding and native append-policy checkpoint
+
+The default library run passed **1,759 tests**, failed none, and ignored 11.
+The MVCC library run passed **1,901 tests**, failed none, and ignored 11.
+Both use offline Cargo, four build jobs and four test threads. Source and log
+hashes are recorded in
+[checkpoint evidence](gc-evidence/2026-10-26-publication-binding-policy.json).
+
+A transaction now retains one authenticated destination, runtime admission and
+all selected-cohort append leases through suspension and publication. Data,
+layout fanout, commit LP, flush and fence use the binding. Partial selected
+cohorts, wrong publisher/transaction identities, missing runtime admission and
+route changes are rejected before the affected write. Uncertain final commit
+outcomes quarantine the cohort; ordinary abort/retry cannot pretend they failed.
+Maintenance publication borrows the real exclusive GC permit.
+
+File/DAX append policies share actual backing identity and revisions, enforce
+selected log/data allocation floors, and exclude covered tails. Refresh after
+explicit authorized predecessor removal now agrees with reopening for raw
+GC_COPY bodies: prior observation does not pin obsolete copies forever. The
+carried-object regression refreshes the still-open backend before dropping it,
+then retains its existing reopen/materialization checks. This does not claim
+that the current cleaner automatically retires every GC_COPY predecessor.
+
+The 14 recovery-fixture failures from the exploratory full run were corrected
+by installing actual selected policies before valid suffix appends and making
+negative fixtures explicitly corrupt their images. Publication fixtures use
+real preparation and generated stream identities. No production checks were
+relaxed to admit unbound writes. The immutable control-byte publication plan
+has eight passing tests, but grants no physical reservation or trim authority.
+
+Original Wasmtime/WasmGC collector directories are unchanged against baseline
+`517be9f314`. Shared libcalls changes are limited to transaction commit failure
+handling. Production control capture/admission and recovery activation, physical
+reservations, finite history rollover and long-run measurements remain open.
+The unlinked control-space planner and nonobject-capture drafts are excluded
+from this checkpoint and its test claims. No bounded-storage or device
+power-loss guarantee follows from these library results.

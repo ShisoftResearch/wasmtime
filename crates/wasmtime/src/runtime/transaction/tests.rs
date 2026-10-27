@@ -685,6 +685,7 @@ impl TransactionPersistentGc for RecordingPersistentGc {
         _state: &mut TransactionState,
         _objects: &mut ObjectTable,
         _recovery_report: &PersistentRecoveryGcReport,
+        _permit: Option<&super::region_runtime::PersistentGcRegionPermit>,
     ) -> Result<PersistentObjectCompactionReport> {
         self.record(MvccGcPolicyCall::Compaction, _mvcc, _state, _objects)?;
         Ok(PersistentObjectCompactionReport::default())
@@ -9656,14 +9657,16 @@ fn shared_region_runtime_publication_failure_retires_log_segment() {
 
     let first_stream_id = {
         let mut state = TransactionState::default();
+        state.durable_log = durable_log;
         let transaction = state.begin_with_region_runtime(&runtime).unwrap();
         let (stream_id, _) = state.durable_publication_ids().unwrap();
         let txid = u32::try_from(transaction.as_raw()).unwrap();
-        state.durable_log = durable_log;
         let undo = PendingGranuleUndo::tmemory(0x1000_0000_0000_0042, 1, vec![1, 2, 3, 4]);
 
+        let (publication_stream, publication_txid) = state.prepare_publication_for_test().unwrap();
+        assert_eq!((publication_stream, publication_txid), (stream_id, txid));
         let error = state
-            .publish_tmemory_undo_before_in_place_write(stream_id, txid, &undo)
+            .publish_tmemory_undo_before_in_place_write(publication_stream, publication_txid, &undo)
             .unwrap_err();
         assert!(
             error
@@ -10075,16 +10078,14 @@ fn shared_region_runtime_disjoint_pre_lp_publications_can_overlap() {
             granule_index: 0,
         };
         state.acquire_granule_write(granule, 0).unwrap();
-        let stream_id = first_runtime
-            .current_thread_log_segment_for_test()
-            .unwrap()
-            .stream_id();
-        let txid = u32::try_from(transaction.as_raw()).unwrap();
+        let (stream_id, txid) = state.prepare_publication_for_test().unwrap();
+        assert_eq!(txid, u32::try_from(transaction.as_raw()).unwrap());
 
         state.begin_terminal_commit().unwrap();
         let undo = PendingGranuleUndo::tmemory(0x1000_0000_0000_0000, 1, vec![0x11; 8]);
+        let (publication_stream, publication_txid) = state.prepare_publication_for_test().unwrap();
         let marker = state
-            .publish_tmemory_undo_before_in_place_write(stream_id, txid, &undo)
+            .publish_tmemory_undo_before_in_place_write(publication_stream, publication_txid, &undo)
             .unwrap();
 
         {
@@ -10112,7 +10113,10 @@ fn shared_region_runtime_disjoint_pre_lp_publications_can_overlap() {
             })
             .unwrap();
 
-        state.publish_commit_lp(stream_id, txid, marker).unwrap();
+        let (publication_stream, publication_txid) = state.prepare_publication_for_test().unwrap();
+        state
+            .publish_commit_lp(publication_stream, publication_txid, marker)
+            .unwrap();
         let events = events.lock().unwrap().clone();
         assert!(
             events.contains(&RecordingBackendEvent::MarkLogEntryCommitted(
@@ -10144,16 +10148,14 @@ fn shared_region_runtime_disjoint_pre_lp_publications_can_overlap() {
             granule_index: 1,
         };
         state.acquire_granule_write(granule, 0).unwrap();
-        let stream_id = second_runtime
-            .current_thread_log_segment_for_test()
-            .unwrap()
-            .stream_id();
-        let txid = u32::try_from(transaction.as_raw()).unwrap();
+        let (stream_id, txid) = state.prepare_publication_for_test().unwrap();
+        assert_eq!(txid, u32::try_from(transaction.as_raw()).unwrap());
 
         state.begin_terminal_commit().unwrap();
         let undo = PendingGranuleUndo::tmemory(0x1000_0000_0000_0001, 1, vec![0x22; 8]);
+        let (publication_stream, publication_txid) = state.prepare_publication_for_test().unwrap();
         let marker = state
-            .publish_tmemory_undo_before_in_place_write(stream_id, txid, &undo)
+            .publish_tmemory_undo_before_in_place_write(publication_stream, publication_txid, &undo)
             .unwrap();
 
         {
@@ -10175,7 +10177,10 @@ fn shared_region_runtime_disjoint_pre_lp_publications_can_overlap() {
         second_both_published_before_lp.wait();
         assert_eq!(second_pre_lp_publication_count.load(Ordering::SeqCst), 2);
 
-        state.publish_commit_lp(stream_id, txid, marker).unwrap();
+        let (publication_stream, publication_txid) = state.prepare_publication_for_test().unwrap();
+        state
+            .publish_commit_lp(publication_stream, publication_txid, marker)
+            .unwrap();
         let events = events.lock().unwrap().clone();
         assert!(
             events.contains(&RecordingBackendEvent::MarkLogEntryCommitted(
@@ -16208,8 +16213,14 @@ fn persistent_object_publication_struct_allocation_uses_wasmtime_layout_id() {
             .commit_object_payloads_into(&mut objects, &mut publications)
             .unwrap()
     );
+    let (publication_stream, publication_txid) = state.prepare_publication_for_test().unwrap();
     state
-        .publish_object_publications_before_commit(41, 41, &objects, &publications)
+        .publish_object_publications_before_commit(
+            publication_stream,
+            publication_txid,
+            &objects,
+            &publications,
+        )
         .unwrap()
         .unwrap();
 
@@ -16320,8 +16331,14 @@ fn persistent_object_publication_array_allocation_uses_wasmtime_layout_id() {
             .commit_object_payloads_into(&mut objects, &mut publications)
             .unwrap()
     );
+    let (publication_stream, publication_txid) = state.prepare_publication_for_test().unwrap();
     state
-        .publish_object_publications_before_commit(42, 42, &objects, &publications)
+        .publish_object_publications_before_commit(
+            publication_stream,
+            publication_txid,
+            &objects,
+            &publications,
+        )
         .unwrap()
         .unwrap();
 
@@ -17230,11 +17247,20 @@ fn transaction_state_publishes_committed_object_payload_to_file_backed_log() {
             .commit_object_payloads_into(&mut objects, &mut publications)
             .unwrap()
     );
+    let (publication_stream, publication_txid) = state.prepare_publication_for_test().unwrap();
     let marker = state
-        .publish_object_publications_before_commit(12, 12, &objects, &publications)
+        .publish_object_publications_before_commit(
+            publication_stream,
+            publication_txid,
+            &objects,
+            &publications,
+        )
         .unwrap()
         .unwrap();
-    state.publish_commit_lp(12, 12, marker).unwrap();
+    let (publication_stream, publication_txid) = state.prepare_publication_for_test().unwrap();
+    state
+        .publish_commit_lp(publication_stream, publication_txid, marker)
+        .unwrap();
     drop(state);
 
     let recovered = TxDurableLog::recover_file_backed_for_test(&path).unwrap();
@@ -17250,12 +17276,20 @@ fn transaction_state_publish_commit_lp_retires_undo_chunk_once_on_success() {
         TransactionState::new_for_test_with_durable_log(TransactionId::from_raw(17), durable_log);
     let undo = PendingGranuleUndo::tmemory(0x1000_0000_0000_0029, 12, vec![1, 2, 3, 4]);
 
+    let (publication_stream, publication_txid) = state.prepare_publication_for_test().unwrap();
     let marker = state
-        .publish_tmemory_undo_before_in_place_write(17, 17, &undo)
+        .publish_tmemory_undo_before_in_place_write(publication_stream, publication_txid, &undo)
         .unwrap();
-    state.publish_commit_lp(17, 17, marker).unwrap();
+    let (publication_stream, publication_txid) = state.prepare_publication_for_test().unwrap();
+    state
+        .publish_commit_lp(publication_stream, publication_txid, marker)
+        .unwrap();
 
-    assert!(!state.post_commit_linear_undo_chunks.contains_key(&17));
+    assert!(
+        !state
+            .post_commit_linear_undo_chunks
+            .contains_key(&publication_stream)
+    );
     assert_eq!(
         count_retire_committed_linear_undo_attempts(
             &events.lock().unwrap(),
@@ -17272,16 +17306,22 @@ fn transaction_state_publish_commit_lp_succeeds_when_post_lp_retirement_fails() 
         TransactionState::new_for_test_with_durable_log(TransactionId::from_raw(18), durable_log);
     let undo = PendingGranuleUndo::tmemory(0x1000_0000_0000_002a, 13, vec![1, 2, 3, 4]);
 
+    let (publication_stream, publication_txid) = state.prepare_publication_for_test().unwrap();
     let marker = state
-        .publish_tmemory_undo_before_in_place_write(18, 18, &undo)
+        .publish_tmemory_undo_before_in_place_write(publication_stream, publication_txid, &undo)
         .unwrap();
-    assert!(state.publish_commit_lp(18, 18, marker).is_ok());
+    let (publication_stream, publication_txid) = state.prepare_publication_for_test().unwrap();
+    assert!(
+        state
+            .publish_commit_lp(publication_stream, publication_txid, marker)
+            .is_ok()
+    );
     state.complete_commit().unwrap();
 
     assert_eq!(
         state
             .post_commit_linear_undo_chunks
-            .get(&18)
+            .get(&publication_stream)
             .unwrap()
             .iter()
             .copied()
@@ -17311,10 +17351,14 @@ fn deferred_undo_retirement_prevents_log_stream_reuse() {
     let (stream_id, _) = state.durable_publication_ids().unwrap();
     let undo = PendingGranuleUndo::tmemory(0x1000_0000_0000_0033, 5, vec![1, 3, 5, 7]);
 
+    let (publication_stream, publication_txid) = state.prepare_publication_for_test().unwrap();
     let marker = state
-        .publish_tmemory_undo_before_in_place_write(stream_id, 23, &undo)
+        .publish_tmemory_undo_before_in_place_write(publication_stream, publication_txid, &undo)
         .unwrap();
-    state.publish_commit_lp(stream_id, 23, marker).unwrap();
+    let (publication_stream, publication_txid) = state.prepare_publication_for_test().unwrap();
+    state
+        .publish_commit_lp(publication_stream, publication_txid, marker)
+        .unwrap();
     state.complete_commit().unwrap();
     let durable_log_identity = state.durable_log.cleanup_identity().clone();
 
@@ -17420,8 +17464,9 @@ fn suspended_uncommitted_transaction_keeps_its_log_segment_assigned() {
     state.set_shared_region_runtime(Some(runtime.clone()));
     let (outer_stream, _) = state.durable_publication_ids().unwrap();
     let undo = PendingGranuleUndo::tmemory(0x1000_0000_0000_0036, 8, vec![1, 4, 9, 16]);
+    let (publication_stream, publication_txid) = state.prepare_publication_for_test().unwrap();
     state
-        .publish_tmemory_undo_before_in_place_write(outer_stream, 28, &undo)
+        .publish_tmemory_undo_before_in_place_write(publication_stream, publication_txid, &undo)
         .unwrap();
 
     assert_eq!(state.enter_transaction(inner).unwrap(), Some(outer));
@@ -17463,23 +17508,46 @@ fn nested_durable_transactions_use_distinct_log_segments_and_undo_chunks() {
 
     let (outer_stream, outer_txid) = state.durable_publication_ids().unwrap();
     let outer_undo = PendingGranuleUndo::tmemory(0x1000_0000_0000_0037, 9, vec![1, 2, 3, 4]);
+    let (publication_stream, publication_txid) = state.prepare_publication_for_test().unwrap();
+    assert_eq!(
+        (publication_stream, publication_txid),
+        (outer_stream, outer_txid)
+    );
     let outer_marker = state
-        .publish_tmemory_undo_before_in_place_write(outer_stream, outer_txid, &outer_undo)
+        .publish_tmemory_undo_before_in_place_write(
+            publication_stream,
+            publication_txid,
+            &outer_undo,
+        )
         .unwrap();
 
     assert_eq!(state.enter_transaction(inner).unwrap(), Some(outer));
     let (inner_stream, inner_txid) = state.durable_publication_ids().unwrap();
     assert_ne!(inner_stream, outer_stream);
     let inner_undo = PendingGranuleUndo::tmemory(0x1000_0000_0000_0038, 10, vec![5, 6, 7, 8]);
+    let (publication_stream, publication_txid) = state.prepare_publication_for_test().unwrap();
+    assert_eq!(
+        (publication_stream, publication_txid),
+        (inner_stream, inner_txid)
+    );
     let inner_marker = state
-        .publish_tmemory_undo_before_in_place_write(inner_stream, inner_txid, &inner_undo)
+        .publish_tmemory_undo_before_in_place_write(
+            publication_stream,
+            publication_txid,
+            &inner_undo,
+        )
         .unwrap();
     assert_ne!(
         inner_marker.chunk_start_block,
         outer_marker.chunk_start_block
     );
+    let (publication_stream, publication_txid) = state.prepare_publication_for_test().unwrap();
+    assert_eq!(
+        (publication_stream, publication_txid),
+        (inner_stream, inner_txid)
+    );
     state
-        .publish_commit_lp(inner_stream, inner_txid, inner_marker)
+        .publish_commit_lp(publication_stream, publication_txid, inner_marker)
         .unwrap();
     state.complete_commit().unwrap();
 
@@ -17531,8 +17599,10 @@ fn dropping_dirty_state_retires_its_log_segment_lease() {
     state.set_shared_region_runtime(Some(runtime.clone()));
     let (stream_id, txid) = state.durable_publication_ids().unwrap();
     let undo = PendingGranuleUndo::tmemory(0x1000_0000_0000_0039, 11, vec![8, 6, 7, 5]);
+    let (publication_stream, publication_txid) = state.prepare_publication_for_test().unwrap();
+    assert_eq!((publication_stream, publication_txid), (stream_id, txid));
     state
-        .publish_tmemory_undo_before_in_place_write(stream_id, txid, &undo)
+        .publish_tmemory_undo_before_in_place_write(publication_stream, publication_txid, &undo)
         .unwrap();
 
     drop(state);
@@ -17739,10 +17809,14 @@ fn shared_gc_barrier_reclaims_deferred_undo_after_originating_state_is_dropped()
     origin.set_shared_region_runtime(Some(runtime.clone()));
     let (stream_id, _) = origin.durable_publication_ids().unwrap();
     let undo = PendingGranuleUndo::tmemory(0x1000_0000_0000_0035, 7, vec![2, 4, 6, 8]);
+    let (publication_stream, publication_txid) = origin.prepare_publication_for_test().unwrap();
     let marker = origin
-        .publish_tmemory_undo_before_in_place_write(stream_id, 26, &undo)
+        .publish_tmemory_undo_before_in_place_write(publication_stream, publication_txid, &undo)
         .unwrap();
-    origin.publish_commit_lp(stream_id, 26, marker).unwrap();
+    let (publication_stream, publication_txid) = origin.prepare_publication_for_test().unwrap();
+    origin
+        .publish_commit_lp(publication_stream, publication_txid, marker)
+        .unwrap();
     origin.complete_commit().unwrap();
     let origin_log_identity = origin.durable_log.cleanup_identity().clone();
     assert!(
@@ -17884,16 +17958,20 @@ fn post_commit_linear_undo_cleanup_retries_on_abort_and_drains_queue() {
         TransactionState::new_for_test_with_durable_log(TransactionId::from_raw(19), durable_log);
     let undo = PendingGranuleUndo::tmemory(0x1000_0000_0000_0031, 3, vec![4, 5, 6, 7]);
 
+    let (publication_stream, publication_txid) = state.prepare_publication_for_test().unwrap();
     let marker = state
-        .publish_tmemory_undo_before_in_place_write(19, 19, &undo)
+        .publish_tmemory_undo_before_in_place_write(publication_stream, publication_txid, &undo)
         .unwrap();
-    state.publish_commit_lp(19, 19, marker).unwrap();
+    let (publication_stream, publication_txid) = state.prepare_publication_for_test().unwrap();
+    state
+        .publish_commit_lp(publication_stream, publication_txid, marker)
+        .unwrap();
     state.complete_commit().unwrap();
 
     assert_eq!(
         state
             .post_commit_linear_undo_chunks
-            .get(&19)
+            .get(&publication_stream)
             .unwrap()
             .iter()
             .copied()
@@ -17905,7 +17983,7 @@ fn post_commit_linear_undo_cleanup_retries_on_abort_and_drains_queue() {
     assert_eq!(
         state
             .post_commit_linear_undo_chunks
-            .get(&19)
+            .get(&publication_stream)
             .unwrap()
             .iter()
             .copied()
@@ -17914,7 +17992,11 @@ fn post_commit_linear_undo_cleanup_retries_on_abort_and_drains_queue() {
     );
     state.abort().unwrap();
 
-    assert!(!state.post_commit_linear_undo_chunks.contains_key(&19));
+    assert!(
+        !state
+            .post_commit_linear_undo_chunks
+            .contains_key(&publication_stream)
+    );
     let events = events.lock().unwrap();
     let total_attempts =
         count_retire_committed_linear_undo_attempts(&events, marker.chunk_start_block);
@@ -17931,16 +18013,20 @@ fn post_commit_linear_undo_cleanup_retries_on_abort_allocated_objects_and_drains
         TransactionState::new_for_test_with_durable_log(TransactionId::from_raw(20), durable_log);
     let undo = PendingGranuleUndo::tmemory(0x1000_0000_0000_0032, 4, vec![7, 8, 9, 10]);
 
+    let (publication_stream, publication_txid) = state.prepare_publication_for_test().unwrap();
     let marker = state
-        .publish_tmemory_undo_before_in_place_write(20, 20, &undo)
+        .publish_tmemory_undo_before_in_place_write(publication_stream, publication_txid, &undo)
         .unwrap();
-    state.publish_commit_lp(20, 20, marker).unwrap();
+    let (publication_stream, publication_txid) = state.prepare_publication_for_test().unwrap();
+    state
+        .publish_commit_lp(publication_stream, publication_txid, marker)
+        .unwrap();
     state.complete_commit().unwrap();
 
     assert_eq!(
         state
             .post_commit_linear_undo_chunks
-            .get(&20)
+            .get(&publication_stream)
             .unwrap()
             .iter()
             .copied()
@@ -17955,7 +18041,7 @@ fn post_commit_linear_undo_cleanup_retries_on_abort_allocated_objects_and_drains
     assert_eq!(
         state
             .post_commit_linear_undo_chunks
-            .get(&20)
+            .get(&publication_stream)
             .unwrap()
             .iter()
             .copied()
@@ -17964,7 +18050,11 @@ fn post_commit_linear_undo_cleanup_retries_on_abort_allocated_objects_and_drains
     );
     state.abort_allocated_objects(&mut objects).unwrap();
 
-    assert!(!state.post_commit_linear_undo_chunks.contains_key(&20));
+    assert!(
+        !state
+            .post_commit_linear_undo_chunks
+            .contains_key(&publication_stream)
+    );
     let events = events.lock().unwrap();
     let total_attempts =
         count_retire_committed_linear_undo_attempts(&events, marker.chunk_start_block);
@@ -17981,10 +18071,14 @@ fn post_commit_linear_undo_cleanup_retries_on_suspended_abort_and_drains_queue()
         TransactionState::new_for_test_with_durable_log(TransactionId::from_raw(21), durable_log);
     let undo = PendingGranuleUndo::tmemory(0x1000_0000_0000_0033, 5, vec![11, 12, 13, 14]);
 
+    let (publication_stream, publication_txid) = state.prepare_publication_for_test().unwrap();
     let marker = state
-        .publish_tmemory_undo_before_in_place_write(21, 21, &undo)
+        .publish_tmemory_undo_before_in_place_write(publication_stream, publication_txid, &undo)
         .unwrap();
-    state.publish_commit_lp(21, 21, marker).unwrap();
+    let (publication_stream, publication_txid) = state.prepare_publication_for_test().unwrap();
+    state
+        .publish_commit_lp(publication_stream, publication_txid, marker)
+        .unwrap();
     state.complete_commit().unwrap();
 
     let suspended = TransactionId::from_raw(121);
@@ -17994,7 +18088,7 @@ fn post_commit_linear_undo_cleanup_retries_on_suspended_abort_and_drains_queue()
     assert_eq!(
         state
             .post_commit_linear_undo_chunks
-            .get(&21)
+            .get(&publication_stream)
             .unwrap()
             .iter()
             .copied()
@@ -18003,7 +18097,11 @@ fn post_commit_linear_undo_cleanup_retries_on_suspended_abort_and_drains_queue()
     );
     assert!(state.abort_transaction(suspended).unwrap());
 
-    assert!(!state.post_commit_linear_undo_chunks.contains_key(&21));
+    assert!(
+        !state
+            .post_commit_linear_undo_chunks
+            .contains_key(&publication_stream)
+    );
     let events = events.lock().unwrap();
     let total_attempts =
         count_retire_committed_linear_undo_attempts(&events, marker.chunk_start_block);
@@ -18020,10 +18118,14 @@ fn post_commit_linear_undo_cleanup_retries_on_suspended_abort_allocated_objects_
         TransactionState::new_for_test_with_durable_log(TransactionId::from_raw(22), durable_log);
     let undo = PendingGranuleUndo::tmemory(0x1000_0000_0000_0034, 6, vec![15, 16, 17, 18]);
 
+    let (publication_stream, publication_txid) = state.prepare_publication_for_test().unwrap();
     let marker = state
-        .publish_tmemory_undo_before_in_place_write(22, 22, &undo)
+        .publish_tmemory_undo_before_in_place_write(publication_stream, publication_txid, &undo)
         .unwrap();
-    state.publish_commit_lp(22, 22, marker).unwrap();
+    let (publication_stream, publication_txid) = state.prepare_publication_for_test().unwrap();
+    state
+        .publish_commit_lp(publication_stream, publication_txid, marker)
+        .unwrap();
     state.complete_commit().unwrap();
 
     let suspended = TransactionId::from_raw(122);
@@ -18036,7 +18138,7 @@ fn post_commit_linear_undo_cleanup_retries_on_suspended_abort_allocated_objects_
     assert_eq!(
         state
             .post_commit_linear_undo_chunks
-            .get(&22)
+            .get(&publication_stream)
             .unwrap()
             .iter()
             .copied()
@@ -18049,7 +18151,11 @@ fn post_commit_linear_undo_cleanup_retries_on_suspended_abort_allocated_objects_
             .unwrap()
     );
 
-    assert!(!state.post_commit_linear_undo_chunks.contains_key(&22));
+    assert!(
+        !state
+            .post_commit_linear_undo_chunks
+            .contains_key(&publication_stream)
+    );
     let events = events.lock().unwrap();
     let total_attempts =
         count_retire_committed_linear_undo_attempts(&events, marker.chunk_start_block);
@@ -18080,8 +18186,14 @@ fn transaction_state_rejects_unknown_object_publication_layout_before_log_write(
     )
     .unwrap();
 
+    let (publication_stream, publication_txid) = state.prepare_publication_for_test().unwrap();
     let err = state
-        .publish_object_publications_before_commit(18, 18, &objects, &[publication])
+        .publish_object_publications_before_commit(
+            publication_stream,
+            publication_txid,
+            &objects,
+            &[publication],
+        )
         .unwrap_err()
         .to_string();
 
@@ -18139,8 +18251,14 @@ fn transaction_state_persists_type_layout_before_object_publication_writes() {
     )
     .unwrap();
 
+    let (publication_stream, publication_txid) = state.prepare_publication_for_test().unwrap();
     let marker = state
-        .publish_object_publications_before_commit(19, 19, &objects, &[publication])
+        .publish_object_publications_before_commit(
+            publication_stream,
+            publication_txid,
+            &objects,
+            &[publication],
+        )
         .unwrap()
         .unwrap();
     assert_eq!(marker.role, crate::runtime::vm::TxLogEntryRole::TObjectPub);
@@ -18231,8 +18349,9 @@ fn file_backed_mixed_commit_recovers_tmemory_and_reuses_committed_linear_undo_ch
     let undo = tmemory
         .prepare_tmemory_undo_record(Some(7), 0, 0, &new_granule)
         .unwrap();
+    let (publication_stream, publication_txid) = state.prepare_publication_for_test().unwrap();
     let tmemory_marker = state
-        .publish_tmemory_undo_before_in_place_write(31, 31, &undo)
+        .publish_tmemory_undo_before_in_place_write(publication_stream, publication_txid, &undo)
         .unwrap();
     tmemory
         .commit_staged_tmemory_granule(0, &new_granule)
@@ -18243,7 +18362,7 @@ fn file_backed_mixed_commit_recovers_tmemory_and_reuses_committed_linear_undo_ch
         .stage_struct_field(&mut objects, object, 0, ObjectValue::I32(9))
         .unwrap();
     state.stage_global(0, GlobalSnapshot::GcRef(0x101)).unwrap();
-    commit_active_file_backed_publications_for_test(31, 31, &mut objects, &mut state).unwrap();
+    commit_active_file_backed_publications_for_test(31, &mut objects, &mut state).unwrap();
     drop(state);
     clear_current_thread_transaction_for_test();
 
@@ -18332,8 +18451,9 @@ fn file_backed_mixed_loose_end_rolls_back_tmemory_and_drops_object_publication()
     let undo = tmemory
         .prepare_tmemory_undo_record(Some(7), 0, 0, &new_granule)
         .unwrap();
+    let (publication_stream, publication_txid) = state.prepare_publication_for_test().unwrap();
     state
-        .publish_tmemory_undo_before_in_place_write(32, 32, &undo)
+        .publish_tmemory_undo_before_in_place_write(publication_stream, publication_txid, &undo)
         .unwrap();
     tmemory
         .commit_staged_tmemory_granule(0, &new_granule)
@@ -18349,8 +18469,14 @@ fn file_backed_mixed_loose_end_rolls_back_tmemory_and_drops_object_publication()
             .commit_object_payloads_into(&mut objects, &mut publications)
             .unwrap()
     );
+    let (publication_stream, publication_txid) = state.prepare_publication_for_test().unwrap();
     state
-        .publish_object_publications_before_commit(32, 32, &objects, &publications)
+        .publish_object_publications_before_commit(
+            publication_stream,
+            publication_txid,
+            &objects,
+            &publications,
+        )
         .unwrap();
     drop(state);
     clear_current_thread_transaction_for_test();
@@ -19375,7 +19501,7 @@ mod file_backed_object_layout_recovery {
         state.acquire_object_write(&mut objects, object)?;
         state.stage_struct_field(&mut objects, object, 0, ObjectValue::I32(42))?;
         state.stage_global(0, GlobalSnapshot::GcRef(0xa810))?;
-        commit_active_file_backed_publications_for_test(0xa81, 0xa81, &mut objects, &mut state)?;
+        commit_active_file_backed_publications_for_test(0xa81, &mut objects, &mut state)?;
 
         assert!(
             objects.current_record_is_persistent_mapped_for_test(object)?,
@@ -19409,7 +19535,7 @@ mod file_backed_object_layout_recovery {
         state.acquire_object_write(&mut objects, object)?;
         state.stage_struct_field(&mut objects, object, 0, ObjectValue::I32(42))?;
         state.stage_global(0, GlobalSnapshot::GcRef(0xa820))?;
-        commit_active_file_backed_publications_for_test(0xa82, 0xa82, &mut objects, &mut state)?;
+        commit_active_file_backed_publications_for_test(0xa82, &mut objects, &mut state)?;
         assert!(objects.current_record_is_persistent_mapped_for_test(object)?);
         let committed_handle = objects.current_record_handle_for_test(object)?;
 
@@ -19430,9 +19556,11 @@ mod file_backed_object_layout_recovery {
             ObjectPayload::Struct(vec![ObjectValue::I32(42)])
         );
 
+        let (publication_stream, publication_txid) = state.prepare_publication_for_test().unwrap();
+        assert_eq!(u64::from(publication_txid), second_tx.as_raw());
         let markers = state.publish_object_publications_before_commit_with_markers(
-            u32::try_from(second_tx.as_raw())?,
-            u32::try_from(second_tx.as_raw())?,
+            publication_stream,
+            publication_txid,
             &objects,
             &publications,
         )?;
@@ -19440,11 +19568,8 @@ mod file_backed_object_layout_recovery {
             .last()
             .copied()
             .context("expected committed persistent object publication")?;
-        state.publish_commit_lp(
-            u32::try_from(second_tx.as_raw())?,
-            u32::try_from(second_tx.as_raw())?,
-            marker,
-        )?;
+        let (publication_stream, publication_txid) = state.prepare_publication_for_test().unwrap();
+        state.publish_commit_lp(publication_stream, publication_txid, marker)?;
         state.complete_commit()?;
         state.install_committed_mapped_object_publications(
             &mut objects,
@@ -19486,7 +19611,7 @@ mod file_backed_object_layout_recovery {
 
         state.acquire_object_write(&mut objects, object)?;
         state.stage_struct_field(&mut objects, object, 0, ObjectValue::I32(42))?;
-        commit_active_file_backed_publications_for_test(0xa83, 0xa83, &mut objects, &mut state)?;
+        commit_active_file_backed_publications_for_test(0xa83, &mut objects, &mut state)?;
 
         let entry = runtime
             .persistent_object_directory_entry(object)?
@@ -19524,12 +19649,7 @@ mod file_backed_object_layout_recovery {
 
         seed_state.acquire_object_write(&mut seed_objects, object)?;
         seed_state.stage_struct_field(&mut seed_objects, object, 0, ObjectValue::I32(10))?;
-        commit_active_file_backed_publications_for_test(
-            0xa84,
-            0xa84,
-            &mut seed_objects,
-            &mut seed_state,
-        )?;
+        commit_active_file_backed_publications_for_test(0xa84, &mut seed_objects, &mut seed_state)?;
 
         fn object_publication_version(
             publications: &[persist::PendingPublication],
@@ -19612,7 +19732,8 @@ mod file_backed_object_layout_recovery {
         state
             .stage_global(0, GlobalSnapshot::GcRef(0x8120))
             .unwrap();
-        commit_active_file_backed_publications_for_test(812, 812, &mut objects, &mut state)
+        let initial_txid = u32::try_from(state.active_transaction_required_raw().unwrap()).unwrap();
+        commit_active_file_backed_publications_for_test(initial_txid, &mut objects, &mut state)
             .unwrap();
 
         let second_tx = state.begin().unwrap();
@@ -19632,7 +19753,6 @@ mod file_backed_object_layout_recovery {
             .stage_global(0, GlobalSnapshot::GcRef(0x8121))
             .unwrap();
         commit_active_file_backed_publications_for_test(
-            u32::try_from(second_tx.as_raw()).unwrap(),
             u32::try_from(second_tx.as_raw()).unwrap(),
             &mut objects,
             &mut state,
@@ -19707,7 +19827,8 @@ mod file_backed_object_layout_recovery {
         state
             .stage_global(0, GlobalSnapshot::GcRef(0x8130))
             .unwrap();
-        commit_active_file_backed_publications_for_test(813, 813, &mut objects, &mut state)
+        let initial_txid = u32::try_from(state.active_transaction_required_raw().unwrap()).unwrap();
+        commit_active_file_backed_publications_for_test(initial_txid, &mut objects, &mut state)
             .unwrap();
 
         let second_tx = state.begin().unwrap();
@@ -19727,7 +19848,6 @@ mod file_backed_object_layout_recovery {
             .stage_global(0, GlobalSnapshot::GcRef(0x8131))
             .unwrap();
         commit_active_file_backed_publications_for_test(
-            u32::try_from(second_tx.as_raw()).unwrap(),
             u32::try_from(second_tx.as_raw()).unwrap(),
             &mut objects,
             &mut state,
@@ -19842,7 +19962,8 @@ mod file_backed_object_layout_recovery {
         state
             .stage_global(0, GlobalSnapshot::GcRef(0x8140))
             .unwrap();
-        commit_active_file_backed_publications_for_test(814, 814, &mut objects, &mut state)
+        let initial_txid = u32::try_from(state.active_transaction_required_raw().unwrap()).unwrap();
+        commit_active_file_backed_publications_for_test(initial_txid, &mut objects, &mut state)
             .unwrap();
         drop(state);
 
@@ -19922,8 +20043,7 @@ mod file_backed_object_layout_recovery {
         state
             .stage_global(0, GlobalSnapshot::GcRef(0x9000))
             .unwrap();
-        commit_active_file_backed_publications_for_test(0x900, 0x900, &mut objects, &mut state)
-            .unwrap();
+        commit_active_file_backed_publications_for_test(0x900, &mut objects, &mut state).unwrap();
 
         let (before_recovered, before_winners) =
             inspect_file_backed_object_publications_for_test(&tx_log_path).unwrap();
@@ -19960,6 +20080,24 @@ mod file_backed_object_layout_recovery {
         assert_eq!(report.mark.reachable, object_set([live]));
         assert_eq!(report.mark.unreachable_persistent, object_set([dead]));
 
+        let runtime = state
+            .fixture_publication_runtime_for_test()
+            .unwrap()
+            .clone();
+        runtime
+            .install_recovered_type_layouts(&before_recovered.type_layouts)
+            .unwrap();
+        runtime
+            .observe_recovered_object_versions(
+                before_recovered
+                    .committed_object_floors()
+                    .unwrap()
+                    .1
+                    .into_iter()
+                    .map(|(object_index, version)| (ObjectId { object_index }, version)),
+            )
+            .unwrap();
+        state.set_shared_region_runtime(Some(runtime));
         let compact = state
             .compact_persistent_object_chunks_for_test(&mut objects, &report)
             .unwrap();
@@ -20039,8 +20177,7 @@ mod file_backed_object_layout_recovery {
         state
             .stage_global(0, GlobalSnapshot::GcRef(0x9200))
             .unwrap();
-        commit_active_file_backed_publications_for_test(0x920, 0x920, &mut objects, &mut state)
-            .unwrap();
+        commit_active_file_backed_publications_for_test(0x920, &mut objects, &mut state).unwrap();
 
         let (_, before_winners) =
             recover_file_backed_recovery_inputs_for_test(&tx_log_path).unwrap();
@@ -20048,11 +20185,18 @@ mod file_backed_object_layout_recovery {
         let (old_chunk, _) =
             file_backed_recovered_chunk_meta_for_test(&tx_log_path, &live_before).unwrap();
 
+        state.begin().unwrap();
         let publication = objects
             .persistent_gc_copy_publication_for_test(live)
             .unwrap();
+        let (publication_stream, publication_txid) = state.prepare_publication_for_test().unwrap();
         let marker = state
-            .publish_object_publications_before_commit(0x921, 0x921, &objects, &[publication])
+            .publish_object_publications_before_commit(
+                publication_stream,
+                publication_txid,
+                &objects,
+                &[publication],
+            )
             .unwrap()
             .unwrap();
         let _ = marker;
@@ -20106,8 +20250,7 @@ mod file_backed_object_layout_recovery {
         state
             .stage_global(0, GlobalSnapshot::GcRef(0x9300))
             .unwrap();
-        commit_active_file_backed_publications_for_test(0x930, 0x930, &mut objects, &mut state)
-            .unwrap();
+        commit_active_file_backed_publications_for_test(0x930, &mut objects, &mut state).unwrap();
 
         let (_, before_winners) =
             recover_file_backed_recovery_inputs_for_test(&tx_log_path).unwrap();
@@ -20115,14 +20258,24 @@ mod file_backed_object_layout_recovery {
         let (old_chunk, old_generation) =
             file_backed_recovered_chunk_meta_for_test(&tx_log_path, &live_before).unwrap();
 
+        state.begin().unwrap();
         let publication = objects
             .persistent_gc_copy_publication_for_test(live)
             .unwrap();
+        let (publication_stream, publication_txid) = state.prepare_publication_for_test().unwrap();
         let marker = state
-            .publish_object_publications_before_commit(0x931, 0x931, &objects, &[publication])
+            .publish_object_publications_before_commit(
+                publication_stream,
+                publication_txid,
+                &objects,
+                &[publication],
+            )
             .unwrap()
             .unwrap();
-        state.publish_commit_lp(0x931, 0x931, marker).unwrap();
+        let (publication_stream, publication_txid) = state.prepare_publication_for_test().unwrap();
+        state
+            .publish_commit_lp(publication_stream, publication_txid, marker)
+            .unwrap();
         drop(state);
 
         let (_, after_winners) =
@@ -20201,15 +20354,13 @@ mod file_backed_object_layout_recovery {
         state
             .stage_table_element_owned(None, 4, 7, TableElementSnapshot::GcRef(0x8112))
             .unwrap();
-        commit_active_file_backed_publications_for_test(811, 811, &mut objects, &mut state)
-            .unwrap();
+        commit_active_file_backed_publications_for_test(811, &mut objects, &mut state).unwrap();
 
         let second_tx = state.begin().unwrap();
         state
             .stage_global(0, GlobalSnapshot::GcRef(0x8111))
             .unwrap();
         commit_active_file_backed_publications_for_test(
-            u32::try_from(second_tx.as_raw()).unwrap(),
             u32::try_from(second_tx.as_raw()).unwrap(),
             &mut objects,
             &mut state,
@@ -20309,8 +20460,9 @@ mod file_backed_mixed_tmemory_object_recovery {
         let undo = tmemory
             .prepare_tmemory_undo_record(Some(7), 0, 0, &new_granule)
             .unwrap();
+        let (publication_stream, publication_txid) = state.prepare_publication_for_test().unwrap();
         state
-            .publish_tmemory_undo_before_in_place_write(301, 301, &undo)
+            .publish_tmemory_undo_before_in_place_write(publication_stream, publication_txid, &undo)
             .unwrap();
         tmemory
             .commit_staged_tmemory_granule(0, &new_granule)
@@ -20321,8 +20473,7 @@ mod file_backed_mixed_tmemory_object_recovery {
             .stage_struct_field(&mut objects, object, 0, ObjectValue::I32(9))
             .unwrap();
         state.stage_global(0, GlobalSnapshot::GcRef(0xA01)).unwrap();
-        commit_active_file_backed_publications_for_test(301, 301, &mut objects, &mut state)
-            .unwrap();
+        commit_active_file_backed_publications_for_test(301, &mut objects, &mut state).unwrap();
         drop(state);
 
         let recovered = TxDurableLog::recover_file_backed_for_test(&tx_log_path).unwrap();
@@ -20400,8 +20551,9 @@ mod file_backed_mixed_tmemory_object_recovery {
         let undo = tmemory
             .prepare_tmemory_undo_record(Some(7), 0, 0, &new_granule)
             .unwrap();
+        let (publication_stream, publication_txid) = state.prepare_publication_for_test().unwrap();
         state
-            .publish_tmemory_undo_before_in_place_write(302, 302, &undo)
+            .publish_tmemory_undo_before_in_place_write(publication_stream, publication_txid, &undo)
             .unwrap();
         tmemory
             .commit_staged_tmemory_granule(0, &new_granule)
@@ -20417,8 +20569,14 @@ mod file_backed_mixed_tmemory_object_recovery {
                 .commit_object_payloads_into(&mut objects, &mut publications)
                 .unwrap()
         );
+        let (publication_stream, publication_txid) = state.prepare_publication_for_test().unwrap();
         state
-            .publish_object_publications_before_commit(302, 302, &objects, &publications)
+            .publish_object_publications_before_commit(
+                publication_stream,
+                publication_txid,
+                &objects,
+                &publications,
+            )
             .unwrap();
         drop(state);
 
@@ -20485,8 +20643,14 @@ fn transaction_state_does_not_duplicate_persisted_layout_metadata() {
         )
         .unwrap();
 
+        let (publication_stream, publication_txid) = state.prepare_publication_for_test().unwrap();
         state
-            .publish_object_publications_before_commit(20, 20, &objects, &[publication])
+            .publish_object_publications_before_commit(
+                publication_stream,
+                publication_txid,
+                &objects,
+                &[publication],
+            )
             .unwrap();
     }
     drop(state);
@@ -20699,9 +20863,11 @@ mod model_mixed_participants {
             let mut final_marker = None;
             for write in &case.tmemory_writes {
                 let new_granule = repeated_granule(write.new_byte);
+                let (publication_stream, publication_txid) =
+                    state.prepare_publication_for_test().unwrap();
                 let marker = state.publish_tmemory_undo_before_in_place_write(
-                    71,
-                    71,
+                    publication_stream,
+                    publication_txid,
                     &tmemory.prepare_tmemory_undo_record(
                         Some(7),
                         0,
@@ -20732,15 +20898,22 @@ mod model_mixed_participants {
 
             let mut publications = Vec::new();
             state.commit_object_payloads_into(&mut objects, &mut publications)?;
-            if let Some(marker) =
-                state.publish_object_publications_before_commit(71, 71, &objects, &publications)?
-            {
+            let (publication_stream, publication_txid) =
+                state.prepare_publication_for_test().unwrap();
+            if let Some(marker) = state.publish_object_publications_before_commit(
+                publication_stream,
+                publication_txid,
+                &objects,
+                &publications,
+            )? {
                 final_marker = Some(marker);
             }
             if case.committed {
+                let (publication_stream, publication_txid) =
+                    state.prepare_publication_for_test().unwrap();
                 state.publish_commit_lp(
-                    71,
-                    71,
+                    publication_stream,
+                    publication_txid,
                     final_marker.context(
                         "mixed model case must publish at least one tmemory or object record",
                     )?,
@@ -23954,7 +24127,7 @@ fn unchanged_materialized_publication_preserves_suspended_reader_version() -> Re
 
     state.restore_transaction(Some(owner))?;
     state.stage_global_owned(None, 0, GlobalSnapshot::GcRef(handle))?;
-    commit_active_file_backed_publications_for_test(51, 51, &mut objects, &mut state)?;
+    commit_active_file_backed_publications_for_test(51, &mut objects, &mut state)?;
     assert!(objects.is_persistent(shared)?);
 
     state.restore_transaction(Some(observer))?;
@@ -23997,7 +24170,7 @@ fn changed_materialized_publication_invalidates_suspended_reader_version() -> Re
     state.acquire_tref_write_for_transaction_ref_handle(&mut objects, handle)?;
     state.stage_struct_field(&mut objects, shared, 0, ObjectValue::I32(17))?;
     state.stage_global_owned(None, 0, GlobalSnapshot::GcRef(handle))?;
-    commit_active_file_backed_publications_for_test(55, 55, &mut objects, &mut state)?;
+    commit_active_file_backed_publications_for_test(55, &mut objects, &mut state)?;
 
     state.restore_transaction(Some(observer))?;
     let error = state.validate_active_object_reads(&objects).unwrap_err();
@@ -24879,7 +25052,6 @@ fn shared_runtime_deref_rejects_refreshed_payload_under_stale_read_authority() -
     publisher_state.stage_struct_field(&mut publisher_objects, object, 0, ObjectValue::I32(11))?;
     commit_active_file_backed_publications_for_test(
         0x716,
-        0x716,
         &mut publisher_objects,
         &mut publisher_state,
     )?;
@@ -24924,7 +25096,6 @@ fn shared_runtime_deref_rejects_refreshed_payload_under_stale_read_authority() -
             ObjectValue::I32(22),
         )?;
         commit_active_file_backed_publications_for_test(
-            u32::try_from(second_tx.as_raw())?,
             u32::try_from(second_tx.as_raw())?,
             &mut publisher_objects,
             &mut publisher_state,
@@ -24972,7 +25143,6 @@ fn two_stores_conflict_on_same_persistent_object_write() -> Result<()> {
     publisher_state.acquire_object_write(&mut publisher_objects, object)?;
     publisher_state.stage_struct_field(&mut publisher_objects, object, 0, ObjectValue::I32(11))?;
     commit_active_file_backed_publications_for_test(
-        0x717,
         0x717,
         &mut publisher_objects,
         &mut publisher_state,
@@ -25047,7 +25217,6 @@ fn two_stores_conflict_on_same_persistent_object_write_with_older_requester() ->
     publisher_state.acquire_object_write(&mut publisher_objects, object)?;
     publisher_state.stage_struct_field(&mut publisher_objects, object, 0, ObjectValue::I32(11))?;
     commit_active_file_backed_publications_for_test(
-        0x718,
         0x718,
         &mut publisher_objects,
         &mut publisher_state,
@@ -25159,7 +25328,6 @@ fn assert_second_store_reads_latest_persistent_object_after_first_store_commits(
     publisher_state.stage_struct_field(&mut publisher_objects, object, 0, ObjectValue::I32(11))?;
     commit_active_file_backed_publications_for_test(
         0x715,
-        0x715,
         &mut publisher_objects,
         &mut publisher_state,
     )?;
@@ -25180,7 +25348,6 @@ fn assert_second_store_reads_latest_persistent_object_after_first_store_commits(
     publisher_state.acquire_object_write(&mut publisher_objects, object)?;
     publisher_state.stage_struct_field(&mut publisher_objects, object, 0, ObjectValue::I32(22))?;
     commit_active_file_backed_publications_for_test(
-        u32::try_from(second_tx.as_raw())?,
         u32::try_from(second_tx.as_raw())?,
         &mut publisher_objects,
         &mut publisher_state,
@@ -25738,9 +25905,10 @@ where
         state.commit_object_payloads_into(&mut objects, &mut publications)?,
         "expected staged persistent object publications"
     );
+    let (publication_stream, publication_txid) = state.prepare_publication_for_test().unwrap();
     let markers = state.publish_object_publications_before_commit_with_markers(
-        txid,
-        txid,
+        publication_stream,
+        publication_txid,
         &objects,
         &publications,
     )?;
@@ -25748,7 +25916,8 @@ where
         .last()
         .copied()
         .context("expected committed persistent object publication")?;
-    state.publish_commit_lp(txid, txid, marker)?;
+    let (publication_stream, publication_txid) = state.prepare_publication_for_test().unwrap();
+    state.publish_commit_lp(publication_stream, publication_txid, marker)?;
     state.install_committed_mapped_object_publications(&mut objects, &publications, &markers)?;
     drop(state);
     // These fixtures exercise payload/layout decoding, not durable root admission.
@@ -25878,14 +26047,16 @@ where
     let persistent_gc_delta = state.persistent_gc_commit_delta(&objects, &publications)?;
     publications.extend(state.persistent_root_publications(&root_delta)?);
 
+    let (publication_stream, publication_txid) = state.prepare_publication_for_test().unwrap();
     let markers = state.publish_object_publications_before_commit_with_markers(
-        txid,
-        txid,
+        publication_stream,
+        publication_txid,
         &objects,
         &publications,
     )?;
     if let Some(marker) = markers.last().copied() {
-        state.publish_commit_lp(txid, txid, marker)?;
+        let (publication_stream, publication_txid) = state.prepare_publication_for_test().unwrap();
+        state.publish_commit_lp(publication_stream, publication_txid, marker)?;
     }
     state.complete_commit()?;
     state.apply_committed_persistent_root_delta(root_delta)?;
@@ -25900,7 +26071,6 @@ where
 }
 
 fn commit_active_file_backed_publications_for_test(
-    stream_id: u32,
     txid: u32,
     objects: &mut ObjectTable,
     state: &mut TransactionState,
@@ -25912,14 +26082,20 @@ fn commit_active_file_backed_publications_for_test(
     let persistent_gc_delta = state.persistent_gc_commit_delta(objects, &publications)?;
     publications.extend(state.persistent_root_publications(&root_delta)?);
 
+    let (publication_stream, publication_txid) = state.prepare_publication_for_test()?;
+    ensure!(
+        publication_txid == txid,
+        "fixture publication transaction ID changed"
+    );
     let markers = state.publish_object_publications_before_commit_with_markers(
-        stream_id,
-        txid,
+        publication_stream,
+        publication_txid,
         objects,
         &publications,
     )?;
     if let Some(marker) = markers.last().copied() {
-        state.publish_commit_lp(stream_id, txid, marker)?;
+        let (publication_stream, publication_txid) = state.prepare_publication_for_test().unwrap();
+        state.publish_commit_lp(publication_stream, publication_txid, marker)?;
     }
     state.install_committed_mapped_object_publications(objects, &publications, &markers)?;
     state.complete_commit_with_persistent_root_delta_for_test(root_delta)?;
@@ -26003,7 +26179,9 @@ fn persistent_root_commit_root_only_writes_final_marker() {
     state
         .stage_struct_field(&mut objects, root, 0, ObjectValue::I32(9))
         .unwrap();
-    commit_active_file_backed_publications_for_test(701, 701, &mut objects, &mut state).unwrap();
+    let (first_stream, first_txid) = state.prepare_publication_for_test().unwrap();
+    assert_eq!(first_txid, 701);
+    commit_active_file_backed_publications_for_test(first_txid, &mut objects, &mut state).unwrap();
     let (_, before) = inspect_file_backed_object_publications_for_test(&path).unwrap();
     assert_eq!(before.len(), 1);
 
@@ -26017,20 +26195,17 @@ fn persistent_root_commit_root_only_writes_final_marker() {
         publications.is_empty(),
         "root-only transaction must not republish the body"
     );
-    commit_active_file_backed_publications_for_test(
-        702,
-        u32::try_from(tx.as_raw()).unwrap(),
-        &mut objects,
-        &mut state,
-    )
-    .unwrap();
+    let (second_stream, second_txid) = state.prepare_publication_for_test().unwrap();
+    assert_eq!(u64::from(second_txid), tx.as_raw());
+    assert_ne!(second_stream, first_stream);
+    commit_active_file_backed_publications_for_test(second_txid, &mut objects, &mut state).unwrap();
     drop(state);
 
     let (recovered, winners) = recover_file_backed_recovery_inputs_for_test(&path).unwrap();
     assert_eq!(recovered.root_object_ids, vec![root.object_index]);
     assert_eq!(
         recovered.application_frontier,
-        BTreeMap::from([(701, 1), (702, 1)])
+        BTreeMap::from([(first_stream, 1), (second_stream, 1)])
     );
     assert_eq!(
         winners, before,
@@ -27913,8 +28088,7 @@ fn file_backed_persistent_gc_migrated_graph_recovers_only_reachable() {
     state
         .stage_global(0, GlobalSnapshot::GcRef(0xa801))
         .unwrap();
-    commit_active_file_backed_publications_for_test(0xa80, 0xa80, &mut objects, &mut state)
-        .unwrap();
+    commit_active_file_backed_publications_for_test(0xa80, &mut objects, &mut state).unwrap();
     drop(state);
 
     let (recovered, object_winners) =
@@ -28257,21 +28431,23 @@ fn shared_root_apply_failure_after_lp_keeps_committed_allocated_object_and_clear
         .unwrap();
     publications.extend(state.persistent_root_publications(&delta).unwrap());
 
-    let stream_id = runtime
-        .current_thread_log_segment_for_test()
-        .unwrap()
-        .stream_id();
-    let txid = u32::try_from(state.active_transaction_required_raw().unwrap()).unwrap();
+    let (stream_id, txid) = state.prepare_publication_for_test().unwrap();
+    let (publication_stream, publication_txid) = state.prepare_publication_for_test().unwrap();
+    assert_eq!((publication_stream, publication_txid), (stream_id, txid));
     let markers = state
         .publish_object_publications_before_commit_with_markers(
-            stream_id,
-            txid,
+            publication_stream,
+            publication_txid,
             &objects,
             &publications,
         )
         .unwrap();
     let marker = markers.last().copied().unwrap();
-    state.publish_commit_lp(stream_id, txid, marker).unwrap();
+    let (publication_stream, publication_txid) = state.prepare_publication_for_test().unwrap();
+    assert_eq!((publication_stream, publication_txid), (stream_id, txid));
+    state
+        .publish_commit_lp(publication_stream, publication_txid, marker)
+        .unwrap();
     state.begin_terminal_commit().unwrap();
 
     runtime.fail_apply_persistent_root_delta_once_for_test();
@@ -28983,7 +29159,6 @@ fn persistent_gc_marks_latest_shared_object_records() -> Result<()> {
     publisher_state.stage_global(0, GlobalSnapshot::GcRef(0x6762))?;
     commit_active_file_backed_publications_for_test(
         0x676,
-        0x676,
         &mut publisher_objects,
         &mut publisher_state,
     )?;
@@ -29015,7 +29190,6 @@ fn persistent_gc_marks_latest_shared_object_records() -> Result<()> {
         ObjectValue::Ref(Some(new_child)),
     )?;
     commit_active_file_backed_publications_for_test(
-        u32::try_from(next_tx.as_raw())?,
         u32::try_from(next_tx.as_raw())?,
         &mut publisher_objects,
         &mut publisher_state,
@@ -29080,7 +29254,6 @@ fn shared_incremental_persistent_gc_restarts_after_concurrent_commit() -> Result
     publisher_state.stage_global(0, GlobalSnapshot::GcRef(0x6772))?;
     commit_active_file_backed_publications_for_test(
         0x677,
-        0x677,
         &mut publisher_objects,
         &mut publisher_state,
     )?;
@@ -29132,7 +29305,6 @@ fn shared_incremental_persistent_gc_restarts_after_concurrent_commit() -> Result
         ObjectValue::Ref(Some(new_child)),
     )?;
     commit_active_file_backed_publications_for_test(
-        u32::try_from(next_tx.as_raw())?,
         u32::try_from(next_tx.as_raw())?,
         &mut publisher_objects,
         &mut publisher_state,

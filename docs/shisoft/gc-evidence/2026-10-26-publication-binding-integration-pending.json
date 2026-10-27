@@ -1,0 +1,47 @@
+{
+  "status": "intermediate integration evidence; not a verified final-source checkpoint",
+  "base": "1602f07f09",
+  "runs": [
+    {
+      "log": "/tmp/transaction-gc-publication-binding-check-initial.log",
+      "sha256": "0cdab9bd8032cc25782d15d834b5993213d886a8493c3b2ce3b14315b074d92d"
+    },
+    {
+      "log": "/tmp/transaction-gc-publication-binding-focused-initial.log",
+      "sha256": "8fdd7498702741e1185fbd0aa9bfcf2f10f2bd07895e1795d155e8d1ee599a96"
+    },
+    {
+      "log": "/tmp/transaction-gc-publication-binding-focused-fixed.log",
+      "sha256": "b180f7366ec3ca543bec53cc33fc6c4e753f20b99365a67ecfcd8393758f24a5"
+    },
+    {
+      "log": "/tmp/transaction-gc-publication-binding-default-initial.log",
+      "sha256": "68a53565404b37fea4cc3c43833fab3022e470493d744fe7e9043d807c060845"
+    },
+    {
+      "log": "/tmp/transaction-gc-control-plan-focused.log",
+      "sha256": "5ece3d3a3f0aa8f15015be6489fc8886ec2a72d5e7c5f599f920375a9da6564e"
+    }
+  ],
+  "results": {
+    "binding_and_allocator_focused": {
+      "passed": 28,
+      "failed": 0
+    },
+    "default_initial": {
+      "passed": 1688,
+      "failed": 51,
+      "ignored": 11
+    },
+    "control_record_plan_focused": {
+      "passed": 8,
+      "failed": 0
+    }
+  },
+  "notes": [
+    "Initial compile diagnostics: missing in-progress policy APIs, then narrow inventory reexport; corrected before focused runs.",
+    "Default failures require investigation/migration of direct unbound publication fixtures; one replaces backend after binding. No final green claim.",
+    "Worker policy guards and fixture migration continue; complete stable-source default/MVCC reruns remain required.",
+    "Control plan is readonly exact encoded reservation input; no unreserved control publisher or trim authority."
+  ]
+}

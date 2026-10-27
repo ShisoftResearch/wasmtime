@@ -210,7 +210,11 @@ fn old_carrier_prefix_can_be_retired_and_reused_before_reopen() {
     r.fence().unwrap();
     let mut reused = false;
     for i in 0..r.view().num_blocks() as u32 {
-        let block = r.alloc_log_block(123, i).unwrap();
+        // Reuse through another maintenance namespace, without admitting an
+        // ordinary writer against an uninstalled control authority.
+        let block = r
+            .alloc_log_block(crate::runtime::transaction::GC_COPY_STREAM, i)
+            .unwrap();
         r.flush_log_block(block).unwrap();
         if block == log {
             reused = true;

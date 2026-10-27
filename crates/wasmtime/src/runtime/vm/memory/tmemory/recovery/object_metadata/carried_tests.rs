@@ -11,6 +11,7 @@ use crate::runtime::transaction::{
 };
 use crate::runtime::vm::block_region::{FileBackedMemoryBlockRegion, PersistentGcRegion};
 use crate::runtime::vm::pack_object_granule_id;
+use alloc::sync::Arc;
 
 fn append_gc(
     region: &mut FileBackedMemoryBlockRegion,
@@ -157,7 +158,18 @@ fn seal(
         ControlPayload::Floors(ControlFloors {
             scope,
             next_object_id: 100,
-            next_stream_id: 100,
+            next_stream_id: inventory
+                .streams
+                .keys()
+                .copied()
+                .filter(|&stream| {
+                    crate::runtime::vm::block_region::is_application_log_stream(stream)
+                })
+                .max()
+                .unwrap_or(0)
+                .checked_add(1)
+                .unwrap()
+                .max(100),
             next_copy_serial: 100,
             next_control_serial: 100,
             next_attempt_nonce: 100,
@@ -205,6 +217,24 @@ fn seal(
     );
 }
 
+/// Install only authority scanned from the actual committed seal. The policy
+/// authenticates the complete incarnation/region scope and physical inventory;
+/// a refresh installs its log/data exclusions before any ordinary append.
+fn install_selected_policy(
+    region: &mut FileBackedMemoryBlockRegion,
+) -> Arc<ValidatedControlBundle> {
+    let reader = GcPageReader::from_region_view(&region.view()).unwrap();
+    let selected = Arc::new(
+        ValidatedControlBundle::read_selected(&reader, 0)
+            .unwrap()
+            .unwrap(),
+    );
+    let policy = region.prepare_append_policy(selected.clone(), 0).unwrap();
+    region.install_append_policy(policy).unwrap();
+    region.refresh_from_image().unwrap();
+    selected
+}
+
 fn witness(region: &FileBackedMemoryBlockRegion) -> CarriedCopyWitness {
     let reader = GcPageReader::from_region_view(&region.view()).unwrap();
     let bundle = ValidatedControlBundle::read_selected(&reader, 0)
@@ -227,6 +257,12 @@ struct Fixture {
 }
 
 fn fixture() -> Fixture {
+    fixture_with_retirement_check(|_| {})
+}
+
+fn fixture_with_retirement_check(
+    before_close: impl FnOnce(&mut FileBackedMemoryBlockRegion),
+) -> Fixture {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("carried");
     let mut region = FileBackedMemoryBlockRegion::create_for_test(&path, 128).unwrap();
@@ -301,7 +337,11 @@ fn fixture() -> Fixture {
     );
     seal(&mut region, first, 1, false);
     let first_witness = witness(&region);
-    let replacement = append_copy(&mut region, 8, &bytes, initial);
+    let selected = install_selected_policy(&mut region);
+    // This is a real untrimmed birth in the selected full scope, not reuse of
+    // an uncaptured pre-floor name. The destination remains a body-only stream.
+    let copy_stream = selected.birth_floor();
+    let replacement = append_copy(&mut region, copy_stream, &bytes, initial);
     let last = GcCopyCertificate {
         serial: 2,
         epoch: 2,
@@ -318,7 +358,10 @@ fn fixture() -> Fixture {
         2,
         last.encode().unwrap().to_vec(),
     );
-    assert_eq!(second_proof, (proof_data, proof_log));
+    // The retained boundary permits an LP suffix in the same log block, but
+    // selected data floors prohibit appending to its covered object-data tail.
+    assert_ne!(second_proof.0, proof_data);
+    assert_eq!(second_proof.1, proof_log);
     assert_eq!(
         certificates::capture_copy_certificates(
             &region.view(),
@@ -329,10 +372,18 @@ fn fixture() -> Fixture {
         [first, last]
     );
     seal(&mut region, last, 2, true);
+    let latest = install_selected_policy(&mut region);
+    assert_eq!(latest.id().serial, 2);
+    assert!(latest.birth_floor() > copy_stream);
     // Explicit fixture retirement after authority transfer, before reopen.
     // Wipe the actual retired bytes too: neither LP nor source/predecessor body
     // nor prior certificate log remains usable as an accidental proof source.
-    for chunk in [initial.chunk, first.replacement.chunk, proof_data] {
+    for chunk in [
+        initial.chunk,
+        first.replacement.chunk,
+        proof_data,
+        second_proof.0,
+    ] {
         region
             .retire_chunk_for_gc(chunk, BlockKind::ObjectData)
             .unwrap();
@@ -348,6 +399,7 @@ fn fixture() -> Fixture {
     }
     region.flush(0, region.view().bytes_len()).unwrap();
     region.fence().unwrap();
+    before_close(&mut region);
     drop(region);
     let region = FileBackedMemoryBlockRegion::open_for_test(&path).unwrap();
     assert!(read_gc_object_ref_in_view(&region.view(), inc, initial, false).is_err());
@@ -381,7 +433,14 @@ fn metadata(f: &Fixture, candidates: Vec<ObjectCandidate>) -> RecoveredObjectMet
 
 #[test]
 fn carried_candidate_materializes_after_original_and_predecessor_proofs_are_removed() {
-    let f = fixture();
+    let f = fixture_with_retirement_check(|region| {
+        // Exercise the still-open mapping with its installed latest policy,
+        // after actual retirement/wiping and before closing every Native alias.
+        // Reopening alone could discard stale process-local policy state.
+        region.refresh_from_image().expect(
+            "live append-policy refresh must accept the selected certificate's retained replacement after authorized predecessor retirement",
+        );
+    });
     let candidate = ObjectCandidate::from_carried(f.last_witness).unwrap();
     assert!(candidate.ordinary_origin().is_none());
     assert_eq!(candidate.carried_witness(), Some(&f.last_witness));

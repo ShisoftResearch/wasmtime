@@ -250,7 +250,10 @@ fn append_gc(
         .unwrap();
     append_entry(region, stream, entry);
 }
-fn seal_root(region: &mut FileBackedMemoryBlockRegion, cut: ControlCut) -> ValidatedControlBundle {
+fn seal_root(
+    region: &mut FileBackedMemoryBlockRegion,
+    cut: ControlCut,
+) -> Arc<ValidatedControlBundle> {
     let scope = cut.scope;
     let genesis = |stream| CapturedStream {
         scope,
@@ -324,12 +327,18 @@ fn seal_root(region: &mut FileBackedMemoryBlockRegion, cut: ControlCut) -> Valid
         id.serial,
         envelope.encode().unwrap(),
     );
-    ValidatedControlBundle::read_selected(
-        &GcPageReader::from_region_view(&region.view()).unwrap(),
-        0,
-    )
-    .unwrap()
-    .unwrap()
+    let bundle = Arc::new(
+        ValidatedControlBundle::read_selected(
+            &GcPageReader::from_region_view(&region.view()).unwrap(),
+            0,
+        )
+        .unwrap()
+        .unwrap(),
+    );
+    let policy = region.prepare_append_policy(bundle.clone(), 0).unwrap();
+    region.install_append_policy(policy).unwrap();
+    region.refresh_from_image().unwrap();
+    bundle
 }
 #[test]
 fn covered_ordinary_is_excluded_but_same_value_uncovered_equal_version_conflicts() {

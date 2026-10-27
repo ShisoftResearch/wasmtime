@@ -132,6 +132,72 @@ pub(crate) fn selected_known_fixture() -> (
     let bundle = read(&region).unwrap();
     (directory, region, bundle)
 }
+
+/// Genuine selected two-file cohort with both writer policies installed.
+#[cfg(test)]
+pub(crate) fn selected_two_region_fixture() -> (
+    tempfile::TempDir,
+    [FileBackedMemoryBlockRegion; 2],
+    Arc<ValidatedControlBundle>,
+) {
+    use crate::runtime::transaction::{TMemoryRegionConfig, TxDurableLog};
+    let directory = tempfile::tempdir().unwrap();
+    let paths = [directory.path().join("a"), directory.path().join("b")];
+    let mut first = FileBackedMemoryBlockRegion::create_for_test(&paths[0], 128).unwrap();
+    let mut second = FileBackedMemoryBlockRegion::create_for_test(&paths[1], 128).unwrap();
+    let values = payloads(&[scope(&first, 0), scope(&second, 1)], &[8, 12]);
+    publish(&mut first, values);
+    let reader = {
+        let log = TxDurableLog::open_file_backed_regions_for_test(vec![
+            TMemoryRegionConfig::new_for_test(&paths[0], 0x5571_0000_0000, 128 * BLOCK_SIZE),
+            TMemoryRegionConfig::new_for_test(&paths[1], 0x5571_0800_0000, 128 * BLOCK_SIZE),
+        ])
+        .unwrap();
+        log.gc_page_reader().unwrap()
+    };
+    let selected = Arc::new(
+        ValidatedControlBundle::read_selected(&reader, 0)
+            .unwrap()
+            .unwrap(),
+    );
+    let first_policy = first.prepare_append_policy(selected.clone(), 0).unwrap();
+    let second_policy = second.prepare_append_policy(selected.clone(), 1).unwrap();
+    first.install_append_policy(first_policy).unwrap();
+    second.install_append_policy(second_policy).unwrap();
+    first.refresh_from_image().unwrap();
+    second.refresh_from_image().unwrap();
+    (directory, [first, second], selected)
+}
+fn install_policy(
+    region: &mut FileBackedMemoryBlockRegion,
+    bundle: ValidatedControlBundle,
+) -> Arc<ValidatedControlBundle> {
+    let bundle = Arc::new(bundle);
+    let policy = region.prepare_append_policy(bundle.clone(), 0).unwrap();
+    region.install_append_policy(policy).unwrap();
+    region.refresh_from_image().unwrap();
+    bundle
+}
+
+// Test-only physical corruption; production allocation/append guards are used
+// to construct the valid precursor, then image bytes deliberately violate it.
+fn fault_log(region: &mut FileBackedMemoryBlockRegion, block: u32, stream: u32, sequence: u32) {
+    let mut header = region.view().log_block_header(block).unwrap();
+    header.stream_id = stream;
+    header.block_seq = sequence;
+    region
+        .write(block as usize * BLOCK_SIZE, &header.as_bytes())
+        .unwrap();
+    let mut meta = region.view().block_meta(block).unwrap();
+    meta.owner_thread = stream;
+    region
+        .write(
+            BLOCK_SIZE + block as usize * crate::runtime::vm::block_region::GcBlockMeta::BYTE_LEN,
+            &meta.as_bytes(),
+        )
+        .unwrap();
+}
+
 fn append_object(
     region: &mut FileBackedMemoryBlockRegion,
     stream: u32,
@@ -211,6 +277,7 @@ fn events(
 #[test]
 fn birth_selected_union_reopens_post_seal_committed_stream_without_certified_start() {
     let (directory, mut region, old) = selected_known_fixture();
+    let old = install_policy(&mut region, old);
     let scope = scope(&region, 0);
     assert!(old.replay_stream(scope, 8).unwrap().is_none());
     assert_eq!(
@@ -244,20 +311,44 @@ fn birth_selected_union_reopens_post_seal_committed_stream_without_certified_sta
 #[test]
 fn birth_selected_rejects_unknown_below_floor_maintenance_and_gaps() {
     for fault in 0..4 {
-        let (_dir, mut region, _bundle) = selected_known_fixture();
+        let (_dir, mut region, bundle) = selected_known_fixture();
+        let _bundle = install_policy(&mut region, bundle);
         match fault {
             0 => {
-                append_object(&mut region, 6, 41, 1, true);
+                let log = append_object(&mut region, 8, 41, 1, true);
+                let entry = region.view().log_block_entry(log, 0).unwrap();
+                let meta = region.view().block_meta(entry.data_block).unwrap();
+                let mut header = region.view().data_chunk_header(meta.chunk_start).unwrap();
+                header.stream_id = 0x4000_0000 | 6;
+                region
+                    .write(meta.chunk_start as usize * BLOCK_SIZE, &header.as_bytes())
+                    .unwrap();
+                for block in meta.chunk_start..meta.chunk_start + meta.chunk_blocks {
+                    let mut span = region.view().block_meta(block).unwrap();
+                    span.owner_thread = 0x4000_0000 | 6;
+                    region
+                        .write(
+                            BLOCK_SIZE
+                                + block as usize
+                                    * crate::runtime::vm::block_region::GcBlockMeta::BYTE_LEN,
+                            &span.as_bytes(),
+                        )
+                        .unwrap();
+                }
+                fault_log(&mut region, log, 6, 0);
             }
             1 => {
-                region.alloc_log_block(GC_COPY_STREAM, 0).unwrap();
+                let log = region.alloc_log_block(8, 0).unwrap();
+                fault_log(&mut region, log, GC_COPY_STREAM, 0);
             }
             2 => {
-                region.alloc_log_block(8, 1).unwrap();
+                let log = region.alloc_log_block(8, 0).unwrap();
+                fault_log(&mut region, log, 8, 1);
             }
             _ => {
                 region.alloc_log_block(8, 0).unwrap();
-                region.alloc_log_block(8, 2).unwrap();
+                let log = region.alloc_log_block(9, 0).unwrap();
+                fault_log(&mut region, log, 8, 2);
             }
         }
         region.flush(0, region.view().bytes_len()).unwrap();
@@ -268,7 +359,8 @@ fn birth_selected_rejects_unknown_below_floor_maintenance_and_gaps() {
 
 #[test]
 fn birth_selected_empty_object_and_undo_only_streams_have_no_effects() {
-    let (_dir, mut region, _bundle) = selected_known_fixture();
+    let (_dir, mut region, bundle) = selected_known_fixture();
+    let _bundle = install_policy(&mut region, bundle);
     let body = TMemory::encode_publication_data_record(
         pack_object_granule_id(PackedGranuleDomain::TStruct, 41).unwrap(),
         1,
@@ -312,7 +404,7 @@ fn birth_selected_empty_object_and_undo_only_streams_have_no_effects() {
 #[test]
 fn birth_selected_accepts_real_first_log_generations_zero_and_one() {
     for generation in [0, 1] {
-        let (_dir, mut region, _bundle) = selected_known_fixture();
+        let (_dir, mut region, bundle) = selected_known_fixture();
         if generation == 1 {
             // Retire unpublished scratch DATA, not an untrimmed app log.
             let scratch = region
@@ -322,6 +414,7 @@ fn birth_selected_accepts_real_first_log_generations_zero_and_one() {
                 .retire_chunk_for_gc(scratch, BlockKind::ObjectData)
                 .unwrap();
         }
+        let _bundle = install_policy(&mut region, bundle);
         let log = region.alloc_log_block(8, 0).unwrap();
         assert_eq!(
             region.view().block_meta(log).unwrap().generation,
@@ -339,7 +432,8 @@ fn birth_selected_accepts_real_first_log_generations_zero_and_one() {
 
 #[test]
 fn birth_selected_scans_provisional_tail_and_rejects_its_corrupt_metadata() {
-    let (_dir, mut region, _old) = selected_known_fixture();
+    let (_dir, mut region, old) = selected_known_fixture();
+    let _old = install_policy(&mut region, old);
     let log = append_object(&mut region, 8, 41, 1, false);
     let bundle = read(&region).unwrap();
     assert_eq!(
@@ -360,7 +454,8 @@ fn birth_selected_scans_provisional_tail_and_rejects_its_corrupt_metadata() {
 
 #[test]
 fn birth_selected_all_versions_ordinary_origin_conflicts_are_not_hidden() {
-    let (_dir, mut region, _old) = selected_known_fixture();
+    let (_dir, mut region, old) = selected_known_fixture();
+    let _old = install_policy(&mut region, old);
     append_object(&mut region, 8, 41, 1, true);
     append_object(&mut region, 9, 41, 1, true);
     append_object(&mut region, 10, 41, 2, true);
@@ -369,7 +464,8 @@ fn birth_selected_all_versions_ordinary_origin_conflicts_are_not_hidden() {
 
 #[test]
 fn birth_selected_cross_bundle_wrong_scope_and_changed_inventory_are_errors() {
-    let (_dir, mut region, _old) = selected_known_fixture();
+    let (_dir, mut region, old) = selected_known_fixture();
+    let _old = install_policy(&mut region, old);
     append_object(&mut region, 8, 41, 1, true);
     let first = read(&region).unwrap();
     let second = read(&region).unwrap(); // even a new bundle for the SAME seal
@@ -457,13 +553,54 @@ fn birth_selected_global_max_scoped_floor_and_cross_region_old_name() {
         let scopes = [scope(&first, 0), scope(&second, 1)];
         let values = payloads(&scopes, &[8, 12]);
         publish(&mut first, values);
-        append_object(
-            if target == 0 { &mut first } else { &mut second },
-            stream,
-            41,
-            1,
-            true,
+        // Both scopes derive policy from the same genuine selected bundle.
+        // A name absent in one scope is still subject to the GLOBAL birth floor.
+        let selected_reader = {
+            let log = TxDurableLog::open_file_backed_regions_for_test(vec![
+                TMemoryRegionConfig::new_for_test(&paths[0], 0x5570_0000_0000, 128 * BLOCK_SIZE),
+                TMemoryRegionConfig::new_for_test(&paths[1], 0x5570_0800_0000, 128 * BLOCK_SIZE),
+            ])
+            .unwrap();
+            log.gc_page_reader().unwrap()
+        };
+        let selected = Arc::new(
+            ValidatedControlBundle::read_selected(&selected_reader, 0)
+                .unwrap()
+                .unwrap(),
         );
+        drop(selected_reader);
+        let first_policy = first.prepare_append_policy(selected.clone(), 0).unwrap();
+        let second_policy = second.prepare_append_policy(selected, 1).unwrap();
+        first.install_append_policy(first_policy).unwrap();
+        second.install_append_policy(second_policy).unwrap();
+        first.refresh_from_image().unwrap();
+        second.refresh_from_image().unwrap();
+        let region = if target == 0 { &mut first } else { &mut second };
+        let log = append_object(region, 12, 41, 1, true);
+        if !accepted {
+            // Deliberate persisted-image fault after a valid guarded append;
+            // never bypass production birth checks to build the negative case.
+            let entry = region.view().log_block_entry(log, 0).unwrap();
+            let meta = region.view().block_meta(entry.data_block).unwrap();
+            let mut header = region.view().data_chunk_header(meta.chunk_start).unwrap();
+            header.stream_id = 0x4000_0000 | stream;
+            region
+                .write(meta.chunk_start as usize * BLOCK_SIZE, &header.as_bytes())
+                .unwrap();
+            for block in meta.chunk_start..meta.chunk_start + meta.chunk_blocks {
+                let mut span = region.view().block_meta(block).unwrap();
+                span.owner_thread = 0x4000_0000 | stream;
+                region
+                    .write(
+                        BLOCK_SIZE
+                            + block as usize
+                                * crate::runtime::vm::block_region::GcBlockMeta::BYTE_LEN,
+                        &span.as_bytes(),
+                    )
+                    .unwrap();
+            }
+            fault_log(region, log, stream, 0);
+        }
         first.flush(0, first.view().bytes_len()).unwrap();
         first.fence().unwrap();
         second.flush(0, second.view().bytes_len()).unwrap();

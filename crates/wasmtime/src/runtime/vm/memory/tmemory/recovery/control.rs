@@ -12,6 +12,7 @@ use crate::runtime::transaction::persist::gc_control::{ControlEnvelope, ControlS
 pub(crate) mod attempts;
 mod carriers;
 pub(super) mod inventory;
+pub(crate) use inventory::PhysicalInventory;
 pub(crate) mod semantic;
 pub(crate) use carriers::GC_CARRIER_STREAM;
 

@@ -1692,6 +1692,13 @@ fn transaction_commit_mvcc_impl(store: &mut dyn VMStore, instance: InstanceId) -
 
 #[cfg(feature = "transaction-mvcc")]
 fn drive_mvcc_terminal_commit(store: &mut dyn VMStore) -> Result<()> {
+    ensure!(
+        !store
+            .store_opaque_mut()
+            .transaction_state_mut()
+            .publication_requires_recovery(),
+        "durable publication outcome requires recovery; terminal retry is blocked"
+    );
     let mut terminal = store
         .store_opaque_mut()
         .transaction_state_mut()
@@ -1807,6 +1814,18 @@ fn finish_mvcc_pre_decision_failure(
     mut terminal: MvccTerminalCommitState,
     original: String,
 ) -> Result<()> {
+    if store
+        .store_opaque_mut()
+        .transaction_state_mut()
+        .publication_requires_recovery()
+    {
+        terminal.completion_error = Some(original.clone());
+        store
+            .store_opaque_mut()
+            .transaction_state_mut()
+            .install_mvcc_terminal_commit(terminal)?;
+        bail!("{original}; durable publication outcome requires recovery, rollback not attempted");
+    }
     terminal.decision = MvccTerminalDecision::Rollback;
     terminal.completion_error = Some(original.clone());
     let abort_record = match terminal.pending.as_mut() {

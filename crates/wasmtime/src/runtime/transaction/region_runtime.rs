@@ -1635,6 +1635,113 @@ impl TransactionRegionRuntime {
         Ok(registry.next_log_segment_stream_id)
     }
 
+    /// Fresh ordinary publication for maintenance under an actual borrowed GC
+    /// permit. The backend authenticates the scope and installed policy first;
+    /// this allocator never turns a released numeric name into a new birth.
+    pub(crate) fn acquire_gc_log_segment(
+        &self,
+        permit: &PersistentGcRegionPermit,
+        scope: ControlScope,
+        selected: Option<&ValidatedControlBundle>,
+    ) -> Result<DurableLogSegment> {
+        ensure!(
+            Arc::ptr_eq(&self.0, &permit.runtime.0),
+            "maintenance admission belongs to another runtime"
+        );
+        ensure!(
+            scope.incarnation_high != 0 || scope.incarnation_low != 0,
+            "zero maintenance stream scope incarnation"
+        );
+        if let Some(selected) = selected {
+            selected.inventory(scope)?;
+        }
+        let admission = self.lock_gc_state()?;
+        ensure!(
+            admission.gc_active && admission.active_user_commits == 0,
+            "maintenance stream issuance requires exclusive GC admission"
+        );
+        let mut registry = self.lock_log_segments()?;
+        match selected {
+            Some(selected) => {
+                ensure!(
+                    registry.selected_birth_floor == Some(selected.birth_floor()),
+                    "selected stream birth floor is not installed"
+                );
+                ensure!(
+                    registry.next_log_segment_stream_id >= selected.birth_floor(),
+                    "maintenance stream issuance is below selected birth floor"
+                );
+            }
+            None => ensure!(
+                registry.selected_birth_floor.is_none(),
+                "unsealed maintenance cannot bypass selected authority"
+            ),
+        }
+        let segment = registry.issue_fresh()?;
+        registry
+            .assigned_log_segment_stream_ids
+            .get_mut(&segment.stream_id)
+            .unwrap()
+            .scope = Some(scope);
+        Ok(segment)
+    }
+
+    /// Bind an admitted lease before any durable effect when the coordinator
+    /// has explicitly selected unsealed storage. This is not selected replay
+    /// authority and cannot be used after a birth floor has been installed.
+    /// The caller authenticates `scope` against its actual backend mapping.
+    pub(crate) fn bind_unsealed_log_segment_for_scope(
+        &self,
+        old: DurableLogSegment,
+        scope: ControlScope,
+    ) -> Result<DurableLogSegment> {
+        ensure!(
+            scope.incarnation_high != 0 || scope.incarnation_low != 0,
+            "zero unsealed stream scope incarnation"
+        );
+        let admission = self.lock_gc_state()?;
+        ensure!(
+            !admission.gc_active
+                && !admission.durable_gc_pending
+                && admission.active_user_commits > 0,
+            "unsealed stream binding requires current user admission"
+        );
+        let mut registry = self.lock_log_segments()?;
+        ensure!(
+            registry.selected_birth_floor.is_none(),
+            "unsealed stream binding cannot bypass selected authority"
+        );
+        ensure!(
+            registry.owns(old),
+            "durable segment lease is stale or foreign"
+        );
+        let assigned_scope = registry.assigned_log_segment_stream_ids[&old.stream_id].scope;
+        let segment = if assigned_scope.is_none_or(|bound| bound == scope) {
+            old
+        } else {
+            // Exhaustion is checked before touching the old assignment.
+            let replacement = registry.issue_fresh()?;
+            registry
+                .assigned_log_segment_stream_ids
+                .remove(&old.stream_id);
+            let cleanup_complete = registry
+                .reclaim_on_release_stream_ids
+                .remove(&old.stream_id);
+            if !cleanup_complete {
+                registry
+                    .retired_log_segment_stream_ids
+                    .insert(old.stream_id);
+            }
+            replacement
+        };
+        registry
+            .assigned_log_segment_stream_ids
+            .get_mut(&segment.stream_id)
+            .unwrap()
+            .scope = Some(scope);
+        Ok(segment)
+    }
+
     /// Rebind before the first data/undo publication or in-place effect. An old
     /// numeric name cannot become a birth merely because a free pool released it.
     /// Callers replace their stored lease with the returned segment atomically
