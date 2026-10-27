@@ -1705,6 +1705,16 @@ impl TransactionState {
         self.publication_runtime_for_test.as_ref()
     }
 
+    /// Run before the outer commit permit too, not only before target binding.
+    /// A cached initialization never substitutes for current cohort/revision
+    /// validation. Explicit volatile backends require no durable issuer.
+    pub(crate) fn ensure_publication_allocator_initialized(&self) -> Result<()> {
+        if let Some(runtime) = &self.shared_region_runtime {
+            self.durable_log.bootstrap_publication_allocator(runtime)?;
+        }
+        Ok(())
+    }
+
     pub(crate) fn shared_region_runtime_for_publication(
         &self,
     ) -> Option<&TransactionRegionRuntime> {
@@ -1732,7 +1742,7 @@ impl TransactionState {
         if let Some(runtime) = self.shared_region_runtime.clone() {
             return runtime.with_no_deferred_cleanup_during_storage_creation(|| {
                 self.durable_log = TxDurableLog::create_file_backed(path, num_blocks)?;
-                Ok(())
+                self.ensure_publication_allocator_initialized()
             });
         }
         let durable_log = TxDurableLog::create_file_backed(path, num_blocks)?;
@@ -1750,7 +1760,7 @@ impl TransactionState {
                     shared.tx_log_blocks(),
                     shared.durable_log_allocator_lock(),
                 )?;
-                Ok(())
+                self.ensure_publication_allocator_initialized()
             });
         }
         let durable_log = TxDurableLog::create_file_backed_with_allocator_lock(
@@ -1770,7 +1780,7 @@ impl TransactionState {
             shared.tx_log_blocks(),
             shared.durable_log_allocator_lock(),
         )?;
-        Ok(())
+        self.ensure_publication_allocator_initialized()
     }
 
     pub(crate) fn open_file_backed_durable_log(&mut self, path: &Path) -> Result<()> {
@@ -1799,7 +1809,7 @@ impl TransactionState {
             u32,
         ) -> Result<T>,
     ) -> Result<T> {
-        TxDurableLog::open_file_backed_with_allocator_lock_during_transition(
+        let output = TxDurableLog::open_file_backed_with_allocator_lock_during_transition(
             shared.tx_log_path(),
             shared.durable_log_allocator_lock(),
             |durable_log, recovered, mapped_source, mapped_blocks, reader| {
@@ -1812,7 +1822,9 @@ impl TransactionState {
                 self.recovery_gc_reader = None;
                 output
             },
-        )
+        )?;
+        self.ensure_publication_allocator_initialized()?;
+        Ok(output)
     }
 
     fn install_durable_log(&mut self, durable_log: TxDurableLog) -> Result<()> {
@@ -1820,7 +1832,7 @@ impl TransactionState {
             runtime.ensure_deferred_cleanup_matches_durable_log(durable_log.cleanup_identity())?;
         }
         self.durable_log = durable_log;
-        Ok(())
+        self.ensure_publication_allocator_initialized()
     }
 
     pub(crate) fn publish_tmemory_undo_before_in_place_write(
@@ -7590,6 +7602,7 @@ impl TransactionState {
 
         let (visibility, snapshot, transaction, reads, writes) =
             self.active_mvcc_commit_context()?;
+        self.ensure_publication_allocator_initialized()?;
         let shared_runtime = self.shared_region_runtime_for_publication().cloned();
         let user_region_permit = shared_runtime
             .as_ref()

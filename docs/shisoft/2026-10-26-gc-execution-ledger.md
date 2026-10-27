@@ -1506,3 +1506,73 @@ reservations, finite history rollover and long-run measurements remain open.
 The unlinked control-space planner and nonobject-capture drafts are excluded
 from this checkpoint and its test claims. No bounded-storage or device
 power-loss guarantee follows from these library results.
+
+### Exclusive capture, physical reservation, and allocator bootstrap
+
+After `e928f5c2e1`, the focused integration/recovery run passed **81 tests**.
+The full default library run passed **1,805**, and the full MVCC library run
+passed **1,947**; each full run failed none and ignored 11. Commands and hashes
+are recorded in
+[checkpoint evidence](gc-evidence/2026-10-26-capture-reservation-bootstrap.json).
+
+Capture now borrows the real quiescent GC permit and excludes mutation through
+every participating actual storage backing. Readers are authenticated by backing
+identity, incarnation, region membership and selected revision. Native operation
+counters cover append/allocation, refresh, LP updates, retirement, raw mapping
+writes, resize and reformatting. Capture acquisition uses the existing operation
+mutex identities; the resulting capability retains no mutex guard across I/O.
+A clean drop releases exclusion. Once preparation writes begin, dropping the
+capability retains pending recovery state, including the actual mapping/file
+handle: closing every alias cannot clear it or allow inode reuse to impersonate
+the old backing. No authenticated completion/recovery release is implemented yet.
+
+The control reservation owns the exact immutable encoded plan and all-region
+geometry. It checks actual attempt/LP frontiers, allocator availability,
+generations, headers and selected scopes before any write. Capacity failure in
+a nonpublisher region produces no preparation writes. Initialization consumes
+only preclaimed extents, initializes every required successor before carrier
+records, and writes the seal last with native append receipts. No unreserved
+allocator fallback exists. Fresh small carrier/seal batches require four new
+blocks, plus requested successors. The new reserved initializer fences its empty
+header before exposing Active allocation metadata, then fences metadata before
+linking a predecessor. A completed physical write is not semantic installation
+or retirement authority; the reservation deliberately has no unchecked release.
+
+Typed nonobject capture requires that barrier, reads fresh selected authority,
+rejects incomplete transaction boundaries, and preserves global/table roots,
+null/empty clears, memory sizes and versions. It does not prove capture of every
+record class. The object/copy/layout/PGC/linear-memory obligations remain open.
+
+Publication bootstrap now runs before user admission, scans actual headers in
+all regions (including unsealed, empty-log, data-only, undo-only and provisional
+streams), and joins observed/selected/RAM issuance floors. Independent runtime
+aliases share one canonical issuer for the exact cohort. The runtime retains its
+coordination slots across the last native handle closing, preventing a second
+issuer on reopen. Full selected revision checks prevent reusing stale authority;
+validation uses a fresh selected physical snapshot so subsequent valid suffix
+publications remain usable. This synchronous metadata scanning has not yet been
+measured at large scale and is not claimed to be constant-work initialization.
+
+Exploratory runs exposed and fixed malformed new fixtures, a repeated fixed
+address in test readers, old image helpers using untagged data streams,
+and the real issuer/coordination lifetime bug. Actual mapped-view readers replace
+unnecessary fixed windows in the new metadata fixtures. Existing store recovery
+and write-skew assertions were retained; scanner checks were not weakened.
+
+**Remaining crash gap:** interrupted multi-block allocation can leave mixed
+Active/Free or new-Active/old-Retired spans. Existing rebuild/retirement repair
+cannot yet restore every such image. Moreover, ordinary File/DAX allocation still
+uses metadata-before-header ordering; the new reserved initializer alone cannot
+justify a global repair rule. A separate allocation model and persisted-prefix
+matrix are in progress, before that repair is activated. They are excluded from
+this checkpoint's passing test claims. Production complete capture, selected
+recovery/install/release, safe history rollover, and sustained cost measurements
+remain unfinished. Original Wasmtime/WasmGC collector directories remain
+unchanged against `517be9f314`; no device power-loss or bounded-storage claim is
+made by these passing library tests.
+
+The MVCC non-test library build check also passed. Subsequent model review
+identified another open persistence-ordering obligation: LP bytes must become
+durable before an increased entry count can expose a reused stale slot. The
+current reserved writer has not yet added that intervening fence. This is a
+known next correction, not covered by the passing non-crash publication tests.

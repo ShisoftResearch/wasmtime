@@ -436,6 +436,19 @@ impl<R> TxDurableLogBackend for MultiRegionDurableLogBackend<R>
 where
     R: DurableRegionStorage,
 {
+    fn publication_bootstrap_regions(
+        &self,
+    ) -> Result<Vec<super::persist::publication_binding::PublicationBootstrapRegion>> {
+        self.regions
+            .iter()
+            .enumerate()
+            .map(|(index, region)| {
+                region.publication_bootstrap_region(
+                    u32::try_from(index).context("publication region index overflow")?,
+                )
+            })
+            .collect()
+    }
     fn prepare_publication_regions(
         &self,
     ) -> Result<super::persist::publication_binding::PreparedRegions> {

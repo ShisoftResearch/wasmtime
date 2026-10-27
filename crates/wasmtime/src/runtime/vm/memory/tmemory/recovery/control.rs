@@ -10,6 +10,7 @@ use super::*;
 use crate::runtime::transaction::persist::gc_control::{ControlEnvelope, ControlScope};
 
 pub(crate) mod attempts;
+pub(crate) mod capture_nonobjects;
 mod carriers;
 pub(super) mod inventory;
 pub(crate) use inventory::PhysicalInventory;

@@ -6,12 +6,160 @@ use crate::runtime::transaction::region_runtime::{
     DurableLogSegment, PersistentGcRegionPermit, TransactionRegionRuntime,
     UserTransactionRegionPermit,
 };
-use crate::runtime::vm::block_region::OwnedAppendLease;
+use crate::runtime::vm::block_region::{
+    AppendPolicySlot, ControlPhysicalInventory, MappedGcReadBackend, OwnedAppendLease,
+};
 
 pub(super) fn next_instance() -> u64 {
     static NEXT: AtomicU64 = AtomicU64::new(1);
     NEXT.try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
         .expect("publication backend instance exhausted")
+}
+
+/// Metadata-only bootstrap inputs retain the canonical slot and the existing
+/// operation mutex. The read mapping is used only while every cohort operation
+/// lock is held; no object body is loaded by this path.
+#[derive(Debug)]
+pub(crate) struct PublicationBootstrapRegion {
+    scope: ControlScope,
+    backing: StorageCoordinationKey,
+    slot: Arc<AppendPolicySlot>,
+    operation: Arc<Mutex<()>>,
+    mapped: MappedGcReadBackend,
+}
+
+impl TxDurableLog {
+    /// Reconcile observed headers, selected floors, and process-local unused
+    /// issuance BEFORE first user admission. Every call revalidates the full
+    /// cohort/revision; another runtime alias cannot create a private namespace.
+    pub(crate) fn bootstrap_publication_allocator(
+        &self,
+        runtime: &TransactionRegionRuntime,
+    ) -> Result<()> {
+        let regions = self.storage.publication_bootstrap_regions()?;
+        if regions.is_empty() {
+            ensure!(
+                self.storage.publication_is_volatile(),
+                "durable allocator bootstrap requires physical regions"
+            );
+            return Ok(());
+        }
+        // Reader construction takes per-region operation locks; do this before
+        // acquiring the complete cohort lock set below.
+        let reader = self.gc_page_reader()?;
+        let mut floor = runtime.durable_stream_allocator_floor()?;
+        let scopes = regions.iter().map(|r| r.scope).collect::<Vec<_>>();
+        let mut ordered = regions.iter().collect::<Vec<_>>();
+        ordered.sort_by(|a, b| a.backing.cmp(&b.backing));
+        for pair in ordered.windows(2) {
+            ensure!(
+                pair[0].backing != pair[1].backing
+                    && !Arc::ptr_eq(&pair[0].operation, &pair[1].operation),
+                "publication cohort repeats a physical backing or operation mutex"
+            );
+        }
+        // Also reject a reused preferred mutex on nonadjacent backing keys,
+        // before locking any participant (otherwise that would self-deadlock).
+        for (index, a) in ordered.iter().enumerate() {
+            ensure!(
+                ordered[..index]
+                    .iter()
+                    .all(|b| !Arc::ptr_eq(&a.operation, &b.operation)),
+                "publication cohort repeats an operation mutex"
+            );
+        }
+        let (issuer, selected_floor, authority) = {
+            let _operations = ordered
+                .iter()
+                .map(|r| {
+                    r.operation.lock().map_err(|_| {
+                        crate::format_err!("publication bootstrap operation lock poisoned")
+                    })
+                })
+                .collect::<Result<Vec<_>>>()?;
+            let policies = regions
+                .iter()
+                .map(|r| r.slot.policy())
+                .collect::<Result<Vec<_>>>()?;
+            let selected_id = policies[0].as_ref().map(|p| p.selected().id());
+            if let Some(policy) = &policies[0] {
+                ensure!(
+                    policy.selected().contract().regions == scopes,
+                    "publication binding does not guard the complete selected storage cohort"
+                );
+            }
+            let current_selected = match selected_id {
+                Some(id) => {
+                    let selected =
+                        crate::runtime::vm::block_region::ValidatedControlBundle::read_selected(
+                            &reader,
+                            id.scope.region,
+                        )?
+                        .context("installed control authority is missing from current storage")?;
+                    ensure!(
+                        selected.id() == id,
+                        "installed control authority is not the current selected seal"
+                    );
+                    Some(selected)
+                }
+                None => None,
+            };
+            let selected_floor = current_selected
+                .as_ref()
+                .map(|selected| selected.birth_floor());
+            let mut authority = Vec::with_capacity(regions.len());
+            for (index, (region, policy)) in regions.iter().zip(&policies).enumerate() {
+                ensure!(
+                    region.scope.region as usize == index,
+                    "publication bootstrap region order differs from scope"
+                );
+                ensure!(
+                    policy.as_ref().map(|p| p.selected().id()) == selected_id,
+                    "publication bootstrap has inconsistent selected authority"
+                );
+                let view = BlockRegionBackendView::new(&region.mapped);
+                let inventory = ControlPhysicalInventory::scan(&view, region.scope.region)?;
+                ensure!(
+                    inventory.scope == region.scope,
+                    "publication bootstrap storage incarnation changed"
+                );
+                if let Some(selected) = &current_selected {
+                    ensure!(
+                        selected.contract().regions == scopes,
+                        "publication bootstrap must include the full selected cohort"
+                    );
+                    selected.validate_inventory(&view, &inventory)?;
+                }
+                let revision = region.slot.revision()?;
+                ensure!(
+                    revision.batch == selected_id,
+                    "publication bootstrap policy revision changed"
+                );
+                authority.push((region.scope, revision));
+                for &stream in inventory.streams.keys() {
+                    if crate::runtime::vm::block_region::is_application_log_stream(stream) {
+                        floor = floor.max(
+                            stream
+                                .checked_add(1)
+                                .context("observed ordinary stream high-water overflow")?,
+                        );
+                    }
+                }
+            }
+            floor = floor.max(selected_floor.unwrap_or(0));
+            let participants = regions
+                .iter()
+                .map(|r| (r.slot.clone(), r.scope))
+                .collect::<Vec<_>>();
+            let issuer = AppendPolicySlot::share_stream_issuer(&participants, floor)?;
+            (issuer, selected_floor, authority)
+        };
+        // The owning runtime interlock is acquired without storage mutexes held.
+        // A later policy revision cannot sneak into a publication: target
+        // preparation obtains fresh owned leases, and binding checks its floor.
+        let slots = regions.iter().map(|region| region.slot.clone()).collect();
+        runtime.attach_durable_stream_issuer(issuer, slots, selected_floor, authority)
+    }
 }
 
 #[derive(Debug)]
@@ -26,6 +174,19 @@ impl PreparedRegions {
             leases: Vec::new(),
         }
     }
+    fn validate_allocator(&self, runtime: &TransactionRegionRuntime) -> Result<()> {
+        if self.leases.is_empty() {
+            return Ok(());
+        }
+        let authority = self
+            .leases
+            .iter()
+            .map(|lease| (lease.scope(), lease.revision()))
+            .collect::<Vec<_>>();
+        let selected = self.leases[0].selected().map(|bundle| bundle.birth_floor());
+        runtime.validate_durable_stream_authority(selected, &authority)
+    }
+
     fn validate(&self) -> Result<()> {
         if self.leases.is_empty() {
             ensure!(
@@ -99,6 +260,7 @@ impl PreparedTarget {
             "publication transaction ID exceeds LP encoding"
         );
         self.regions.validate()?;
+        self.regions.validate_allocator(runtime)?;
         // Every fallible admission/identity check precedes the failure-atomic
         // allocator rebind. Afterwards token assembly cannot return an error.
         let segment = if let Some(lease) = self.regions.leases.get(self.regions.selected as usize) {
@@ -179,6 +341,7 @@ impl TxDurableLog {
         &self,
         runtime: &TransactionRegionRuntime,
     ) -> Result<PreparedTarget> {
+        self.bootstrap_publication_allocator(runtime)?;
         let permit = runtime.begin_user_transaction_region()?;
         let regions = self.storage.prepare_publication_regions()?;
         regions.validate()?;
@@ -254,6 +417,28 @@ impl TxDurableLogSink<'_> {
 }
 
 impl<R: DurableRegionStorage> DurableRegionLog<R> {
+    pub(in crate::runtime::transaction) fn publication_bootstrap_region(
+        &self,
+        region: u32,
+    ) -> Result<PublicationBootstrapRegion> {
+        self.with_shared_storage_lock_ref(|this| {
+            Ok(PublicationBootstrapRegion {
+                scope: ControlScope {
+                    incarnation_high: this.storage_incarnation.high,
+                    incarnation_low: this.storage_incarnation.low,
+                    region,
+                },
+                backing: this.region.storage_coordination_key()?,
+                slot: this.region.append_policy_slot()?,
+                operation: this
+                    .shared_allocator_lock
+                    .clone()
+                    .context("durable bootstrap requires its canonical operation mutex")?,
+                mapped: MappedGcReadBackend::from_view(&this.region.view())?,
+            })
+        })
+    }
+
     pub(in crate::runtime::transaction) fn acquire_publication_lease(
         &self,
         region: u32,
@@ -320,13 +505,15 @@ impl TxDurableLog {
         txid: u32,
     ) -> Result<MaintenancePublication<'a>> {
         // Authenticate the real admission before touching storage coordination.
-        runtime.capture_durable_stream_allocator(permit)?;
+        runtime.validate_capture_admission(permit)?;
+        self.bootstrap_publication_allocator(runtime)?;
         ensure!(
             txid <= u32::MAX >> 1,
             "maintenance transaction ID exceeds LP encoding"
         );
         let regions = self.storage.prepare_publication_regions()?;
         regions.validate()?;
+        regions.validate_allocator(runtime)?;
         let lease = regions
             .leases
             .get(regions.selected as usize)
@@ -346,3 +533,6 @@ impl TxDurableLog {
         })
     }
 }
+
+#[cfg(all(test, target_os = "linux"))]
+mod bootstrap_tests;

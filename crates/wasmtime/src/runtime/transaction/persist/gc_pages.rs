@@ -56,6 +56,16 @@ pub(crate) struct GcPageReader {
 }
 
 impl GcPageReader {
+    #[cfg(test)]
+    pub(crate) fn from_region_views_for_test(views: &[BlockRegionBackendView<'_>]) -> Result<Self> {
+        Ok(Self {
+            regions: views
+                .iter()
+                .map(MappedGcReadBackend::from_view)
+                .collect::<Result<Vec<_>>>()?,
+        })
+    }
+
     /// Capture one quiescent GC cycle's provenance without reading historical
     /// object bodies. Discovery runs once per mapped region; only committed
     /// certificate payloads and ordinary publication metadata enter the join.

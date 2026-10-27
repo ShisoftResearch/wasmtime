@@ -1,0 +1,516 @@
+//! Process-local cohort exclusion. No mutex guard is retained across I/O.
+//! A borrowed real GC permit keeps runtime admission closed. Exact backing
+//! identity, rather than incarnation alone, binds every participant and reader.
+use super::*;
+use crate::runtime::transaction::persist::{GcPageReader, shared_allocator_lock_for_storage};
+use crate::runtime::transaction::{PersistentGcRegionPermit, TransactionRegionRuntime};
+use std::sync::atomic::{AtomicBool, Ordering};
+
+#[derive(Debug, Default)]
+struct CaptureIdentity {
+    preparing: AtomicBool,
+    pending: AtomicBool,
+}
+
+#[derive(Debug, Default)]
+pub(super) struct NativeState {
+    pub(super) active: u64,
+    capture: Option<Arc<CaptureIdentity>>,
+}
+
+/// Kept by every native handle, including during initialization before there
+/// is an incarnation. Reinitializing an inode cannot escape a live capture.
+#[derive(Debug)]
+pub(crate) struct NativeExclusion {
+    key: StorageCoordinationKey,
+    state: Mutex<NativeState>,
+    operation: OnceLock<Arc<Mutex<()>>>,
+}
+struct NativeRegistration {
+    live: Weak<NativeExclusion>,
+    // Only unresolved preparations retain a strong registry reference. Closing
+    // all handles is not authenticated recovery or a power-crash boundary.
+    pending: Option<Arc<PendingBacking>>,
+}
+struct PendingBacking {
+    _native: Arc<NativeExclusion>,
+    // An actual open mapping/FD prevents inode reuse after unlink. This pin is
+    // prepared before installing capture, then transferred on Drop without
+    // allocation or I/O. Numeric identity alone is insufficient here.
+    _source: Arc<dyn MappedRegionSource>,
+}
+type NativeRegistry = BTreeMap<StorageCoordinationKey, NativeRegistration>;
+static NATIVE: OnceLock<Mutex<NativeRegistry>> = OnceLock::new();
+impl NativeExclusion {
+    pub(crate) fn shared(key: StorageCoordinationKey) -> Result<Arc<Self>> {
+        let mut registry = NATIVE
+            .get_or_init(|| Mutex::new(BTreeMap::new()))
+            .lock()
+            .map_err(|_| crate::format_err!("native exclusion registry poisoned"))?;
+        if let Some(existing) = registry.get(&key).and_then(|entry| entry.live.upgrade()) {
+            return Ok(existing);
+        }
+        let state = Arc::new(Self {
+            key: key.clone(),
+            state: Mutex::new(NativeState::default()),
+            operation: OnceLock::new(),
+        });
+        registry.insert(
+            key,
+            NativeRegistration {
+                live: Arc::downgrade(&state),
+                pending: None,
+            },
+        );
+        Ok(state)
+    }
+    fn lock(&self) -> Result<std::sync::MutexGuard<'_, NativeState>> {
+        self.state
+            .lock()
+            .map_err(|_| crate::format_err!("native exclusion poisoned"))
+    }
+    pub(super) fn check_unclaimed(&self) -> Result<std::sync::MutexGuard<'_, NativeState>> {
+        let state = self.lock()?;
+        ensure!(
+            state.capture.is_none(),
+            "native storage is excluded by a capture or pending preparation"
+        );
+        Ok(state)
+    }
+    pub(in super::super) fn begin_mutation(self: &Arc<Self>) -> Result<NativeMutationGuard> {
+        let mut state = self.check_unclaimed()?;
+        state.active = state
+            .active
+            .checked_add(1)
+            .context("native mutation counter overflow")?;
+        Ok(NativeMutationGuard(self.clone()))
+    }
+    fn operation_lock(&self) -> Result<Arc<Mutex<()>>> {
+        let canonical = shared_allocator_lock_for_storage(self.key.clone(), None)?;
+        let retained = self.operation.get_or_init(|| canonical.clone());
+        ensure!(
+            Arc::ptr_eq(retained, &canonical),
+            "native operation lock identity changed"
+        );
+        Ok(retained.clone())
+    }
+}
+
+/// Private construction; a whole native operation retains its count through
+/// nested writes, flushes and fences. Drop performs no I/O or allocation.
+#[derive(Debug)]
+pub(crate) struct NativeMutationGuard(Arc<NativeExclusion>);
+impl Drop for NativeMutationGuard {
+    fn drop(&mut self) {
+        let mut state = self.0.state.lock().unwrap_or_else(|e| e.into_inner());
+        state.active = state
+            .active
+            .checked_sub(1)
+            .expect("native mutation guard released twice");
+    }
+}
+
+struct Participant {
+    scope: ControlScope,
+    revision: AppendPolicyRevision,
+    slot: Arc<AppendPolicySlot>,
+    operation: Arc<Mutex<()>>,
+    block_size: usize,
+    blocks: usize,
+    // Keep the actual file/mapping alive even if the caller drops its reader
+    // and native handles. An inode identity must not be recycled mid-capture.
+    pending_pin: Arc<PendingBacking>,
+}
+
+/// Capturing is not permission to publish application records or trim storage.
+/// Reservation code must additionally validate its exact planned extents and
+/// offsets. After first preparation, dropping this object leaves all backing
+/// exclusions pending until a separate authenticated recovery protocol resolves
+/// them. Refresh, permit drop and a new alias never clear that state.
+pub(crate) struct CaptureBarrier<'gc> {
+    participants: Vec<Participant>,
+    identity: Arc<CaptureIdentity>,
+    runtime: TransactionRegionRuntime,
+    _permit: &'gc PersistentGcRegionPermit,
+}
+impl core::fmt::Debug for CaptureBarrier<'_> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("CaptureBarrier")
+            .field("regions", &self.participants.len())
+            .finish_non_exhaustive()
+    }
+}
+impl<'gc> CaptureBarrier<'gc> {
+    pub(crate) fn acquire(
+        runtime: &TransactionRegionRuntime,
+        permit: &'gc PersistentGcRegionPermit,
+        reader: &GcPageReader,
+    ) -> Result<Self> {
+        runtime.validate_capture_admission(permit)?;
+        let count = reader.region_count()?;
+        ensure!(count > 0, "capture requires a mapped storage cohort");
+        let mut participants = Vec::with_capacity(count as usize);
+        let mut backing_keys = BTreeSet::new();
+        for region in 0..count {
+            let (scope, key, block_size, blocks, source) =
+                reader.with_region_view(region, |view| {
+                    let inc = view.storage_incarnation()?;
+                    let source = view
+                        .mapped_region_source()
+                        .context("capture requires authenticated mapped storage")?;
+                    Ok((
+                        ControlScope {
+                            incarnation_high: inc.high,
+                            incarnation_low: inc.low,
+                            region,
+                        },
+                        source.storage_coordination_key()?,
+                        view.block_size(),
+                        view.num_blocks(),
+                        source,
+                    ))
+                })?;
+            ensure!(
+                backing_keys.insert(key.clone()),
+                "capture cohort repeats a physical backing"
+            );
+            let slot = AppendPolicySlot::shared(
+                key,
+                StorageIncarnation {
+                    high: scope.incarnation_high,
+                    low: scope.incarnation_low,
+                },
+            )?;
+            let operation = slot.native.operation_lock()?;
+            let pending_pin = Arc::new(PendingBacking {
+                _native: slot.native.clone(),
+                _source: source,
+            });
+            participants.push(Participant {
+                scope,
+                revision: AppendPolicyRevision::default(),
+                slot,
+                operation,
+                block_size,
+                blocks,
+                pending_pin,
+            });
+        }
+        // Same canonical operation Arcs as existing publishers. Take all of
+        // them in backing-key order, then only cell locks; no I/O below.
+        let mut order: Vec<_> = (0..participants.len()).collect();
+        let cohort: Vec<_> = participants
+            .iter()
+            .map(|p| (p.slot.backing.clone(), p.scope))
+            .collect();
+        order.sort_by(|a, b| {
+            participants[*a]
+                .slot
+                .backing
+                .cmp(&participants[*b].slot.backing)
+        });
+        let operations: Vec<_> = order
+            .iter()
+            .map(|i| participants[*i].operation.clone())
+            .collect();
+        for (i, operation) in operations.iter().enumerate() {
+            ensure!(
+                operations[..i]
+                    .iter()
+                    .all(|old| !Arc::ptr_eq(old, operation)),
+                "capture cohort repeats an operation lock across distinct backings"
+            );
+        }
+        let mut operation_guards = Vec::with_capacity(operations.len());
+        for op in &operations {
+            operation_guards.push(
+                op.lock()
+                    .map_err(|_| crate::format_err!("capture operation lock poisoned"))?,
+            );
+        }
+        let mut slots = Vec::with_capacity(participants.len());
+        for p in &participants {
+            slots.push(p.slot.lock()?);
+        }
+        let mut natives = Vec::with_capacity(participants.len());
+        for p in &participants {
+            natives.push(p.slot.native.lock()?);
+        }
+        let selected = slots[0].policy.as_ref().map(|p| p.selected.id());
+        for (i, (p, state)) in participants.iter().zip(&slots).enumerate() {
+            ensure!(
+                !state.recovery_required,
+                "capture requires publication recovery first"
+            );
+            ensure!(
+                state.active_writers == 0,
+                "live append leases prevent capture"
+            );
+            ensure!(
+                state.scope.is_none_or(|scope| scope == p.scope),
+                "capture region binding mismatch"
+            );
+            ensure!(
+                state.policy.as_ref().map(|p| p.selected.id()) == selected,
+                "capture cohort selected authority mismatch"
+            );
+            if let Some(policy) = &state.policy {
+                ensure!(
+                    policy.selected.contract().regions.len() == participants.len()
+                        && policy
+                            .selected
+                            .contract()
+                            .regions
+                            .iter()
+                            .zip(&participants)
+                            .all(|(scope, p)| *scope == p.scope),
+                    "capture does not cover complete selected storage cohort"
+                );
+            }
+            if let Some(issuer) = &state.issuer {
+                ensure!(
+                    issuer.cohort == cohort,
+                    "capture does not cover complete shared issuance cohort"
+                );
+            }
+            ensure!(
+                natives[i].active == 0 && natives[i].capture.is_none(),
+                "native operation or existing preparation prevents capture"
+            );
+        }
+        let identity = Arc::new(CaptureIdentity::default());
+        for (i, state) in slots.iter_mut().enumerate() {
+            // No fallible operation remains after the first exclusion install.
+            state.scope = Some(participants[i].scope);
+            natives[i].capture = Some(identity.clone());
+        }
+        let revisions: Vec<_> = slots.iter().map(|s| s.revision).collect();
+        drop(natives);
+        drop(slots);
+        drop(operation_guards);
+        for (p, revision) in participants.iter_mut().zip(revisions) {
+            p.revision = revision;
+        }
+        let barrier = Self {
+            participants,
+            identity,
+            runtime: runtime.clone(),
+            _permit: permit,
+        };
+        // Recheck mapped identities after exclusion is live. Failure cleanly
+        // releases it; a racing native mutation could not cross installation.
+        barrier.validate_reader(reader)?;
+        Ok(barrier)
+    }
+    pub(crate) fn scopes(&self) -> impl ExactSizeIterator<Item = ControlScope> + '_ {
+        self.participants.iter().map(|p| p.scope)
+    }
+    fn participant(&self, region: u32) -> Result<&Participant> {
+        self.participants
+            .get(region as usize)
+            .filter(|p| p.scope.region == region)
+            .context("capture region missing")
+    }
+    pub(crate) fn operation_lock(&self, region: u32) -> Result<Arc<Mutex<()>>> {
+        Ok(self.participant(region)?.operation.clone())
+    }
+    pub(crate) fn revision(&self, region: u32) -> Result<AppendPolicyRevision> {
+        Ok(self.participant(region)?.revision)
+    }
+    pub(crate) fn validate(&self) -> Result<()> {
+        self.runtime.validate_capture_admission(self._permit)?;
+        ensure!(
+            !self.identity.pending.load(Ordering::Acquire),
+            "capture preparation is quarantined"
+        );
+        for p in &self.participants {
+            let state = p.slot.lock()?;
+            ensure!(
+                !state.recovery_required
+                    && state.revision == p.revision
+                    && state.scope == Some(p.scope),
+                "capture coordinator revision changed"
+            );
+            let native = p.slot.native.lock()?;
+            ensure!(
+                native.active == 0
+                    && native
+                        .capture
+                        .as_ref()
+                        .is_some_and(|id| Arc::ptr_eq(id, &self.identity)),
+                "capture exclusion no longer owns backing"
+            );
+        }
+        Ok(())
+    }
+    fn validate_view(&self, region: u32, view: &BlockRegionBackendView<'_>) -> Result<()> {
+        self.validate()?;
+        let p = self.participant(region)?;
+        let source = view
+            .mapped_region_source()
+            .context("capture requires mapped source identity")?;
+        let actual = source.storage_coordination_key()?;
+        let inc = view.storage_incarnation()?;
+        ensure!(
+            actual == p.slot.backing
+                && inc.high == p.scope.incarnation_high
+                && inc.low == p.scope.incarnation_low
+                && view.block_size() == p.block_size
+                && view.num_blocks() == p.blocks,
+            "capture reader backing, incarnation or geometry mismatch"
+        );
+        Ok(())
+    }
+    pub(crate) fn validate_reader(&self, reader: &GcPageReader) -> Result<()> {
+        ensure!(
+            reader.region_count()? as usize == self.participants.len(),
+            "capture reader cohort size mismatch"
+        );
+        for p in &self.participants {
+            reader.with_region_view(p.scope.region, |view| {
+                self.validate_view(p.scope.region, view)
+            })?;
+        }
+        Ok(())
+    }
+    /// Sibling reservation code owns the exact plan and checks every write
+    /// range/generation. This capability only authorizes that code to access
+    /// one already-excluded physical scope, never an ordinary append fallback.
+    pub(in super::super) fn access(&mut self, region: u32) -> Result<CaptureAccess<'_, 'gc>> {
+        self.validate()?;
+        self.participant(region)?;
+        Ok(CaptureAccess {
+            barrier: self,
+            region,
+        })
+    }
+}
+impl Drop for CaptureBarrier<'_> {
+    fn drop(&mut self) {
+        if self.identity.preparing.load(Ordering::Acquire) {
+            self.identity.pending.store(true, Ordering::Release);
+            // Every entry was installed at handle creation and remains live
+            // here. Retaining these Arcs allocates nothing and performs no I/O.
+            let mut registry = NATIVE
+                .get()
+                .expect("capture native registry missing")
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            for p in &self.participants {
+                let entry = registry
+                    .get_mut(&p.slot.backing)
+                    .expect("capture native registration missing");
+                entry.pending = Some(p.pending_pin.clone());
+            }
+            return;
+        }
+        for p in &self.participants {
+            let mut native = p
+                .slot
+                .native
+                .state
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            if native
+                .capture
+                .as_ref()
+                .is_some_and(|id| Arc::ptr_eq(id, &self.identity))
+            {
+                native.capture = None;
+            }
+        }
+    }
+}
+
+pub(crate) struct CaptureAccess<'a, 'gc> {
+    barrier: &'a mut CaptureBarrier<'gc>,
+    region: u32,
+}
+impl CaptureAccess<'_, '_> {
+    pub(in super::super) fn scope(&self) -> ControlScope {
+        self.barrier.participants[self.region as usize].scope
+    }
+    pub(in super::super) fn validate_view(&self, view: &BlockRegionBackendView<'_>) -> Result<()> {
+        self.barrier.validate_view(self.region, view)
+    }
+    pub(in super::super) fn begin_preparation(&self) -> Result<()> {
+        self.barrier.validate()?;
+        self.barrier
+            .identity
+            .preparing
+            .store(true, Ordering::Release);
+        Ok(())
+    }
+}
+
+impl FileBackedMemoryBlockRegion {
+    pub(in super::super) fn write_for_capture(
+        &mut self,
+        access: &CaptureAccess<'_, '_>,
+        offset: usize,
+        bytes: &[u8],
+    ) -> Result<()> {
+        access.validate_view(&self.view())?;
+        ensure!(
+            offset
+                .checked_add(bytes.len())
+                .is_some_and(|end| end <= self.mapping.len()),
+            "capture write range exceeds mapping"
+        );
+        access.begin_preparation()?;
+        self.mapping.write_bytes(offset, bytes)
+    }
+    pub(in super::super) fn flush_for_capture(
+        &self,
+        access: &CaptureAccess<'_, '_>,
+        offset: usize,
+        len: usize,
+    ) -> Result<()> {
+        access.validate_view(&self.view())?;
+        self.mapping.flush_bytes(offset, len)
+    }
+    pub(in super::super) fn fence_for_capture(&self, access: &CaptureAccess<'_, '_>) -> Result<()> {
+        access.validate_view(&self.view())?;
+        self.mapping.fence_data_bytes()
+    }
+}
+impl DaxPmemBlockRegion {
+    pub(in super::super) fn write_for_capture(
+        &mut self,
+        access: &CaptureAccess<'_, '_>,
+        offset: usize,
+        bytes: &[u8],
+    ) -> Result<()> {
+        access.validate_view(&self.view())?;
+        ensure!(
+            offset
+                .checked_add(bytes.len())
+                .is_some_and(|end| end <= self.mapping.mapping.len()),
+            "capture write range exceeds mapping"
+        );
+        access.begin_preparation()?;
+        self.mapping.mapping.write_bytes(offset, bytes)
+    }
+    pub(in super::super) fn flush_for_capture(
+        &self,
+        access: &CaptureAccess<'_, '_>,
+        offset: usize,
+        len: usize,
+    ) -> Result<()> {
+        access.validate_view(&self.view())?;
+        ensure!(
+            offset
+                .checked_add(len)
+                .is_some_and(|end| end <= self.mapping.mapping.len()),
+            "capture flush range exceeds mapping"
+        );
+        self.mapping.with_mapped_slice(offset, len, &mut |bytes| {
+            let ptr = NonNull::new(bytes.as_ptr() as *mut u8).unwrap_or_else(NonNull::dangling);
+            self.mapping.persist.flush(ptr, len)
+        })
+    }
+    pub(in super::super) fn fence_for_capture(&self, access: &CaptureAccess<'_, '_>) -> Result<()> {
+        access.validate_view(&self.view())?;
+        self.mapping.persist.fence()
+    }
+}

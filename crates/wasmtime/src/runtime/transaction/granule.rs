@@ -197,6 +197,13 @@ pub(crate) struct TableElementKey {
     pub(super) element_index: u64,
 }
 
+impl TableElementKey {
+    /// Logical coordinates used when carrying table values into a control batch.
+    pub(crate) fn coordinates(&self) -> (Option<u32>, u32, u64) {
+        (self.instance, self.table_index, self.element_index)
+    }
+}
+
 /// A validated snapshot of one transactional table granule.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct TableGranuleSnapshot(Vec<TableElementSnapshot>);

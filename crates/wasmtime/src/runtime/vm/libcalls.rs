@@ -1094,6 +1094,11 @@ fn transaction_commit_single_version_impl(
             .promote_persistent_references_before_commit_with_adapter(object_table, &mut adapter)?;
     }
 
+    store
+        .store_opaque_mut()
+        .transaction_state_mut()
+        .ensure_publication_allocator_initialized()?;
+
     let _user_transaction_region_permit = {
         let state = store.store_opaque_mut().transaction_state_mut();
         if let Some(runtime) = state.shared_region_runtime_for_publication() {
@@ -1327,6 +1332,11 @@ fn transaction_commit_mvcc_impl(store: &mut dyn VMStore, instance: InstanceId) -
         let (state, object_table) = store.transaction_state_and_object_table_mut();
         state.staged_object_payloads_for_commit(&*object_table)?
     };
+
+    store
+        .store_opaque_mut()
+        .transaction_state_mut()
+        .ensure_publication_allocator_initialized()?;
 
     let user_transaction_region_permit = {
         let state = store.store_opaque_mut().transaction_state_mut();

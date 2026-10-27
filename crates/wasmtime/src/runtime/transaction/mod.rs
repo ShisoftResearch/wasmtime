@@ -159,7 +159,9 @@ pub(crate) use persist::{
 pub(crate) use promotion::{
     OrdinaryGcPromotionAdapter, OrdinaryGcPromotionSource, OrdinaryGcPromotionValue,
 };
-pub(crate) use region_runtime::TransactionRegionRuntime;
+pub(crate) use region_runtime::{
+    DurableStreamIssuer, PersistentGcRegionPermit, TransactionRegionRuntime,
+};
 use type_layout::TypeLayoutId;
 #[cfg(test)]
 use type_layout::{PersistentTypeKind, PersistentTypeLayout, TraceSlotKind, TypeLayoutRegistry};

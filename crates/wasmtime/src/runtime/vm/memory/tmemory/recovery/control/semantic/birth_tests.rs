@@ -140,21 +140,13 @@ pub(crate) fn selected_two_region_fixture() -> (
     [FileBackedMemoryBlockRegion; 2],
     Arc<ValidatedControlBundle>,
 ) {
-    use crate::runtime::transaction::{TMemoryRegionConfig, TxDurableLog};
     let directory = tempfile::tempdir().unwrap();
     let paths = [directory.path().join("a"), directory.path().join("b")];
     let mut first = FileBackedMemoryBlockRegion::create_for_test(&paths[0], 128).unwrap();
     let mut second = FileBackedMemoryBlockRegion::create_for_test(&paths[1], 128).unwrap();
     let values = payloads(&[scope(&first, 0), scope(&second, 1)], &[8, 12]);
     publish(&mut first, values);
-    let reader = {
-        let log = TxDurableLog::open_file_backed_regions_for_test(vec![
-            TMemoryRegionConfig::new_for_test(&paths[0], 0x5571_0000_0000, 128 * BLOCK_SIZE),
-            TMemoryRegionConfig::new_for_test(&paths[1], 0x5571_0800_0000, 128 * BLOCK_SIZE),
-        ])
-        .unwrap();
-        log.gc_page_reader().unwrap()
-    };
+    let reader = GcPageReader::from_region_views_for_test(&[first.view(), second.view()]).unwrap();
     let selected = Arc::new(
         ValidatedControlBundle::read_selected(&reader, 0)
             .unwrap()

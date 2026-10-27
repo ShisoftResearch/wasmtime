@@ -251,7 +251,7 @@ static SHARED_DURABLE_ALLOCATOR_LOCKS: OnceLock<
     Mutex<BTreeMap<StorageCoordinationKey, Weak<Mutex<()>>>>,
 > = OnceLock::new();
 
-fn shared_allocator_lock_for_storage(
+pub(crate) fn shared_allocator_lock_for_storage(
     storage_key: StorageCoordinationKey,
     preferred: Option<Arc<Mutex<()>>>,
 ) -> Result<Arc<Mutex<()>>> {
@@ -703,6 +703,15 @@ pub(crate) struct TxDurableLog {
 pub(crate) trait TxDurableLogBackend: core::fmt::Debug + Send + Sync {
     fn publication_is_volatile(&self) -> bool {
         false
+    }
+    fn publication_bootstrap_regions(
+        &self,
+    ) -> Result<Vec<publication_binding::PublicationBootstrapRegion>> {
+        ensure!(
+            self.publication_is_volatile(),
+            "durable backend does not support publication allocator bootstrap"
+        );
+        Ok(Vec::new())
     }
     fn prepare_publication_regions(&self) -> Result<publication_binding::PreparedRegions> {
         bail!("backend does not support authenticated publication binding")
@@ -2180,16 +2189,7 @@ where
     R: DurableRegionStorage,
 {
     pub(super) fn new(region: R, shared_allocator_lock: Option<Arc<Mutex<()>>>) -> Result<Self> {
-        let storage_incarnation = region.storage_incarnation()?;
-        Ok(Self {
-            region,
-            storage_incarnation,
-            streams: BTreeMap::new(),
-            pending_data_chunks: BTreeSet::new(),
-            pending_log_blocks: BTreeSet::new(),
-            shared_allocator_lock,
-            last_gc_commit: None,
-        })
+        bind_region_allocator_lock(region, shared_allocator_lock)
     }
 
     fn new_bound(
@@ -2325,6 +2325,11 @@ impl<R> TxDurableLogBackend for DurableRegionLog<R>
 where
     R: DurableRegionStorage,
 {
+    fn publication_bootstrap_regions(
+        &self,
+    ) -> Result<Vec<publication_binding::PublicationBootstrapRegion>> {
+        Ok(vec![self.publication_bootstrap_region(0)?])
+    }
     fn prepare_publication_regions(&self) -> Result<publication_binding::PreparedRegions> {
         Ok(publication_binding::PreparedRegions {
             selected: 0,

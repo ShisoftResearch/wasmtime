@@ -3,11 +3,18 @@
 #![allow(dead_code)]
 
 mod append_policy;
-pub(crate) use append_policy::{AppendPolicyRevision, AppendPolicySlot, OwnedAppendLease};
+pub(crate) use append_policy::NativeMutationGuard;
+pub(crate) use append_policy::{
+    AppendPolicyRevision, AppendPolicySlot, CaptureBarrier, OwnedAppendLease,
+};
 mod append_receipt;
 pub(crate) use append_receipt::NativeLogAppendReceipt;
 #[cfg(test)]
 mod append_receipt_tests;
+mod control_reservation;
+pub(crate) use control_reservation::{
+    ControlRegionWriter, ControlReservation, ControlReservationRegion, ControlSuccessorRequest,
+};
 mod gc_copy;
 pub(crate) use gc_copy::RawCopyReservation;
 #[cfg(test)]
@@ -25,7 +32,10 @@ pub(crate) use super::recovery::{
     certificates::capture_copy_certificates,
     closed_cuts::is_application_log_stream,
     control::semantic::{SelectedStreamReplay, StreamReplayKind, ValidatedControlBundle},
-    control::{GC_CARRIER_STREAM, GC_CONTROL_STREAM, attempts::ControlAllocationFrontiers},
+    control::{
+        GC_CARRIER_STREAM, GC_CONTROL_STREAM, PhysicalInventory as ControlPhysicalInventory,
+        attempts::ControlAllocationFrontiers,
+    },
     copy_origins::{OrdinaryCopyOrigin, capture_copy_origins},
     discover_streams, recover_region_part, recover_region_with_region_index,
 };
@@ -204,6 +214,7 @@ pub(crate) struct FileBackedMapping {
 
 #[derive(Debug)]
 struct FileBackedMappingInner {
+    native_exclusion: Arc<append_policy::NativeExclusion>,
     #[cfg(test)]
     measurement: io_measurement::Mapping,
     file: File,
@@ -332,6 +343,10 @@ impl FileBackedMapping {
     }
 
     pub(crate) fn write(&mut self, offset: usize, bytes: &[u8]) -> Result<()> {
+        let _mutation = self.inner.native_exclusion.begin_mutation()?;
+        self.write_bytes(offset, bytes)
+    }
+    fn write_bytes(&mut self, offset: usize, bytes: &[u8]) -> Result<()> {
         #[cfg(test)]
         let measurement = io_measurement::attempt(
             &self.inner.measurement,
@@ -355,6 +370,10 @@ impl FileBackedMapping {
     }
 
     pub(crate) fn flush(&self, offset: usize, len: usize) -> Result<()> {
+        let _mutation = self.inner.native_exclusion.begin_mutation()?;
+        self.flush_bytes(offset, len)
+    }
+    fn flush_bytes(&self, offset: usize, len: usize) -> Result<()> {
         #[cfg(test)]
         let mut measurement = io_measurement::attempt(
             &self.inner.measurement,
@@ -392,6 +411,10 @@ impl FileBackedMapping {
     }
 
     pub(crate) fn fence_data(&self) -> Result<()> {
+        let _mutation = self.inner.native_exclusion.begin_mutation()?;
+        self.fence_data_bytes()
+    }
+    fn fence_data_bytes(&self) -> Result<()> {
         #[cfg(test)]
         let measurement = io_measurement::attempt(
             &self.inner.measurement,
@@ -412,6 +435,10 @@ impl FileBackedMapping {
     }
 
     pub(crate) fn fence_all(&self) -> Result<()> {
+        let _mutation = self.inner.native_exclusion.begin_mutation()?;
+        self.fence_all_bytes()
+    }
+    fn fence_all_bytes(&self) -> Result<()> {
         #[cfg(test)]
         let measurement = io_measurement::attempt(
             &self.inner.measurement,
@@ -432,6 +459,7 @@ impl FileBackedMapping {
     }
 
     pub(crate) fn remap_len(&mut self, new_len: usize) -> Result<()> {
+        let _mutation = self.inner.native_exclusion.begin_mutation()?;
         #[cfg(unix)]
         {
             #[cfg(target_os = "linux")]
@@ -579,6 +607,9 @@ impl DurableMappedBytes for FileBackedMapping {
 }
 
 impl MappedRegionSource for FileBackedMapping {
+    fn storage_coordination_key(&self) -> Result<StorageCoordinationKey> {
+        FileBackedMapping::storage_coordination_key(self)
+    }
     fn with_mapped_slice(
         &self,
         offset: usize,
@@ -729,6 +760,7 @@ impl DurableMappedBytes for DaxPmemMapping {
     }
 
     fn flush(&self, offset: usize, len: usize) -> Result<()> {
+        let _mutation = self.mapping.inner.native_exclusion.begin_mutation()?;
         let end = offset
             .checked_add(len)
             .context("DAX PMEM mapping flush range overflow")?;
@@ -743,6 +775,7 @@ impl DurableMappedBytes for DaxPmemMapping {
     }
 
     fn fence(&self) -> Result<()> {
+        let _mutation = self.mapping.inner.native_exclusion.begin_mutation()?;
         self.persist.fence()
     }
 
@@ -901,9 +934,14 @@ fn new_file_backed_mapping(
         .read(true)
         .write(true)
         .create(true)
-        .truncate(true)
+        .truncate(false)
         .open(&path)
         .with_context(|| format!("failed to open file-backed tmemory file {}", path.display()))?;
+    let exclusion =
+        append_policy::NativeExclusion::shared(file_storage_coordination_key(&file, &path)?)?;
+    let _mutation = exclusion.begin_mutation()?;
+    file.set_len(0)
+        .context("failed to truncate file-backed image for reformat")?;
     finish_file_backed_mapping(file, path, len, unlink_on_drop)
 }
 
@@ -919,9 +957,14 @@ fn new_file_backed_mapping_in_window(
         .read(true)
         .write(true)
         .create(true)
-        .truncate(true)
+        .truncate(false)
         .open(&path)
         .with_context(|| format!("failed to open file-backed tmemory file {}", path.display()))?;
+    let exclusion =
+        append_policy::NativeExclusion::shared(file_storage_coordination_key(&file, &path)?)?;
+    let _mutation = exclusion.begin_mutation()?;
+    file.set_len(0)
+        .context("failed to truncate file-backed image for reformat")?;
     finish_file_backed_mapping_in_window(file, path, len, unlink_on_drop, window)
 }
 
@@ -999,6 +1042,8 @@ fn open_existing_file_backed_mapping_in_window(
 
 #[cfg(unix)]
 fn finish_existing_file_backed_mapping(file: File, path: PathBuf) -> Result<FileBackedMapping> {
+    let native_exclusion =
+        append_policy::NativeExclusion::shared(file_storage_coordination_key(&file, &path)?)?;
     let len = usize::try_from(
         file.metadata()
             .with_context(|| format!("failed to stat file-backed tmemory file {}", path.display()))?
@@ -1008,6 +1053,7 @@ fn finish_existing_file_backed_mapping(file: File, path: PathBuf) -> Result<File
     let memory = unsafe { map_shared_file(&file, len)? };
     Ok(FileBackedMapping {
         inner: Arc::new(FileBackedMappingInner {
+            native_exclusion,
             #[cfg(test)]
             measurement: io_measurement::Mapping::new(),
             file,
@@ -1025,6 +1071,8 @@ fn finish_existing_file_backed_mapping_in_window(
     path: PathBuf,
     window: MappedAddressWindow,
 ) -> Result<FileBackedMapping> {
+    let native_exclusion =
+        append_policy::NativeExclusion::shared(file_storage_coordination_key(&file, &path)?)?;
     let len = usize::try_from(
         file.metadata()
             .with_context(|| format!("failed to stat file-backed tmemory file {}", path.display()))?
@@ -1035,6 +1083,7 @@ fn finish_existing_file_backed_mapping_in_window(
     let memory = unsafe { map_new_shared_file_in_window(&file, len, window)? };
     Ok(FileBackedMapping {
         inner: Arc::new(FileBackedMappingInner {
+            native_exclusion,
             #[cfg(test)]
             measurement: io_measurement::Mapping::new(),
             file,
@@ -1053,6 +1102,9 @@ fn finish_file_backed_mapping(
     len: usize,
     unlink_on_drop: bool,
 ) -> Result<FileBackedMapping> {
+    let native_exclusion =
+        append_policy::NativeExclusion::shared(file_storage_coordination_key(&file, &path)?)?;
+    let _mutation = native_exclusion.begin_mutation()?;
     if let Err(error) = file
         .set_len(u64::try_from(len).context("file-backed tmemory length overflow")?)
         .with_context(|| {
@@ -1078,6 +1130,7 @@ fn finish_file_backed_mapping(
     };
     Ok(FileBackedMapping {
         inner: Arc::new(FileBackedMappingInner {
+            native_exclusion,
             #[cfg(test)]
             measurement: io_measurement::Mapping::new(),
             file,
@@ -1097,6 +1150,9 @@ fn finish_file_backed_mapping_in_window(
     unlink_on_drop: bool,
     window: MappedAddressWindow,
 ) -> Result<FileBackedMapping> {
+    let native_exclusion =
+        append_policy::NativeExclusion::shared(file_storage_coordination_key(&file, &path)?)?;
+    let _mutation = native_exclusion.begin_mutation()?;
     if let Err(error) = validate_mapped_address_window(window, len) {
         if unlink_on_drop {
             cleanup_created_file_path(&file, &path);
@@ -1128,6 +1184,7 @@ fn finish_file_backed_mapping_in_window(
     };
     Ok(FileBackedMapping {
         inner: Arc::new(FileBackedMappingInner {
+            native_exclusion,
             #[cfg(test)]
             measurement: io_measurement::Mapping::new(),
             file,
@@ -1784,6 +1841,9 @@ pub(crate) const LINE_FREE: u8 = 0;
 pub(crate) const LINE_MARKED: u8 = 1;
 
 pub(crate) trait MappedRegionSource: core::fmt::Debug + Send + Sync {
+    fn storage_coordination_key(&self) -> Result<StorageCoordinationKey> {
+        bail!("mapped source has no authenticated backing identity")
+    }
     fn with_mapped_slice(
         &self,
         offset: usize,
@@ -1982,7 +2042,10 @@ pub(crate) trait PersistentGcRegion {
     fn gc_num_blocks(&self) -> usize;
     /// Read current physical allocation metadata, not only allocator caches.
     fn gc_block_meta(&self, block: u32) -> Result<BlockMeta>;
-    fn gc_mark_block_large_free(&mut self, block: usize);
+    fn gc_mark_block_large_free(&mut self, block: usize) -> Result<()>;
+    fn gc_mutation_guard(&self) -> Result<Option<append_policy::NativeMutationGuard>> {
+        Ok(None)
+    }
     fn gc_write_block_meta(&mut self, block: usize, meta: BlockMeta) -> Result<()>;
     fn gc_flush_block_meta_range(&self, start: usize, count: usize) -> Result<()>;
     fn gc_fence(&self) -> Result<()>;
@@ -1992,6 +2055,7 @@ pub(crate) trait PersistentGcRegion {
     /// Retirement authority comes from a durable replacement and its dependency
     /// checks. Never retire a writable tail, nor match an address after reuse.
     fn gc_retire_generation(&mut self, block: u32, generation: u32, log: bool) -> Result<bool> {
+        let _mutation = self.gc_mutation_guard()?;
         let kind = if log {
             BlockKind::Log
         } else {
@@ -2032,6 +2096,7 @@ pub(crate) trait PersistentGcRegion {
         chunk_start_block: u32,
         expected_kind: BlockKind,
     ) -> Result<()> {
+        let _mutation = self.gc_mutation_guard()?;
         let meta = self.gc_block_meta(chunk_start_block)?;
         if !meta.is_active_or_sealed()? || meta.kind()? != expected_kind {
             return Ok(());
@@ -2081,7 +2146,7 @@ pub(crate) trait PersistentGcRegion {
             reserved1: 0,
         };
         for block in chunk_start..chunk_end {
-            self.gc_mark_block_large_free(block);
+            self.gc_mark_block_large_free(block)?;
             self.gc_write_block_meta(block, retired_meta)?;
         }
         self.gc_flush_block_meta_range(chunk_start, chunk_blocks)
@@ -2091,6 +2156,7 @@ pub(crate) trait PersistentGcRegion {
     where
         I: IntoIterator<Item = u32>,
     {
+        let _mutation = self.gc_mutation_guard()?;
         let mut retired = Vec::new();
         let mut seen = BTreeSet::new();
         for chunk_start_block in chunk_starts {
@@ -3666,6 +3732,7 @@ pub(crate) struct DaxPmemBlockRegion {
     linear_payload_chunk: Option<RegionChunk>,
     raw_copy_slot: Arc<gc_copy::RawCopySlot>,
     append_policy_revision: AppendPolicyRevision,
+    native_exclusion: Arc<append_policy::NativeExclusion>,
     append_policy_slot: std::sync::OnceLock<Arc<AppendPolicySlot>>,
 }
 
@@ -3687,6 +3754,8 @@ impl DaxPmemBlockRegion {
             "transactional DAX PMEM block region mapping is smaller than requested size"
         );
         let line_count = bytes_len / IMMIX_LINE_SIZE;
+        let native_exclusion =
+            append_policy::NativeExclusion::shared(mapping.mapping.storage_coordination_key()?)?;
         Ok(Self {
             mapping,
             block_entries: vec![BlockEntry::default(); num_blocks],
@@ -3698,6 +3767,7 @@ impl DaxPmemBlockRegion {
                 line_count
             ],
             streams: BTreeMap::new(),
+            native_exclusion,
             append_policy_slot: std::sync::OnceLock::new(),
             append_policy_revision: AppendPolicyRevision::default(),
             raw_copy_slot: Arc::new(gc_copy::RawCopySlot::default()),
@@ -3897,6 +3967,7 @@ impl DaxPmemBlockRegion {
         kind: BlockKind,
         owner_thread: u32,
     ) -> Result<RegionChunk> {
+        let _mutation = self.native_mutation_guard()?;
         ensure!(
             block_count > 0,
             "transactional DAX PMEM chunk must contain a block"
@@ -3948,6 +4019,7 @@ impl DaxPmemBlockRegion {
     }
 
     pub(crate) fn refresh_from_image(&mut self) -> Result<()> {
+        let _mutation = self.native_mutation_guard()?;
         self.load_region_image()
     }
 
@@ -4024,6 +4096,7 @@ impl DaxPmemBlockRegion {
         stream: StreamCursor,
         bytes: &[u8],
     ) -> Result<DataRecordLocation> {
+        let _mutation = self.native_mutation_guard()?;
         self.policy_check_data_kind(stream.stream_id, block_kind_for_data_record(bytes)?)?;
         self.policy_before_append(stream.stream_id)?;
         let kind = block_kind_for_data_record(bytes)?;
@@ -4125,6 +4198,7 @@ impl DaxPmemBlockRegion {
         stream: StreamCursor,
         entry: TxLogEntry,
     ) -> Result<u32> {
+        let _mutation = self.native_mutation_guard()?;
         self.policy_check_log_role(stream.stream_id)?;
         self.policy_before_append(stream.stream_id)?;
         let mut state = *self.streams.get(&stream.stream_id).with_context(|| {
@@ -4210,6 +4284,7 @@ impl DaxPmemBlockRegion {
         stream: StreamCursor,
         receipt: NativeLogAppendReceipt,
     ) -> Result<u32> {
+        let _mutation = self.native_mutation_guard()?;
         self.policy_check_log_role(stream.stream_id)?;
         self.policy_before_lp(stream.stream_id, receipt)?;
         let state = *self.streams.get(&stream.stream_id).with_context(|| {
@@ -4264,6 +4339,7 @@ impl DaxPmemBlockRegion {
     }
 
     pub(crate) fn alloc_log_block(&mut self, stream_id: u32, block_seq: u32) -> Result<u32> {
+        let _mutation = self.native_mutation_guard()?;
         self.policy_before_allocation(stream_id, block_seq, true)?;
         let chunk = self.alloc_chunk_for_kind(1, BlockKind::Log, stream_id)?;
         let start_block = u32::try_from(chunk.start_block())
@@ -4304,6 +4380,7 @@ impl DaxPmemBlockRegion {
         kind: BlockKind,
         total_bytes: usize,
     ) -> Result<u32> {
+        let _mutation = self.native_mutation_guard()?;
         self.policy_check_data_kind(stream_id, kind)?;
         self.policy_before_allocation(stream_id, chunk_seq, false)?;
         let chunk_blocks = match class {
@@ -4478,6 +4555,7 @@ impl DaxPmemBlockRegion {
         &mut self,
         layout: &PersistentTypeLayout,
     ) -> Result<()> {
+        let _mutation = self.native_mutation_guard()?;
         let header = self.region_header()?;
         self.validate_region_header(header)?;
         let descs = self.read_metadata_descs(header)?;
@@ -4512,6 +4590,7 @@ impl DaxPmemBlockRegion {
     }
 
     pub(crate) fn write(&mut self, offset: usize, bytes: &[u8]) -> Result<()> {
+        let _mutation = self.native_mutation_guard()?;
         let end = offset
             .checked_add(bytes.len())
             .context("transactional DAX PMEM block write range overflow")?;
@@ -4523,6 +4602,7 @@ impl DaxPmemBlockRegion {
     }
 
     pub(crate) fn flush(&self, offset: usize, len: usize) -> Result<()> {
+        let _mutation = self.native_mutation_guard()?;
         let end = offset
             .checked_add(len)
             .context("transactional DAX PMEM block flush range overflow")?;
@@ -4534,10 +4614,12 @@ impl DaxPmemBlockRegion {
     }
 
     pub(crate) fn fence(&self) -> Result<()> {
+        let _mutation = self.native_mutation_guard()?;
         self.mapping.fence()
     }
 
     pub(crate) fn grow_to_blocks(&mut self, new_block_count: usize) -> Result<Option<RegionChunk>> {
+        let _mutation = self.native_mutation_guard()?;
         let old_block_count = self.num_blocks();
         ensure!(
             new_block_count >= old_block_count,
@@ -4600,6 +4682,7 @@ impl DaxPmemBlockRegion {
         &mut self,
         new_payload_block_count: usize,
     ) -> Result<Option<RegionChunk>> {
+        let _mutation = self.native_mutation_guard()?;
         if self.num_blocks() == 0 {
             if new_payload_block_count == 0 {
                 return Ok(None);
@@ -4733,6 +4816,7 @@ impl DaxPmemBlockRegion {
     }
 
     fn initialize_region_image(&mut self) -> Result<()> {
+        let _mutation = self.native_mutation_guard()?;
         let reserved_metadata_blocks = reserved_metadata_blocks(self.num_blocks())?;
         ensure!(
             self.num_blocks() >= reserved_metadata_blocks,
@@ -4829,6 +4913,7 @@ impl DaxPmemBlockRegion {
     }
 
     fn rebuild_state_from_image(&mut self) -> Result<()> {
+        let _mutation = self.native_mutation_guard()?;
         let (policy_revision, policy_states) = self.prepare_policy_refresh()?;
         self.gc_validate_live_copy_before_rebuild()?;
         let reserved_metadata_blocks = reserved_metadata_blocks(self.num_blocks())?;
@@ -5038,6 +5123,7 @@ impl DaxPmemBlockRegion {
     }
 
     fn write_block_meta(&mut self, block: usize, meta: BlockMeta) -> Result<()> {
+        let _mutation = self.native_mutation_guard()?;
         let offset = self.block_meta_offset(block)?;
         self.block_metas[block] = meta;
         self.write(offset, &meta.as_bytes())
@@ -5297,9 +5383,14 @@ impl PersistentGcRegion for DaxPmemBlockRegion {
         self.current_block_meta(block)
     }
 
-    fn gc_mark_block_large_free(&mut self, block: usize) {
+    fn gc_mutation_guard(&self) -> Result<Option<append_policy::NativeMutationGuard>> {
+        Ok(Some(self.native_mutation_guard()?))
+    }
+    fn gc_mark_block_large_free(&mut self, block: usize) -> Result<()> {
+        let _mutation = self.native_mutation_guard()?;
         self.block_entries[block] = BlockEntry::default();
         self.block_entries[block].list_num = ListKind::LargeFree as i16;
+        Ok(())
     }
 
     fn gc_write_block_meta(&mut self, block: usize, meta: BlockMeta) -> Result<()> {
@@ -5394,6 +5485,7 @@ pub(crate) struct FileBackedMemoryBlockRegion {
     streams: BTreeMap<u32, StreamState>,
     raw_copy_slot: Arc<gc_copy::RawCopySlot>,
     append_policy_revision: AppendPolicyRevision,
+    native_exclusion: Arc<append_policy::NativeExclusion>,
     append_policy_slot: std::sync::OnceLock<Arc<AppendPolicySlot>>,
 }
 
@@ -5415,6 +5507,8 @@ impl FileBackedMemoryBlockRegion {
             "transactional file-backed region mapping is smaller than requested size"
         );
         let line_count = bytes_len / IMMIX_LINE_SIZE;
+        let native_exclusion =
+            append_policy::NativeExclusion::shared(mapping.storage_coordination_key()?)?;
         Ok(Self {
             mapping,
             block_entries: vec![BlockEntry::default(); num_blocks],
@@ -5426,6 +5520,7 @@ impl FileBackedMemoryBlockRegion {
                 line_count
             ],
             streams: BTreeMap::new(),
+            native_exclusion,
             append_policy_slot: std::sync::OnceLock::new(),
             append_policy_revision: AppendPolicyRevision::default(),
             raw_copy_slot: Arc::new(gc_copy::RawCopySlot::default()),
@@ -5546,6 +5641,7 @@ impl FileBackedMemoryBlockRegion {
     }
 
     pub(crate) fn refresh_from_image(&mut self) -> Result<()> {
+        let _mutation = self.native_mutation_guard()?;
         let header = self.region_header()?;
         self.validate_region_header(header)?;
         self.load_block_meta_table(header)?;
@@ -5562,6 +5658,7 @@ impl FileBackedMemoryBlockRegion {
         kind: BlockKind,
         owner_thread: u32,
     ) -> Result<RegionChunk> {
+        let _mutation = self.native_mutation_guard()?;
         ensure!(
             block_count > 0,
             "transactional FileBackedMemory chunk must contain a block"
@@ -5613,6 +5710,7 @@ impl FileBackedMemoryBlockRegion {
     }
 
     pub(crate) fn alloc_log_block(&mut self, stream_id: u32, block_seq: u32) -> Result<u32> {
+        let _mutation = self.native_mutation_guard()?;
         self.policy_before_allocation(stream_id, block_seq, true)?;
         let chunk = self.alloc_chunk_for_kind(1, BlockKind::Log, stream_id)?;
         let start_block = u32::try_from(chunk.start_block())
@@ -5736,6 +5834,7 @@ impl FileBackedMemoryBlockRegion {
         stream: StreamCursor,
         bytes: &[u8],
     ) -> Result<DataRecordLocation> {
+        let _mutation = self.native_mutation_guard()?;
         self.policy_check_data_kind(stream.stream_id, block_kind_for_data_record(bytes)?)?;
         self.policy_before_append(stream.stream_id)?;
         let kind = block_kind_for_data_record(bytes)?;
@@ -5837,6 +5936,7 @@ impl FileBackedMemoryBlockRegion {
         stream: StreamCursor,
         entry: TxLogEntry,
     ) -> Result<u32> {
+        let _mutation = self.native_mutation_guard()?;
         self.policy_check_log_role(stream.stream_id)?;
         self.policy_before_append(stream.stream_id)?;
         let mut state = *self.streams.get(&stream.stream_id).with_context(|| {
@@ -5922,6 +6022,7 @@ impl FileBackedMemoryBlockRegion {
         stream: StreamCursor,
         receipt: NativeLogAppendReceipt,
     ) -> Result<u32> {
+        let _mutation = self.native_mutation_guard()?;
         self.policy_check_log_role(stream.stream_id)?;
         self.policy_before_lp(stream.stream_id, receipt)?;
         let state = *self.streams.get(&stream.stream_id).with_context(|| {
@@ -6043,6 +6144,7 @@ impl FileBackedMemoryBlockRegion {
         &mut self,
         layout: &PersistentTypeLayout,
     ) -> Result<()> {
+        let _mutation = self.native_mutation_guard()?;
         let desc = self.load_validated_type_layout_metadata_desc()?;
         let offset =
             usize::try_from(desc.offset).context("transactional metadata offset overflow")?;
@@ -6068,10 +6170,12 @@ impl FileBackedMemoryBlockRegion {
     }
 
     pub(crate) fn write(&mut self, offset: usize, bytes: &[u8]) -> Result<()> {
+        let _mutation = self.native_mutation_guard()?;
         self.mapping.write(offset, bytes)
     }
 
     pub(crate) fn flush(&self, offset: usize, len: usize) -> Result<()> {
+        let _mutation = self.native_mutation_guard()?;
         let end = offset
             .checked_add(len)
             .context("transactional FileBackedMemory block flush range overflow")?;
@@ -6083,6 +6187,7 @@ impl FileBackedMemoryBlockRegion {
     }
 
     pub(crate) fn fence(&self) -> Result<()> {
+        let _mutation = self.native_mutation_guard()?;
         self.mapping.fence_data()
     }
 
@@ -6101,6 +6206,7 @@ impl FileBackedMemoryBlockRegion {
     }
 
     fn write_block_meta(&mut self, block: usize, meta: BlockMeta) -> Result<()> {
+        let _mutation = self.native_mutation_guard()?;
         let offset = self.block_meta_offset(block)?;
         self.block_metas[block] = meta;
         self.write(offset, &meta.as_bytes())
@@ -6136,6 +6242,7 @@ impl FileBackedMemoryBlockRegion {
     }
 
     pub(crate) fn grow_to_blocks(&mut self, new_block_count: usize) -> Result<Option<RegionChunk>> {
+        let _mutation = self.native_mutation_guard()?;
         let old_block_count = self.num_blocks();
         ensure!(
             new_block_count >= old_block_count,
@@ -6203,6 +6310,7 @@ impl FileBackedMemoryBlockRegion {
     }
 
     fn initialize_region_image(&mut self) -> Result<()> {
+        let _mutation = self.native_mutation_guard()?;
         self.reset_recovered_state();
         let reserved_metadata_blocks = reserved_metadata_blocks(self.num_blocks())?;
         ensure!(
@@ -6304,6 +6412,7 @@ impl FileBackedMemoryBlockRegion {
     }
 
     fn rebuild_state_from_image(&mut self) -> Result<()> {
+        let _mutation = self.native_mutation_guard()?;
         let (policy_revision, policy_states) = self.prepare_policy_refresh()?;
         self.gc_validate_live_copy_before_rebuild()?;
         let reserved_metadata_blocks = reserved_metadata_blocks(self.num_blocks())?;
@@ -6491,6 +6600,7 @@ impl FileBackedMemoryBlockRegion {
         kind: BlockKind,
         total_bytes: usize,
     ) -> Result<u32> {
+        let _mutation = self.native_mutation_guard()?;
         self.policy_check_data_kind(stream_id, kind)?;
         self.policy_before_allocation(stream_id, chunk_seq, false)?;
         let chunk_blocks = match class {
@@ -6678,9 +6788,14 @@ impl PersistentGcRegion for FileBackedMemoryBlockRegion {
         self.current_block_meta(block)
     }
 
-    fn gc_mark_block_large_free(&mut self, block: usize) {
+    fn gc_mutation_guard(&self) -> Result<Option<append_policy::NativeMutationGuard>> {
+        Ok(Some(self.native_mutation_guard()?))
+    }
+    fn gc_mark_block_large_free(&mut self, block: usize) -> Result<()> {
+        let _mutation = self.native_mutation_guard()?;
         self.block_entries[block] = BlockEntry::default();
         self.block_entries[block].list_num = ListKind::LargeFree as i16;
+        Ok(())
     }
 
     fn gc_write_block_meta(&mut self, block: usize, meta: BlockMeta) -> Result<()> {
@@ -6938,7 +7053,7 @@ pub fn publish_committed_tmemory_undo_for_test(
     payload: &[u8],
 ) -> Result<()> {
     let mut region = FileBackedMemoryBlockRegion::open_for_test(path)?;
-    let stream = region.alloc_stream(stream_id)?;
+    let stream = region.alloc_stream(0x8000_0000 | stream_id)?;
     let record = TMemory::encode_granule_undo_data_record(
         logical_id,
         version,
@@ -7056,7 +7171,7 @@ fn publish_committed_data_record_into_region(
     type_info: u32,
     payload: &[u8],
 ) -> Result<()> {
-    let stream = region.alloc_stream(stream_id)?;
+    let stream = region.alloc_stream(0x4000_0000 | stream_id)?;
     let record =
         TMemory::encode_publication_data_record(logical_id, version, kind, type_info, payload)?;
     let location = region.append_data_record(stream, &record)?;
@@ -9152,6 +9267,49 @@ mod tests {
                 .unwrap_err()
                 .to_string();
             assert!(err.contains(expected), "{suffix}: {err}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn file_backed_publication_helpers_create_canonical_inventory_roles() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("helper-roles");
+        create_file_backed_region_image(&path, 64).unwrap();
+        publish_committed_struct_object(&path, 7, 41, 1, 101, &[7, 9]).unwrap();
+        publish_committed_global_object_root(&path, 8, 41).unwrap();
+        publish_committed_tmemory_undo_for_test(&path, 9, 0, 1, &[1; 8]).unwrap();
+        let region = FileBackedMemoryBlockRegion::open_for_test(&path).unwrap();
+        let inventory = ControlPhysicalInventory::scan(&region.view(), 0).unwrap();
+        assert_eq!(inventory.streams.len(), 3);
+        for stream in [7, 8, 9] {
+            let physical = &inventory.streams[&stream];
+            assert_eq!(physical.logs.len(), 1);
+            assert_eq!(physical.next_log_sequence, 1);
+            assert_eq!(
+                region
+                    .log_block_header(physical.logs[0].block)
+                    .unwrap()
+                    .stream_id,
+                stream
+            );
+            if stream == 9 {
+                assert!(physical.object_chunks.is_empty());
+                assert_eq!(physical.next_undo_sequence, 1);
+                let (chunk, _) = physical.undo_chunks[&0];
+                assert_eq!(
+                    region.data_chunk_header(chunk).unwrap().stream_id,
+                    0x8000_0000 | stream
+                );
+            } else {
+                assert!(physical.undo_chunks.is_empty());
+                assert_eq!(physical.next_object_sequence, 1);
+                let (chunk, _) = physical.object_chunks[&0];
+                assert_eq!(
+                    region.data_chunk_header(chunk).unwrap().stream_id,
+                    0x4000_0000 | stream
+                );
+            }
         }
     }
 

@@ -9,6 +9,11 @@ use crate::runtime::transaction::persist::gc_control::{
 };
 use std::sync::{Mutex, OnceLock, Weak};
 
+mod capture;
+pub(super) use capture::NativeExclusion;
+pub(crate) use capture::NativeMutationGuard;
+pub(crate) use capture::{CaptureAccess, CaptureBarrier};
+
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) struct AppendPolicyRevision {
     pub(crate) revision: u64,
@@ -293,6 +298,13 @@ struct SharedState {
     // Refreshed under the existing storage-operation lock. Any refresh or
     // control allocation invalidates this shared negative observation.
     unsealed_verified: bool,
+    issuer: Option<Arc<SharedIssuerBinding>>,
+}
+
+#[derive(Debug)]
+struct SharedIssuerBinding {
+    cohort: Vec<(StorageCoordinationKey, ControlScope)>,
+    issuer: Arc<crate::runtime::transaction::DurableStreamIssuer>,
 }
 
 #[derive(Debug)]
@@ -300,12 +312,112 @@ pub(crate) struct AppendPolicySlot {
     backing: StorageCoordinationKey,
     incarnation: StorageIncarnation,
     state: Mutex<SharedState>,
+    native: Arc<NativeExclusion>,
 }
 
 type Registry = BTreeMap<(StorageCoordinationKey, StorageIncarnation), Weak<AppendPolicySlot>>;
 static SLOTS: OnceLock<Mutex<Registry>> = OnceLock::new();
 
 impl AppendPolicySlot {
+    /// The caller holds every canonical operation lock while authenticating
+    /// physical frontiers and attaching the issuer. Never split an existing
+    /// cohort into independent numeric namespaces on partial reopen.
+    pub(crate) fn share_stream_issuer(
+        participants: &[(Arc<Self>, ControlScope)],
+        floor: u32,
+    ) -> Result<Arc<crate::runtime::transaction::DurableStreamIssuer>> {
+        use crate::runtime::transaction::DurableStreamIssuer;
+        ensure!(
+            !participants.is_empty(),
+            "shared stream issuer requires storage cohort"
+        );
+        let mut seen = BTreeSet::new();
+        for (i, (slot, scope)) in participants.iter().enumerate() {
+            ensure!(
+                scope.region as usize == i
+                    && scope.incarnation_high == slot.incarnation.high
+                    && scope.incarnation_low == slot.incarnation.low,
+                "shared issuer scope mismatch"
+            );
+            ensure!(
+                seen.insert(slot.backing.clone()),
+                "shared issuer repeats physical backing"
+            );
+        }
+        let cohort: Vec<_> = participants
+            .iter()
+            .map(|(slot, scope)| (slot.backing.clone(), *scope))
+            .collect();
+        let mut order: Vec<_> = (0..participants.len()).collect();
+        order.sort_by(|a, b| participants[*a].0.backing.cmp(&participants[*b].0.backing));
+        let mut states = Vec::with_capacity(order.len());
+        for i in &order {
+            states.push(participants[*i].0.lock()?);
+        }
+        let mut natives = Vec::with_capacity(order.len());
+        for i in &order {
+            natives.push(participants[*i].0.native.check_unclaimed()?);
+        }
+        let selected = states[0].policy.as_ref().map(|p| p.selected.id());
+        let existing = states.iter().find_map(|s| s.issuer.clone());
+        for ((i, state), native) in order.iter().zip(&states).zip(&natives) {
+            ensure!(
+                !state.recovery_required && native.active == 0,
+                "shared issuer requires quiescent backing coordination"
+            );
+            ensure!(
+                state.scope.is_none_or(|scope| scope == participants[*i].1),
+                "shared issuer region binding changed"
+            );
+            ensure!(
+                state.policy.as_ref().map(|p| p.selected.id()) == selected,
+                "shared issuer selected cohort mismatch"
+            );
+            if let Some(policy) = &state.policy {
+                ensure!(
+                    policy.selected.contract().regions.len() == participants.len()
+                        && policy
+                            .selected
+                            .contract()
+                            .regions
+                            .iter()
+                            .zip(participants)
+                            .all(|(scope, (_, actual))| scope == actual),
+                    "shared issuer requires complete selected cohort"
+                );
+            }
+            if let Some(existing) = &existing {
+                ensure!(
+                    state
+                        .issuer
+                        .as_ref()
+                        .is_some_and(|binding| Arc::ptr_eq(binding, existing))
+                        && existing.cohort == cohort,
+                    "shared issuer cannot split or overlap an established cohort"
+                );
+            } else {
+                ensure!(
+                    state.active_writers == 0,
+                    "initial shared issuer attachment requires no live writers"
+                );
+            }
+        }
+        if let Some(existing) = existing {
+            existing.issuer.advance_floor(floor)?;
+            return Ok(existing.issuer.clone());
+        }
+        let issuer = Arc::new(DurableStreamIssuer::new(floor));
+        issuer.advance_floor(floor)?;
+        let binding = Arc::new(SharedIssuerBinding {
+            cohort,
+            issuer: issuer.clone(),
+        });
+        for (i, state) in order.iter().zip(&mut states) {
+            state.scope = Some(participants[*i].1);
+            state.issuer = Some(binding.clone());
+        }
+        Ok(issuer)
+    }
     fn shared(
         backing: StorageCoordinationKey,
         incarnation: StorageIncarnation,
@@ -318,7 +430,9 @@ impl AppendPolicySlot {
         if let Some(slot) = registry.get(&key).and_then(Weak::upgrade) {
             return Ok(slot);
         }
+        let native = NativeExclusion::shared(backing.clone())?;
         let slot = Arc::new(Self {
+            native,
             backing,
             incarnation,
             state: Mutex::new(SharedState::default()),
@@ -351,6 +465,7 @@ impl AppendPolicySlot {
             "append lease incarnation mismatch"
         );
         let mut state = self.lock()?;
+        let _native = self.native.check_unclaimed()?;
         ensure!(
             !state.recovery_required,
             "append coordinator requires publication recovery"
@@ -404,6 +519,7 @@ impl AppendPolicySlot {
                 return Ok(state.revision);
             }
         }
+        let _native = self.native.check_unclaimed()?;
         ensure!(
             state.active_writers == 0,
             "live append leases prevent policy replacement"
@@ -527,7 +643,10 @@ impl Drop for OwnedAppendLease {
 macro_rules! native_policy_accessors {
     ($region:ty, $backing:expr) => {
         impl $region {
-            fn raw_append_policy_slot(&self) -> Result<Arc<AppendPolicySlot>> {
+            pub(super) fn native_mutation_guard(&self) -> Result<NativeMutationGuard> {
+                self.native_exclusion.begin_mutation()
+            }
+            pub(super) fn raw_append_policy_slot(&self) -> Result<Arc<AppendPolicySlot>> {
                 let backing = ($backing)(self)?;
                 let incarnation = self.storage_incarnation()?;
                 let candidate = AppendPolicySlot::shared(backing.clone(), incarnation)?;
@@ -676,3 +795,9 @@ native_policy_accessors!(DaxPmemBlockRegion, |region: &DaxPmemBlockRegion| regio
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod capture_alias_tests;
+
+#[cfg(test)]
+mod capture_protocol_tests;

@@ -1,7 +1,8 @@
 use super::persist::gc_control::ControlScope;
 use crate::prelude::*;
 use crate::runtime::vm::block_region::{
-    SelectedStreamReplay, StreamReplayKind, ValidatedControlBundle, is_application_log_stream,
+    AppendPolicyRevision, AppendPolicySlot, SelectedStreamReplay, StreamReplayKind,
+    ValidatedControlBundle, is_application_log_stream,
 };
 mod source_leases;
 use source_leases::SourceLeaseRegistry;
@@ -70,6 +71,59 @@ impl DurableLogSegment {
     }
 }
 
+/// One process-local high-water counter retained by every canonical physical
+/// cohort slot. Lease ownership/cleanup remains in each runtime's registry;
+/// numeric births are reserved here so independent runtime aliases cannot
+/// issue the same fresh name. This is not cross-process coordination.
+#[derive(Debug)]
+pub(crate) struct DurableStreamIssuer {
+    next: Mutex<u32>,
+}
+
+impl DurableStreamIssuer {
+    pub(crate) fn new(next: u32) -> Self {
+        Self {
+            next: Mutex::new(next.max(FIRST_DURABLE_LOG_SEGMENT_STREAM_ID)),
+        }
+    }
+
+    pub(crate) fn advance_floor(&self, floor: u32) -> Result<()> {
+        ensure!(
+            floor <= EXHAUSTED_DURABLE_LOG_SEGMENT_STREAM_ID,
+            "shared durable stream floor exceeds namespace"
+        );
+        let mut next = self
+            .next
+            .lock()
+            .map_err(|_| crate::format_err!("shared stream issuer poisoned"))?;
+        *next = (*next).max(floor).max(FIRST_DURABLE_LOG_SEGMENT_STREAM_ID);
+        Ok(())
+    }
+
+    pub(crate) fn next_stream_id(&self) -> Result<u32> {
+        Ok(*self
+            .next
+            .lock()
+            .map_err(|_| crate::format_err!("shared stream issuer poisoned"))?)
+    }
+
+    fn issue_at_least(&self, floor: u32) -> Result<u32> {
+        let mut next = self
+            .next
+            .lock()
+            .map_err(|_| crate::format_err!("shared stream issuer poisoned"))?;
+        let stream = (*next).max(floor).max(FIRST_DURABLE_LOG_SEGMENT_STREAM_ID);
+        ensure!(
+            stream <= MAX_DURABLE_LOG_SEGMENT_STREAM_ID,
+            "durable log segment stream id exhausted"
+        );
+        *next = stream
+            .checked_add(1)
+            .context("durable stream high-water overflow")?;
+        Ok(stream)
+    }
+}
+
 /// RAM issuance state captured under the real GC admission barrier. The next
 /// name includes every issued lease, including those without physical headers.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -105,6 +159,9 @@ impl DurableStreamBinding<'_> {
 struct AssignedDurableSegment {
     lease_id: u64,
     scope: Option<ControlScope>,
+    // An allocation made before cohort attachment must never be retained as
+    // an untrimmed birth after joining another runtime's namespace.
+    shared_issuance: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -365,6 +422,11 @@ struct TransactionRegionRuntimeInner {
 #[derive(Debug)]
 struct DurableLogSegmentRegistry {
     next_log_segment_stream_id: u32,
+    shared_issuer: Option<Arc<DurableStreamIssuer>>,
+    // Keep the canonical namespace alive across closing the last Native handle.
+    // Slots own the issuer, which has no back-reference to slots or runtimes.
+    publication_slots: Vec<Arc<AppendPolicySlot>>,
+    publication_authority: Option<Vec<(ControlScope, AppendPolicyRevision)>>,
     assigned_log_segment_stream_ids: BTreeMap<u32, AssignedDurableSegment>,
     selected_birth_floor: Option<u32>,
     #[cfg(test)]
@@ -464,6 +526,9 @@ impl Default for DurableLogSegmentRegistry {
     fn default() -> Self {
         Self {
             next_log_segment_stream_id: FIRST_DURABLE_LOG_SEGMENT_STREAM_ID,
+            shared_issuer: None,
+            publication_slots: Vec::new(),
+            publication_authority: None,
             assigned_log_segment_stream_ids: BTreeMap::new(),
             selected_birth_floor: None,
             #[cfg(test)]
@@ -475,33 +540,47 @@ impl Default for DurableLogSegmentRegistry {
 }
 
 impl DurableLogSegmentRegistry {
+    fn current_next(&self) -> Result<u32> {
+        Ok(match &self.shared_issuer {
+            Some(issuer) => self
+                .next_log_segment_stream_id
+                .max(issuer.next_stream_id()?),
+            None => self.next_log_segment_stream_id,
+        })
+    }
+
     fn issue_fresh(&mut self) -> Result<DurableLogSegment> {
-        let stream_id = self.next_log_segment_stream_id;
+        let candidate = self.current_next()?;
         ensure!(
-            stream_id >= FIRST_DURABLE_LOG_SEGMENT_STREAM_ID
-                && stream_id <= MAX_DURABLE_LOG_SEGMENT_STREAM_ID,
+            candidate >= FIRST_DURABLE_LOG_SEGMENT_STREAM_ID
+                && candidate <= MAX_DURABLE_LOG_SEGMENT_STREAM_ID,
             "durable log segment stream id exhausted"
         );
-        let next = stream_id
-            .checked_add(1)
-            .context("durable stream high-water overflow")?;
         ensure!(
             !self
                 .assigned_log_segment_stream_ids
-                .contains_key(&stream_id),
+                .contains_key(&candidate),
             "fresh durable stream name is already assigned"
         );
+        // Handle identity exhaustion is checked before consuming a shared name.
         let lease_id = NEXT_DURABLE_SEGMENT_LEASE_ID
             .try_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
             .map_err(|_| crate::format_err!("durable segment lease identity exhausted"))?;
+        let stream_id = match &self.shared_issuer {
+            Some(issuer) => issuer.issue_at_least(candidate)?,
+            None => candidate,
+        };
+        // Other aliases can only increase the reservation above candidate;
+        // every pre-attachment local name is strictly below candidate.
         self.assigned_log_segment_stream_ids.insert(
             stream_id,
             AssignedDurableSegment {
                 lease_id,
                 scope: None,
+                shared_issuance: self.shared_issuer.is_some(),
             },
         );
-        self.next_log_segment_stream_id = next;
+        self.next_log_segment_stream_id = stream_id + 1;
         Ok(DurableLogSegment {
             stream_id,
             lease_id,
@@ -1559,6 +1638,22 @@ impl TransactionRegionRuntime {
         self.lock_log_segments()?.issue_fresh()
     }
 
+    pub(crate) fn validate_capture_admission(
+        &self,
+        permit: &PersistentGcRegionPermit,
+    ) -> Result<()> {
+        ensure!(
+            Arc::ptr_eq(&self.0, &permit.runtime.0),
+            "foreign stream capture permit"
+        );
+        let admission = self.lock_gc_state()?;
+        ensure!(
+            admission.gc_active && admission.active_user_commits == 0,
+            "stream capture requires active quiescent GC admission"
+        );
+        Ok(())
+    }
+
     pub(crate) fn capture_durable_stream_allocator(
         &self,
         permit: &PersistentGcRegionPermit,
@@ -1574,7 +1669,7 @@ impl TransactionRegionRuntime {
         );
         let registry = self.lock_log_segments()?;
         Ok(DurableStreamAllocatorSnapshot {
-            next_stream_id: registry.next_log_segment_stream_id,
+            next_stream_id: registry.current_next()?,
             selected_birth_floor: registry.selected_birth_floor,
             assigned: registry
                 .assigned_log_segment_stream_ids
@@ -1590,6 +1685,92 @@ impl TransactionRegionRuntime {
                 })
                 .collect(),
         })
+    }
+
+    pub(crate) fn durable_stream_allocator_floor(&self) -> Result<u32> {
+        self.lock_log_segments()?.current_next()
+    }
+
+    /// Called after a complete stable cohort scan, before first user admission.
+    /// Revalidation during an existing publication may confirm the exact same
+    /// authority, but cannot install another revision or another issuer.
+    pub(crate) fn attach_durable_stream_issuer(
+        &self,
+        issuer: Arc<DurableStreamIssuer>,
+        slots: Vec<Arc<AppendPolicySlot>>,
+        selected_floor: Option<u32>,
+        authority: Vec<(ControlScope, AppendPolicyRevision)>,
+    ) -> Result<()> {
+        ensure!(!authority.is_empty(), "durable stream cohort is empty");
+        ensure!(
+            slots.len() == authority.len(),
+            "durable stream cohort slot count mismatch"
+        );
+        ensure!(
+            selected_floor.is_none_or(|f| f <= EXHAUSTED_DURABLE_LOG_SEGMENT_STREAM_ID),
+            "selected stream birth floor exceeds namespace"
+        );
+        for (index, (scope, _)) in authority.iter().enumerate() {
+            ensure!(
+                scope.region as usize == index
+                    && (scope.incarnation_high != 0 || scope.incarnation_low != 0),
+                "durable stream cohort scope is invalid"
+            );
+        }
+        let admission = self.lock_gc_state()?;
+        let mut registry = self.lock_log_segments()?;
+        if let Some(previous) = &registry.shared_issuer {
+            ensure!(
+                Arc::ptr_eq(previous, &issuer),
+                "runtime cannot change its durable storage cohort"
+            );
+            ensure!(
+                registry.publication_slots.len() == slots.len()
+                    && registry
+                        .publication_slots
+                        .iter()
+                        .zip(&slots)
+                        .all(|(old, new)| Arc::ptr_eq(old, new)),
+                "runtime durable storage coordinator identity changed"
+            );
+        }
+        let unchanged = registry.publication_authority.as_ref() == Some(&authority)
+            && registry.selected_birth_floor == selected_floor;
+        ensure!(
+            unchanged || admission.active_user_commits == 0,
+            "stream allocator authority must be restored before user admission"
+        );
+        ensure!(
+            registry
+                .selected_birth_floor
+                .is_none_or(|old| selected_floor.is_some_and(|new| new >= old)),
+            "stream allocator selected authority regressed"
+        );
+        issuer.advance_floor(
+            registry
+                .next_log_segment_stream_id
+                .max(selected_floor.unwrap_or(0)),
+        )?;
+        registry.shared_issuer = Some(issuer);
+        registry.publication_slots = slots;
+        registry.publication_authority = Some(authority);
+        registry.selected_birth_floor = selected_floor;
+        Ok(())
+    }
+
+    pub(crate) fn validate_durable_stream_authority(
+        &self,
+        selected_floor: Option<u32>,
+        authority: &[(ControlScope, AppendPolicyRevision)],
+    ) -> Result<()> {
+        let registry = self.lock_log_segments()?;
+        ensure!(
+            registry.shared_issuer.is_some()
+                && registry.selected_birth_floor == selected_floor
+                && registry.publication_authority.as_deref() == Some(authority),
+            "publication allocator does not match the installed full authority revision"
+        );
+        Ok(())
     }
 
     /// Caller supplies the maximum selected scoped floor and the normalized
@@ -1627,6 +1808,9 @@ impl TransactionRegionRuntime {
             "stream restoration requires quiescent admission"
         );
         let mut registry = self.lock_log_segments()?;
+        if let Some(issuer) = &registry.shared_issuer {
+            issuer.advance_floor(next)?;
+        }
         registry.next_log_segment_stream_id = registry.next_log_segment_stream_id.max(next);
         if let Some(floor) = selected_birth_floor {
             registry.selected_birth_floor =
@@ -1716,7 +1900,9 @@ impl TransactionRegionRuntime {
             "durable segment lease is stale or foreign"
         );
         let assigned_scope = registry.assigned_log_segment_stream_ids[&old.stream_id].scope;
-        let segment = if assigned_scope.is_none_or(|bound| bound == scope) {
+        let shared = registry.shared_issuer.is_none()
+            || registry.assigned_log_segment_stream_ids[&old.stream_id].shared_issuance;
+        let segment = if shared && assigned_scope.is_none_or(|bound| bound == scope) {
             old
         } else {
             // Exhaustion is checked before touching the old assignment.
@@ -1781,7 +1967,10 @@ impl TransactionRegionRuntime {
             });
         }
         let assigned_scope = registry.assigned_log_segment_stream_ids[&old.stream_id].scope;
-        let keep = old.stream_id >= floor && assigned_scope.is_none_or(|bound| bound == scope);
+        let shared = registry.shared_issuer.is_none()
+            || registry.assigned_log_segment_stream_ids[&old.stream_id].shared_issuance;
+        let keep =
+            shared && old.stream_id >= floor && assigned_scope.is_none_or(|bound| bound == scope);
         let segment = if keep {
             old
         } else {
@@ -2810,7 +2999,7 @@ impl TransactionRegionRuntime {
 
     #[cfg(test)]
     pub(crate) fn next_durable_stream_id_for_test(&self) -> Result<u32> {
-        Ok(self.lock_log_segments()?.next_log_segment_stream_id)
+        self.lock_log_segments()?.current_next()
     }
 
     #[cfg(test)]

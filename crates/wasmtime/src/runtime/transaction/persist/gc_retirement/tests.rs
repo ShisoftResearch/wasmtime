@@ -292,8 +292,11 @@ impl PersistentGcRegion for FaultRegion<'_> {
     fn gc_block_meta(&self, block: u32) -> Result<crate::runtime::vm::block_region::GcBlockMeta> {
         self.inner.gc_block_meta(block)
     }
-    fn gc_mark_block_large_free(&mut self, block: usize) {
-        self.inner.gc_mark_block_large_free(block);
+    fn gc_mark_block_large_free(&mut self, block: usize) -> Result<()> {
+        self.inner.gc_mark_block_large_free(block)
+    }
+    fn gc_mutation_guard(&self) -> Result<Option<crate::runtime::vm::block_region::NativeMutationGuard>> {
+        self.inner.gc_mutation_guard()
     }
     fn gc_write_block_meta(
         &mut self,
