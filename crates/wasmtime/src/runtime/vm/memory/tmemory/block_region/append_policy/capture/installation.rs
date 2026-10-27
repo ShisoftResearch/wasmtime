@@ -191,6 +191,25 @@ impl<'gc, 'a> PreparedControlInstall<'gc, 'a> {
                     .load(Ordering::Acquire),
             "preparation writer still active at installation"
         );
+        let mut released_pending =
+            Vec::with_capacity(installation.verified.reservation.barrier.participants.len());
+        let mut native_registry = NATIVE
+            .get()
+            .context("native registry missing during installation")?
+            .lock()
+            .map_err(|_| crate::format_err!("native exclusion registry poisoned"))?;
+        for p in &installation.verified.reservation.barrier.participants {
+            let entry = native_registry
+                .get(&p.slot.backing)
+                .context("native registration missing during installation")?;
+            ensure!(
+                entry
+                    .pending
+                    .as_ref()
+                    .is_none_or(|pin| Arc::ptr_eq(&pin._native, &p.slot.native)),
+                "pending registration belongs to another native backing"
+            );
+        }
         // Runtime acquires and validates its complete read-side admission cohort
         // BEFORE invoking this closure. Everything below is an infallible swap.
         prepared.commit_with_native(&session, || {
@@ -221,10 +240,29 @@ impl<'gc, 'a> PreparedControlInstall<'gc, 'a> {
                 native.capture = None;
             }
             install_local();
+            for p in &installation.verified.reservation.barrier.participants {
+                if let Some(pin) = native_registry
+                    .get_mut(&p.slot.backing)
+                    .expect("validated native registration")
+                    .pending
+                    .take()
+                {
+                    released_pending.push(pin);
+                }
+            }
+            installation
+                .verified
+                .reservation
+                .barrier
+                .identity
+                .pending
+                .store(false, Ordering::Release);
             installation.verified.reservation.barrier.armed = false;
         })?;
+        drop(native_registry);
         drop(natives);
         drop(slots);
+        drop(released_pending);
         drop(slot.take());
         Ok(())
     }

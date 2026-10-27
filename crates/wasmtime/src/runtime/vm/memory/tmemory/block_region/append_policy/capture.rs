@@ -14,9 +14,11 @@ pub(in super::super) struct CaptureIdentity {
     pending: AtomicBool,
     writer_enabled: AtomicBool,
     releasing: AtomicBool,
+    recovering: AtomicBool,
     live: AtomicU64,
     members: OnceLock<Vec<Arc<PendingBacking>>>,
     session: OnceLock<Arc<PersistentGcCaptureSession>>,
+    registration: OnceLock<Arc<super::super::control_reservation::PendingControlRegistration>>,
 }
 
 #[derive(Debug, Default)]
@@ -209,6 +211,7 @@ pub(crate) struct CaptureBarrier<'gc> {
     runtime: TransactionRegionRuntime,
     _permit: Option<&'gc PersistentGcRegionPermit>,
     armed: bool,
+    pending_recovery: Option<Arc<super::super::control_reservation::PendingControlRegistration>>,
 }
 impl core::fmt::Debug for CaptureBarrier<'_> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
@@ -379,11 +382,54 @@ impl<'gc> CaptureBarrier<'gc> {
             runtime: runtime.clone(),
             _permit: Some(permit),
             armed: true,
+            pending_recovery: None,
         };
         // Recheck mapped identities after exclusion is live. Failure cleanly
         // releases it; a racing native mutation could not cross installation.
         barrier.validate_reader(reader)?;
         Ok(barrier)
+    }
+    pub(in super::super) fn register_control_plan(
+        &self,
+        registration: Arc<super::super::control_reservation::PendingControlRegistration>,
+    ) -> Result<()> {
+        self.validate()?;
+        ensure!(
+            registration.regions.len() == self.participants.len()
+                && registration
+                    .regions
+                    .iter()
+                    .zip(&self.participants)
+                    .all(|(r, p)| r.scope == p.scope
+                        && r.backing == p.slot.backing
+                        && r.revision == p.revision),
+            "pending registration differs from capture cohort"
+        );
+        self.identity
+            .registration
+            .set(registration)
+            .map_err(|_| crate::format_err!("capture already owns an immutable control plan"))
+    }
+    pub(in super::super) fn note_control_cursor(
+        &self,
+        hint: super::super::control_reservation::PendingCursorHint,
+    ) {
+        if let Some(registration) = self.identity.registration.get() {
+            registration.note_cursor(hint);
+        }
+    }
+    pub(in super::super) fn validate_control_plan(
+        &self,
+        plan: &Arc<super::super::control_reservation::ControlCohortPlan>,
+    ) -> Result<()> {
+        ensure!(
+            self.identity
+                .registration
+                .get()
+                .is_some_and(|registered| Arc::ptr_eq(&registered.cohort, plan)),
+            "control plan differs from registered immutable attempt"
+        );
+        Ok(())
     }
     pub(crate) fn scopes(&self) -> impl ExactSizeIterator<Item = ControlScope> + '_ {
         self.participants.iter().map(|p| p.scope)
@@ -411,7 +457,12 @@ impl<'gc> CaptureBarrier<'gc> {
                 .validate()?;
         }
         ensure!(
-            !self.identity.pending.load(Ordering::Acquire),
+            !self.identity.pending.load(Ordering::Acquire)
+                || self.pending_recovery.as_ref().is_some_and(|plan| self
+                    .identity
+                    .registration
+                    .get()
+                    .is_some_and(|registered| Arc::ptr_eq(plan, registered))),
             "capture preparation is quarantined"
         );
         for p in &self.participants {
@@ -454,6 +505,15 @@ impl<'gc> CaptureBarrier<'gc> {
         );
         Ok(())
     }
+    /// Typed optional forgetting deferral. Actual barrier admission is checked
+    /// before consulting the same runtime's physical-source registry.
+    pub(crate) fn forgetting_has_source_guards(&self) -> Result<bool> {
+        self.validate()?;
+        Ok(self.runtime.source_lease_usage()?.is_some_and(|usage| {
+            usage.live_leases != 0 || usage.live_intents != 0 || usage.quarantined_intents != 0
+        }))
+    }
+
     /// Forgetting needs the actual barrier's runtime and an empty physical
     /// source registry; a caller-supplied runtime/snapshot is never authority.
     pub(crate) fn forgetting_runtime_snapshot(
@@ -705,6 +765,7 @@ impl PreparationExclusion {
             runtime,
             _permit: None,
             armed: true,
+            pending_recovery: None,
         };
         borrowed.armed = false;
         barrier
@@ -829,3 +890,8 @@ pub(crate) use installation::PreparedControlInstall;
 
 #[cfg(test)]
 mod preparation_tests;
+
+mod pending;
+pub(crate) use pending::{
+    PendingControlRecovery, PendingRecoveryAdoption, lookup_pending_control_cohort,
+};

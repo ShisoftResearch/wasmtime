@@ -160,6 +160,40 @@ impl<R> MultiRegionDurableLogBackend<R>
 where
     R: DurableRegionStorage,
 {
+    pub(super) fn from_bound_regions(regions: Vec<DurableRegionLog<R>>) -> Result<Self> {
+        ensure!(!regions.is_empty(), "durable cohort requires regions");
+        let mut keys = alloc::collections::BTreeSet::new();
+        let mut blocks = 0u32;
+        for region in &regions {
+            ensure!(
+                keys.insert(region.region.storage_coordination_key()?),
+                "durable cohort repeats a backing"
+            );
+            blocks = blocks
+                .checked_add(region.mapped_block_len()?)
+                .context("durable cohort block range overflow")?;
+        }
+        Ok(Self {
+            backend_id: next_multi_region_backend_id(),
+            placements: vec![RegionPlacement::default(); regions.len()],
+            regions,
+            selection: RegionSelection::Pinned(0),
+            #[cfg(test)]
+            last_planned_recovery_worker_counts: Mutex::new(Vec::new()),
+            #[cfg(test)]
+            last_recovery_timing: Mutex::new(None),
+        })
+    }
+    #[cfg(test)]
+    pub(super) fn select_region_for_test(&mut self, index: usize) -> Result<()> {
+        ensure!(
+            index < self.regions.len(),
+            "test selected region is out of bounds"
+        );
+        self.selection = RegionSelection::Pinned(index);
+        Ok(())
+    }
+
     pub(super) fn storage_incarnations(&self) -> Result<Vec<StorageIncarnation>> {
         self.regions
             .iter()
@@ -386,28 +420,70 @@ where
             return Ok(None);
         }
         let total_started = std::time::Instant::now();
-        let mapped = self.regions.iter().map(|region| region.region.view().mapped_region_source().is_some()).collect::<Vec<_>>();
+        let mapped = self
+            .regions
+            .iter()
+            .map(|region| region.region.view().mapped_region_source().is_some())
+            .collect::<Vec<_>>();
         if mapped.iter().any(|mapped| *mapped) {
-            ensure!(mapped.iter().all(|mapped| *mapped), "recovery cannot mix mapped and unmapped cohort regions");
-            let reader = super::persist::GcPageReader::from_mapped_regions(self.gc_reader_regions()?)?;
+            ensure!(
+                mapped.iter().all(|mapped| *mapped),
+                "recovery cannot mix mapped and unmapped cohort regions"
+            );
+            let reader =
+                super::persist::GcPageReader::from_mapped_regions(self.gc_reader_regions()?)?;
             let bootstrap = self.publication_bootstrap_regions()?;
             let mut ordered = bootstrap.iter().collect::<Vec<_>>();
-            ordered.sort_by(|a,b| a.backing_key().cmp(b.backing_key()));
-            let operations = ordered.iter().map(|region| region.operation_lock()).collect::<Vec<_>>();
+            ordered.sort_by(|a, b| a.backing_key().cmp(b.backing_key()));
+            let operations = ordered
+                .iter()
+                .map(|region| region.operation_lock())
+                .collect::<Vec<_>>();
             for (index, operation) in operations.iter().enumerate() {
-                ensure!(operations[..index].iter().all(|old| !Arc::ptr_eq(old, operation)), "recovery cohort repeats an operation mutex");
+                ensure!(
+                    operations[..index]
+                        .iter()
+                        .all(|old| !Arc::ptr_eq(old, operation)),
+                    "recovery cohort repeats an operation mutex"
+                );
             }
-            let _operations = operations.iter().map(|operation| operation.lock().map_err(|_| crate::format_err!("cohort recovery operation lock poisoned"))).collect::<Result<Vec<_>>>()?;
-            let inputs = self.regions.iter().enumerate().map(|(region, log)| Ok(crate::runtime::vm::block_region::ControlRegionRecoveryInput {
-                type_layouts: log.region.load_type_layout_metadata()?, options: self.region_recovery_options(region),
-            })).collect::<Result<Vec<_>>>()?;
-            if let Some(activated) = crate::runtime::vm::block_region::recover_selected(&reader, 0, &inputs)? {
+            let _operations = operations
+                .iter()
+                .map(|operation| {
+                    operation
+                        .lock()
+                        .map_err(|_| crate::format_err!("cohort recovery operation lock poisoned"))
+                })
+                .collect::<Result<Vec<_>>>()?;
+            let inputs = self
+                .regions
+                .iter()
+                .enumerate()
+                .map(|(region, log)| {
+                    Ok(
+                        crate::runtime::vm::block_region::ControlRegionRecoveryInput {
+                            type_layouts: log.region.load_type_layout_metadata()?,
+                            options: self.region_recovery_options(region),
+                        },
+                    )
+                })
+                .collect::<Result<Vec<_>>>()?;
+            if let Some(activated) =
+                crate::runtime::vm::block_region::recover_selected(&reader, 0, &inputs)?
+            {
                 let (recovered, _) = activated.into_parts();
-                #[cfg(test)] {
-                    self.record_planned_recovery_worker_counts_for_test(vec![1; self.regions.len()]);
+                #[cfg(test)]
+                {
+                    self.record_planned_recovery_worker_counts_for_test(vec![
+                        1;
+                        self.regions.len()
+                    ]);
                     let elapsed = total_started.elapsed();
                     self.record_recovery_timing_for_test(MultiRegionRecoveryTimingForTest {
-                        region_recovery_elapsed: Vec::new(), region_worker_nodes: Vec::new(), merge_elapsed: elapsed, total_elapsed: elapsed,
+                        region_recovery_elapsed: Vec::new(),
+                        region_worker_nodes: Vec::new(),
+                        merge_elapsed: elapsed,
+                        total_elapsed: elapsed,
                     });
                 }
                 return Ok(Some(recovered));
@@ -469,14 +545,28 @@ where
     R: DurableRegionStorage,
 {
     fn gc_global_block(&self, region: u32, block: u32) -> Result<u32> {
-        let target = self.regions.get(region as usize).context("GC report region missing")?;
-        ensure!(block < target.mapped_block_len()?, "GC report block outside region");
-        self.regions[..region as usize].iter().try_fold(block, |base, r| {
-            base.checked_add(r.mapped_block_len()?).context("GC report virtual block overflow")
-        })
+        let target = self
+            .regions
+            .get(region as usize)
+            .context("GC report region missing")?;
+        ensure!(
+            block < target.mapped_block_len()?,
+            "GC report block outside region"
+        );
+        self.regions[..region as usize]
+            .iter()
+            .try_fold(block, |base, r| {
+                base.checked_add(r.mapped_block_len()?)
+                    .context("GC report virtual block overflow")
+            })
     }
-    fn retire_control_extent(&mut self, extent: super::persist::ControlRetirementExtent) -> Result<bool> {
-        let region = self.regions.get_mut(extent.key.region as usize)
+    fn retire_control_extent(
+        &mut self,
+        extent: super::persist::ControlRetirementExtent,
+    ) -> Result<bool> {
+        let region = self
+            .regions
+            .get_mut(extent.key.region as usize)
             .context("control retirement region missing")?;
         TxDurableLogBackend::retire_control_extent(region, extent)
     }

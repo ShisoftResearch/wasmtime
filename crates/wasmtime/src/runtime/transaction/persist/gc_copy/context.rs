@@ -128,6 +128,16 @@ impl GcCopyContext {
         self.copies.admit_committed(certificate)
     }
 
+    /// Already committed evidence, unchanged in every field. This neither
+    /// validates body bytes nor converts an ordinary source into a copy proof.
+    pub(crate) fn committed_current_copy(
+        &self,
+        expected: GcObjectRecordRef,
+        kind: u32,
+    ) -> Result<Option<GcCopyCertificate>> {
+        self.copies.committed_current_copy(expected, kind)
+    }
+
     pub(crate) fn max_serial(&self, scope: GcCopyScope) -> u64 {
         self.copies.max_serial(scope)
     }

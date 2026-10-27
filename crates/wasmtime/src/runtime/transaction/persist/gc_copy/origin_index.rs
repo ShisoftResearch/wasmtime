@@ -188,6 +188,26 @@ impl GcCopyOriginIndex {
         )))
     }
 
+    /// Return an already admitted committed copy only for this exact current
+    /// source and kind. Ordinary bindings never become certificates here.
+    /// The caller still validates the selected physical body before reuse.
+    pub(crate) fn committed_current_copy(
+        &self,
+        expected: GcObjectRecordRef,
+        kind: u32,
+    ) -> Result<Option<GcCopyCertificate>> {
+        expected.validate()?;
+        let Some(binding) = self.bindings.get(&object_key(expected)) else {
+            return Ok(None);
+        };
+        ensure!(
+            binding.current == expected,
+            "GC copy reuse source is not current"
+        );
+        ensure!(binding.kind == kind, "GC copy reuse source kind changed");
+        Ok(binding.latest)
+    }
+
     /// Maximum observed serial or caller-supplied durable floor in this scope.
     /// The publisher must checked-add one; this method never reserves a serial.
     pub(crate) fn max_serial(&self, scope: GcCopyScope) -> u64 {
@@ -239,6 +259,55 @@ fn validate_binding(kind: u32, origin: GcPublicationOrigin) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn committed_reuse_preserves_exact_certificate_and_rejects_stale_sources() {
+        let certificate = first();
+        let mut index = GcCopyOriginIndex::new();
+        index
+            .bind_ordinary(certificate.kind, certificate.origin)
+            .unwrap();
+        assert_eq!(
+            index
+                .committed_current_copy(certificate.expected, certificate.kind)
+                .unwrap(),
+            None
+        );
+        index.admit_committed(certificate).unwrap();
+        assert_eq!(
+            index
+                .committed_current_copy(certificate.replacement, certificate.kind)
+                .unwrap(),
+            Some(certificate)
+        );
+        assert!(
+            index
+                .committed_current_copy(certificate.expected, certificate.kind)
+                .is_err()
+        );
+        assert!(
+            index
+                .committed_current_copy(certificate.replacement, 7)
+                .is_err()
+        );
+        let mut changed = certificate.replacement;
+        changed.checksum ^= 1;
+        assert!(
+            index
+                .committed_current_copy(changed, certificate.kind)
+                .is_err()
+        );
+        index
+            .observe_serial_floor(GcCopyScope::of(certificate.expected), 999)
+            .unwrap();
+        assert_eq!(
+            index
+                .committed_current_copy(certificate.replacement, certificate.kind)
+                .unwrap(),
+            Some(certificate)
+        );
+        assert_eq!(index.max_serial(GcCopyScope::of(certificate.expected)), 999);
+    }
 
     fn first() -> GcCopyCertificate {
         let initial = GcObjectRecordRef {

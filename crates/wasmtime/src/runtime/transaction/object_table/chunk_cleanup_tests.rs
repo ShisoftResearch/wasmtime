@@ -117,6 +117,25 @@ fn chunk_cleanup_two_files_equal_addresses_and_cloned_incarnation_never_cross_di
         assert!(scope_a.contains_source(&fresh).unwrap());
         assert!(!scope_a.contains_source(&source_b).unwrap());
         assert!(!scope_b.contains_source(&source_a).unwrap());
+        let physical_before = a.view().block_meta(chunk_a.chunk).unwrap();
+        let reference_a = GcObjectRecordRef {
+            incarnation_high: chunk_a.incarnation_high,
+            incarnation_low: chunk_a.incarnation_low,
+            region: chunk_a.region,
+            chunk: chunk_a.chunk,
+            generation: chunk_a.generation,
+            block: source_a.location.data_block,
+            offset: source_a.location.data_offset,
+            len: (source_a.location.record_len + 24) as u32,
+            object: 1,
+            version: 1,
+            layout: TypeLayoutId::DEFAULT_STRUCT.get(),
+            checksum: 0,
+        };
+        // Equal local coordinates (even with a cloned durable incarnation)
+        // are proven distinct by actual backing identity, not ambiguous.
+        assert!(!scope_a.names_record(&source_b, reference_a).unwrap());
+        assert_eq!(a.view().block_meta(chunk_a.chunk).unwrap(), physical_before);
         let runtime = TransactionRegionRuntime::default();
         let _store = runtime.attach_store();
         let mut table = ObjectTable::default();
@@ -328,7 +347,7 @@ fn chunk_cleanup_record_matching_binds_scope_and_actual_record_address() {
 }
 
 #[test]
-fn chunk_cleanup_separate_mapping_of_same_file_is_retained_and_not_retirement_evidence() {
+fn chunk_cleanup_same_file_alias_authenticates_identity_without_retiring_physical_storage() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("alias");
     let (region, source, chunk) = source_in_file(&path, 17);
@@ -338,7 +357,8 @@ fn chunk_cleanup_separate_mapping_of_same_file_is_retained_and_not_retirement_ev
         location: source.location.clone(),
     };
     let scope = MappedChunkScope::new(&region.view(), chunk).unwrap();
-    assert!(!scope.contains_source(&alias).unwrap());
+    assert!(scope.contains_source(&alias).unwrap());
+    let physical_before = region.view().block_meta(chunk.chunk).unwrap();
     let reference = GcObjectRecordRef {
         incarnation_high: chunk.incarnation_high,
         incarnation_low: chunk.incarnation_low,
@@ -353,7 +373,7 @@ fn chunk_cleanup_separate_mapping_of_same_file_is_retained_and_not_retirement_ev
         layout: TypeLayoutId::DEFAULT_STRUCT.get(),
         checksum: 0,
     };
-    assert!(scope.names_record(&alias, reference).is_err());
+    assert!(scope.names_record(&alias, reference).unwrap());
     let runtime = TransactionRegionRuntime::default();
     let _store = runtime.attach_store();
     let mut table = ObjectTable::default();
@@ -367,7 +387,72 @@ fn chunk_cleanup_separate_mapping_of_same_file_is_retained_and_not_retirement_ev
             .discard_obsolete_chunk_records_step(&mut cursor, 2, &scope)
             .unwrap()
             .discarded,
-        0
+        1
+    );
+    assert!(table.heap.header(record).is_err());
+    assert_eq!(
+        region.view().block_meta(chunk.chunk).unwrap(),
+        physical_before
+    );
+    assert!(physical_before.is_active_or_sealed().unwrap());
+}
+
+#[test]
+fn chunk_cleanup_physical_identity_lookup_error_never_becomes_absence() {
+    #[derive(Debug)]
+    struct FailedIdentity(Arc<dyn MappedRegionSource>);
+    impl MappedRegionSource for FailedIdentity {
+        fn storage_coordination_key_for_range(
+            &self,
+            _: usize,
+            _: usize,
+        ) -> Result<
+            Option<(
+                crate::runtime::vm::block_region::StorageCoordinationKey,
+                usize,
+            )>,
+        > {
+            bail!("injected physical identity lookup failure")
+        }
+        fn with_mapped_slice(
+            &self,
+            offset: usize,
+            len: usize,
+            f: &mut dyn FnMut(&[u8]) -> Result<()>,
+        ) -> Result<()> {
+            self.0.with_mapped_slice(offset, len, f)
+        }
+    }
+    let directory = tempfile::tempdir().unwrap();
+    let (region, mut source, chunk) = source_in_file(&directory.path().join("identity-error"), 1);
+    source.mapped_source = Arc::new(FailedIdentity(source.mapped_source));
+    let scope = MappedChunkScope::new(&region.view(), chunk).unwrap();
+    assert!(
+        scope
+            .contains_source(&source)
+            .unwrap_err()
+            .to_string()
+            .contains("identity lookup failure")
+    );
+    let runtime = TransactionRegionRuntime::default();
+    let _store = runtime.attach_store();
+    let mut table = ObjectTable::default();
+    table.set_shared_region_runtime(Some(runtime.clone()));
+    let record = install_obsolete(&mut table, &source);
+    runtime.set_durable_gc_pending(true).unwrap();
+    let _gc = runtime.begin_durable_gc_with_policy().unwrap();
+    assert!(
+        table
+            .discard_obsolete_chunk_records_step(&mut 0, 2, &scope)
+            .is_err()
     );
     assert!(table.heap.header(record).is_ok());
+    assert!(
+        region
+            .view()
+            .block_meta(chunk.chunk)
+            .unwrap()
+            .is_active_or_sealed()
+            .unwrap()
+    );
 }

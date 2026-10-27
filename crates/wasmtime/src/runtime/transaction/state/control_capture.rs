@@ -5,9 +5,11 @@
 //! Enumerate the authoritative resident table after completed liveness cleanup,
 //! including host/bridge survivors and post-birth objects. Unlike the mixed
 //! chunk cleaner, this includes writable tails, mixed chunks and prior copies.
-//! Every survivor gets a genuine raw copy, readback and committed GCRL2 record.
-//! Thus preparation writes O(live encoded object bytes), even for unchanged
-//! objects. The final flat certificate vector and provenance scans use growing
+//! Ordinary survivors get a genuine raw copy, readback and committed GCRL2
+//! record. An already certified current source is ranged-validated and carries
+//! its exact committed certificate forward, without allocation or publication.
+//! Copy writes scale with sources that still need certification; validation
+//! reads and the complete flat proof batch still scale with live objects. The final flat certificate vector and provenance scans use growing
 //! RAM; metadata discovery/encoding/allocation are synchronous, not bounded work.
 
 use super::*;
@@ -45,6 +47,10 @@ enum CopyPhase {
     Validate {
         expected: PersistentObjectDirectoryEntry,
         validation: GcObjectValidation,
+    },
+    Reuse {
+        expected: PersistentObjectDirectoryEntry,
+        certificate: GcCopyCertificate,
     },
     Allocate {
         expected: PersistentObjectDirectoryEntry,
@@ -96,6 +102,7 @@ pub(super) struct CopyPreparationProgress {
     pub(super) bytes: usize,
     pub(super) copied_objects: u64,
     pub(super) copied_bytes: u64,
+    pub(super) reused_certificates: u64,
     pub(super) metadata_entries: u64,
     pub(super) ready: bool,
 }
@@ -152,18 +159,7 @@ impl PreparedControlCapture {
                 {
                     let expected = entry.context("control survivor has no resident metadata")?;
                     ensure!(expected.object_id == id, "control resident key mismatch");
-                    let source = expected
-                        .record_source
-                        .as_ref()
-                        .context("control survivor has no durable source")?;
-                    let extent =
-                        log.describe_gc_object_extent(PersistentRecoveredRecordLocation {
-                            object_id: id,
-                            version: expected.record_version,
-                            data_block: source.location.data_block,
-                            data_offset: source.location.data_offset,
-                            record_len: source.location.record_len,
-                        })?;
+                    let extent = log.describe_gc_resident_object_extent(&expected)?;
                     check_resident_source(&log.gc_page_reader()?, &expected, extent.address())?;
                     progress.metadata_entries = 1;
                     CopyPhase::Validate {
@@ -191,13 +187,43 @@ impl PreparedControlCapture {
                     );
                     self.context
                         .prepare_source(source.reference(), source.kind())?;
-                    CopyPhase::Allocate { expected, source }
+                    if let Some(certificate) = self
+                        .context
+                        .committed_current_copy(source.reference(), source.kind())?
+                    {
+                        CopyPhase::Reuse {
+                            expected,
+                            certificate,
+                        }
+                    } else {
+                        CopyPhase::Allocate { expected, source }
+                    }
                 } else {
                     CopyPhase::Validate {
                         expected,
                         validation,
                     }
                 }
+            }
+            CopyPhase::Reuse {
+                expected,
+                certificate,
+            } => {
+                let current = runtime
+                    .persistent_object_directory_entry(expected.object_id)?
+                    .context("control certified source disappeared before reuse")?;
+                ensure!(
+                    same_source(&current, &expected),
+                    "control certified source changed before reuse"
+                );
+                // Preserve local aliases while refreshing any stale lazy slot.
+                // No new serial, epoch, origin, destination, or LP is minted.
+                objects.install_persistent_object_directory_entry(current)?;
+                self.after = Some(expected.object_id);
+                self.certificates.push(certificate);
+                progress.reused_certificates = 1;
+                progress.metadata_entries = 1;
+                CopyPhase::Select
             }
             CopyPhase::Allocate { expected, source } => CopyPhase::Copy {
                 expected,

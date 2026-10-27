@@ -1,6 +1,6 @@
-//! UNLINKED exact retained-step replay. Activation also requires routing the
-//! existing native initialization/append I/O through ReservedWriteMode, sharing
-//! their ordered writes rather than creating a second persistence algorithm.
+//! Exact retained-step replay. Initial writes and retries use ReservedWriteMode
+//! to share the native initialization/append persistence sequence. Every retry
+//! validates its immutable claim and physical preimage before writing.
 use super::*;
 use crate::runtime::transaction::persist::gc_control_writer::ControlPlannedRecord;
 
@@ -364,6 +364,7 @@ impl ControlReservation<'_> {
     ) -> Result<ControlRetryOutcome> {
         ensure!(self.failed, "control retry requires a retained failed step");
         self.seal_stabilized = false;
+        self.note_pending_cursor(true);
         if let Some((scope, claim)) = self.next_extent() {
             ensure!(
                 self.next_record == 0,
@@ -387,6 +388,7 @@ impl ControlReservation<'_> {
             }
             self.next_extent += 1;
             self.failed = false;
+            self.note_pending_cursor(false);
             return Ok(ControlRetryOutcome::ExtentInitialized);
         }
         let record = self
@@ -419,6 +421,7 @@ impl ControlReservation<'_> {
         self.next_record += 1;
         self.seal_stabilized = false;
         self.failed = false;
+        self.note_pending_cursor(false);
         Ok(ControlRetryOutcome::RecordPublished(receipt))
     }
 }

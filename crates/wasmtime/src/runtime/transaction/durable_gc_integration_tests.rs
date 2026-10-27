@@ -1,4 +1,5 @@
 use crate::prelude::*;
+mod pending_publication;
 use crate::{
     Config, Engine, Instance, Module, RootScope, Store, TransactionAnyRef,
     TransactionPersistentGcConfig,

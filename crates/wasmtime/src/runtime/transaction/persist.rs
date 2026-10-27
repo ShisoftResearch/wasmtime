@@ -35,11 +35,18 @@ mod gc_retirement;
 pub(crate) use gc_retirement::*;
 mod gc_copy;
 pub(crate) use gc_copy::*;
-mod control_publication;
+mod control_forget;
 mod control_linear;
+mod control_publication;
 mod control_retirement;
-pub(crate) use control_retirement::{ControlRetirementCursor, ControlRetirementExtent, ControlRetirementReport};
+mod pending_recovery;
+pub(crate) use control_forget::{
+    AutomaticForgetControl, ForgetDeferred, ForgetProgress, ForgetStart,
+};
 pub(crate) use control_linear::ReconciledLinearCapture;
+pub(crate) use control_retirement::{
+    ControlRetirementCursor, ControlRetirementExtent, ControlRetirementReport,
+};
 pub(crate) mod gc_control;
 pub(crate) mod gc_control_writer;
 pub(crate) use control_publication::ControlPublicationProgress;
@@ -1213,6 +1220,9 @@ fn append_gc_record_to_backend<B: TxDurableLogBackend + ?Sized>(
 }
 
 impl TxDurableLog {
+    pub(crate) fn is_volatile(&self) -> bool {
+        self.storage.publication_is_volatile()
+    }
     pub(crate) fn append_gc_record(
         &mut self,
         stream_id: u32,
@@ -1512,7 +1522,10 @@ impl TxDurableLog {
             Some(owner),
         )?;
         let reader = GcPageReader::from_region_view(&backend.region.view())?;
-        crate::runtime::vm::block_region::restore_control_cohort(&reader, vec![ControlRegionWriter::File(&mut backend.region)])?;
+        crate::runtime::vm::block_region::restore_control_cohort(
+            &reader,
+            vec![ControlRegionWriter::File(&mut backend.region)],
+        )?;
         if let Some(runtime) = runtime {
             publication_binding::bootstrap_region_metadata(
                 runtime,
@@ -2004,7 +2017,12 @@ impl TxDurableLogBackend for InMemoryTxDurableLog {
 
 impl DurableRegionStorage for FileBackedMemoryBlockRegion {
     fn retire_control_extent(&mut self, extent: ControlRetirementExtent) -> Result<bool> {
-        crate::runtime::vm::block_region::PersistentGcRegion::retire_control_extent(self, extent.key, extent.kind, extent.owner)
+        crate::runtime::vm::block_region::PersistentGcRegion::retire_control_extent(
+            self,
+            extent.key,
+            extent.kind,
+            extent.owner,
+        )
     }
     fn control_participant<'a>(
         &'a self,
@@ -2210,7 +2228,12 @@ impl DurableRegionStorage for FileBackedMemoryBlockRegion {
 
 impl DurableRegionStorage for DaxPmemBlockRegion {
     fn retire_control_extent(&mut self, extent: ControlRetirementExtent) -> Result<bool> {
-        crate::runtime::vm::block_region::PersistentGcRegion::retire_control_extent(self, extent.key, extent.kind, extent.owner)
+        crate::runtime::vm::block_region::PersistentGcRegion::retire_control_extent(
+            self,
+            extent.key,
+            extent.kind,
+            extent.owner,
+        )
     }
     fn control_participant<'a>(
         &'a self,
@@ -7405,12 +7428,16 @@ total_recovery_mibps={:.1} total_recovered={}MiB total_recovery_elapsed={:.3}s",
         // Opening one region is not whole-cohort undo/rollback authority.
         // Recovery established this exact singleton transaction committed;
         // explicit cleanup can now release its original generation.
-        assert_eq!(first_active_linear_undo_chunk_for_test(&path), (old_chunk_start, old_generation));
+        assert_eq!(
+            first_active_linear_undo_chunk_for_test(&path),
+            (old_chunk_start, old_generation)
+        );
         log.retire_committed_linear_undo_chunk(LinearUndoChunkId {
             durable_region_index: 0,
             chunk_start_block: old_chunk_start,
             generation: old_generation,
-        }).unwrap();
+        })
+        .unwrap();
         let undo = PendingGranuleUndo::tmemory(0x1000_0000_0000_002b, 14, vec![5, 6, 7, 8]);
         let marker = {
             let mut sink = log.stream_sink(13);
@@ -7670,7 +7697,10 @@ total_recovery_mibps={:.1} total_recovered={}MiB total_recovery_elapsed={:.3}s",
                 expected_recovery(&records),
                 ExpectedRecovery {
                     object_winners: BTreeSet::new(),
-                    tmemory_undo_rollbacks: BTreeSet::from([(a, 3, vec![30; 4]), (b, 1, vec![40; 4])]),
+                    tmemory_undo_rollbacks: BTreeSet::from([
+                        (a, 3, vec![30; 4]),
+                        (b, 1, vec![40; 4])
+                    ]),
                     tmemory_undo_rollback_count: 2,
                 }
             );
@@ -7698,7 +7728,14 @@ total_recovery_mibps={:.1} total_recovered={}MiB total_recovery_elapsed={:.3}s",
             let mut records = raw_records
                 .into_iter()
                 .map(
-                    |(tx_zero_based, is_object, object_slot, tmemory_slot, version, payload_byte)| {
+                    |(
+                        tx_zero_based,
+                        is_object,
+                        object_slot,
+                        tmemory_slot,
+                        version,
+                        payload_byte,
+                    )| {
                         let tx = tx_zero_based
                             .min(tx_count.saturating_sub(1))
                             .checked_add(1)
@@ -7707,7 +7744,8 @@ total_recovery_mibps={:.1} total_recovered={}MiB total_recovery_elapsed={:.3}s",
                             let object_id = (object_slot % object_id_count).checked_add(1).unwrap();
                             (object_logical_id(object_id), ModelRole::TObjectPub)
                         } else {
-                            let granule_id = (tmemory_slot % tmemory_id_count).checked_add(1).unwrap();
+                            let granule_id =
+                                (tmemory_slot % tmemory_id_count).checked_add(1).unwrap();
                             (tmemory_logical_id(granule_id), ModelRole::TMemoryUndo)
                         };
                         ModelRecord {
@@ -7838,7 +7876,8 @@ total_recovery_mibps={:.1} total_recovered={}MiB total_recovery_elapsed={:.3}s",
 
         fn recover_model_history(
             records: &[ModelRecord],
-        ) -> Result<crate::runtime::vm::block_region::TransactionPersistenceRecoveredRegion> {
+        ) -> Result<crate::runtime::vm::block_region::TransactionPersistenceRecoveredRegion>
+        {
             let dir = tempfile::tempdir()?;
             let path = dir.path().join("tx-log.bin");
             let mut log = TxDurableLog::create_file_backed(&path, 64)?;
@@ -7861,9 +7900,9 @@ total_recovery_mibps={:.1} total_recovered={}MiB total_recovery_elapsed={:.3}s",
                                     &pending_publication_for_model(record),
                                 )?,
                             ModelRole::TMemoryUndo => publisher
-                                .publish_tmemory_undo_before_in_place_write(&pending_undo_for_model(
-                                    record,
-                                ))?,
+                                .publish_tmemory_undo_before_in_place_write(
+                                    &pending_undo_for_model(record),
+                                )?,
                         };
                         if record.has_lp {
                             final_marker = Some(marker);
@@ -7919,20 +7958,22 @@ total_recovery_mibps={:.1} total_recovered={}MiB total_recovery_elapsed={:.3}s",
                     version: rollback_a.version,
                     old_granule_bytes: repeated_payload(0x22),
                 };
-            let recovered_a = crate::runtime::vm::block_region::TransactionPersistenceRecoveredRegion {
-                winners: Vec::new(),
-                object_winners: Vec::new(),
-                root_object_ids: Vec::new(),
-                tmemory_undo_rollbacks: vec![rollback_a],
-                committed_tmemory_pages: None,
-            };
-            let recovered_b = crate::runtime::vm::block_region::TransactionPersistenceRecoveredRegion {
-                winners: Vec::new(),
-                object_winners: Vec::new(),
-                root_object_ids: Vec::new(),
-                tmemory_undo_rollbacks: vec![rollback_b],
-                committed_tmemory_pages: None,
-            };
+            let recovered_a =
+                crate::runtime::vm::block_region::TransactionPersistenceRecoveredRegion {
+                    winners: Vec::new(),
+                    object_winners: Vec::new(),
+                    root_object_ids: Vec::new(),
+                    tmemory_undo_rollbacks: vec![rollback_a],
+                    committed_tmemory_pages: None,
+                };
+            let recovered_b =
+                crate::runtime::vm::block_region::TransactionPersistenceRecoveredRegion {
+                    winners: Vec::new(),
+                    object_winners: Vec::new(),
+                    root_object_ids: Vec::new(),
+                    tmemory_undo_rollbacks: vec![rollback_b],
+                    committed_tmemory_pages: None,
+                };
 
             assert_ne!(
                 recovered_a.tmemory_undo_rollbacks,

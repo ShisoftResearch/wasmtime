@@ -106,6 +106,9 @@ pub struct TransactionPersistentGcReport {
     pub copied_objects: u64,
     /// Complete encoded object-record bytes relocated by this invocation.
     pub copied_bytes: u64,
+    /// Existing committed certificates carried forward after full ranged body
+    /// validation. These are not newly copied objects or newly published LPs.
+    pub reused_copy_certificates: u64,
     /// Cleaner candidates retained because an object exceeds the copy size limit.
     pub retained_oversize_chunks: u64,
     /// Whether opening this Store performed a fresh reachability trace.
@@ -122,6 +125,8 @@ pub struct TransactionPersistentGcReport {
     pub control_capture_rollback_bytes: u64,
     /// Physical bytes retired under freshly installed control authority.
     pub control_retired_bytes: u64,
+    /// Fact-preserving control successors installed to forget retired names.
+    pub control_forget_batches: u64,
 }
 
 #[derive(Debug)]
@@ -137,6 +142,8 @@ pub(super) struct RuntimePagedGc {
     // Raw cleaner tokens above must drop before this owned native exclusion.
     control: Option<control_capture::ControlCaptureCycle>,
     retirement_control: Option<persist::ControlRetirementCursor>,
+    forget_barrier: Option<crate::runtime::vm::block_region::CaptureBarrier<'static>>,
+    forget_control: Option<persist::AutomaticForgetControl>,
     anchor: Option<persist::GcManifestCandidate>,
     history: Option<persist::GcHistoryRetirementCursor>,
     cleanup_done: bool,
@@ -150,6 +157,7 @@ enum PagedPostmark {
     Mixed,
     Control,
     ControlRetire,
+    ForgetControl,
     PgcHistory,
     Complete,
 }
@@ -1850,6 +1858,8 @@ impl TransactionState {
     pub(crate) fn open_shared_file_backed_durable_log_and_recover_during_storage_transition<T>(
         &mut self,
         shared: &crate::runtime::transaction::region_runtime::SharedFileBackedStorageConfig,
+        adopted: Option<TxDurableLog>,
+        permit: &region_runtime::PersistentGcRegionPermit,
         transition: impl FnOnce(
             &mut Self,
             &crate::runtime::vm::RecoveredRegion,
@@ -1869,30 +1879,39 @@ impl TransactionState {
         let mut staged = TransactionState::default();
         staged.checked_module_layouts = self.checked_module_layouts.clone();
         staged.gc_epoch_floor = self.gc_epoch_floor;
-        let output = TxDurableLog::open_file_backed_transition_for_runtime(
-            shared.tx_log_path(),
-            shared.durable_log_allocator_lock(),
-            &runtime,
-            |durable_log, recovered, mapped_source, mapped_blocks, reader| {
-                // Recovery's paged liveness predicate reads through this opened
-                // backend. Installing it afterwards would read the default
-                // in-memory log and lose the mapped storage identity.
-                staged.durable_log = durable_log;
-                staged.recovery_gc_reader = Some(reader);
-                if let Some(selected) = recovered.selected_control() {
-                    staged.gc_epoch_floor = staged.gc_epoch_floor.max(
-                        selected
-                            .floors()
-                            .map(|f| f.next_gc_epoch)
-                            .max()
-                            .unwrap_or(0),
-                    );
-                }
-                let output = transition(&mut staged, recovered, mapped_source, mapped_blocks);
-                staged.recovery_gc_reader = None;
-                output
-            },
-        )?;
+        let prepare = |durable_log,
+                       recovered: &crate::runtime::vm::RecoveredRegion,
+                       mapped_source,
+                       mapped_blocks,
+                       reader| {
+            // Recovery's paged liveness predicate reads through this opened
+            // backend. Installing it afterwards would read the default
+            // in-memory log and lose the mapped storage identity.
+            staged.durable_log = durable_log;
+            staged.recovery_gc_reader = Some(reader);
+            if let Some(selected) = recovered.selected_control() {
+                staged.gc_epoch_floor = staged.gc_epoch_floor.max(
+                    selected
+                        .floors()
+                        .map(|f| f.next_gc_epoch)
+                        .max()
+                        .unwrap_or(0),
+                );
+            }
+            let output = transition(&mut staged, recovered, mapped_source, mapped_blocks);
+            staged.recovery_gc_reader = None;
+            output
+        };
+        let output = if let Some(log) = adopted {
+            log.recover_owned_transition_for_runtime(&runtime, permit, prepare)?
+        } else {
+            TxDurableLog::open_file_backed_transition_for_runtime(
+                shared.tx_log_path(),
+                shared.durable_log_allocator_lock(),
+                &runtime,
+                prepare,
+            )?
+        };
         Ok((output, PreparedRecoveredState::new(staged)))
     }
 
@@ -5161,6 +5180,8 @@ impl TransactionState {
             cleaner: durable_gc::cleaner::MixedChunkCleaner::new(reference.epoch),
             control: None,
             retirement_control: None,
+            forget_barrier: None,
+            forget_control: None,
             anchor: None,
             history: None,
             // A reopened completed mark can start a fresh cycle. No completed
@@ -5377,7 +5398,10 @@ impl TransactionState {
                     .control
                     .as_ref()
                     .is_some_and(|capture| capture.is_finalizing())
-                    || matches!(cycle.postmark, PagedPostmark::ControlRetire)
+                    || matches!(
+                        cycle.postmark,
+                        PagedPostmark::ControlRetire | PagedPostmark::ForgetControl
+                    )
                 {
                     state.paged_gc = Some(cycle);
                     return result.map(|_| report);
@@ -5552,6 +5576,8 @@ impl TransactionState {
                     cleaner: durable_gc::cleaner::MixedChunkCleaner::new(capture.epoch),
                     control: None,
                     retirement_control: None,
+                    forget_barrier: None,
+                    forget_control: None,
                     anchor: None,
                     history: None,
                     cleanup_done: false,
@@ -5784,7 +5810,9 @@ impl TransactionState {
         if cycle.control.is_none()
             && !matches!(
                 cycle.postmark,
-                PagedPostmark::ControlRetire | PagedPostmark::Complete
+                PagedPostmark::ControlRetire
+                    | PagedPostmark::ForgetControl
+                    | PagedPostmark::Complete
             )
         {
             cycle.control = Some(control_capture::ControlCaptureCycle::Preparing(
@@ -5859,6 +5887,7 @@ impl TransactionState {
                         )?;
                         report.copied_objects += progress.copied_objects;
                         report.copied_bytes += progress.copied_bytes;
+                        report.reused_copy_certificates += progress.reused_certificates;
                         if progress.ready {
                             let finalizing = control_capture::FinalControlCapture::from_prepared(
                                 prepared, permit, &reader,
@@ -5927,13 +5956,51 @@ impl TransactionState {
                     report.reclaimed_chunks.extend(retired.retired_data_chunks);
                     blocked = retired.blocked;
                     if retired.done {
-                        // The cursor owns a fresh native exclusion/session;
-                        // release that authority before reopening admission.
+                        // Move the same exclusion into the forget-only window
+                        // before dropping the cursor: no native or runtime gap,
+                        // and no new PGC append can race the A -> B witness.
+                        let barrier = cycle
+                            .retirement_control
+                            .as_mut()
+                            .unwrap()
+                            .into_capture(permit)?;
+                        cycle.forget_barrier = Some(barrier);
                         cycle.retirement_control = None;
-                        runtime.set_durable_gc_pending(false)?;
-                        cycle.cleanup_done = true;
-                        cycle.postmark = PagedPostmark::Complete;
-                        report.complete = true;
+                        cycle.postmark = PagedPostmark::ForgetControl;
+                    }
+                }
+            }
+            PagedPostmark::ForgetControl => {
+                if let Some(forgetting) = &mut cycle.forget_control {
+                    match forgetting.step(&mut self.durable_log)? {
+                        persist::ForgetProgress::More => {}
+                        persist::ForgetProgress::ReadyToInstall => {
+                            forgetting.install(&mut self.durable_log, runtime)?;
+                            cycle.forget_control = None;
+                            report.control_forget_batches += 1;
+                            runtime.set_durable_gc_pending(false)?;
+                            cycle.cleanup_done = true;
+                            cycle.postmark = PagedPostmark::Complete;
+                            report.complete = true;
+                        }
+                    }
+                } else {
+                    match persist::AutomaticForgetControl::try_reserve(
+                        &self.durable_log,
+                        &mut cycle.forget_barrier,
+                    )? {
+                        persist::ForgetStart::Deferred(_) => {
+                            // A remains the installed complete authority; this
+                            // optional successor grants no new trim permission.
+                            cycle.forget_barrier = None;
+                            runtime.set_durable_gc_pending(false)?;
+                            cycle.cleanup_done = true;
+                            cycle.postmark = PagedPostmark::Complete;
+                            report.complete = true;
+                        }
+                        persist::ForgetStart::Reserved(forgetting) => {
+                            cycle.forget_control = Some(forgetting);
+                        }
                     }
                 }
             }

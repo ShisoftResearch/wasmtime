@@ -16,7 +16,8 @@ pub(super) mod capture;
 pub(super) use capture::NativeExclusion;
 pub(crate) use capture::NativeMutationGuard;
 pub(crate) use capture::{
-    CaptureAccess, CaptureBarrier, PreparationExclusion, PreparedControlInstall,
+    CaptureAccess, CaptureBarrier, PendingControlRecovery, PendingRecoveryAdoption,
+    PreparationExclusion, PreparedControlInstall, lookup_pending_control_cohort,
 };
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -44,7 +45,8 @@ impl RegionAppendPolicy {
         ensure!(
             self.captured(stream).is_some()
                 || (is_application_log_stream(stream) && stream >= self.selected.birth_floor()),
-            "append stream is neither captured nor an authenticated untrimmed birth"
+            "append stream {stream:#x} in region {} is neither captured nor an authenticated untrimmed birth (floor {:#x})",
+            self.scope.region, self.selected.birth_floor()
         );
         Ok(())
     }

@@ -20,6 +20,7 @@ impl TransactionRegionRuntime {
         &self,
         staged: TransactionRegionRuntime,
         pending_gc: bool,
+        rebind_runtime_types: bool,
         permit: &PersistentGcRegionPermit,
     ) -> Result<PreparedRecoveredRuntimeInstall> {
         self.validate_capture_admission(permit)?;
@@ -78,7 +79,12 @@ impl TransactionRegionRuntime {
                     previous.type_layout_id,
                     "recovery changes an existing object's type",
                 )?;
-                entry.runtime_type_index = previous.runtime_type_index;
+                // A fresh Store adopting an old pending session can use a new
+                // Engine. Numeric VM type indices belong to that old Engine;
+                // keep stable persisted layout IDs and bind the new indices.
+                if !rebind_runtime_types {
+                    entry.runtime_type_index = previous.runtime_type_index;
+                }
             }
             version += 1; // the complete range was checked above
             entry.directory_version = version;

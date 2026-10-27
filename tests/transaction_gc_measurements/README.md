@@ -422,3 +422,60 @@ checks validate reader/comparer rejection behavior; they do not establish that
 the Rust guest parsed, ran, collected or reopened correctly. Runtime execution
 and default/MVCC validation are performed separately by the parent. No native
 Wasmtime/WasmGC collector behavior is modified by this workload.
+
+## Sustained physical reuse qualification
+
+`runtime::transaction::durable_gc_measurement_tests::physical::stress::durable_gc_physical_stress`
+is a separate ignored test with the `transaction-gc-physical-stress-v1` ledger.
+The original schema-5 reader does not validate this format. Run from the worktree
+with a new ledger path, using the same offline/shared-target environment as the
+library checks:
+
+```sh
+WASMTIME_GC_MEASURE_LEDGER=/tmp/gc-physical.jsonl \
+WASMTIME_GC_MEASURE_SIZES=4,8 \
+WASMTIME_GC_MEASURE_ROUNDS=40 \
+WASMTIME_GC_MEASURE_LOG_BLOCKS=128 \
+WASMTIME_GC_MEASURE_MAX_SLICES=16 \
+WASMTIME_GC_MEASURE_STRESS_BACKENDS=file,multi \
+cargo test -p wasmtime --lib --offline -j4 --features transaction-mvcc -- \
+runtime::transaction::durable_gc_measurement_tests::physical::stress::durable_gc_physical_stress \
+--ignored --exact --nocapture --test-threads=1
+```
+
+Remove `--features transaction-mvcc` for default. Set
+`WASMTIME_GC_MEASURE_STORAGE_DIR` to an existing directory on the intended test
+filesystem. Without it, tempfile chooses the system temporary directory, which
+can be tmpfs. Record the actual filesystem: tmpfs results establish mapping and
+reopen protocol behavior, not SSD latency or power-loss durability.
+
+The four scenarios have fixed populations 4/8 and one/two file regions, each
+with 128 blocks. One actual 4,096-element persistent array exceeds 64 KiB. The
+multi-region fixture routes actual publications to both backings and uses the
+production scan/materialization path with the checked module manifest. All slots
+are checked before collection, after collection and after cold reopen. A guest
+loop verifies the repeated anchor tail; the distinct head values, nullness, self
+identity and root aliases retain host checks. Negative controls reject a wrong
+value, null, equal-value/different-identity node, broken self-link and wrong length.
+
+Require forty measurement rows and a qualifying `scenario_complete` per scenario,
+plus the final `complete` record. A flushed prefix from a failed test is not a
+completed qualification. Record actual Cargo commands, binary hashes and compiled
+source hashes separately; execution-time HEAD/status alone cannot prove build
+provenance.
+
+Physical snapshots bracket every GC API call and inspect the existing mappings.
+They count Free/Active/Sealed/Retired cells, current resident record extents and
+actual object-table entries/cells. Metadata is a kind within allocation states,
+not another state to add. Peaks are sampled at call boundaries, not instantaneous
+internal peaks. The generation observer detects reuse of the same durable
+incarnation/region/block. These are finite workload envelopes, not general disk
+or RAM bounds.
+
+Copy and certificate-reuse counters describe distinct operations. Installed
+forget-only batches transfer omitted stream counts without creating new object
+copies. Whole-scenario mapping I/O includes setup, mutation, validation, reopen
+and GC; GC-call I/O is a nested subset. Do not add them. Requested writes, flush
+coverage, filesystem allocation and actual device traffic remain separate metrics.
+Process RSS/HWM includes the observer, guest and earlier scenarios. Component
+allocation accounting and actual device traffic remain unmeasured by this test.

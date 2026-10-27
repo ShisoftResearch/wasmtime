@@ -15,6 +15,7 @@ use std::str::FromStr;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 mod cycle_graph;
+mod physical;
 
 const PREFIX: &str = "WASMTIME_GC_MEASURE_";
 const CASES: [&str; 7] = [
@@ -53,7 +54,11 @@ struct Settings {
 
 impl Settings {
     fn read() -> Result<Self> {
-        let sizes: String = setting("SIZES", "32,128")?;
+        Self::read_with_defaults("32,128", "3")
+    }
+
+    fn read_with_defaults(default_sizes: &str, default_rounds: &str) -> Result<Self> {
+        let sizes: String = setting("SIZES", default_sizes)?;
         let sizes = sizes
             .split(',')
             .map(|s| {
@@ -93,7 +98,7 @@ impl Settings {
                 .into_iter()
                 .filter(|case| requested.contains(case))
                 .collect(),
-            rounds: setting("ROUNDS", "3")?,
+            rounds: setting("ROUNDS", default_rounds)?,
             seed: setting("SEED", "1")?,
             updates: setting("UPDATES", "2")?,
             array_factor: setting("ARRAY_FACTOR", "16")?,
@@ -434,10 +439,52 @@ fn process_memory() -> Value {
 
 fn store_objects(store: &Store<()>) -> Value {
     let table = store.transaction_object_table();
+    let usage = table.heap.usage();
+    let mut heap = serde_json::Map::new();
+    macro_rules! usage_fields {
+        ($($field:ident),* $(,)?) => { $(heap.insert(stringify!($field).to_owned(), json!(usage.$field));)* };
+    }
+    usage_fields!(
+        record_cells,
+        occupied_cells,
+        free_cells,
+        disabled_cells,
+        cell_capacity,
+        cell_bytes,
+        volatile_records,
+        mapped_records,
+        volatile_backing_bytes,
+        volatile_encoded_bytes,
+        owned_payload_bytes,
+        transient_reserved_bytes,
+        transient_peak_reserved_bytes,
+        arena_metadata_bytes,
+        arena_metadata_overlap_peak_bytes,
+        arena_admission_transient_peak_bytes,
+        arena_free_bytes,
+        arena_occupied_bytes,
+        arena_internal_slack_bytes,
+        arena_reused_line_bytes,
+        arena_freed_span_bytes,
+        arena_reclamation_debt_bytes,
+        arena_splits,
+        arena_coalesces,
+        arena_free_list_probes,
+        arena_order_probes,
+        arena_history_word_touches,
+        arena_admitted_zeroed_bytes,
+        arena_allocation_zeroed_bytes,
+        arena_payload_copied_bytes,
+        arena_metadata_written_bytes,
+        arena_max_steps,
+        arena_max_byte_work
+    );
     json!({
         "resident_object_table_live_count": table.live_count(),
         "object_table_slot_length": table.slot_count(),
-        "source": "Store internal ObjectTable; live_count and slot_count; counts, not bytes or RSS",
+        "object_table_actual_metadata_entries": table.metadata_entry_count_for_test(),
+        "heap_usage": heap,
+        "source": "Store ObjectTable logical high-water, actual sparse entries, and heap.usage; component counters/capacities, not RSS or total owner peak",
     })
 }
 
@@ -517,11 +564,15 @@ fn add_io(total: &mut serde_json::Map<String, Value>, delta: &Value) -> Result<(
 
 fn collect(store: &mut Store<()>, settings: &Settings, directory: &Path) -> Result<Value> {
     let before = storage(directory)?;
+    let physical_before = physical::snapshot(store)?;
+    let mut physical_peak = physical::Peak::default();
+    physical_peak.observe(&physical_before)?;
     let mut calls = Vec::new();
     let (mut slices, mut batches, mut payload, mut copies, mut objects, mut retired, mut elapsed) =
         (0u64, 0u64, 0u64, 0u64, 0u64, 0u64, 0u64);
     let mut io_total = serde_json::Map::new();
     let mut io_counter_overflowed = false;
+    let (mut reused_copy_certificates, mut control_forget_batches) = (0u64, 0u64);
     let (
         mut control_bytes,
         mut control_records,
@@ -532,6 +583,8 @@ fn collect(store: &mut Store<()>, settings: &Settings, directory: &Path) -> Resu
     for _ in 0..settings.max_calls {
         let memory_before = process_memory();
         let objects_before = store_objects(store);
+        let physical_call_before = physical::snapshot(store)?;
+        physical_peak.observe(&physical_call_before)?;
         let io_before = io_measurement::snapshot();
         let start = Instant::now();
         let result = store.transaction_persistent_gc(settings.gc);
@@ -539,6 +592,8 @@ fn collect(store: &mut Store<()>, settings: &Settings, directory: &Path) -> Resu
         let io_after = io_measurement::snapshot();
         let memory_after = process_memory();
         let objects_after = store_objects(store);
+        let physical_call_after = physical::snapshot(store)?;
+        physical_peak.observe(&physical_call_after)?;
         let report = result?;
         io_counter_overflowed |= io_before.counter_overflowed || io_after.counter_overflowed;
         let io_before = io_snapshot(&io_before);
@@ -557,6 +612,12 @@ fn collect(store: &mut Store<()>, settings: &Settings, directory: &Path) -> Resu
         control_sync_ns += report.control_capture_synchronous_nanos;
         rollback_bytes += report.control_capture_rollback_bytes;
         retired_bytes += report.control_retired_bytes;
+        reused_copy_certificates = reused_copy_certificates
+            .checked_add(report.reused_copy_certificates)
+            .context("reused certificate counter overflow")?;
+        control_forget_batches = control_forget_batches
+            .checked_add(report.control_forget_batches)
+            .context("control forget batch counter overflow")?;
         let complete = report.complete;
         calls.push(json!({
             "epoch": report.epoch, "complete": complete, "slices": report.slices,
@@ -572,8 +633,11 @@ fn collect(store: &mut Store<()>, settings: &Settings, directory: &Path) -> Resu
             "control_capture_synchronous_nanos": report.control_capture_synchronous_nanos,
             "control_capture_rollback_bytes": report.control_capture_rollback_bytes,
             "control_retired_bytes": report.control_retired_bytes,
+            "reused_copy_certificates": report.reused_copy_certificates,
+            "control_forget_batches": report.control_forget_batches,
             "process_memory_before": memory_before, "process_memory_after": memory_after,
             "store_objects_before": objects_before, "store_objects_after": objects_after,
+            "physical_before": physical_call_before, "physical_after": physical_call_after,
             "application_io": {"before": io_before, "after": io_after, "delta": io_change},
         }));
         if complete {
@@ -584,11 +648,16 @@ fn collect(store: &mut Store<()>, settings: &Settings, directory: &Path) -> Resu
                 "control_capture_encoded_bytes": control_bytes, "control_capture_encoded_records": control_records,
                 "control_capture_synchronous_nanos": control_sync_ns, "control_capture_rollback_bytes": rollback_bytes,
                 "control_retired_bytes": retired_bytes,
+                "reused_copy_certificates": reused_copy_certificates,
+                "control_forget_batches": control_forget_batches,
                 "application_io": {"counters": io_total, "counter_overflowed": io_counter_overflowed,
                     "scope": "sum of GC-call deltas within one continuous scenario guard; locality predecessors may be outside the GC call",
                     "write_classification": "Unclassified", "dax_supported": false,
                     "device_bytes_supported": false, "filesystem_operations_supported": false,
                     "device_bytes": null, "other_backend_bytes": null},
+                "physical_before": physical_before, "physical_after": physical_call_after,
+                "physical_observed_peak": physical_peak.json(),
+                "physical_observation_scope": "complete raw metadata scan before/after every GC API call, including MAX_SLICES returns; synchronous observer work excluded from GC elapsed/IO deltas but included in whole-scenario cost; no Native open",
                 "storage_before": before, "storage_after": storage(directory)?}),
             );
         }

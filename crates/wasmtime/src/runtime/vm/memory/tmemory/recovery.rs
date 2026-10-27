@@ -268,6 +268,34 @@ impl CompositeMappedRegionSegment {
 }
 
 impl MappedRegionSource for CompositeMappedRegionSource {
+    fn storage_coordination_key_for_range(
+        &self,
+        offset: usize,
+        len: usize,
+    ) -> Result<Option<(super::block_region::StorageCoordinationKey, usize)>> {
+        let end = offset
+            .checked_add(len)
+            .context("composite mapped region backing range overflow")?;
+        ensure!(
+            end <= self.total_len,
+            "composite mapped region backing range out of bounds"
+        );
+        for segment in &self.segments {
+            let segment_end = segment.byte_end()?;
+            if offset < segment.byte_base || offset >= segment_end {
+                continue;
+            }
+            ensure!(
+                end <= segment_end,
+                "composite mapped region backing range spans multiple source regions"
+            );
+            return segment
+                .source
+                .storage_coordination_key_for_range(offset - segment.byte_base, len);
+        }
+        bail!("composite mapped region backing range out of bounds");
+    }
+
     fn with_mapped_slice(
         &self,
         offset: usize,
@@ -3457,6 +3485,59 @@ mod tests {
             .with_mapped_slice(boundary - 1, 2, &mut |_| Ok(()))
             .unwrap_err();
         assert!(error.to_string().contains("spans multiple source regions"));
+    }
+
+    #[test]
+    fn composite_mapped_source_authenticates_actual_two_region_backing_ranges() {
+        let dir = tempfile::tempdir().unwrap();
+        let (first, _) = rooted_file_object_input(&dir.path().join("first"), 0, 1, 11);
+        let (second, _) = rooted_file_object_input(&dir.path().join("second"), 1, 3, 33);
+        let boundary = first.mapped_len;
+        let first_identity = first.mapped_source.storage_coordination_key().unwrap();
+        let second_identity = second.mapped_source.storage_coordination_key().unwrap();
+        assert_ne!(first_identity, second_identity);
+        let merged = RecoveredRegion::merge_region_set(vec![first, second]).unwrap();
+        let source = merged.cloned_mapped_region_source().unwrap();
+        assert_eq!(
+            source.storage_coordination_key_for_range(17, 23).unwrap(),
+            Some((first_identity, 17))
+        );
+        assert_eq!(
+            source
+                .storage_coordination_key_for_range(boundary + 31, 47)
+                .unwrap(),
+            Some((second_identity.clone(), 31))
+        );
+        assert_eq!(
+            source
+                .storage_coordination_key_for_range(boundary, 0)
+                .unwrap(),
+            Some((second_identity, 0))
+        );
+        // A composite has no single backing identity, even with authenticated ranges.
+        assert!(source.storage_coordination_key().is_err());
+    }
+
+    #[test]
+    fn composite_mapped_source_rejects_cross_region_and_invalid_backing_ranges() {
+        let dir = tempfile::tempdir().unwrap();
+        let (first, _) = rooted_file_object_input(&dir.path().join("first"), 0, 1, 11);
+        let (second, _) = rooted_file_object_input(&dir.path().join("second"), 1, 3, 33);
+        let boundary = first.mapped_len;
+        let total = boundary + second.mapped_len;
+        let merged = RecoveredRegion::merge_region_set(vec![first, second]).unwrap();
+        let source = merged.cloned_mapped_region_source().unwrap();
+        let error = source
+            .storage_coordination_key_for_range(boundary - 1, 2)
+            .unwrap_err();
+        assert!(error.to_string().contains("spans multiple source regions"));
+        assert!(source.storage_coordination_key_for_range(total, 1).is_err());
+        assert!(source.storage_coordination_key_for_range(total, 0).is_err());
+        assert!(
+            source
+                .storage_coordination_key_for_range(usize::MAX, 1)
+                .is_err()
+        );
     }
 
     #[test]

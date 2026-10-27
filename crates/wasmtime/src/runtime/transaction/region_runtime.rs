@@ -195,13 +195,17 @@ pub(crate) struct PersistentGcCaptureSession {
 struct CaptureSessionIdentity;
 
 impl PersistentGcCaptureSession {
-    pub(crate) fn capture_durable_stream_allocator(&self) -> Result<DurableStreamAllocatorSnapshot> {
+    pub(crate) fn capture_durable_stream_allocator(
+        &self,
+    ) -> Result<DurableStreamAllocatorSnapshot> {
         self.validate()?;
         let admission = self.runtime.lock_gc_state()?;
         if let Some(registry) = &admission.source_leases {
             let usage = registry.usage()?;
-            ensure!(usage.live_leases == 0 && usage.live_intents == 0 && usage.quarantined_intents == 0,
-                "stream forgetting requires no source leases or retirement intents");
+            ensure!(
+                usage.live_leases == 0 && usage.live_intents == 0 && usage.quarantined_intents == 0,
+                "stream forgetting requires no source leases or retirement intents"
+            );
         }
         self.runtime.durable_stream_snapshot_inner()
     }
@@ -1526,6 +1530,35 @@ impl TransactionRegionRuntime {
         Ok(self.lock_gc_state()?.attached_stores != 0)
     }
 
+    /// Attach the actual new Store to a quarantined capture's original runtime.
+    /// The registered session is an opaque identity, not a caller assertion
+    /// that a pending attempt or its physical transports belong to this runtime.
+    pub(crate) fn attach_store_for_pending_recovery(
+        &self,
+        session: &PersistentGcCaptureSession,
+    ) -> Result<RegionStoreAttachment> {
+        ensure!(
+            Arc::ptr_eq(&self.0, &session.runtime.0),
+            "foreign pending recovery session"
+        );
+        let mut admission = self.lock_gc_state()?;
+        ensure!(
+            admission.attached_stores == 0
+                && !admission.gc_active
+                && admission.active_user_commits == 0
+                && admission.durable_gc_pending
+                && admission
+                    .capture_session
+                    .upgrade()
+                    .is_some_and(|current| Arc::ptr_eq(&current, &session.identity)),
+            "pending recovery requires its registered idle runtime with no attached Store"
+        );
+        admission.attached_stores = 1;
+        Ok(RegionStoreAttachment {
+            runtime: self.clone(),
+        })
+    }
+
     pub(super) fn attach_store(&self) -> RegionStoreAttachment {
         self.0.gc_state.lock().unwrap().attached_stores += 1;
         RegionStoreAttachment {
@@ -1548,7 +1581,10 @@ impl TransactionRegionRuntime {
         &self,
         authority: Option<Vec<(ControlScope, AppendPolicyRevision)>>,
     ) -> Result<Option<Vec<(ControlScope, AppendPolicyRevision)>>> {
-        Ok(core::mem::replace(&mut self.lock_log_segments()?.publication_authority, authority))
+        Ok(core::mem::replace(
+            &mut self.lock_log_segments()?.publication_authority,
+            authority,
+        ))
     }
 
     pub(crate) fn ensure_durable_gc_mutation_allowed(&self) -> Result<()> {
@@ -1761,7 +1797,10 @@ impl TransactionRegionRuntime {
     ) -> Result<T> {
         self.validate_capture_admission(permit)?;
         let cleanup = self.lock_deferred_linear_undo_cleanup()?;
-        ensure!(cleanup.is_empty(), "cannot replace storage while deferred cleanup is pending");
+        ensure!(
+            cleanup.is_empty(),
+            "cannot replace storage while deferred cleanup is pending"
+        );
         {
             let mut current = self.lock_file_backed_storage()?;
             let mut shared = SharedFileBackedStorageConfig::new(
@@ -3310,6 +3349,29 @@ impl Drop for RegionStoreAttachment {
 
 #[cfg(test)]
 mod gc_access_tests {
+    #[test]
+    fn pending_capture_adoption_requires_original_idle_runtime_and_one_actual_attachment() {
+        let runtime = super::TransactionRegionRuntime::default();
+        let store = runtime.attach_store();
+        let permit = runtime.begin_durable_gc_for_test().unwrap();
+        runtime.set_durable_gc_pending(true).unwrap();
+        let session = runtime.begin_capture_session(&permit).unwrap();
+        assert!(runtime.attach_store_for_pending_recovery(&session).is_err());
+        drop(permit);
+        assert!(runtime.attach_store_for_pending_recovery(&session).is_err());
+        drop(store);
+        let foreign = super::TransactionRegionRuntime::default();
+        assert!(foreign.attach_store_for_pending_recovery(&session).is_err());
+        let adopted = runtime.attach_store_for_pending_recovery(&session).unwrap();
+        assert!(runtime.attach_store_for_pending_recovery(&session).is_err());
+        assert!(runtime.begin_user_transaction_region().is_err());
+        let permit = runtime.begin_durable_gc_for_test().unwrap();
+        session.validate().unwrap();
+        drop(permit);
+        drop(adopted);
+        assert!(runtime.attach_store_for_pending_recovery(&session).is_ok());
+    }
+
     #[test]
     fn capture_session_requires_fresh_admission_and_blocks_users_between_calls() {
         let runtime = super::TransactionRegionRuntime::default();

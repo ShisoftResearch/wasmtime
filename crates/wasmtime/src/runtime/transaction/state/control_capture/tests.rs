@@ -10,6 +10,21 @@ use crate::runtime::vm::PackedGranuleDomain;
 #[path = "pipeline_tests.rs"]
 mod pipeline;
 
+#[path = "reuse_tests.rs"]
+mod reuse;
+
+#[path = "forget_tests.rs"]
+mod forget;
+
+#[path = "forget_source_guard_tests.rs"]
+mod forget_source_guard;
+
+#[path = "space_tests.rs"]
+mod space;
+
+#[path = "resident_extent_tests.rs"]
+mod resident_extent;
+
 fn publish(log: &mut TxDurableLog, publication: PendingPublication, txid: u32) -> Result<()> {
     let mut sink = log.stream_sink(7);
     let mut writer = StreamPublisher::new(&mut sink, 7, txid);
@@ -125,7 +140,7 @@ fn prior_copy(
 }
 
 #[test]
-fn exhaustive_capture_copies_writable_mixed_tail_and_host_prior_copy() -> Result<()> {
+fn exhaustive_capture_copies_ordinary_tail_and_reuses_host_prior_copy() -> Result<()> {
     let directory = tempfile::tempdir()?;
     let runtime = TransactionRegionRuntime::default();
     let _attachment = runtime.attach_store();
@@ -149,29 +164,27 @@ fn exhaustive_capture_copies_writable_mixed_tail_and_host_prior_copy() -> Result
     assert!(runtime.set_durable_gc_pending(false).is_err());
     let mut copied = 0;
     let mut bytes = 0;
+    let mut reused = 0;
     for step in 0..1000 {
         let progress = preparation.step(&mut log, &runtime, &mut objects, 64)?;
         assert!(progress.bytes <= 64);
         copied += progress.copied_objects;
         bytes += progress.copied_bytes;
+        reused += progress.reused_certificates;
         if progress.ready {
             break;
         }
         assert!(step < 999, "capture failed to finish");
     }
-    assert_eq!(copied, 2);
+    assert_eq!(copied, 1);
+    assert_eq!(reused, 1);
     let (barrier, certificates) = preparation.into_captured_objects(&permit)?;
     assert_eq!(certificates.len(), 2);
+    assert_eq!(bytes, u64::from(certificates[0].replacement.len));
     assert_eq!(
-        bytes,
-        certificates
-            .iter()
-            .map(|c| u64::from(c.replacement.len))
-            .sum::<u64>()
+        certificates[1], old_copy,
+        "reuse must preserve the whole committed certificate"
     );
-    assert_eq!(certificates[1].origin, old_copy.origin);
-    assert_eq!(certificates[1].expected, old_copy.replacement);
-    assert_eq!(certificates[1].predecessor_serial, old_copy.serial);
     for (i, id) in [1, 2].into_iter().enumerate() {
         assert_eq!(
             objects.known_object_id_for_transaction_ref_handle(aliases[i]),

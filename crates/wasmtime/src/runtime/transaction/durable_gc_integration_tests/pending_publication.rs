@@ -1,0 +1,153 @@
+//! Actual public Store recovery after every original Store/native owner closes.
+use super::*;
+use crate::runtime::vm::block_region::{
+    MappingIoFaultKind, MappingIoFaultTiming, StorageBackingPin, inject_mapping_io_fault,
+    io_measurement,
+};
+
+#[test]
+fn durable_gc_public_dropped_publication_reopens_and_retries_with_original_owner() -> Result<()> {
+    for kind in [
+        MappingIoFaultKind::Write,
+        MappingIoFaultKind::Flush,
+        MappingIoFaultKind::FenceData,
+    ] {
+        for timing in [MappingIoFaultTiming::Before, MappingIoFaultTiming::After] {
+            let directory = tempfile::tempdir()?;
+            let memory = directory.path().join("memory");
+            let log = directory.path().join("log");
+            let (engine, module) = engine_and_module()?;
+            let mut store = Store::new(&engine, ());
+            store.create_transaction_storage(&module, &memory, &log, 96)?;
+            let instance = Instance::new(&mut store, &module, &[])?;
+            instance
+                .get_typed_func::<i32, ()>(&mut store, "seed")?
+                .call(&mut store, 64)?;
+            let mut reserved = false;
+            for _ in 0..10000 {
+                let report = store.transaction_persistent_gc(small_slices(Some(1)))?;
+                if report.control_capture_encoded_records > 0 {
+                    reserved = true;
+                    break;
+                }
+                ensure!(
+                    !report.complete,
+                    "GC completed before a control reservation was observed"
+                );
+            }
+            ensure!(reserved, "GC never reached reserved publication");
+            let pin = StorageBackingPin::open_existing(&log)?;
+            let fault = inject_mapping_io_fault(pin.key().clone(), kind, 1, timing);
+            // Encoding and reservation are read-only finalization units. Keep
+            // the actual-I/O fault armed until the first reserved write runs.
+            let mut failure = None;
+            for _ in 0..8 {
+                match store.transaction_persistent_gc(small_slices(Some(1))) {
+                    Ok(report) => ensure!(
+                        !report.complete,
+                        "faulted publication unexpectedly completed"
+                    ),
+                    Err(error) => {
+                        failure = Some(error);
+                        break;
+                    }
+                }
+            }
+            let error = failure.context("reserved publication performed no matching I/O")?;
+            ensure!(
+                format!("{error:#}").contains("injected actual mapping"),
+                "unexpected publication error: {error:#}"
+            );
+            drop(fault);
+            drop(store);
+
+            let (engine, module, _noise) = if matches!(timing, MappingIoFaultTiming::After) {
+                drop(module);
+                drop(engine);
+                let mut config = Config::new();
+                config.wasm_gc(true).retain_wasm_bytecode(true);
+                let engine = Engine::new(&config)?;
+                let noise = Module::new(&engine, "(module (type (struct (field i64))))")?;
+                let module = Module::new(&engine, GRAPH)?;
+                (engine, module, Some(noise))
+            } else {
+                (engine, module, None)
+            };
+
+            // Reject a different linear file before resuming persistent writes.
+            if memory.exists() {
+                let wrong = directory.path().join("wrong-memory");
+                std::fs::copy(&memory, &wrong)?;
+                let before = std::fs::read(&log)?;
+                {
+                    let _io = io_measurement::begin();
+                    let mut rejected = Store::new(&engine, ());
+                    let error = rejected
+                        .open_transaction_storage(&module, &wrong, &log)
+                        .unwrap_err();
+                    ensure!(
+                        format!("{error:#}").contains("pending linear storage backing changed"),
+                        "wrong rejection: {error:#}"
+                    );
+                    let seen = io_measurement::snapshot();
+                    assert_eq!(seen.write_attempted_calls, 0);
+                    assert_eq!(seen.flush_attempted_calls, 0);
+                    assert_eq!(seen.fence_data_attempted_calls, 0);
+                    assert_eq!(seen.fence_all_attempted_calls, 0);
+                }
+                assert_eq!(std::fs::read(&log)?, before);
+            }
+
+            // The first fresh Store also loses its retry acknowledgement.
+            let fault = inject_mapping_io_fault(
+                pin.key().clone(),
+                MappingIoFaultKind::FenceData,
+                1,
+                MappingIoFaultTiming::After,
+            );
+            let mut interrupted = Store::new(&engine, ());
+            let error = interrupted
+                .open_transaction_storage(&module, &memory, &log)
+                .unwrap_err();
+            ensure!(
+                format!("{error:#}").contains("injected actual mapping"),
+                "unexpected adoption error: {error:#}"
+            );
+            drop(fault);
+            drop(interrupted);
+
+            let mut reopened = Store::new(&engine, ());
+            reopened.open_transaction_storage(&module, &memory, &log)?;
+            let instance = Instance::new(&mut reopened, &module, &[])?;
+            assert_eq!(
+                instance
+                    .get_typed_func::<(), i32>(&mut reopened, "value")?
+                    .call(&mut reopened, ())?,
+                64
+            );
+            assert_eq!(
+                instance
+                    .get_typed_func::<(), i32>(&mut reopened, "alias")?
+                    .call(&mut reopened, ())?,
+                1
+            );
+            assert!(
+                reopened
+                    .transaction_persistent_gc(small_slices(None))?
+                    .complete
+            );
+            drop(reopened);
+            // No quarantined owner/session remains to block an ordinary restart.
+            let mut fresh = Store::new(&engine, ());
+            fresh.open_transaction_storage(&module, &memory, &log)?;
+            let instance = Instance::new(&mut fresh, &module, &[])?;
+            assert_eq!(
+                instance
+                    .get_typed_func::<(), i32>(&mut fresh, "value")?
+                    .call(&mut fresh, ())?,
+                64
+            );
+        }
+    }
+    Ok(())
+}

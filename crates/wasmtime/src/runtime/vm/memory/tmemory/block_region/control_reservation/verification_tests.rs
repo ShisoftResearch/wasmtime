@@ -181,7 +181,13 @@ fn control_verified_rejects_same_batch_different_expected_full_envelope() -> Res
     let permit = runtime.begin_persistent_gc_for_test()?;
     let mut reservation = reserve(&mut native, &runtime, &permit, plan)?;
     write_all(&mut reservation, &mut native)?;
-    reservation.cohort.publication = other;
+    // A forged replacement token is rejected against its registered immutable
+    // plan before it can grant any authority.
+    let wrong = Arc::new(ControlCohortPlan {
+        publication: other,
+        regions: BTreeMap::new(),
+    });
+    reservation.cohort = wrong;
     let mut retained = Some(reservation);
     assert!(ControlReservation::verify_finish(&mut retained).is_err());
     assert!(retained.is_some());

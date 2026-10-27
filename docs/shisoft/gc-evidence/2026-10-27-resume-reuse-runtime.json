@@ -1,0 +1,293 @@
+{
+  "checkpoint": "Retained publication adoption, certificate reuse, automatic forgetting, physical source normalization and sustained reuse",
+  "base_commit": "f4c7e7f03ab568b3e2a70bcbc04e302ea8ce290b",
+  "source_manifest": "docs/shisoft/gc-evidence/2026-10-27-resume-reuse-sources.json",
+  "source_manifest_sha256": "97110a13369af81d18722c1dc7b81fedf269e59edd1391b88bc581798806d7bd",
+  "source_binding": "Actual Cargo wasmtime libtest depfile inputs. Default/MVCC common inputs identical. All input hashes and binary hashes rechecked after full suites and non-test check. Qualification uses the same binaries. Unlinked drafts are excluded.",
+  "environment": {
+    "CARGO_NET_OFFLINE": "true",
+    "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target",
+    "cargo_jobs": 4,
+    "rustc": "rustc 1.100.0-nightly (5db7f4be8 2026-09-01)\nbinary: rustc\ncommit-hash: 5db7f4be8a36c1b8ae19299469e2be2b0f052c21\ncommit-date: 2026-09-01\nhost: x86_64-unknown-linux-gnu\nrelease: 1.100.0-nightly\nLLVM version: 23.1.0\n",
+    "kernel": "Linux 7.0.0-30-generic x86_64 GNU/Linux",
+    "filesystem_observation": "Filesystem     Type   1K-blocks       Used Available Use% Mounted on\ntmpfs          tmpfs   63503744   46568172  16935572  74% /tmp\n/dev/nvme2n1p2 ext4  1920641288 1811655944  11348380 100% /\n"
+  },
+  "tests": [
+    {
+      "configuration": "default",
+      "command": "cargo test -p wasmtime --lib --offline -j4 -- --test-threads=4",
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/resume-reuse-2026-10-27/default-tests.log",
+      "sha256": "0b748eea7378df2f22851e31cc49c2978714907bf8cbbec9bf4f2ee2e1481542",
+      "passed": 1930,
+      "failed": 0,
+      "ignored": 12
+    },
+    {
+      "configuration": "mvcc",
+      "command": "cargo test -p wasmtime --lib --offline -j4 --features transaction-mvcc -- --test-threads=4",
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/resume-reuse-2026-10-27/mvcc-tests.log",
+      "sha256": "5a4ec85fd7441ad375aa1d16f15a1a6ec42394b3d1902f150f1363a39f4e8d2f",
+      "passed": 2072,
+      "failed": 0,
+      "ignored": 12
+    }
+  ],
+  "focused": {
+    "command": "cargo test -p wasmtime --lib --offline -j4 --features transaction-mvcc -- durable_gc_public_dropped_publication chunk_cleanup actual_state_capacity_refusal control_capture stress_verifier --nocapture --test-threads=1",
+    "passed": 17,
+    "failed": 0,
+    "ignored": 0,
+    "log": "/home/shisoft/.cache/wasmtime-gc-measurements/resume-reuse-2026-10-27/transaction-gc-address-pending-focused-2.log",
+    "sha256": "4deb4682e054b9f1ce4697c92ae3b32e84e6d13ada96214038aaf85019532f46"
+  },
+  "non_test_check": {
+    "command": "cargo check -p wasmtime --lib --offline -j4 --features transaction-mvcc",
+    "exit_code": 0,
+    "log": "/home/shisoft/.cache/wasmtime-gc-measurements/resume-reuse-2026-10-27/transaction-gc-resume-reuse-non-test.log",
+    "sha256": "87e940a76497671bcbebd03b2c77d57e373829c581a0828506adc8c0fd549cb9"
+  },
+  "qualification": [
+    {
+      "configuration": "default",
+      "filesystem": "tmpfs",
+      "command_environment": {
+        "WASMTIME_GC_MEASURE_SIZES": "4,8",
+        "WASMTIME_GC_MEASURE_ROUNDS": "40",
+        "WASMTIME_GC_MEASURE_LOG_BLOCKS": "128",
+        "WASMTIME_GC_MEASURE_MAX_SLICES": "16",
+        "WASMTIME_GC_MEASURE_STRESS_BACKENDS": "file,multi",
+        "WASMTIME_GC_MEASURE_STORAGE_DIR": null
+      },
+      "command": "cargo test -p wasmtime --lib --offline -j4 -- runtime::transaction::durable_gc_measurement_tests::physical::stress::durable_gc_physical_stress --ignored --exact --nocapture --test-threads=1",
+      "ledger": "/home/shisoft/.cache/wasmtime-gc-measurements/resume-reuse-2026-10-27/default-physical.jsonl",
+      "ledger_sha256": "7f0b63c91e3be0148a7c2e51e5f2ee72c5a09f751974283461ada7e5581e1185",
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/resume-reuse-2026-10-27/default-physical.log",
+      "log_sha256": "5b2e5a66b9c4936e26cf72bf53c6f11d77d2325e2d587bb5d9437889fe11f62a",
+      "measurement_rounds": 160,
+      "setup_collections": 4,
+      "scenarios": [
+        {
+          "backend": "file",
+          "population": 4,
+          "rounds": 40,
+          "generation_reuse": {
+            "distinct_reused_block_keys": 24,
+            "observed_generation_advances": 586,
+            "observer_tracked_block_keys": 128,
+            "scope": "same durable incarnation/region/block across observations; generation advances, not inferred file growth or device writes"
+          }
+        },
+        {
+          "backend": "file",
+          "population": 8,
+          "rounds": 40,
+          "generation_reuse": {
+            "distinct_reused_block_keys": 32,
+            "observed_generation_advances": 898,
+            "observer_tracked_block_keys": 128,
+            "scope": "same durable incarnation/region/block across observations; generation advances, not inferred file growth or device writes"
+          }
+        },
+        {
+          "backend": "multi",
+          "population": 4,
+          "rounds": 40,
+          "generation_reuse": {
+            "distinct_reused_block_keys": 34,
+            "observed_generation_advances": 694,
+            "observer_tracked_block_keys": 256,
+            "scope": "same durable incarnation/region/block across observations; generation advances, not inferred file growth or device writes"
+          }
+        },
+        {
+          "backend": "multi",
+          "population": 8,
+          "rounds": 40,
+          "generation_reuse": {
+            "distinct_reused_block_keys": 50,
+            "observed_generation_advances": 1006,
+            "observer_tracked_block_keys": 256,
+            "scope": "same durable incarnation/region/block across observations; generation advances, not inferred file growth or device writes"
+          }
+        }
+      ]
+    },
+    {
+      "configuration": "mvcc",
+      "filesystem": "tmpfs",
+      "command_environment": {
+        "WASMTIME_GC_MEASURE_SIZES": "4,8",
+        "WASMTIME_GC_MEASURE_ROUNDS": "40",
+        "WASMTIME_GC_MEASURE_LOG_BLOCKS": "128",
+        "WASMTIME_GC_MEASURE_MAX_SLICES": "16",
+        "WASMTIME_GC_MEASURE_STRESS_BACKENDS": "file,multi",
+        "WASMTIME_GC_MEASURE_STORAGE_DIR": null
+      },
+      "command": "cargo test -p wasmtime --lib --offline -j4 --features transaction-mvcc -- runtime::transaction::durable_gc_measurement_tests::physical::stress::durable_gc_physical_stress --ignored --exact --nocapture --test-threads=1",
+      "ledger": "/home/shisoft/.cache/wasmtime-gc-measurements/resume-reuse-2026-10-27/mvcc-physical.jsonl",
+      "ledger_sha256": "dedc551656e016b0d35fe970f97661499f42f7f0f7feec9f0fd222835faf22c3",
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/resume-reuse-2026-10-27/mvcc-physical.log",
+      "log_sha256": "4b62796ede78c51cee4fecbf9eedb51288ae4b994af2056fc433d788521fdbb3",
+      "measurement_rounds": 160,
+      "setup_collections": 4,
+      "scenarios": [
+        {
+          "backend": "file",
+          "population": 4,
+          "rounds": 40,
+          "generation_reuse": {
+            "distinct_reused_block_keys": 24,
+            "observed_generation_advances": 586,
+            "observer_tracked_block_keys": 128,
+            "scope": "same durable incarnation/region/block across observations; generation advances, not inferred file growth or device writes"
+          }
+        },
+        {
+          "backend": "file",
+          "population": 8,
+          "rounds": 40,
+          "generation_reuse": {
+            "distinct_reused_block_keys": 32,
+            "observed_generation_advances": 898,
+            "observer_tracked_block_keys": 128,
+            "scope": "same durable incarnation/region/block across observations; generation advances, not inferred file growth or device writes"
+          }
+        },
+        {
+          "backend": "multi",
+          "population": 4,
+          "rounds": 40,
+          "generation_reuse": {
+            "distinct_reused_block_keys": 34,
+            "observed_generation_advances": 694,
+            "observer_tracked_block_keys": 256,
+            "scope": "same durable incarnation/region/block across observations; generation advances, not inferred file growth or device writes"
+          }
+        },
+        {
+          "backend": "multi",
+          "population": 8,
+          "rounds": 40,
+          "generation_reuse": {
+            "distinct_reused_block_keys": 50,
+            "observed_generation_advances": 1006,
+            "observer_tracked_block_keys": 256,
+            "scope": "same durable incarnation/region/block across observations; generation advances, not inferred file growth or device writes"
+          }
+        }
+      ]
+    },
+    {
+      "configuration": "mvcc",
+      "filesystem": "ext4",
+      "command_environment": {
+        "WASMTIME_GC_MEASURE_SIZES": "4,8",
+        "WASMTIME_GC_MEASURE_ROUNDS": "40",
+        "WASMTIME_GC_MEASURE_LOG_BLOCKS": "128",
+        "WASMTIME_GC_MEASURE_MAX_SLICES": "16",
+        "WASMTIME_GC_MEASURE_STRESS_BACKENDS": "file,multi",
+        "WASMTIME_GC_MEASURE_STORAGE_DIR": "/home/shisoft/.cache/wasmtime-gc-storage"
+      },
+      "command": "cargo test -p wasmtime --lib --offline -j4 --features transaction-mvcc -- runtime::transaction::durable_gc_measurement_tests::physical::stress::durable_gc_physical_stress --ignored --exact --nocapture --test-threads=1",
+      "ledger": "/home/shisoft/.cache/wasmtime-gc-measurements/resume-reuse-2026-10-27/ext4-mvcc-physical.jsonl",
+      "ledger_sha256": "f7e940cc5cd4607fdcd1e6f2760f7fb87466df72af6ff64a8650ba6bfd7d20ac",
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/resume-reuse-2026-10-27/ext4-mvcc-physical.log",
+      "log_sha256": "a1b519d1b4a006dbb162d594cd55f39949de8c75f49307a4b56e363a9621cf81",
+      "measurement_rounds": 160,
+      "setup_collections": 4,
+      "scenarios": [
+        {
+          "backend": "file",
+          "population": 4,
+          "rounds": 40,
+          "generation_reuse": {
+            "distinct_reused_block_keys": 24,
+            "observed_generation_advances": 586,
+            "observer_tracked_block_keys": 128,
+            "scope": "same durable incarnation/region/block across observations; generation advances, not inferred file growth or device writes"
+          }
+        },
+        {
+          "backend": "file",
+          "population": 8,
+          "rounds": 40,
+          "generation_reuse": {
+            "distinct_reused_block_keys": 32,
+            "observed_generation_advances": 898,
+            "observer_tracked_block_keys": 128,
+            "scope": "same durable incarnation/region/block across observations; generation advances, not inferred file growth or device writes"
+          }
+        },
+        {
+          "backend": "multi",
+          "population": 4,
+          "rounds": 40,
+          "generation_reuse": {
+            "distinct_reused_block_keys": 34,
+            "observed_generation_advances": 694,
+            "observer_tracked_block_keys": 256,
+            "scope": "same durable incarnation/region/block across observations; generation advances, not inferred file growth or device writes"
+          }
+        },
+        {
+          "backend": "multi",
+          "population": 8,
+          "rounds": 40,
+          "generation_reuse": {
+            "distinct_reused_block_keys": 50,
+            "observed_generation_advances": 1006,
+            "observer_tracked_block_keys": 256,
+            "scope": "same durable incarnation/region/block across observations; generation advances, not inferred file growth or device writes"
+          }
+        }
+      ]
+    }
+  ],
+  "completed_measurement_rounds": 480,
+  "setup_collections": 12,
+  "exploratory_failures": [
+    "Initial focus exposed native fixture scope ordering and public fault timing assumptions; corrected before accepted runs.",
+    "Multi-region stress exposed local live versus cohort-recovered coordinate routing and authenticated foreign-source collision handling; fixed and independently covered.",
+    "First region-one PGC append after a checkpoint lacked explicit reserved namespace membership; complete capture now records genuine empty maintenance namespaces in every region.",
+    "Transient E0382 physical-key move and E0599 context-on-Store compile errors were corrected before accepted suites."
+  ],
+  "limitations": [
+    "The entire completion plan remains active: complete component allocation/cost accounting, broader scaling and write-category accounting remain open.",
+    "The allocation observer and additional worker regression drafts are unlinked and have not been qualified.",
+    "Fixed file size and sampled cell/block envelopes establish this finite workload only, not general storage/RAM bounds.",
+    "Tmpfs protocol results are separate from ext4 file results; neither proves actual power-cut durability or measures device traffic.",
+    "Two-region stress uses a private backend fixture with production checked-module, scan/materialization and public GC; it does not introduce a new public multi-region open API.",
+    "Retained publication adoption uses process-local original ownership and plan; after process loss recovery derives authority from durable storage, not that registry.",
+    "Mixed retained File/DAX cohorts are explicitly unsupported; homogeneous supported backends remain tested.",
+    "Native Wasmtime/WasmGC directories unchanged against 517be9f314."
+  ],
+  "model_scope": "Previously accepted finite capture/retirement/forgetting/allocation gates remain unchanged; no new TLC run is claimed for this checkpoint.",
+  "physical_summaries": [
+    {
+      "path": "docs/shisoft/gc-evidence/2026-10-27-resume-reuse-default-physical.json",
+      "sha256": "0a558d972452594eb2ebb5683081f30bbe2391af508cefe01e82b061fbc17a4c"
+    },
+    {
+      "path": "docs/shisoft/gc-evidence/2026-10-27-resume-reuse-mvcc-physical.json",
+      "sha256": "0422b4884c33476e14776926a73310769f1ae43dfe2484148e050dda384ccff3"
+    },
+    {
+      "path": "docs/shisoft/gc-evidence/2026-10-27-resume-reuse-ext4-mvcc-physical.json",
+      "sha256": "d700291ea0af203d3de09331dbe4d0e4524d758f0b07c049f6bdf937c1f3ce02"
+    }
+  ],
+  "ignored_tests": [
+    "runtime::transaction::benchmark::transaction_cc_benchmark_driver",
+    "runtime::transaction::durable_gc_integration_tests::durable_gc_public_crash_child",
+    "runtime::transaction::durable_gc_measurement_tests::durable_gc_measurements",
+    "runtime::transaction::durable_gc_measurement_tests::physical::stress::durable_gc_physical_stress",
+    "runtime::transaction::durable_gc_sparse_measurement_tests::durable_gc_sparse_numeric_id_measurements",
+    "runtime::transaction::persist::tests::dax_pmem_fsdax_durable_log_reuses_retired_object_chunk_after_reopen",
+    "runtime::transaction::persist::tests::dax_pmem_fsdax_persistent_data_stress",
+    "runtime::vm::memory::tmemory::block_region::tests::dax_pmem_mapping_accepts_real_fsdax_path",
+    "runtime::vm::memory::tmemory::tests::dax_pmem_fsdax_commit_survives_reopen",
+    "runtime::vm::memory::tmemory::tests::dax_pmem_fsdax_growth_survives_reopen",
+    "runtime::vm::memory::tmemory::tests::dax_pmem_fsdax_zero_capacity_grows_after_reopen",
+    "runtime::vm::memory::tmemory::tests::file_backed_memory_restart_recovery_is_not_implemented_yet"
+  ]
+}

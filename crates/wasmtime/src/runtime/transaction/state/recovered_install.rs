@@ -58,3 +58,25 @@ impl TransactionState {
         prepared
     }
 }
+impl TransactionState {
+    pub(crate) fn adopt_pending_storage_runtime(
+        &mut self,
+        runtime: TransactionRegionRuntime,
+        attachment: region_runtime::RegionStoreAttachment,
+    ) -> Result<()> {
+        ensure!(
+            self.active_transaction().is_none() && self.durable_log.is_volatile(),
+            "pending runtime adoption requires an inactive unconfigured Store"
+        );
+        ensure!(
+            attachment.is_for(&runtime),
+            "pending Store attachment belongs to another runtime"
+        );
+        let mut attachments = Vec::new();
+        attachments.try_reserve(1)?;
+        attachments.push(attachment);
+        self.shared_region_runtime = Some(runtime);
+        self.region_store_attachment = attachments;
+        Ok(())
+    }
+}

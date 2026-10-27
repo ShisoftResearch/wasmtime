@@ -13,6 +13,7 @@ pub(crate) use super::certified_start::CertifiedPrefixStart;
 use super::inventory::{PhysicalInventory, PhysicalStream};
 use super::*;
 mod forget;
+mod empty_pgc;
 mod v4;
 use crate::runtime::transaction::PersistentRootKey;
 use crate::runtime::transaction::persist::gc_control::*;

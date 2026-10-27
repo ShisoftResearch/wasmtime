@@ -10,6 +10,7 @@
 //! conservative and must run under actual GC/session admission, not a caller flag.
 //! Full inventory scans are O(physical metadata); witness storage is O(omissions).
 
+use super::empty_pgc::check_no_new_pgc_dependencies;
 use super::*;
 use crate::runtime::vm::block_region::CaptureBarrier;
 
@@ -47,7 +48,7 @@ impl<'capture, 'gc> StreamForgettingWitness<'capture, 'gc> {
             prior.contract.dependencies == CaptureDependencyPolicy::RetainImmutableLayouts,
             "forgetting requires discharged PGC dependencies"
         );
-        check_no_new_pgc_dependencies(&prior)?;
+        check_no_new_pgc_dependencies(&prior, reader)?;
         let nonfree_names = nonfree_application_names(reader)?;
         let mut omitted = BTreeMap::new();
         let mut transferred = BTreeMap::<ControlScope, u64>::new();
@@ -154,7 +155,7 @@ impl<'capture, 'gc> StreamForgettingWitness<'capture, 'gc> {
                 && fresh.selected_seal.position == prior.selected_seal.position,
             "forgetting newest authority changed"
         );
-        check_no_new_pgc_dependencies(&fresh)?;
+        check_no_new_pgc_dependencies(&fresh, reader)?;
         let runtime = self.barrier.forgetting_runtime_snapshot()?;
         let nonfree_names = nonfree_application_names(reader)?;
         ensure!(
@@ -260,37 +261,6 @@ fn permits_total_absence(state: &CapturedStreamState) -> bool {
                 ..
             })
     )
-}
-
-fn check_no_new_pgc_dependencies(prior: &ValidatedControlBundle) -> Result<()> {
-    ensure!(
-        prior.contract.dependencies == CaptureDependencyPolicy::RetainImmutableLayouts,
-        "forgetting cannot discard retained PGC frontier dependencies"
-    );
-    for scope in &prior.contract.regions {
-        let inventory = prior.inventory(*scope)?;
-        if let Some(physical) = inventory.streams.get(&PAGED_GC_STREAM) {
-            let reset = prior
-                .pgc_supersession(*scope)?
-                .context("forgetting lacks prior PGC reset")?;
-            ensure!(
-                physical
-                    .logs
-                    .iter()
-                    .all(|b| b.sequence < reset.endpoint.next_log_sequence)
-                    && physical
-                        .object_chunks
-                        .keys()
-                        .all(|seq| *seq < reset.endpoint.next_object_data_sequence)
-                    && physical
-                        .undo_chunks
-                        .keys()
-                        .all(|seq| *seq < reset.endpoint.next_undo_data_sequence),
-                "new PGC progress still depends on inventoried stream frontier"
-            );
-        }
-    }
-    Ok(())
 }
 
 /// PhysicalInventory omits Retired cells. Forgetting must also exclude those:

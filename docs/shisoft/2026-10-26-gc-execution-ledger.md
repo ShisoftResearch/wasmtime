@@ -1768,3 +1768,69 @@ This checkpoint is **not completion of the entire plan**. Dropped write-started
 publication rediscovery, automatic forget-only successors, unchanged-copy reuse,
 space reserves and sustained/complete cost measurements remain open. No native
 Wasmtime/WasmGC collector algorithm was changed.
+
+### Retained publication adoption, copy reuse and automatic forgetting
+
+Default: **1,930 passed, 0 failed, 12 ignored**. MVCC: **2,072 passed, 0 failed,
+12 ignored**. The 17-case address/adoption/capture regression focus and the
+non-test MVCC check also pass. The added ignored test is an opt-in sustained
+physical qualification, executed separately.
+[Exact sources, commands, results and limitations](gc-evidence/2026-10-27-resume-reuse-runtime.json)
+bind both library binaries to their actual Cargo depfile inputs. The unlinked
+allocation-profiler and additional worker test drafts are excluded.
+
+A registered uncertain control publication now retains its actual complete plan,
+mapped cohort, original ownership and replay cursor after all original handles
+close. A fresh Store finds that cohort by actual FD identity, adopts its original
+idle Runtime before a competing claim, completes the same reserved attempt and
+scans the retained maps. Wrong linear backing rejects before I/O. Lost retry
+acknowledgements remain retryable. A new Engine discards old runtime type indices
+and binds recovered layouts during instantiation. Native two-region File and
+research-DAX adoption tests and the public Store fault matrix pass.
+
+Exhaustive capture reuses an unchanged current certificate only after ranged
+validation and a matching resident-source recheck. Updated versions still copy
+and publish. Completed physical retirement hands the same exclusion to an
+automatic forget-only successor: it removes only proven absent eligible names,
+transfers their counts and preserves all other facts. Current source guards
+defer optional forgetting without failing completion. Actual capacity refusal
+does no publication I/O, preserves the selected checkpoint/cursor and keeps user
+admission closed; it does not promise progress on a device without free space.
+
+Sustained multi-region tests found and fixed two additional production issues.
+Live leaf sources use region-local blocks, whereas merged recovered sources use
+global blocks. Descriptor routing now authenticates actual backing/range first.
+The cleaner distinguishes authenticated unequal sources even with equal numeric
+addresses; identity lookup errors still fail closed. Complete captures also
+represent unused reserved GC streams in every region with genuine empty Genesis
+observations. These permit later first use without inventing retirement cuts.
+
+The initial qualifications run 40 update/collect/cold-reopen rounds for each
+population 4/8 with one/two fixed 128-block files, in both default and MVCC:
+**320 completed rounds**, plus eight setup collections. All 4,096 array slots,
+values, self links and root aliases are checked every round; the actual array
+record exceeds 64 KiB. The guest-tail verifier has independent corruption
+negative controls and changes no original seven-case measurement workload.
+
+| Backend | Live objects | Maximum occupied payload blocks | Minimum free payload blocks | Distinct reused block keys | Generation advances |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| One region | 4 | 25 | 99 | 24 | 586 |
+| One region | 8 | 33 | 91 | 32 | 898 |
+| Two regions | 4 | 33 | 212 | 34 | 694 |
+| Two regions | 8 | 41 | 196 | 50 | 1,006 |
+
+The two configurations have identical structural results. These runs used tmpfs
+files: they establish finite physical-generation reuse and semantic recovery,
+not SSD latency or power-loss durability. Sampled physical/cell peaks, GC report
+work, whole-scenario mapping I/O, nested GC-call I/O and process RSS/HWM remain
+separate in the linked evidence. A complete component allocation/cost ledger and
+larger scaling remain open; this checkpoint does not complete the entire plan.
+
+The additional MVCC qualification uses actual ext4 files on `/dev/nvme2n1p2`:
+another **160 measured rounds and four setup collections pass** in 83.53 seconds.
+Its structural ranges and generation reuse match the tmpfs MVCC run. This brings
+the checkpoint to **480 measured rounds plus twelve setup collections**.
+[The separate ext4 ledger](gc-evidence/2026-10-27-resume-reuse-ext4-mvcc-physical.json)
+preserves filesystem context and costs separately. Successful mapping flushes
+on ext4 do not substitute for device traffic measurements or real power-cut
+testing.

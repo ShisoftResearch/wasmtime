@@ -2043,20 +2043,91 @@ impl StoreOpaque {
                 / u64::try_from(crate::runtime::vm::block_region::BLOCK_SIZE).unwrap(),
         )
         .context("transaction log block count overflow")?;
+        let log_pin =
+            crate::runtime::vm::block_region::StorageBackingPin::open_existing(&tx_log_path)?;
+        let pending =
+            crate::runtime::vm::block_region::lookup_pending_control_cohort(vec![log_pin.clone()])?;
+        let rebind_runtime_types = pending.is_some();
+        if let Some(adoption) = &pending {
+            ensure!(
+                self.instance_count == 0 && self.transaction_object_table.live_count() == 0,
+                "pending publication recovery requires a fresh Store"
+            );
+            let original = adoption.runtime().clone();
+            // A pending capture may have fenced in-place linear state. Bind
+            // the requested existing file to that runtime's original storage
+            // before resuming any of its reserved persistent writes.
+            let previous = original
+                .shared_file_backed_storage()?
+                .context("pending Store recovery lacks its original storage configuration")?;
+            let expected = previous
+                .transaction_config()?
+                .durable_linear_backing_paths();
+            let requested = config.durable_linear_backing_paths();
+            ensure!(
+                expected.len() == requested.len(),
+                "pending linear storage cohort changed"
+            );
+            for (old, new) in expected.iter().zip(&requested) {
+                match (std::fs::metadata(old), std::fs::metadata(new)) {
+                    (Ok(_), Ok(_)) => {
+                        let old =
+                            crate::runtime::vm::block_region::StorageBackingPin::open_existing(
+                                old,
+                            )?;
+                        let new =
+                            crate::runtime::vm::block_region::StorageBackingPin::open_existing(
+                                new,
+                            )?;
+                        ensure!(
+                            old.key() == new.key(),
+                            "pending linear storage backing changed"
+                        );
+                    }
+                    (Err(old_error), Err(new_error))
+                        if old_error.kind() == std::io::ErrorKind::NotFound
+                            && new_error.kind() == std::io::ErrorKind::NotFound
+                            && old == new => {}
+                    (Err(error), _) | (_, Err(error)) => return Err(error.into()),
+                }
+            }
+            let attachment = original.attach_store_for_pending_recovery(adoption.session())?;
+            self.transaction_state
+                .adopt_pending_storage_runtime(original.clone(), attachment)?;
+            self.transaction_object_table
+                .set_shared_region_runtime(Some(original.clone()));
+            self.transaction_region_runtime = original;
+        }
         let runtime = self.transaction_region_runtime.clone();
         self.transaction_state
             .set_shared_region_runtime(Some(runtime.clone()));
         let recovery_admission = runtime.begin_storage_recovery()?;
         let owner = runtime.storage_execution_owner()?;
-        let mut backing_pins = vec![crate::runtime::vm::block_region::StorageBackingPin::open_existing(&tx_log_path)?];
+        let mut backing_pins = vec![log_pin];
         for path in config.durable_linear_backing_paths() {
             match std::fs::metadata(&path) {
-                Ok(_) => backing_pins.push(crate::runtime::vm::block_region::StorageBackingPin::open_existing(&path)?),
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {},
+                Ok(_) => backing_pins.push(
+                    crate::runtime::vm::block_region::StorageBackingPin::open_existing(&path)?,
+                ),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
                 Err(error) => return Err(error.into()),
             }
         }
         owner.claim(backing_pins)?;
+        let adopted_log = if let Some(adoption) = pending {
+            let mut recovery = adoption.resume(&recovery_admission)?;
+            while !recovery.run_steps(&recovery_admission, 64)? {}
+            recovery.verify(&recovery_admission)?;
+            recovery.install_noop(&recovery_admission)?;
+            let regions = recovery.take_installed_regions()?;
+            // Drop the old session before staged ordinary recovery updates
+            // pending state. The selected seal remains the sole authority.
+            drop(recovery);
+            drop(adoption);
+            Some(crate::runtime::transaction::TxDurableLog::from_pending_native_regions(regions)?)
+        } else {
+            None
+        };
         runtime.transition_to_recovered_file_backed_storage(
             &recovery_admission,
             &tmemory_path,
@@ -2068,6 +2139,8 @@ impl StoreOpaque {
                     .transaction_state
                     .open_shared_file_backed_durable_log_and_recover_during_storage_transition(
                         shared,
+                        adopted_log,
+                        &recovery_admission,
                         |state, recovered, mapped_source, mapped_blocks| {
                             ensure!(
                                 mapped_blocks == tx_log_blocks,
@@ -2139,15 +2212,26 @@ impl StoreOpaque {
                                     recovered.committed_global_root_bindings()?,
                                 )?;
                             }
-                                if !recovered.tmemory_undo_rollbacks.is_empty() || !recovered.tmemory_size_winners.is_empty() {
-                                    let commit_lock = shared.tmemory_commit_lock();
-                                    let _linear = commit_lock.write().map_err(|_| crate::format_err!("linear recovery commit lock poisoned"))?;
-                                    let log_key = mapped_source.storage_coordination_key()?;
-                                    crate::runtime::vm::TMemory::reconcile_capture_rollbacks(
-                                        &config, owner.clone(), &recovered.tmemory_undo_rollbacks,
-                                        recovered.tmemory_size_winners.iter().map(|s| s.new_pages).max(), &[log_key],
-                                    )?;
-                                }
+                            if !recovered.tmemory_undo_rollbacks.is_empty()
+                                || !recovered.tmemory_size_winners.is_empty()
+                            {
+                                let commit_lock = shared.tmemory_commit_lock();
+                                let _linear = commit_lock.write().map_err(|_| {
+                                    crate::format_err!("linear recovery commit lock poisoned")
+                                })?;
+                                let log_key = mapped_source.storage_coordination_key()?;
+                                crate::runtime::vm::TMemory::reconcile_capture_rollbacks(
+                                    &config,
+                                    owner.clone(),
+                                    &recovered.tmemory_undo_rollbacks,
+                                    recovered
+                                        .tmemory_size_winners
+                                        .iter()
+                                        .map(|s| s.new_pages)
+                                        .max(),
+                                    &[log_key],
+                                )?;
+                            }
                             Ok((
                                 recovered_object_table,
                                 recovered.committed_file_backed_tmemory_pages()?,
@@ -2157,6 +2241,7 @@ impl StoreOpaque {
                 let prepared_runtime = runtime.prepare_recovered_runtime_install(
                     recovery_runtime,
                     prepared_state.pending_gc(),
+                    rebind_runtime_types,
                     &recovery_admission,
                 )?;
                 let displaced = prepared_runtime.commit_with_local(&recovery_admission, || {

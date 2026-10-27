@@ -1603,6 +1603,11 @@ impl ObjectTable {
         self.slots.len()
     }
 
+    #[cfg(test)]
+    pub(crate) fn metadata_entry_count_for_test(&self) -> usize {
+        self.slots.entries.len()
+    }
+
     /// Restore the durable allocation frontier even when the highest historical
     /// IDs have no surviving winner. Advancing sparse metadata allocates no slots.
     pub(crate) fn observe_object_allocation_frontier(&mut self, frontier: u64) -> Result<()> {

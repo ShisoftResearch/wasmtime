@@ -25,6 +25,21 @@ pub(crate) struct ControlRetirementCursor {
     pending: Option<SourceRetirementToken>,
 }
 
+impl ControlRetirementCursor {
+    /// Keep the same native/runtime exclusion while a completed retirement
+    /// hands off to an optional forget-only seal. Failure retains preparation.
+    pub(crate) fn into_capture(
+        &mut self,
+        permit: &PersistentGcRegionPermit,
+    ) -> Result<crate::runtime::vm::block_region::CaptureBarrier<'static>> {
+        ensure!(
+            self.next == self.candidates.len() && self.pending.is_none(),
+            "control retirement is not completely acknowledged"
+        );
+        self.preparation.into_capture(permit)
+    }
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct ControlRetirementReport {
     pub(crate) work: usize,
@@ -92,15 +107,7 @@ impl TxDurableLog {
         while let Some((id, entry)) = runtime.next_persistent_directory_candidate(after)? {
             let entry = entry.context("resident retirement metadata disappeared")?;
             if let Some(source) = &entry.record_source {
-                let extent = self
-                    .describe_gc_object_extent(PersistentRecoveredRecordLocation {
-                        object_id: id,
-                        version: entry.record_version,
-                        data_block: source.location.data_block,
-                        data_offset: source.location.data_offset,
-                        record_len: source.location.record_len,
-                    })?
-                    .address();
+                let extent = self.describe_gc_resident_object_extent(&entry)?.address();
                 ensure!(
                     extent.object == id.object_index && extent.version == entry.record_version,
                     "resident retirement source identity mismatch"
@@ -109,10 +116,25 @@ impl TxDurableLog {
                     let mapped = view
                         .mapped_region_source()
                         .context("resident retirement source is unmapped")?;
+                    let len = usize::try_from(extent.len)?;
+                    let physical = (extent.block as usize)
+                        .checked_mul(view.block_size())
+                        .and_then(|n| n.checked_add(extent.offset as usize))
+                        .context("resident retirement source offset overflow")?;
                     ensure!(
-                        mapped.storage_coordination_key()?
-                            == source.mapped_source.storage_coordination_key()?,
-                        "resident retirement source backing mismatch"
+                        mapped
+                            .storage_coordination_key_for_range(physical, len)?
+                            .context("retirement backend lacks physical range identity")?
+                            == source
+                                .mapped_source
+                                .storage_coordination_key_for_range(
+                                    usize::try_from(source.location.data_record_offset)?,
+                                    len
+                                )?
+                                .context(
+                                    "retirement resident source lacks physical range identity"
+                                )?,
+                        "resident retirement source backing or offset mismatch"
                     );
                     Ok(())
                 })?;

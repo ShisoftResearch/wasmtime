@@ -575,3 +575,5 @@ fn advancing_application_cut_requires_more_commits_but_relocation_stays_zero() {
 mod v4;
 
 mod forgetting;
+
+mod empty_pgc;

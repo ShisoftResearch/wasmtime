@@ -75,23 +75,41 @@ impl MappedChunkScope {
     }
 
     pub(crate) fn contains_source(&self, source: &PersistentObjectRecordSource) -> Result<bool> {
-        // Slice identity distinguishes cloned files with equal UUIDs and equal
-        // local offsets. Arc wrapper identity does not: fresh wrappers around
-        // the same mapping must match. No bytes are dereferenced after callback.
-        let base = self.base_address()?;
-        let record = mapped_address(
-            &*source.mapped_source,
-            usize::try_from(source.location.data_record_offset)?,
-        )?;
-        let Some(delta) = record.checked_sub(base) else {
-            return Ok(false);
-        };
         let capacity = (self.chunk.blocks as usize)
             .checked_mul(BLOCK_SIZE)
             .context("cleanup capacity overflow")?;
         let len = usize::try_from(source.location.record_len)?
             .checked_add(24)
             .context("cleanup record length overflow")?;
+        let base_offset = (self.chunk.chunk as usize)
+            .checked_mul(BLOCK_SIZE)
+            .context("cleanup offset overflow")?;
+        let source_offset = usize::try_from(source.location.data_record_offset)?;
+        match (
+            self.source
+                .storage_coordination_key_for_range(base_offset, capacity)?,
+            source
+                .mapped_source
+                .storage_coordination_key_for_range(source_offset, len)?,
+        ) {
+            (Some((backing, base)), Some((other, record))) => {
+                let Some(delta) = record.checked_sub(base) else {
+                    return Ok(false);
+                };
+                return Ok(
+                    backing == other && delta.checked_add(len).is_some_and(|end| end <= capacity)
+                );
+            }
+            (None, None) => {}
+            _ => return Ok(false),
+        }
+        // Non-file sources still require identical mapped slices. Physical
+        // identity lookup errors above always propagate without this path.
+        let base = self.base_address()?;
+        let record = mapped_address(&*source.mapped_source, source_offset)?;
+        let Some(delta) = record.checked_sub(base) else {
+            return Ok(false);
+        };
         Ok(delta.checked_add(len).is_some_and(|end| end <= capacity))
     }
 
@@ -112,10 +130,38 @@ impl MappedChunkScope {
             return Ok(false);
         }
         self.validate_current()?;
+        let delta = ((reference.block - self.chunk.chunk) as usize)
+            .checked_mul(BLOCK_SIZE)
+            .and_then(|n| n.checked_add(reference.offset as usize))
+            .context("cleanup record address overflow")?;
+        let expected_offset = (reference.block as usize)
+            .checked_mul(BLOCK_SIZE)
+            .and_then(|n| n.checked_add(reference.offset as usize))
+            .context("cleanup physical offset overflow")?;
+        match (
+            self.source
+                .storage_coordination_key_for_range(expected_offset, reference.len as usize)?,
+            source.mapped_source.storage_coordination_key_for_range(
+                usize::try_from(source.location.data_record_offset)?,
+                reference.len as usize,
+            )?,
+        ) {
+            (Some(expected), Some(actual)) => {
+                return Ok(expected == actual && self.contains_source(source)?);
+            }
+            (None, None) => {}
+            _ => {
+                ensure!(
+                    source.location.data_block != reference.block
+                        || source.location.data_offset != reference.offset,
+                    "cleaner cannot resolve equal local addresses without a shared backing namespace"
+                );
+                return Ok(false);
+            }
+        }
         if !self.contains_source(source)? {
-            // A separate mapping can alias the same physical file. Without a
-            // backing namespace certificate, equal local addresses cannot be
-            // treated as proof of supersession by the retirement caller.
+            // Unauthenticated sources can alias a file through distinct maps.
+            // Equal numeric addresses alone cannot prove supersession.
             ensure!(
                 source.location.data_block != reference.block
                     || source.location.data_offset != reference.offset,
@@ -123,10 +169,6 @@ impl MappedChunkScope {
             );
             return Ok(false);
         }
-        let delta = ((reference.block - self.chunk.chunk) as usize)
-            .checked_mul(BLOCK_SIZE)
-            .and_then(|n| n.checked_add(reference.offset as usize))
-            .context("cleanup record address overflow")?;
         let expected = self
             .base_address()?
             .checked_add(delta)

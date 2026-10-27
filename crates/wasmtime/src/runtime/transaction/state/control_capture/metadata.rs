@@ -126,6 +126,24 @@ impl MetadataSnapshot {
                     stream,
                     persist::PAGED_GC_STREAM | GC_CONTROL_STREAM | GC_CARRIER_STREAM
                 ) {
+                    if stream == persist::PAGED_GC_STREAM
+                        && end.last_log.is_none()
+                        && end.next_log_sequence == 0
+                        && end.next_object_data_sequence == 0
+                        && end.next_undo_data_sequence == 0
+                        && prior.is_none_or(|s| {
+                            matches!(s.state, CapturedStreamState::GenesisRetained { .. })
+                        })
+                    {
+                        // Explicit future maintenance membership is not a cut:
+                        // its first real allocation must still begin at zero.
+                        streams.push(CapturedStream {
+                            scope,
+                            stream,
+                            state: genesis(observed, None),
+                        });
+                        continue;
+                    }
                     if scope.region != 0 && matches!(stream, GC_CONTROL_STREAM | GC_CARRIER_STREAM)
                     {
                         // Older complete inventories can explicitly include an
@@ -412,6 +430,14 @@ impl MetadataSnapshot {
                 keys.extend(allocator.assigned.iter().filter_map(|(lease, bound)| {
                     (*bound == Some(scope)).then_some(lease.stream_id())
                 }));
+                // Any cohort region can first receive GC pages, raw copies or
+                // relocation proofs after this seal. Declare their genuine
+                // unallocated state now; absence grants no prefix authority.
+                keys.extend([
+                    persist::PAGED_GC_STREAM,
+                    persist::GC_COPY_STREAM,
+                    persist::GC_RELOCATION_STREAM,
+                ]);
                 // Even a first publication needs explicit empty observations
                 // for its control/carrier namespaces. These are allocation
                 // intents and supply no prefix or ordinary-commit authority.
@@ -447,9 +473,9 @@ impl MetadataSnapshot {
                             previous_discharge: observed.previous_discharge,
                         });
                     } else {
-                        // Only an authenticated scoped RAM lease or the two
-                        // future publisher namespaces can reach this case. A
-                        // raw physical stream is never inferred absent here.
+                        // Only an authenticated scoped RAM lease or an explicit
+                        // future maintenance namespace reaches this case. A raw
+                        // physical stream is never inferred absent here.
                         if is_application_log_stream(stream) {
                             ensure!(
                                 stream < allocator.next_stream_id,

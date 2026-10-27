@@ -3,6 +3,7 @@
 #![allow(dead_code)]
 
 pub(crate) use super::recovery::control::capture_nonobjects::CapturedNonobjects;
+pub(crate) use super::recovery::control::semantic::StreamForgettingWitness;
 pub(crate) use super::recovery::control::semantic::is_prefix_eligible_stream;
 pub(crate) use super::recovery::control_activation::{
     ActivatedRecovery, ControlRegionRecoveryInput, ProtectedUncoveredLps, SelectedCopyMetadata,
@@ -21,8 +22,9 @@ pub(crate) use execution_owner::{StorageExecutionOwner, check_storage_execution_
 mod append_policy;
 pub(crate) use append_policy::NativeMutationGuard;
 pub(crate) use append_policy::{
-    AppendPolicyRevision, AppendPolicySlot, CaptureBarrier, OwnedAppendLease, PreparationExclusion,
-    PreparedControlInstall, restore_control_cohort,
+    AppendPolicyRevision, AppendPolicySlot, CaptureBarrier, OwnedAppendLease,
+    PendingControlRecovery, PendingRecoveryAdoption, PreparationExclusion, PreparedControlInstall,
+    lookup_pending_control_cohort, restore_control_cohort,
 };
 mod append_receipt;
 pub(crate) use append_receipt::NativeLogAppendReceipt;
@@ -32,7 +34,7 @@ mod control_reservation;
 mod control_retirement;
 pub(crate) use control_reservation::{
     ControlRegionWriter, ControlReservation, ControlReservationRegion, ControlRetryOutcome,
-    ControlSuccessorRequest, VerifiedControlPublication,
+    ControlSpaceDeficit, ControlSuccessorRequest, PendingNativeRegion, VerifiedControlPublication,
 };
 mod gc_copy;
 pub(crate) use gc_copy::RawCopyReservation;
@@ -908,6 +910,20 @@ impl DurableMappedBytes for FileBackedMapping {
 }
 
 impl MappedRegionSource for FileBackedMapping {
+    fn storage_coordination_key_for_range(
+        &self,
+        offset: usize,
+        len: usize,
+    ) -> Result<Option<(StorageCoordinationKey, usize)>> {
+        ensure!(
+            offset.checked_add(len).is_some_and(|end| end <= self.len()),
+            "mapped backing identity range out of bounds"
+        );
+        Ok(Some((
+            FileBackedMapping::storage_coordination_key(self)?,
+            offset,
+        )))
+    }
     fn backing_lifetime_pin(&self) -> Result<Arc<StorageBackingPin>> {
         FileBackedMapping::backing_lifetime_pin(self)
     }
@@ -2341,6 +2357,15 @@ pub(crate) const LINE_FREE: u8 = 0;
 pub(crate) const LINE_MARKED: u8 = 1;
 
 pub(crate) trait MappedRegionSource: core::fmt::Debug + Send + Sync {
+    /// Authenticate the actual backing and its local offset for a source range.
+    /// Composite virtual offsets must resolve to a single physical segment.
+    fn storage_coordination_key_for_range(
+        &self,
+        _offset: usize,
+        _len: usize,
+    ) -> Result<Option<(StorageCoordinationKey, usize)>> {
+        Ok(None)
+    }
     fn backing_lifetime_pin(&self) -> Result<Arc<StorageBackingPin>> {
         bail!("mapped source has no authenticated backing lifetime pin")
     }

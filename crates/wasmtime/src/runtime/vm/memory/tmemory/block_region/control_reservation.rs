@@ -12,6 +12,10 @@ use super::*;
 use crate::runtime::transaction::persist::gc_control::ControlScope;
 use crate::runtime::transaction::persist::gc_control_writer::ControlPublicationPlan;
 use std::fmt;
+mod pending_registration;
+mod pending_transport;
+pub(super) use pending_registration::{PendingControlRegistration, PendingCursorHint};
+pub(crate) use pending_transport::PendingNativeRegion;
 mod retry;
 pub(crate) use retry::ControlRetryOutcome;
 use retry::ReservedWriteMode;
@@ -82,13 +86,13 @@ pub(crate) struct ControlRecordPlacement {
 /// retain this preimage until every planned allocation has been consumed.
 #[derive(Debug)]
 pub(crate) struct ControlRegionPlan {
-    scope: ControlScope,
+    pub(super) scope: ControlScope,
     original_metas: Vec<BlockMeta>,
     original_used: Vec<u32>,
     original_streams: BTreeMap<u32, StreamState>,
     original_headers: BTreeMap<u32, ControlHeaderSnapshot>,
-    claims: Vec<ControlExtentClaim>,
-    successors: Vec<usize>,
+    pub(super) claims: Vec<ControlExtentClaim>,
+    pub(super) successors: Vec<usize>,
     records: Vec<ControlRecordPlacement>,
     final_streams: BTreeMap<u32, StreamState>,
 }
@@ -113,8 +117,8 @@ pub(super) struct ControlPlanningRegion<'a> {
 /// every region atomically before this can become a write reservation.
 #[derive(Debug)]
 pub(crate) struct ControlCohortPlan {
-    publication: ControlPublicationPlan,
-    regions: BTreeMap<u32, ControlRegionPlan>,
+    pub(super) publication: ControlPublicationPlan,
+    pub(super) regions: BTreeMap<u32, ControlRegionPlan>,
 }
 impl ControlCohortPlan {
     pub(super) fn prepare(
@@ -653,14 +657,14 @@ pub(crate) enum ControlRegionWriter<'a> {
 #[must_use]
 pub(crate) struct ControlReservation<'gc> {
     pub(super) barrier: append_policy::CaptureBarrier<'gc>,
-    reader: crate::runtime::transaction::persist::GcPageReader,
-    cohort: ControlCohortPlan,
-    extent_order: Vec<(u32, usize)>,
-    next_extent: usize,
-    next_record: usize,
-    failed: bool,
-    last_receipt: Option<NativeLogAppendReceipt>,
-    seal_stabilized: bool,
+    pub(super) reader: crate::runtime::transaction::persist::GcPageReader,
+    pub(super) cohort: Arc<ControlCohortPlan>,
+    pub(super) extent_order: Vec<(u32, usize)>,
+    pub(super) next_extent: usize,
+    pub(super) next_record: usize,
+    pub(super) failed: bool,
+    pub(super) last_receipt: Option<NativeLogAppendReceipt>,
+    pub(super) seal_stabilized: bool,
 }
 impl<'gc> ControlReservation<'gc> {
     pub(crate) fn reserve(
@@ -759,7 +763,7 @@ impl<'gc> ControlReservation<'gc> {
                 "reserved control LP txid frontier changed"
             );
         }
-        let cohort = ControlCohortPlan::prepare(publication, &inputs)?;
+        let cohort = Arc::new(ControlCohortPlan::prepare(publication, &inputs)?);
         for input in &inputs {
             cohort.regions[&input.region].validate_snapshot(
                 &input.view,
@@ -777,6 +781,18 @@ impl<'gc> ControlReservation<'gc> {
             extent_order
                 .extend((plan.successors.len()..plan.claims.len()).map(|claim| (region, claim)));
         }
+        let revisions = cohort
+            .regions
+            .values()
+            .map(|p| Ok((p.scope, barrier.revision(p.scope.region)?)))
+            .collect::<Result<Vec<_>>>()?;
+        let registration = PendingControlRegistration::new(
+            cohort.clone(),
+            reader.clone(),
+            participants,
+            &revisions,
+        )?;
+        barrier.register_control_plan(registration)?;
         Ok(Self {
             barrier: barrier_slot
                 .take()
@@ -819,9 +835,10 @@ impl<'gc> ControlReservation<'gc> {
         let (scope, claim) = self
             .next_extent()
             .context("all reserved extents initialized")?;
-        let access = self.barrier.access(scope.region)?;
-        // An error after this point must not make another attempt usable.
+        // Registration precedes every possible physical preparation.
         self.failed = true;
+        self.note_pending_cursor(true);
+        let access = self.barrier.access(scope.region)?;
         let plan = &self.cohort.regions[&scope.region];
         match writer {
             ControlRegionWriter::File(native) => {
@@ -833,6 +850,7 @@ impl<'gc> ControlReservation<'gc> {
         }
         self.next_extent += 1;
         self.failed = false;
+        self.note_pending_cursor(false);
         Ok(())
     }
     /// Data and its header are flushed/fenced before the LP; exact LP bytes
@@ -857,8 +875,9 @@ impl<'gc> ControlReservation<'gc> {
         let scope = record.scope();
         let geometry = &self.cohort.regions[&scope.region];
         let placement = geometry.records[self.next_record];
-        let access = self.barrier.access(scope.region)?;
         self.failed = true;
+        self.note_pending_cursor(true);
+        let access = self.barrier.access(scope.region)?;
         let receipt = match writer {
             ControlRegionWriter::File(native) => {
                 native.append_control_record(&access, geometry, placement, record)?
@@ -871,6 +890,7 @@ impl<'gc> ControlReservation<'gc> {
         self.last_receipt = Some(receipt);
         self.next_record += 1;
         self.failed = false;
+        self.note_pending_cursor(false);
         Ok(receipt)
     }
     /// Kept under exclusion for the caller's selected-head/closure readback.
@@ -1069,6 +1089,9 @@ impl<'gc> ControlReservation<'gc> {
             .as_ref()
             .context("control reservation already consumed")?;
         reservation.barrier.validate_reader(&reservation.reader)?;
+        reservation
+            .barrier
+            .validate_control_plan(&reservation.cohort)?;
         ensure!(
             (!reservation.failed
                 && reservation.next_record == reservation.publication().records().len())
@@ -1335,5 +1358,15 @@ impl ControlReservation<'_> {
         }
         self.seal_stabilized = true;
         Ok(())
+    }
+}
+
+impl ControlReservation<'_> {
+    fn note_pending_cursor(&self, in_flight: bool) {
+        self.barrier.note_control_cursor(PendingCursorHint {
+            next_extent: self.next_extent,
+            next_record: self.next_record,
+            in_flight,
+        });
     }
 }

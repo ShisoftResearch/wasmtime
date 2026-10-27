@@ -29,10 +29,17 @@ history. Source pins, exact generations and retained dependencies protect reuse.
 The accepted checkpoint passed 1,908 default and 2,050 MVCC tests, with zero
 failures and 11 ignored in each. See [runtime details](2026-10-27-scan-gc-runtime.md)
 and [exact evidence](gc-evidence/2026-10-27-control-retirement-runtime.json).
-The plan remains active: dropped-publication rediscovery, automatic descriptor
-forgetting, copy reuse, safe space reserves, sustained workloads and complete
-cost measurements still require implementation/verification. Earlier inactive-
-control descriptions in the design history are superseded by this checkpoint.
+The next checkpoint adds retained-publication rediscovery, automatic descriptor
+forgetting, unchanged-copy reuse and checked space refusal. Forty-round physical
+reuse/reopen workloads pass on one and two regions, in default and MVCC, with
+4/8 live objects and records above 64 KiB. See the
+[resume/reuse evidence](gc-evidence/2026-10-27-resume-reuse-runtime.json).
+Those initial workloads use tmpfs-backed files and establish finite reuse and
+protocol behavior, not SSD performance or power-loss durability.
+An additional 160 MVCC rounds pass on the persistent ext4 filesystem with the
+same structural results. The plan remains active: a complete allocation/cost
+ledger and larger scaling still need completion. Earlier inactive-
+control descriptions in the design history are superseded by these checkpoints.
 
 ## Objective and scope
 
@@ -103,7 +110,9 @@ instrumentation remains explicitly open.
 Acceptance: recovery succeeds after physical removal/reuse of obsolete source
 and history, preserves all committed live objects and aliases, rejects corrupt or
 ambiguous authority, and needs no separately persisted lookup mapping. Startup
-scan cost is measured and may scale with storage. This milestone is incomplete.
+scan cost is measured and may scale with storage. Scan-recovery correctness and
+finite physical-reuse qualification are active; complete cost/scaling evidence
+remains open.
 
 ## 3. Keep the resident table and runtime lifetimes correct
 

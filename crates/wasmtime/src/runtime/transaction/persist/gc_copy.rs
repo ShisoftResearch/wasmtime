@@ -559,6 +559,96 @@ impl TxDurableLog {
     ) -> Result<GcObjectExtent> {
         self.storage.describe_gc_object_extent(location)
     }
+
+    /// Resolve a resident source by its actual backing and file offset. Live
+    /// publications use region-local coordinates; merged recovery sources use
+    /// cohort coordinates. Numeric blocks alone cannot distinguish those two
+    /// namespaces, nor authenticate a second mapping of the same file.
+    pub(crate) fn describe_gc_resident_object_extent(
+        &self,
+        entry: &crate::runtime::transaction::object_directory::PersistentObjectDirectoryEntry,
+    ) -> Result<GcObjectExtent> {
+        let source = entry
+            .record_source
+            .as_ref()
+            .context("resident object has no durable source")?;
+        let location = &source.location;
+        let block_size = crate::runtime::vm::block_region::BLOCK_SIZE;
+        let encoded_offset = u64::from(location.data_block)
+            .checked_mul(u64::try_from(block_size)?)
+            .and_then(|n| n.checked_add(u64::from(location.data_offset)))
+            .context("resident source offset overflow")?;
+        ensure!(
+            location.data_offset < u32::try_from(block_size)?
+                && encoded_offset == location.data_record_offset,
+            "resident source coordinate fields disagree"
+        );
+        let len = usize::try_from(
+            location
+                .record_len
+                .checked_add(24)
+                .context("resident record length overflow")?,
+        )?;
+        let (key, physical) = source
+            .mapped_source
+            .storage_coordination_key_for_range(usize::try_from(location.data_record_offset)?, len)?
+            .context("resident source lacks physical range identity")?;
+        let reader = self.gc_page_reader()?;
+        let mut block_base = 0usize;
+        let mut resolved = None;
+        for region in 0..reader.region_count()? {
+            let (blocks, matches) = reader.with_region_view(region, |view| {
+                ensure!(
+                    view.block_size() == block_size,
+                    "resident source block geometry mismatch"
+                );
+                let mapped = view
+                    .mapped_region_source()
+                    .context("resident source region is unmapped")?;
+                let (region_key, origin) = mapped
+                    .storage_coordination_key_for_range(0, 0)?
+                    .context("resident region lacks physical range identity")?;
+                ensure!(
+                    origin == 0,
+                    "resident region mapping has an unsupported file origin"
+                );
+                if region_key == key {
+                    // Authenticate the entire record range against this exact
+                    // region before allowing the backend to inspect its header.
+                    ensure!(
+                        mapped.storage_coordination_key_for_range(physical, len)?
+                            == Some((key.clone(), physical)),
+                        "resident source range differs from region backing"
+                    );
+                    Ok((view.num_blocks(), true))
+                } else {
+                    Ok((view.num_blocks(), false))
+                }
+            })?;
+            if matches {
+                ensure!(
+                    resolved.is_none(),
+                    "resident source backing is ambiguous in cohort"
+                );
+                let block = block_base
+                    .checked_add(physical / block_size)
+                    .context("resident virtual block overflow")?;
+                resolved = Some(PersistentRecoveredRecordLocation {
+                    object_id: entry.object_id,
+                    version: entry.record_version,
+                    data_block: u32::try_from(block)?,
+                    data_offset: u32::try_from(physical % block_size)?,
+                    record_len: location.record_len,
+                });
+            }
+            block_base = block_base
+                .checked_add(blocks)
+                .context("resident cohort extent overflow")?;
+        }
+        self.describe_gc_object_extent(
+            resolved.context("resident source backing is outside cohort")?,
+        )
+    }
     /// Called under quiescent GC admission after the failed maintenance cursor
     /// has been dropped. No abandoned scratch bytes become commit evidence.
     pub(crate) fn refresh_after_gc_failure(&mut self) -> Result<()> {

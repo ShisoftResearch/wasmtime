@@ -1,0 +1,1018 @@
+{
+  "format": "transaction-gc-physical-qualification-summary-v1",
+  "ledger": {
+    "path": "/home/shisoft/.cache/wasmtime-gc-measurements/resume-reuse-2026-10-27/ext4-mvcc-physical.jsonl",
+    "sha256": "f7e940cc5cd4607fdcd1e6f2760f7fb87466df72af6ff64a8650ba6bfd7d20ac",
+    "bytes": 54689041,
+    "rows": 170,
+    "complete": true
+  },
+  "run": {
+    "actual_fixed_live_populations": [
+      4,
+      8
+    ],
+    "array_length": 4096,
+    "backends": [
+      "file",
+      "multi"
+    ],
+    "build_environment": {
+      "CARGO_BUILD_JOBS": null,
+      "CARGO_NET_OFFLINE": "true",
+      "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target"
+    },
+    "compiled_relevant_features": [
+      "std",
+      "runtime",
+      "cranelift",
+      "wat",
+      "gc",
+      "gc-copying",
+      "gc-drc",
+      "gc-null",
+      "transaction",
+      "transaction-mvcc",
+      "transaction-cc-lockbased"
+    ],
+    "declared_bounds": {
+      "current_chunks": "population",
+      "mapped_blocks_per_region": 128,
+      "record_cells": "8 * population + 64",
+      "table_metadata_entries": "2 * population + 8"
+    },
+    "format": "transaction-gc-physical-stress-v1",
+    "provenance": null,
+    "record": "run",
+    "scope": "finite sustained workload, no extrapolated storage/RAM bound; generation observer and physical snapshots add scenario overhead; process RSS/HWM includes observer/guest/recovery and prior rounds; no component RSS/device traffic claim",
+    "settings": {
+      "array_factor": 16,
+      "cases": [
+        "unchanged_heap",
+        "few_updates",
+        "root_removal",
+        "churn",
+        "large_roots",
+        "large_array",
+        "cycle_graph"
+      ],
+      "gc": {
+        "max_slices": 16,
+        "metadata_cache_bytes": null,
+        "metadata_work": 16384,
+        "slice_bytes": 65536,
+        "slice_work": 1024,
+        "slices_per_batch": 8
+      },
+      "log_block_bytes": 524288,
+      "log_blocks": 128,
+      "max_calls": 100000,
+      "rounds": 40,
+      "seed": 1,
+      "sizes": [
+        4,
+        8
+      ],
+      "updates": 2
+    },
+    "source_commit_at_execution": "f4c7e7f03ab568b3e2a70bcbc04e302ea8ce290b",
+    "source_status_at_execution": "M crates/wasmtime/src/runtime/store.rs\n M crates/wasmtime/src/runtime/transaction/durable_gc_integration_tests.rs\n M crates/wasmtime/src/runtime/transaction/durable_gc_measurement_tests.rs\n M crates/wasmtime/src/runtime/transaction/object_table.rs\n M crates/wasmtime/src/runtime/transaction/object_table/chunk_cleanup.rs\n M crates/wasmtime/src/runtime/transaction/object_table/chunk_cleanup_tests.rs\n M crates/wasmtime/src/runtime/transaction/persist.rs\n M crates/wasmtime/src/runtime/transaction/persist/control_retirement.rs\n M crates/wasmtime/src/runtime/transaction/persist/gc_copy.rs\n M crates/wasmtime/src/runtime/transaction/persist/gc_copy/context.rs\n M crates/wasmtime/src/runtime/transaction/persist/gc_copy/origin_index.rs\n M crates/wasmtime/src/runtime/transaction/persist_region_set.rs\n M crates/wasmtime/src/runtime/transaction/region_runtime.rs\n M crates/wasmtime/src/runtime/transaction/region_runtime/recovered_install.rs\n M crates/wasmtime/src/runtime/transaction/state.rs\n M crates/wasmtime/src/runtime/transaction/state/control_capture.rs\n M crates/wasmtime/src/runtime/transaction/state/control_capture/metadata.rs\n M crates/wasmtime/src/runtime/transaction/state/control_capture/tests.rs\n M crates/wasmtime/src/runtime/transaction/state/recovered_install.rs\n M crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs\n M crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/append_policy.rs\n M crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/append_policy/capture.rs\n M crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/append_policy/capture/installation.rs\n M crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/control_reservation.rs\n M crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/control_reservation/retry.rs\n M crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/control_reservation/verification_tests.rs\n M crates/wasmtime/src/runtime/vm/memory/tmemory/recovery.rs\n M crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/semantic.rs\n M crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/semantic/forget.rs\n M crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/semantic/tests.rs\n M docs/shisoft/2026-10-26-persistent-gc-completion-plan.md\n M docs/shisoft/2026-10-27-scan-gc-runtime.md\n M tests/transaction_gc_measurements/README.md\n?? crates/wasmtime/src/runtime/transaction/allocation_measurement.rs\n?? crates/wasmtime/src/runtime/transaction/durable_gc_integration_tests/\n?? crates/wasmtime/src/runtime/transaction/durable_gc_measurement_tests/physical.rs\n?? crates/wasmtime/src/runtime/transaction/durable_gc_measurement_tests/physical/\n?? crates/wasmtime/src/runtime/transaction/persist/control_forget.rs\n?? crates/wasmtime/src/runtime/transaction/persist/pending_recovery.rs\n?? crates/wasmtime/src/runtime/transaction/state/control_capture/forget_source_guard_tests.rs\n?? crates/wasmtime/src/runtime/transaction/state/control_capture/forget_tests.rs\n?? crates/wasmtime/src/runtime/transaction/state/control_capture/resident_extent_tests.rs\n?? crates/wasmtime/src/runtime/transaction/state/control_capture/reuse_tests.rs\n?? crates/wasmtime/src/runtime/transaction/state/control_capture/space_tests.rs\n?? crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/append_policy/capture/pending.rs\n?? crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/append_policy/capture/pending/\n?? crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/control_reservation/pending_registration.rs\n?? crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/control_reservation/pending_transport.rs\n?? crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/semantic/empty_pgc.rs\n?? crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/semantic/tests/empty_pgc.rs\n?? docs/shisoft/gc-evidence/2026-10-27-resume-reuse-default-physical.json\n?? docs/shisoft/gc-evidence/2026-10-27-resume-reuse-mvcc-physical.json\n?? docs/shisoft/gc-evidence/2026-10-27-resume-reuse-sources.json",
+    "test_binary": "/home/shisoft/Dropbox/Code/Research/wasmtime/target/debug/build/wasmtime/5ca35f043b5f674a/out/wasmtime-5ca35f043b5f674a"
+  },
+  "compiled_source_binding": {
+    "manifest": "docs/shisoft/gc-evidence/2026-10-27-resume-reuse-sources.json",
+    "manifest_sha256": "97110a13369af81d18722c1dc7b81fedf269e59edd1391b88bc581798806d7bd",
+    "configuration": "mvcc",
+    "binary_sha256": "25182a924e79847559ee20ec86b8a1efbd66136142dc734aeb129dbd1c5ed4bb",
+    "compiled_input_count": 396
+  },
+  "compiled_source_binding_status": "Same unchanged libtest binary/compiled inputs as full MVCC suite and tmpfs qualification; rechecked by parent",
+  "cases": [
+    {
+      "backend": "file",
+      "population": 4,
+      "rounds": 40,
+      "setup_gc_cycles": 1,
+      "measurement_gc_cycles": 40,
+      "qualification": true,
+      "physical_sample_occurrences": 1635,
+      "sample_occurrences_note": "includes repeated aggregate endpoint snapshots; extrema unaffected; no claim of distinct measurements",
+      "sampled_component_ranges": {
+        "mapped_bytes": {
+          "min": 67108864,
+          "max": 67108864
+        },
+        "total_blocks": {
+          "min": 128,
+          "max": 128
+        },
+        "occupied_payload_blocks": {
+          "min": 2,
+          "max": 25
+        },
+        "free_blocks": {
+          "min": 99,
+          "max": 122
+        },
+        "payload_free_blocks": {
+          "min": 99,
+          "max": 122
+        },
+        "retired_blocks": {
+          "min": 0,
+          "max": 11
+        },
+        "payload_retired_blocks": {
+          "min": 0,
+          "max": 11
+        },
+        "metadata_blocks": {
+          "min": 4,
+          "max": 4
+        },
+        "runtime_records": {
+          "min": 4,
+          "max": 5
+        },
+        "runtime_encoded_record_bytes": {
+          "min": 82272,
+          "max": 82368
+        },
+        "runtime_inner_record_bytes": {
+          "min": 82176,
+          "max": 82248
+        },
+        "runtime_distinct_backing_chunks": {
+          "min": 1,
+          "max": 3
+        },
+        "table_actual_metadata_entries": {
+          "min": 4,
+          "max": 5
+        },
+        "table_logical_slot_length": {
+          "min": 4,
+          "max": 44
+        },
+        "heap_record_cells": {
+          "min": 4,
+          "max": 19
+        },
+        "heap_occupied_cells": {
+          "min": 4,
+          "max": 19
+        },
+        "heap_cell_bytes": {
+          "min": 2560,
+          "max": 5120
+        },
+        "heap_owned_payload_bytes": {
+          "min": 0,
+          "max": 0
+        },
+        "heap_volatile_backing_bytes": {
+          "min": 0,
+          "max": 2097152
+        },
+        "heap_volatile_encoded_bytes": {
+          "min": 0,
+          "max": 168
+        },
+        "heap_arena_metadata_bytes": {
+          "min": 408,
+          "max": 263632
+        }
+      },
+      "gc_call_totals_including_setup": {
+        "slices": 11411,
+        "durable_batches": 82,
+        "durable_metadata_bytes": 1045054,
+        "copied_bytes": 3365472,
+        "copied_objects": 84,
+        "control_capture_encoded_bytes": 127260,
+        "control_capture_encoded_records": 410,
+        "control_capture_synchronous_nanos": 228138979,
+        "control_capture_rollback_bytes": 0,
+        "control_retired_bytes": 312999936,
+        "reused_copy_certificates": 80,
+        "control_forget_batches": 39,
+        "elapsed_ns": 6391955162,
+        "api_calls": 736,
+        "retired_chunk_events": 318
+      },
+      "gc_call_application_io_totals": {
+        "dax_operations_excluded": 0,
+        "fence_all_attempted_calls": 0,
+        "fence_all_successful_calls": 0,
+        "fence_data_attempted_calls": 6150,
+        "fence_data_successful_calls": 6150,
+        "flush_attempted_calls": 6150,
+        "flush_attempted_expanded_page_bytes": 617406464,
+        "flush_attempted_requested_bytes": 596988024,
+        "flush_expanded_page_bytes": 617406464,
+        "flush_msync_attempted_argument_bytes": 597659632,
+        "flush_msync_attempted_calls": 6150,
+        "flush_msync_successful_argument_bytes": 597659632,
+        "flush_msync_successful_calls": 6150,
+        "flush_successful_calls": 6150,
+        "flush_successful_requested_bytes": 596988024,
+        "mapping_registry_overflow_calls": 0,
+        "read_attempted_bytes": 159853178,
+        "read_attempted_calls": 1643604,
+        "read_successful_bytes": 159853178,
+        "read_successful_calls": 1643604,
+        "registered_mappings": 0,
+        "write_adjacent_transitions": 820,
+        "write_attempted_bytes": 4874626,
+        "write_attempted_calls": 8381,
+        "write_backward_transitions": 4665,
+        "write_mapping_switches": 0,
+        "write_nonadjacent_transitions": 7561,
+        "write_overlap_previous_calls": 0,
+        "write_successful_bytes": 4874626,
+        "write_successful_calls": 8381
+      },
+      "whole_scenario_application_io": {
+        "dax_operations_excluded": 0,
+        "fence_all_attempted_calls": 0,
+        "fence_all_successful_calls": 0,
+        "fence_data_attempted_calls": 6776,
+        "fence_data_successful_calls": 6776,
+        "flush_attempted_calls": 9333,
+        "flush_attempted_expanded_page_bytes": 744378368,
+        "flush_attempted_requested_bytes": 712684488,
+        "flush_expanded_page_bytes": 744378368,
+        "flush_msync_attempted_argument_bytes": 715012056,
+        "flush_msync_attempted_calls": 9333,
+        "flush_msync_successful_argument_bytes": 715012056,
+        "flush_msync_successful_calls": 9333,
+        "flush_successful_calls": 9333,
+        "flush_successful_requested_bytes": 712684488,
+        "mapping_registry_overflow_calls": 0,
+        "read_attempted_bytes": 515283086,
+        "read_attempted_calls": 5596642,
+        "read_successful_bytes": 515283086,
+        "read_successful_calls": 5596642,
+        "registered_mappings": 41,
+        "write_adjacent_transitions": 952,
+        "write_attempted_bytes": 10354370,
+        "write_attempted_calls": 9067,
+        "write_backward_transitions": 4965,
+        "write_mapping_switches": 39,
+        "write_nonadjacent_transitions": 8075,
+        "write_overlap_previous_calls": 1,
+        "write_successful_bytes": 10354370,
+        "write_successful_calls": 9067
+      },
+      "scenario_elapsed_ns": 14602111123,
+      "round_elapsed_ns_total": 13556422234,
+      "reopen_elapsed_ns_total": 303197942,
+      "per_call_physical_observation_elapsed_ns_total": 279142501,
+      "generation_reuse": {
+        "distinct_reused_block_keys": 24,
+        "observed_generation_advances": 586,
+        "observer_tracked_block_keys": 128,
+        "scope": "same durable incarnation/region/block across observations; generation advances, not inferred file growth or device writes"
+      },
+      "final_storage": {
+        "allocated_bytes": 1871872,
+        "allocation_source": "Unix st_blocks * 512; filesystem allocation, not device writes",
+        "files": [
+          {
+            "allocated_bytes": 1867776,
+            "logical_bytes": 67108864,
+            "name": "log"
+          },
+          {
+            "allocated_bytes": 4096,
+            "logical_bytes": 906,
+            "name": "log.module"
+          }
+        ],
+        "logical_bytes": 67109770
+      },
+      "final_process_memory": {
+        "gc_component_peak_bytes": null,
+        "hwm_bytes": 90652672,
+        "rss_bytes": 90652672,
+        "scope": "whole process; HWM is cumulative since process start",
+        "source": "/proc/self/status VmRSS and VmHWM; kernel kB multiplied by 1024",
+        "status": "supported"
+      },
+      "validation": {
+        "checks_per_round": 3,
+        "slots_per_check": 4096,
+        "guest_calls_per_check": [
+          10
+        ],
+        "all_round_checks_confirmed": true
+      }
+    },
+    {
+      "backend": "file",
+      "population": 8,
+      "rounds": 40,
+      "setup_gc_cycles": 1,
+      "measurement_gc_cycles": 40,
+      "qualification": true,
+      "physical_sample_occurrences": 1881,
+      "sample_occurrences_note": "includes repeated aggregate endpoint snapshots; extrema unaffected; no claim of distinct measurements",
+      "sampled_component_ranges": {
+        "mapped_bytes": {
+          "min": 67108864,
+          "max": 67108864
+        },
+        "total_blocks": {
+          "min": 128,
+          "max": 128
+        },
+        "occupied_payload_blocks": {
+          "min": 2,
+          "max": 33
+        },
+        "free_blocks": {
+          "min": 91,
+          "max": 122
+        },
+        "payload_free_blocks": {
+          "min": 91,
+          "max": 122
+        },
+        "retired_blocks": {
+          "min": 0,
+          "max": 19
+        },
+        "payload_retired_blocks": {
+          "min": 0,
+          "max": 19
+        },
+        "metadata_blocks": {
+          "min": 4,
+          "max": 4
+        },
+        "runtime_records": {
+          "min": 8,
+          "max": 13
+        },
+        "runtime_encoded_record_bytes": {
+          "min": 82656,
+          "max": 83136
+        },
+        "runtime_inner_record_bytes": {
+          "min": 82464,
+          "max": 82824
+        },
+        "runtime_distinct_backing_chunks": {
+          "min": 1,
+          "max": 7
+        },
+        "table_actual_metadata_entries": {
+          "min": 8,
+          "max": 13
+        },
+        "table_logical_slot_length": {
+          "min": 8,
+          "max": 208
+        },
+        "heap_record_cells": {
+          "min": 8,
+          "max": 47
+        },
+        "heap_occupied_cells": {
+          "min": 8,
+          "max": 47
+        },
+        "heap_cell_bytes": {
+          "min": 2560,
+          "max": 10240
+        },
+        "heap_owned_payload_bytes": {
+          "min": 0,
+          "max": 0
+        },
+        "heap_volatile_backing_bytes": {
+          "min": 0,
+          "max": 2097152
+        },
+        "heap_volatile_encoded_bytes": {
+          "min": 0,
+          "max": 424
+        },
+        "heap_arena_metadata_bytes": {
+          "min": 408,
+          "max": 263632
+        }
+      },
+      "gc_call_totals_including_setup": {
+        "slices": 13371,
+        "durable_batches": 82,
+        "durable_metadata_bytes": 1048846,
+        "copied_bytes": 3381216,
+        "copied_objects": 248,
+        "control_capture_encoded_bytes": 219212,
+        "control_capture_encoded_records": 574,
+        "control_capture_synchronous_nanos": 322161579,
+        "control_capture_rollback_bytes": 0,
+        "control_retired_bytes": 480772096,
+        "reused_copy_certificates": 80,
+        "control_forget_batches": 39,
+        "elapsed_ns": 8552890532,
+        "api_calls": 859,
+        "retired_chunk_events": 478
+      },
+      "gc_call_application_io_totals": {
+        "dax_operations_excluded": 0,
+        "fence_all_attempted_calls": 0,
+        "fence_all_successful_calls": 0,
+        "fence_data_attempted_calls": 8414,
+        "fence_data_successful_calls": 8414,
+        "flush_attempted_calls": 8414,
+        "flush_attempted_expanded_page_bytes": 963764224,
+        "flush_attempted_requested_bytes": 936783704,
+        "flush_expanded_page_bytes": 963764224,
+        "flush_msync_attempted_argument_bytes": 937976848,
+        "flush_msync_attempted_calls": 8414,
+        "flush_msync_successful_argument_bytes": 937976848,
+        "flush_msync_successful_calls": 8414,
+        "flush_successful_calls": 8414,
+        "flush_successful_requested_bytes": 936783704,
+        "mapping_registry_overflow_calls": 0,
+        "read_attempted_bytes": 193250938,
+        "read_attempted_calls": 2110120,
+        "read_successful_bytes": 193250938,
+        "read_successful_calls": 2110120,
+        "registered_mappings": 0,
+        "write_adjacent_transitions": 820,
+        "write_attempted_bytes": 5162530,
+        "write_attempted_calls": 10965,
+        "write_backward_transitions": 6446,
+        "write_mapping_switches": 0,
+        "write_nonadjacent_transitions": 10145,
+        "write_overlap_previous_calls": 0,
+        "write_successful_bytes": 5162530,
+        "write_successful_calls": 10965
+      },
+      "whole_scenario_application_io": {
+        "dax_operations_excluded": 0,
+        "fence_all_attempted_calls": 0,
+        "fence_all_successful_calls": 0,
+        "fence_data_attempted_calls": 11132,
+        "fence_data_successful_calls": 11132,
+        "flush_attempted_calls": 24107,
+        "flush_attempted_expanded_page_bytes": 1562292224,
+        "flush_attempted_requested_bytes": 1478288424,
+        "flush_expanded_page_bytes": 1562292224,
+        "flush_msync_attempted_argument_bytes": 1489671880,
+        "flush_msync_attempted_calls": 24107,
+        "flush_msync_successful_argument_bytes": 1489671880,
+        "flush_msync_successful_calls": 24107,
+        "flush_successful_calls": 24107,
+        "flush_successful_requested_bytes": 1478288424,
+        "mapping_registry_overflow_calls": 0,
+        "read_attempted_bytes": 1221072990,
+        "read_attempted_calls": 8972272,
+        "read_successful_bytes": 1221072990,
+        "read_successful_calls": 8972272,
+        "registered_mappings": 41,
+        "write_adjacent_transitions": 952,
+        "write_attempted_bytes": 23824418,
+        "write_attempted_calls": 13747,
+        "write_backward_transitions": 7878,
+        "write_mapping_switches": 39,
+        "write_nonadjacent_transitions": 12755,
+        "write_overlap_previous_calls": 1,
+        "write_successful_bytes": 23824418,
+        "write_successful_calls": 13747
+      },
+      "scenario_elapsed_ns": 22063347392,
+      "round_elapsed_ns_total": 20859569903,
+      "reopen_elapsed_ns_total": 387233454,
+      "per_call_physical_observation_elapsed_ns_total": 345912225,
+      "generation_reuse": {
+        "distinct_reused_block_keys": 32,
+        "observed_generation_advances": 898,
+        "observer_tracked_block_keys": 128,
+        "scope": "same durable incarnation/region/block across observations; generation advances, not inferred file growth or device writes"
+      },
+      "final_storage": {
+        "allocated_bytes": 2654208,
+        "allocation_source": "Unix st_blocks * 512; filesystem allocation, not device writes",
+        "files": [
+          {
+            "allocated_bytes": 2650112,
+            "logical_bytes": 67108864,
+            "name": "log"
+          },
+          {
+            "allocated_bytes": 4096,
+            "logical_bytes": 906,
+            "name": "log.module"
+          }
+        ],
+        "logical_bytes": 67109770
+      },
+      "final_process_memory": {
+        "gc_component_peak_bytes": null,
+        "hwm_bytes": 91684864,
+        "rss_bytes": 91684864,
+        "scope": "whole process; HWM is cumulative since process start",
+        "source": "/proc/self/status VmRSS and VmHWM; kernel kB multiplied by 1024",
+        "status": "supported"
+      },
+      "validation": {
+        "checks_per_round": 3,
+        "slots_per_check": 4096,
+        "guest_calls_per_check": [
+          18
+        ],
+        "all_round_checks_confirmed": true
+      }
+    },
+    {
+      "backend": "multi",
+      "population": 4,
+      "rounds": 40,
+      "setup_gc_cycles": 1,
+      "measurement_gc_cycles": 40,
+      "qualification": true,
+      "physical_sample_occurrences": 2357,
+      "sample_occurrences_note": "includes repeated aggregate endpoint snapshots; extrema unaffected; no claim of distinct measurements",
+      "sampled_component_ranges": {
+        "mapped_bytes": {
+          "min": 134217728,
+          "max": 134217728
+        },
+        "total_blocks": {
+          "min": 256,
+          "max": 256
+        },
+        "occupied_payload_blocks": {
+          "min": 4,
+          "max": 33
+        },
+        "free_blocks": {
+          "min": 212,
+          "max": 244
+        },
+        "payload_free_blocks": {
+          "min": 212,
+          "max": 244
+        },
+        "retired_blocks": {
+          "min": 0,
+          "max": 21
+        },
+        "payload_retired_blocks": {
+          "min": 0,
+          "max": 21
+        },
+        "metadata_blocks": {
+          "min": 8,
+          "max": 8
+        },
+        "runtime_records": {
+          "min": 4,
+          "max": 5
+        },
+        "runtime_encoded_record_bytes": {
+          "min": 82272,
+          "max": 82368
+        },
+        "runtime_inner_record_bytes": {
+          "min": 82176,
+          "max": 82248
+        },
+        "runtime_distinct_backing_chunks": {
+          "min": 2,
+          "max": 4
+        },
+        "table_actual_metadata_entries": {
+          "min": 4,
+          "max": 6
+        },
+        "table_logical_slot_length": {
+          "min": 5,
+          "max": 45
+        },
+        "heap_record_cells": {
+          "min": 4,
+          "max": 22
+        },
+        "heap_occupied_cells": {
+          "min": 4,
+          "max": 22
+        },
+        "heap_cell_bytes": {
+          "min": 2560,
+          "max": 5120
+        },
+        "heap_owned_payload_bytes": {
+          "min": 0,
+          "max": 0
+        },
+        "heap_volatile_backing_bytes": {
+          "min": 0,
+          "max": 2097152
+        },
+        "heap_volatile_encoded_bytes": {
+          "min": 0,
+          "max": 200
+        },
+        "heap_arena_metadata_bytes": {
+          "min": 408,
+          "max": 263632
+        }
+      },
+      "gc_call_totals_including_setup": {
+        "slices": 17022,
+        "durable_batches": 82,
+        "durable_metadata_bytes": 1045966,
+        "copied_bytes": 3365472,
+        "copied_objects": 84,
+        "control_capture_encoded_bytes": 160988,
+        "control_capture_encoded_records": 492,
+        "control_capture_synchronous_nanos": 410342768,
+        "control_capture_rollback_bytes": 0,
+        "control_retired_bytes": 372768768,
+        "reused_copy_certificates": 80,
+        "control_forget_batches": 37,
+        "elapsed_ns": 7781985256,
+        "api_calls": 1097,
+        "retired_chunk_events": 395
+      },
+      "gc_call_application_io_totals": {
+        "dax_operations_excluded": 0,
+        "fence_all_attempted_calls": 0,
+        "fence_all_successful_calls": 0,
+        "fence_data_attempted_calls": 7105,
+        "fence_data_successful_calls": 7105,
+        "flush_attempted_calls": 7026,
+        "flush_attempted_expanded_page_bytes": 691740672,
+        "flush_attempted_requested_bytes": 668326800,
+        "flush_expanded_page_bytes": 691740672,
+        "flush_msync_attempted_argument_bytes": 669075944,
+        "flush_msync_attempted_calls": 7026,
+        "flush_msync_successful_argument_bytes": 669075944,
+        "flush_msync_successful_calls": 7026,
+        "flush_successful_calls": 7026,
+        "flush_successful_requested_bytes": 668326800,
+        "mapping_registry_overflow_calls": 0,
+        "read_attempted_bytes": 257247502,
+        "read_attempted_calls": 2336429,
+        "read_successful_bytes": 257247502,
+        "read_successful_calls": 2336429,
+        "registered_mappings": 0,
+        "write_adjacent_transitions": 841,
+        "write_attempted_bytes": 4958114,
+        "write_attempted_calls": 9385,
+        "write_backward_transitions": 5261,
+        "write_mapping_switches": 265,
+        "write_nonadjacent_transitions": 8502,
+        "write_overlap_previous_calls": 0,
+        "write_successful_bytes": 4958114,
+        "write_successful_calls": 9385
+      },
+      "whole_scenario_application_io": {
+        "dax_operations_excluded": 0,
+        "fence_all_attempted_calls": 0,
+        "fence_all_successful_calls": 0,
+        "fence_data_attempted_calls": 8083,
+        "fence_data_successful_calls": 8083,
+        "flush_attempted_calls": 12736,
+        "flush_attempted_expanded_page_bytes": 834797568,
+        "flush_attempted_requested_bytes": 791084592,
+        "flush_expanded_page_bytes": 834797568,
+        "flush_msync_attempted_argument_bytes": 794480488,
+        "flush_msync_attempted_calls": 12736,
+        "flush_msync_successful_argument_bytes": 794480488,
+        "flush_msync_successful_calls": 12736,
+        "flush_successful_calls": 12736,
+        "flush_successful_requested_bytes": 791084592,
+        "mapping_registry_overflow_calls": 0,
+        "read_attempted_bytes": 947498298,
+        "read_attempted_calls": 8531707,
+        "read_successful_bytes": 947498298,
+        "read_successful_calls": 8531707,
+        "registered_mappings": 166,
+        "write_adjacent_transitions": 1104,
+        "write_attempted_bytes": 12621666,
+        "write_attempted_calls": 10221,
+        "write_backward_transitions": 5569,
+        "write_mapping_switches": 312,
+        "write_nonadjacent_transitions": 9032,
+        "write_overlap_previous_calls": 3,
+        "write_successful_bytes": 12621666,
+        "write_successful_calls": 10221
+      },
+      "scenario_elapsed_ns": 18729051453,
+      "round_elapsed_ns_total": 17168825902,
+      "reopen_elapsed_ns_total": 521662684,
+      "per_call_physical_observation_elapsed_ns_total": 827426057,
+      "generation_reuse": {
+        "distinct_reused_block_keys": 34,
+        "observed_generation_advances": 694,
+        "observer_tracked_block_keys": 256,
+        "scope": "same durable incarnation/region/block across observations; generation advances, not inferred file growth or device writes"
+      },
+      "final_storage": {
+        "allocated_bytes": 3727360,
+        "allocation_source": "Unix st_blocks * 512; filesystem allocation, not device writes",
+        "files": [
+          {
+            "allocated_bytes": 1765376,
+            "logical_bytes": 67108864,
+            "name": "one"
+          },
+          {
+            "allocated_bytes": 1957888,
+            "logical_bytes": 67108864,
+            "name": "zero"
+          },
+          {
+            "allocated_bytes": 4096,
+            "logical_bytes": 906,
+            "name": "zero.module"
+          }
+        ],
+        "logical_bytes": 134218634
+      },
+      "final_process_memory": {
+        "gc_component_peak_bytes": null,
+        "hwm_bytes": 95997952,
+        "rss_bytes": 95166464,
+        "scope": "whole process; HWM is cumulative since process start",
+        "source": "/proc/self/status VmRSS and VmHWM; kernel kB multiplied by 1024",
+        "status": "supported"
+      },
+      "validation": {
+        "checks_per_round": 3,
+        "slots_per_check": 4096,
+        "guest_calls_per_check": [
+          10
+        ],
+        "all_round_checks_confirmed": true
+      }
+    },
+    {
+      "backend": "multi",
+      "population": 8,
+      "rounds": 40,
+      "setup_gc_cycles": 1,
+      "measurement_gc_cycles": 40,
+      "qualification": true,
+      "physical_sample_occurrences": 2615,
+      "sample_occurrences_note": "includes repeated aggregate endpoint snapshots; extrema unaffected; no claim of distinct measurements",
+      "sampled_component_ranges": {
+        "mapped_bytes": {
+          "min": 134217728,
+          "max": 134217728
+        },
+        "total_blocks": {
+          "min": 256,
+          "max": 256
+        },
+        "occupied_payload_blocks": {
+          "min": 4,
+          "max": 41
+        },
+        "free_blocks": {
+          "min": 196,
+          "max": 244
+        },
+        "payload_free_blocks": {
+          "min": 196,
+          "max": 244
+        },
+        "retired_blocks": {
+          "min": 0,
+          "max": 33
+        },
+        "payload_retired_blocks": {
+          "min": 0,
+          "max": 33
+        },
+        "metadata_blocks": {
+          "min": 8,
+          "max": 8
+        },
+        "runtime_records": {
+          "min": 8,
+          "max": 13
+        },
+        "runtime_encoded_record_bytes": {
+          "min": 82656,
+          "max": 83136
+        },
+        "runtime_inner_record_bytes": {
+          "min": 82464,
+          "max": 82824
+        },
+        "runtime_distinct_backing_chunks": {
+          "min": 2,
+          "max": 8
+        },
+        "table_actual_metadata_entries": {
+          "min": 8,
+          "max": 14
+        },
+        "table_logical_slot_length": {
+          "min": 9,
+          "max": 209
+        },
+        "heap_record_cells": {
+          "min": 8,
+          "max": 50
+        },
+        "heap_occupied_cells": {
+          "min": 8,
+          "max": 50
+        },
+        "heap_cell_bytes": {
+          "min": 2560,
+          "max": 10240
+        },
+        "heap_owned_payload_bytes": {
+          "min": 0,
+          "max": 0
+        },
+        "heap_volatile_backing_bytes": {
+          "min": 0,
+          "max": 2097152
+        },
+        "heap_volatile_encoded_bytes": {
+          "min": 0,
+          "max": 456
+        },
+        "heap_arena_metadata_bytes": {
+          "min": 408,
+          "max": 263632
+        }
+      },
+      "gc_call_totals_including_setup": {
+        "slices": 19022,
+        "durable_batches": 82,
+        "durable_metadata_bytes": 1051570,
+        "copied_bytes": 3381216,
+        "copied_objects": 248,
+        "control_capture_encoded_bytes": 268040,
+        "control_capture_encoded_records": 656,
+        "control_capture_synchronous_nanos": 530011598,
+        "control_capture_rollback_bytes": 0,
+        "control_retired_bytes": 544735232,
+        "reused_copy_certificates": 80,
+        "control_forget_batches": 39,
+        "elapsed_ns": 10064248295,
+        "api_calls": 1226,
+        "retired_chunk_events": 559
+      },
+      "gc_call_application_io_totals": {
+        "dax_operations_excluded": 0,
+        "fence_all_attempted_calls": 0,
+        "fence_all_successful_calls": 0,
+        "fence_data_attempted_calls": 9473,
+        "fence_data_successful_calls": 9473,
+        "flush_attempted_calls": 9391,
+        "flush_attempted_expanded_page_bytes": 1050996736,
+        "flush_attempted_requested_bytes": 1020707024,
+        "flush_expanded_page_bytes": 1050996736,
+        "flush_msync_attempted_argument_bytes": 1021997576,
+        "flush_msync_attempted_calls": 9391,
+        "flush_msync_successful_argument_bytes": 1021997576,
+        "flush_msync_successful_calls": 9391,
+        "flush_successful_calls": 9391,
+        "flush_successful_requested_bytes": 1020707024,
+        "mapping_registry_overflow_calls": 0,
+        "read_attempted_bytes": 292325874,
+        "read_attempted_calls": 2837377,
+        "read_successful_bytes": 292325874,
+        "read_successful_calls": 2837377,
+        "registered_mappings": 0,
+        "write_adjacent_transitions": 839,
+        "write_attempted_bytes": 5288950,
+        "write_attempted_calls": 12097,
+        "write_backward_transitions": 7112,
+        "write_mapping_switches": 267,
+        "write_nonadjacent_transitions": 11216,
+        "write_overlap_previous_calls": 0,
+        "write_successful_bytes": 5288950,
+        "write_successful_calls": 12097
+      },
+      "whole_scenario_application_io": {
+        "dax_operations_excluded": 0,
+        "fence_all_attempted_calls": 0,
+        "fence_all_successful_calls": 0,
+        "fence_data_attempted_calls": 12867,
+        "fence_data_successful_calls": 12867,
+        "flush_attempted_calls": 33960,
+        "flush_attempted_expanded_page_bytes": 1691615232,
+        "flush_attempted_requested_bytes": 1570557168,
+        "flush_expanded_page_bytes": 1691615232,
+        "flush_msync_attempted_argument_bytes": 1586310072,
+        "flush_msync_attempted_calls": 33960,
+        "flush_msync_successful_argument_bytes": 1586310072,
+        "flush_msync_successful_calls": 33960,
+        "flush_successful_calls": 33960,
+        "flush_successful_requested_bytes": 1570557168,
+        "mapping_registry_overflow_calls": 0,
+        "read_attempted_bytes": 2038639154,
+        "read_attempted_calls": 13013835,
+        "read_successful_bytes": 2038639154,
+        "read_successful_calls": 13013835,
+        "registered_mappings": 166,
+        "write_adjacent_transitions": 1102,
+        "write_attempted_bytes": 26134646,
+        "write_attempted_calls": 15029,
+        "write_backward_transitions": 8552,
+        "write_mapping_switches": 314,
+        "write_nonadjacent_transitions": 13842,
+        "write_overlap_previous_calls": 3,
+        "write_successful_bytes": 26134646,
+        "write_successful_calls": 15029
+      },
+      "scenario_elapsed_ns": 28107311269,
+      "round_elapsed_ns_total": 26348594829,
+      "reopen_elapsed_ns_total": 670858415,
+      "per_call_physical_observation_elapsed_ns_total": 971053404,
+      "generation_reuse": {
+        "distinct_reused_block_keys": 50,
+        "observed_generation_advances": 1006,
+        "observer_tracked_block_keys": 256,
+        "scope": "same durable incarnation/region/block across observations; generation advances, not inferred file growth or device writes"
+      },
+      "final_storage": {
+        "allocated_bytes": 5459968,
+        "allocation_source": "Unix st_blocks * 512; filesystem allocation, not device writes",
+        "files": [
+          {
+            "allocated_bytes": 2613248,
+            "logical_bytes": 67108864,
+            "name": "one"
+          },
+          {
+            "allocated_bytes": 2842624,
+            "logical_bytes": 67108864,
+            "name": "zero"
+          },
+          {
+            "allocated_bytes": 4096,
+            "logical_bytes": 906,
+            "name": "zero.module"
+          }
+        ],
+        "logical_bytes": 134218634
+      },
+      "final_process_memory": {
+        "gc_component_peak_bytes": null,
+        "hwm_bytes": 98992128,
+        "rss_bytes": 96890880,
+        "scope": "whole process; HWM is cumulative since process start",
+        "source": "/proc/self/status VmRSS and VmHWM; kernel kB multiplied by 1024",
+        "status": "supported"
+      },
+      "validation": {
+        "checks_per_round": 3,
+        "slots_per_check": 4096,
+        "guest_calls_per_check": [
+          18
+        ],
+        "all_round_checks_confirmed": true
+      }
+    }
+  ],
+  "interpretation": {
+    "physical": "per-block durable metadata sampled before/after every GC API call, including max-slices returns; Metadata is a subset of raw state counts; payload_* excludes Metadata; mapped capacity is not allocated disk bytes or RSS",
+    "current_records": "resident Runtime current versions, not an independent liveness trace; encoded bytes include each outer24-byte header, inner bytes exclude it",
+    "heap": "actual Store heap counters/capacities only; excludes Runtime/source leases/control/GCworkspaces/backend/library/observer allocations; counters and internal peaks may reset on Store reopen",
+    "peaks": "sampled maxima/minima only, may miss transient changes within API calls; logical slot length is high-water, actual metadata entries measured separately",
+    "gc_totals": "sum report fields across setup plus40 full cycles, not unique certificates/objects; control encoding includes retries, reused certificates are validated carry-forward not writes, forget batches are installed control successors",
+    "io": "GC-call counters are nested subset of whole-scenario counters; never add them. Actual application Mapping methods only; flush requested/page-expanded/msync argument bytes and fences retained separately; neither are actual device traffic",
+    "timing": "GC elapsed excludes physical observations; scenario includes setup/mutation/fullvalidation/reopen/observer/drop. Observer total shown only for per-call before/after observations, not all snapshot/otherobserver work",
+    "memory": "RSS current/HWM process-wide; HWM cumulative across prior cases, not GC component attribution",
+    "limits": "finite declared workload/capacity success only; no whole-runtime/storage asymptotic bound claim; original Wasmtime/WasmGC unchanged"
+  },
+  "unsupported": {
+    "actual_device_bytes": null,
+    "gc_component_rss_bytes": null,
+    "owner_total_peak_bytes": null,
+    "unmeasured_component_memory_bytes": null
+  },
+  "build_command_provenance": {
+    "cargo_jobs": 4,
+    "offline": true,
+    "note": "explicit -j4 in executed command; CARGO_BUILD_JOBS environment was unset"
+  },
+  "filesystem_context": {
+    "storage_dir": "/home/shisoft/.cache/wasmtime-gc-storage",
+    "observed_at_utc": "2026-10-27T10:49:11.999399+00:00",
+    "df_T": "Filesystem     Type  1K-blocks       Used Available Use% Mounted on\n/dev/nvme2n1p2 ext4 1920641288 1811601512  11402812 100% /\n",
+    "filesystem": "ext4",
+    "observed_device": "/dev/nvme2n1p2",
+    "scope": "actual parent-selected storage directory on ext4; not tmpfs. Device durability, device traffic and power-loss behavior are not measured. Parent will bind exact run command/source manifest."
+  },
+  "terminal_log": {
+    "path": "/tmp/transaction-gc-physical-qualification-ext4-mvcc.log",
+    "sha256": "a1b519d1b4a006dbb162d594cd55f39949de8c75f49307a4b56e363a9621cf81",
+    "result": "1 passed; 0 failed; 0 ignored",
+    "test_elapsed_seconds": 83.53
+  }
+}
