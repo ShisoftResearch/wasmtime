@@ -1388,3 +1388,24 @@ All were corrected without relaxing publication, generation or cleanup validatio
 The original Wasmtime/WasmGC collector directories remain unchanged. Safe control
 publication, complete rollover/reserves, production recovery activation, receipt
 binding, remaining region support and comprehensive measurements are still open.
+
+### Finite stream-descriptor forgetting extension
+
+Independently reproduced and verified **40/40** expected outcomes: 12 positive
+checks, 16 unsafe controls and 12 reachability witnesses. All 44 live/frozen
+inputs, the TLC jar and 40 log hashes match the completed report.
+[Exact evidence](gc-evidence/2026-10-26-stream-forgetting-model.json) is preserved.
+
+The extension permits omission only after previous committed authority already
+tolerates complete absence, all three physical header roles are durably retired,
+assignments/pins and semantic dependencies are discharged, and the global name
+floor/cumulative count are carried forward. It explores two names, two cycles
+and four seals in one scope, including delayed headerless leases, partial
+retirement, lost acknowledgments and missing-newest rejection. It has no durable
+per-name tombstone. Semantic discharge and atomic seal closure remain explicit
+abstractions; fairness and finite bounds do not establish a general storage bound.
+
+The gate is accepted for dependent implementation within these limits. The prior
+68-check stream-birth gate is unchanged. Runtime still requires cumulative
+inventory union; no descriptor omission has been enabled. Immutable layout/PGC
+rollover and live canonical origin dependencies remain separate obligations.

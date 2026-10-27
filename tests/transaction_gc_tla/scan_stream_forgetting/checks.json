@@ -1,0 +1,310 @@
+[
+  {
+    "name": "OrdinarySafe",
+    "module": "StreamForgetting.tla",
+    "config": "OrdinarySafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "OrdinaryLiveness",
+    "module": "StreamForgetting.tla",
+    "config": "OrdinaryLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "HeaderlessSafe",
+    "module": "StreamForgetting.tla",
+    "config": "HeaderlessSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "HeaderlessLiveness",
+    "module": "StreamForgetting.tla",
+    "config": "HeaderlessLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "PinnedSafe",
+    "module": "StreamForgetting.tla",
+    "config": "PinnedSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "PinnedLiveness",
+    "module": "StreamForgetting.tla",
+    "config": "PinnedLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "CopySafe",
+    "module": "StreamForgetting.tla",
+    "config": "CopySafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "CopyLiveness",
+    "module": "StreamForgetting.tla",
+    "config": "CopyLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "MissingnewestSafe",
+    "module": "StreamForgetting.tla",
+    "config": "MissingnewestSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "SurvivorSafe",
+    "module": "StreamForgetting.tla",
+    "config": "SurvivorSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "OmitBeforeDurableRetirement",
+    "module": "StreamForgetting.tla",
+    "config": "OmitBeforeDurableRetirement.cfg",
+    "category": "negative",
+    "expect": "invariant",
+    "invariant": "Safe"
+  },
+  {
+    "name": "RetireBeforeAuthority",
+    "module": "StreamForgetting.tla",
+    "config": "RetireBeforeAuthority.cfg",
+    "category": "negative",
+    "expect": "invariant",
+    "invariant": "Safe"
+  },
+  {
+    "name": "IgnoreHeaderlessLease",
+    "module": "StreamForgetting.tla",
+    "config": "IgnoreHeaderlessLease.cfg",
+    "category": "negative",
+    "expect": "invariant",
+    "invariant": "Safe"
+  },
+  {
+    "name": "IgnoreLivePin",
+    "module": "StreamForgetting.tla",
+    "config": "IgnoreLivePin.cfg",
+    "category": "negative",
+    "expect": "invariant",
+    "invariant": "Safe"
+  },
+  {
+    "name": "IgnoreLiveCopyOrigin",
+    "module": "StreamForgetting.tla",
+    "config": "IgnoreLiveCopyOrigin.cfg",
+    "category": "negative",
+    "expect": "invariant",
+    "invariant": "Safe"
+  },
+  {
+    "name": "ReacquirePinDuringRetirement",
+    "module": "StreamForgetting.tla",
+    "config": "ReacquirePinDuringRetirement.cfg",
+    "category": "negative",
+    "expect": "invariant",
+    "invariant": "Safe"
+  },
+  {
+    "name": "InvalidOldAuthorityAbsence",
+    "module": "StreamForgetting.tla",
+    "config": "InvalidOldAuthorityAbsence.cfg",
+    "category": "negative",
+    "expect": "invariant",
+    "invariant": "Safe"
+  },
+  {
+    "name": "RegressGlobalFloor",
+    "module": "StreamForgetting.tla",
+    "config": "RegressGlobalFloor.cfg",
+    "category": "negative",
+    "expect": "invariant",
+    "invariant": "Safe"
+  },
+  {
+    "name": "RegressCumulativeCount",
+    "module": "StreamForgetting.tla",
+    "config": "RegressCumulativeCount.cfg",
+    "category": "negative",
+    "expect": "invariant",
+    "invariant": "Safe"
+  },
+  {
+    "name": "FallbackMissingNewest",
+    "module": "StreamForgetting.tla",
+    "config": "FallbackMissingNewest.cfg",
+    "category": "negative",
+    "expect": "invariant",
+    "invariant": "Safe"
+  },
+  {
+    "name": "AcceptStaleLease",
+    "module": "StreamForgetting.tla",
+    "config": "AcceptStaleLease.cfg",
+    "category": "negative",
+    "expect": "invariant",
+    "invariant": "Safe"
+  },
+  {
+    "name": "AcceptSurvivingUnknownBelowF",
+    "module": "StreamForgetting.tla",
+    "config": "AcceptSurvivingUnknownBelowF.cfg",
+    "category": "negative",
+    "expect": "invariant",
+    "invariant": "Safe"
+  },
+  {
+    "name": "ReclaimPriorBeforeReplacement",
+    "module": "StreamForgetting.tla",
+    "config": "ReclaimPriorBeforeReplacement.cfg",
+    "category": "negative",
+    "expect": "invariant",
+    "invariant": "Safe"
+  },
+  {
+    "name": "WitnessRepeatedCycles",
+    "module": "StreamForgetting.tla",
+    "config": "WitnessRepeatedCycles.cfg",
+    "category": "reachability",
+    "expect": "invariant",
+    "invariant": "NoRepeated"
+  },
+  {
+    "name": "WitnessOldAuthorityAbsent",
+    "module": "StreamForgetting.tla",
+    "config": "WitnessOldAuthorityAbsent.cfg",
+    "category": "reachability",
+    "expect": "invariant",
+    "invariant": "NoAbsent"
+  },
+  {
+    "name": "WitnessAllThreeRoles",
+    "module": "StreamForgetting.tla",
+    "config": "WitnessAllThreeRoles.cfg",
+    "category": "reachability",
+    "expect": "invariant",
+    "invariant": "NoThreeRoles"
+  },
+  {
+    "name": "WitnessLostAck",
+    "module": "StreamForgetting.tla",
+    "config": "WitnessLostAck.cfg",
+    "category": "reachability",
+    "expect": "invariant",
+    "invariant": "NoLostAck"
+  },
+  {
+    "name": "WitnessHeaderlessForgotten",
+    "module": "StreamForgetting.tla",
+    "config": "WitnessHeaderlessForgotten.cfg",
+    "category": "reachability",
+    "expect": "invariant",
+    "invariant": "NoHeaderless"
+  },
+  {
+    "name": "WitnessPinDrained",
+    "module": "StreamForgetting.tla",
+    "config": "WitnessPinDrained.cfg",
+    "category": "reachability",
+    "expect": "invariant",
+    "invariant": "NoPinDrain"
+  },
+  {
+    "name": "WitnessCopyDischarged",
+    "module": "StreamForgetting.tla",
+    "config": "WitnessCopyDischarged.cfg",
+    "category": "reachability",
+    "expect": "invariant",
+    "invariant": "NoCopyDischarge"
+  },
+  {
+    "name": "WitnessStaleRejected",
+    "module": "StreamForgetting.tla",
+    "config": "WitnessStaleRejected.cfg",
+    "category": "reachability",
+    "expect": "invariant",
+    "invariant": "NoStaleRejected"
+  },
+  {
+    "name": "WitnessMissingNewestRejected",
+    "module": "StreamForgetting.tla",
+    "config": "WitnessMissingNewestRejected.cfg",
+    "category": "reachability",
+    "expect": "invariant",
+    "invariant": "NoMissingRejected"
+  },
+  {
+    "name": "WitnessUnknownBelowFRejected",
+    "module": "StreamForgetting.tla",
+    "config": "WitnessUnknownBelowFRejected.cfg",
+    "category": "reachability",
+    "expect": "invariant",
+    "invariant": "NoUnknownRejected"
+  },
+  {
+    "name": "WitnessCrashBeforeFence",
+    "module": "StreamForgetting.tla",
+    "config": "WitnessCrashBeforeFence.cfg",
+    "category": "reachability",
+    "expect": "invariant",
+    "invariant": "NoCrashPending"
+  },
+  {
+    "name": "OmitLastLogHeader",
+    "module": "StreamForgetting.tla",
+    "config": "OmitLastLogHeader.cfg",
+    "category": "negative",
+    "expect": "invariant",
+    "invariant": "Safe"
+  },
+  {
+    "name": "OmitLastObjectHeader",
+    "module": "StreamForgetting.tla",
+    "config": "OmitLastObjectHeader.cfg",
+    "category": "negative",
+    "expect": "invariant",
+    "invariant": "Safe"
+  },
+  {
+    "name": "OmitLastUndoHeader",
+    "module": "StreamForgetting.tla",
+    "config": "OmitLastUndoHeader.cfg",
+    "category": "negative",
+    "expect": "invariant",
+    "invariant": "Safe"
+  },
+  {
+    "name": "CopyPinnedSafe",
+    "module": "StreamForgetting.tla",
+    "config": "CopyPinnedSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "CopyPinnedLiveness",
+    "module": "StreamForgetting.tla",
+    "config": "CopyPinnedLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "WitnessLiveCopyAndPin",
+    "module": "StreamForgetting.tla",
+    "config": "WitnessLiveCopyAndPin.cfg",
+    "category": "reachability",
+    "expect": "invariant",
+    "invariant": "NoDependencyPresent"
+  }
+]
