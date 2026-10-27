@@ -497,6 +497,12 @@ where
         validation.remap_region(index);
         result
     }
+    fn refresh_after_gc_failure(&mut self) -> Result<()> {
+        for region in &mut self.regions {
+            region.refresh_after_gc_failure()?;
+        }
+        Ok(())
+    }
     fn begin_gc_object_copy(&mut self, mut proof: GcValidatedObject) -> Result<GcObjectCopy> {
         let index = proof.reference().region;
         self.ensure_gc_relocation_region(index)?;

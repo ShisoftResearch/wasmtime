@@ -5065,6 +5065,9 @@ impl TransactionState {
     }
 
     fn recover_gc_maintenance_objects(&mut self, objects: &mut ObjectTable) -> Result<()> {
+        // The failed cycle was dropped before replay. Rebuild allocator state
+        // before starting another copy, releasing only abandoned reservations.
+        self.durable_log.refresh_after_gc_failure()?;
         // Lost acknowledgment may have moved a detached live host/bridge
         // object. Keep its captured root closure until physical sources have
         // been reconciled, rather than tracing only current durable roots.

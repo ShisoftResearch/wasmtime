@@ -364,6 +364,14 @@ fn covered_ordinary_is_excluded_but_same_value_uncovered_equal_version_conflicts
             .is_empty()
     );
     publication(&mut region, 7, global(3), 1, 2, &0u64.to_le_bytes());
+    // A recovery session validates one stable physical snapshot. Reconstruct
+    // the bundle after the append before testing both conflict insertion orders.
+    let bundle = ValidatedControlBundle::read_selected(
+        &GcPageReader::from_region_view(&region.view()).unwrap(),
+        0,
+    )
+    .unwrap()
+    .unwrap();
     for carried_first in [false, true] {
         let mut metadata = NonobjectMetadata::new();
         if carried_first {
@@ -533,4 +541,110 @@ fn mapped_backend_route_requires_only_selected_regions_and_exact_incarnation() {
             .roots
             .is_empty()
     );
+}
+
+fn seal_initial_root(region: &mut FileBackedMemoryBlockRegion) {
+    publication(region, 7, global(3), 1, 1, &0u64.to_le_bytes());
+    let inventory = PhysicalInventory::scan(&region.view(), 0).unwrap();
+    let (boundary, commits) = inventory.untrimmed_boundary(&region.view(), 7).unwrap();
+    let boundary = boundary.unwrap();
+    let closed = ControlLogPosition {
+        block: boundary.log_block,
+        generation: boundary.log_generation,
+        sequence: boundary.block_sequence,
+        entry: boundary.next_entry,
+    };
+    seal_root(
+        region,
+        ControlCut {
+            scope: inventory.scope,
+            stream: 7,
+            closed,
+            final_txid: boundary.final_txid,
+            application_commits: commits,
+            next_object_data_sequence: inventory.streams[&7].next_object_sequence,
+            next_undo_data_sequence: 0,
+            resume: ControlResume::RetainedBoundary(closed),
+        },
+    );
+}
+
+#[test]
+fn born_stream_roots_and_sizes_join_carried_metadata_after_file_reopen() {
+    let (dir, mut region) = fixture();
+    seal_initial_root(&mut region);
+    publication(&mut region, 8, global(3), 2, 1, &43u64.to_le_bytes());
+    let size = crate::runtime::vm::pack_tmemory_size_logical_id(Some(2), 3).unwrap();
+    publication(&mut region, 9, size, 3, 1, &16u64.to_le_bytes());
+    drop(region);
+    let region = FileBackedMemoryBlockRegion::open_for_test(&dir.path().join("nonobject")).unwrap();
+    let bundle = ValidatedControlBundle::read_selected(
+        &GcPageReader::from_region_view(&region.view()).unwrap(),
+        0,
+    )
+    .unwrap()
+    .unwrap();
+    let mut metadata = NonobjectMetadata::new();
+    metadata.include_carried(&bundle).unwrap();
+    scan(&mut metadata, &region, 0, Some(&bundle)).unwrap();
+    let facts = materialize(metadata, &region).unwrap();
+    assert_eq!(facts.roots.len(), 1);
+    assert_eq!(facts.roots[0].version, 2);
+    assert_eq!(facts.roots[0].roots, vec![42]);
+    assert_eq!(facts.sizes.len(), 1);
+    assert_eq!(
+        (
+            facts.sizes[0].owner_instance,
+            facts.sizes[0].memory_index,
+            facts.sizes[0].version,
+            facts.sizes[0].new_pages
+        ),
+        (Some(2), 3, 3, 16)
+    );
+}
+
+#[test]
+fn born_stream_nonobject_rejects_truncated_inventory_instead_of_omitting_values() {
+    let (_dir, mut region) = fixture();
+    seal_initial_root(&mut region);
+    publication(&mut region, 8, global(3), 2, 1, &42u64.to_le_bytes());
+    let bundle = ValidatedControlBundle::read_selected(
+        &GcPageReader::from_region_view(&region.view()).unwrap(),
+        0,
+    )
+    .unwrap()
+    .unwrap();
+    let mut inventory = PhysicalInventory::scan(&region.view(), 0).unwrap();
+    inventory.streams.remove(&8).unwrap();
+    let mut metadata = NonobjectMetadata::new();
+    metadata.include_carried(&bundle).unwrap();
+    let error = metadata
+        .scan_region(&region.view(), 0, &inventory, Some(&bundle))
+        .unwrap_err();
+    assert!(error.to_string().contains("inventory"));
+    assert!(metadata.finish().is_err());
+}
+
+#[test]
+fn born_stream_equal_version_root_conflicts_with_carried_root() {
+    let (_dir, mut region) = fixture();
+    seal_initial_root(&mut region);
+    publication(&mut region, 8, global(3), 1, 1, &0u64.to_le_bytes());
+    let bundle = ValidatedControlBundle::read_selected(
+        &GcPageReader::from_region_view(&region.view()).unwrap(),
+        0,
+    )
+    .unwrap()
+    .unwrap();
+    for carried_first in [false, true] {
+        let mut metadata = NonobjectMetadata::new();
+        if carried_first {
+            metadata.include_carried(&bundle).unwrap();
+            assert!(scan(&mut metadata, &region, 0, Some(&bundle)).is_err());
+        } else {
+            scan(&mut metadata, &region, 0, Some(&bundle)).unwrap();
+            assert!(metadata.include_carried(&bundle).is_err());
+        }
+        assert!(metadata.finish().is_err());
+    }
 }

@@ -8820,7 +8820,7 @@ fn shared_region_runtime_assigns_distinct_log_segments_to_threads() {
 }
 
 #[test]
-fn shared_region_runtime_reuses_released_log_segments() {
+fn shared_region_runtime_issues_fresh_names_after_release() {
     use std::thread;
 
     let runtime = crate::runtime::transaction::TransactionRegionRuntime::new_for_test();
@@ -8839,7 +8839,10 @@ fn shared_region_runtime_reuses_released_log_segments() {
     let first = first.join().unwrap();
 
     assert_eq!(runtime.thread_log_segment_count_for_test().unwrap(), 0);
-    assert_eq!(runtime.free_log_segment_count_for_test().unwrap(), 1);
+    assert_eq!(
+        runtime.next_durable_stream_id_for_test().unwrap(),
+        first + 1
+    );
 
     let second_runtime = runtime.clone();
     let second = thread::spawn(move || {
@@ -8854,9 +8857,12 @@ fn shared_region_runtime_reuses_released_log_segments() {
     });
     let second = second.join().unwrap();
 
-    assert_eq!(second, first);
+    assert!(second > first);
     assert_eq!(runtime.thread_log_segment_count_for_test().unwrap(), 0);
-    assert_eq!(runtime.free_log_segment_count_for_test().unwrap(), 1);
+    assert_eq!(
+        runtime.next_durable_stream_id_for_test().unwrap(),
+        second + 1
+    );
 }
 
 #[test]
@@ -9601,7 +9607,6 @@ fn shared_region_runtime_pre_lp_failure_retires_log_segment() {
     assert!(write.call(&mut store, ()).is_err());
     assert_eq!(current_thread_transaction_for_test(), None);
     assert_eq!(runtime.thread_log_segment_count_for_test().unwrap(), 0);
-    assert_eq!(runtime.free_log_segment_count_for_test().unwrap(), 0);
     let retired = runtime.retired_log_segment_stream_ids_for_test().unwrap();
     assert_eq!(retired.len(), 1);
     let initial_stream_id = retired[0];
@@ -9632,7 +9637,10 @@ fn shared_region_runtime_pre_lp_failure_retires_log_segment() {
 
     assert_ne!(next_stream_id, initial_stream_id);
     assert_eq!(runtime.thread_log_segment_count_for_test().unwrap(), 0);
-    assert_eq!(runtime.free_log_segment_count_for_test().unwrap(), 1);
+    assert_eq!(
+        runtime.next_durable_stream_id_for_test().unwrap(),
+        next_stream_id + 1
+    );
 
     clear_current_thread_transaction_for_test();
 }
@@ -9676,7 +9684,12 @@ fn shared_region_runtime_publication_failure_retires_log_segment() {
     )));
     assert!(events.contains(&RecordingBackendEvent::FlushLog));
     assert_eq!(runtime.thread_log_segment_count_for_test().unwrap(), 0);
-    assert_eq!(runtime.free_log_segment_count_for_test().unwrap(), 0);
+    assert!(
+        runtime
+            .retired_log_segment_stream_ids_for_test()
+            .unwrap()
+            .contains(&first_stream_id)
+    );
 
     let next_runtime = runtime.clone();
     let next = std::thread::spawn(move || {
@@ -9693,7 +9706,10 @@ fn shared_region_runtime_publication_failure_retires_log_segment() {
 
     assert_ne!(next_stream_id, first_stream_id);
     assert_eq!(runtime.thread_log_segment_count_for_test().unwrap(), 0);
-    assert_eq!(runtime.free_log_segment_count_for_test().unwrap(), 1);
+    assert_eq!(
+        runtime.next_durable_stream_id_for_test().unwrap(),
+        next_stream_id + 1
+    );
     clear_current_thread_transaction_for_test();
 }
 
@@ -9725,12 +9741,10 @@ fn shared_region_runtime_commit_path_uses_transaction_id_in_tmemory_undo_tx_meta
         .get_typed_func::<(), ()>(&mut store, "write")
         .unwrap();
 
+    // Capture the name this call will issue. Looking up a fresh thread lease
+    // after commit no longer returns the released transaction's old name.
+    let stream_id = runtime.next_durable_stream_id_for_test().unwrap();
     write.call(&mut store, ()).unwrap();
-
-    let stream_id = runtime
-        .current_thread_log_segment_for_test()
-        .unwrap()
-        .stream_id();
     let next_txid = runtime.allocate_transaction_id_for_test().unwrap();
     let txid = u32::try_from(next_txid.as_raw() - 1).unwrap();
     let entries = store
@@ -17310,7 +17324,12 @@ fn deferred_undo_retirement_prevents_log_stream_reuse() {
             .unwrap()
             .is_some()
     );
-    assert_eq!(runtime.free_log_segment_count_for_test().unwrap(), 0);
+    assert!(
+        runtime
+            .retired_log_segment_stream_ids_for_test()
+            .unwrap()
+            .contains(&stream_id)
+    );
 
     let next_runtime = runtime.clone();
     let next_stream_id = thread::spawn(move || {
@@ -17351,7 +17370,13 @@ fn deferred_undo_retirement_prevents_log_stream_reuse() {
     })
     .join()
     .unwrap();
-    assert_eq!(reclaimed_stream_id, stream_id);
+    assert!(reclaimed_stream_id > next_stream_id);
+    assert!(
+        !runtime
+            .retired_log_segment_stream_ids_for_test()
+            .unwrap()
+            .contains(&stream_id)
+    );
 }
 
 #[test]
@@ -17366,7 +17391,12 @@ fn completed_cleanup_before_stream_retirement_reclaims_on_release() {
     runtime.reclaim_retired_log_segment(stream_id).unwrap();
     runtime.retire_current_thread_log_segment().unwrap();
 
-    assert_eq!(runtime.free_log_segment_count_for_test().unwrap(), 1);
+    assert!(
+        runtime
+            .retired_log_segment_stream_ids_for_test()
+            .unwrap()
+            .is_empty()
+    );
     let reused = runtime
         .current_thread_log_segment_for_test()
         .unwrap()
@@ -17374,7 +17404,7 @@ fn completed_cleanup_before_stream_retirement_reclaims_on_release() {
     runtime
         .release_current_thread_log_segment_for_test()
         .unwrap();
-    assert_eq!(reused, stream_id);
+    assert!(reused > stream_id);
 }
 
 #[test]
@@ -17416,7 +17446,7 @@ fn suspended_uncommitted_transaction_keeps_its_log_segment_assigned() {
     state.restore_transaction(Some(outer)).unwrap();
     state.abort().unwrap();
     assert_eq!(runtime.thread_log_segment_count_for_test().unwrap(), 0);
-    assert_eq!(runtime.free_log_segment_count_for_test().unwrap(), 1);
+    assert!(runtime.next_durable_stream_id_for_test().unwrap() > other_stream.max(outer_stream));
 }
 
 #[test]
@@ -17483,7 +17513,10 @@ fn same_thread_transaction_states_receive_distinct_log_segment_leases() {
     assert_eq!(runtime.thread_log_segment_count_for_test().unwrap(), 1);
     drop(second);
     assert_eq!(runtime.thread_log_segment_count_for_test().unwrap(), 0);
-    assert_eq!(runtime.free_log_segment_count_for_test().unwrap(), 2);
+    assert_eq!(
+        runtime.next_durable_stream_id_for_test().unwrap(),
+        first_stream.max(second_stream) + 1
+    );
 }
 
 #[test]
@@ -17504,7 +17537,12 @@ fn dropping_dirty_state_retires_its_log_segment_lease() {
 
     drop(state);
     assert_eq!(runtime.thread_log_segment_count_for_test().unwrap(), 0);
-    assert_eq!(runtime.free_log_segment_count_for_test().unwrap(), 0);
+    assert!(
+        runtime
+            .retired_log_segment_stream_ids_for_test()
+            .unwrap()
+            .contains(&stream_id)
+    );
 
     let next_runtime = runtime.clone();
     let next_stream = thread::spawn(move || {
@@ -17766,7 +17804,7 @@ fn shared_gc_barrier_reclaims_deferred_undo_after_originating_state_is_dropped()
     runtime
         .release_current_thread_log_segment_for_test()
         .unwrap();
-    assert_eq!(reclaimed, stream_id);
+    assert!(reclaimed > stream_id);
 }
 
 #[test]

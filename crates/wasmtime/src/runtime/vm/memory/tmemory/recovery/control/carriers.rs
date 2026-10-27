@@ -5,28 +5,24 @@
 //! carrier buffers grow with scanned history/batch size. One work unit can read
 //! and decode an entire carrier; this is not a byte-bounded maintenance API.
 
-use super::super::committed_scan::ReplayPosition;
 use super::super::*;
+use super::attempts::{self, ControlAttemptCursor, ControlAttemptMetadata};
+use super::inventory::PhysicalInventory;
 use crate::runtime::transaction::persist::gc_control::{
     ControlBatchAccumulator, ControlCarrier, ControlEnvelope,
 };
 
 pub(crate) const GC_CARRIER_STREAM: u32 = 0x1fff_fff8;
 
-#[derive(Clone, Copy, Debug)]
-struct LocatedCarrier {
-    position: ReplayPosition,
-    entry: TxLogEntry,
-}
-
 #[derive(Debug)]
 pub(crate) struct CarrierScanCursor {
     envelope: ControlEnvelope,
     accumulator: ControlBatchAccumulator,
     block: u32,
-    entry: u32,
-    blocks: BTreeMap<u32, (u32, u32)>,
-    entries: BTreeMap<(u32, u32), LocatedCarrier>,
+    inventory: Option<PhysicalInventory>,
+    scan: ControlAttemptCursor,
+    attempts: Option<Arc<ControlAttemptMetadata>>,
+    ordinal: usize,
     pending_txid: Option<u32>,
     done: bool,
     poisoned: bool,
@@ -40,15 +36,28 @@ impl CarrierScanCursor {
             accumulator: ControlBatchAccumulator::new(envelope.id)?,
             envelope,
             block: 0,
-            entry: 0,
-            blocks: BTreeMap::new(),
-            entries: BTreeMap::new(),
+            inventory: None,
+            scan: ControlAttemptCursor::default(),
+            attempts: None,
+            ordinal: 0,
             pending_txid: None,
             done: false,
             poisoned: false,
         })
     }
 
+    pub(crate) fn from_attempts(
+        envelope: ControlEnvelope,
+        attempts: Arc<ControlAttemptMetadata>,
+    ) -> Result<Self> {
+        ensure!(
+            envelope.id.scope == attempts.scope(),
+            "control carrier scan storage scope mismatch"
+        );
+        let mut cursor = Self::new(envelope)?;
+        cursor.attempts = Some(attempts);
+        Ok(cursor)
+    }
     pub(crate) fn step(
         &mut self,
         view: &BlockRegionBackendView<'_>,
@@ -78,90 +87,43 @@ impl CarrierScanCursor {
                 && incarnation.low == scope.incarnation_low,
             "control carrier scan storage scope mismatch"
         );
+        if self.attempts.is_none() {
+            if self.inventory.is_none() {
+                self.inventory = Some(attempts::inventory(view, region)?);
+            }
+            if self
+                .scan
+                .step(view, self.inventory.as_ref().unwrap(), work)?
+            {
+                self.attempts = Some(core::mem::take(&mut self.scan).finish()?);
+                self.inventory = None;
+                self.block = u32::try_from(view.num_blocks())?;
+            }
+            return Ok(false);
+        }
         for _ in 0..work {
             if self.done {
                 break;
             }
-            if self.block as usize >= view.num_blocks() {
-                self.reduce_one(view)?;
-                continue;
-            }
-            let meta = view.block_meta(self.block)?;
-            if !meta.is_active_or_sealed()? || meta.kind()? != BlockKind::Log {
-                self.next_block()?;
-                continue;
-            }
-            let header = view.log_block_header(self.block)?;
-            ensure!(
-                header.magic == LOG_BLOCK_MAGIC,
-                "corrupt carrier discovery log header"
-            );
-            if header.stream_id != GC_CARRIER_STREAM {
-                self.next_block()?;
-                continue;
-            }
-            ensure!(
-                meta.chunk_start == self.block
-                    && meta.chunk_blocks == 1
-                    && meta.owner_thread == GC_CARRIER_STREAM,
-                "invalid carrier log allocation geometry"
-            );
-            let capacity = view
-                .block_size()
-                .checked_sub(size_of::<super::super::super::durable_log::LogBlockHeader>())
-                .context("carrier block shorter than header")?
-                / size_of::<TxLogEntry>();
-            ensure!(
-                header.entry_count as usize <= capacity,
-                "carrier log count exceeds capacity"
-            );
-            if self.entry == 0 {
-                ensure!(
-                    self.blocks
-                        .insert(header.block_seq, (self.block, meta.generation))
-                        .is_none(),
-                    "duplicate carrier log block sequence"
-                );
-            }
-            if self.entry >= header.entry_count {
-                self.next_block()?;
-                continue;
-            }
-            let entry = view.log_block_entry(self.block, self.entry)?;
-            ensure!(entry.validate_crc32(), "corrupt carrier log entry");
-            ensure!(
-                entry.role()? == TxLogEntryRole::Gc
-                    && entry.version == entry.tx_meta >> 1
-                    && entry.logical_id != 0,
-                "invalid carrier log identity"
-            );
-            let position = ReplayPosition {
-                incarnation,
-                stream: GC_CARRIER_STREAM,
-                block: self.block,
-                generation: meta.generation,
-                sequence: header.block_seq,
-                entry: self.entry,
-            };
-            ensure!(
-                self.entries
-                    .insert(
-                        (position.sequence, position.entry),
-                        LocatedCarrier { position, entry }
-                    )
-                    .is_none(),
-                "duplicate carrier log position"
-            );
-            self.entry += 1;
+            self.reduce_one(view)?;
         }
         Ok(self.done)
     }
 
     fn reduce_one(&mut self, view: &BlockRegionBackendView<'_>) -> Result<()> {
-        let Some((_, located)) = self.entries.pop_first() else {
+        let Some(located) = self
+            .attempts
+            .as_ref()
+            .context("carrier attempt metadata missing")?
+            .entries(attempts::AttemptStream::Carrier)
+            .get(self.ordinal)
+            .copied()
+        else {
             self.done = true;
             return Ok(());
         };
+        located.validate(view)?;
+        self.ordinal += 1;
         let entry = located.entry;
         let txid = entry.tx_meta >> 1;
         if entry.tx_meta & 1 == 0 {
@@ -226,15 +188,6 @@ impl CarrierScanCursor {
                 self.accumulator.push(carrier)
             },
         )
-    }
-
-    fn next_block(&mut self) -> Result<()> {
-        self.block = self
-            .block
-            .checked_add(1)
-            .context("carrier block cursor exhausted")?;
-        self.entry = 0;
-        Ok(())
     }
 
     pub(crate) fn finish(self) -> Result<Vec<ControlCarrier>> {

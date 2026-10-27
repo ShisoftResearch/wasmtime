@@ -1320,3 +1320,71 @@ method; no call sites remained. Mapping-aware chunk cleanup and volatile record
 compaction remain. Native Wasmtime/WasmGC collectors are unchanged. This is a
 prerequisite for exact successor reservation, not completion of captured-floor
 installation or safe history/control rollover.
+
+### Next integration batch — not yet verified
+
+After tested checkpoint `1a3e4108c7`, the working tree is integrating selected
+replay plans for known and post-seal application streams, a shared control-attempt
+metadata scan, and monotonic stream issuance/restoration primitives. Root/size
+metadata now consumes that selected plan rather than enumerating only the sealed
+contract. New file-backed tests cover born-stream roots/sizes, truncated supplied
+inventories and equal-version carried/ordinary conflicts. This batch has not yet
+passed a combined compile or test run; the prior full-suite counts do not apply.
+
+The mutation audit also found that commit-bit patching and raw-copy writes could
+trust cached allocation state. Commit-bit patching now checks current physical
+tail identity and entry CRC before mutation, with a new zero-write refusal test.
+Full commit-marker ABA protection still needs an exact append receipt carrying
+log allocation and transaction identity. Raw-copy integration is changing from
+address-only destination arguments to a private, non-cloneable reservation held
+by the copy operation; backend ownership/refresh handling and regressions are
+still being completed. These changes preserve the existing exclusive, sequential
+copy protocol and do not claim concurrent or crash-durable reservations.
+
+Production control recovery/capture publication remains disabled. Monotonic
+names plus permanent cumulative stream inventories would still grow metadata;
+safe forgetting of fully retired stream descriptors needs a separate checked
+protocol before any bounded-history/storage-envelope claim. Allocation-frontier
+reconstruction from provisional control/carrier LPs does not grant those LPs
+semantic authority, nor does a captured final txid replace every retired txid
+observation. Both remain explicit writer/retirement obligations.
+
+### Verified post-seal replay and raw-copy ownership checkpoint
+
+The integration batch above is now tested. [Evidence](gc-evidence/2026-10-26-birth-reservation-runtime.json)
+records the exact 20 Rust source hashes, commands, feature sets, log hashes and
+initial failures. Final focused suite: **326 passed**. Full default: **1708
+passed, 0 failed, 11 ignored** (44.03s). Full MVCC: **1850 passed, 0 failed,
+11 ignored** (48.32s). Two corrected lease-expectation tests also passed alone.
+
+Selected bundles now own scoped replay plans and inventories. Known streams
+preserve exact captured boundaries; eligible born streams replay complete seq0
+history. Plans reject cross-bundle use and changed scope/index/header counts.
+Root/size reduction consumes the same plans, including post-seal values.
+Control seal/carrier reducers share attempt metadata, observing provisional
+allocation maxima without granting publication authority. Bootstrap deliberately
+reads only log/allocation metadata until newest-seal selection and selected
+envelope/closure validation; full semantic inventory comes afterward. This costs
+an extra physical metadata pass, not a second LP metadata buffer.
+
+The stream allocator issues checked fresh names, retains cleanup accounting for
+retired names, captures issuance under the GC permit, restores global maxima
+without conflating them with the selected birth floor, and uses opaque selected
+receipts for scoped binding. Lease tokens reject stale/foreign process-local
+handles. Actual control recovery admission/floor installation remains future work.
+
+Raw copies now hold a private non-cloneable reservation through writes and
+finish. Physical head/touched-span generations and terminality are checked before
+mutation. Duplicate reservation fails; valid live claims survive rebuild; dropped
+claims clear only after successful rebuild. Maintenance replay explicitly rebuilds
+under the storage lock before restarting the cleaner. A regression proves that
+raw completion still creates no relocation certificate. Commit-bit patching now
+checks current tail allocation and CRC; exact append receipts remain necessary
+for complete ABA protection.
+
+Initial testing caught the bootstrap data-header ordering regression, a root
+fixture encoding error, a diagnostic mismatch and two old name-reuse expectations.
+All were corrected without relaxing publication, generation or cleanup validation.
+The original Wasmtime/WasmGC collector directories remain unchanged. Safe control
+publication, complete rollover/reserves, production recovery activation, receipt
+binding, remaining region support and comprehensive measurements are still open.

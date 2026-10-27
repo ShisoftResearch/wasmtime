@@ -98,46 +98,28 @@ impl NonobjectMetadata {
             "nonobject inventory storage scope mismatch"
         );
         if let Some(bundle) = bundle {
-            ensure!(
-                bundle.contract().regions.contains(&inventory.scope),
-                "nonobject mapped scope absent from control authority"
-            );
-            // Check required boundaries even when their stream is currently
-            // absent physically. Empty-frontier absence is allowed only by the
-            // actual opaque start, never inferred from this inventory.
-            for captured in bundle.streams().filter(|s| {
-                s.scope == inventory.scope && closed_cuts::is_application_log_stream(s.stream)
+            // Use the selected bundle's complete replay plan, including born
+            // streams and captured streams with no remaining physical prefix.
+            // A second caller-provided index cannot change that authority.
+            let selected = bundle.inventory(inventory.scope)?;
+            bundle.validate_inventory(view, inventory)?;
+            let empty = super::control::inventory::PhysicalStream::default();
+            for plan in bundle.replay_streams().filter(|plan| {
+                plan.scope() == inventory.scope
+                    && closed_cuts::is_application_log_stream(plan.stream())
             }) {
-                if !inventory.streams.contains_key(&captured.stream) {
-                    let empty = super::control::inventory::PhysicalStream::default();
-                    if let Some(start) = bundle.replay_start(inventory.scope, captured.stream)? {
-                        CommittedStreamCursor::from_certified_start(view, region, &empty, &start)?;
-                    } else {
-                        // GenesisSome was validated by the bundle constructor;
-                        // a disappearing anchor within this stable session is
-                        // not a new empty stream.
-                        ensure!(matches!(&captured.state,
-                            crate::runtime::transaction::persist::gc_control::CapturedStreamState::GenesisRetained { first_log: None, .. }),
-                            "nonobject retained genesis stream disappeared");
-                    }
-                }
+                let index = selected.streams.get(&plan.stream()).unwrap_or(&empty);
+                let mut cursor = plan.cursor(bundle, view)?;
+                self.scan_cursor(view, region, index, &mut cursor)?;
             }
-        }
-        for (&stream, index) in &inventory.streams {
-            if !closed_cuts::is_application_log_stream(stream) {
-                continue;
-            }
-            let start = bundle
-                .map(|b| b.replay_start(inventory.scope, stream))
-                .transpose()?
-                .flatten();
-            let mut cursor = match start {
-                Some(start) => {
-                    CommittedStreamCursor::from_certified_start(view, region, index, &start)?
+        } else {
+            for (&stream, index) in &inventory.streams {
+                if !closed_cuts::is_application_log_stream(stream) {
+                    continue;
                 }
-                None => CommittedStreamCursor::new(incarnation, stream),
-            };
-            self.scan_cursor(view, region, index, &mut cursor)?;
+                let mut cursor = CommittedStreamCursor::new(incarnation, stream);
+                self.scan_cursor(view, region, index, &mut cursor)?;
+            }
         }
         Ok(())
     }

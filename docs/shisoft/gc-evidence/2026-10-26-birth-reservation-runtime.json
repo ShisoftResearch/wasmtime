@@ -1,0 +1,87 @@
+{
+  "base": "1a3e4108c732855498ed0e53941939efb3728e6f",
+  "sources": {
+    "crates/wasmtime/src/runtime/transaction/persist.rs": "fa14920a6898f3c398251ede95fbc02558fe5f5745fc8df8a2171ba8db151913",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_copy.rs": "b896ddef1cba6ab5ce43f7399d13721977c66f48d45f896417336c4dc2c8cecc",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_copy/tests.rs": "023880e20c9ceaca85d4bcc10208add437fa79b2025bd31b4632cc73c152422c",
+    "crates/wasmtime/src/runtime/transaction/persist_region_set.rs": "d905245c0ba8399eace992a593c6219cc264613fa5504309eaf356f793e41120",
+    "crates/wasmtime/src/runtime/transaction/region_runtime.rs": "55bdd3010c293576b846b18edf7584aa5438f17e48a7a380c29b7abba3595813",
+    "crates/wasmtime/src/runtime/transaction/region_runtime/stream_allocator_tests.rs": "66d6919dbbdd9ae38d255630a966666c8b01f5cfd4643f74e618dc34a8ca378d",
+    "crates/wasmtime/src/runtime/transaction/state.rs": "387a0f11a35028fb62b138385245a9a20570682ac76a4239503a99b74a5def0c",
+    "crates/wasmtime/src/runtime/transaction/tests.rs": "cc860d36273cf82025fc226ea9aa8bfb8749e434e4dfbe5f97bc25203bb6f519",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs": "de40f8a39596c57b43d19c2b6e4a138a18792a5e504b15bb438cea62fd706425",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/gc_copy.rs": "6e0b77e8993534b33d22f47db9b60305ae135812aaa94e7446d1b4a7dc6e1173",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/gc_copy/tests.rs": "2ff534cf20d47bd06376cd474e0c44ba0c6ecef5b60147768606f058e13a9fa7",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/terminal_tail_tests.rs": "24fdcef435c6ddccd4361275f29124085ac8a7322964084887832e174d658b88",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control.rs": "2c047687f19c9f730a04e3970dfb57d0ff1157565728bc829e02bb662252a211",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/attempts.rs": "62235109a42746782cad12fd705811b7690d3c5d0fa9e03e87872ee6794e442d",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/attempts/tests.rs": "78b05d0fcb0a66ff81964a89fa1df2081a6fe7595d0d965498409bc7333a0f9a",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/carriers.rs": "295b834d56a351b19a596dd92a67732592328e6bf042b23539c0a05b2bcd3b22",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/semantic.rs": "3a854830c39cacc994a9a27d9285161b15c72faad71f887d22c8084c8b07e8f6",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/semantic/birth_tests.rs": "3a7e4283bd690d366ae3b3d62aceec35d0b940f6c62c41e926452b067c6b09f2",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/nonobject_metadata.rs": "72438f9ac2d1864c63218add126f8d7b659cfb4a217519f8791b731358312453",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/nonobject_metadata/tests.rs": "fc4121eb1585909fabcbf2867f159c6100924563fac7c85ab9b77cc0f2171aaa"
+  },
+  "environment": {
+    "CARGO_NET_OFFLINE": "true",
+    "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target"
+  },
+  "runs": [
+    {
+      "command": "cargo test --offline -j4 -p wasmtime --lib -- recovery:: stream_allocator_ raw_copy_ terminal_tail_ gc_copy_ --test-threads=4",
+      "log": "/tmp/transaction-gc-birth-reservation-focused-final.log",
+      "sha256": "16fc3b59179bfc94e56cb55dffc4f70a08fc46984ae6b57643cf03cf6dc00424",
+      "passed": 326,
+      "ignored": 0,
+      "seconds": 0.28
+    },
+    {
+      "command": "cargo test --offline -j4 -p wasmtime --lib -- --test-threads=4",
+      "log": "/tmp/transaction-gc-birth-reservation-full-default-final.log",
+      "sha256": "e49814eea81b4f92fe46903add676ca20c16310e092d8c8ef7257ff621a852e0",
+      "passed": 1708,
+      "ignored": 11,
+      "seconds": 44.03
+    },
+    {
+      "command": "cargo test --offline -j4 -p wasmtime --lib --features transaction-mvcc -- --test-threads=4",
+      "log": "/tmp/transaction-gc-birth-reservation-full-mvcc.log",
+      "sha256": "76015a2a947b531c4b08b54b2d5acd47399c46e5d7b1f7a0ad2951a57b3b3bc6",
+      "passed": 1850,
+      "ignored": 11,
+      "seconds": 48.32
+    }
+  ],
+  "initial_failures": [
+    {
+      "log": "/tmp/transaction-gc-birth-reservation-focused.log",
+      "sha256": "049e2570faf6126cacdbb1ae9b34f29f38c9c1e61cdd738e0faaf51565938d81",
+      "cause": "320 passed, 3 failed: full data inventory before seal selection broke metadata-only discovery; root fixture encoded42 decoded object41."
+    },
+    {
+      "log": "/tmp/transaction-gc-birth-reservation-focused-fixed.log",
+      "sha256": "ffe90adb252df8a79b6d7c8efc3b7e27108727d760c0dcef53d68a4306ba4849",
+      "cause": "325 passed, 1 failed: duplicate-sequence rejection diagnostic lacked expected duplicate wording; validation unchanged."
+    },
+    {
+      "log": "/tmp/transaction-gc-birth-reservation-full-default.log",
+      "sha256": "3111ff044e1847d95ee82bed5356dfe803f04cbbcd68bcd77ad8adb6df550969",
+      "cause": "1706 passed, 2 failed: legacy test expectations assumed recycled stream names. Preserved LP/txid/role and cleanup checks while selecting actual fresh name."
+    }
+  ],
+  "targeted_lease_regressions": {
+    "log": "/tmp/transaction-gc-birth-lease-test-fixes.log",
+    "sha256": "d968c4de1e52a3334d703df0dddf29f9b6672cf891e0fef95fd2dc13a084aeb2",
+    "passed": 2
+  },
+  "scope_note": "Full suites cover the exact source map. Focused326 precedes only the two root-test lease expectation edits; production sources match.",
+  "limitations": [
+    "Production control recovery/capture writer and captured floor installation remain inactive.",
+    "Monotonic issuance primitive is active; selected scoped binding/restoration require later production integration.",
+    "Raw reservation is process-local under exclusive GC ownership, not cross-process coordination or crash-durable reservation.",
+    "DAX tests are test-backend evidence, not device power-loss tests.",
+    "Commit-bit prechecks do not yet bind a marker to its exact append receipt across ABA/reuse.",
+    "Bootstrap metadata-only seal discovery adds a physical metadata pass before full semantic inventory; LP metadata buffers are shared.",
+    "No bounded history/storage envelope or constant RAM claim; descriptor forgetting requires a new checked protocol."
+  ]
+}

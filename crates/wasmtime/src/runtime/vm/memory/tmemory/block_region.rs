@@ -3,6 +3,7 @@
 #![allow(dead_code)]
 
 mod gc_copy;
+pub(crate) use gc_copy::RawCopyReservation;
 #[cfg(test)]
 mod gc_retirement_recovery_tests;
 mod retirement_repair;
@@ -10,9 +11,12 @@ mod retirement_repair;
 mod terminal_tail_tests;
 #[cfg(test)]
 pub(crate) use super::durable_log::BlockMeta as GcBlockMeta;
+#[cfg(test)]
+pub(crate) use super::recovery::control::semantic::birth_tests::selected_known_fixture;
 pub(crate) use super::recovery::{
     certificates::capture_copy_certificates,
     closed_cuts::is_application_log_stream,
+    control::semantic::{SelectedStreamReplay, StreamReplayKind, ValidatedControlBundle},
     copy_origins::{OrdinaryCopyOrigin, capture_copy_origins},
     discover_streams, recover_region_part, recover_region_with_region_index,
 };
@@ -3083,6 +3087,17 @@ impl VMemoryBlockRegion {
             .context("transactional commit LP requires a log entry")?;
         let header = self.log_block_header(log_block)?;
         ensure!(
+            log_block_is_current_stream_tail(
+                &state,
+                stream.stream_id,
+                log_block,
+                self.block_meta(log_block)?,
+                self.current_block_meta(log_block)?,
+                header,
+            )?,
+            "transactional commit LP tail is stale; refusing mutation"
+        );
+        ensure!(
             header.entry_count > 0,
             "transactional commit LP requires a log entry"
         );
@@ -3098,6 +3113,7 @@ impl VMemoryBlockRegion {
             .and_then(|offset| offset.checked_add(entry_index * size_of::<TxLogEntry>()))
             .context("transactional log entry write offset overflow")?;
         let mut entry = decode_tx_log_entry(self.read(entry_offset, size_of::<TxLogEntry>())?)?;
+        ensure!(entry.validate_crc32(), "corrupt transactional commit LP entry");
         ensure!(
             entry.logical_id == logical_id
                 && entry.version == version
@@ -3639,6 +3655,7 @@ pub(crate) struct DaxPmemBlockRegion {
     line_marks: Vec<LineMark>,
     streams: BTreeMap<u32, StreamState>,
     linear_payload_chunk: Option<RegionChunk>,
+    raw_copy_slot: Arc<gc_copy::RawCopySlot>,
 }
 
 impl DaxPmemBlockRegion {
@@ -3670,6 +3687,7 @@ impl DaxPmemBlockRegion {
                 line_count
             ],
             streams: BTreeMap::new(),
+            raw_copy_slot: Arc::new(gc_copy::RawCopySlot::default()),
             linear_payload_chunk: None,
         })
     }
@@ -4170,6 +4188,17 @@ impl DaxPmemBlockRegion {
             .context("transactional commit LP requires a log entry")?;
         let header = self.log_block_header(log_block)?;
         ensure!(
+            log_block_is_current_stream_tail(
+                &state,
+                stream.stream_id,
+                log_block,
+                self.block_meta(log_block)?,
+                self.current_block_meta(log_block)?,
+                header,
+            )?,
+            "transactional commit LP tail is stale; refusing mutation"
+        );
+        ensure!(
             header.entry_count > 0,
             "transactional commit LP requires a log entry"
         );
@@ -4185,6 +4214,7 @@ impl DaxPmemBlockRegion {
             .and_then(|offset| offset.checked_add(entry_index * size_of::<TxLogEntry>()))
             .context("transactional log entry write offset overflow")?;
         let mut entry = decode_tx_log_entry(self.read(entry_offset, size_of::<TxLogEntry>())?)?;
+        ensure!(entry.validate_crc32(), "corrupt transactional commit LP entry");
         ensure!(
             entry.logical_id == logical_id
                 && entry.version == version
@@ -4769,6 +4799,7 @@ impl DaxPmemBlockRegion {
     }
 
     fn rebuild_state_from_image(&mut self) -> Result<()> {
+        self.gc_validate_live_copy_before_rebuild()?;
         let reserved_metadata_blocks = reserved_metadata_blocks(self.num_blocks())?;
         // Global preflight precedes every repair write and allocator mutation.
         // Complete and fence retirement before orphan cleanup loses identities.
@@ -4925,6 +4956,7 @@ impl DaxPmemBlockRegion {
                 .current_log_block_start = Some(start_block);
         }
 
+        self.gc_finish_copy_rebuild()?;
         Ok(())
     }
 
@@ -5325,6 +5357,7 @@ pub(crate) struct FileBackedMemoryBlockRegion {
     block_metas: Vec<BlockMeta>,
     line_marks: Vec<LineMark>,
     streams: BTreeMap<u32, StreamState>,
+    raw_copy_slot: Arc<gc_copy::RawCopySlot>,
 }
 
 impl FileBackedMemoryBlockRegion {
@@ -5356,6 +5389,7 @@ impl FileBackedMemoryBlockRegion {
                 line_count
             ],
             streams: BTreeMap::new(),
+            raw_copy_slot: Arc::new(gc_copy::RawCopySlot::default()),
         })
     }
 
@@ -5839,6 +5873,17 @@ impl FileBackedMemoryBlockRegion {
             .context("transactional commit LP requires a log entry")?;
         let header = self.log_block_header(log_block)?;
         ensure!(
+            log_block_is_current_stream_tail(
+                &state,
+                stream.stream_id,
+                log_block,
+                self.block_meta(log_block)?,
+                self.current_block_meta(log_block)?,
+                header,
+            )?,
+            "transactional commit LP tail is stale; refusing mutation"
+        );
+        ensure!(
             header.entry_count > 0,
             "transactional commit LP requires a log entry"
         );
@@ -5854,6 +5899,7 @@ impl FileBackedMemoryBlockRegion {
             .and_then(|offset| offset.checked_add(entry_index * size_of::<TxLogEntry>()))
             .context("transactional log entry write offset overflow")?;
         let mut entry = decode_tx_log_entry(self.read(entry_offset, size_of::<TxLogEntry>())?)?;
+        ensure!(entry.validate_crc32(), "corrupt transactional commit LP entry");
         ensure!(
             entry.logical_id == logical_id
                 && entry.version == version
@@ -6204,6 +6250,7 @@ impl FileBackedMemoryBlockRegion {
     }
 
     fn rebuild_state_from_image(&mut self) -> Result<()> {
+        self.gc_validate_live_copy_before_rebuild()?;
         let reserved_metadata_blocks = reserved_metadata_blocks(self.num_blocks())?;
         // Global preflight precedes every repair write and allocator mutation.
         // Complete and fence retirement before orphan cleanup loses identities.
@@ -6340,6 +6387,7 @@ impl FileBackedMemoryBlockRegion {
                 .current_log_block_start = Some(start_block);
         }
 
+        self.gc_finish_copy_rebuild()?;
         Ok(())
     }
 

@@ -445,6 +445,7 @@ pub(crate) struct GcObjectCopy {
     source_proof: GcValidatedObject,
     readback: Option<GcObjectValidation>,
     destination_proof: Option<GcValidatedObject>,
+    reservation: Option<RawCopyReservation>,
 }
 impl GcObjectCopy {
     pub(crate) fn source_proof(&self) -> &GcValidatedObject {
@@ -546,6 +547,11 @@ impl TxDurableLog {
         location: PersistentRecoveredRecordLocation,
     ) -> Result<GcObjectRecordRef> {
         self.storage.describe_gc_object_source(location)
+    }
+    /// Called under quiescent GC admission after the failed maintenance cursor
+    /// has been dropped. No abandoned scratch bytes become commit evidence.
+    pub(crate) fn refresh_after_gc_failure(&mut self) -> Result<()> {
+        self.storage.refresh_after_gc_failure()
     }
     pub(crate) fn begin_gc_object_copy(
         &mut self,
@@ -684,6 +690,30 @@ pub(super) fn describe_in_region<R: DurableRegionStorage>(
     Ok(validation.finish()?.reference())
 }
 
+fn ensure_copy_reservation(
+    reservation: &RawCopyReservation,
+    reference: GcObjectRecordRef,
+) -> Result<()> {
+    let extent = reservation.extent();
+    ensure!(
+        (
+            extent.chunk,
+            extent.block,
+            extent.offset,
+            extent.generation,
+            extent.len
+        ) == (
+            reference.chunk,
+            reference.block,
+            reference.offset,
+            reference.generation,
+            reference.len
+        ),
+        "GC copy destination differs from its private reservation"
+    );
+    Ok(())
+}
+
 pub(super) fn begin_in_region<R: DurableRegionStorage>(
     log: &mut DurableRegionLog<R>,
     source_proof: GcValidatedObject,
@@ -693,12 +723,14 @@ pub(super) fn begin_in_region<R: DurableRegionStorage>(
     let source = source_proof.reference();
     // This allocation may scan/update chunk metadata synchronously. All source
     // span generations and CRC have already passed BEFORE this call.
-    let (chunk, block, offset, generation) = log.region.gc_reserve_raw_copy(source.len)?;
+    let reservation = log.region.gc_reserve_raw_copy(source.len)?;
+    let extent = reservation.extent();
+    ensure!(extent.len == source.len, "GC reservation length mismatch");
     let destination = GcObjectRecordRef {
-        chunk,
-        block,
-        offset,
-        generation,
+        chunk: extent.chunk,
+        block: extent.block,
+        offset: extent.offset,
+        generation: extent.generation,
         ..source
     };
     Ok(GcObjectCopy {
@@ -708,6 +740,7 @@ pub(super) fn begin_in_region<R: DurableRegionStorage>(
         source_proof,
         readback: None,
         destination_proof: None,
+        reservation: Some(reservation),
     })
 }
 
@@ -745,8 +778,13 @@ pub(super) fn copy_in_region<R: DurableRegionStorage>(
         geometry.chunk_blocks,
     )?;
     let bytes = view.read(at, count)?;
+    let reservation = copy
+        .reservation
+        .as_mut()
+        .context("GC copy reservation was consumed")?;
+    ensure_copy_reservation(reservation, copy.destination)?;
     log.region
-        .gc_write_raw_copy(copy.destination, copy.written, &bytes)?;
+        .gc_write_raw_copy(reservation, copy.written, &bytes)?;
     copy.written += count;
     Ok(copy.written == copy.source.len as usize)
 }
@@ -768,7 +806,16 @@ pub(super) fn finish_in_region<R: DurableRegionStorage>(
         "GC copy verification identity changed"
     );
     proof.check(&log.region.view())?;
-    log.region.gc_finish_raw_copy(copy.destination)?;
+    ensure_copy_reservation(
+        copy.reservation
+            .as_ref()
+            .context("GC copy reservation was consumed")?,
+        copy.destination,
+    )?;
+    // Completion consumes the unique reservation. A failed durable finish must
+    // be recovered, never retried through an address-only destination handle.
+    log.region
+        .gc_finish_raw_copy(copy.reservation.take().unwrap())?;
     proof.unpublished = false;
     let reference = proof.reference;
     let view = log.region.view();

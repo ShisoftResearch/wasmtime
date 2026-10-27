@@ -306,8 +306,14 @@ fn gc_copy_backend_known_corrupt_tail_is_an_error_not_new_allocation() {
     let dir = tempfile::tempdir().unwrap();
     let mut region =
         FileBackedMemoryBlockRegion::create_for_test(&dir.path().join("copy"), 64).unwrap();
-    let (chunk, _, _, _) = region.gc_reserve_copy_extent(65536).unwrap();
-    assert!(region.gc_reserve_copy_extent(65537).is_ok());
+    let first = region.gc_reserve_copy_extent(65536).unwrap();
+    assert!(region.gc_reserve_copy_extent(65537).is_err());
+    drop(first);
+    region.refresh_from_image().unwrap();
+    let second = region.gc_reserve_copy_extent(65537).unwrap();
+    let chunk = second.extent().chunk;
+    drop(second);
+    region.refresh_from_image().unwrap();
     region
         .write(chunk as usize * BLOCK_SIZE + 20, &u32::MAX.to_le_bytes())
         .unwrap();
@@ -746,9 +752,11 @@ fn gc_copy_backend_crossblock_fixed_prefix_requires_both_generations_before_proo
     let mut image =
         FileBackedMemoryBlockRegion::create_for_test(&directory.path().join("cross-prefix"), 64)
             .unwrap();
-    let (chunk, _, _, generation) = image
+    let reservation = image
         .gc_reserve_copy_extent(BLOCK_SIZE as u32 + 128)
         .unwrap();
+    let chunk = reservation.extent().chunk;
+    let generation = reservation.extent().generation;
     let payload =
         encode_object_record_for_test(1, 1, 101, &ObjectPayload::Struct(vec![ObjectValue::I32(7)]))
             .unwrap();
@@ -934,4 +942,28 @@ fn gc_copy_backend_large_retirement_checks_late_physical_span_before_any_write()
         assert_eq!(retired.chunk_start, chunk);
         assert_eq!(retired.chunk_blocks, original.chunk_blocks);
     }
+}
+
+#[test]
+fn gc_copy_abandoned_increment_requires_rebuild_before_restart() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut log =
+        TxDurableLog::create_file_backed(&directory.path().join("abandoned"), 64).unwrap();
+    layout(&mut log);
+    let location = publish_object(&mut log, 1, 1);
+    let source = log.describe_gc_object_source(location).unwrap();
+    let mut copy = begin_copy(&mut log, source);
+    assert!(!log.gc_copy_object_step(&mut copy, 1).unwrap());
+    drop(copy);
+    let proof = validated(&log, source).unwrap();
+    assert!(log.begin_gc_object_copy(proof).is_err());
+    log.refresh_after_gc_failure().unwrap();
+    let mut replacement = begin_copy(&mut log, source);
+    while !log.gc_copy_object_step(&mut replacement, 4096).unwrap() {}
+    let (finished, _) = finish_copy(&mut log, &mut replacement);
+    assert_eq!(finished.object, source.object);
+    assert_eq!(finished.version, source.version);
+    assert_eq!(finished.checksum, source.checksum);
+    // Completing raw bytes is not publication: no relocation certificate exists.
+    assert!(captured_certificates(&log).is_empty());
 }

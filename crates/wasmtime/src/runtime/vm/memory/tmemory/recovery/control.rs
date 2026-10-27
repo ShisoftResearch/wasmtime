@@ -9,6 +9,7 @@ use super::committed_scan::ReplayPosition;
 use super::*;
 use crate::runtime::transaction::persist::gc_control::{ControlEnvelope, ControlScope};
 
+pub(crate) mod attempts;
 mod carriers;
 pub(super) mod inventory;
 pub(crate) mod semantic;
@@ -112,22 +113,24 @@ impl ControlSeal {
 
 #[derive(Debug, Default)]
 pub(crate) struct ControlSealCursor {
-    block: u32,
-    entry: u32,
-    scope: Option<(super::super::durable_log::StorageIncarnation, u32)>,
-    // Detect conflicting serial reuse even for older seals observed after the
-    // newest one. This is derived RAM state, with no policy cap or spill path.
+    inventory: Option<inventory::PhysicalInventory>,
+    scan: attempts::ControlAttemptCursor,
+    attempts: Option<Arc<attempts::ControlAttemptMetadata>>,
+    ordinal: usize,
     seals: BTreeMap<u64, ControlSeal>,
-    log_blocks: BTreeMap<u32, (u32, u32)>,
-    entries: BTreeMap<(u32, u32), ControlSeal>,
     pending_txid: Option<u32>,
     done: bool,
     poisoned: bool,
 }
-
 impl ControlSealCursor {
-    /// Each unit examines one physical block/header or scans/reduces one log entry. No bundle
-    /// bytes or body allocation metadata are consulted, even for missing bodies.
+    pub(crate) fn from_attempts(attempts: Arc<attempts::ControlAttemptMetadata>) -> Self {
+        Self {
+            attempts: Some(attempts),
+            ..Self::default()
+        }
+    }
+    /// Standalone convenience API. First step captures control/carrier log-only inventory
+    /// synchronously; shared recovery should use from_attempts instead.
     pub(crate) fn step(
         &mut self,
         view: &BlockRegionBackendView<'_>,
@@ -144,7 +147,6 @@ impl ControlSealCursor {
         }
         result
     }
-
     fn step_inner(
         &mut self,
         view: &BlockRegionBackendView<'_>,
@@ -152,126 +154,82 @@ impl ControlSealCursor {
         work: usize,
     ) -> Result<bool> {
         ensure!(work > 0, "control seal discovery requires positive work");
-        let scope = (view.storage_incarnation()?, region);
+        if self.attempts.is_none() {
+            if self.inventory.is_none() {
+                self.inventory = Some(attempts::inventory(view, region)?);
+            }
+            ensure!(
+                self.inventory.as_ref().unwrap().scope.region == region,
+                "control seal discovery storage scope changed"
+            );
+            if self
+                .scan
+                .step(view, self.inventory.as_ref().unwrap(), work)?
+            {
+                self.attempts = Some(core::mem::take(&mut self.scan).finish()?);
+                self.inventory = None;
+            }
+            return Ok(false);
+        }
+        let metadata = self.attempts.as_ref().unwrap();
+        let inc = view.storage_incarnation()?;
         ensure!(
-            self.scope.is_none_or(|expected| expected == scope),
+            metadata.scope()
+                == ControlScope {
+                    region,
+                    incarnation_high: inc.high,
+                    incarnation_low: inc.low
+                },
             "control seal discovery storage scope changed"
         );
-        self.scope = Some(scope);
         for _ in 0..work {
             if self.done {
                 break;
             }
-            if self.block as usize >= view.num_blocks() {
-                self.reduce_entry()?;
-                continue;
-            }
-            let meta = view.block_meta(self.block)?;
-            if !meta.is_active_or_sealed()? || meta.kind()? != BlockKind::Log {
-                self.next_block()?;
-                continue;
-            }
-            let header = view.log_block_header(self.block)?;
-            ensure!(
-                header.magic == LOG_BLOCK_MAGIC,
-                "corrupt control discovery log header"
-            );
-            if header.stream_id != GC_CONTROL_STREAM {
-                self.next_block()?;
-                continue;
-            }
-            ensure!(
-                meta.chunk_start == self.block
-                    && meta.chunk_blocks == 1
-                    && meta.owner_thread == GC_CONTROL_STREAM,
-                "invalid control log allocation geometry"
-            );
-            ensure!(
-                header.entry_count as usize
-                    <= (view.block_size() - size_of::<super::super::durable_log::LogBlockHeader>())
-                        / size_of::<TxLogEntry>(),
-                "control seal log count exceeds block capacity"
-            );
-            if self.entry == 0 {
-                let identity = (self.block, meta.generation);
-                if let Some(previous) = self.log_blocks.insert(header.block_seq, identity) {
-                    ensure!(
-                        previous == identity,
-                        "conflicting control log block sequence"
-                    );
-                }
-            }
-            if self.entry >= header.entry_count {
-                self.next_block()?;
-                continue;
-            }
-            let entry = view.log_block_entry(self.block, self.entry)?;
-            ensure!(entry.validate_crc32(), "corrupt control seal log entry");
-            ensure!(
-                entry.role()? == TxLogEntryRole::Gc
-                    && entry.version == entry.tx_meta >> 1
-                    && entry.logical_id != 0,
-                "invalid control seal log identity"
-            );
-            let position = ReplayPosition {
-                incarnation: scope.0,
-                stream: GC_CONTROL_STREAM,
-                block: self.block,
-                generation: meta.generation,
-                sequence: header.block_seq,
-                entry: self.entry,
+            let Some(located) = metadata
+                .entries(attempts::AttemptStream::Control)
+                .get(self.ordinal)
+            else {
+                self.done = true;
+                break;
             };
-            self.entry += 1;
+            located.validate(view)?;
+            self.ordinal += 1;
             let seal = ControlSeal {
                 region,
-                position,
-                entry,
+                position: located.position,
+                entry: located.entry,
             };
+            let txid = seal.entry.tx_meta >> 1;
+            if seal.entry.tx_meta & 1 == 0 {
+                self.pending_txid = Some(txid);
+                continue;
+            }
             ensure!(
-                self.entries
-                    .insert((position.sequence, position.entry), seal)
-                    .is_none(),
-                "duplicate control log entry position"
+                self.pending_txid != Some(txid),
+                "control seal must commit a singleton transaction"
             );
+            self.pending_txid = None;
+            if let Some(previous) = self.seals.get(&seal.serial()) {
+                ensure!(
+                    *previous == seal,
+                    "conflicting committed control seal serial"
+                );
+            } else {
+                self.seals.insert(seal.serial(), seal);
+            }
         }
         Ok(self.done)
     }
-
-    fn reduce_entry(&mut self) -> Result<()> {
-        let Some((_, seal)) = self.entries.pop_first() else {
-            self.done = true;
-            return Ok(());
-        };
-        let txid = seal.entry.tx_meta >> 1;
-        if seal.entry.tx_meta & 1 == 0 {
-            self.pending_txid = Some(txid);
-            return Ok(());
-        }
+    pub(crate) fn attempt_metadata(&self) -> Result<Arc<attempts::ControlAttemptMetadata>> {
         ensure!(
-            self.pending_txid != Some(txid),
-            "control seal must commit a singleton transaction"
+            self.done && !self.poisoned,
+            "control seal discovery is incomplete or invalid"
         );
-        self.pending_txid = None;
-        if let Some(previous) = self.seals.get(&seal.serial()) {
-            ensure!(
-                *previous == seal,
-                "conflicting committed control seal serial"
-            );
-        } else {
-            self.seals.insert(seal.serial(), seal);
-        }
-        Ok(())
+        self.attempts
+            .clone()
+            .context("control attempt metadata missing")
     }
-
-    fn next_block(&mut self) -> Result<()> {
-        self.block = self
-            .block
-            .checked_add(1)
-            .context("control seal block cursor exhausted")?;
-        self.entry = 0;
-        Ok(())
-    }
-
     pub(crate) fn latest(&self) -> Result<Option<ControlSeal>> {
         ensure!(
             self.done && !self.poisoned,

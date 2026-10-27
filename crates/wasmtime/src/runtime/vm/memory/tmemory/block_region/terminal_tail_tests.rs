@@ -406,3 +406,72 @@ fn terminal_tail_file_permits_legitimate_kind_rollover() {
         FileBackedMemoryBlockRegion::create_for_test(&directory.path().join("kinds"), 16).unwrap()
     );
 }
+
+#[test]
+fn terminal_tail_file_commit_patch_rejects_stale_or_corrupt_log_without_writes() {
+    for fault in ["linked", "generation", "crc"] {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join(fault);
+        let mut stale = FileBackedMemoryBlockRegion::create_for_test(&path, 32).unwrap();
+        let data = stale.stream_cursor(DATA_STREAM);
+        let log = stale.stream_cursor(LOG_STREAM);
+        let location = stale.append_data_record(data, &record()).unwrap();
+        let expected = entry(location);
+        let block = stale.append_log_entry(log, expected).unwrap();
+        stale.flush_data_chunk(location.chunk_start_block).unwrap();
+        stale.flush_log_block(block).unwrap();
+        stale.fence().unwrap();
+        let mut writer = FileBackedMemoryBlockRegion::open_for_test(&path).unwrap();
+        match fault {
+            "linked" => {
+                let next = writer.alloc_log_block(LOG_STREAM, 1).unwrap();
+                let mut header = writer.log_block_header(block).unwrap();
+                header.next_block = next;
+                writer.write_log_block_header(block, header).unwrap();
+                writer.flush_log_block(next).unwrap();
+            }
+            "generation" => {
+                let mut meta = writer.block_meta(block).unwrap();
+                meta.generation += 1;
+                writer.write_block_meta(block as usize, meta).unwrap();
+                writer.flush_block_meta_range(block as usize, 1).unwrap();
+            }
+            "crc" => {
+                let offset = writer.block_offset(block).unwrap() + size_of::<LogBlockHeader>();
+                let mut bytes = writer.read(offset, size_of::<TxLogEntry>()).unwrap();
+                // Corrupt data without resealing. Identity mismatches must not
+                // be the only protection for a damaged log entry.
+                bytes[0] ^= 1;
+                writer.write(offset, &bytes).unwrap();
+            }
+            _ => unreachable!(),
+        }
+        writer.flush_log_block(block).unwrap();
+        writer.fence().unwrap();
+        let offset = stale.block_offset(block).unwrap() + size_of::<LogBlockHeader>();
+        let before = stale.read(offset, size_of::<TxLogEntry>()).unwrap();
+        let state = stale.streams.clone();
+        {
+            let _measurement = io_measurement::begin();
+            let error = stale
+                .mark_last_log_entry_committed(
+                    log,
+                    expected.logical_id,
+                    expected.version,
+                    expected.data_block,
+                    expected.data_offset,
+                    expected.data_block_generation(),
+                    expected.role().unwrap(),
+                )
+                .unwrap_err();
+            assert!(
+                error
+                    .to_string()
+                    .contains(if fault == "crc" { "corrupt" } else { "stale" })
+            );
+            assert_no_file_writes();
+        }
+        assert_eq!(stale.read(offset, size_of::<TxLogEntry>()).unwrap(), before);
+        assert_eq!(stale.streams, state);
+    }
+}

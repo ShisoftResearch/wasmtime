@@ -10,7 +10,7 @@ use crate::runtime::transaction::type_layout::{
 };
 pub(crate) use crate::runtime::vm::block_region::RecoveredGcRecord;
 use crate::runtime::vm::block_region::{
-    BlockRegionBackendView, DaxPmemBlockRegion, FileBackedMemoryBlockRegion,
+    BlockRegionBackendView, DaxPmemBlockRegion, FileBackedMemoryBlockRegion, RawCopyReservation,
     StorageCoordinationKey, StreamCursor,
 };
 #[cfg(test)]
@@ -593,6 +593,9 @@ pub(crate) trait TxDurableLogBackend: core::fmt::Debug + Send + Sync {
     ) -> Result<GcValidationProgress> {
         bail!("durable backend does not support ranged object validation")
     }
+    fn refresh_after_gc_failure(&mut self) -> Result<()> {
+        bail!("durable backend does not support GC failure recovery")
+    }
     fn begin_gc_object_copy(&mut self, _: GcValidatedObject) -> Result<GcObjectCopy> {
         bail!("durable backend does not support object copy allocation")
     }
@@ -777,13 +780,13 @@ pub(super) trait DurableRegionStorage: core::fmt::Debug + Send + Sync {
     fn gc_chunk_is_writable(&self, _: u32) -> Result<bool> {
         Ok(true)
     }
-    fn gc_reserve_raw_copy(&mut self, _: u32) -> Result<(u32, u32, u32, u32)> {
+    fn gc_reserve_raw_copy(&mut self, _: u32) -> Result<RawCopyReservation> {
         bail!("durable region does not support raw copy reservation")
     }
-    fn gc_write_raw_copy(&mut self, _: GcObjectRecordRef, _: usize, _: &[u8]) -> Result<()> {
+    fn gc_write_raw_copy(&mut self, _: &mut RawCopyReservation, _: usize, _: &[u8]) -> Result<()> {
         bail!("durable region does not support raw copy writes")
     }
-    fn gc_finish_raw_copy(&mut self, _: GcObjectRecordRef) -> Result<()> {
+    fn gc_finish_raw_copy(&mut self, _: RawCopyReservation) -> Result<()> {
         bail!("durable region does not support raw copy completion")
     }
     fn gc_retire_generation(&mut self, _block: u32, _generation: u32, _log: bool) -> Result<bool> {
@@ -1599,14 +1602,19 @@ impl DurableRegionStorage for FileBackedMemoryBlockRegion {
             ) == Some(block),
         )
     }
-    fn gc_reserve_raw_copy(&mut self, len: u32) -> Result<(u32, u32, u32, u32)> {
+    fn gc_reserve_raw_copy(&mut self, len: u32) -> Result<RawCopyReservation> {
         self.gc_reserve_copy_extent(len)
     }
-    fn gc_write_raw_copy(&mut self, r: GcObjectRecordRef, at: usize, bytes: &[u8]) -> Result<()> {
-        self.gc_write_copy_extent(r.chunk, r.generation, r.block, r.offset, r.len, at, bytes)
+    fn gc_write_raw_copy(
+        &mut self,
+        reservation: &mut RawCopyReservation,
+        at: usize,
+        bytes: &[u8],
+    ) -> Result<()> {
+        self.gc_write_copy_extent(reservation, at, bytes)
     }
-    fn gc_finish_raw_copy(&mut self, r: GcObjectRecordRef) -> Result<()> {
-        self.gc_finish_copy_extent(r.chunk, r.generation, r.block, r.offset, r.len)
+    fn gc_finish_raw_copy(&mut self, reservation: RawCopyReservation) -> Result<()> {
+        self.gc_finish_copy_extent(reservation)
     }
     fn gc_retire_generation(&mut self, block: u32, generation: u32, log: bool) -> Result<bool> {
         crate::runtime::vm::block_region::PersistentGcRegion::gc_retire_generation(
@@ -1772,14 +1780,19 @@ impl DurableRegionStorage for DaxPmemBlockRegion {
             ) == Some(block),
         )
     }
-    fn gc_reserve_raw_copy(&mut self, len: u32) -> Result<(u32, u32, u32, u32)> {
+    fn gc_reserve_raw_copy(&mut self, len: u32) -> Result<RawCopyReservation> {
         self.gc_reserve_copy_extent(len)
     }
-    fn gc_write_raw_copy(&mut self, r: GcObjectRecordRef, at: usize, bytes: &[u8]) -> Result<()> {
-        self.gc_write_copy_extent(r.chunk, r.generation, r.block, r.offset, r.len, at, bytes)
+    fn gc_write_raw_copy(
+        &mut self,
+        reservation: &mut RawCopyReservation,
+        at: usize,
+        bytes: &[u8],
+    ) -> Result<()> {
+        self.gc_write_copy_extent(reservation, at, bytes)
     }
-    fn gc_finish_raw_copy(&mut self, r: GcObjectRecordRef) -> Result<()> {
-        self.gc_finish_copy_extent(r.chunk, r.generation, r.block, r.offset, r.len)
+    fn gc_finish_raw_copy(&mut self, reservation: RawCopyReservation) -> Result<()> {
+        self.gc_finish_copy_extent(reservation)
     }
     fn gc_retire_generation(&mut self, block: u32, generation: u32, log: bool) -> Result<bool> {
         crate::runtime::vm::block_region::PersistentGcRegion::gc_retire_generation(
@@ -2162,6 +2175,11 @@ where
             )?;
             validation.step(&BlockRegionBackendView::new(&mapped), bytes, blocks)
         })
+    }
+    fn refresh_after_gc_failure(&mut self) -> Result<()> {
+        // Rebuild only under the storage lock. An abandoned raw-copy claim is
+        // released by successful rebuild; an existing live token stays owned.
+        self.with_shared_storage_lock(|this| this.region.refresh_from_image())
     }
     fn begin_gc_object_copy(&mut self, r: GcValidatedObject) -> Result<GcObjectCopy> {
         ensure!(r.reference().region == 0, "GC raw copy region mismatch");

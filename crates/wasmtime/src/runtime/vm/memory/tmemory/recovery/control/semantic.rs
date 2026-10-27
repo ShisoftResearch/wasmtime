@@ -3,7 +3,11 @@
 //! Layout and PGC authority stay pinned; full completed-epoch replacement and
 //! control/PGC rollover are still required. Scans are synchronous O(metadata)
 //! with resident collections, not bounded-memory or constant-work operations.
+//! Bootstrap uses a log-only metadata pass to select the committed head before
+//! any data-header inventory. After selected envelope/carrier validation, a
+//! separate complete physical inventory establishes semantic replay inputs.
 use super::super::committed_scan::{CommittedScanEvent, CommittedStreamCursor, ScanStatus};
+use super::attempts::ControlAttemptCursor;
 use super::carriers::CarrierScanCursor;
 use super::inventory::{PhysicalInventory, PhysicalStream};
 use super::*;
@@ -63,11 +67,144 @@ impl CarriedSizeFact {
         self.pages
     }
 }
+/// Classification only, never authority to fabricate a stream receipt.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum StreamReplayKind {
+    Known,
+    BornUntrimmed,
+}
+
+#[derive(Debug)]
+enum ReplayEvidence {
+    Known {
+        captured_index: usize,
+        start: Option<CertifiedStreamStart>,
+    },
+    BornUntrimmed,
+}
+
+/// Borrowed selected-bundle membership. No constructor, Clone, or raw start
+/// conversion is exposed. The bundle owns the actual physical index.
+#[derive(Debug)]
+pub(crate) struct SelectedStreamReplay {
+    scope: ControlScope,
+    stream: u32,
+    batch: ControlBatchId,
+    evidence: ReplayEvidence,
+    log_entry_counts: Vec<u32>,
+}
+impl SelectedStreamReplay {
+    pub(crate) fn scope(&self) -> ControlScope {
+        self.scope
+    }
+    pub(crate) fn stream(&self) -> u32 {
+        self.stream
+    }
+    pub(crate) fn batch(&self) -> ControlBatchId {
+        self.batch
+    }
+    pub(crate) fn kind(&self) -> StreamReplayKind {
+        match self.evidence {
+            ReplayEvidence::Known { .. } => StreamReplayKind::Known,
+            ReplayEvidence::BornUntrimmed => StreamReplayKind::BornUntrimmed,
+        }
+    }
+    /// Uses ONLY the selected bundle's authenticated physical index. Callers
+    /// keep the whole recovery session stable, and validate any independently
+    /// supplied fresh inventory once with `bundle.validate_inventory`.
+    pub(crate) fn cursor(
+        &self,
+        bundle: &ValidatedControlBundle,
+        view: &BlockRegionBackendView<'_>,
+    ) -> Result<CommittedStreamCursor> {
+        ensure!(
+            self.batch == bundle.id()
+                && bundle
+                    .replay_stream(self.scope, self.stream)?
+                    .is_some_and(|owned| core::ptr::eq(owned, self)),
+            "replay plan belongs to another selected bundle"
+        );
+        ensure!(
+            namespace(self.stream)? == Namespace::Eligible,
+            "maintenance observation is not replay cut authority"
+        );
+        let incarnation = view.storage_incarnation()?;
+        ensure!(
+            incarnation.high == self.scope.incarnation_high
+                && incarnation.low == self.scope.incarnation_low,
+            "replay plan storage incarnation mismatch"
+        );
+        let inventory = bundle.inventory(self.scope)?;
+        let empty = PhysicalStream::default();
+        let physical = inventory.streams.get(&self.stream).unwrap_or(&empty);
+        self.validate_log_snapshot(view, physical)?;
+        match self.evidence {
+            ReplayEvidence::Known {
+                captured_index,
+                start,
+            } => {
+                let captured = &bundle.contract.streams[captured_index];
+                if let Some(start) = start {
+                    CommittedStreamCursor::from_certified_start(
+                        view,
+                        self.scope.region,
+                        physical,
+                        &start,
+                    )
+                } else {
+                    bundle.validate_stream(view, captured, physical)?;
+                    Ok(CommittedStreamCursor::new(incarnation, self.stream))
+                }
+            }
+            ReplayEvidence::BornUntrimmed => {
+                ensure!(
+                    inventory.streams.contains_key(&self.stream)
+                        && closed_cuts::is_application_log_stream(self.stream)
+                        && self.stream >= bundle.birth_floor(),
+                    "invalid untrimmed birth replay plan"
+                );
+                validate_untrimmed(physical)?;
+                Ok(CommittedStreamCursor::new(incarnation, self.stream))
+            }
+        }
+    }
+    fn validate_log_snapshot(
+        &self,
+        view: &BlockRegionBackendView<'_>,
+        physical: &PhysicalStream,
+    ) -> Result<()> {
+        ensure!(
+            physical.logs.len() == self.log_entry_counts.len(),
+            "replay log snapshot changed"
+        );
+        for (log, &count) in physical.logs.iter().zip(&self.log_entry_counts) {
+            let meta = view.block_meta(log.block)?;
+            let header = view.log_block_header(log.block)?;
+            ensure!(
+                meta.is_active_or_sealed()?
+                    && meta.kind()? == BlockKind::Log
+                    && meta.chunk_start == log.block
+                    && meta.chunk_blocks == 1
+                    && meta.owner_thread == self.stream
+                    && meta.generation == log.generation
+                    && header.magic == LOG_BLOCK_MAGIC
+                    && header.stream_id == self.stream
+                    && header.block_seq == log.sequence
+                    && header.entry_count == count,
+                "replay log identity or entry count changed after selection"
+            );
+        }
+        Ok(())
+    }
+}
+
 #[derive(Debug)]
 pub(crate) struct ValidatedControlBundle {
     envelope: ControlEnvelope,
     contract: CaptureContract,
     floors: BTreeMap<ControlScope, ControlFloors>,
+    inventories: BTreeMap<ControlScope, PhysicalInventory>,
+    replay_streams: BTreeMap<(ControlScope, u32), SelectedStreamReplay>,
     copies: Vec<CarriedCopyWitness>,
     roots: Vec<CarriedRootFact>,
     sizes: Vec<CarriedSizeFact>,
@@ -80,13 +217,20 @@ impl ValidatedControlBundle {
         publisher_region: u32,
     ) -> Result<Option<Self>> {
         let selected = reader.with_region_view(publisher_region, |view| {
-            let mut scan = ControlSealCursor::default();
+            // Log-only bootstrap: unrelated data headers must not influence
+            // which committed head is selected. This is a distinct pass from
+            // the complete semantic inventories below.
+            let inventory = super::attempts::inventory(view, publisher_region)?;
+            let mut attempts = ControlAttemptCursor::default();
+            while !attempts.step(view, &inventory, 256)? {}
+            let attempts = attempts.finish()?;
+            let mut scan = ControlSealCursor::from_attempts(Arc::clone(&attempts));
             while !scan.step(view, publisher_region, 256)? {}
             let Some(seal) = scan.latest()? else {
                 return Ok(None);
             };
             let envelope = seal.read_envelope(view, publisher_region)?;
-            let mut carriers = CarrierScanCursor::new(envelope.clone())?;
+            let mut carriers = CarrierScanCursor::from_attempts(envelope.clone(), attempts)?;
             while !carriers.step(view, publisher_region, 256)? {}
             Ok(Some((envelope, carriers.finish()?)))
         })?;
@@ -152,7 +296,10 @@ impl ValidatedControlBundle {
             floors.len() == contract.regions.len(),
             "capture floors do not cover mapped scopes"
         );
-        let mut inventories = Vec::new();
+        // Only now inspect all data/log allocation headers. Bootstrap and
+        // semantic inventory are intentionally two physical metadata passes;
+        // the log-only bootstrap index is not a complete replay inventory.
+        let mut inventories = BTreeMap::new();
         for region in 0..reader.region_count()? {
             let inventory =
                 reader.with_region_view(region, |view| PhysicalInventory::scan(view, region))?;
@@ -164,16 +311,7 @@ impl ValidatedControlBundle {
                 floors.contains_key(&inventory.scope),
                 "capture scope has no floors"
             );
-            for stream in inventory.streams.keys() {
-                ensure!(
-                    contract
-                        .streams
-                        .iter()
-                        .any(|s| s.scope == inventory.scope && s.stream == *stream),
-                    "visible stream absent from capture contract"
-                );
-            }
-            inventories.push(inventory);
+            inventories.insert(inventory.scope, inventory);
         }
         // Check namespace policy even for currently absent captured streams.
         for stream in &contract.streams {
@@ -183,11 +321,14 @@ impl ValidatedControlBundle {
             envelope,
             contract,
             floors,
+            inventories,
+            replay_streams: BTreeMap::new(),
             copies: Vec::new(),
             roots,
             sizes,
         };
         bundle.validate_floor_bounds(&certificates)?;
+        bundle.build_replay_streams(reader)?;
         // Build canonical groups before exposing a witness. Copies with the
         // same object/version must preserve one global origin and kind.
         certificates.sort_by_key(|c| (c.expected.region, c.serial));
@@ -204,7 +345,9 @@ impl ValidatedControlBundle {
                 "carried copy origin is not an application stream"
             );
             ensure!(
-                bundle.stream(scope, certificate.origin.stream).is_some(),
+                bundle
+                    .replay_stream(scope, certificate.origin.stream)?
+                    .is_some(),
                 "carried copy origin stream is not inventoried"
             );
             let key = (
@@ -222,31 +365,18 @@ impl ValidatedControlBundle {
         // Compare actual uncovered ordinary evidence with certificate origins.
         // Covered LPs may be gone; no original or replacement body is read.
         let mut ordinary = BTreeMap::new();
-        for inventory in &inventories {
+        for inventory in bundle.inventories.values() {
             reader.with_region_view(inventory.scope.region, |view| {
-                for captured in bundle
-                    .contract
-                    .streams
-                    .iter()
-                    .filter(|s| s.scope == inventory.scope)
+                for plan in bundle
+                    .replay_streams()
+                    .filter(|plan| plan.scope() == inventory.scope)
                 {
-                    let empty = PhysicalStream::default();
-                    let physical = inventory.streams.get(&captured.stream).unwrap_or(&empty);
-                    bundle.validate_stream(view, captured, physical)?;
-                    if !closed_cuts::is_application_log_stream(captured.stream) {
+                    if !closed_cuts::is_application_log_stream(plan.stream()) {
                         continue;
                     }
-                    let mut cursor = match bundle.replay_start(captured.scope, captured.stream)? {
-                        Some(start) => CommittedStreamCursor::from_certified_start(
-                            view,
-                            captured.scope.region,
-                            physical,
-                            &start,
-                        )?,
-                        None => {
-                            CommittedStreamCursor::new(view.storage_incarnation()?, captured.stream)
-                        }
-                    };
+                    let empty = PhysicalStream::default();
+                    let physical = inventory.streams.get(&plan.stream()).unwrap_or(&empty);
+                    let mut cursor = plan.cursor(&bundle, view)?;
                     loop {
                         let progress = cursor.step(view, physical, 256, &mut |event| {
                             if let CommittedScanEvent::Entry {
@@ -260,7 +390,7 @@ impl ValidatedControlBundle {
                                         unpack_object_granule_id(entry.logical_id)
                                     {
                                         let raw = copy_origins::OrdinaryCopyOrigin {
-                                            region: captured.scope.region,
+                                            region: inventory.scope.region,
                                             publication,
                                             position,
                                             entry,
@@ -314,6 +444,115 @@ impl ValidatedControlBundle {
             })
             .collect();
         Ok(Some(bundle))
+    }
+    /// Selected global birth fence. Its completeness over issued/unused leases
+    /// is a writer obligation, not something reconstructed from physical maxima.
+    pub(crate) fn birth_floor(&self) -> u32 {
+        self.floors
+            .values()
+            .map(|f| f.next_stream_id)
+            .max()
+            .unwrap_or(0)
+    }
+    pub(crate) fn inventory(&self, scope: ControlScope) -> Result<&PhysicalInventory> {
+        self.inventories
+            .get(&scope)
+            .context("scope absent from selected control authority")
+    }
+    pub(crate) fn replay_streams(&self) -> impl Iterator<Item = &SelectedStreamReplay> {
+        self.replay_streams.values()
+    }
+    /// None is absence in an authenticated scope, never raw birth authority.
+    pub(crate) fn replay_stream(
+        &self,
+        scope: ControlScope,
+        stream: u32,
+    ) -> Result<Option<&SelectedStreamReplay>> {
+        self.inventory(scope)?;
+        Ok(self.replay_streams.get(&(scope, stream)))
+    }
+    /// Compare a caller's independent inventory with the selected snapshot,
+    /// without copying it or silently missing newly allocated blocks/streams.
+    pub(crate) fn validate_inventory(
+        &self,
+        view: &BlockRegionBackendView<'_>,
+        supplied: &PhysicalInventory,
+    ) -> Result<()> {
+        let expected = self.inventory(supplied.scope)?;
+        let inc = view.storage_incarnation()?;
+        ensure!(
+            inc.high == supplied.scope.incarnation_high
+                && inc.low == supplied.scope.incarnation_low,
+            "inventory view storage incarnation mismatch"
+        );
+        ensure!(
+            expected.streams.len() == supplied.streams.len(),
+            "physical stream inventory changed after selection"
+        );
+        for (&stream, physical) in &expected.streams {
+            let actual = supplied
+                .streams
+                .get(&stream)
+                .context("physical stream inventory changed after selection")?;
+            ensure!(
+                same_physical_stream(physical, actual),
+                "physical stream index changed after selection"
+            );
+            self.replay_streams
+                .get(&(supplied.scope, stream))
+                .context("selected physical stream lacks replay plan")?
+                .validate_log_snapshot(view, actual)?;
+        }
+        Ok(())
+    }
+    fn build_replay_streams(&mut self, reader: &GcPageReader) -> Result<()> {
+        let mut plans = BTreeMap::new();
+        for (captured_index, captured) in self.contract.streams.iter().enumerate() {
+            let inventory = self.inventory(captured.scope)?;
+            reader.with_region_view(captured.scope.region, |view| {
+                let empty = PhysicalStream::default();
+                let physical = inventory.streams.get(&captured.stream).unwrap_or(&empty);
+                self.validate_stream(view, captured, physical)?;
+                let start = if namespace(captured.stream)? == Namespace::Eligible {
+                    self.replay_start(captured.scope, captured.stream)?
+                } else {
+                    None
+                };
+                let plan = SelectedStreamReplay {
+                    scope: captured.scope,
+                    stream: captured.stream,
+                    batch: self.id(),
+                    evidence: ReplayEvidence::Known {
+                        captured_index,
+                        start,
+                    },
+                    log_entry_counts: log_entry_counts(view, physical)?,
+                };
+                ensure!(
+                    plans
+                        .insert((captured.scope, captured.stream), plan)
+                        .is_none(),
+                    "duplicate known replay stream"
+                );
+                Ok(())
+            })?;
+        }
+        for inventory in self.inventories.values() {
+            reader.with_region_view(inventory.scope.region, |view| {
+                for (&stream, physical) in &inventory.streams {
+                    if plans.contains_key(&(inventory.scope, stream)) { continue; }
+                    ensure!(closed_cuts::is_application_log_stream(stream) && stream >= self.birth_floor(),
+                        "visible stream absent from capture contract and ineligible for untrimmed birth");
+                    validate_untrimmed(physical)?;
+                    let plan = SelectedStreamReplay { scope: inventory.scope, stream, batch: self.id(),
+                        evidence: ReplayEvidence::BornUntrimmed, log_entry_counts: log_entry_counts(view, physical)?, };
+                    plans.insert((inventory.scope, stream), plan);
+                }
+                Ok(())
+            })?;
+        }
+        self.replay_streams = plans;
+        Ok(())
     }
     pub(crate) fn id(&self) -> ControlBatchId {
         self.envelope.id
@@ -638,6 +877,41 @@ impl ValidatedControlBundle {
         Ok(())
     }
 }
+fn validate_untrimmed(physical: &PhysicalStream) -> Result<()> {
+    ensure!(
+        physical.logs.first().is_none_or(|log| log.sequence == 0),
+        "untrimmed birth history does not start at sequence zero"
+    );
+    ensure!(
+        physical
+            .logs
+            .windows(2)
+            .all(|pair| pair[0].sequence.checked_add(1) == Some(pair[1].sequence)),
+        "untrimmed birth history has a log sequence gap"
+    );
+    Ok(())
+}
+fn log_entry_counts(
+    view: &BlockRegionBackendView<'_>,
+    physical: &PhysicalStream,
+) -> Result<Vec<u32>> {
+    physical
+        .logs
+        .iter()
+        .map(|log| Ok(view.log_block_header(log.block)?.entry_count))
+        .collect()
+}
+fn same_physical_stream(a: &PhysicalStream, b: &PhysicalStream) -> bool {
+    a.logs.len() == b.logs.len()
+        && a.logs.iter().zip(&b.logs).all(|(a, b)| {
+            a.block == b.block && a.generation == b.generation && a.sequence == b.sequence
+        })
+        && a.object_chunks == b.object_chunks
+        && a.undo_chunks == b.undo_chunks
+        && a.next_log_sequence == b.next_log_sequence
+        && a.next_object_sequence == b.next_object_sequence
+        && a.next_undo_sequence == b.next_undo_sequence
+}
 #[derive(Clone, Copy, Eq, PartialEq)]
 enum Namespace {
     Eligible,
@@ -674,3 +948,6 @@ fn data_floors(state: &CapturedStreamState) -> (u32, u32) {
 }
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+pub(crate) mod birth_tests;
