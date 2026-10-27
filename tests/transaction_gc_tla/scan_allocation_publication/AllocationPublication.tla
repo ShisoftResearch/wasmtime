@@ -1,31 +1,44 @@
 -------------------- MODULE AllocationPublication --------------------
 EXTENDS Naturals, FiniteSets
-CONSTANTS Span, Initial, Fault, Repair, Conflict, Kind
+CONSTANTS Span, Initial, Fault, Repair, Conflict, Kind, OldOwner, OldKind
 Cells == 0..(Span-1)
 Fields == {"stream", "seq", "count", "extent", "kind"}
 Fresh == [stream |-> 7, seq |-> 1, count |-> 0, extent |-> Span, kind |-> Kind]
-Old == [stream |-> 7, seq |-> 0, count |-> IF Fault="legacyEmptyHeader" THEN 0 ELSE 1, extent |-> Span, kind |-> Kind]
+Old == [stream |-> OldOwner, seq |-> 0, count |-> IF Fault="legacyEmptyHeader" THEN 0 ELSE 1, extent |-> Span, kind |-> OldKind]
 Meta(st,g) == [state |-> st, gen |-> g,
  owner |-> IF st="F" THEN 0 ELSE 7, head |-> IF st="F" THEN Span ELSE 0,
  len |-> IF st="F" THEN 0 ELSE Span, kind |-> IF st="F" THEN "free" ELSE Kind]
-Uniform(d,st) == \A b \in Cells : d[b] = Meta(st,d[0].gen)
+OldMeta == [state |-> "R", gen |-> 0, owner |-> OldOwner,
+ head |-> 0, len |-> Span, kind |-> OldKind]
+ValidRetired(m) ==
+ /\ m.state="R" /\ m.gen=0
+ /\ m.owner \in {7,8,9} /\ m.kind \in {"log","data","undo"}
+ /\ m.head=0 /\ m.len=Span /\ (m.kind="log" => Span=1 \/ Fault="ignoreOldLogGeometry")
+Uniform(d,st) == IF st="R" THEN ValidRetired(d[0]) /\ (\A b \in Cells: d[b]=d[0])
+ ELSE \A b \in Cells: d[b]=Meta(st,d[0].gen)
 Reusable(d) == Uniform(d,"R") \/ Uniform(d,"F")
 Active(d) == Uniform(d,"A")
-HeaderShape(h) == h.stream=7 /\ h.seq=1 /\ h.extent=Span /\ h.kind=Kind
+HeaderShape(h) == h.stream=7 /\ h.seq=1 /\ h.extent=Span /\ h.kind=Kind /\ (Kind="log" => Span=1)
 Repairable(d,h) ==
  /\ (\E b \in Cells: d[b]=Meta("A",1))
- /\ h.stream=7 /\ h.extent=Span /\ h.kind=Kind /\ h.count=0
+ /\ h.stream=7 /\ h.extent=Span /\ h.kind=Kind /\ (Kind="log" => Span=1) /\ h.count=0
  /\ ((\A b \in Cells: d[b] \in {Meta("A",1),Meta("F",1)})
-       \/ (\A b \in Cells: d[b] \in {Meta("A",1),Meta("R",0)}))
+       \/ (\E old \in Cells: ValidRetired(d[old]) /\
+            (\A b \in Cells: d[b] \in {Meta("A",1),d[old]}))
+       \/ (Fault="mixRetiredIdentities" /\ (\A b \in Cells: d[b]=Meta("A",1) \/ ValidRetired(d[b]))))
 VARIABLE s
 vars == <<s>>
-Base == [b \in Cells |-> Meta(IF Initial="retired" THEN "R" ELSE "F", IF Initial="retired" THEN 0 ELSE 1)]
+Base == [b \in Cells |-> IF Initial="retired" THEN OldMeta ELSE Meta("F",1)]
 Partial == [Base EXCEPT ![0]=Meta("A",1)]
 Image == CASE Conflict="none" -> Base
- [] Conflict="owner" -> [Partial EXCEPT ![Span-1].owner=8]
+ [] Conflict="owner" -> [Partial EXCEPT ![0].owner=8]
  [] Conflict="generation" -> [Partial EXCEPT ![Span-1].gen=2]
  [] Conflict="extent" -> [Partial EXCEPT ![Span-1].len=Span+1]
- [] Conflict="kind" -> [Partial EXCEPT ![Span-1].kind="foreign"]
+ [] Conflict="kind" -> [Partial EXCEPT ![0].kind="foreign"]
+ [] Conflict="freeOwner" -> [[b \in Cells |-> IF b=0 THEN Meta("A",1) ELSE Meta("F",1)] EXCEPT ![Span-1].owner=8]
+ [] Conflict="freeKind" -> [[b \in Cells |-> IF b=0 THEN Meta("A",1) ELSE Meta("F",1)] EXCEPT ![Span-1].kind="foreign"]
+ [] Conflict="oldOwnerConflict" -> [Partial EXCEPT ![Span-1].owner=IF OldOwner=8 THEN 9 ELSE 8]
+ [] Conflict="oldKindConflict" -> [Partial EXCEPT ![Span-1].kind=IF OldKind="data" THEN "undo" ELSE "data"]
  [] Conflict="sealed" -> [Partial EXCEPT ![0].state="S"]
  [] Conflict="mixed" -> [Partial EXCEPT ![1]=Meta("F",1)]
  [] OTHER -> Partial
@@ -174,6 +187,8 @@ Safe ==
 ConflictRejectedWithoutMutation == Conflict#"none" =>
  s.disk=Image /\ s.ram=Image /\ ~s.admitted /\ s.repairWrites=0 /\ s.oldAuthority
 NoConflictRejected == ~(s.done /\ s.rejected /\ Conflict#"none" /\ s.disk=Image)
+NoCrossIdentityReuse == ~(s.done /\ s.admitted /\ Initial="retired" /\ (OldOwner#7 \/ OldKind#Kind))
+NoCrossIdentityPartialRepair == ~(s.done /\ s.admitted /\ "repairFenced" \in s.evidence /\ (OldOwner#7 \/ OldKind#Kind))
 RepairUsesFreshHeader == s.repairWrites>0 => HeaderShape(s.hd)
 NoPartialRepaired == ~(s.done /\ s.admitted /\ "partial" \in s.evidence /\ "repairFenced" \in s.evidence)
 NoSuffixAnchor == ~(s.phase="repair" /\ s.disk[0].state#"A" /\ (\E b \in Cells: s.disk[b].state="A"))

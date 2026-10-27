@@ -1,5 +1,9 @@
 # Allocation/header/LP publication: finite crash gate proposal
 
+The original 62-check gate was accepted at `daaa94ef32`. The current 138-check
+source extends it for generic cross-owner/cross-kind reuse; this extension needs
+independent acceptance before broadening runtime repair.
+
 This independent gate fills a demonstrated gap in `scan_retirement_repair`.
 That earlier model includes independently persisted span metadata and explicitly
 rejects mixed-generation allocation, but does not model allocation headers or
@@ -54,7 +58,9 @@ only when the whole global preflight succeeds:
 
 * header is initialized empty, correctly typed/owned, with matching extent;
 * every cell is the exact new Active identity, canonical Free at the same
-  generation, OR exact old Retired identity at generation new-minus-one;
+  generation, OR one coherent old Retired identity at generation new-minus-one; old owner
+  and old kind are independent of the new allocation, with identical extent
+  bounds/count across the remaining old cells; an old Log extent is singleton;
 * Free and Retired alternatives cannot be mixed; owner/kind/extent/generation,
   Sealed cells and neighboring overlap conflicts reject;
 * no predecessor link refers to an incomplete span;
@@ -71,7 +77,8 @@ the runtime interval-overlap scanner.
 ## Persistence and bounds
 
 The finite model uses one candidate span (one log block or three data/undo
-blocks), one abstract retained-authority region, one predecessor link, one stale
+blocks), one abstract retained-authority region, old/new owners chosen from three
+abstract names, old/new log/data/undo kinds, one predecessor link, one stale
 CRC-valid LP, one new LP/body, generation 0/1 (plus an injected conflict at 2), at
 most two crashes and three allocation attempts. The header's stream, sequence,
 count, extent and type fields persist independently. Each complete block metadata
@@ -103,19 +110,39 @@ reuse. This is neither an unbounded storage proof nor a general power-loss proof
 
 ## Named checks
 
-`checks.json` contains 62 exact checks:
+`checks.json` now contains 138 exact checks (original 62 plus 76 extension cases):
 
-* 31 positives: safety and fair terminal completion for log/data/undo, Free and
-  Retired starts, both recovery modes; plus seven corrupt-image rejection checks.
-* 12 negative controls: Active-before-header; skipped header/span fences;
-  early predecessor link; discarded old authority; count-before-LP; LP-before-data;
-  generation reset; reuse before cleanup fence; admission of partial span;
-  legacy stale-empty-header repair; and skipped global overlap preflight.
-* 19 reachability witnesses: header-only and coherent-orphan restart/reuse,
-  strict partial rejection, lost acknowledgment, linked empty resume, two crashes
-  and three attempts, unfenced/partially persisted header, successful partial
-  repair, head/suffix anchors, restart during repair, and each corrupt-image
-  rejection outcome.
+* 78 positives: the original 31, safety and fair terminal completion for 21
+  legal cross-identity geometries, plus five new invalid-image rejection checks.
+* 15 negative controls: the original 12 ordering/preflight controls plus accepting
+  conflicting old Retired owners, conflicting old Retired kinds, or a multi-block
+  old Log extent.
+* 45 reachability witnesses: original 19, successful reuse for all 21 cross-
+  identity geometries (requiring actual partial repair for three-cell cases),
+  plus rejection of five new corrupt images.
+
+The original check names remain. Every original configuration explicitly sets
+`OldOwner = 7` and `OldKind` equal to its existing `Kind`; these defaults preserve
+its old scenario. The owner/kind corruption fixtures now target **new Active**
+metadata, rather than mislabeling a different coherent old Retired identity as
+corruption. New Free-owner/Free-kind fixtures ensure malformed canonical Free
+metadata remains rejected. There is no storage-format compatibility mechanism.
+
+Cross-identity coverage uses new owner 7, old owners 7/8, and old/new log/data/undo
+kinds at span one (15 nonidentical combinations). At span three only data/undo
+kinds participate (six nonidentical combinations). Singleton data/undo geometry
+matches generic Small/Medium allocation; old Log geometry is always one block.
+Owner numbers abstract stream identities: actual-file fixtures must use each
+role's correct physical namespace/tag, not blindly copy model integers into raw
+owner fields. Multi-block old logs are tested as invalid images, never excluded
+by an assumption that would hide their rejection path.
+
+`Repairable` chooses an existing remaining Retired cell and requires all other
+Retired cells to equal that entire old identity; it does not consult the initial
+`OldOwner/OldKind` constants as a recovery oracle. Those constants only construct
+initial images. Coherence alone is insufficient without matching extent bounds,
+old generation + 1, known kind, singleton old-Log geometry, exact new Active and
+fresh header identity, global nonoverlap, and absence of a Free/Retired hybrid.
 
 Each witness checks a negated state predicate and must fail with that exact named
 invariant; it is positive reachability evidence, not a protocol safety failure.

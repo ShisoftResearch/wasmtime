@@ -1596,3 +1596,22 @@ Those tests require retained authority to remain usable and are intentionally
 red pending repair; startup rejection is not counted as successful resumption.
 They use explicit independently fsynced image snapshots, not a claim of actual
 device power-cut coverage. The completion plan remains active.
+
+### Cross-identity allocation gate
+
+The original 62-case model fixed the retired owner/kind to the replacement's
+identity. Actual allocation can reuse a coherent retired extent for another
+stream or record kind, so rejecting those crash images was an availability gap.
+The extended model derives the old retired identity independently, requires all
+remaining retired cells to agree on that identity and extent/generation, and
+keeps Log allocations singleton. It preserves strict rejection of corrupt
+Active/Free metadata, conflicting retired identities, and mixed reusable states.
+
+Parent independent verification matched all **138 expected outcomes**: 78
+positive checks, 15 negative controls, and 45 reachability witnesses. All 142
+inputs, the tool jar, report binding and 138 logs were independently checked.
+[Exact evidence](gc-evidence/2026-10-26-allocation-cross-identity-gate.json).
+The 21 legal identity combinations include log/data/undo singleton reuse and
+data/undo three-cell reuse; generation and crash bounds remain finite. Runtime
+broadening was authorized only after this reproduction. Concrete image tests
+must still establish the planner's correspondence and global preflight behavior.

@@ -463,5 +463,566 @@
     "category": "reachability",
     "expect": "invariant",
     "invariant": "NoConflictRejected"
+  },
+  {
+    "name": "Cross1LogToLogOwner8Safe",
+    "module": "AllocationPublication.tla",
+    "config": "Cross1LogToLogOwner8Safe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "Cross1LogToLogOwner8Liveness",
+    "module": "AllocationPublication.tla",
+    "config": "Cross1LogToLogOwner8Liveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "WitnessCross1LogToLogOwner8",
+    "module": "AllocationPublication.tla",
+    "config": "WitnessCross1LogToLogOwner8.cfg",
+    "category": "reachability",
+    "expect": "invariant",
+    "invariant": "NoCrossIdentityReuse"
+  },
+  {
+    "name": "Cross1LogToDataOwner7Safe",
+    "module": "AllocationPublication.tla",
+    "config": "Cross1LogToDataOwner7Safe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "Cross1LogToDataOwner7Liveness",
+    "module": "AllocationPublication.tla",
+    "config": "Cross1LogToDataOwner7Liveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "WitnessCross1LogToDataOwner7",
+    "module": "AllocationPublication.tla",
+    "config": "WitnessCross1LogToDataOwner7.cfg",
+    "category": "reachability",
+    "expect": "invariant",
+    "invariant": "NoCrossIdentityReuse"
+  },
+  {
+    "name": "Cross1LogToDataOwner8Safe",
+    "module": "AllocationPublication.tla",
+    "config": "Cross1LogToDataOwner8Safe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "Cross1LogToDataOwner8Liveness",
+    "module": "AllocationPublication.tla",
+    "config": "Cross1LogToDataOwner8Liveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "WitnessCross1LogToDataOwner8",
+    "module": "AllocationPublication.tla",
+    "config": "WitnessCross1LogToDataOwner8.cfg",
+    "category": "reachability",
+    "expect": "invariant",
+    "invariant": "NoCrossIdentityReuse"
+  },
+  {
+    "name": "Cross1LogToUndoOwner7Safe",
+    "module": "AllocationPublication.tla",
+    "config": "Cross1LogToUndoOwner7Safe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "Cross1LogToUndoOwner7Liveness",
+    "module": "AllocationPublication.tla",
+    "config": "Cross1LogToUndoOwner7Liveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "WitnessCross1LogToUndoOwner7",
+    "module": "AllocationPublication.tla",
+    "config": "WitnessCross1LogToUndoOwner7.cfg",
+    "category": "reachability",
+    "expect": "invariant",
+    "invariant": "NoCrossIdentityReuse"
+  },
+  {
+    "name": "Cross1LogToUndoOwner8Safe",
+    "module": "AllocationPublication.tla",
+    "config": "Cross1LogToUndoOwner8Safe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "Cross1LogToUndoOwner8Liveness",
+    "module": "AllocationPublication.tla",
+    "config": "Cross1LogToUndoOwner8Liveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "WitnessCross1LogToUndoOwner8",
+    "module": "AllocationPublication.tla",
+    "config": "WitnessCross1LogToUndoOwner8.cfg",
+    "category": "reachability",
+    "expect": "invariant",
+    "invariant": "NoCrossIdentityReuse"
+  },
+  {
+    "name": "Cross1DataToLogOwner7Safe",
+    "module": "AllocationPublication.tla",
+    "config": "Cross1DataToLogOwner7Safe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "Cross1DataToLogOwner7Liveness",
+    "module": "AllocationPublication.tla",
+    "config": "Cross1DataToLogOwner7Liveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "WitnessCross1DataToLogOwner7",
+    "module": "AllocationPublication.tla",
+    "config": "WitnessCross1DataToLogOwner7.cfg",
+    "category": "reachability",
+    "expect": "invariant",
+    "invariant": "NoCrossIdentityReuse"
+  },
+  {
+    "name": "Cross1DataToLogOwner8Safe",
+    "module": "AllocationPublication.tla",
+    "config": "Cross1DataToLogOwner8Safe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "Cross1DataToLogOwner8Liveness",
+    "module": "AllocationPublication.tla",
+    "config": "Cross1DataToLogOwner8Liveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "WitnessCross1DataToLogOwner8",
+    "module": "AllocationPublication.tla",
+    "config": "WitnessCross1DataToLogOwner8.cfg",
+    "category": "reachability",
+    "expect": "invariant",
+    "invariant": "NoCrossIdentityReuse"
+  },
+  {
+    "name": "Cross1DataToDataOwner8Safe",
+    "module": "AllocationPublication.tla",
+    "config": "Cross1DataToDataOwner8Safe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "Cross1DataToDataOwner8Liveness",
+    "module": "AllocationPublication.tla",
+    "config": "Cross1DataToDataOwner8Liveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "WitnessCross1DataToDataOwner8",
+    "module": "AllocationPublication.tla",
+    "config": "WitnessCross1DataToDataOwner8.cfg",
+    "category": "reachability",
+    "expect": "invariant",
+    "invariant": "NoCrossIdentityReuse"
+  },
+  {
+    "name": "Cross1DataToUndoOwner7Safe",
+    "module": "AllocationPublication.tla",
+    "config": "Cross1DataToUndoOwner7Safe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "Cross1DataToUndoOwner7Liveness",
+    "module": "AllocationPublication.tla",
+    "config": "Cross1DataToUndoOwner7Liveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "WitnessCross1DataToUndoOwner7",
+    "module": "AllocationPublication.tla",
+    "config": "WitnessCross1DataToUndoOwner7.cfg",
+    "category": "reachability",
+    "expect": "invariant",
+    "invariant": "NoCrossIdentityReuse"
+  },
+  {
+    "name": "Cross1DataToUndoOwner8Safe",
+    "module": "AllocationPublication.tla",
+    "config": "Cross1DataToUndoOwner8Safe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "Cross1DataToUndoOwner8Liveness",
+    "module": "AllocationPublication.tla",
+    "config": "Cross1DataToUndoOwner8Liveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "WitnessCross1DataToUndoOwner8",
+    "module": "AllocationPublication.tla",
+    "config": "WitnessCross1DataToUndoOwner8.cfg",
+    "category": "reachability",
+    "expect": "invariant",
+    "invariant": "NoCrossIdentityReuse"
+  },
+  {
+    "name": "Cross1UndoToLogOwner7Safe",
+    "module": "AllocationPublication.tla",
+    "config": "Cross1UndoToLogOwner7Safe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "Cross1UndoToLogOwner7Liveness",
+    "module": "AllocationPublication.tla",
+    "config": "Cross1UndoToLogOwner7Liveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "WitnessCross1UndoToLogOwner7",
+    "module": "AllocationPublication.tla",
+    "config": "WitnessCross1UndoToLogOwner7.cfg",
+    "category": "reachability",
+    "expect": "invariant",
+    "invariant": "NoCrossIdentityReuse"
+  },
+  {
+    "name": "Cross1UndoToLogOwner8Safe",
+    "module": "AllocationPublication.tla",
+    "config": "Cross1UndoToLogOwner8Safe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "Cross1UndoToLogOwner8Liveness",
+    "module": "AllocationPublication.tla",
+    "config": "Cross1UndoToLogOwner8Liveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "WitnessCross1UndoToLogOwner8",
+    "module": "AllocationPublication.tla",
+    "config": "WitnessCross1UndoToLogOwner8.cfg",
+    "category": "reachability",
+    "expect": "invariant",
+    "invariant": "NoCrossIdentityReuse"
+  },
+  {
+    "name": "Cross1UndoToDataOwner7Safe",
+    "module": "AllocationPublication.tla",
+    "config": "Cross1UndoToDataOwner7Safe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "Cross1UndoToDataOwner7Liveness",
+    "module": "AllocationPublication.tla",
+    "config": "Cross1UndoToDataOwner7Liveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "WitnessCross1UndoToDataOwner7",
+    "module": "AllocationPublication.tla",
+    "config": "WitnessCross1UndoToDataOwner7.cfg",
+    "category": "reachability",
+    "expect": "invariant",
+    "invariant": "NoCrossIdentityReuse"
+  },
+  {
+    "name": "Cross1UndoToDataOwner8Safe",
+    "module": "AllocationPublication.tla",
+    "config": "Cross1UndoToDataOwner8Safe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "Cross1UndoToDataOwner8Liveness",
+    "module": "AllocationPublication.tla",
+    "config": "Cross1UndoToDataOwner8Liveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "WitnessCross1UndoToDataOwner8",
+    "module": "AllocationPublication.tla",
+    "config": "WitnessCross1UndoToDataOwner8.cfg",
+    "category": "reachability",
+    "expect": "invariant",
+    "invariant": "NoCrossIdentityReuse"
+  },
+  {
+    "name": "Cross1UndoToUndoOwner8Safe",
+    "module": "AllocationPublication.tla",
+    "config": "Cross1UndoToUndoOwner8Safe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "Cross1UndoToUndoOwner8Liveness",
+    "module": "AllocationPublication.tla",
+    "config": "Cross1UndoToUndoOwner8Liveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "WitnessCross1UndoToUndoOwner8",
+    "module": "AllocationPublication.tla",
+    "config": "WitnessCross1UndoToUndoOwner8.cfg",
+    "category": "reachability",
+    "expect": "invariant",
+    "invariant": "NoCrossIdentityReuse"
+  },
+  {
+    "name": "Cross3DataToDataOwner8Safe",
+    "module": "AllocationPublication.tla",
+    "config": "Cross3DataToDataOwner8Safe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "Cross3DataToDataOwner8Liveness",
+    "module": "AllocationPublication.tla",
+    "config": "Cross3DataToDataOwner8Liveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "WitnessCross3DataToDataOwner8",
+    "module": "AllocationPublication.tla",
+    "config": "WitnessCross3DataToDataOwner8.cfg",
+    "category": "reachability",
+    "expect": "invariant",
+    "invariant": "NoCrossIdentityPartialRepair"
+  },
+  {
+    "name": "Cross3DataToUndoOwner7Safe",
+    "module": "AllocationPublication.tla",
+    "config": "Cross3DataToUndoOwner7Safe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "Cross3DataToUndoOwner7Liveness",
+    "module": "AllocationPublication.tla",
+    "config": "Cross3DataToUndoOwner7Liveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "WitnessCross3DataToUndoOwner7",
+    "module": "AllocationPublication.tla",
+    "config": "WitnessCross3DataToUndoOwner7.cfg",
+    "category": "reachability",
+    "expect": "invariant",
+    "invariant": "NoCrossIdentityPartialRepair"
+  },
+  {
+    "name": "Cross3DataToUndoOwner8Safe",
+    "module": "AllocationPublication.tla",
+    "config": "Cross3DataToUndoOwner8Safe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "Cross3DataToUndoOwner8Liveness",
+    "module": "AllocationPublication.tla",
+    "config": "Cross3DataToUndoOwner8Liveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "WitnessCross3DataToUndoOwner8",
+    "module": "AllocationPublication.tla",
+    "config": "WitnessCross3DataToUndoOwner8.cfg",
+    "category": "reachability",
+    "expect": "invariant",
+    "invariant": "NoCrossIdentityPartialRepair"
+  },
+  {
+    "name": "Cross3UndoToDataOwner7Safe",
+    "module": "AllocationPublication.tla",
+    "config": "Cross3UndoToDataOwner7Safe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "Cross3UndoToDataOwner7Liveness",
+    "module": "AllocationPublication.tla",
+    "config": "Cross3UndoToDataOwner7Liveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "WitnessCross3UndoToDataOwner7",
+    "module": "AllocationPublication.tla",
+    "config": "WitnessCross3UndoToDataOwner7.cfg",
+    "category": "reachability",
+    "expect": "invariant",
+    "invariant": "NoCrossIdentityPartialRepair"
+  },
+  {
+    "name": "Cross3UndoToDataOwner8Safe",
+    "module": "AllocationPublication.tla",
+    "config": "Cross3UndoToDataOwner8Safe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "Cross3UndoToDataOwner8Liveness",
+    "module": "AllocationPublication.tla",
+    "config": "Cross3UndoToDataOwner8Liveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "WitnessCross3UndoToDataOwner8",
+    "module": "AllocationPublication.tla",
+    "config": "WitnessCross3UndoToDataOwner8.cfg",
+    "category": "reachability",
+    "expect": "invariant",
+    "invariant": "NoCrossIdentityPartialRepair"
+  },
+  {
+    "name": "Cross3UndoToUndoOwner8Safe",
+    "module": "AllocationPublication.tla",
+    "config": "Cross3UndoToUndoOwner8Safe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "Cross3UndoToUndoOwner8Liveness",
+    "module": "AllocationPublication.tla",
+    "config": "Cross3UndoToUndoOwner8Liveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "WitnessCross3UndoToUndoOwner8",
+    "module": "AllocationPublication.tla",
+    "config": "WitnessCross3UndoToUndoOwner8.cfg",
+    "category": "reachability",
+    "expect": "invariant",
+    "invariant": "NoCrossIdentityPartialRepair"
+  },
+  {
+    "name": "FreeOwnerReject",
+    "module": "AllocationPublication.tla",
+    "config": "FreeOwnerReject.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "WitnessFreeOwnerReject",
+    "module": "AllocationPublication.tla",
+    "config": "WitnessFreeOwnerReject.cfg",
+    "category": "reachability",
+    "expect": "invariant",
+    "invariant": "NoConflictRejected"
+  },
+  {
+    "name": "FreeKindReject",
+    "module": "AllocationPublication.tla",
+    "config": "FreeKindReject.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "WitnessFreeKindReject",
+    "module": "AllocationPublication.tla",
+    "config": "WitnessFreeKindReject.cfg",
+    "category": "reachability",
+    "expect": "invariant",
+    "invariant": "NoConflictRejected"
+  },
+  {
+    "name": "OldOwnerReject",
+    "module": "AllocationPublication.tla",
+    "config": "OldOwnerReject.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "WitnessOldOwnerReject",
+    "module": "AllocationPublication.tla",
+    "config": "WitnessOldOwnerReject.cfg",
+    "category": "reachability",
+    "expect": "invariant",
+    "invariant": "NoConflictRejected"
+  },
+  {
+    "name": "OldKindReject",
+    "module": "AllocationPublication.tla",
+    "config": "OldKindReject.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "WitnessOldKindReject",
+    "module": "AllocationPublication.tla",
+    "config": "WitnessOldKindReject.cfg",
+    "category": "reachability",
+    "expect": "invariant",
+    "invariant": "NoConflictRejected"
+  },
+  {
+    "name": "OldLogGeometryReject",
+    "module": "AllocationPublication.tla",
+    "config": "OldLogGeometryReject.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "WitnessOldLogGeometryReject",
+    "module": "AllocationPublication.tla",
+    "config": "WitnessOldLogGeometryReject.cfg",
+    "category": "reachability",
+    "expect": "invariant",
+    "invariant": "NoConflictRejected"
+  },
+  {
+    "name": "AllowConflictingRetiredOwners",
+    "module": "AllocationPublication.tla",
+    "config": "AllowConflictingRetiredOwners.cfg",
+    "category": "negative",
+    "expect": "invariant",
+    "invariant": "ConflictRejectedWithoutMutation"
+  },
+  {
+    "name": "AllowConflictingRetiredKinds",
+    "module": "AllocationPublication.tla",
+    "config": "AllowConflictingRetiredKinds.cfg",
+    "category": "negative",
+    "expect": "invariant",
+    "invariant": "ConflictRejectedWithoutMutation"
+  },
+  {
+    "name": "AllowOldLogMultiBlock",
+    "module": "AllocationPublication.tla",
+    "config": "AllowOldLogMultiBlock.cfg",
+    "category": "negative",
+    "expect": "invariant",
+    "invariant": "ConflictRejectedWithoutMutation"
   }
 ]
