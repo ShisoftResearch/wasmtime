@@ -3,6 +3,196 @@ use crate::runtime::transaction::persist::{GcObjectChunkRef, GcObjectRecordRef};
 use crate::runtime::vm::PackedGranuleDomain;
 use crate::runtime::vm::block_region::{FileBackedMemoryBlockRegion, PersistentGcRegion};
 
+fn mapped_entry(source: PersistentObjectRecordSource) -> PersistentObjectDirectoryEntry {
+    PersistentObjectDirectoryEntry {
+        object_id: ObjectId { object_index: 1 },
+        kind: ObjectKind::Struct,
+        directory_version: 1,
+        record_version: 1,
+        type_layout_id: TypeLayoutId::DEFAULT_STRUCT.get(),
+        runtime_type_index: None,
+        record_source: Some(source),
+    }
+}
+
+#[test]
+fn record_cleanup_repeated_same_file_refresh_reuses_current_cell_and_alias() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("same");
+    let (region, source, _) = source_in_file(&path, 1);
+    let mut table = ObjectTable::default();
+    table
+        .install_persistent_object_directory_entry(mapped_entry(source.clone()))
+        .unwrap();
+    let object = ObjectId { object_index: 1 };
+    let handle = table.live_slot(object).unwrap().current_record;
+    let alias = table.transaction_ref_handle_for_object_id(object).unwrap();
+    let usage = table.heap.usage();
+    for _ in 0..40 {
+        // Distinct native maps/Arc wrappers over the same actual file still
+        // identify the same record. No UUID-only or pointer-only comparison.
+        let other = FileBackedMemoryBlockRegion::open_for_test(&path).unwrap();
+        let mut refreshed = source.clone();
+        refreshed.mapped_source = other.view().mapped_region_source().unwrap();
+        table
+            .install_persistent_object_directory_entry(mapped_entry(refreshed))
+            .unwrap();
+        assert_eq!(table.live_slot(object).unwrap().current_record, handle);
+        assert_eq!(
+            table.object_id_for_transaction_ref_handle(alias).unwrap(),
+            object
+        );
+        assert_eq!(
+            table.payload(object).unwrap(),
+            ObjectPayload::Struct(vec![ObjectValue::I32(7)])
+        );
+        assert_eq!(table.heap.usage().record_cells, usage.record_cells);
+        assert_eq!(table.heap.usage().occupied_cells, 1);
+    }
+    // A byte-for-byte cloned file is a distinct physical record and must not
+    // deduplicate solely because its incarnation and local offsets agree.
+    let clone_path = directory.path().join("clone");
+    std::fs::copy(&path, &clone_path).unwrap();
+    let clone = FileBackedMemoryBlockRegion::open_for_test(&clone_path).unwrap();
+    let mut cloned = source;
+    cloned.mapped_source = clone.view().mapped_region_source().unwrap();
+    table
+        .install_persistent_object_directory_entry(mapped_entry(cloned))
+        .unwrap();
+    assert_ne!(table.live_slot(object).unwrap().current_record, handle);
+    drop(region);
+}
+
+#[test]
+fn record_cleanup_same_table_forty_updates_reuses_cells_and_prunes_dead_ids() {
+    let directory = tempfile::tempdir().unwrap();
+    let (region, source, chunk) = source_in_file(&directory.path().join("online"), 1);
+    let reader = persist::GcPageReader::from_region_views_for_test(&[region.view()]).unwrap();
+    let runtime = TransactionRegionRuntime::default();
+    let _store = runtime.attach_store();
+    runtime
+        .observe_persistent_object_allocation_frontier(2)
+        .unwrap();
+    let mut table = ObjectTable::default();
+    table.set_shared_region_runtime(Some(runtime.clone()));
+    table
+        .install_persistent_object_directory_entry(mapped_entry(source))
+        .unwrap();
+    let object = ObjectId { object_index: 1 };
+    let alias = table.transaction_ref_handle_for_object_id(object).unwrap();
+    let metadata = region.view().block_meta(chunk.chunk).unwrap();
+    let mut previous_id = 1;
+    for round in 0..40 {
+        let old = table.live_slot(object).unwrap().current_record;
+        table
+            .update_payload(object, ObjectPayload::Struct(vec![ObjectValue::I32(round)]))
+            .unwrap();
+        let dead = table
+            .allocate_payload_with_persistence(ObjectPayload::Struct(vec![]), true)
+            .unwrap();
+        assert!(dead.object_index > previous_id);
+        previous_id = dead.object_index;
+        let dead_alias = table.transaction_ref_handle_for_object_id(dead).unwrap();
+        assert!(table.free(dead).unwrap());
+        assert!(
+            table
+                .object_id_for_transaction_ref_handle(dead_alias)
+                .is_err()
+        );
+        assert_eq!(table.metadata_entry_count_for_test(), 1);
+        assert!(table.slot_count() > previous_id as usize);
+        let mut cursor = 0;
+        assert!(
+            table
+                .discard_obsolete_records_step(&mut cursor, 1, &reader)
+                .is_err()
+        );
+        assert_eq!(cursor, 0);
+        runtime.set_durable_gc_pending(true).unwrap();
+        let gc = runtime.begin_durable_gc_with_policy().unwrap();
+        loop {
+            let progress = table
+                .discard_obsolete_records_step(&mut cursor, 1, &reader)
+                .unwrap();
+            assert!(progress.work <= 1);
+            if progress.done {
+                break;
+            }
+        }
+        assert!(table.heap.header(old).is_err());
+        assert_eq!(table.heap.usage().occupied_cells, 1);
+        assert!(table.heap.usage().record_cells <= 3);
+        assert_eq!(
+            table.object_id_for_transaction_ref_handle(alias).unwrap(),
+            object
+        );
+        assert_eq!(
+            table.payload(object).unwrap(),
+            ObjectPayload::Struct(vec![ObjectValue::I32(round)])
+        );
+        assert_eq!(region.view().block_meta(chunk.chunk).unwrap(), metadata);
+        drop(gc);
+        runtime.set_durable_gc_pending(false).unwrap();
+    }
+}
+
+#[test]
+fn record_cleanup_preserves_pinned_old_source_and_current_alias_without_retiring_chunk() {
+    let directory = tempfile::tempdir().unwrap();
+    let (a, source_a, chunk_a) = source_in_file(&directory.path().join("old"), 1);
+    let (b, source_b, _) = source_in_file(&directory.path().join("current"), 1);
+    let reader = persist::GcPageReader::from_region_views_for_test(&[a.view(), b.view()]).unwrap();
+    let runtime = TransactionRegionRuntime::default();
+    let _store = runtime.attach_store();
+    let mut table = ObjectTable::default();
+    table.set_shared_region_runtime(Some(runtime.clone()));
+    let old = install_obsolete(&mut table, &source_a);
+    let unrelated = install_obsolete(&mut table, &source_b);
+    table
+        .install_persistent_object_directory_entry(mapped_entry(source_b))
+        .unwrap();
+    let object = ObjectId { object_index: 1 };
+    let alias = table.transaction_ref_handle_for_object_id(object).unwrap();
+    let user = runtime.begin_user_transaction_region().unwrap();
+    let mut key = MappedChunkScope::new(&a.view(), chunk_a)
+        .unwrap()
+        .source_key();
+    key.generation += 1; // Overlap must remain protected across generation ABA.
+    let lease = runtime.acquire_source_lease(key, &user).unwrap();
+    let cloned = lease.try_clone().unwrap();
+    drop(user);
+    runtime.set_durable_gc_pending(true).unwrap();
+    let _gc = runtime.begin_durable_gc_with_policy().unwrap();
+    let metadata = a.view().block_meta(chunk_a.chunk).unwrap();
+    let mut cursor = 0;
+    table
+        .discard_obsolete_records_step(&mut cursor, 16, &reader)
+        .unwrap();
+    assert!(table.heap.header(old).is_ok());
+    assert!(table.heap.header(unrelated).is_err());
+    drop(lease);
+    cursor = 0;
+    table
+        .discard_obsolete_records_step(&mut cursor, 16, &reader)
+        .unwrap();
+    assert!(table.heap.header(old).is_ok());
+    drop(cloned);
+    cursor = 0;
+    table
+        .discard_obsolete_records_step(&mut cursor, 16, &reader)
+        .unwrap();
+    assert!(table.heap.header(old).is_err());
+    assert_eq!(table.heap.usage().occupied_cells, 1);
+    let reused = install_obsolete(&mut table, &source_a);
+    assert_ne!(reused, old);
+    assert!(table.heap.header(old).is_err());
+    assert_eq!(
+        table.object_id_for_transaction_ref_handle(alias).unwrap(),
+        object
+    );
+    assert_eq!(a.view().block_meta(chunk_a.chunk).unwrap(), metadata);
+}
+
 fn source_in_file(
     path: &Path,
     blocks: u32,

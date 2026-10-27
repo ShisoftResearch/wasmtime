@@ -1,0 +1,1339 @@
+{
+  "checkpoint": "Persistent GC completion: same-Store record/metadata reclamation, actual allocation/write classification, larger reuse and recovery qualification",
+  "base_commit": "a51209150560a3b31f6269843703bc910671b052",
+  "date": "2026-10-27",
+  "source_manifest": "docs/shisoft/gc-evidence/2026-10-27-gc-completion-sources.json",
+  "source_manifest_sha256": "ae1d6ef70fcdba042b2bfeb60fdcaaebbcda1059b8f6f4b312b7d06b0bc6948f",
+  "source_binding": "Final corrected sparse binaries and all current Wasmtime libtest depfile/Cargo inputs rehashed after qualification. The 17 cost/lifetime runs and full suites used a binary differing only in the ignored sparse-ID test fixture; every production input is identical. Their exact binary hashes were verified before that fixture rebuild. No long measurement rerun is attributed to the corrected fixture binary.",
+  "environment": {
+    "date": "2026-10-27",
+    "cwd": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/persistent-gc",
+    "platform": "Linux-7.0.0-30-generic-x86_64-with-glibc2.43",
+    "cpu_count": 32,
+    "rustc": {
+      "command": [
+        "rustc",
+        "--version",
+        "--verbose"
+      ],
+      "exit_code": 0,
+      "stdout": "rustc 1.100.0-nightly (5db7f4be8 2026-09-01)\nbinary: rustc\ncommit-hash: 5db7f4be8a36c1b8ae19299469e2be2b0f052c21\ncommit-date: 2026-09-01\nhost: x86_64-unknown-linux-gnu\nrelease: 1.100.0-nightly\nLLVM version: 23.1.0\n",
+      "stderr": ""
+    },
+    "cargo": {
+      "command": [
+        "cargo",
+        "--version"
+      ],
+      "exit_code": 0,
+      "stdout": "cargo 1.100.0-nightly (e8cb624d5 2026-08-22)\n",
+      "stderr": ""
+    },
+    "filesystem": {
+      "command": [
+        "findmnt",
+        "-T",
+        "/home/shisoft/.cache/wasmtime-gc-storage",
+        "-o",
+        "TARGET,SOURCE,FSTYPE,OPTIONS",
+        "--json"
+      ],
+      "exit_code": 0,
+      "stdout": "{\n   \"filesystems\": [\n      {\n         \"target\": \"/\",\n         \"source\": \"/dev/nvme2n1p2\",\n         \"fstype\": \"ext4\",\n         \"options\": \"rw,relatime\"\n      }\n   ]\n}\n",
+      "stderr": ""
+    },
+    "cpu": {
+      "command": [
+        "lscpu",
+        "--json"
+      ],
+      "exit_code": 0,
+      "stdout": "{\n   \"lscpu\": [\n      {\n         \"field\": \"Architecture:\",\n         \"data\": \"x86_64\"\n      },{\n         \"field\": \"CPU op-mode(s):\",\n         \"data\": \"32-bit, 64-bit\"\n      },{\n         \"field\": \"Address sizes:\",\n         \"data\": \"48 bits physical, 48 bits virtual\"\n      },{\n         \"field\": \"Byte Order:\",\n         \"data\": \"Little Endian\"\n      },{\n         \"field\": \"CPU(s):\",\n         \"data\": \"32\"\n      },{\n         \"field\": \"On-line CPU(s) list:\",\n         \"data\": \"0-31\"\n      },{\n         \"field\": \"Vendor ID:\",\n         \"data\": \"AuthenticAMD\"\n      },{\n         \"field\": \"Model name:\",\n         \"data\": \"AMD Ryzen 9 9950X3D2 16-Core Processor\"\n      },{\n         \"field\": \"CPU family:\",\n         \"data\": \"26\"\n      },{\n         \"field\": \"Model:\",\n         \"data\": \"68\"\n      },{\n         \"field\": \"Thread(s) per core:\",\n         \"data\": \"2\"\n      },{\n         \"field\": \"Core(s) per socket:\",\n         \"data\": \"16\"\n      },{\n         \"field\": \"Socket(s):\",\n         \"data\": \"1\"\n      },{\n         \"field\": \"Stepping:\",\n         \"data\": \"0\"\n      },{\n         \"field\": \"Frequency boost:\",\n         \"data\": \"enabled\"\n      },{\n         \"field\": \"CPU(s) scaling MHz:\",\n         \"data\": \"75%\"\n      },{\n         \"field\": \"CPU max MHz:\",\n         \"data\": \"5665.0801\"\n      },{\n         \"field\": \"CPU min MHz:\",\n         \"data\": \"614.2860\"\n      },{\n         \"field\": \"BogoMIPS:\",\n         \"data\": \"8599.98\"\n      },{\n         \"field\": \"Flags:\",\n         \"data\": \"fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 ht syscall nx mmxext fxsr_opt pdpe1gb rdtscp lm constant_tsc rep_good amd_lbr_v2 nopl xtopology nonstop_tsc cpuid extd_apicid aperfmperf rapl pni pclmulqdq monitor ssse3 fma cx16 sse4_1 sse4_2 movbe popcnt aes xsave avx f16c rdrand lahf_lm cmp_legacy svm extapic cr8_legacy abm sse4a misalignsse 3dnowprefetch osvw ibs skinit wdt tce topoext perfctr_core perfctr_nb bpext perfctr_llc mwaitx cpuid_fault cpb cat_l3 cdp_l3 hw_pstate ssbd mba perfmon_v2 ibrs ibpb stibp ibrs_enhanced vmmcall fsgsbase tsc_adjust bmi1 avx2 smep bmi2 erms invpcid cqm rdt_a avx512f avx512dq rdseed adx smap avx512ifma clflushopt clwb avx512cd sha_ni avx512bw avx512vl xsaveopt xsavec xgetbv1 xsaves cqm_llc cqm_occup_llc cqm_mbm_total cqm_mbm_local user_shstk avx_vnni avx512_bf16 clzero irperf xsaveerptr rdpru wbnoinvd cppc arat npt lbrv svm_lock nrip_save tsc_scale vmcb_clean flushbyasid decodeassists pausefilter pfthreshold avic v_vmsave_vmload vgif x2avic v_spec_ctrl vnmi avx512vbmi umip pku ospke avx512_vbmi2 gfni vaes vpclmulqdq avx512_vnni avx512_bitalg avx512_vpopcntdq rdpid bus_lock_detect movdiri movdir64b overflow_recov succor smca fsrm avx512_vp2intersect flush_l1d amd_lbr_pmc_freeze\"\n      },{\n         \"field\": \"Virtualization:\",\n         \"data\": \"AMD-V\"\n      },{\n         \"field\": \"L1d cache:\",\n         \"data\": \"768 KiB (16 instances)\"\n      },{\n         \"field\": \"L1i cache:\",\n         \"data\": \"512 KiB (16 instances)\"\n      },{\n         \"field\": \"L2 cache:\",\n         \"data\": \"16 MiB (16 instances)\"\n      },{\n         \"field\": \"L3 cache:\",\n         \"data\": \"192 MiB (2 instances)\"\n      },{\n         \"field\": \"NUMA node(s):\",\n         \"data\": \"1\"\n      },{\n         \"field\": \"NUMA node0 CPU(s):\",\n         \"data\": \"0-31\"\n      },{\n         \"field\": \"Vulnerability Gather data sampling:\",\n         \"data\": \"Not affected\"\n      },{\n         \"field\": \"Vulnerability Ghostwrite:\",\n         \"data\": \"Not affected\"\n      },{\n         \"field\": \"Vulnerability Indirect target selection:\",\n         \"data\": \"Not affected\"\n      },{\n         \"field\": \"Vulnerability Itlb multihit:\",\n         \"data\": \"Not affected\"\n      },{\n         \"field\": \"Vulnerability L1tf:\",\n         \"data\": \"Not affected\"\n      },{\n         \"field\": \"Vulnerability Mds:\",\n         \"data\": \"Not affected\"\n      },{\n         \"field\": \"Vulnerability Meltdown:\",\n         \"data\": \"Not affected\"\n      },{\n         \"field\": \"Vulnerability Mmio stale data:\",\n         \"data\": \"Not affected\"\n      },{\n         \"field\": \"Vulnerability Old microcode:\",\n         \"data\": \"Not affected\"\n      },{\n         \"field\": \"Vulnerability Reg file data sampling:\",\n         \"data\": \"Not affected\"\n      },{\n         \"field\": \"Vulnerability Retbleed:\",\n         \"data\": \"Not affected\"\n      },{\n         \"field\": \"Vulnerability Spec rstack overflow:\",\n         \"data\": \"Mitigation; IBPB on VMEXIT only\"\n      },{\n         \"field\": \"Vulnerability Spec store bypass:\",\n         \"data\": \"Mitigation; Speculative Store Bypass disabled via prctl\"\n      },{\n         \"field\": \"Vulnerability Spectre v1:\",\n         \"data\": \"Mitigation; usercopy/swapgs barriers and __user pointer sanitization\"\n      },{\n         \"field\": \"Vulnerability Spectre v2:\",\n         \"data\": \"Mitigation; Enhanced / Automatic IBRS; IBPB conditional; STIBP always-on; PBRSB-eIBRS Not affected; BHI Not affected\"\n      },{\n         \"field\": \"Vulnerability Srbds:\",\n         \"data\": \"Not affected\"\n      },{\n         \"field\": \"Vulnerability Tsa:\",\n         \"data\": \"Not affected\"\n      },{\n         \"field\": \"Vulnerability Tsx async abort:\",\n         \"data\": \"Not affected\"\n      },{\n         \"field\": \"Vulnerability Vmscape:\",\n         \"data\": \"Mitigation; IBPB on VMEXIT\"\n      }\n   ]\n}\n",
+      "stderr": ""
+    },
+    "memory": {
+      "command": [
+        "free",
+        "-b"
+      ],
+      "exit_code": 0,
+      "stdout": "               total        used        free      shared  buff/cache   available\nMem:     130055663616 33465544704 19209494528  3974885376 82429419520 96590118912\nSwap:    137438949376 61599498240 75839451136\n",
+      "stderr": ""
+    }
+  },
+  "full_library_tests": [
+    {
+      "stage": "full-mvcc",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--features",
+        "transaction-mvcc",
+        "--",
+        "--test-threads=4"
+      ],
+      "exit_code": 0,
+      "elapsed_seconds": 60.96212545968592,
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/full-mvcc-driver.log",
+      "log_sha256": "15d04dc4db76f4c50d1d9d1f5678363bb0cc9f6dcb3684c738847ead7a8081cf",
+      "passed": 2094,
+      "failed": 0,
+      "ignored": 13,
+      "binary_sha256": "e80d6dc4cb0eb9ec184c97a5534a9cfec2b15246f6f111b91d906fbd443720ae",
+      "fixture_variant": "before ignored sparse helper correction; production inputs identical"
+    },
+    {
+      "stage": "full-default",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--",
+        "--test-threads=4"
+      ],
+      "exit_code": 0,
+      "elapsed_seconds": 49.11916803382337,
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/full-default-driver.log",
+      "log_sha256": "51e7fb1ea5309e3f12a23692d45523654c8eec30616ccd8909e80a65aa29357a",
+      "passed": 1952,
+      "failed": 0,
+      "ignored": 13,
+      "binary_sha256": "be9e1ec8d357963814bf198f122a399f7763935f6fb373a380fc21e500cda399",
+      "fixture_variant": "before ignored sparse helper correction; production inputs identical"
+    }
+  ],
+  "non_test_checks": [
+    {
+      "configuration": "default",
+      "command": [
+        "cargo",
+        "check",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4"
+      ],
+      "exit_code": 0,
+      "elapsed_seconds": 7.8899548612535,
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/non-test-default.log",
+      "log_sha256": "ccf825cd8fdd6fe8fd2369f1a2dc920db506e4a87d7d2ee4c0edaa318f8d2a8c"
+    },
+    {
+      "configuration": "mvcc",
+      "command": [
+        "cargo",
+        "check",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--features",
+        "transaction-mvcc"
+      ],
+      "exit_code": 0,
+      "elapsed_seconds": 3.1651239804923534,
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/non-test-mvcc.log",
+      "log_sha256": "f48d84834bdaea61477569226b255dd681650183918912983c4f39f819eb7728"
+    }
+  ],
+  "initial_stages": [
+    {
+      "stage": "full-mvcc",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--features",
+        "transaction-mvcc",
+        "--",
+        "--test-threads=4"
+      ],
+      "exit_code": 0,
+      "elapsed_seconds": 60.96212545968592,
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/full-mvcc-driver.log",
+      "log_sha256": "15d04dc4db76f4c50d1d9d1f5678363bb0cc9f6dcb3684c738847ead7a8081cf"
+    },
+    {
+      "stage": "online",
+      "command": [
+        "/usr/bin/python3",
+        "/tmp/transaction-gc-completion-runs.py",
+        "online",
+        "qualified-v3"
+      ],
+      "exit_code": 0,
+      "elapsed_seconds": 224.03813030198216,
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/online-driver.log",
+      "log_sha256": "5cb0e867dd9ccaec1025a1452daa0a9b547a4769fb1ead6186b80a01a22b3b3d"
+    },
+    {
+      "stage": "matrix-mvcc",
+      "command": [
+        "/usr/bin/python3",
+        "/tmp/transaction-gc-completion-runs.py",
+        "matrix-mvcc",
+        "qualified-v3"
+      ],
+      "exit_code": 0,
+      "elapsed_seconds": 452.3006694121286,
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/matrix-mvcc-driver.log",
+      "log_sha256": "f11a068b108ff2ad6e7c5ac932a4b351301d956665afe9aa4219d58928e53798"
+    },
+    {
+      "stage": "scale-default",
+      "command": [
+        "/usr/bin/python3",
+        "/tmp/transaction-gc-completion-runs.py",
+        "scale-default",
+        "qualified-v3"
+      ],
+      "exit_code": 0,
+      "elapsed_seconds": 1085.059321356006,
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/scale-default-driver.log",
+      "log_sha256": "8c7e2a2451ed935876a1c0f3150b2c2c2453d076987930f69b60798e395b51f0"
+    },
+    {
+      "stage": "full-default",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--",
+        "--test-threads=4"
+      ],
+      "exit_code": 0,
+      "elapsed_seconds": 49.11916803382337,
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/full-default-driver.log",
+      "log_sha256": "51e7fb1ea5309e3f12a23692d45523654c8eec30616ccd8909e80a65aa29357a"
+    },
+    {
+      "stage": "matrix-default",
+      "command": [
+        "/usr/bin/python3",
+        "/tmp/transaction-gc-completion-runs.py",
+        "matrix-default",
+        "qualified-v3"
+      ],
+      "exit_code": 0,
+      "elapsed_seconds": 874.9706449266523,
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/matrix-default-driver.log",
+      "log_sha256": "4a712f4e76dcc5c81334eafde2f5183e29d63e135a6c71f1c5c93705f756adc8"
+    },
+    {
+      "stage": "memory",
+      "command": [
+        "/usr/bin/python3",
+        "/tmp/transaction-gc-completion-runs.py",
+        "memory",
+        "qualified-v3"
+      ],
+      "exit_code": 0,
+      "elapsed_seconds": 271.6970998784527,
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-driver.log",
+      "log_sha256": "0b720d9433319908e9bb0dd3f9c2f3f371e292a26c11f8f3370610a7711950c9"
+    },
+    {
+      "stage": "sparse",
+      "command": [
+        "/usr/bin/python3",
+        "/tmp/transaction-gc-completion-runs.py",
+        "sparse",
+        "qualified-v3"
+      ],
+      "exit_code": 1,
+      "elapsed_seconds": 0.5209436360746622,
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/sparse-driver.log",
+      "log_sha256": "f97ed909f0e0cd5ef6455955ddd93a2d53e45d9ae32e82fff9893a7b5def01ce"
+    }
+  ],
+  "sparse_fixture_retry": {
+    "reason": "The old ignored sparse helper opened the live Store file using a different runtime; corrected helper scans its already-owned mapping. Every round still performs real Store drop/cold open.",
+    "directory": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3-sparse-fixture-v2",
+    "runs": [
+      {
+        "label": "sparse-default",
+        "mode": "default",
+        "command": [
+          "cargo",
+          "test",
+          "-p",
+          "wasmtime",
+          "--lib",
+          "--offline",
+          "-j4",
+          "--",
+          "runtime::transaction::durable_gc_sparse_measurement_tests::durable_gc_sparse_numeric_id_measurements",
+          "--ignored",
+          "--exact",
+          "--nocapture",
+          "--test-threads=1"
+        ],
+        "compiled_source_binding": {
+          "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3-sparse-fixture-v2/sparse-default-compiled-sources.json",
+          "sha256": "40b23987976f2212d50264d1bb4fb193e379e468a13743a593d2b2b3bba388fe",
+          "binary_sha256": "9e00b01b8ae7d411e0f91b580463a4b503198f7a60c67858ce97a9e2555cb996",
+          "input_count": 397
+        },
+        "environment": {
+          "CARGO_NET_OFFLINE": "true",
+          "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target",
+          "CARGO_BUILD_JOBS": "4",
+          "WASMTIME_GC_SPARSE_ROUNDS": "6",
+          "WASMTIME_GC_SPARSE_LOG_BLOCKS": "256",
+          "WASMTIME_GC_SPARSE_LEDGER": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3-sparse-fixture-v2/sparse-default.jsonl",
+          "WASMTIME_GC_SPARSE_STORAGE_DIR": "/home/shisoft/.cache/wasmtime-gc-storage"
+        },
+        "exit_code": 0,
+        "complete": true,
+        "profile_valid": true,
+        "elapsed_seconds": 14.258249014616013,
+        "ledger": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3-sparse-fixture-v2/sparse-default.jsonl",
+        "log": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3-sparse-fixture-v2/sparse-default.log",
+        "log_sha256": "cd69b53f8241977dca9f3714811e29e52ecb3685d7a9f08e7ee5adc33e4d1c1d",
+        "ledger_sha256": "0719e84833892760fa82619219fb7ed34fb27735a98f28e1e6c2ba4ca650c079",
+        "measurement_rows": 12,
+        "scenario_summaries": 2
+      },
+      {
+        "label": "sparse-mvcc",
+        "mode": "mvcc",
+        "command": [
+          "cargo",
+          "test",
+          "-p",
+          "wasmtime",
+          "--lib",
+          "--offline",
+          "-j4",
+          "--features",
+          "transaction-mvcc",
+          "--",
+          "runtime::transaction::durable_gc_sparse_measurement_tests::durable_gc_sparse_numeric_id_measurements",
+          "--ignored",
+          "--exact",
+          "--nocapture",
+          "--test-threads=1"
+        ],
+        "compiled_source_binding": {
+          "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3-sparse-fixture-v2/sparse-mvcc-compiled-sources.json",
+          "sha256": "10d760e614849f07381a99a3765fcf333688cc64da304a43490a1c66193a83f2",
+          "binary_sha256": "1540bcd535e336ef63271f805d455de637155bdba928e079c536d0fc080a60c2",
+          "input_count": 403
+        },
+        "environment": {
+          "CARGO_NET_OFFLINE": "true",
+          "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target",
+          "CARGO_BUILD_JOBS": "4",
+          "WASMTIME_GC_SPARSE_ROUNDS": "6",
+          "WASMTIME_GC_SPARSE_LOG_BLOCKS": "256",
+          "WASMTIME_GC_SPARSE_LEDGER": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3-sparse-fixture-v2/sparse-mvcc.jsonl",
+          "WASMTIME_GC_SPARSE_STORAGE_DIR": "/home/shisoft/.cache/wasmtime-gc-storage"
+        },
+        "exit_code": 0,
+        "complete": true,
+        "profile_valid": true,
+        "elapsed_seconds": 14.850144025869668,
+        "ledger": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3-sparse-fixture-v2/sparse-mvcc.jsonl",
+        "log": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3-sparse-fixture-v2/sparse-mvcc.log",
+        "log_sha256": "bdee3b8abd439261693647bdb044dd744a51d97286159d7c6d055cc69b6e54b1",
+        "ledger_sha256": "778edf9f3cf70bd134237d171553688eabca476e73de1d76a8f3686cd877da5a",
+        "measurement_rows": 12,
+        "scenario_summaries": 2
+      }
+    ]
+  },
+  "measurement_runs": [
+    {
+      "label": "online-default",
+      "mode": "default",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--",
+        "runtime::transaction::durable_gc_measurement_tests::physical::online::durable_gc_physical_online",
+        "--ignored",
+        "--exact",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "compiled_source_binding": {
+        "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/online-default-compiled-sources.json",
+        "sha256": "8b5345bdc7527e70c226f09309c0ec1aef7b43fece9ebc68ffaa51ea26fb3446",
+        "binary_sha256": "be9e1ec8d357963814bf198f122a399f7763935f6fb373a380fc21e500cda399",
+        "input_count": 397
+      },
+      "environment": {
+        "CARGO_NET_OFFLINE": "true",
+        "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target",
+        "CARGO_BUILD_JOBS": "4",
+        "WASMTIME_GC_MEASURE_SIZES": "32,128",
+        "WASMTIME_GC_MEASURE_ROUNDS": "40",
+        "WASMTIME_GC_MEASURE_LOG_BLOCKS": "256",
+        "WASMTIME_GC_MEASURE_MAX_SLICES": "0",
+        "WASMTIME_GC_MEASURE_PROFILE": "1",
+        "WASMTIME_GC_MEASURE_LEDGER": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/online-default.jsonl",
+        "WASMTIME_GC_MEASURE_STORAGE_DIR": "/home/shisoft/.cache/wasmtime-gc-storage"
+      },
+      "exit_code": 0,
+      "complete": true,
+      "profile_valid": true,
+      "elapsed_seconds": 133.4184374557808,
+      "ledger": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/online-default.jsonl",
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/online-default.log",
+      "log_sha256": "9d3b5d99ba197ef36c7207bfb8668be450ef84d5f078b5e0299d40fcc89aaabe",
+      "ledger_sha256": "206005d6374e5ec8de67daa3bce53afd45933b2630f739ee25d18714add3a35e",
+      "measurement_rows": 80,
+      "scenario_summaries": 2
+    },
+    {
+      "label": "online-mvcc",
+      "mode": "mvcc",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--features",
+        "transaction-mvcc",
+        "--",
+        "runtime::transaction::durable_gc_measurement_tests::physical::online::durable_gc_physical_online",
+        "--ignored",
+        "--exact",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "compiled_source_binding": {
+        "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/online-mvcc-compiled-sources.json",
+        "sha256": "6fd6fa07fb372bdf8e435a1cf5d6e3547e22a1a46c6c205f5ac726b9b8a30bab",
+        "binary_sha256": "e80d6dc4cb0eb9ec184c97a5534a9cfec2b15246f6f111b91d906fbd443720ae",
+        "input_count": 403
+      },
+      "environment": {
+        "CARGO_NET_OFFLINE": "true",
+        "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target",
+        "CARGO_BUILD_JOBS": "4",
+        "WASMTIME_GC_MEASURE_SIZES": "32,128",
+        "WASMTIME_GC_MEASURE_ROUNDS": "40",
+        "WASMTIME_GC_MEASURE_LOG_BLOCKS": "256",
+        "WASMTIME_GC_MEASURE_MAX_SLICES": "0",
+        "WASMTIME_GC_MEASURE_PROFILE": "1",
+        "WASMTIME_GC_MEASURE_LEDGER": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/online-mvcc.jsonl",
+        "WASMTIME_GC_MEASURE_STORAGE_DIR": "/home/shisoft/.cache/wasmtime-gc-storage"
+      },
+      "exit_code": 0,
+      "complete": true,
+      "profile_valid": true,
+      "elapsed_seconds": 90.5843100566417,
+      "ledger": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/online-mvcc.jsonl",
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/online-mvcc.log",
+      "log_sha256": "4f25bbb6896c4566af1d5629f6d817dc0e1dc6fa31bb0dd6d086b46a8907f12b",
+      "ledger_sha256": "511b776b77fda209c8b4320e9f7c4298c91b75ca2b8cca208a5cdd093d71e858",
+      "measurement_rows": 80,
+      "scenario_summaries": 2
+    },
+    {
+      "label": "matrix-mvcc",
+      "mode": "mvcc",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--features",
+        "transaction-mvcc",
+        "--",
+        "runtime::transaction::durable_gc_measurement_tests::durable_gc_measurements",
+        "--ignored",
+        "--exact",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "compiled_source_binding": {
+        "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/matrix-mvcc-compiled-sources.json",
+        "sha256": "6fd6fa07fb372bdf8e435a1cf5d6e3547e22a1a46c6c205f5ac726b9b8a30bab",
+        "binary_sha256": "e80d6dc4cb0eb9ec184c97a5534a9cfec2b15246f6f111b91d906fbd443720ae",
+        "input_count": 403
+      },
+      "environment": {
+        "CARGO_NET_OFFLINE": "true",
+        "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target",
+        "CARGO_BUILD_JOBS": "4",
+        "WASMTIME_GC_MEASURE_SIZES": "32,128",
+        "WASMTIME_GC_MEASURE_ROUNDS": "3",
+        "WASMTIME_GC_MEASURE_LOG_BLOCKS": "1024",
+        "WASMTIME_GC_MEASURE_MAX_SLICES": "0",
+        "WASMTIME_GC_MEASURE_PROFILE": "0",
+        "WASMTIME_GC_MEASURE_LEDGER": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/matrix-mvcc.jsonl",
+        "WASMTIME_GC_MEASURE_STORAGE_DIR": "/home/shisoft/.cache/wasmtime-gc-storage"
+      },
+      "exit_code": 0,
+      "complete": true,
+      "profile_valid": true,
+      "elapsed_seconds": 452.2700972566381,
+      "ledger": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/matrix-mvcc.jsonl",
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/matrix-mvcc.log",
+      "log_sha256": "7fcb1bab0df93ef4e317f582ee03e0fb785774a475ae87c772b044496496d289",
+      "ledger_sha256": "1820741c74692d20ed4b6626360960e3a032713c04cbd4d0b4e2d5e5156d300b",
+      "measurement_rows": 42,
+      "scenario_summaries": 14
+    },
+    {
+      "label": "scale-default",
+      "mode": "default",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--",
+        "runtime::transaction::durable_gc_measurement_tests::physical::stress::durable_gc_physical_stress",
+        "--ignored",
+        "--exact",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "compiled_source_binding": {
+        "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/scale-default-compiled-sources.json",
+        "sha256": "8b5345bdc7527e70c226f09309c0ec1aef7b43fece9ebc68ffaa51ea26fb3446",
+        "binary_sha256": "be9e1ec8d357963814bf198f122a399f7763935f6fb373a380fc21e500cda399",
+        "input_count": 397
+      },
+      "environment": {
+        "CARGO_NET_OFFLINE": "true",
+        "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target",
+        "CARGO_BUILD_JOBS": "4",
+        "WASMTIME_GC_MEASURE_SIZES": "32,128,512",
+        "WASMTIME_GC_MEASURE_ROUNDS": "40",
+        "WASMTIME_GC_MEASURE_LOG_BLOCKS": "256",
+        "WASMTIME_GC_MEASURE_MAX_SLICES": "256",
+        "WASMTIME_GC_MEASURE_STRESS_BACKENDS": "file,multi",
+        "WASMTIME_GC_MEASURE_PROFILE": "0",
+        "WASMTIME_GC_MEASURE_LEDGER": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/scale-default.jsonl",
+        "WASMTIME_GC_MEASURE_STORAGE_DIR": "/home/shisoft/.cache/wasmtime-gc-storage"
+      },
+      "exit_code": 0,
+      "complete": true,
+      "profile_valid": true,
+      "elapsed_seconds": 1084.976854703389,
+      "ledger": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/scale-default.jsonl",
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/scale-default.log",
+      "log_sha256": "eee76b832569de99f1ddbc1eb8ad512f7487c8feeeae0a33349de5f107fa6536",
+      "ledger_sha256": "bd89037aad933cbf0b79c45ff6cc29a2d024e28a4fe4d98ea0e545428c96543b",
+      "measurement_rows": 240,
+      "scenario_summaries": 6
+    },
+    {
+      "label": "matrix-default",
+      "mode": "default",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--",
+        "runtime::transaction::durable_gc_measurement_tests::durable_gc_measurements",
+        "--ignored",
+        "--exact",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "compiled_source_binding": {
+        "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/matrix-default-compiled-sources.json",
+        "sha256": "8b5345bdc7527e70c226f09309c0ec1aef7b43fece9ebc68ffaa51ea26fb3446",
+        "binary_sha256": "be9e1ec8d357963814bf198f122a399f7763935f6fb373a380fc21e500cda399",
+        "input_count": 397
+      },
+      "environment": {
+        "CARGO_NET_OFFLINE": "true",
+        "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target",
+        "CARGO_BUILD_JOBS": "4",
+        "WASMTIME_GC_MEASURE_SIZES": "32,128",
+        "WASMTIME_GC_MEASURE_ROUNDS": "3",
+        "WASMTIME_GC_MEASURE_LOG_BLOCKS": "1024",
+        "WASMTIME_GC_MEASURE_MAX_SLICES": "0",
+        "WASMTIME_GC_MEASURE_PROFILE": "0",
+        "WASMTIME_GC_MEASURE_LEDGER": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/matrix-default.jsonl",
+        "WASMTIME_GC_MEASURE_STORAGE_DIR": "/home/shisoft/.cache/wasmtime-gc-storage"
+      },
+      "exit_code": 0,
+      "complete": true,
+      "profile_valid": true,
+      "elapsed_seconds": 874.9397195028141,
+      "ledger": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/matrix-default.jsonl",
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/matrix-default.log",
+      "log_sha256": "022407296a09033972c30b7d2865c65161da6538f7d880397433bfe08820fc32",
+      "ledger_sha256": "cdeb551770efb11c9c83aa6b32a79350fc6869afb342b2c9a7ca1e08be620ce1",
+      "measurement_rows": 42,
+      "scenario_summaries": 14
+    },
+    {
+      "label": "memory-default-file-32",
+      "mode": "default",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--",
+        "runtime::transaction::durable_gc_measurement_tests::physical::stress::durable_gc_physical_stress",
+        "--ignored",
+        "--exact",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "compiled_source_binding": {
+        "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-default-file-32-compiled-sources.json",
+        "sha256": "8b5345bdc7527e70c226f09309c0ec1aef7b43fece9ebc68ffaa51ea26fb3446",
+        "binary_sha256": "be9e1ec8d357963814bf198f122a399f7763935f6fb373a380fc21e500cda399",
+        "input_count": 397
+      },
+      "environment": {
+        "CARGO_NET_OFFLINE": "true",
+        "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target",
+        "CARGO_BUILD_JOBS": "4",
+        "WASMTIME_GC_MEASURE_SIZES": "32",
+        "WASMTIME_GC_MEASURE_ROUNDS": "4",
+        "WASMTIME_GC_MEASURE_LOG_BLOCKS": "256",
+        "WASMTIME_GC_MEASURE_MAX_SLICES": "0",
+        "WASMTIME_GC_MEASURE_STRESS_BACKENDS": "file",
+        "WASMTIME_GC_MEASURE_PROFILE": "1",
+        "WASMTIME_GC_MEASURE_LEDGER": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-default-file-32.jsonl",
+        "WASMTIME_GC_MEASURE_STORAGE_DIR": "/home/shisoft/.cache/wasmtime-gc-storage"
+      },
+      "exit_code": 0,
+      "complete": true,
+      "profile_valid": true,
+      "elapsed_seconds": 4.611386528238654,
+      "ledger": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-default-file-32.jsonl",
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-default-file-32.log",
+      "log_sha256": "b783b08200ec9f8b844b117fff8bf1bc73b1ffc3f01b695fbdd57118afc100b7",
+      "ledger_sha256": "54076854363d8515b0aa2b48dc9ccc8ebefcdb0b4e620f8ee31fe9b3772dee8b",
+      "measurement_rows": 4,
+      "scenario_summaries": 1
+    },
+    {
+      "label": "memory-default-file-128",
+      "mode": "default",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--",
+        "runtime::transaction::durable_gc_measurement_tests::physical::stress::durable_gc_physical_stress",
+        "--ignored",
+        "--exact",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "compiled_source_binding": {
+        "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-default-file-128-compiled-sources.json",
+        "sha256": "8b5345bdc7527e70c226f09309c0ec1aef7b43fece9ebc68ffaa51ea26fb3446",
+        "binary_sha256": "be9e1ec8d357963814bf198f122a399f7763935f6fb373a380fc21e500cda399",
+        "input_count": 397
+      },
+      "environment": {
+        "CARGO_NET_OFFLINE": "true",
+        "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target",
+        "CARGO_BUILD_JOBS": "4",
+        "WASMTIME_GC_MEASURE_SIZES": "128",
+        "WASMTIME_GC_MEASURE_ROUNDS": "4",
+        "WASMTIME_GC_MEASURE_LOG_BLOCKS": "256",
+        "WASMTIME_GC_MEASURE_MAX_SLICES": "0",
+        "WASMTIME_GC_MEASURE_STRESS_BACKENDS": "file",
+        "WASMTIME_GC_MEASURE_PROFILE": "1",
+        "WASMTIME_GC_MEASURE_LEDGER": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-default-file-128.jsonl",
+        "WASMTIME_GC_MEASURE_STORAGE_DIR": "/home/shisoft/.cache/wasmtime-gc-storage"
+      },
+      "exit_code": 0,
+      "complete": true,
+      "profile_valid": true,
+      "elapsed_seconds": 10.518077553249896,
+      "ledger": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-default-file-128.jsonl",
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-default-file-128.log",
+      "log_sha256": "960c22738e6f8f6aeb074721f7fff2e785da935ec71feebb78c9fb50c8e79b11",
+      "ledger_sha256": "806b43493c4809bde77f57151ad32ba05af578be089b753ec1a1f507dd5eea04",
+      "measurement_rows": 4,
+      "scenario_summaries": 1
+    },
+    {
+      "label": "memory-default-file-512",
+      "mode": "default",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--",
+        "runtime::transaction::durable_gc_measurement_tests::physical::stress::durable_gc_physical_stress",
+        "--ignored",
+        "--exact",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "compiled_source_binding": {
+        "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-default-file-512-compiled-sources.json",
+        "sha256": "8b5345bdc7527e70c226f09309c0ec1aef7b43fece9ebc68ffaa51ea26fb3446",
+        "binary_sha256": "be9e1ec8d357963814bf198f122a399f7763935f6fb373a380fc21e500cda399",
+        "input_count": 397
+      },
+      "environment": {
+        "CARGO_NET_OFFLINE": "true",
+        "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target",
+        "CARGO_BUILD_JOBS": "4",
+        "WASMTIME_GC_MEASURE_SIZES": "512",
+        "WASMTIME_GC_MEASURE_ROUNDS": "4",
+        "WASMTIME_GC_MEASURE_LOG_BLOCKS": "256",
+        "WASMTIME_GC_MEASURE_MAX_SLICES": "0",
+        "WASMTIME_GC_MEASURE_STRESS_BACKENDS": "file",
+        "WASMTIME_GC_MEASURE_PROFILE": "1",
+        "WASMTIME_GC_MEASURE_LEDGER": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-default-file-512.jsonl",
+        "WASMTIME_GC_MEASURE_STORAGE_DIR": "/home/shisoft/.cache/wasmtime-gc-storage"
+      },
+      "exit_code": 0,
+      "complete": true,
+      "profile_valid": true,
+      "elapsed_seconds": 62.093048652634025,
+      "ledger": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-default-file-512.jsonl",
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-default-file-512.log",
+      "log_sha256": "eeeafecb22dadd8b64cc1031f7a5c6b07d7a8523ff3743f62570537e5a6c371c",
+      "ledger_sha256": "8d1d3d9bbaab2ebed2b5cb2c9431a275579065fc5c6edd8c13c0f6706224f6c7",
+      "measurement_rows": 4,
+      "scenario_summaries": 1
+    },
+    {
+      "label": "memory-default-multi-32",
+      "mode": "default",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--",
+        "runtime::transaction::durable_gc_measurement_tests::physical::stress::durable_gc_physical_stress",
+        "--ignored",
+        "--exact",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "compiled_source_binding": {
+        "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-default-multi-32-compiled-sources.json",
+        "sha256": "8b5345bdc7527e70c226f09309c0ec1aef7b43fece9ebc68ffaa51ea26fb3446",
+        "binary_sha256": "be9e1ec8d357963814bf198f122a399f7763935f6fb373a380fc21e500cda399",
+        "input_count": 397
+      },
+      "environment": {
+        "CARGO_NET_OFFLINE": "true",
+        "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target",
+        "CARGO_BUILD_JOBS": "4",
+        "WASMTIME_GC_MEASURE_SIZES": "32",
+        "WASMTIME_GC_MEASURE_ROUNDS": "4",
+        "WASMTIME_GC_MEASURE_LOG_BLOCKS": "256",
+        "WASMTIME_GC_MEASURE_MAX_SLICES": "0",
+        "WASMTIME_GC_MEASURE_STRESS_BACKENDS": "multi",
+        "WASMTIME_GC_MEASURE_PROFILE": "1",
+        "WASMTIME_GC_MEASURE_LEDGER": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-default-multi-32.jsonl",
+        "WASMTIME_GC_MEASURE_STORAGE_DIR": "/home/shisoft/.cache/wasmtime-gc-storage"
+      },
+      "exit_code": 0,
+      "complete": true,
+      "profile_valid": true,
+      "elapsed_seconds": 5.356885394081473,
+      "ledger": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-default-multi-32.jsonl",
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-default-multi-32.log",
+      "log_sha256": "2e1d3d66b57f957cc2d52848c796ee26b50d76f224d7d1aab48509d79cf6ae44",
+      "ledger_sha256": "2ba114e980870e544f856a0f2fa938b55c93831c683e366f2d7757f30e35597a",
+      "measurement_rows": 4,
+      "scenario_summaries": 1
+    },
+    {
+      "label": "memory-default-multi-128",
+      "mode": "default",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--",
+        "runtime::transaction::durable_gc_measurement_tests::physical::stress::durable_gc_physical_stress",
+        "--ignored",
+        "--exact",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "compiled_source_binding": {
+        "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-default-multi-128-compiled-sources.json",
+        "sha256": "8b5345bdc7527e70c226f09309c0ec1aef7b43fece9ebc68ffaa51ea26fb3446",
+        "binary_sha256": "be9e1ec8d357963814bf198f122a399f7763935f6fb373a380fc21e500cda399",
+        "input_count": 397
+      },
+      "environment": {
+        "CARGO_NET_OFFLINE": "true",
+        "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target",
+        "CARGO_BUILD_JOBS": "4",
+        "WASMTIME_GC_MEASURE_SIZES": "128",
+        "WASMTIME_GC_MEASURE_ROUNDS": "4",
+        "WASMTIME_GC_MEASURE_LOG_BLOCKS": "256",
+        "WASMTIME_GC_MEASURE_MAX_SLICES": "0",
+        "WASMTIME_GC_MEASURE_STRESS_BACKENDS": "multi",
+        "WASMTIME_GC_MEASURE_PROFILE": "1",
+        "WASMTIME_GC_MEASURE_LEDGER": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-default-multi-128.jsonl",
+        "WASMTIME_GC_MEASURE_STORAGE_DIR": "/home/shisoft/.cache/wasmtime-gc-storage"
+      },
+      "exit_code": 0,
+      "complete": true,
+      "profile_valid": true,
+      "elapsed_seconds": 11.679397532716393,
+      "ledger": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-default-multi-128.jsonl",
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-default-multi-128.log",
+      "log_sha256": "54632511f3fe42d08d1a4b97fb99aed720615fd82336762a2af0f0d217b20a5c",
+      "ledger_sha256": "08601997fc8bc326fadff2dfc04d538bc12c3d95e1c755cd1bf64c722b290752",
+      "measurement_rows": 4,
+      "scenario_summaries": 1
+    },
+    {
+      "label": "memory-default-multi-512",
+      "mode": "default",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--",
+        "runtime::transaction::durable_gc_measurement_tests::physical::stress::durable_gc_physical_stress",
+        "--ignored",
+        "--exact",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "compiled_source_binding": {
+        "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-default-multi-512-compiled-sources.json",
+        "sha256": "8b5345bdc7527e70c226f09309c0ec1aef7b43fece9ebc68ffaa51ea26fb3446",
+        "binary_sha256": "be9e1ec8d357963814bf198f122a399f7763935f6fb373a380fc21e500cda399",
+        "input_count": 397
+      },
+      "environment": {
+        "CARGO_NET_OFFLINE": "true",
+        "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target",
+        "CARGO_BUILD_JOBS": "4",
+        "WASMTIME_GC_MEASURE_SIZES": "512",
+        "WASMTIME_GC_MEASURE_ROUNDS": "4",
+        "WASMTIME_GC_MEASURE_LOG_BLOCKS": "256",
+        "WASMTIME_GC_MEASURE_MAX_SLICES": "0",
+        "WASMTIME_GC_MEASURE_STRESS_BACKENDS": "multi",
+        "WASMTIME_GC_MEASURE_PROFILE": "1",
+        "WASMTIME_GC_MEASURE_LEDGER": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-default-multi-512.jsonl",
+        "WASMTIME_GC_MEASURE_STORAGE_DIR": "/home/shisoft/.cache/wasmtime-gc-storage"
+      },
+      "exit_code": 0,
+      "complete": true,
+      "profile_valid": true,
+      "elapsed_seconds": 65.16903191618621,
+      "ledger": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-default-multi-512.jsonl",
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-default-multi-512.log",
+      "log_sha256": "4838b9c8eb3823bad708ec8407e2f68973db8b4c111570d5acca7b9c1b2a1634",
+      "ledger_sha256": "3b35d966fdfbbba88e718ffe877dfd921c468268a2b51763fa3fb3d4a863987e",
+      "measurement_rows": 4,
+      "scenario_summaries": 1
+    },
+    {
+      "label": "memory-mvcc-file-32",
+      "mode": "mvcc",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--features",
+        "transaction-mvcc",
+        "--",
+        "runtime::transaction::durable_gc_measurement_tests::physical::stress::durable_gc_physical_stress",
+        "--ignored",
+        "--exact",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "compiled_source_binding": {
+        "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-mvcc-file-32-compiled-sources.json",
+        "sha256": "6fd6fa07fb372bdf8e435a1cf5d6e3547e22a1a46c6c205f5ac726b9b8a30bab",
+        "binary_sha256": "e80d6dc4cb0eb9ec184c97a5534a9cfec2b15246f6f111b91d906fbd443720ae",
+        "input_count": 403
+      },
+      "environment": {
+        "CARGO_NET_OFFLINE": "true",
+        "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target",
+        "CARGO_BUILD_JOBS": "4",
+        "WASMTIME_GC_MEASURE_SIZES": "32",
+        "WASMTIME_GC_MEASURE_ROUNDS": "4",
+        "WASMTIME_GC_MEASURE_LOG_BLOCKS": "256",
+        "WASMTIME_GC_MEASURE_MAX_SLICES": "0",
+        "WASMTIME_GC_MEASURE_STRESS_BACKENDS": "file",
+        "WASMTIME_GC_MEASURE_PROFILE": "1",
+        "WASMTIME_GC_MEASURE_LEDGER": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-mvcc-file-32.jsonl",
+        "WASMTIME_GC_MEASURE_STORAGE_DIR": "/home/shisoft/.cache/wasmtime-gc-storage"
+      },
+      "exit_code": 0,
+      "complete": true,
+      "profile_valid": true,
+      "elapsed_seconds": 4.178072816692293,
+      "ledger": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-mvcc-file-32.jsonl",
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-mvcc-file-32.log",
+      "log_sha256": "b07faeab10459255ece1325a2048728145c65c910331967d467f94d2385eede7",
+      "ledger_sha256": "c1d134c3d499fb41006b04cc6141a7c0332e002e76ade5f4db5718df9677e542",
+      "measurement_rows": 4,
+      "scenario_summaries": 1
+    },
+    {
+      "label": "memory-mvcc-file-128",
+      "mode": "mvcc",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--features",
+        "transaction-mvcc",
+        "--",
+        "runtime::transaction::durable_gc_measurement_tests::physical::stress::durable_gc_physical_stress",
+        "--ignored",
+        "--exact",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "compiled_source_binding": {
+        "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-mvcc-file-128-compiled-sources.json",
+        "sha256": "6fd6fa07fb372bdf8e435a1cf5d6e3547e22a1a46c6c205f5ac726b9b8a30bab",
+        "binary_sha256": "e80d6dc4cb0eb9ec184c97a5534a9cfec2b15246f6f111b91d906fbd443720ae",
+        "input_count": 403
+      },
+      "environment": {
+        "CARGO_NET_OFFLINE": "true",
+        "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target",
+        "CARGO_BUILD_JOBS": "4",
+        "WASMTIME_GC_MEASURE_SIZES": "128",
+        "WASMTIME_GC_MEASURE_ROUNDS": "4",
+        "WASMTIME_GC_MEASURE_LOG_BLOCKS": "256",
+        "WASMTIME_GC_MEASURE_MAX_SLICES": "0",
+        "WASMTIME_GC_MEASURE_STRESS_BACKENDS": "file",
+        "WASMTIME_GC_MEASURE_PROFILE": "1",
+        "WASMTIME_GC_MEASURE_LEDGER": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-mvcc-file-128.jsonl",
+        "WASMTIME_GC_MEASURE_STORAGE_DIR": "/home/shisoft/.cache/wasmtime-gc-storage"
+      },
+      "exit_code": 0,
+      "complete": true,
+      "profile_valid": true,
+      "elapsed_seconds": 8.767262970097363,
+      "ledger": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-mvcc-file-128.jsonl",
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-mvcc-file-128.log",
+      "log_sha256": "a573a6962fd6f580adcf25c0c53e90686f37e2032fa783b13f62452927e60012",
+      "ledger_sha256": "ddb3d95c12603706cb64f889eab0a1180f19b3722967f8739fa85f403d50e450",
+      "measurement_rows": 4,
+      "scenario_summaries": 1
+    },
+    {
+      "label": "memory-mvcc-file-512",
+      "mode": "mvcc",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--features",
+        "transaction-mvcc",
+        "--",
+        "runtime::transaction::durable_gc_measurement_tests::physical::stress::durable_gc_physical_stress",
+        "--ignored",
+        "--exact",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "compiled_source_binding": {
+        "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-mvcc-file-512-compiled-sources.json",
+        "sha256": "6fd6fa07fb372bdf8e435a1cf5d6e3547e22a1a46c6c205f5ac726b9b8a30bab",
+        "binary_sha256": "e80d6dc4cb0eb9ec184c97a5534a9cfec2b15246f6f111b91d906fbd443720ae",
+        "input_count": 403
+      },
+      "environment": {
+        "CARGO_NET_OFFLINE": "true",
+        "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target",
+        "CARGO_BUILD_JOBS": "4",
+        "WASMTIME_GC_MEASURE_SIZES": "512",
+        "WASMTIME_GC_MEASURE_ROUNDS": "4",
+        "WASMTIME_GC_MEASURE_LOG_BLOCKS": "256",
+        "WASMTIME_GC_MEASURE_MAX_SLICES": "0",
+        "WASMTIME_GC_MEASURE_STRESS_BACKENDS": "file",
+        "WASMTIME_GC_MEASURE_PROFILE": "1",
+        "WASMTIME_GC_MEASURE_LEDGER": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-mvcc-file-512.jsonl",
+        "WASMTIME_GC_MEASURE_STORAGE_DIR": "/home/shisoft/.cache/wasmtime-gc-storage"
+      },
+      "exit_code": 0,
+      "complete": true,
+      "profile_valid": true,
+      "elapsed_seconds": 40.94959771074355,
+      "ledger": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-mvcc-file-512.jsonl",
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-mvcc-file-512.log",
+      "log_sha256": "7be049d1cd9182d5292ceb02a400c4f756073c6ba67af7017f193d159f293f88",
+      "ledger_sha256": "f6fdd11f60f2e1fefcbd2e4b8b2138be34495907f54440299c63707f802e486d",
+      "measurement_rows": 4,
+      "scenario_summaries": 1
+    },
+    {
+      "label": "memory-mvcc-multi-32",
+      "mode": "mvcc",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--features",
+        "transaction-mvcc",
+        "--",
+        "runtime::transaction::durable_gc_measurement_tests::physical::stress::durable_gc_physical_stress",
+        "--ignored",
+        "--exact",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "compiled_source_binding": {
+        "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-mvcc-multi-32-compiled-sources.json",
+        "sha256": "6fd6fa07fb372bdf8e435a1cf5d6e3547e22a1a46c6c205f5ac726b9b8a30bab",
+        "binary_sha256": "e80d6dc4cb0eb9ec184c97a5534a9cfec2b15246f6f111b91d906fbd443720ae",
+        "input_count": 403
+      },
+      "environment": {
+        "CARGO_NET_OFFLINE": "true",
+        "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target",
+        "CARGO_BUILD_JOBS": "4",
+        "WASMTIME_GC_MEASURE_SIZES": "32",
+        "WASMTIME_GC_MEASURE_ROUNDS": "4",
+        "WASMTIME_GC_MEASURE_LOG_BLOCKS": "256",
+        "WASMTIME_GC_MEASURE_MAX_SLICES": "0",
+        "WASMTIME_GC_MEASURE_STRESS_BACKENDS": "multi",
+        "WASMTIME_GC_MEASURE_PROFILE": "1",
+        "WASMTIME_GC_MEASURE_LEDGER": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-mvcc-multi-32.jsonl",
+        "WASMTIME_GC_MEASURE_STORAGE_DIR": "/home/shisoft/.cache/wasmtime-gc-storage"
+      },
+      "exit_code": 0,
+      "complete": true,
+      "profile_valid": true,
+      "elapsed_seconds": 4.866672821342945,
+      "ledger": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-mvcc-multi-32.jsonl",
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-mvcc-multi-32.log",
+      "log_sha256": "86253e9011845cee6ab7fe28750b97245bf1540aaab98a6a71bc7513309330c1",
+      "ledger_sha256": "415296b54cb2c753e32cbf4dd3313011c1d6e7c8b6209ef73f46c8e198a91f40",
+      "measurement_rows": 4,
+      "scenario_summaries": 1
+    },
+    {
+      "label": "memory-mvcc-multi-128",
+      "mode": "mvcc",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--features",
+        "transaction-mvcc",
+        "--",
+        "runtime::transaction::durable_gc_measurement_tests::physical::stress::durable_gc_physical_stress",
+        "--ignored",
+        "--exact",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "compiled_source_binding": {
+        "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-mvcc-multi-128-compiled-sources.json",
+        "sha256": "6fd6fa07fb372bdf8e435a1cf5d6e3547e22a1a46c6c205f5ac726b9b8a30bab",
+        "binary_sha256": "e80d6dc4cb0eb9ec184c97a5534a9cfec2b15246f6f111b91d906fbd443720ae",
+        "input_count": 403
+      },
+      "environment": {
+        "CARGO_NET_OFFLINE": "true",
+        "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target",
+        "CARGO_BUILD_JOBS": "4",
+        "WASMTIME_GC_MEASURE_SIZES": "128",
+        "WASMTIME_GC_MEASURE_ROUNDS": "4",
+        "WASMTIME_GC_MEASURE_LOG_BLOCKS": "256",
+        "WASMTIME_GC_MEASURE_MAX_SLICES": "0",
+        "WASMTIME_GC_MEASURE_STRESS_BACKENDS": "multi",
+        "WASMTIME_GC_MEASURE_PROFILE": "1",
+        "WASMTIME_GC_MEASURE_LEDGER": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-mvcc-multi-128.jsonl",
+        "WASMTIME_GC_MEASURE_STORAGE_DIR": "/home/shisoft/.cache/wasmtime-gc-storage"
+      },
+      "exit_code": 0,
+      "complete": true,
+      "profile_valid": true,
+      "elapsed_seconds": 9.763923537917435,
+      "ledger": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-mvcc-multi-128.jsonl",
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-mvcc-multi-128.log",
+      "log_sha256": "bc814d80fdd2c7c66ac4fbaaf7102ea7d4340a2bd90d3ea97f62f5db2bc42306",
+      "ledger_sha256": "a0cf44dbfaaf5da9e6818290f924e398815d60cdac59f7c0d6fcecea8384463d",
+      "measurement_rows": 4,
+      "scenario_summaries": 1
+    },
+    {
+      "label": "memory-mvcc-multi-512",
+      "mode": "mvcc",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--features",
+        "transaction-mvcc",
+        "--",
+        "runtime::transaction::durable_gc_measurement_tests::physical::stress::durable_gc_physical_stress",
+        "--ignored",
+        "--exact",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "compiled_source_binding": {
+        "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-mvcc-multi-512-compiled-sources.json",
+        "sha256": "6fd6fa07fb372bdf8e435a1cf5d6e3547e22a1a46c6c205f5ac726b9b8a30bab",
+        "binary_sha256": "e80d6dc4cb0eb9ec184c97a5534a9cfec2b15246f6f111b91d906fbd443720ae",
+        "input_count": 403
+      },
+      "environment": {
+        "CARGO_NET_OFFLINE": "true",
+        "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target",
+        "CARGO_BUILD_JOBS": "4",
+        "WASMTIME_GC_MEASURE_SIZES": "512",
+        "WASMTIME_GC_MEASURE_ROUNDS": "4",
+        "WASMTIME_GC_MEASURE_LOG_BLOCKS": "256",
+        "WASMTIME_GC_MEASURE_MAX_SLICES": "0",
+        "WASMTIME_GC_MEASURE_STRESS_BACKENDS": "multi",
+        "WASMTIME_GC_MEASURE_PROFILE": "1",
+        "WASMTIME_GC_MEASURE_LEDGER": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-mvcc-multi-512.jsonl",
+        "WASMTIME_GC_MEASURE_STORAGE_DIR": "/home/shisoft/.cache/wasmtime-gc-storage"
+      },
+      "exit_code": 0,
+      "complete": true,
+      "profile_valid": true,
+      "elapsed_seconds": 43.71239355113357,
+      "ledger": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-mvcc-multi-512.jsonl",
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-mvcc-multi-512.log",
+      "log_sha256": "fbf59f8ba9a208f543298c0d1c1e3350c64a8b48e0aec6bdd041fa1912fbcea0",
+      "ledger_sha256": "489c021b6a4504a04c2a2fe34905e29f8d18d5b7411d0a46de4cf7a51bae3253",
+      "measurement_rows": 4,
+      "scenario_summaries": 1
+    },
+    {
+      "label": "sparse-default",
+      "mode": "default",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--",
+        "runtime::transaction::durable_gc_sparse_measurement_tests::durable_gc_sparse_numeric_id_measurements",
+        "--ignored",
+        "--exact",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "compiled_source_binding": {
+        "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3-sparse-fixture-v2/sparse-default-compiled-sources.json",
+        "sha256": "40b23987976f2212d50264d1bb4fb193e379e468a13743a593d2b2b3bba388fe",
+        "binary_sha256": "9e00b01b8ae7d411e0f91b580463a4b503198f7a60c67858ce97a9e2555cb996",
+        "input_count": 397
+      },
+      "environment": {
+        "CARGO_NET_OFFLINE": "true",
+        "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target",
+        "CARGO_BUILD_JOBS": "4",
+        "WASMTIME_GC_SPARSE_ROUNDS": "6",
+        "WASMTIME_GC_SPARSE_LOG_BLOCKS": "256",
+        "WASMTIME_GC_SPARSE_LEDGER": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3-sparse-fixture-v2/sparse-default.jsonl",
+        "WASMTIME_GC_SPARSE_STORAGE_DIR": "/home/shisoft/.cache/wasmtime-gc-storage"
+      },
+      "exit_code": 0,
+      "complete": true,
+      "profile_valid": true,
+      "elapsed_seconds": 14.258249014616013,
+      "ledger": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3-sparse-fixture-v2/sparse-default.jsonl",
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3-sparse-fixture-v2/sparse-default.log",
+      "log_sha256": "cd69b53f8241977dca9f3714811e29e52ecb3685d7a9f08e7ee5adc33e4d1c1d",
+      "ledger_sha256": "0719e84833892760fa82619219fb7ed34fb27735a98f28e1e6c2ba4ca650c079",
+      "measurement_rows": 12,
+      "scenario_summaries": 2
+    },
+    {
+      "label": "sparse-mvcc",
+      "mode": "mvcc",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--features",
+        "transaction-mvcc",
+        "--",
+        "runtime::transaction::durable_gc_sparse_measurement_tests::durable_gc_sparse_numeric_id_measurements",
+        "--ignored",
+        "--exact",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "compiled_source_binding": {
+        "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3-sparse-fixture-v2/sparse-mvcc-compiled-sources.json",
+        "sha256": "10d760e614849f07381a99a3765fcf333688cc64da304a43490a1c66193a83f2",
+        "binary_sha256": "1540bcd535e336ef63271f805d455de637155bdba928e079c536d0fc080a60c2",
+        "input_count": 403
+      },
+      "environment": {
+        "CARGO_NET_OFFLINE": "true",
+        "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target",
+        "CARGO_BUILD_JOBS": "4",
+        "WASMTIME_GC_SPARSE_ROUNDS": "6",
+        "WASMTIME_GC_SPARSE_LOG_BLOCKS": "256",
+        "WASMTIME_GC_SPARSE_LEDGER": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3-sparse-fixture-v2/sparse-mvcc.jsonl",
+        "WASMTIME_GC_SPARSE_STORAGE_DIR": "/home/shisoft/.cache/wasmtime-gc-storage"
+      },
+      "exit_code": 0,
+      "complete": true,
+      "profile_valid": true,
+      "elapsed_seconds": 14.850144025869668,
+      "ledger": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3-sparse-fixture-v2/sparse-mvcc.jsonl",
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3-sparse-fixture-v2/sparse-mvcc.log",
+      "log_sha256": "bdee3b8abd439261693647bdb044dd744a51d97286159d7c6d055cc69b6e54b1",
+      "ledger_sha256": "778edf9f3cf70bd134237d171553688eabca476e73de1d76a8f3686cd877da5a",
+      "measurement_rows": 12,
+      "scenario_summaries": 2
+    }
+  ],
+  "measurement_rounds": 556,
+  "measurement_scenarios": 54,
+  "native_gc_unchanged_from": "517be9f314",
+  "model_scope": "Prior model gates remain applicable to the durable protocol; no new TLC result is claimed for resident cleanup and cost instrumentation.",
+  "qualification_scope": "Full default/MVCC suites, same-Store rounds, original seven-case matrices, default file/multi scaling, twelve profile cells, compact/sparse numeric-ID recovery. Pre-retention scale-MVCC is a historical baseline, not final-runtime performance evidence.",
+  "limitations": [
+    "Object table and scan/recovery structures intentionally grow in RAM; no heap-independent memory bound claimed.",
+    "Requested Rust allocations, mmap capacity, process RSS, flush coverage and device traffic are different measures.",
+    "Filesystem and injected transition failures do not claim power-cut or terabyte-scale qualification."
+  ],
+  "resource_reports": {
+    "docs/shisoft/2026-10-27-gc-memory-costs.md": "69ca982b703cc51a3d832a76d638e2a6c6faaf732876c845a35cb76acf173466",
+    "docs/shisoft/2026-10-27-gc-write-cost-audit.md": "2dd0a10cc03168a5aa58b33ffcffc2b5915c57497965b63129faa642b8ca168e",
+    "docs/shisoft/gc-evidence/2026-10-27-completion-v3-online.json": "01c0d52ed9bcf910695716651fa94fb9ef085fa545ab5dabd4a43b4dc44f58ec",
+    "docs/shisoft/gc-evidence/2026-10-27-completion-v3-scale-default.json": "ce164d982e3a3c6d37d82cc0cd104dd8a052ebfcd2af521cda4d8af398c51f66",
+    "docs/shisoft/gc-evidence/2026-10-27-completion-v3-sparse-fixture-v2.json": "2114167a89ef522bae8b9e40aba6366a1fa6342031d0cc597c98921c1e585353",
+    "docs/shisoft/gc-evidence/2026-10-27-completion-v3-sparse-initial-failure.json": "f9a31462822dad299a7d6cd2bc2af70e10c2e53b4aa7874ca33afde313eca101",
+    "docs/shisoft/gc-evidence/2026-10-27-gc-memory-costs.json": "72bee7eb03d56b0d8ca04a6e42841c1a6932ea27f5e4ce003ea94b6766c33a2d",
+    "docs/shisoft/gc-evidence/2026-10-27-gc-seven-case-matrices.json": "1b51deba3a6d598ec590462400c371c9705fdeb5c2f2a4deba461e5db7d4f300",
+    "tests/transaction_gc_measurements/README.md": "36529707685d0a5a3501053b8195597727640f44b68e8174670d9703d90c7147"
+  },
+  "analysis_tools": {
+    "tests/transaction_gc_measurements/run.py": "d8cffc26da0af2ece5b1a2f1110243d06c0d26179eea30d1f3d9e7e441469285",
+    "tests/transaction_gc_measurements/summarize.py": "da0a0c3b6e6f31b5bcea3eedf815b2d89e88fe2a613ded001bf723166ef04c6c"
+  },
+  "python_verification": {
+    "log": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/transaction-gc-completion-python-final.log",
+    "sha256": "4c0444a931e891ee881ac63591551dc680a5b6f30a6412440d61c21b4c1bd085",
+    "result": "32 passed"
+  },
+  "observed_failures": [
+    {
+      "case": "Initial 256-block MVCC churn exhausted actual contiguous capacity",
+      "index": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v2/matrix-mvcc-runs.jsonl",
+      "sha256": "cc95415295d54027871e42fe9299ded7a0b23d1abe7e1b9764fb29a4da59fc55",
+      "resolution": "Actual public Store exhaustion/cold-reopen committed-prefix regression; final matrices use1024 blocks."
+    },
+    {
+      "case": "Same-Store obsolete cells, sparse slots and exact dead-object version retention",
+      "resolution": "Validated mapped record reuse, quiescent resident sweep, dead sparse entry removal, completed-mark exact dead-version cleanup.",
+      "evidence": "docs/shisoft/gc-evidence/2026-10-27-gc-memory-costs.json"
+    }
+  ],
+  "fresh_header_sync_comparison": [
+    {
+      "label": "before",
+      "ledger": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/header-sync-1.jsonl",
+      "sha256": "25f94df3a5dc351b41818f31863f506f0f487c0577d8545bb476b6b26be6332e"
+    },
+    {
+      "label": "after",
+      "ledger": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/header-sync-2.jsonl",
+      "sha256": "04ae2f4088fa9cfc5cef3fd58292f95c7af9aa597de0d3a69e0d2f51b845c1a3"
+    }
+  ]
+}

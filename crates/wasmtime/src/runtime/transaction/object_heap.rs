@@ -368,6 +368,8 @@ impl ObjectHeap {
     fn prepare_record(&mut self) -> Result<()> {
         let bytes = self.records.prepare_bytes()?;
         let _reservation = self.transient.reserve(bytes)?;
+        #[cfg(all(test, target_os = "linux"))]
+        let _resident = crate::runtime::transaction::allocation_measurement::resident_scope();
         self.records.prepare()
     }
 
@@ -401,6 +403,8 @@ impl ObjectHeap {
         bytes: &[u8],
         plan: arena::Plan,
     ) -> Result<(ArenaAllocation, ObjectRecordLocation)> {
+        #[cfg(all(test, target_os = "linux"))]
+        let _resident = crate::runtime::transaction::allocation_measurement::resident_scope();
         self.region.allocate(bytes, plan)
     }
 
@@ -500,7 +504,11 @@ impl ObjectHeap {
             type_layout_id,
         };
         let bytes = serialize_record(&header, array_length, payload)?;
-        let payload = clone_payload(payload)?;
+        let payload = {
+            #[cfg(all(test, target_os = "linux"))]
+            let _resident = crate::runtime::transaction::allocation_measurement::resident_scope();
+            clone_payload(payload)?
+        };
         let (allocation, location) = self.allocate_volatile(&bytes, plan)?;
         Ok(self.commit_record(ObjectRecord {
             header,
@@ -520,7 +528,11 @@ impl ObjectHeap {
         let plan = self.preflight_volatile(bytes.len())?;
         let elements = (bytes.len() - payload_offset(array_length)) / OBJECT_VALUE_RECORD_LEN;
         let _reservation = self.preflight_payload(elements, plan.transient_bytes())?;
-        let payload = decode_payload_bytes(header, array_length, bytes)?;
+        let payload = {
+            #[cfg(all(test, target_os = "linux"))]
+            let _resident = crate::runtime::transaction::allocation_measurement::resident_scope();
+            decode_payload_bytes(header, array_length, bytes)?
+        };
         let (allocation, location) = self.allocate_volatile(bytes, plan)?;
         Ok(self.commit_record(ObjectRecord {
             header,
@@ -724,6 +736,49 @@ impl ObjectHeap {
         Ok(winner)
     }
 
+    /// Repeat normal mapped admission without allocating another record cell.
+    /// Even an identical physical source must retain the original framing and
+    /// ABI-value checks; address equality is not a body validation shortcut.
+    pub(crate) fn validate_reused_mapped_record(
+        &self,
+        handle: TxRecordHandle,
+        source: &super::PersistentObjectRecordSource,
+    ) -> Result<()> {
+        let current = self.record(handle)?;
+        let header = current.header;
+        let winner = Self::validate_mapped_persistent_record_from_source(
+            ObjectId {
+                object_index: header.object_id,
+            },
+            super::object_value::object_kind_from_u16(header.kind)?,
+            header.version,
+            header.type_layout_id,
+            &source.mapped_source,
+            &source.location,
+        )?;
+        let offset = winner
+            .data_record_offset
+            .checked_add(size_of::<TxDataRecordHeader>())
+            .context("reused mapped payload offset overflow")?;
+        let mut validated = false;
+        source.mapped_source.with_mapped_slice(
+            offset,
+            usize::try_from(winner.record_len)?,
+            &mut |bytes| {
+                ensure!(!validated, "reused mapped callback used more than once");
+                let admitted = Self::mapped_record(&winner, source.mapped_source.clone(), bytes)?;
+                ensure!(
+                    admitted.header == header && admitted.array_length == current.array_length,
+                    "reused mapped record changed after admission"
+                );
+                validated = true;
+                Ok(())
+            },
+        )?;
+        ensure!(validated, "reused mapped record was not validated");
+        Ok(())
+    }
+
     pub(crate) fn header(&self, handle: TxRecordHandle) -> Result<TxObjectHeader> {
         Ok(self.record(handle)?.header)
     }
@@ -785,11 +840,29 @@ impl ObjectHeap {
                 record_len,
                 location,
             } => {
-                Arc::ptr_eq(source, &expected.mapped_source)
-                    && u64::try_from(*data_record_offset)? == expected.location.data_record_offset
-                    && *record_len == expected.location.record_len
-                    && location.data_block == expected.location.data_block
-                    && location.data_offset == expected.location.data_offset
+                if *record_len != expected.location.record_len {
+                    return Ok(false);
+                }
+                let len = usize::try_from(*record_len)?
+                    .checked_add(size_of::<TxDataRecordHeader>())
+                    .context("mapped record identity range overflow")?;
+                match (
+                    source.storage_coordination_key_for_range(*data_record_offset, len)?,
+                    expected.mapped_source.storage_coordination_key_for_range(
+                        usize::try_from(expected.location.data_record_offset)?,
+                        len,
+                    )?,
+                ) {
+                    (Some(actual), Some(expected)) => actual == expected,
+                    (None, None) => {
+                        Arc::ptr_eq(source, &expected.mapped_source)
+                            && u64::try_from(*data_record_offset)?
+                                == expected.location.data_record_offset
+                            && location.data_block == expected.location.data_block
+                            && location.data_offset == expected.location.data_offset
+                    }
+                    _ => false,
+                }
             }
             ObjectRecordStorage::Volatile { .. } => false,
         })

@@ -189,8 +189,8 @@ macro_rules! raw_copy_methods {
                         BlockKind::ObjectData,
                         len as usize,
                     )?;
-                    self.flush(block as usize * BLOCK_SIZE, size_of::<DataChunkHeader>())?;
-                    self.fence()?;
+                    // Allocation persisted the empty header before Active cells.
+                    // No header mutation follows before the claim is installed.
                     state.next_data_chunk_seq = next;
                     state.current_data_chunk_start = Some(block);
                     self.streams.insert(COPY_DATA_STREAM, state);
@@ -215,8 +215,12 @@ macro_rules! raw_copy_methods {
                     start,
                 };
                 self.gc_validate_raw_claim(&claim, true)?;
-                self.flush(chunk as usize * BLOCK_SIZE, size_of::<DataChunkHeader>())?;
-                self.fence()?;
+                if current.is_some() {
+                    // Preserve synchronization for a previously allocated tail.
+                    // Fresh allocation already fenced both framing and identity.
+                    self.flush(chunk as usize * BLOCK_SIZE, size_of::<DataChunkHeader>())?;
+                    self.fence()?;
+                }
                 *guard
                     .slot
                     .0
@@ -371,7 +375,12 @@ macro_rules! raw_copy_methods {
                             "GC copy touched physical span generation changed"
                         );
                     }
-                    self.write(absolute, bytes)?;
+                    {
+                        #[cfg(test)]
+                        let _io_class =
+                            io_measurement::classify(io_measurement::WriteClass::RecordAppend);
+                        self.write(absolute, bytes)?;
+                    }
                     self.flush(absolute, bytes.len())?;
                     self.fence()?;
                     token.written += bytes.len();

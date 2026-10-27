@@ -516,6 +516,18 @@ struct LockAuthorityState {
     fail_commit_transaction_once_for_test: bool,
 }
 
+/// Exact retained map counts for quiescent measurement, not slice accounting.
+#[cfg(test)]
+#[derive(Clone, Copy, Debug, serde_derive::Serialize)]
+pub(crate) struct RuntimeMetadataCounts {
+    pub(crate) object_versions: usize,
+    pub(crate) object_granule_versions: usize,
+    pub(crate) other_granule_versions: usize,
+    pub(crate) directory_entries: usize,
+    pub(crate) directory_reservations: usize,
+    pub(crate) next_object_index: u64,
+}
+
 #[derive(Debug, Default)]
 struct PersistentMetadataState {
     next_object_index: u64,
@@ -876,6 +888,8 @@ impl TransactionRegionRuntime {
     ) -> Result<()> {
         let mut metadata = self.lock_persistent_metadata()?;
         for (object, observed) in versions {
+            #[cfg(all(test, target_os = "linux"))]
+            let _resident = crate::runtime::transaction::allocation_measurement::resident_scope();
             let version = metadata.object_versions.entry(object).or_insert(observed);
             *version = (*version).max(observed);
         }
@@ -1032,13 +1046,18 @@ impl TransactionRegionRuntime {
                 entry.directory_version = next_version;
 
                 let object_id = entry.object_id;
-                directory.entries.insert(object_id, entry.clone());
-                directory.reservations.remove(&object_id);
-                metadata
-                    .object_versions
-                    .entry(object_id)
-                    .and_modify(|version| *version = (*version).max(entry.record_version))
-                    .or_insert(entry.record_version);
+                {
+                    #[cfg(all(test, target_os = "linux"))]
+                    let _resident =
+                        crate::runtime::transaction::allocation_measurement::resident_scope();
+                    directory.entries.insert(object_id, entry.clone());
+                    directory.reservations.remove(&object_id);
+                    metadata
+                        .object_versions
+                        .entry(object_id)
+                        .and_modify(|version| *version = (*version).max(entry.record_version))
+                        .or_insert(entry.record_version);
+                }
                 installed.push(entry);
                 bumped_epoch = true;
                 #[cfg(all(
@@ -1118,6 +1137,8 @@ impl TransactionRegionRuntime {
         recovered_type_layouts: &TypeLayoutRegistry,
     ) -> Result<()> {
         let mut directory = self.lock_object_directory()?;
+        #[cfg(all(test, target_os = "linux"))]
+        let _resident = crate::runtime::transaction::allocation_measurement::resident_scope();
         for layout in recovered_type_layouts.iter().cloned() {
             directory.type_layouts.insert(layout)?;
         }
@@ -2662,7 +2683,12 @@ impl TransactionRegionRuntime {
         let mut runtime = self.lock_persistent_metadata()?;
         let mut reserved = BTreeMap::new();
         for key in keys.into_iter().collect::<BTreeSet<_>>() {
-            let version = runtime.persistent_root_versions.entry(key).or_insert(0);
+            let version = {
+                #[cfg(all(test, target_os = "linux"))]
+                let _resident =
+                    crate::runtime::transaction::allocation_measurement::resident_scope();
+                runtime.persistent_root_versions.entry(key).or_insert(0)
+            };
             *version = (*version)
                 .checked_add(1)
                 .context("persistent root publication version overflow")?;
@@ -2685,7 +2711,12 @@ impl TransactionRegionRuntime {
             let observed = directory
                 .get(object_id)?
                 .map_or(0, |entry| entry.record_version);
-            let version = runtime.object_versions.entry(object_id).or_insert(observed);
+            let version = {
+                #[cfg(all(test, target_os = "linux"))]
+                let _resident =
+                    crate::runtime::transaction::allocation_measurement::resident_scope();
+                runtime.object_versions.entry(object_id).or_insert(observed)
+            };
             *version = (*version).max(observed);
             *version = (*version)
                 .checked_add(1)
@@ -2725,12 +2756,18 @@ impl TransactionRegionRuntime {
                         "shared persistent root publication version regressed"
                     ),
                     None => {
+                        #[cfg(all(test, target_os = "linux"))]
+                        let _resident =
+                            crate::runtime::transaction::allocation_measurement::resident_scope();
                         runtime.persistent_root_versions.insert(key, version);
                     }
                 }
                 if roots.is_empty() {
                     runtime.persistent_roots.remove(&key);
                 } else {
+                    #[cfg(all(test, target_os = "linux"))]
+                    let _resident =
+                        crate::runtime::transaction::allocation_measurement::resident_scope();
                     runtime.persistent_roots.insert(key, roots);
                 }
                 applied = true;
@@ -2805,6 +2842,44 @@ impl TransactionRegionRuntime {
         Ok(())
     }
 
+    /// Forget one exact ID proved dead by the completed persistent mark.
+    ///
+    /// The State caller must establish `!contains_live(object)` in that mark,
+    /// including captured host/bridge roots, under the existing full MVCC rebase
+    /// and exclusive pending-GC admission. Absence from the current directory
+    /// alone is NOT a proof. This is separate from generic directory removal,
+    /// which must keep reservation/version-floor semantics unchanged.
+    ///
+    /// Global IDs below the preserved allocation frontier are never allocated
+    /// again. No physical source is retired and source leases are untouched.
+    pub(crate) fn forget_gc_collected_persistent_object(
+        &self,
+        permit: &PersistentGcRegionPermit,
+        object: ObjectId,
+        birth_frontier: u64,
+    ) -> Result<()> {
+        let _admission = self.lock_source_maintenance(permit)?;
+        ensure!(
+            object.object_index < birth_frontier,
+            "GC metadata forgetting requires an object below the captured birth frontier"
+        );
+        let mut authority = self.lock_authority()?;
+        let mut metadata = self.lock_persistent_metadata()?;
+        let mut directory = self.lock_object_directory()?;
+        ensure!(
+            !directory.reservations.contains_key(&object),
+            "GC metadata forgetting cannot discard an active object reservation"
+        );
+        // All fallible checks precede the first removal. Preserve allocation,
+        // root and unrelated (including burned reservation) version floors.
+        directory.entries.remove(&object);
+        metadata.object_versions.remove(&object);
+        authority
+            .granule_versions
+            .remove(&GranuleId::Object { object_id: object });
+        Ok(())
+    }
+
     pub(super) fn persistent_root_set(
         &self,
         key: PersistentRootKey,
@@ -2838,6 +2913,8 @@ impl TransactionRegionRuntime {
     where
         I: IntoIterator<Item = ObjectId>,
     {
+        #[cfg(all(test, target_os = "linux"))]
+        let _resident = crate::runtime::transaction::allocation_measurement::resident_scope();
         let roots = roots.into_iter().collect::<BTreeSet<_>>();
         let mut runtime = self.lock_persistent_metadata()?;
         if roots.is_empty() {
@@ -2861,6 +2938,8 @@ impl TransactionRegionRuntime {
         I: IntoIterator<Item = ObjectId>,
         J: IntoIterator<Item = (u64, u32)>,
     {
+        #[cfg(all(test, target_os = "linux"))]
+        let _resident = crate::runtime::transaction::allocation_measurement::resident_scope();
         let roots = roots.into_iter().collect::<BTreeSet<_>>();
         let mut runtime = self.lock_persistent_metadata()?;
         if roots.is_empty() {
@@ -3125,6 +3204,28 @@ impl TransactionRegionRuntime {
             .lock_authority()?
             .terminal_commits
             .contains(&transaction))
+    }
+
+    /// Observe at the same quiescent boundary as Store heap counters. This
+    /// scans granule keys, holding authority -> metadata -> directory locks.
+    #[cfg(test)]
+    pub(crate) fn retained_metadata_counts_for_test(&self) -> Result<RuntimeMetadataCounts> {
+        let authority = self.lock_authority()?;
+        let metadata = self.lock_persistent_metadata()?;
+        let directory = self.lock_object_directory()?;
+        let object_granule_versions = authority
+            .granule_versions
+            .keys()
+            .filter(|key| matches!(key, GranuleId::Object { .. }))
+            .count();
+        Ok(RuntimeMetadataCounts {
+            object_versions: metadata.object_versions.len(),
+            object_granule_versions,
+            other_granule_versions: authority.granule_versions.len() - object_granule_versions,
+            directory_entries: directory.entries.len(),
+            directory_reservations: directory.reservations.len(),
+            next_object_index: metadata.next_object_index,
+        })
     }
 
     #[cfg(all(test, not(feature = "transaction-cc-strict-2pl")))]
@@ -3619,6 +3720,165 @@ mod gc_access_tests {
             runtime
                 .reserve_persistent_object_record_versions([dead])
                 .is_err()
+        );
+    }
+
+    #[test]
+    fn gc_collected_metadata_forgetting_requires_admission_and_preserves_other_floors() {
+        let runtime = TransactionRegionRuntime::default();
+        let _store = runtime.attach_store_for_test();
+        let dead = ObjectId { object_index: 8 };
+        let live = ObjectId { object_index: 9 };
+        let burned = ObjectId { object_index: 50 };
+        runtime
+            .observe_persistent_object_allocation_frontier(100)
+            .unwrap();
+        runtime
+            .install_persistent_object_directory_entries([entry(8, 7, 20), entry(9, 4, 30)])
+            .unwrap();
+        runtime
+            .observe_recovered_object_versions([(burned, 19)])
+            .unwrap();
+        runtime
+            .reserve_persistent_object_record_versions([live])
+            .unwrap();
+        {
+            let mut authority = runtime.lock_authority().unwrap();
+            authority
+                .granule_versions
+                .insert(GranuleId::Object { object_id: dead }, 3);
+            authority
+                .granule_versions
+                .insert(GranuleId::Object { object_id: live }, 5);
+            authority.granule_versions.insert(
+                GranuleId::TMemorySize {
+                    instance: None,
+                    memory_index: 0,
+                },
+                2,
+            );
+        }
+        let permit = runtime.begin_durable_gc_for_test().unwrap();
+        assert!(
+            runtime
+                .forget_gc_collected_persistent_object(&permit, dead, 100)
+                .is_err()
+        );
+        runtime.set_durable_gc_pending(true).unwrap();
+        let foreign = TransactionRegionRuntime::default();
+        let _foreign_store = foreign.attach_store_for_test();
+        let foreign_permit = foreign.begin_durable_gc_for_test().unwrap();
+        assert!(
+            runtime
+                .forget_gc_collected_persistent_object(&foreign_permit, dead, 100)
+                .is_err()
+        );
+        assert!(
+            runtime
+                .forget_gc_collected_persistent_object(&permit, dead, 8)
+                .is_err()
+        );
+        assert_eq!(
+            runtime
+                .retained_metadata_counts_for_test()
+                .unwrap()
+                .object_versions,
+            3
+        );
+        runtime
+            .forget_gc_collected_persistent_object(&permit, dead, 100)
+            .unwrap();
+        // Retrying an already-collected ID is harmless and never creates a key.
+        runtime
+            .forget_gc_collected_persistent_object(&permit, dead, 100)
+            .unwrap();
+        let counts = runtime.retained_metadata_counts_for_test().unwrap();
+        assert_eq!(counts.directory_entries, 1);
+        assert_eq!(counts.object_versions, 2);
+        assert_eq!(counts.object_granule_versions, 1);
+        assert_eq!(counts.other_granule_versions, 1);
+        assert_eq!(counts.next_object_index, 100);
+        assert_eq!(runtime.persistent_object_version(dead).unwrap(), None);
+        assert_eq!(runtime.persistent_object_version(live).unwrap(), Some(5));
+        assert_eq!(runtime.persistent_object_version(burned).unwrap(), Some(19));
+        assert_eq!(
+            runtime
+                .versioned_granule_version(GranuleId::Object { object_id: live })
+                .unwrap(),
+            5
+        );
+        // A still-reserved ID cannot be mistaken for a collected one.
+        runtime
+            .lock_object_directory()
+            .unwrap()
+            .reservations
+            .insert(
+                burned,
+                PersistentObjectReservation {
+                    kind: ObjectKind::Struct,
+                    type_layout_id: TypeLayoutId::DEFAULT_STRUCT.get(),
+                },
+            );
+        assert!(
+            runtime
+                .forget_gc_collected_persistent_object(&permit, burned, 100)
+                .is_err()
+        );
+        assert_eq!(runtime.persistent_object_version(burned).unwrap(), Some(19));
+        assert_eq!(
+            runtime
+                .retained_metadata_counts_for_test()
+                .unwrap()
+                .directory_reservations,
+            1
+        );
+    }
+
+    #[test]
+    fn retained_metadata_counts_distinguish_version_history_from_current_entries() {
+        let runtime = TransactionRegionRuntime::default();
+        let object = ObjectId { object_index: 8 };
+        runtime
+            .observe_persistent_object_allocation_frontier(100)
+            .unwrap();
+        runtime
+            .install_persistent_object_directory_entries([entry(8, 7, 20)])
+            .unwrap();
+        runtime
+            .reserve_persistent_object_record_versions([object])
+            .unwrap();
+        {
+            let mut authority = runtime.lock_authority().unwrap();
+            authority
+                .granule_versions
+                .insert(GranuleId::Object { object_id: object }, 3);
+            authority.granule_versions.insert(
+                GranuleId::TMemorySize {
+                    instance: None,
+                    memory_index: 0,
+                },
+                2,
+            );
+        }
+        let before = runtime.retained_metadata_counts_for_test().unwrap();
+        assert_eq!(before.directory_entries, 1);
+        assert_eq!(before.directory_reservations, 0);
+        assert_eq!(before.object_versions, 1);
+        assert_eq!(before.object_granule_versions, 1);
+        assert_eq!(before.other_granule_versions, 1);
+        assert_eq!(before.next_object_index, 100);
+        runtime.remove_collected_persistent_object(object).unwrap();
+        let after = runtime.retained_metadata_counts_for_test().unwrap();
+        assert_eq!(after.directory_entries, 0);
+        assert_eq!(after.object_versions, 1);
+        assert_eq!(after.object_granule_versions, 1);
+        assert_eq!(after.other_granule_versions, 1);
+        assert_eq!(after.next_object_index, 100);
+        assert_eq!(
+            runtime
+                .reserve_persistent_object_record_versions([object])
+                .unwrap()[&object],
+            9
         );
     }
 

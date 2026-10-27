@@ -25,6 +25,12 @@ mod space;
 #[path = "resident_extent_tests.rs"]
 mod resident_extent;
 
+#[path = "maintenance_first_use_tests.rs"]
+mod maintenance_first_use;
+
+#[path = "retention_tests.rs"]
+mod retention;
+
 fn publish(log: &mut TxDurableLog, publication: PendingPublication, txid: u32) -> Result<()> {
     let mut sink = log.stream_sink(7);
     let mut writer = StreamPublisher::new(&mut sink, 7, txid);

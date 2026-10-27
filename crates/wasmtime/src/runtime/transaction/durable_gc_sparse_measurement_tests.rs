@@ -9,7 +9,6 @@
 
 use super::{ObjectId, ObjectPayload, ObjectValue, TransactionPersistentGcConfig};
 use crate::prelude::*;
-use crate::runtime::vm::block_region::reopen_and_recover_file_backed_region_for_runtime;
 use crate::runtime::vm::{PackedGranuleDomain, pack_object_granule_id};
 use crate::{Config, Engine, Instance, Module, Store};
 use serde_json::{Value, json};
@@ -195,10 +194,18 @@ fn verify(store: &mut Store<()>, instance: &Instance, ids: &[u64; 3]) -> Result<
     table(store, ids)
 }
 
-fn scan(log: &Path, ids: &[u64; 3]) -> Result<Value> {
+fn scan(store: &Store<()>, ids: &[u64; 3]) -> Result<Value> {
     let before = memory();
     let start = Instant::now();
-    let recovered = reopen_and_recover_file_backed_region_for_runtime(log)?;
+    // The live Store owns this file. Scan its existing primary mapping rather
+    // than opening an ownerless Native handle that may attempt allocator repair.
+    // Every measured round separately drops the Store and performs a real cold
+    // open before this additional metadata/body scan.
+    let recovered = store
+        .transaction_state()
+        .durable_log
+        .recover_region_snapshot()?
+        .context("sparse fixture has no owned durable-log snapshot")?;
     let metadata_scan_ns = ns(start)?;
     let start = Instant::now();
     let winners = recovered.materialize_reachable_objects()?;
@@ -225,7 +232,7 @@ fn scan(log: &Path, ids: &[u64; 3]) -> Result<Value> {
         json!({"metadata_scan_ns": metadata_scan_ns, "root_materialization_ns": root_materialization_ns,
         "reachable_numeric_ids": actual, "committed_allocation_frontier": frontier,
         "committed_version_floors": floors, "process_memory_before": before, "process_memory_after": memory(),
-        "scope": "real-file runtime-default metadata recovery followed by root-driven selected body validation; no body fallback"}),
+        "scope": "real-file runtime-default metadata scan through the live Store's owned primary mapping, followed by root-driven selected body validation; excludes Native open/allocator repair, no body fallback; cold Store open timed separately"}),
     )
 }
 
@@ -319,6 +326,8 @@ fn durable_gc_sparse_numeric_id_measurements() -> Result<()> {
     emit(
         &mut ledger,
         json!({"record": "run", "format": "transaction-gc-sparse-v1",
+        "fixture_variant": "sparse-owned-primary-scan-v2",
+        "scan_admission": "existing live Store owned durable-log mapping; no ownerless Native open or repair; every round still drops all old Store state and cold reopens before validating exact identities/values/cycle/aliases",
         "started_unix_seconds": SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs(),
         "cases": cases, "sparse_ids": sparse, "compact_ids": [0, 1, 2], "rounds": rounds,
         "log_blocks": log_blocks, "log_block_bytes": 512 * 1024,
@@ -398,7 +407,7 @@ fn durable_gc_sparse_numeric_id_measurements() -> Result<()> {
         emit(
             &mut ledger,
             json!({"record": "setup", "case": case, "numeric_ids": ids,
-            "store_create_seed_link_ns": setup_ns, "objects": seeded, "scan": scan(&log, &ids)?,
+            "store_create_seed_link_ns": setup_ns, "objects": seeded, "scan": scan(&store, &ids)?,
             "storage_before": before, "storage_after": storage(directory.path())?, "process_memory": memory()}),
         )?;
         for round in 0..rounds {
@@ -446,7 +455,7 @@ fn durable_gc_sparse_numeric_id_measurements() -> Result<()> {
                 json!({"record": "measurement", "case": case, "round": round,
                 "numeric_ids": ids, "live_objects": 3, "gc_elapsed_ns": elapsed_ns, "gc_calls": calls,
                 "objects_before_gc": before_gc, "objects_after_gc": after_gc, "objects_after_reopen": after_reopen,
-                "store_open_ns": reopen_ns, "scan": scan(&log, &ids)?,
+                "store_open_ns": reopen_ns, "scan": scan(&store, &ids)?,
                 "storage_before_gc": storage_before, "storage_after_reopen": storage(directory.path())?,
                 "process_memory_before_gc": memory_before, "process_memory_after_gc": memory_after_gc,
                 "process_memory_after_reopen": memory(), "semantic_checks": {"exact_numeric_ids": true,

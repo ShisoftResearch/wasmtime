@@ -1,0 +1,567 @@
+{
+  "format": "transaction-gc-completion-v3-online-scale-sparse-v1",
+  "status": "PASS",
+  "scope": "Final compiled common-source closure is recorded in 2026-10-27-gc-completion-runtime.json and 2026-10-27-gc-completion-sources.json. This artifact verifies terminal runner records, raw ledger/log hashes, compiled-source manifest bindings, and the named ledger checks; it does not independently rerun the runtime.",
+  "excluded_baselines": [
+    "qualified-v2 scale-mvcc: 240-round pre-retention-fix correctness baseline, NOT final current-runtime performance",
+    "stopped partial scale-mvcc: excluded"
+  ],
+  "auditors": {
+    "/tmp/transaction-gc-completion-v3-audit.py": "80eb821efcedd820cacf38165902ab636f45e4d2b679c4f05572beb96298161a",
+    "/tmp/transaction-gc-online-retention-summary.py": "118af3420f81ac99a7d408e4fafb181151f5fb68b0eb1f3b2d6a43635275ea6e",
+    "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/persistent-gc/tests/transaction_gc_measurements/summarize.py": "da0a0c3b6e6f31b5bcea3eedf815b2d89e88fe2a613ded001bf723166ef04c6c"
+  },
+  "runs": [
+    {
+      "label": "online-default",
+      "mode": "default",
+      "exit_code": 0,
+      "elapsed_seconds": 133.4184374557808,
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--",
+        "runtime::transaction::durable_gc_measurement_tests::physical::online::durable_gc_physical_online",
+        "--ignored",
+        "--exact",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "environment": {
+        "CARGO_NET_OFFLINE": "true",
+        "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target",
+        "CARGO_BUILD_JOBS": "4",
+        "WASMTIME_GC_MEASURE_SIZES": "32,128",
+        "WASMTIME_GC_MEASURE_ROUNDS": "40",
+        "WASMTIME_GC_MEASURE_LOG_BLOCKS": "256",
+        "WASMTIME_GC_MEASURE_MAX_SLICES": "0",
+        "WASMTIME_GC_MEASURE_PROFILE": "1",
+        "WASMTIME_GC_MEASURE_LEDGER": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/online-default.jsonl",
+        "WASMTIME_GC_MEASURE_STORAGE_DIR": "/home/shisoft/.cache/wasmtime-gc-storage"
+      },
+      "ledger": {
+        "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/online-default.jsonl",
+        "sha256": "206005d6374e5ec8de67daa3bce53afd45933b2630f739ee25d18714add3a35e"
+      },
+      "log": {
+        "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/online-default.log",
+        "sha256": "9d3b5d99ba197ef36c7207bfb8668be450ef84d5f078b5e0299d40fcc89aaabe"
+      },
+      "compiled_source_binding": {
+        "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/online-default-compiled-sources.json",
+        "sha256": "8b5345bdc7527e70c226f09309c0ec1aef7b43fece9ebc68ffaa51ea26fb3446",
+        "binary_sha256": "be9e1ec8d357963814bf198f122a399f7763935f6fb373a380fc21e500cda399",
+        "input_count": 397
+      },
+      "binding_validation": {
+        "status": "terminal runner/artifact/manifest bindings verified",
+        "runner_index": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/online-runs.jsonl",
+        "runner_index_sha256_at_audit": "58ec0651628c1a3bf9e6d735164981c78b7d9ad92246bc770178d1a2a59a68f4",
+        "current_inputs_rehashed": false,
+        "current_binary_rehashed": false
+      },
+      "scenarios": [
+        {
+          "population": 32,
+          "rounds": 40,
+          "same_store": true,
+          "cold_reopens": 1,
+          "steady_sample_count": 41,
+          "table_entries": 32,
+          "occupied_records": 32,
+          "mapped_records": 32,
+          "volatile_records": 0,
+          "record_cells": {
+            "initial": 96,
+            "final": 96,
+            "minimum": 96,
+            "maximum": 96,
+            "constant_observed": true
+          },
+          "free_cells": {
+            "initial": 64,
+            "final": 64,
+            "minimum": 64,
+            "maximum": 64,
+            "constant_observed": true
+          },
+          "runtime_counts": {
+            "directory_entries": {
+              "initial": 32,
+              "final": 32,
+              "minimum": 32,
+              "maximum": 32,
+              "constant_observed": true
+            },
+            "directory_reservations": {
+              "initial": 0,
+              "final": 0,
+              "minimum": 0,
+              "maximum": 0,
+              "constant_observed": true
+            },
+            "next_object_index": {
+              "initial": 32,
+              "final": 192,
+              "minimum": 32,
+              "maximum": 192,
+              "constant_observed": false
+            },
+            "object_granule_versions": {
+              "initial": 0,
+              "final": 1,
+              "minimum": 0,
+              "maximum": 1,
+              "constant_observed": false
+            },
+            "object_versions": {
+              "initial": 32,
+              "final": 32,
+              "minimum": 32,
+              "maximum": 32,
+              "constant_observed": true
+            },
+            "other_granule_versions": {
+              "initial": 2,
+              "final": 2,
+              "minimum": 2,
+              "maximum": 2,
+              "constant_observed": true
+            }
+          },
+          "requested_current_delta_bytes": 46048,
+          "requested_origin_current_delta_bytes": {
+            "unscoped_application_harness_jit": 23512,
+            "gc": 22536,
+            "recovery": 0,
+            "resident": 0
+          },
+          "generation_reuse": {
+            "distinct_reused_block_keys": 37,
+            "observed_generation_advances": 789,
+            "observer_tracked_block_keys": 256,
+            "scope": "same durable incarnation/region/block across observations; generation advances, not inferred file growth or device writes"
+          },
+          "validation": {
+            "checks_per_round": 2,
+            "final_cold_reopens": 1,
+            "slots_per_check": 4096,
+            "all_slots_checked": true,
+            "actual_guest_calls_per_check": [
+              8
+            ],
+            "reported_counter_shapes": [
+              {
+                "guest_calls": 8,
+                "guest_group_checked_head_slots": 31,
+                "guest_loop_checked_tail_slots": 4065,
+                "head_group_calls": 4,
+                "head_group_width": 8,
+                "non_null_slots": 4096,
+                "scope": "all slots checked; each head group checks up to eight independent host-supplied expected null/value/self identities in one guest transaction; each repeated tail slot checks nonnull/value/self identity/exact anchor identity in one guest transaction",
+                "slots_checked": 4096
+              }
+            ],
+            "scope": "recorded actual counters; no equality to historical per-slot or grouped guest-call formulas is assumed"
+          },
+          "allocation_profile_valid": true,
+          "interpretation": "Finite measured plateau of table/record/Runtime entry counts; free cell pool is reusable high-water. Total requested bytes and origin deltas include harness/observers/staging; no whole-process RAM or pure-workspace plateau claim."
+        },
+        {
+          "population": 128,
+          "rounds": 40,
+          "same_store": true,
+          "cold_reopens": 1,
+          "steady_sample_count": 41,
+          "table_entries": 128,
+          "occupied_records": 128,
+          "mapped_records": 128,
+          "volatile_records": 0,
+          "record_cells": {
+            "initial": 384,
+            "final": 384,
+            "minimum": 384,
+            "maximum": 384,
+            "constant_observed": true
+          },
+          "free_cells": {
+            "initial": 256,
+            "final": 256,
+            "minimum": 256,
+            "maximum": 256,
+            "constant_observed": true
+          },
+          "runtime_counts": {
+            "directory_entries": {
+              "initial": 128,
+              "final": 128,
+              "minimum": 128,
+              "maximum": 128,
+              "constant_observed": true
+            },
+            "directory_reservations": {
+              "initial": 0,
+              "final": 0,
+              "minimum": 0,
+              "maximum": 0,
+              "constant_observed": true
+            },
+            "next_object_index": {
+              "initial": 128,
+              "final": 288,
+              "minimum": 128,
+              "maximum": 288,
+              "constant_observed": false
+            },
+            "object_granule_versions": {
+              "initial": 0,
+              "final": 1,
+              "minimum": 0,
+              "maximum": 1,
+              "constant_observed": false
+            },
+            "object_versions": {
+              "initial": 128,
+              "final": 128,
+              "minimum": 128,
+              "maximum": 128,
+              "constant_observed": true
+            },
+            "other_granule_versions": {
+              "initial": 2,
+              "final": 2,
+              "minimum": 2,
+              "maximum": 2,
+              "constant_observed": true
+            }
+          },
+          "requested_current_delta_bytes": 139344,
+          "requested_origin_current_delta_bytes": {
+            "unscoped_application_harness_jit": 43000,
+            "gc": 96344,
+            "recovery": 0,
+            "resident": 0
+          },
+          "generation_reuse": {
+            "distinct_reused_block_keys": 61,
+            "observed_generation_advances": 669,
+            "observer_tracked_block_keys": 256,
+            "scope": "same durable incarnation/region/block across observations; generation advances, not inferred file growth or device writes"
+          },
+          "validation": {
+            "checks_per_round": 2,
+            "final_cold_reopens": 1,
+            "slots_per_check": 4096,
+            "all_slots_checked": true,
+            "actual_guest_calls_per_check": [
+              20
+            ],
+            "reported_counter_shapes": [
+              {
+                "guest_calls": 20,
+                "guest_group_checked_head_slots": 127,
+                "guest_loop_checked_tail_slots": 3969,
+                "head_group_calls": 16,
+                "head_group_width": 8,
+                "non_null_slots": 4096,
+                "scope": "all slots checked; each head group checks up to eight independent host-supplied expected null/value/self identities in one guest transaction; each repeated tail slot checks nonnull/value/self identity/exact anchor identity in one guest transaction",
+                "slots_checked": 4096
+              }
+            ],
+            "scope": "recorded actual counters; no equality to historical per-slot or grouped guest-call formulas is assumed"
+          },
+          "allocation_profile_valid": true,
+          "interpretation": "Finite measured plateau of table/record/Runtime entry counts; free cell pool is reusable high-water. Total requested bytes and origin deltas include harness/observers/staging; no whole-process RAM or pure-workspace plateau claim."
+        }
+      ],
+      "measurement_rows": 80,
+      "mutation_schedule": "four rotating node replacements per round; each has one root-array-mutating transaction; not every node updated",
+      "instrumented_timing": true
+    },
+    {
+      "label": "online-mvcc",
+      "mode": "mvcc",
+      "exit_code": 0,
+      "elapsed_seconds": 90.5843100566417,
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--features",
+        "transaction-mvcc",
+        "--",
+        "runtime::transaction::durable_gc_measurement_tests::physical::online::durable_gc_physical_online",
+        "--ignored",
+        "--exact",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "environment": {
+        "CARGO_NET_OFFLINE": "true",
+        "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target",
+        "CARGO_BUILD_JOBS": "4",
+        "WASMTIME_GC_MEASURE_SIZES": "32,128",
+        "WASMTIME_GC_MEASURE_ROUNDS": "40",
+        "WASMTIME_GC_MEASURE_LOG_BLOCKS": "256",
+        "WASMTIME_GC_MEASURE_MAX_SLICES": "0",
+        "WASMTIME_GC_MEASURE_PROFILE": "1",
+        "WASMTIME_GC_MEASURE_LEDGER": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/online-mvcc.jsonl",
+        "WASMTIME_GC_MEASURE_STORAGE_DIR": "/home/shisoft/.cache/wasmtime-gc-storage"
+      },
+      "ledger": {
+        "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/online-mvcc.jsonl",
+        "sha256": "511b776b77fda209c8b4320e9f7c4298c91b75ca2b8cca208a5cdd093d71e858"
+      },
+      "log": {
+        "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/online-mvcc.log",
+        "sha256": "4f25bbb6896c4566af1d5629f6d817dc0e1dc6fa31bb0dd6d086b46a8907f12b"
+      },
+      "compiled_source_binding": {
+        "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/online-mvcc-compiled-sources.json",
+        "sha256": "6fd6fa07fb372bdf8e435a1cf5d6e3547e22a1a46c6c205f5ac726b9b8a30bab",
+        "binary_sha256": "e80d6dc4cb0eb9ec184c97a5534a9cfec2b15246f6f111b91d906fbd443720ae",
+        "input_count": 403
+      },
+      "binding_validation": {
+        "status": "terminal runner/artifact/manifest bindings verified",
+        "runner_index": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/online-runs.jsonl",
+        "runner_index_sha256_at_audit": "58ec0651628c1a3bf9e6d735164981c78b7d9ad92246bc770178d1a2a59a68f4",
+        "current_inputs_rehashed": false,
+        "current_binary_rehashed": false
+      },
+      "scenarios": [
+        {
+          "population": 32,
+          "rounds": 40,
+          "same_store": true,
+          "cold_reopens": 1,
+          "steady_sample_count": 41,
+          "table_entries": 32,
+          "occupied_records": 32,
+          "mapped_records": 32,
+          "volatile_records": 0,
+          "record_cells": {
+            "initial": 96,
+            "final": 96,
+            "minimum": 96,
+            "maximum": 96,
+            "constant_observed": true
+          },
+          "free_cells": {
+            "initial": 64,
+            "final": 64,
+            "minimum": 64,
+            "maximum": 64,
+            "constant_observed": true
+          },
+          "runtime_counts": {
+            "directory_entries": {
+              "initial": 32,
+              "final": 32,
+              "minimum": 32,
+              "maximum": 32,
+              "constant_observed": true
+            },
+            "directory_reservations": {
+              "initial": 0,
+              "final": 0,
+              "minimum": 0,
+              "maximum": 0,
+              "constant_observed": true
+            },
+            "next_object_index": {
+              "initial": 32,
+              "final": 192,
+              "minimum": 32,
+              "maximum": 192,
+              "constant_observed": false
+            },
+            "object_granule_versions": {
+              "initial": 0,
+              "final": 1,
+              "minimum": 0,
+              "maximum": 1,
+              "constant_observed": false
+            },
+            "object_versions": {
+              "initial": 32,
+              "final": 32,
+              "minimum": 32,
+              "maximum": 32,
+              "constant_observed": true
+            },
+            "other_granule_versions": {
+              "initial": 2,
+              "final": 2,
+              "minimum": 2,
+              "maximum": 2,
+              "constant_observed": true
+            }
+          },
+          "requested_current_delta_bytes": 46048,
+          "requested_origin_current_delta_bytes": {
+            "unscoped_application_harness_jit": 23512,
+            "gc": 22536,
+            "recovery": 0,
+            "resident": 0
+          },
+          "generation_reuse": {
+            "distinct_reused_block_keys": 37,
+            "observed_generation_advances": 789,
+            "observer_tracked_block_keys": 256,
+            "scope": "same durable incarnation/region/block across observations; generation advances, not inferred file growth or device writes"
+          },
+          "validation": {
+            "checks_per_round": 2,
+            "final_cold_reopens": 1,
+            "slots_per_check": 4096,
+            "all_slots_checked": true,
+            "actual_guest_calls_per_check": [
+              8
+            ],
+            "reported_counter_shapes": [
+              {
+                "guest_calls": 8,
+                "guest_group_checked_head_slots": 31,
+                "guest_loop_checked_tail_slots": 4065,
+                "head_group_calls": 4,
+                "head_group_width": 8,
+                "non_null_slots": 4096,
+                "scope": "all slots checked; each head group checks up to eight independent host-supplied expected null/value/self identities in one guest transaction; each repeated tail slot checks nonnull/value/self identity/exact anchor identity in one guest transaction",
+                "slots_checked": 4096
+              }
+            ],
+            "scope": "recorded actual counters; no equality to historical per-slot or grouped guest-call formulas is assumed"
+          },
+          "allocation_profile_valid": true,
+          "interpretation": "Finite measured plateau of table/record/Runtime entry counts; free cell pool is reusable high-water. Total requested bytes and origin deltas include harness/observers/staging; no whole-process RAM or pure-workspace plateau claim."
+        },
+        {
+          "population": 128,
+          "rounds": 40,
+          "same_store": true,
+          "cold_reopens": 1,
+          "steady_sample_count": 41,
+          "table_entries": 128,
+          "occupied_records": 128,
+          "mapped_records": 128,
+          "volatile_records": 0,
+          "record_cells": {
+            "initial": 384,
+            "final": 384,
+            "minimum": 384,
+            "maximum": 384,
+            "constant_observed": true
+          },
+          "free_cells": {
+            "initial": 256,
+            "final": 256,
+            "minimum": 256,
+            "maximum": 256,
+            "constant_observed": true
+          },
+          "runtime_counts": {
+            "directory_entries": {
+              "initial": 128,
+              "final": 128,
+              "minimum": 128,
+              "maximum": 128,
+              "constant_observed": true
+            },
+            "directory_reservations": {
+              "initial": 0,
+              "final": 0,
+              "minimum": 0,
+              "maximum": 0,
+              "constant_observed": true
+            },
+            "next_object_index": {
+              "initial": 128,
+              "final": 288,
+              "minimum": 128,
+              "maximum": 288,
+              "constant_observed": false
+            },
+            "object_granule_versions": {
+              "initial": 0,
+              "final": 1,
+              "minimum": 0,
+              "maximum": 1,
+              "constant_observed": false
+            },
+            "object_versions": {
+              "initial": 128,
+              "final": 128,
+              "minimum": 128,
+              "maximum": 128,
+              "constant_observed": true
+            },
+            "other_granule_versions": {
+              "initial": 2,
+              "final": 2,
+              "minimum": 2,
+              "maximum": 2,
+              "constant_observed": true
+            }
+          },
+          "requested_current_delta_bytes": 139344,
+          "requested_origin_current_delta_bytes": {
+            "unscoped_application_harness_jit": 43000,
+            "gc": 96344,
+            "recovery": 0,
+            "resident": 0
+          },
+          "generation_reuse": {
+            "distinct_reused_block_keys": 61,
+            "observed_generation_advances": 669,
+            "observer_tracked_block_keys": 256,
+            "scope": "same durable incarnation/region/block across observations; generation advances, not inferred file growth or device writes"
+          },
+          "validation": {
+            "checks_per_round": 2,
+            "final_cold_reopens": 1,
+            "slots_per_check": 4096,
+            "all_slots_checked": true,
+            "actual_guest_calls_per_check": [
+              20
+            ],
+            "reported_counter_shapes": [
+              {
+                "guest_calls": 20,
+                "guest_group_checked_head_slots": 127,
+                "guest_loop_checked_tail_slots": 3969,
+                "head_group_calls": 16,
+                "head_group_width": 8,
+                "non_null_slots": 4096,
+                "scope": "all slots checked; each head group checks up to eight independent host-supplied expected null/value/self identities in one guest transaction; each repeated tail slot checks nonnull/value/self identity/exact anchor identity in one guest transaction",
+                "slots_checked": 4096
+              }
+            ],
+            "scope": "recorded actual counters; no equality to historical per-slot or grouped guest-call formulas is assumed"
+          },
+          "allocation_profile_valid": true,
+          "interpretation": "Finite measured plateau of table/record/Runtime entry counts; free cell pool is reusable high-water. Total requested bytes and origin deltas include harness/observers/staging; no whole-process RAM or pure-workspace plateau claim."
+        }
+      ],
+      "measurement_rows": 80,
+      "mutation_schedule": "four rotating node replacements per round; each has one root-array-mutating transaction; not every node updated",
+      "instrumented_timing": true
+    }
+  ],
+  "limits": [
+    "Finite ext4 workload observations, not unbounded retention/resumability proof.",
+    "Requested allocation origin/current/window metrics are not pure GC workspace, component RSS or physical memory.",
+    "Application write/flush counters are not device traffic; GC is nested in whole workload, not additive.",
+    "Four nodes updated per scale/online round, all 4096 slots checked; no sampling. Sparse IDs admitted through existing test-only frontier seam.",
+    "No duplicated compiled source manifests; per-run references bind exact stored manifests and binary hashes."
+  ]
+}

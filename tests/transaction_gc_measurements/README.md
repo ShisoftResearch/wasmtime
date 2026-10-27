@@ -137,6 +137,7 @@ Unspecified flags inherit the environment; the effective settings are recorded.
 | `MAX_CALLS` | `100000` | Fail if a collection needs more invocations |
 | `STORAGE_DIR` | OS temporary directory | Existing parent for per-case temporary storage |
 | `LEDGER` | Required for direct test execution | New JSONL output path |
+| `PROFILE` | Unset or `0` | `1` enables Linux libtest requested-allocation profiling; use one exact test process per profile cell |
 
 For example, scale node counts, array length, and log capacity together:
 
@@ -176,6 +177,8 @@ contents other than the harness, cycle module and runner are not covered by the
 recorded source hashes.
 Build environment provenance includes `CARGO_NET_OFFLINE`, `CARGO_BUILD_JOBS`,
 and `CARGO_TARGET_DIR`, as well as the recorded Rust flags/profile overrides.
+These are environment values: a null `CARGO_BUILD_JOBS` does not contradict an
+explicit `-j4` in the separately recorded Cargo command.
 
 Every collection records each public API report and the sum of invocation times,
 slices, manifest publication batches, metadata payload bytes, copied object
@@ -209,8 +212,10 @@ Exact msync syscall argument bytes are also preserved separately from rounded
 effective page coverage.
 Flush page expansion is repeated coverage, not unique dirty bytes or device
 writes. Successful mapped reads mean range exposure, not callback success or
-device reads. Overlapping writes count repeatedly. All writes are `Unclassified`;
-there is no claimed allocator-versus-payload attribution.
+device reads. Overlapping writes count repeatedly. Current ledgers use
+`PrimitiveCallsiteV1` write classification, described below. `Unclassified` remains
+an explicit class for writes without an annotated primitive; it is not evidence
+that all writes have payload/allocator ownership attribution.
 
 The fixed observer registry enrolls mappings first touched on the guard thread,
 including mappings created before the guard, and follows those mappings across
@@ -258,10 +263,13 @@ object count. Both are counts, not heap allocation bytes or RSS. The configured
 metadata cache budget is recorded only as configuration and never substituted
 for measured process memory.
 
-Device write bytes, GC-component peak memory, page reads, replay counts, retired
-bytes, required live bytes, obsolete retained bytes, and separate mark/cut
-payload counters remain explicit **null/unsupported** in the header. No file-growth,
-cache budget, or allocation delta substitutes for those measurements.
+Device write bytes, component RSS/physical owner-heap peaks, page reads, replay
+counts, required live bytes, obsolete retained bytes, and separate mark/cut
+payload counters remain explicit **null/unsupported** in the header. Legacy
+unsupported placeholders such as `retired_bytes` remain null; the separate actual
+`control_retired_bytes` report field has its own scope. Optional requested-allocation
+profiling is separate from those missing physical/component measurements. No
+file growth, cache budget, or allocation delta substitutes for them.
 The comparison script requires identical effective settings, compiled relevant
 features, build mode, platform, and mutation schedules, and reports per-round
 payload/copy/work/timing changes and final storage capacity differences. It does
@@ -423,59 +431,312 @@ the Rust guest parsed, ran, collected or reopened correctly. Runtime execution
 and default/MVCC validation are performed separately by the parent. No native
 Wasmtime/WasmGC collector behavior is modified by this workload.
 
+## Application write categories
+
+`PrimitiveCallsiteV1` exposes seven classes: `Unclassified`, `RecordAppend`,
+`LogAppend`, `Allocator`, `Visibility`, `Retirement`, and `Bootstrap`. Each has
+four flat counters named `class_<Class>_write_attempted_calls`,
+`class_<Class>_write_attempted_bytes`, `class_<Class>_write_successful_calls`, and
+`class_<Class>_write_successful_bytes`: **28 counters** in total. They classify
+actual mapping writes by annotated primitive call site. `Allocator` means storage
+allocator writes here, not Rust heap allocations. A class is not an object-lifetime,
+transaction, GC-phase, or device-write ownership proof.
+
+For each of the four metrics, the sum over all seven classes must equal the
+corresponding overall `write_*` counter. Retain `Unclassified` and report its
+value rather than redistributing it. The reader validates each key's before/after
+delta and GC/scenario aggregate; it accepts these flat counters dynamically.
+`compare.py` also compares all observed keys and rejects differing counter sets.
+For category interpretation, additionally check the seven-class partition against
+the overall totals; per-key consistency alone does not prove that partition.
+
+An append may request a flush covering an entire reserved chunk although its
+payload is small. Repeated full-chunk flush requests can therefore greatly exceed
+encoded payload bytes or application write bytes. Requested flush coverage,
+page-expanded coverage, and actual `msync` argument bytes are distinct counters.
+They include repeated/overlapping coverage and do not identify unique dirty pages,
+filesystem writes, write amplification at the device, or bytes persisted by an
+SSD. File logical/allocated size is another independent observation. Successful
+flush/fence calls are protocol execution evidence, not a power-loss test.
+
+## Opt-in requested-allocation profiles
+
+Set `WASMTIME_GC_MEASURE_PROFILE=1` for either ignored test. The default is inert
+profiling (`0` or unset). This Linux libtest-only recorder uses **one Run per exact
+test process**, started before engine construction and retained across all selected
+scenarios. It must not reset its live-pointer map between cases. For useful
+per-cell attribution, select one case/backend and one size in each fresh process:
+
+```sh
+WASMTIME_GC_MEASURE_PROFILE=1 \
+python3 tests/transaction_gc_measurements/run.py \
+  --test-binary /absolute/path/to/profile-enabled-test-binary \
+  --binary-source-commit BUILD_LABEL --ledger /tmp/gc-profile-32.jsonl \
+  --case unchanged_heap --sizes 32 --rounds 3 \
+  --storage-dir /absolute/path/on/intended/filesystem
+```
+
+Keep profile runs separate from latency measurements: the allocator observer
+serializes bookkeeping. Report timing as **instrumented**, not as a baseline
+comparison. Profile configuration, fixed instrumentation storage bytes and pointer
+table capacity are recorded separately from measured allocations. Current config
+records requested bytes with usable-size reporting disabled. Do not interpret
+zero usable counters as measured zero usable heap.
+
+The GC phase brackets each actual public GC call. Recovery brackets the actual
+cold-open/recovery operation; JSON serialization, physical snapshots, instantiation
+and validation stay outside that phase. One process-wide phase includes worker
+allocations, so exact isolated test execution matters. The final `complete` row
+contains `allocation_profile.snapshot` and validity. Reject invalid, overflowed,
+partial or missing-final-profile runs. Early failure can preserve useful ledger
+prefixes but never establishes a qualified memory result.
+
+Read the profiler's `phase_order` when interpreting `origins`, `activity`,
+`windows` and the free-phase/origin matrix. Origins retain the original allocation
+label across reallocations; activity records the phase doing the operation.
+`Resident` identifies partially instrumented owner allocations, including staged
+clones and failed-operation staging, not only currently installed resident state.
+Moved-in buffers keep their original label. **Retained GC-origin bytes are not
+pure GC workspace.** Recovery-origin survivors can likewise become resident state.
+
+Requested peaks are logical API hook-lifetime overlap envelopes, not physical
+RAM peaks, allocator internals, mmap usage, or RSS. A phase window records
+process-wide live requested bytes and growth above entry while that phase is
+active; other-origin allocations may contribute. Origin peaks need not coincide
+and must not be summed. Engine/JIT/harness/observer JSON allocations remain in the
+unscoped application origin. Fixed recorder storage is separate; component RSS,
+physical owner-heap peaks and device traffic remain unmeasured.
+
+## Reproduce qualified summaries
+
+Summarize complete current schema-5, physical-stress-v1 or online-v1 ledgers
+without running Cargo or workloads:
+
+```sh
+python3 tests/transaction_gc_measurements/summarize.py \
+  /absolute/path/to/cell-file-32.jsonl /absolute/path/to/cell-multi-32.jsonl \
+  --output /tmp/gc-qualified-summary.json
+```
+
+Pass actual test ledgers, not a batch runner's index file. The script requires all
+28 write-class fields, verifies their partitions and per-call/aggregate counters,
+checks complete scenario/round coverage, and rejects invalid allocation profiles.
+Schema-5 validation defaults to sibling `run.py`; `--schema5-validator` can select
+another explicit validator path. Recorded head-group counters establish all-slot
+coverage without requiring historical guest-call counts. Partial ledgers and
+older ledgers without the current class counters are rejected.
+
+`transaction-gc-online-v1` keeps one Store/Instance through all rounds. Its
+`setup_gc` and `round_gc` records carry GC reports; paired measurement records
+check same-Store state after GC, with no per-round reopen. The summary validates
+those pairs and the single final cold reopen, and retains post-report-drop
+allocation samples/deltas separately from per-call allocation peaks. Its round
+times exclude that final reopen; no missing whole-scenario timer is invented.
+
+The output preserves requested Origin/Activity/Window distinctions and separates
+recorder storage from tracked allocations and GC-call I/O from whole-scenario
+I/O. It hashes inputs but leaves exact compiled-binary/source binding and
+filesystem context null for the accompanying evidence manifest to supply. A
+successful summary is not an independent proof of runtime correctness, a device
+measurement, or an isolated GC-workspace bound.
+
+## Accepted V3 seven-case matrices
+
+The repaired-source V3 default and MVCC runs each completed all seven cases at
+sizes 32/128, three measured rounds after setup: **42 measured rows and 14 scenario
+summaries per build**. Both ledgers pass the frozen schema-5 reader and summary
+checks, including all 28 class-counter partitions. Prior V2 data and the earlier
+256-block capacity-failure prefix are pre-fix/failed-attempt evidence and are
+excluded from these final matrix results.
+
+[Compact matrix evidence](../../docs/shisoft/gc-evidence/2026-10-27-gc-seven-case-matrices.json)
+contains raw cache paths/hashes, terminal indexes, exact argv/environment, each
+build's binary SHA and compiled-source-manifest reference, and all three timing
+samples plus min/median/max/sum per case/size. It does not duplicate the full
+compiled input closures. Execution HEAD/status fields are recorded separately
+from actual compiled-source bindings; later builds may replace the live binary.
+
+Recorded environment overrides and commands were:
+
+```sh
+export CARGO_NET_OFFLINE=true
+export CARGO_BUILD_JOBS=4
+export CARGO_TARGET_DIR=/home/shisoft/Dropbox/Code/Research/wasmtime/target
+export WASMTIME_GC_MEASURE_SIZES=32,128
+export WASMTIME_GC_MEASURE_ROUNDS=3
+export WASMTIME_GC_MEASURE_LOG_BLOCKS=1024
+export WASMTIME_GC_MEASURE_MAX_SLICES=0
+export WASMTIME_GC_MEASURE_PROFILE=0
+export WASMTIME_GC_MEASURE_STORAGE_DIR=/home/shisoft/.cache/wasmtime-gc-storage
+
+WASMTIME_GC_MEASURE_LEDGER=/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/matrix-default.jsonl \
+cargo test -p wasmtime --lib --offline -j4 -- \
+runtime::transaction::durable_gc_measurement_tests::durable_gc_measurements \
+--ignored --exact --nocapture --test-threads=1
+
+WASMTIME_GC_MEASURE_LEDGER=/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/matrix-mvcc.jsonl \
+cargo test -p wasmtime --lib --offline -j4 --features transaction-mvcc -- \
+runtime::transaction::durable_gc_measurement_tests::durable_gc_measurements \
+--ignored --exact --nocapture --test-threads=1
+```
+
+Those ledger paths already exist; reproductions must select new output paths.
+Effective settings include seed 1, two few-updates, array factor 16 and no dirty
+metadata-buffer cap. The storage directory is on ext4; filesystem context is in
+the evidence. These are unprofiled debug-build descriptive measurements with
+serialized stages, not randomized statistical speedup or device-durability tests.
+
+The tables below show **medians of three measured rounds, in seconds**, excluding
+setup GC. GC API time is nested inside `collect_wall`; the evidence separately
+records `collect_wall - GC API` for observation/report overhead. Do not add
+`collect_wall` and GC API time. The other round phases are disjoint siblings.
+`Storage open` is actual public `open_transaction_storage` time, including
+recovery, with Store construction, instantiation and validation outside it. It
+is not isolated scan/replay time. Numeric page-read/replay counts and pure
+scan/replay timers remain unmeasured; no such counts are inferred from elapsed time.
+
+The original full host/guest validation protocol was preserved throughout both
+matrices. In particular, large-array validation can dominate a round: that time
+is shown separately from collection and open, rather than attributed to recovery.
+
+
+### DEFAULT measured-round medians (seconds)
+
+| Case | Size | GC API | Storage open | Verify before GC | Verify after GC | Verify after reopen |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| unchanged_heap | 32 | 0.219379 | 0.029122 | 0.468187 | 0.469810 | 0.470519 |
+| unchanged_heap | 128 | 0.560355 | 0.041361 | 3.315138 | 3.299144 | 3.343051 |
+| few_updates | 32 | 0.257454 | 0.030142 | 0.470385 | 0.470581 | 0.473323 |
+| few_updates | 128 | 0.594611 | 0.042706 | 3.333178 | 3.326684 | 3.342171 |
+| root_removal | 32 | 0.246758 | 0.030415 | 0.313312 | 0.284385 | 0.284974 |
+| root_removal | 128 | 0.575682 | 0.047311 | 2.158656 | 1.522820 | 1.533036 |
+| churn | 32 | 0.594092 | 0.040755 | 0.594316 | 0.526691 | 0.524078 |
+| churn | 128 | 2.142253 | 0.091572 | 5.229182 | 4.109455 | 4.125778 |
+| large_roots | 32 | 0.311409 | 0.031799 | 0.559276 | 0.566013 | 0.566242 |
+| large_roots | 128 | 0.929457 | 0.050214 | 4.745629 | 4.757212 | 4.764946 |
+| large_array | 32 | 0.228848 | 0.029715 | 7.184440 | 7.231855 | 7.168991 |
+| large_array | 128 | 0.565257 | 0.041939 | 52.027027 | 52.134821 | 52.353661 |
+| cycle_graph | 32 | 0.217719 | 0.020627 | 0.007561 | 0.007883 | 0.007789 |
+| cycle_graph | 128 | 0.564217 | 0.032784 | 0.015683 | 0.015748 | 0.015863 |
+
+### MVCC measured-round medians (seconds)
+
+| Case | Size | GC API | Storage open | Verify before GC | Verify after GC | Verify after reopen |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| unchanged_heap | 32 | 0.215107 | 0.028060 | 0.218569 | 0.219540 | 0.221276 |
+| unchanged_heap | 128 | 0.555237 | 0.039813 | 1.561239 | 1.553674 | 1.560078 |
+| few_updates | 32 | 0.251826 | 0.029186 | 0.220820 | 0.220582 | 0.221394 |
+| few_updates | 128 | 0.598286 | 0.040516 | 1.566477 | 1.577631 | 1.576802 |
+| root_removal | 32 | 0.241579 | 0.021418 | 0.148109 | 0.130566 | 0.131374 |
+| root_removal | 128 | 0.563519 | 0.046352 | 1.018864 | 0.710043 | 0.718302 |
+| churn | 32 | 0.591354 | 0.040435 | 0.277646 | 0.247289 | 0.249076 |
+| churn | 128 | 2.092517 | 0.088615 | 2.492907 | 1.945366 | 1.953990 |
+| large_roots | 32 | 0.306770 | 0.030105 | 0.262894 | 0.265711 | 0.266431 |
+| large_roots | 128 | 0.916259 | 0.047898 | 2.244850 | 2.265603 | 2.250791 |
+| large_array | 32 | 0.216367 | 0.028204 | 3.325250 | 3.352049 | 3.371668 |
+| large_array | 128 | 0.553181 | 0.031874 | 24.630486 | 24.633192 | 24.764190 |
+| cycle_graph | 32 | 0.213038 | 0.019476 | 0.003758 | 0.003894 | 0.003840 |
+| cycle_graph | 128 | 0.562136 | 0.030719 | 0.008326 | 0.008352 | 0.008568 |
+
 ## Sustained physical reuse qualification
 
 `runtime::transaction::durable_gc_measurement_tests::physical::stress::durable_gc_physical_stress`
 is a separate ignored test with the `transaction-gc-physical-stress-v1` ledger.
-The original schema-5 reader does not validate this format. Run from the worktree
-with a new ledger path, using the same offline/shared-target environment as the
-library checks:
+The original schema-5 reader does not validate this format. Defaults retain the
+small populations **4 and 8**, with forty measured rounds after setup and both
+`file` and `multi` backends. `SIZES` also accepts **32,128,512**. Each population
+includes one persistent reference array plus `population - 1` self-linked nodes.
+Array length defaults to 4096 (`STRESS_ARRAY_LENGTH`, at least 4096 and large enough
+for the population); the actual encoded array record must exceed 64 KiB.
+
+For populations 4/8, every node at indices `2..population-1` is replaced each round,
+preserving the original RNG/mutation schedule. For 32/128/512, exactly **four
+rotating indices** from that range are replaced per round. Each node replacement
+is one real guest transaction and rewrites the root array; this is not a single
+batched transaction or whole-population churn. Indices 0/1 remain stable anchors.
+The effective schedule and per-round mutation counts are in the ledger.
+
+Run one scaled memory-profile cell in its own exact test process; repeat with
+fresh paths for each size/backend/feature configuration:
 
 ```sh
-WASMTIME_GC_MEASURE_LEDGER=/tmp/gc-physical.jsonl \
-WASMTIME_GC_MEASURE_SIZES=4,8 \
+WASMTIME_GC_MEASURE_PROFILE=1 \
+WASMTIME_GC_MEASURE_LEDGER=/tmp/gc-physical-profile-file-32.jsonl \
+WASMTIME_GC_MEASURE_SIZES=32 \
 WASMTIME_GC_MEASURE_ROUNDS=40 \
-WASMTIME_GC_MEASURE_LOG_BLOCKS=128 \
+WASMTIME_GC_MEASURE_LOG_BLOCKS=256 \
 WASMTIME_GC_MEASURE_MAX_SLICES=16 \
-WASMTIME_GC_MEASURE_STRESS_BACKENDS=file,multi \
-cargo test -p wasmtime --lib --offline -j4 --features transaction-mvcc -- \
+WASMTIME_GC_MEASURE_STRESS_BACKENDS=file \
+WASMTIME_GC_MEASURE_STORAGE_DIR=/absolute/path/on/intended/filesystem \
+/absolute/path/to/profile-enabled-test-binary \
 runtime::transaction::durable_gc_measurement_tests::physical::stress::durable_gc_physical_stress \
 --ignored --exact --nocapture --test-threads=1
 ```
 
-Remove `--features transaction-mvcc` for default. Set
-`WASMTIME_GC_MEASURE_STORAGE_DIR` to an existing directory on the intended test
-filesystem. Without it, tempfile chooses the system temporary directory, which
-can be tmpfs. Record the actual filesystem: tmpfs results establish mapping and
-reopen protocol behavior, not SSD latency or power-loss durability.
+Use `multi` for the actual two-region fixture. Run the binary compiled with the
+intended feature configuration; environment settings cannot change its features.
+Use `PROFILE=0` for unprofiled timings. For the small four-scenario qualification,
+select `SIZES=4,8` and `STRESS_BACKENDS=file,multi`; for a scaled matrix select
+`SIZES=32,128,512` and both backends, or run six isolated cells. Choose and record
+sufficient fixed `LOG_BLOCKS` capacity; capacity exhaustion is a failure to report,
+not permission to silently grow storage or lower the workload. `MAX_SLICES=16`
+exercises repeated API returns and snapshots; zero permits a full cycle in one
+call and changes sampled-boundary coverage. Record that difference.
 
-The four scenarios have fixed populations 4/8 and one/two file regions, each
-with 128 blocks. One actual 4,096-element persistent array exceeds 64 KiB. The
-multi-region fixture routes actual publications to both backings and uses the
-production scan/materialization path with the checked module manifest. All slots
-are checked before collection, after collection and after cold reopen. A guest
-loop verifies the repeated anchor tail; the distinct head values, nullness, self
-identity and root aliases retain host checks. Negative controls reject a wrong
-value, null, equal-value/different-identity node, broken self-link and wrong length.
+Set `STORAGE_DIR` to an existing directory on the intended test filesystem.
+Without it, tempfile chooses the system temporary directory, which can be tmpfs.
+Record the actual mount/filesystem. Tmpfs results establish mapping/reopen
+protocol behavior and finite generation reuse, not SSD latency or power-loss
+durability. An ext4/NVMe run also does not measure device traffic or establish
+power-loss behavior.
+
+The multi-region fixture routes real publications to both backings and uses
+production scan/materialization with the actual checked-module manifest. It
+asserts current records remain in both region slots. Every array slot is checked
+before collection, after collection and after cold reopen. The distinct head is
+checked in **groups of eight** via guest calls carrying expected values and a
+null-presence mask, including a partial final group. One guest loop checks every
+remaining tail slot for nonnullness, value, self identity and exact anchor identity.
+Length, root aliases and root checks remain. `guest_group_checked_head_slots` plus
+`guest_loop_checked_tail_slots` must equal `slots_checked` and the actual array
+length. Preserve recorded `guest_calls`, `head_group_width` and `head_group_calls`;
+do not require the old host-per-slot call count. Negative controls cover wrong
+head/tail values, nulls, self links, equal-value/different tail identity, partial
+head groups and wrong length. The original seven-case verifier is unchanged.
 
 Require forty measurement rows and a qualifying `scenario_complete` per scenario,
-plus the final `complete` record. A flushed prefix from a failed test is not a
-completed qualification. Record actual Cargo commands, binary hashes and compiled
-source hashes separately; execution-time HEAD/status alone cannot prove build
-provenance.
+plus the final `complete` record. Four small scenarios yield 160 measurement rows;
+six scaled scenarios yield 240. A terminated/failed attempt's flushed prefix is
+failure/progress evidence only, even if an earlier cell completed. Keep reruns in
+new ledger paths and preserve previous partial artifacts. Record actual commands,
+binary hashes and depfile-derived compiled-source hashes separately; execution
+HEAD/status or a build label alone does not prove build provenance.
 
-Physical snapshots bracket every GC API call and inspect the existing mappings.
-They count Free/Active/Sealed/Retired cells, current resident record extents and
+Physical snapshots bracket every GC API call and inspect existing mappings.
+They count Free/Active/Sealed/Retired blocks, current resident record extents and
 actual object-table entries/cells. Metadata is a kind within allocation states,
 not another state to add. Peaks are sampled at call boundaries, not instantaneous
-internal peaks. The generation observer detects reuse of the same durable
-incarnation/region/block. These are finite workload envelopes, not general disk
-or RAM bounds.
+internal peaks. Logical slot length is a high-water mark, distinct from actual
+sparse metadata entries. Generation tracking identifies reuse of the same durable
+incarnation/region/block; it does not infer reuse from file growth. Structural
+assertions apply to the finite declared run/capacity, not general disk/RAM bounds.
 
-Copy and certificate-reuse counters describe distinct operations. Installed
-forget-only batches transfer omitted stream counts without creating new object
+Copy and certificate-reuse counters describe distinct operations. Reused
+certificates were validated/carried forward, not newly copied or appended.
+Installed forget-only batches transfer omitted stream facts without new object
 copies. Whole-scenario mapping I/O includes setup, mutation, validation, reopen
-and GC; GC-call I/O is a nested subset. Do not add them. Requested writes, flush
-coverage, filesystem allocation and actual device traffic remain separate metrics.
-Process RSS/HWM includes the observer, guest and earlier scenarios. Component
-allocation accounting and actual device traffic remain unmeasured by this test.
+and GC; GC-call I/O is a nested subset and must not be added. Process RSS/HWM
+includes the observer, guest and prior scenarios; HWM is cumulative process-wide.
+Optional allocation profiles add the scoped requested-byte observations above,
+not pure workspace or physical owner-memory measurements.
+
+The sparse-ID fixture's `sparse-owned-primary-scan-v2` variant scans the live
+Store's existing owned durable-log mapping; `metadata_scan_ns` excludes Native
+open and allocator repair. Each round still drops the Store, measures a real
+public cold open, and checks exact numeric IDs, version/allocation floors, values,
+distinct cycle nodes, closure and aliases. The [passing default/MVCC retry](../../docs/shisoft/gc-evidence/2026-10-27-completion-v3-sparse-fixture-v2.json)
+records six rounds for both compact and sparse IDs. The [initial failed prefix](../../docs/shisoft/gc-evidence/2026-10-27-completion-v3-sparse-initial-failure.json)
+is preserved separately: its ownerless inspection open was rejected before any
+measurement. Only this test fixture changed; the evidence binds both binary/source
+variants and verifies that all other compiled inputs, including production code,
+are identical.

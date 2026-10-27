@@ -1,0 +1,66 @@
+{
+  "format": "transaction-gc-sparse-fixture-failure-v1",
+  "status": "FAILED; not qualification evidence",
+  "scope": "Final compiled common-source closure is recorded in 2026-10-27-gc-completion-runtime.json and 2026-10-27-gc-completion-sources.json. This artifact preserves the initial failed sparse fixture and its exact runner/artifact/source bindings. The subsequent test-only fixture variant is qualified separately.",
+  "runner_record": {
+    "label": "sparse-default",
+    "mode": "default",
+    "command": [
+      "cargo",
+      "test",
+      "-p",
+      "wasmtime",
+      "--lib",
+      "--offline",
+      "-j4",
+      "--",
+      "runtime::transaction::durable_gc_sparse_measurement_tests::durable_gc_sparse_numeric_id_measurements",
+      "--ignored",
+      "--exact",
+      "--nocapture",
+      "--test-threads=1"
+    ],
+    "compiled_source_binding": {
+      "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/sparse-default-compiled-sources.json",
+      "sha256": "8b5345bdc7527e70c226f09309c0ec1aef7b43fece9ebc68ffaa51ea26fb3446",
+      "binary_sha256": "be9e1ec8d357963814bf198f122a399f7763935f6fb373a380fc21e500cda399",
+      "input_count": 397
+    },
+    "environment": {
+      "CARGO_NET_OFFLINE": "true",
+      "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target",
+      "CARGO_BUILD_JOBS": "4",
+      "WASMTIME_GC_SPARSE_ROUNDS": "6",
+      "WASMTIME_GC_SPARSE_LOG_BLOCKS": "256",
+      "WASMTIME_GC_SPARSE_LEDGER": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/sparse-default.jsonl",
+      "WASMTIME_GC_SPARSE_STORAGE_DIR": "/home/shisoft/.cache/wasmtime-gc-storage"
+    },
+    "exit_code": 101,
+    "complete": false,
+    "profile_valid": true,
+    "elapsed_seconds": 0.49452882818877697,
+    "ledger": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/sparse-default.jsonl",
+    "log": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/sparse-default.log",
+    "log_sha256": "0e956f5c6666f3b49bbaec3d03b64636a13710d3d1c5057e9ef88317dab8c68d",
+    "ledger_sha256": "bc5412f19e7dcebf64e75d041c9b3bb70c3c8bfe56a971e16dc748c2d571b403",
+    "measurement_rows": 0,
+    "scenario_summaries": 0
+  },
+  "failure": "storage belongs to another execution runtime; use its shared runtime",
+  "measurement_rows": 0,
+  "scenario_summaries": 0,
+  "unexecuted_runs": [
+    "sparse-mvcc"
+  ],
+  "cause": "scan(log) opens an ownerless Native region through reopen_and_recover_file_backed_region_for_runtime; its allocator rebuild rejects while the live Store owns the actual file. This is a fixture ownership error, not a passing GC/recovery measurement.",
+  "fixture_revision": {
+    "path": "crates/wasmtime/src/runtime/transaction/durable_gc_sparse_measurement_tests.rs",
+    "before_sha256": "cb49f4522aef7735a53baad85f075f43d99c1162e5970f301b6022e61eb7b634",
+    "after_sha256": "e5d74ca867d0d7316dd54396a2f253f7d529c4284c294c8e86a9136ffcc76065",
+    "new_variant": "sparse-owned-primary-scan-v2",
+    "change": "Scan through existing Store owned durable-log mapping. Preserve exact numeric identities, values, distinct ring closure and aliases; preserve actual per-round Store drop/cold reopen. Metadata scan timing now excludes Native open/allocator repair.",
+    "production_runtime_edits": false,
+    "retry_status": "pending parent execution"
+  },
+  "source_manifest_duplicated": false
+}

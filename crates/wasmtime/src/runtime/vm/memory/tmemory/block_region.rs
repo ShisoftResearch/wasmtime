@@ -6856,6 +6856,8 @@ impl FileBackedMemoryBlockRegion {
             .block_offset(chunk_start_block)?
             .checked_add(record_start)
             .context("transactional data record write offset overflow")?;
+        #[cfg(test)]
+        let _io_class = io_measurement::classify(io_measurement::WriteClass::RecordAppend);
         self.write(write_offset, bytes)?;
         header.tail_block_delta = u32::try_from(record_end / BLOCK_SIZE)
             .context("transactional data chunk tail block delta overflow")?;
@@ -6944,6 +6946,8 @@ impl FileBackedMemoryBlockRegion {
             .checked_add(size_of::<LogBlockHeader>())
             .and_then(|offset| offset.checked_add(entry_index * size_of::<TxLogEntry>()))
             .context("transactional log entry write offset overflow")?;
+        #[cfg(test)]
+        let _io_class = io_measurement::classify(io_measurement::WriteClass::LogAppend);
         self.write(write_offset, &encode_tx_log_entry(entry))?;
         // A durable count must not expose an old CRC-valid LP in this slot.
         self.flush(write_offset, size_of::<TxLogEntry>())?;
@@ -7023,6 +7027,8 @@ impl FileBackedMemoryBlockRegion {
         );
         receipt.validate_preimage(entry)?;
         entry.tx_meta |= 1;
+        #[cfg(test)]
+        let _io_class = io_measurement::classify(io_measurement::WriteClass::Visibility);
         self.write(entry_offset, &encode_tx_log_entry(entry))?;
         Ok(log_block)
     }
@@ -7157,6 +7163,13 @@ impl FileBackedMemoryBlockRegion {
     }
 
     fn write_block_meta(&mut self, block: usize, meta: BlockMeta) -> Result<()> {
+        #[cfg(test)]
+        let _io_class =
+            io_measurement::classify(if matches!(meta.state(), Ok(BlockState::Retired)) {
+                io_measurement::WriteClass::Retirement
+            } else {
+                io_measurement::WriteClass::Allocator
+            });
         let _mutation = self.native_mutation_guard()?;
         let offset = self.block_meta_offset(block)?;
         self.block_metas[block] = meta;
@@ -7316,6 +7329,8 @@ impl FileBackedMemoryBlockRegion {
     }
 
     fn write_region_header(&mut self, header: RegionHeader) -> Result<()> {
+        #[cfg(test)]
+        let _io_class = io_measurement::classify(io_measurement::WriteClass::Bootstrap);
         self.mapping.write(0, &header.as_bytes())
     }
 
@@ -7685,6 +7700,8 @@ impl FileBackedMemoryBlockRegion {
     }
 
     fn write_metadata_desc_table(&mut self) -> Result<()> {
+        #[cfg(test)]
+        let _io_class = io_measurement::classify(io_measurement::WriteClass::Bootstrap);
         let offset = self.block_offset(metadata_desc_start_block(self.num_blocks())?)?;
         let mut bytes = vec![0; BLOCK_SIZE];
         bytes[..MetaDataDesc::BYTE_LEN]
@@ -7738,10 +7755,14 @@ impl FileBackedMemoryBlockRegion {
     }
 
     fn write_log_block_header(&mut self, start_block: u32, header: LogBlockHeader) -> Result<()> {
+        #[cfg(test)]
+        let _io_class = io_measurement::classify(io_measurement::WriteClass::Visibility);
         self.write(self.block_offset(start_block)?, &header.as_bytes())
     }
 
     fn write_data_chunk_header(&mut self, start_block: u32, header: DataChunkHeader) -> Result<()> {
+        #[cfg(test)]
+        let _io_class = io_measurement::classify(io_measurement::WriteClass::Visibility);
         self.write(self.block_offset(start_block)?, &header.as_bytes())
     }
 }
@@ -8627,7 +8648,11 @@ mod tests {
         let page = rustix::param::page_size();
         let mut mapping = FileBackedMapping::new_temp(page * 3).unwrap();
         let run = io_measurement::begin();
-        mapping.write(8, &[1; 8]).unwrap();
+        {
+            let _outer = io_measurement::classify(io_measurement::WriteClass::Allocator);
+            let _inner = io_measurement::classify(io_measurement::WriteClass::RecordAppend);
+            mapping.write(8, &[1; 8]).unwrap();
+        }
         mapping.write(12, &[2; 8]).unwrap(); // overlap with preceding write
         mapping.write(4, &[3; 4]).unwrap(); // backward, no overlap
         mapping.write(8, &[4; 4]).unwrap(); // adjacent
@@ -8680,7 +8705,43 @@ mod tests {
         assert_eq!(c.write_nonadjacent_transitions, 2);
         assert_eq!(c.write_backward_transitions, 1);
         assert_eq!(c.write_overlap_previous_calls, 1);
-        assert_eq!(c.write_classification, "Unclassified");
+        assert_eq!(
+            c.by_class[io_measurement::WriteClass::RecordAppend as usize].write_successful_bytes,
+            8
+        );
+        assert_eq!(
+            c.by_class[io_measurement::WriteClass::Unclassified as usize].write_successful_bytes,
+            16
+        );
+        assert_eq!(c.write_classification, "PrimitiveCallsiteV1");
+        assert_eq!(
+            c.by_class
+                .iter()
+                .map(|v| v.write_attempted_calls)
+                .sum::<u64>(),
+            c.write_attempted_calls
+        );
+        assert_eq!(
+            c.by_class
+                .iter()
+                .map(|v| v.write_attempted_bytes)
+                .sum::<u64>(),
+            c.write_attempted_bytes
+        );
+        assert_eq!(
+            c.by_class
+                .iter()
+                .map(|v| v.write_successful_calls)
+                .sum::<u64>(),
+            c.write_successful_calls
+        );
+        assert_eq!(
+            c.by_class
+                .iter()
+                .map(|v| v.write_successful_bytes)
+                .sum::<u64>(),
+            c.write_successful_bytes
+        );
         assert!(
             !c.dax_supported && !c.device_bytes_supported && !c.filesystem_operations_supported
         );

@@ -1,9 +1,9 @@
 # Scan-based persistent GC runtime checkpoint
 
-Status: production activation, retained publication adoption, copy reuse and
-automatic descriptor forgetting verified; overall completion plan remains active.
-Activation evidence: [first checkpoint](gc-evidence/2026-10-27-control-retirement-runtime.json).
-Current evidence: [resume/reuse checkpoint](gc-evidence/2026-10-27-resume-reuse-runtime.json).
+Status: revised scan-based persistent GC completion verified.
+Current evidence: [completion checkpoint](gc-evidence/2026-10-27-gc-completion-runtime.json).
+Earlier checkpoints: [control retirement](gc-evidence/2026-10-27-control-retirement-runtime.json)
+and [resume/reuse](gc-evidence/2026-10-27-resume-reuse-runtime.json).
 
 Our collector uses the existing main physical log. It keeps the object table in
 RAM and reconstructs it by scanning storage on restart. It writes no persistent
@@ -42,12 +42,28 @@ The original Wasmtime/WasmGC collectors are unchanged.
    old application stream name only after no physical allocation cell, assigned
    lease, source pin or canonical provenance still requires it. Carry its commit
    count into the anonymous cumulative count. Install the verified successor,
-   then release exclusion and reopen user admission. Live source guards defer
-   this optional step without failing an otherwise completed collection.
+   then finish resident cleanup before releasing exclusion and reopening user
+   admission. Live source guards defer this optional step without failing an
+   otherwise completed collection.
+8. Sweep obsolete resident record cells under the same quiescent admission,
+   after full MVCC rebase. Keep current slot handles and leased mapped sources;
+   release the remaining volatile bodies and mapped metadata in place. Reuse
+   cells with generation checks; do not renumber ObjectIds or rewrite stack
+   frames. Both the installed and deferred optional-forget paths reach this
+   completion step. A sliced sweep keeps collection pending until it finishes.
 
 An unchanged current copy can reuse its genuine certificate after ranged source
 validation and a resident identity recheck. This creates no new certificate or
 copy serial. Updated versions still require new copy and publication evidence.
+Refreshing the same immutable mapped record also reuses its resident cell after
+ordinary framing and ABI validation. Physical backing identity and range must
+match; equal addresses in different files are insufficient.
+
+Dead sparse slots are removed instead of retained as tombstones. Completed-mark
+cleanup also removes the exact dead object's resident version/granule entries,
+under exclusive pending-GC admission and below the captured birth frontier.
+Generic object removal still preserves version reservation floors. The global
+object-ID allocation frontier never decreases, so collected IDs are not reused.
 All regions record actual empty reserved GC namespaces so their later first
 use is admitted; an empty Genesis observation grants no history-retirement cut.
 
@@ -86,32 +102,60 @@ instantiation. This process-local adoption is distinct from a process crash:
 after process loss, durable scan recovery reconstructs accepted authority and
 repeats work after its last committed progress batch.
 
-## Costs and outstanding work
+## Costs and verified scope
 
 Metadata inventories, provenance joins and final encoding are synchronous and
-use growing RAM. Incremental byte budgets do not bound these pauses, complete
-allocation/retirement scans, or total working memory. Read-only publication
-reservation rejects insufficient capacity while retaining the prior checkpoint,
-the collection cursor and exclusion. A full device can still require external
-capacity relief; safe refusal does not promise progress without free space.
-Backend writes, flush coverage, filesystem allocation and actual device traffic
-are distinct metrics.
+use growing RAM. Incremental work budgets do not bound every pause or total
+working memory. The object table intentionally remains fully resident.
+Read-only publication reservation rejects insufficient capacity while retaining
+the prior checkpoint, collection cursor and exclusion. A real file-full guest
+mutation regression verifies the last committed state after cold reopen.
 
-The current finite qualification has 40 update/collect/reopen rounds for each
-population 4/8 on one and two file regions, in default and MVCC. Every round
-checks all 4,096 array slots, values, self identity and root aliases, with actual
-records above 64 KiB and physical generation reuse. The files have fixed
-128-block capacities per region. These are finite workload results, not a
-general storage or RAM bound. The initial qualification files used tmpfs;
-mapping I/O counters there do not establish SSD latency or power-loss durability.
-An additional 160 MVCC rounds pass with files on ext4 on the NVMe device. All
-structural envelopes match the tmpfs results. This adds persistent-filesystem
-coverage; successful flushes still do not prove actual power-cut durability or
-measure device traffic. The total is 480 measured rounds and twelve setup
-collections.
+The remaining revised plan is complete for the current scan-based prototype.
+Default: **1,952 passed, zero failed, 13 ignored**.
+MVCC: **2,094 passed, zero failed, 13 ignored**.
+Both non-test library checks pass. Opt-in measurements run separately from the
+ignored library-test counts: **556 measured rounds across 54 scenarios** on
+ext4, with exact commands, source inputs, binary hashes and raw-ledger hashes in
+[completion evidence](gc-evidence/2026-10-27-gc-completion-runtime.json).
 
-The remaining cost ledger must distinguish resident allocations, retained
-GC/recovery-origin allocations and temporary workspace, and compare increasing
-populations/workloads on persistent filesystems. Process RSS and cell counts
-alone do not provide that separation. The allocation observer draft is unlinked
-and is not part of the qualified runtime or evidence.
+Final production-source qualification includes 160 same-Store rounds in default/MVCC,
+240 default physical reuse/reopen rounds at 32/128/512 live objects on one/two
+regions, the original seven-workload matrices in both modes, twelve independent
+allocation-profile cells, and compact/sparse numeric-ID recovery. Earlier
+MVCC scale results remain a separately identified pre-retention-fix baseline.
+
+The final sparse fixture correction uses the live Store's owned mapping for
+its additional scan, preserving the real cold reopen in every round. Both
+sparse targets pass after correction. This changed only an ignored test helper;
+all production input hashes match the full suites and cost runs. The evidence
+records both binary/source variants and retains the initial fixture failure.
+
+Actual same-Store tests exposed obsolete record cells, dead sparse entries and
+dead-object version entries accumulating at a fixed live population. The fixes
+reuse identical admitted mapped records, finish a quiescent resident sweep on
+both optional-forget paths, and remove only completed-mark dead metadata while
+preserving allocation and unrelated reservation floors. Across forty rounds,
+current records and version entries stay at 32/128; cell pools stay at 96/384,
+with 64/256 reusable free cells. Stable ObjectIds and aliases need no stack-frame
+rewriting.
+
+The [memory report](2026-10-27-gc-memory-costs.md) separates requested allocation
+origins, phase activity, window peaks, retained data and Store-drop checkpoints.
+The [write audit](2026-10-27-gc-write-cost-audit.md) records actual append,
+visibility, allocator and retirement writes. A narrow fresh-copy optimization
+removes six redundant flush/fence pairs in its three-collection comparison,
+with unchanged mapping writes. These measurements do not equate requested heap
+bytes or repeated flush coverage with physical RAM or device traffic.
+
+The allocation observer is linked only into Linux tests and is opt-in. Its
+fixed pointer-record capacity is a measurement limit that invalidates a run on
+overflow; it does not constrain production GC or allocation. All twelve final
+profile cells complete with valid accounting. Instrumented timings are kept
+separate from profiling-disabled measurements.
+
+Scan recovery and physical reuse need no persistent lookup directory or cache.
+No default GC/recovery workspace cap or spill subsystem has been introduced.
+The original Wasmtime/WasmGC collector directories are unchanged. Future
+page-range flushing or LP batching are optional performance work; they are not
+missing correctness components in this completed prototype.

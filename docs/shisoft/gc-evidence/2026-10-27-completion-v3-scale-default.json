@@ -1,0 +1,683 @@
+{
+  "format": "transaction-gc-completion-v3-online-scale-sparse-v1",
+  "status": "PASS",
+  "scope": "Final compiled common-source closure is recorded in 2026-10-27-gc-completion-runtime.json and 2026-10-27-gc-completion-sources.json. This artifact verifies terminal runner records, raw ledger/log hashes, compiled-source manifest bindings, and the named ledger checks; it does not independently rerun the runtime.",
+  "excluded_baselines": [
+    "qualified-v2 scale-mvcc: 240-round pre-retention-fix correctness baseline, NOT final current-runtime performance",
+    "stopped partial scale-mvcc: excluded"
+  ],
+  "auditors": {
+    "/tmp/transaction-gc-completion-v3-audit.py": "80eb821efcedd820cacf38165902ab636f45e4d2b679c4f05572beb96298161a",
+    "/tmp/transaction-gc-online-retention-summary.py": "118af3420f81ac99a7d408e4fafb181151f5fb68b0eb1f3b2d6a43635275ea6e",
+    "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/persistent-gc/tests/transaction_gc_measurements/summarize.py": "da0a0c3b6e6f31b5bcea3eedf815b2d89e88fe2a613ded001bf723166ef04c6c"
+  },
+  "runs": [
+    {
+      "label": "scale-default",
+      "mode": "default",
+      "exit_code": 0,
+      "elapsed_seconds": 1084.976854703389,
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--",
+        "runtime::transaction::durable_gc_measurement_tests::physical::stress::durable_gc_physical_stress",
+        "--ignored",
+        "--exact",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "environment": {
+        "CARGO_NET_OFFLINE": "true",
+        "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target",
+        "CARGO_BUILD_JOBS": "4",
+        "WASMTIME_GC_MEASURE_SIZES": "32,128,512",
+        "WASMTIME_GC_MEASURE_ROUNDS": "40",
+        "WASMTIME_GC_MEASURE_LOG_BLOCKS": "256",
+        "WASMTIME_GC_MEASURE_MAX_SLICES": "256",
+        "WASMTIME_GC_MEASURE_STRESS_BACKENDS": "file,multi",
+        "WASMTIME_GC_MEASURE_PROFILE": "0",
+        "WASMTIME_GC_MEASURE_LEDGER": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/scale-default.jsonl",
+        "WASMTIME_GC_MEASURE_STORAGE_DIR": "/home/shisoft/.cache/wasmtime-gc-storage"
+      },
+      "ledger": {
+        "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/scale-default.jsonl",
+        "sha256": "bd89037aad933cbf0b79c45ff6cc29a2d024e28a4fe4d98ea0e545428c96543b"
+      },
+      "log": {
+        "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/scale-default.log",
+        "sha256": "eee76b832569de99f1ddbc1eb8ad512f7487c8feeeae0a33349de5f107fa6536"
+      },
+      "compiled_source_binding": {
+        "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/scale-default-compiled-sources.json",
+        "sha256": "8b5345bdc7527e70c226f09309c0ec1aef7b43fece9ebc68ffaa51ea26fb3446",
+        "binary_sha256": "be9e1ec8d357963814bf198f122a399f7763935f6fb373a380fc21e500cda399",
+        "input_count": 397
+      },
+      "binding_validation": {
+        "status": "terminal runner/artifact/manifest bindings verified",
+        "runner_index": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/scale-default-runs.jsonl",
+        "runner_index_sha256_at_audit": "21572c1d7926f2b0677828cb4edb7044c1a05832e3ff6966345a1ea72a43fe96",
+        "current_inputs_rehashed": false,
+        "current_binary_rehashed": false
+      },
+      "scenarios": [
+        {
+          "backend": "file",
+          "population": 32,
+          "rounds": 40,
+          "node_updates": 160,
+          "validation_stages": 120,
+          "slot_checks": 491520,
+          "gc_round_timing": {
+            "samples": 40,
+            "sum_ms": 14204.351428,
+            "median_ms": 365.5581385,
+            "maximum_ms": 403.715169
+          },
+          "cold_reopen_timing": {
+            "samples": 40,
+            "sum_ms": 900.462715,
+            "median_ms": 23.417163,
+            "maximum_ms": 25.165431
+          },
+          "whole_round_timing": {
+            "samples": 40,
+            "sum_ms": 33015.131678,
+            "median_ms": 839.925645,
+            "maximum_ms": 866.711859
+          },
+          "gc_round_totals_excluding_setup": {
+            "slices": 24517,
+            "durable_batches": 80,
+            "durable_metadata_bytes": 1033040,
+            "copied_bytes": 3294720,
+            "copied_objects": 200,
+            "elapsed_ns": 14204351428,
+            "control_capture_encoded_bytes": 648640,
+            "control_capture_encoded_records": 1520,
+            "control_capture_synchronous_nanos": 681958946,
+            "control_capture_rollback_bytes": 0,
+            "control_retired_bytes": 419430400,
+            "reused_copy_certificates": 1080,
+            "control_forget_batches": 33
+          },
+          "gc_round_write_classes_excluding_setup": {
+            "Unclassified": {
+              "write_attempted_calls": 0,
+              "write_attempted_bytes": 0,
+              "write_successful_calls": 0,
+              "write_successful_bytes": 0
+            },
+            "RecordAppend": {
+              "write_attempted_calls": 4734,
+              "write_attempted_bytes": 5602468,
+              "write_successful_calls": 4734,
+              "write_successful_bytes": 5602468
+            },
+            "LogAppend": {
+              "write_attempted_calls": 3054,
+              "write_attempted_bytes": 97728,
+              "write_successful_calls": 3054,
+              "write_successful_bytes": 97728
+            },
+            "Allocator": {
+              "write_attempted_calls": 492,
+              "write_attempted_bytes": 15744,
+              "write_successful_calls": 492,
+              "write_successful_bytes": 15744
+            },
+            "Visibility": {
+              "write_attempted_calls": 7932,
+              "write_attempted_bytes": 194048,
+              "write_successful_calls": 7932,
+              "write_successful_bytes": 194048
+            },
+            "Retirement": {
+              "write_attempted_calls": 800,
+              "write_attempted_bytes": 25600,
+              "write_successful_calls": 800,
+              "write_successful_bytes": 25600
+            },
+            "Bootstrap": {
+              "write_attempted_calls": 0,
+              "write_attempted_bytes": 0,
+              "write_successful_calls": 0,
+              "write_successful_bytes": 0
+            }
+          },
+          "gc_round_io_excluding_setup": {
+            "write_successful_bytes": 5935588,
+            "flush_successful_requested_bytes": 1751498360,
+            "flush_expanded_page_bytes": 1789853696,
+            "read_successful_bytes": 306569340,
+            "fence_data_successful_calls": 12758,
+            "fence_all_successful_calls": 0
+          },
+          "generation_reuse": {
+            "distinct_reused_block_keys": 37,
+            "observed_generation_advances": 789,
+            "observer_tracked_block_keys": 256,
+            "scope": "same durable incarnation/region/block across observations; generation advances, not inferred file growth or device writes"
+          },
+          "record_table_runtime_counts_match_population_after_gc_and_cold_reopen": true
+        },
+        {
+          "backend": "file",
+          "population": 128,
+          "rounds": 40,
+          "node_updates": 160,
+          "validation_stages": 120,
+          "slot_checks": 491520,
+          "gc_round_timing": {
+            "samples": 40,
+            "sum_ms": 28270.117122,
+            "median_ms": 630.14756,
+            "maximum_ms": 1024.670474
+          },
+          "cold_reopen_timing": {
+            "samples": 40,
+            "sum_ms": 1440.939029,
+            "median_ms": 36.205083,
+            "maximum_ms": 43.155239
+          },
+          "whole_round_timing": {
+            "samples": 40,
+            "sum_ms": 71875.663952,
+            "median_ms": 1682.3722715,
+            "maximum_ms": 2273.554196
+          },
+          "gc_round_totals_excluding_setup": {
+            "slices": 47400,
+            "durable_batches": 80,
+            "durable_metadata_bytes": 1252928,
+            "copied_bytes": 3294720,
+            "copied_objects": 200,
+            "elapsed_ns": 28270117122,
+            "control_capture_encoded_bytes": 2256160,
+            "control_capture_encoded_records": 5360,
+            "control_capture_synchronous_nanos": 1489057417,
+            "control_capture_rollback_bytes": 0,
+            "control_retired_bytes": 356515840,
+            "reused_copy_certificates": 4920,
+            "control_forget_batches": 9
+          },
+          "gc_round_write_classes_excluding_setup": {
+            "Unclassified": {
+              "write_attempted_calls": 0,
+              "write_attempted_bytes": 0,
+              "write_successful_calls": 0,
+              "write_successful_bytes": 0
+            },
+            "RecordAppend": {
+              "write_attempted_calls": 8646,
+              "write_attempted_bytes": 7452724,
+              "write_successful_calls": 8646,
+              "write_successful_bytes": 7452724
+            },
+            "LogAppend": {
+              "write_attempted_calls": 6846,
+              "write_attempted_bytes": 219072,
+              "write_successful_calls": 6846,
+              "write_successful_bytes": 219072
+            },
+            "Allocator": {
+              "write_attempted_calls": 396,
+              "write_attempted_bytes": 12672,
+              "write_successful_calls": 396,
+              "write_successful_bytes": 12672
+            },
+            "Visibility": {
+              "write_attempted_calls": 15444,
+              "write_attempted_bytes": 374816,
+              "write_successful_calls": 15444,
+              "write_successful_bytes": 374816
+            },
+            "Retirement": {
+              "write_attempted_calls": 680,
+              "write_attempted_bytes": 21760,
+              "write_successful_calls": 680,
+              "write_successful_bytes": 21760
+            },
+            "Bootstrap": {
+              "write_attempted_calls": 0,
+              "write_attempted_bytes": 0,
+              "write_successful_calls": 0,
+              "write_successful_bytes": 0
+            }
+          },
+          "gc_round_io_excluding_setup": {
+            "write_successful_bytes": 8081044,
+            "flush_successful_requested_bytes": 3739784120,
+            "flush_expanded_page_bytes": 3807547392,
+            "read_successful_bytes": 649180556,
+            "fence_data_successful_calls": 23726,
+            "fence_all_successful_calls": 0
+          },
+          "generation_reuse": {
+            "distinct_reused_block_keys": 61,
+            "observed_generation_advances": 669,
+            "observer_tracked_block_keys": 256,
+            "scope": "same durable incarnation/region/block across observations; generation advances, not inferred file growth or device writes"
+          },
+          "record_table_runtime_counts_match_population_after_gc_and_cold_reopen": true
+        },
+        {
+          "backend": "file",
+          "population": 512,
+          "rounds": 40,
+          "node_updates": 160,
+          "validation_stages": 120,
+          "slot_checks": 491520,
+          "gc_round_timing": {
+            "samples": 40,
+            "sum_ms": 80709.216321,
+            "median_ms": 2014.8092235,
+            "maximum_ms": 2070.769994
+          },
+          "cold_reopen_timing": {
+            "samples": 40,
+            "sum_ms": 3382.627284,
+            "median_ms": 84.653886,
+            "maximum_ms": 92.309542
+          },
+          "whole_round_timing": {
+            "samples": 40,
+            "sum_ms": 386838.73149,
+            "median_ms": 9617.5572875,
+            "maximum_ms": 10406.142937
+          },
+          "gc_round_totals_excluding_setup": {
+            "slices": 138616,
+            "durable_batches": 80,
+            "durable_metadata_bytes": 3023600,
+            "copied_bytes": 3294720,
+            "copied_objects": 200,
+            "elapsed_ns": 80709216321,
+            "control_capture_encoded_bytes": 7922240,
+            "control_capture_encoded_records": 20720,
+            "control_capture_synchronous_nanos": 3984825256,
+            "control_capture_rollback_bytes": 0,
+            "control_retired_bytes": 335544320,
+            "reused_copy_certificates": 20280,
+            "control_forget_batches": 0
+          },
+          "gc_round_write_classes_excluding_setup": {
+            "Unclassified": {
+              "write_attempted_calls": 0,
+              "write_attempted_bytes": 0,
+              "write_successful_calls": 0,
+              "write_successful_bytes": 0
+            },
+            "RecordAppend": {
+              "write_attempted_calls": 23880,
+              "write_attempted_bytes": 14387600,
+              "write_successful_calls": 23880,
+              "write_successful_bytes": 14387600
+            },
+            "LogAppend": {
+              "write_attempted_calls": 21000,
+              "write_attempted_bytes": 672000,
+              "write_successful_calls": 21000,
+              "write_successful_bytes": 672000
+            },
+            "Allocator": {
+              "write_attempted_calls": 360,
+              "write_attempted_bytes": 11520,
+              "write_successful_calls": 360,
+              "write_successful_bytes": 11520
+            },
+            "Visibility": {
+              "write_attempted_calls": 44760,
+              "write_attempted_bytes": 1082720,
+              "write_successful_calls": 44760,
+              "write_successful_bytes": 1082720
+            },
+            "Retirement": {
+              "write_attempted_calls": 640,
+              "write_attempted_bytes": 20480,
+              "write_successful_calls": 640,
+              "write_successful_bytes": 20480
+            },
+            "Bootstrap": {
+              "write_attempted_calls": 0,
+              "write_attempted_bytes": 0,
+              "write_successful_calls": 0,
+              "write_successful_bytes": 0
+            }
+          },
+          "gc_round_io_excluding_setup": {
+            "write_successful_bytes": 16174320,
+            "flush_successful_requested_bytes": 11161288320,
+            "flush_expanded_page_bytes": 11344117760,
+            "read_successful_bytes": 1969470800,
+            "fence_data_successful_calls": 66040,
+            "fence_all_successful_calls": 0
+          },
+          "generation_reuse": {
+            "distinct_reused_block_keys": 61,
+            "observed_generation_advances": 630,
+            "observer_tracked_block_keys": 256,
+            "scope": "same durable incarnation/region/block across observations; generation advances, not inferred file growth or device writes"
+          },
+          "record_table_runtime_counts_match_population_after_gc_and_cold_reopen": true
+        },
+        {
+          "backend": "multi",
+          "population": 32,
+          "rounds": 40,
+          "node_updates": 160,
+          "validation_stages": 120,
+          "slot_checks": 491520,
+          "gc_round_timing": {
+            "samples": 40,
+            "sum_ms": 16125.137205,
+            "median_ms": 417.2839545,
+            "maximum_ms": 444.280904
+          },
+          "cold_reopen_timing": {
+            "samples": 40,
+            "sum_ms": 1347.780779,
+            "median_ms": 34.55064,
+            "maximum_ms": 44.142998
+          },
+          "whole_round_timing": {
+            "samples": 40,
+            "sum_ms": 39658.638878,
+            "median_ms": 1014.6152855,
+            "maximum_ms": 1064.534457
+          },
+          "gc_round_totals_excluding_setup": {
+            "slices": 35221,
+            "durable_batches": 80,
+            "durable_metadata_bytes": 1033520,
+            "copied_bytes": 3294720,
+            "copied_objects": 200,
+            "elapsed_ns": 16125137205,
+            "control_capture_encoded_bytes": 678196,
+            "control_capture_encoded_records": 1600,
+            "control_capture_synchronous_nanos": 1028135890,
+            "control_capture_rollback_bytes": 0,
+            "control_retired_bytes": 481296384,
+            "reused_copy_certificates": 1080,
+            "control_forget_batches": 33
+          },
+          "gc_round_write_classes_excluding_setup": {
+            "Unclassified": {
+              "write_attempted_calls": 0,
+              "write_attempted_bytes": 0,
+              "write_successful_calls": 0,
+              "write_successful_bytes": 0
+            },
+            "RecordAppend": {
+              "write_attempted_calls": 4880,
+              "write_attempted_bytes": 5656924,
+              "write_successful_calls": 4880,
+              "write_successful_bytes": 5656924
+            },
+            "LogAppend": {
+              "write_attempted_calls": 3200,
+              "write_attempted_bytes": 102400,
+              "write_successful_calls": 3200,
+              "write_successful_bytes": 102400
+            },
+            "Allocator": {
+              "write_attempted_calls": 612,
+              "write_attempted_bytes": 19584,
+              "write_successful_calls": 612,
+              "write_successful_bytes": 19584
+            },
+            "Visibility": {
+              "write_attempted_calls": 8462,
+              "write_attempted_bytes": 207088,
+              "write_successful_calls": 8462,
+              "write_successful_bytes": 207088
+            },
+            "Retirement": {
+              "write_attempted_calls": 918,
+              "write_attempted_bytes": 29376,
+              "write_successful_calls": 918,
+              "write_successful_bytes": 29376
+            },
+            "Bootstrap": {
+              "write_attempted_calls": 0,
+              "write_attempted_bytes": 0,
+              "write_successful_calls": 0,
+              "write_successful_bytes": 0
+            }
+          },
+          "gc_round_io_excluding_setup": {
+            "write_successful_bytes": 6015372,
+            "flush_successful_requested_bytes": 1828081040,
+            "flush_expanded_page_bytes": 1869561856,
+            "read_successful_bytes": 418187808,
+            "fence_data_successful_calls": 13754,
+            "fence_all_successful_calls": 0
+          },
+          "generation_reuse": {
+            "distinct_reused_block_keys": 54,
+            "observed_generation_advances": 898,
+            "observer_tracked_block_keys": 512,
+            "scope": "same durable incarnation/region/block across observations; generation advances, not inferred file growth or device writes"
+          },
+          "record_table_runtime_counts_match_population_after_gc_and_cold_reopen": true
+        },
+        {
+          "backend": "multi",
+          "population": 128,
+          "rounds": 40,
+          "node_updates": 160,
+          "validation_stages": 120,
+          "slot_checks": 491520,
+          "gc_round_timing": {
+            "samples": 40,
+            "sum_ms": 30483.792805,
+            "median_ms": 677.5946925,
+            "maximum_ms": 1099.840356
+          },
+          "cold_reopen_timing": {
+            "samples": 40,
+            "sum_ms": 2070.219256,
+            "median_ms": 51.1687245,
+            "maximum_ms": 67.129661
+          },
+          "whole_round_timing": {
+            "samples": 40,
+            "sum_ms": 84500.811048,
+            "median_ms": 1988.10192,
+            "maximum_ms": 2752.45656
+          },
+          "gc_round_totals_excluding_setup": {
+            "slices": 58056,
+            "durable_batches": 80,
+            "durable_metadata_bytes": 1277978,
+            "copied_bytes": 3294720,
+            "copied_objects": 200,
+            "elapsed_ns": 30483792805,
+            "control_capture_encoded_bytes": 2285716,
+            "control_capture_encoded_records": 5440,
+            "control_capture_synchronous_nanos": 1889314118,
+            "control_capture_rollback_bytes": 0,
+            "control_retired_bytes": 418381824,
+            "reused_copy_certificates": 4920,
+            "control_forget_batches": 9
+          },
+          "gc_round_write_classes_excluding_setup": {
+            "Unclassified": {
+              "write_attempted_calls": 0,
+              "write_attempted_bytes": 0,
+              "write_successful_calls": 0,
+              "write_successful_bytes": 0
+            },
+            "RecordAppend": {
+              "write_attempted_calls": 8759,
+              "write_attempted_bytes": 7514650,
+              "write_successful_calls": 8759,
+              "write_successful_bytes": 7514650
+            },
+            "LogAppend": {
+              "write_attempted_calls": 6944,
+              "write_attempted_bytes": 222208,
+              "write_successful_calls": 6944,
+              "write_successful_bytes": 222208
+            },
+            "Allocator": {
+              "write_attempted_calls": 516,
+              "write_attempted_bytes": 16512,
+              "write_successful_calls": 516,
+              "write_successful_bytes": 16512
+            },
+            "Visibility": {
+              "write_attempted_calls": 15893,
+              "write_attempted_bytes": 385972,
+              "write_successful_calls": 15893,
+              "write_successful_bytes": 385972
+            },
+            "Retirement": {
+              "write_attempted_calls": 798,
+              "write_attempted_bytes": 25536,
+              "write_successful_calls": 798,
+              "write_successful_bytes": 25536
+            },
+            "Bootstrap": {
+              "write_attempted_calls": 0,
+              "write_attempted_bytes": 0,
+              "write_successful_calls": 0,
+              "write_successful_bytes": 0
+            }
+          },
+          "gc_round_io_excluding_setup": {
+            "write_successful_bytes": 8164878,
+            "flush_successful_requested_bytes": 3791198480,
+            "flush_expanded_page_bytes": 3861696512,
+            "read_successful_bytes": 756778674,
+            "fence_data_successful_calls": 24578,
+            "fence_all_successful_calls": 0
+          },
+          "generation_reuse": {
+            "distinct_reused_block_keys": 78,
+            "observed_generation_advances": 778,
+            "observer_tracked_block_keys": 512,
+            "scope": "same durable incarnation/region/block across observations; generation advances, not inferred file growth or device writes"
+          },
+          "record_table_runtime_counts_match_population_after_gc_and_cold_reopen": true
+        },
+        {
+          "backend": "multi",
+          "population": 512,
+          "rounds": 40,
+          "node_updates": 160,
+          "validation_stages": 120,
+          "slot_checks": 491520,
+          "gc_round_timing": {
+            "samples": 40,
+            "sum_ms": 84146.06334,
+            "median_ms": 2101.2203765,
+            "maximum_ms": 2203.622359
+          },
+          "cold_reopen_timing": {
+            "samples": 40,
+            "sum_ms": 4768.908196,
+            "median_ms": 119.2485945,
+            "maximum_ms": 135.89391
+          },
+          "whole_round_timing": {
+            "samples": 40,
+            "sum_ms": 446822.16351,
+            "median_ms": 11190.4271415,
+            "maximum_ms": 12686.842095
+          },
+          "gc_round_totals_excluding_setup": {
+            "slices": 149254,
+            "durable_batches": 80,
+            "durable_metadata_bytes": 3024080,
+            "copied_bytes": 3294720,
+            "copied_objects": 200,
+            "elapsed_ns": 84146063340,
+            "control_capture_encoded_bytes": 7951796,
+            "control_capture_encoded_records": 20800,
+            "control_capture_synchronous_nanos": 4673778249,
+            "control_capture_rollback_bytes": 0,
+            "control_retired_bytes": 397410304,
+            "reused_copy_certificates": 20280,
+            "control_forget_batches": 0
+          },
+          "gc_round_write_classes_excluding_setup": {
+            "Unclassified": {
+              "write_attempted_calls": 0,
+              "write_attempted_bytes": 0,
+              "write_successful_calls": 0,
+              "write_successful_bytes": 0
+            },
+            "RecordAppend": {
+              "write_attempted_calls": 23960,
+              "write_attempted_bytes": 14417636,
+              "write_successful_calls": 23960,
+              "write_successful_bytes": 14417636
+            },
+            "LogAppend": {
+              "write_attempted_calls": 21080,
+              "write_attempted_bytes": 674560,
+              "write_successful_calls": 21080,
+              "write_successful_bytes": 674560
+            },
+            "Allocator": {
+              "write_attempted_calls": 480,
+              "write_attempted_bytes": 15360,
+              "write_successful_calls": 480,
+              "write_successful_bytes": 15360
+            },
+            "Visibility": {
+              "write_attempted_calls": 45158,
+              "write_attempted_bytes": 1092592,
+              "write_successful_calls": 45158,
+              "write_successful_bytes": 1092592
+            },
+            "Retirement": {
+              "write_attempted_calls": 758,
+              "write_attempted_bytes": 24256,
+              "write_successful_calls": 758,
+              "write_successful_bytes": 24256
+            },
+            "Bootstrap": {
+              "write_attempted_calls": 0,
+              "write_attempted_bytes": 0,
+              "write_successful_calls": 0,
+              "write_successful_bytes": 0
+            }
+          },
+          "gc_round_io_excluding_setup": {
+            "write_successful_bytes": 16224404,
+            "flush_successful_requested_bytes": 11203264560,
+            "flush_expanded_page_bytes": 11388682240,
+            "read_successful_bytes": 2083064308,
+            "fence_data_successful_calls": 66838,
+            "fence_all_successful_calls": 0
+          },
+          "generation_reuse": {
+            "distinct_reused_block_keys": 76,
+            "observed_generation_advances": 740,
+            "observer_tracked_block_keys": 512,
+            "scope": "same durable incarnation/region/block across observations; generation advances, not inferred file growth or device writes"
+          },
+          "record_table_runtime_counts_match_population_after_gc_and_cold_reopen": true
+        }
+      ],
+      "measurement_rows": 240,
+      "mutation_schedule": "four rotating node replacements per round; not every node updated",
+      "profiling_enabled": false
+    }
+  ],
+  "limits": [
+    "Finite ext4 workload observations, not unbounded retention/resumability proof.",
+    "Requested allocation origin/current/window metrics are not pure GC workspace, component RSS or physical memory.",
+    "Application write/flush counters are not device traffic; GC is nested in whole workload, not additive.",
+    "Four nodes updated per scale/online round, all 4096 slots checked; no sampling. Sparse IDs admitted through existing test-only frontier seam.",
+    "No duplicated compiled source manifests; per-run references bind exact stored manifests and binary hashes."
+  ]
+}

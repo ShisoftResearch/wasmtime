@@ -37,6 +37,10 @@ impl TransactionRegionRuntime {
         let next_gc_epoch = previous_gc_epoch
             .checked_add(1)
             .context("recovery GC epoch overflow")?;
+        // These clones and merged maps become the installed resident metadata.
+        // Moved-in allocations keep their original allocation origin.
+        #[cfg(all(test, target_os = "linux"))]
+        let _resident = crate::runtime::transaction::allocation_measurement::resident_scope();
         let original_versions = self.lock_authority()?.granule_versions.clone();
         let original_metadata = self.lock_persistent_metadata()?;
         let original_directory = self.lock_object_directory()?;

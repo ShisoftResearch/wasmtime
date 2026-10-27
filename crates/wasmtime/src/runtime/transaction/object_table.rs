@@ -37,6 +37,7 @@ use wasmtime_environ::VMSharedTypeIndex;
 
 pub(crate) use super::object_heap::PersistentTraceSlot;
 mod chunk_cleanup;
+mod record_cleanup;
 pub(crate) use chunk_cleanup::MappedChunkScope;
 #[cfg(test)]
 mod chunk_cleanup_tests;
@@ -62,8 +63,8 @@ pub(crate) struct ObjectTableSlot {
 }
 
 /// Sparse materialization with a separate logical allocation high-water mark.
-/// Missing ID ranges consume no entries; explicit tombstones remain iterable so
-/// maintenance charges for them. The allocation frontier includes missing IDs.
+/// Missing and cleared IDs consume no entries. The allocation frontier includes
+/// those IDs and never regresses when resident metadata is removed.
 #[derive(Debug, Default)]
 pub(crate) struct ObjectTableSlots {
     entries: BTreeMap<usize, Option<ObjectTableSlot>>,
@@ -107,6 +108,8 @@ impl Index<usize> for ObjectTableSlots {
 impl IndexMut<usize> for ObjectTableSlots {
     fn index_mut(&mut self, index: usize) -> &mut Self::Output {
         assert!(index < self.high_water);
+        #[cfg(all(test, target_os = "linux"))]
+        let _resident = crate::runtime::transaction::allocation_measurement::resident_scope();
         self.entries.entry(index).or_insert(None)
     }
 }
@@ -1294,6 +1297,8 @@ impl ObjectTable {
                 "transactional object id is already associated with another GC ref"
             );
         }
+        #[cfg(all(test, target_os = "linux"))]
+        let _resident = crate::runtime::transaction::allocation_measurement::resident_scope();
         self.live_bridge_gc_refs_to_objects
             .insert(gc_ref, object_id);
         self.object_to_live_bridge_gc_ref.insert(object_id, gc_ref);
@@ -1410,6 +1415,8 @@ impl ObjectTable {
                 "transaction object id is already associated with another ref handle"
             );
         }
+        #[cfg(all(test, target_os = "linux"))]
+        let _resident = crate::runtime::transaction::allocation_measurement::resident_scope();
         self.transaction_ref_handles_to_objects
             .insert(handle, object_id);
         self.objects_to_transaction_ref_handles
@@ -2388,14 +2395,34 @@ impl ObjectTable {
         }
 
         let record = match &entry.record_source {
-            Some(source) => self.heap.install_mapped_persistent_record_from_source(
-                entry.object_id,
-                entry.kind,
-                entry.record_version,
-                entry.type_layout_id,
-                &source.mapped_source,
-                &source.location,
-            )?,
+            Some(source) => {
+                let current = self.slots[index].as_ref().map(|slot| slot.current_record);
+                let reuse = if let Some(current) = current {
+                    let header = self.heap.header(current)?;
+                    header.object_id == entry.object_id.object_index
+                        && header.version == entry.record_version
+                        && self.heap.record_matches_mapped_source(current, source)?
+                } else {
+                    false
+                };
+                if reuse {
+                    // The source still passes ordinary admission validation.
+                    // Repeated refresh/certificate reuse must not allocate a
+                    // second cell for the same immutable physical record.
+                    self.heap
+                        .validate_reused_mapped_record(current.unwrap(), source)?;
+                    current.unwrap()
+                } else {
+                    self.heap.install_mapped_persistent_record_from_source(
+                        entry.object_id,
+                        entry.kind,
+                        entry.record_version,
+                        entry.type_layout_id,
+                        &source.mapped_source,
+                        &source.location,
+                    )?
+                }
+            }
             None => {
                 bail!("persistent object directory entry has no mapped record source")
             }
@@ -2732,7 +2759,7 @@ impl ObjectTable {
         if self.slots[index].is_none() {
             return Ok(false);
         }
-        self.slots[index] = None;
+        self.slots.entries.remove(&index);
         if let Some(handle) = self.objects_to_transaction_ref_handles.remove(&object_id) {
             self.retire_transaction_ref_handle(handle);
             self.transaction_ref_handles_to_objects.remove(&handle);
@@ -3766,7 +3793,7 @@ mod sparse_gc_access_tests {
                 .unwrap(),
             handle
         );
-        assert_eq!(table.slots.entries.len(), 2);
+        assert_eq!(table.slots.entries.len(), 1);
     }
 
     #[test]
@@ -3801,12 +3828,14 @@ mod sparse_gc_access_tests {
     }
 
     #[test]
-    fn sparse_gc_cleanup_charges_tombstones_and_volatile_candidates() {
+    fn sparse_gc_cleanup_skips_cleared_ids_and_charges_volatile_candidates() {
         let mut table = ObjectTable::default();
         let tombstone = persistent(&mut table);
         let volatile = table.allocate_struct(vec![]).unwrap();
         let dead = persistent(&mut table);
         table.clear_live_slot_for_volatile_gc(tombstone).unwrap();
+        assert_eq!(table.metadata_entry_count_for_test(), 2);
+        assert_eq!(table.next_gc_slot(None), Some((volatile, false)));
         let runtime = TransactionRegionRuntime::default();
         let high = (usize::MAX as u64 / 4).min(1 << 40);
         runtime
@@ -3822,7 +3851,7 @@ mod sparse_gc_access_tests {
         assert_eq!(zero.inspected, 0);
         assert_eq!(cursor.after, None);
         let mut membership_checks = Vec::new();
-        for expected in [tombstone, volatile, dead, live] {
+        for expected in [volatile, dead, live] {
             let step = table
                 .persistent_gc_cleanup_step(&mut cursor, 1, |id| {
                     membership_checks.push(id);
@@ -3847,6 +3876,7 @@ mod sparse_gc_access_tests {
         );
         assert!(table.live_slot(volatile).is_ok());
         assert!(!table.contains_persistent_object(dead));
+        assert_eq!(table.metadata_entry_count_for_test(), 2);
         assert_eq!(table.slot_count(), high as usize + 1);
     }
 

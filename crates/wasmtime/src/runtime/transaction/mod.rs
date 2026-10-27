@@ -8,6 +8,8 @@ use alloc::vec::Vec;
 use core::mem;
 use std::path::Path;
 
+#[cfg(all(test, target_os = "linux"))]
+mod allocation_measurement;
 #[cfg(test)]
 mod benchmark;
 mod concurrency;
@@ -160,9 +162,8 @@ pub(crate) use promotion::{
     OrdinaryGcPromotionAdapter, OrdinaryGcPromotionSource, OrdinaryGcPromotionValue,
 };
 pub(crate) use region_runtime::{
-    DurableStreamIssuer, PersistentGcCaptureSession, PersistentGcRegionPermit, TransactionRegionRuntime,
-    PreparedControlRuntimeAuthority,
-    DurableStreamAllocatorSnapshot, SourceKey,
+    DurableStreamAllocatorSnapshot, DurableStreamIssuer, PersistentGcCaptureSession,
+    PersistentGcRegionPermit, PreparedControlRuntimeAuthority, SourceKey, TransactionRegionRuntime,
 };
 use type_layout::TypeLayoutId;
 #[cfg(test)]

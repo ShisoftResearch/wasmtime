@@ -2,6 +2,7 @@
 //! declared finite run; the two-region setup uses private backend construction.
 use super::*;
 use crate::AsContextMut;
+use crate::runtime::transaction::durable_gc_measurement_tests::allocation_profile;
 use crate::runtime::transaction::persist_region_set::MultiRegionDurableLogBackend;
 use crate::runtime::transaction::{
     ObjectId, TransactionConfig, TransactionRegionRuntime, TxDurableLog,
@@ -9,7 +10,7 @@ use crate::runtime::transaction::{
 use crate::runtime::vm::block_region::FileBackedMemoryBlockRegion;
 
 mod verifier;
-use verifier::{stress_graph, verify_stress};
+pub(super) use verifier::{stress_graph, verify_stress};
 
 fn backend(
     runtime: &TransactionRegionRuntime,
@@ -153,13 +154,13 @@ fn multi_store(
 }
 
 #[derive(Default)]
-struct Generations {
+pub(super) struct Generations {
     seen: BTreeMap<(u64, u64, u32, u32), u32>,
     reused: BTreeSet<(u64, u64, u32, u32)>,
     advances: u64,
 }
 impl Generations {
-    fn observe(&mut self, store: &Store<()>) -> Result<Value> {
+    pub(super) fn observe(&mut self, store: &Store<()>) -> Result<Value> {
         let reader = store.transaction_state().durable_log.gc_page_reader()?;
         for region in 0..reader.region_count()? {
             reader.with_region_view(region, |view| {
@@ -189,7 +190,7 @@ impl Generations {
         )
     }
 }
-fn bounds(
+pub(super) fn bounds(
     sample: &Value,
     population: usize,
     regions: usize,
@@ -248,15 +249,21 @@ fn bounds(
 #[test]
 #[ignore = "opt-in sustained physical reuse measurement; parent controls the test build"]
 fn durable_gc_physical_stress() -> Result<()> {
+    let profile = allocation_profile::Run::begin_from_env()?;
     let settings = Settings::read_with_defaults("4,8", "40")?;
     ensure!(
-        settings.sizes.iter().all(|&n| n == 4 || n == 8),
-        "stress SIZES must select fixed populations 4 and/or 8"
+        settings
+            .sizes
+            .iter()
+            .all(|n| [4, 8, 32, 128, 512].contains(n)),
+        "stress SIZES must select populations 4,8,32,128,512"
     );
     let length: usize = setting("STRESS_ARRAY_LENGTH", "4096")?;
     ensure!(
-        length >= 4096 && length <= i32::MAX as usize,
-        "stress array length must exercise >64KiB encoded records"
+        length >= 4096
+            && length <= i32::MAX as usize
+            && settings.sizes.iter().all(|&n| length >= n - 1),
+        "stress array length must cover population minus one and exercise >64KiB records"
     );
     let requested: String = setting("STRESS_BACKENDS", "file,multi")?;
     let backends = requested.split(',').collect::<Vec<_>>();
@@ -278,6 +285,8 @@ fn durable_gc_physical_stress() -> Result<()> {
     emit(
         &mut ledger,
         json!({"record": "run", "format": "transaction-gc-physical-stress-v1", "settings": settings.json(),
+        "allocation_profile": profile.configuration(),
+        "mutation_schedule": {"populations_4_8": "all indices 2..population-1, existing RNG schedule", "populations_32_128_512": "four rotating indices from 2..population-1 per round; one transaction per node, each rewrites the root array", "permanent_anchor_indices": [0, 1]},
         "backends": backends, "array_length": length, "actual_fixed_live_populations": settings.sizes,
         "source_commit_at_execution": git(&["rev-parse", "HEAD"]), "source_status_at_execution": git(&["status", "--porcelain=v1"]),
         "test_binary": std::env::current_exe()?.to_string_lossy(), "compiled_relevant_features": features(),
@@ -364,7 +373,16 @@ fn durable_gc_physical_stress() -> Result<()> {
                         },
                     )?;
                 }
-                for i in 2..nodes {
+                let mutation_count = if population <= 8 { nodes - 2 } else { 4 };
+                for offset in 0..mutation_count {
+                    // Keep the original small workload and RNG sequence. Large
+                    // populations rotate four changes through the mutable tail;
+                    // traversal and reopen still check every array slot.
+                    let i = if population <= 8 {
+                        2 + offset
+                    } else {
+                        2 + (round % (nodes - 2) * mutation_count + offset) % (nodes - 2)
+                    };
                     let value = random(&mut rng) as i32;
                     instance
                         .get_typed_func::<(i32, i32), ()>(&mut store, "replace")?
@@ -391,6 +409,7 @@ fn durable_gc_physical_stress() -> Result<()> {
                 let reuse = generations.observe(&store)?;
                 drop(store);
                 let reopen = Instant::now();
+                let recovery_profile = allocation_profile::recovery_phase()?;
                 store = if backend_name == "multi" {
                     multi_store(&engine, &module, &paths, false, settings.log_blocks)
                 } else {
@@ -402,7 +421,9 @@ fn durable_gc_physical_stress() -> Result<()> {
                 .with_context(|| {
                     format!("stress {backend_name} population {population} round {round} reopen")
                 })?;
+                drop(recovery_profile);
                 let reopen_ns = nanos(reopen)?;
+                let recovery_allocations = allocation_profile::snapshot()?;
                 instance = Instance::new(&mut store, &module, &[])?;
                 let reopen_checks = verify_stress(&mut store, &instance, &expected, length)
                     .with_context(|| format!("stress {backend_name} population {population} round {round} validate after reopen"))?;
@@ -418,6 +439,8 @@ fn durable_gc_physical_stress() -> Result<()> {
                 emit(
                     &mut ledger,
                     json!({"record": "measurement", "backend": backend_name, "population": population, "round": round,
+                    "mutations": {"nodes_updated": mutation_count, "guest_transactions": mutation_count, "array_mutating_transactions": mutation_count},
+                    "allocation_profile_after_reopen": recovery_allocations,
                     "gc": measurement, "physical_after_gc": after_gc, "physical_after_reopen": after_reopen,
                     "generation_reuse": reuse, "validation_counts": {"before_gc": before_checks, "after_gc": after_checks, "after_reopen": reopen_checks},
                     "reopen_elapsed_ns": reopen_ns, "round_elapsed_ns": nanos(round_start)?, "process_memory": process_memory(),
@@ -444,9 +467,14 @@ fn durable_gc_physical_stress() -> Result<()> {
             )?;
         }
     }
+    let (allocation_profile, profile_valid) = profile.finish()?;
     emit(
         &mut ledger,
-        json!({"record": "complete", "format": "transaction-gc-physical-stress-v1"}),
+        json!({"record": "complete", "format": "transaction-gc-physical-stress-v1", "allocation_profile": allocation_profile}),
     )?;
+    ensure!(
+        profile_valid,
+        "allocation profile INVALID; see final ledger"
+    );
     Ok(())
 }

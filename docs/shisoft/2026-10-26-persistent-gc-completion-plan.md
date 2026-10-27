@@ -1,6 +1,6 @@
 # Persistent transactional GC completion plan
 
-Date: 2026-10-26. Status: active; implementation is incomplete.
+Date: 2026-10-26; completed 2026-10-27 for the revised scan-based prototype.
 
 Working location: `.worktrees/persistent-gc`.
 Progress and executed evidence: [execution ledger](2026-10-26-gc-execution-ledger.md).
@@ -26,20 +26,42 @@ reconciles linear undo, restores selected cohort authority, installs it atomical
 and physically retires covered application, relocation, PGC and prior control
 history. Source pins, exact generations and retained dependencies protect reuse.
 
-The accepted checkpoint passed 1,908 default and 2,050 MVCC tests, with zero
-failures and 11 ignored in each. See [runtime details](2026-10-27-scan-gc-runtime.md)
-and [exact evidence](gc-evidence/2026-10-27-control-retirement-runtime.json).
-The next checkpoint adds retained-publication rediscovery, automatic descriptor
-forgetting, unchanged-copy reuse and checked space refusal. Forty-round physical
-reuse/reopen workloads pass on one and two regions, in default and MVCC, with
-4/8 live objects and records above 64 KiB. See the
-[resume/reuse evidence](gc-evidence/2026-10-27-resume-reuse-runtime.json).
-Those initial workloads use tmpfs-backed files and establish finite reuse and
-protocol behavior, not SSD performance or power-loss durability.
-An additional 160 MVCC rounds pass on the persistent ext4 filesystem with the
-same structural results. The plan remains active: a complete allocation/cost
-ledger and larger scaling still need completion. Earlier inactive-
-control descriptions in the design history are superseded by these checkpoints.
+The remaining revised plan is complete for the current scan-based prototype.
+Default: **1,952 passed, zero failed, 13 ignored**.
+MVCC: **2,094 passed, zero failed, 13 ignored**.
+Both non-test library checks pass. Opt-in measurements run separately from the
+ignored library-test counts: **556 measured rounds across 54 scenarios** on
+ext4, with exact commands, source inputs, binary hashes and raw-ledger hashes in
+[completion evidence](gc-evidence/2026-10-27-gc-completion-runtime.json).
+
+Final production-source qualification includes 160 same-Store rounds in default/MVCC,
+240 default physical reuse/reopen rounds at 32/128/512 live objects on one/two
+regions, the original seven-workload matrices in both modes, twelve independent
+allocation-profile cells, and compact/sparse numeric-ID recovery. Earlier
+MVCC scale results remain a separately identified pre-retention-fix baseline.
+
+The final sparse fixture correction uses the live Store's owned mapping for
+its additional scan, preserving the real cold reopen in every round. Both
+sparse targets pass after correction. This changed only an ignored test helper;
+all production input hashes match the full suites and cost runs. The evidence
+records both binary/source variants and retains the initial fixture failure.
+
+Actual same-Store tests exposed obsolete record cells, dead sparse entries and
+dead-object version entries accumulating at a fixed live population. The fixes
+reuse identical admitted mapped records, finish a quiescent resident sweep on
+both optional-forget paths, and remove only completed-mark dead metadata while
+preserving allocation and unrelated reservation floors. Across forty rounds,
+current records and version entries stay at 32/128; cell pools stay at 96/384,
+with 64/256 reusable free cells. Stable ObjectIds and aliases need no stack-frame
+rewriting.
+
+The [memory report](2026-10-27-gc-memory-costs.md) separates requested allocation
+origins, phase activity, window peaks, retained data and Store-drop checkpoints.
+The [write audit](2026-10-27-gc-write-cost-audit.md) records actual append,
+visibility, allocator and retirement writes. A narrow fresh-copy optimization
+removes six redundant flush/fence pairs in its three-collection comparison,
+with unchanged mapping writes. These measurements do not equate requested heap
+bytes or repeated flush coverage with physical RAM or device traffic.
 
 ## Objective and scope
 
@@ -77,8 +99,8 @@ crash recovery; removing memory caps does not waive their correctness.
 - Treat the earlier directory measurements as historical comparison evidence,
   not a requirement to retain that design.
 
-Acceptance: reproducible baseline and honest comparable measurements. Missing
-instrumentation remains explicitly open.
+Acceptance: reproducible baseline and honest comparable measurements. Unsupported
+metrics are explicitly labelled rather than estimated or substituted.
 
 ## 2. Recover object and GC state from a storage scan
 
@@ -110,9 +132,8 @@ instrumentation remains explicitly open.
 Acceptance: recovery succeeds after physical removal/reuse of obsolete source
 and history, preserves all committed live objects and aliases, rejects corrupt or
 ambiguous authority, and needs no separately persisted lookup mapping. Startup
-scan cost is measured and may scale with storage. Scan-recovery correctness and
-finite physical-reuse qualification are active; complete cost/scaling evidence
-remains open.
+scan cost is measured and may scale with storage. Scan-recovery correctness, physical-reuse qualification and the final cost/scaling
+evidence are recorded in the completion reports.
 
 ## 3. Keep the resident table and runtime lifetimes correct
 
@@ -210,7 +231,7 @@ performance. Report actual live bytes, object counts and environment.
 
 Acceptance: all supported configurations meet the revised correctness/recovery
 requirements, tests and measurements are recorded, and every remaining limitation
-is explicit. The goal stays active until all required work is verified.
+is explicit. The final qualification and its measured scope are recorded in the linked completion evidence.
 
 ## Coordination and policy
 

@@ -135,6 +135,7 @@ pub(super) struct RuntimePagedGc {
     next_sequence: u64,
     next_txid: u32,
     cleanup: super::object_table::ObjectSlotCursor,
+    obsolete_records: usize,
     resident_cursor: Option<ObjectId>,
     resident_done: bool,
     retirement: persist::GcObjectRetirementCursor,
@@ -5174,6 +5175,7 @@ impl TransactionState {
             next_sequence: reference.sequence + 1,
             next_txid: reference.txid + 1,
             cleanup: Default::default(),
+            obsolete_records: 0,
             resident_cursor: None,
             resident_done: false,
             retirement: Default::default(),
@@ -5400,7 +5402,9 @@ impl TransactionState {
                     .is_some_and(|capture| capture.is_finalizing())
                     || matches!(
                         cycle.postmark,
-                        PagedPostmark::ControlRetire | PagedPostmark::ForgetControl
+                        PagedPostmark::ControlRetire
+                            | PagedPostmark::ForgetControl
+                            | PagedPostmark::Complete
                     )
                 {
                     state.paged_gc = Some(cycle);
@@ -5570,6 +5574,7 @@ impl TransactionState {
                     next_sequence: capture.next_sequence,
                     next_txid: capture.next_txid,
                     cleanup: Default::default(),
+                    obsolete_records: 0,
                     resident_cursor: None,
                     resident_done: false,
                     retirement: Default::default(),
@@ -5978,10 +5983,7 @@ impl TransactionState {
                             forgetting.install(&mut self.durable_log, runtime)?;
                             cycle.forget_control = None;
                             report.control_forget_batches += 1;
-                            runtime.set_durable_gc_pending(false)?;
-                            cycle.cleanup_done = true;
                             cycle.postmark = PagedPostmark::Complete;
-                            report.complete = true;
                         }
                     }
                 } else {
@@ -5993,10 +5995,7 @@ impl TransactionState {
                             // A remains the installed complete authority; this
                             // optional successor grants no new trim permission.
                             cycle.forget_barrier = None;
-                            runtime.set_durable_gc_pending(false)?;
-                            cycle.cleanup_done = true;
                             cycle.postmark = PagedPostmark::Complete;
-                            report.complete = true;
                         }
                         persist::ForgetStart::Reserved(forgetting) => {
                             cycle.forget_control = Some(forgetting);
@@ -6030,6 +6029,15 @@ impl TransactionState {
                 }
             }
             PagedPostmark::Complete => {
+                let cleanup = objects.discard_obsolete_records_step(
+                    &mut cycle.obsolete_records,
+                    work,
+                    &self.durable_log.gc_page_reader()?,
+                )?;
+                if !cleanup.done {
+                    report.slices += 1;
+                    return Ok(false);
+                }
                 self.persistent_gc_state = None;
                 runtime.set_durable_gc_pending(false)?;
                 cycle.cleanup_done = true;
@@ -6078,7 +6086,11 @@ impl TransactionState {
                                 .collector
                                 .contains_live(&mut reader, object.object_index)?
                         {
-                            runtime.remove_collected_persistent_object(object)?;
+                            runtime.forget_gc_collected_persistent_object(
+                                permit.context("GC metadata cleanup requires a region permit")?,
+                                object,
+                                cycle.collector.view().birth_frontier,
+                            )?;
                         }
                         cycle.resident_cursor = Some(object);
                     }
@@ -6124,7 +6136,12 @@ impl TransactionState {
                                 .contains_live(&mut store, object.object_index)?;
                         if !live {
                             if let Some(runtime) = &self.shared_region_runtime {
-                                runtime.remove_collected_persistent_object(object)?;
+                                runtime.forget_gc_collected_persistent_object(
+                                    permit
+                                        .context("GC metadata cleanup requires a region permit")?,
+                                    object,
+                                    cycle.collector.view().birth_frontier,
+                                )?;
                             }
                         }
                         Ok(live)

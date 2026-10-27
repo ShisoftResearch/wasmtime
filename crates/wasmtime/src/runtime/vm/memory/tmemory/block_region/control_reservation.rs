@@ -968,12 +968,20 @@ macro_rules! reserved_native_io {
                 } else {
                     DataChunkHeader { magic: DATA_CHUNK_MAGIC, stream_id: claim.stream, chunk_seq: claim.sequence, next_chunk: NO_NEXT_BLOCK, chunk_blocks: claim.blocks, tail_block_delta: 0, tail_in_block: u32::try_from(size_of::<DataChunkHeader>())? }.as_bytes().to_vec()
                 };
-                self.write_for_capture(access, start * BLOCK_SIZE, &header)?;
+                {
+                    #[cfg(test)]
+                    let _io_class = io_measurement::classify(io_measurement::WriteClass::Visibility);
+                    self.write_for_capture(access, start * BLOCK_SIZE, &header)?;
+                }
                 self.flush_for_capture(access, start * BLOCK_SIZE, header.len())?;
                 self.fence_for_capture(access)?;
                 let meta = BlockMeta::active(claim.kind, claim.generation, claim.stream, claim.start, claim.blocks);
                 for block in start..end {
-                    self.write_for_capture(access, self.block_meta_offset(block)?, &meta.as_bytes())?;
+                    {
+                        #[cfg(test)]
+                        let _io_class = io_measurement::classify(io_measurement::WriteClass::Allocator);
+                        self.write_for_capture(access, self.block_meta_offset(block)?, &meta.as_bytes())?;
+                    }
                     self.block_metas[block] = meta;
                     self.block_entries[block].used = 1;
                     self.block_entries[block].list_num = ListKind::Used as i16;
@@ -984,13 +992,21 @@ macro_rules! reserved_native_io {
                 // at it. Old authority itself remains allocated and readable.
                 if let Some((block, mut h)) = previous_log {
                     h.next_block = claim.start;
-                    self.write_for_capture(access, block as usize * BLOCK_SIZE, &h.as_bytes())?;
+                    {
+                        #[cfg(test)]
+                        let _io_class = io_measurement::classify(io_measurement::WriteClass::Visibility);
+                        self.write_for_capture(access, block as usize * BLOCK_SIZE, &h.as_bytes())?;
+                    }
                     self.flush_for_capture(access, block as usize * BLOCK_SIZE, size_of::<LogBlockHeader>())?;
                     self.fence_for_capture(access)?;
                 }
                 if let Some((block, mut h)) = previous_data {
                     h.next_chunk = claim.start;
-                    self.write_for_capture(access, block as usize * BLOCK_SIZE, &h.as_bytes())?;
+                    {
+                        #[cfg(test)]
+                        let _io_class = io_measurement::classify(io_measurement::WriteClass::Visibility);
+                        self.write_for_capture(access, block as usize * BLOCK_SIZE, &h.as_bytes())?;
+                    }
                     self.flush_for_capture(access, block as usize * BLOCK_SIZE, size_of::<DataChunkHeader>())?;
                     self.fence_for_capture(access)?;
                 }
@@ -1043,10 +1059,18 @@ macro_rules! reserved_native_io {
                 };
                 let end = at.data_offset.checked_add(record.encoded_data().len()).context("reserved data offset overflow")?;
                 ensure!(end <= data.blocks as usize * BLOCK_SIZE, "reserved record exceeds its extent");
-                self.write_for_capture(access, data.start as usize * BLOCK_SIZE + at.data_offset, record.encoded_data())?;
+                {
+                    #[cfg(test)]
+                    let _io_class = io_measurement::classify(io_measurement::WriteClass::RecordAppend);
+                    self.write_for_capture(access, data.start as usize * BLOCK_SIZE + at.data_offset, record.encoded_data())?;
+                }
                 dh.tail_block_delta = u32::try_from(end / BLOCK_SIZE)?;
                 dh.tail_in_block = u32::try_from(end % BLOCK_SIZE)?;
-                self.write_for_capture(access, data.start as usize * BLOCK_SIZE, &dh.as_bytes())?;
+                {
+                    #[cfg(test)]
+                    let _io_class = io_measurement::classify(io_measurement::WriteClass::Visibility);
+                    self.write_for_capture(access, data.start as usize * BLOCK_SIZE, &dh.as_bytes())?;
+                }
                 self.flush_for_capture(access, data.start as usize * BLOCK_SIZE, data.blocks as usize * BLOCK_SIZE)?;
                 self.fence_for_capture(access)?;
                 let lp = record.lp_metadata();
@@ -1055,14 +1079,22 @@ macro_rules! reserved_native_io {
                 entry.set_data_block_generation(data.generation)?;
                 entry.seal_crc32();
                 let offset = log.start as usize * BLOCK_SIZE + size_of::<LogBlockHeader>() + at.log_entry as usize * size_of::<TxLogEntry>();
-                self.write_for_capture(access, offset, &encode_tx_log_entry(entry))?;
+                {
+                    #[cfg(test)]
+                    let _io_class = io_measurement::classify(io_measurement::WriteClass::LogAppend);
+                    self.write_for_capture(access, offset, &encode_tx_log_entry(entry))?;
+                }
                 // Reused slots can still contain CRC-valid committed LPs.
                 // Persist the exact replacement before making the slot visible
                 // through entry_count; one shared LP/count fence is insufficient.
                 self.flush_for_capture(access, offset, size_of::<TxLogEntry>())?;
                 self.fence_for_capture(access)?;
                 lh.entry_count = at.log_entry.checked_add(1).context("reserved LP count overflow")?;
-                self.write_for_capture(access, log.start as usize * BLOCK_SIZE, &lh.as_bytes())?;
+                {
+                    #[cfg(test)]
+                    let _io_class = io_measurement::classify(io_measurement::WriteClass::Visibility);
+                    self.write_for_capture(access, log.start as usize * BLOCK_SIZE, &lh.as_bytes())?;
+                }
                 let receipt = NativeLogAppendReceipt::capture(&self.view(), log.stream, log.start, entry)?;
                 self.flush_for_capture(access, log.start as usize * BLOCK_SIZE, size_of::<LogBlockHeader>())?;
                 self.fence_for_capture(access)?;

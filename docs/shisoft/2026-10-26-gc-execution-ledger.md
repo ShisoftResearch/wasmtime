@@ -2,7 +2,8 @@
 
 Objective: implement every milestone in the
 [completion plan](2026-10-26-persistent-gc-completion-plan.md).
-Status: active; the objective is not complete.
+Status: revised scan-based prototype plan completed; see the final checkpoint below.
+Earlier entries preserve the state and failures at their respective checkpoints.
 
 ## Current acceptance contract
 
@@ -42,13 +43,13 @@ code. A design or passing narrow test alone cannot close a broader requirement.
 
 | Plan milestone | Required completion evidence | Current status |
 | --- | --- | --- |
-| 1. Preserve and measure baseline | Saved commit; clean-checkout tests; repeatable workload ledger; payload/physical-write and memory classifications | Commit saved and clean-checkout tests/formal checks passed; measurement harness and resource/write inventory in progress |
-| 2. Scan recovery authority | Reconstruct committed object/GC state after source/history retirement without a durable lookup map | In progress; radix runtime removed, legacy positional authority still transitional; replacement proof/model required |
-| 3. Bounded metadata/recovery | Demand-loaded slots; bounded overlays/version tracking/reconstruction; measured fixed-working-set memory; pin/exhaustion behavior | Incomplete; allocation/slot-access inventory and proposed bounded-access contract written; separate formal gates in progress |
-| 4. Sustained reclamation | Precise tail dependency tracking; remaining application checkpoints/retention; reserves/backpressure; bounded obsolete storage measurements | Incomplete |
-| 5. Resumable cleaner | Durable or boundedly reconstructible cleanup positions; larger-record range copies; multiple regions; crash/reuse tests and repeated-work measurements | Incomplete |
-| 6. Sequential writes | Complete write ledger; append-based metadata replacements; read/replay cost accounting; measured write/flush reduction | Incomplete; initial write-path inventory underway |
-| 7. Qualification | Complete plan test matrix, resource measurements, final default/MVCC/formal gates, documented supported bounds | Incomplete |
+| 1. Preserve and measure baseline | Saved commits and clean-checkout verification; actual allocation/write ledgers | Complete; baseline evidence below and final memory/write reports |
+| 2. Scan recovery authority | Recover after source/history retirement without a durable lookup map | Complete; control-retirement, resume/reuse and final reopen evidence |
+| 3. Resident table and lifetimes | Fully resident sparse table; obsolete record reuse; stable IDs, aliases and floors | Complete; retention regression and 160 final same-Store rounds |
+| 4. Sustained reclamation | Dependency-aware retirement; capacity refusal; physical generation reuse | Complete; 240 final larger file/multi rounds plus earlier qualification |
+| 5. Resumable cleaner | Main-log progress batches; large-record range copies; multiple regions and faults | Complete; durable protocol checkpoints and final default/MVCC suites |
+| 6. Efficiency | Actual primitive writes, allocation/overlap and scan costs; measured redundant synchronization removal | Complete within the explicitly reported metrics; memory/write reports and raw phase timings |
+| 7. Qualification | Full suites and realistic recovery/resource matrix with source binding | Complete; final completion evidence, with ignored counts and measured scope explicit |
 
 ## Execution rules
 
@@ -1834,3 +1835,50 @@ the checkpoint to **480 measured rounds plus twelve setup collections**.
 preserves filesystem context and costs separately. Successful mapping flushes
 on ext4 do not substitute for device traffic measurements or real power-cut
 testing.
+
+### Final resident lifetime, cost and scale completion
+
+The remaining revised plan is complete for the current scan-based prototype.
+Default: **1,952 passed, zero failed, 13 ignored**.
+MVCC: **2,094 passed, zero failed, 13 ignored**.
+Both non-test library checks pass. Opt-in measurements run separately from the
+ignored library-test counts: **556 measured rounds across 54 scenarios** on
+ext4, with exact commands, source inputs, binary hashes and raw-ledger hashes in
+[completion evidence](gc-evidence/2026-10-27-gc-completion-runtime.json).
+
+Final production-source qualification includes 160 same-Store rounds in default/MVCC,
+240 default physical reuse/reopen rounds at 32/128/512 live objects on one/two
+regions, the original seven-workload matrices in both modes, twelve independent
+allocation-profile cells, and compact/sparse numeric-ID recovery. Earlier
+MVCC scale results remain a separately identified pre-retention-fix baseline.
+
+The final sparse fixture correction uses the live Store's owned mapping for
+its additional scan, preserving the real cold reopen in every round. Both
+sparse targets pass after correction. This changed only an ignored test helper;
+all production input hashes match the full suites and cost runs. The evidence
+records both binary/source variants and retains the initial fixture failure.
+
+Actual same-Store tests exposed obsolete record cells, dead sparse entries and
+dead-object version entries accumulating at a fixed live population. The fixes
+reuse identical admitted mapped records, finish a quiescent resident sweep on
+both optional-forget paths, and remove only completed-mark dead metadata while
+preserving allocation and unrelated reservation floors. Across forty rounds,
+current records and version entries stay at 32/128; cell pools stay at 96/384,
+with 64/256 reusable free cells. Stable ObjectIds and aliases need no stack-frame
+rewriting.
+
+The [memory report](2026-10-27-gc-memory-costs.md) separates requested allocation
+origins, phase activity, window peaks, retained data and Store-drop checkpoints.
+The [write audit](2026-10-27-gc-write-cost-audit.md) records actual append,
+visibility, allocator and retirement writes. A narrow fresh-copy optimization
+removes six redundant flush/fence pairs in its three-collection comparison,
+with unchanged mapping writes. These measurements do not equate requested heap
+bytes or repeated flush coverage with physical RAM or device traffic.
+
+No new durable protocol model result is claimed for this checkpoint's resident
+cleanup and test instrumentation. The earlier formal gates remain preserved;
+the final source-bound runtime tests cover the integrated implementation.
+The 256-block matrix exhaustion is retained as a real capacity failure, followed
+by a committed-prefix recovery regression and successful 1,024-block matrix.
+No new speculative fault matrix, directory architecture or default RAM limit
+was added to close this plan.

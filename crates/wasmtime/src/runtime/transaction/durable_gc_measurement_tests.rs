@@ -14,6 +14,8 @@ use std::process::Command;
 use std::str::FromStr;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
+mod allocation_profile;
+mod capacity;
 mod cycle_graph;
 mod physical;
 
@@ -439,6 +441,14 @@ fn process_memory() -> Value {
 
 fn store_objects(store: &Store<()>) -> Value {
     let table = store.transaction_object_table();
+    let runtime_metadata = store
+        .transaction_state()
+        .shared_region_runtime_for_publication()
+        .map(|runtime| {
+            runtime
+                .retained_metadata_counts_for_test()
+                .expect("measurement Runtime metadata count observation failed")
+        });
     let usage = table.heap.usage();
     let mut heap = serde_json::Map::new();
     macro_rules! usage_fields {
@@ -483,8 +493,9 @@ fn store_objects(store: &Store<()>) -> Value {
         "resident_object_table_live_count": table.live_count(),
         "object_table_slot_length": table.slot_count(),
         "object_table_actual_metadata_entries": table.metadata_entry_count_for_test(),
+        "runtime_retained_metadata_counts": runtime_metadata,
         "heap_usage": heap,
-        "source": "Store ObjectTable logical high-water, actual sparse entries, and heap.usage; component counters/capacities, not RSS or total owner peak",
+        "source": "Store ObjectTable logical high-water, actual sparse entries, heap.usage, and test-only retained Runtime metadata counts (O(N) observer); counts/capacities, not RSS or total owner peak; next_object_index is an allocation floor, not a live-entry count",
     })
 }
 
@@ -525,6 +536,19 @@ fn io_snapshot(snapshot: &io_measurement::Snapshot) -> Value {
         mapping_registry_overflow_calls,
         dax_operations_excluded,
     );
+    for (class, values) in io_measurement::WriteClass::ALL
+        .iter()
+        .zip(snapshot.by_class.iter())
+    {
+        for (field, value) in [
+            ("write_attempted_calls", values.write_attempted_calls),
+            ("write_attempted_bytes", values.write_attempted_bytes),
+            ("write_successful_calls", values.write_successful_calls),
+            ("write_successful_bytes", values.write_successful_bytes),
+        ] {
+            counters.insert(format!("class_{}_{field}", class.name()), json!(value));
+        }
+    }
     json!({
         "counters": counters, "counter_overflowed": snapshot.counter_overflowed,
         "write_classification": snapshot.write_classification,
@@ -585,11 +609,16 @@ fn collect(store: &mut Store<()>, settings: &Settings, directory: &Path) -> Resu
         let objects_before = store_objects(store);
         let physical_call_before = physical::snapshot(store)?;
         physical_peak.observe(&physical_call_before)?;
+        let allocation_before = allocation_profile::snapshot()?;
         let io_before = io_measurement::snapshot();
         let start = Instant::now();
-        let result = store.transaction_persistent_gc(settings.gc);
+        let result = {
+            let _phase = allocation_profile::gc_phase()?;
+            store.transaction_persistent_gc(settings.gc)
+        };
         let ns = nanos(start)?;
         let io_after = io_measurement::snapshot();
+        let allocation_after = allocation_profile::snapshot()?;
         let memory_after = process_memory();
         let objects_after = store_objects(store);
         let physical_call_after = physical::snapshot(store)?;
@@ -638,6 +667,7 @@ fn collect(store: &mut Store<()>, settings: &Settings, directory: &Path) -> Resu
             "process_memory_before": memory_before, "process_memory_after": memory_after,
             "store_objects_before": objects_before, "store_objects_after": objects_after,
             "physical_before": physical_call_before, "physical_after": physical_call_after,
+            "allocation_profile_before": allocation_before, "allocation_profile_after": allocation_after,
             "application_io": {"before": io_before, "after": io_after, "delta": io_change},
         }));
         if complete {
@@ -652,7 +682,7 @@ fn collect(store: &mut Store<()>, settings: &Settings, directory: &Path) -> Resu
                 "control_forget_batches": control_forget_batches,
                 "application_io": {"counters": io_total, "counter_overflowed": io_counter_overflowed,
                     "scope": "sum of GC-call deltas within one continuous scenario guard; locality predecessors may be outside the GC call",
-                    "write_classification": "Unclassified", "dax_supported": false,
+                    "write_classification": "PrimitiveCallsiteV1", "dax_supported": false,
                     "device_bytes_supported": false, "filesystem_operations_supported": false,
                     "device_bytes": null, "other_backend_bytes": null},
                 "physical_before": physical_before, "physical_after": physical_call_after,
@@ -710,6 +740,7 @@ fn features() -> Vec<&'static str> {
 #[test]
 #[ignore = "opt-in file-backed GC measurements; see tests/transaction_gc_measurements/README.md"]
 fn durable_gc_measurements() -> Result<()> {
+    let profile = allocation_profile::Run::begin_from_env()?;
     let mut run_times = PhaseTimes::new();
     let start = Instant::now();
     let settings = Settings::read()?;
@@ -724,6 +755,7 @@ fn durable_gc_measurements() -> Result<()> {
         &mut ledger,
         json!({
             "record": "run", "schema": 5, "settings": settings.json(),
+            "allocation_profile": profile.configuration(),
             "started_unix_seconds": SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs(),
             "source_commit_at_execution": git(&["rev-parse", "HEAD"]),
             "source_status_at_execution": git(&["status", "--porcelain=v1", "--untracked-files=normal"]),
@@ -738,7 +770,7 @@ fn durable_gc_measurements() -> Result<()> {
                 "page_reads": null, "replay_records": null,
                 "retired_bytes": null, "required_live_bytes": null, "retained_obsolete_bytes": null,
                 "mark_payload_bytes": null, "cut_payload_bytes": null,
-                "reason": "no device, component-allocation, page-read, replay or payload-breakdown instrumentation; process RSS/HWM is recorded separately",
+                "reason": "device traffic, component RSS, physical owner-heap peaks, page-read/replay counts and payload breakdown are unmeasured; optional requested-allocation origins/activity/windows are separate and do not identify pure GC workspace; process RSS/HWM is recorded separately",
             },
             "sparse_id": {"status": "unsupported", "reason": "public API cannot select or inspect numeric object IDs; churn is not evidence of numeric sparsity"},
             "timing_scope": "sibling phase_ns are disjoint; elapsed_ns = accounted_ns + residual_ns; GC API time is nested within collect_wall; setup/round timing is nested within scenario timing; scenario includes module preparation and temporary cleanup outside the I/O guard; run timing excludes its own completion emission and process teardown",
@@ -746,7 +778,7 @@ fn durable_gc_measurements() -> Result<()> {
             "application_io_limits": {"mapping_registry_capacity": io_measurement::MAPPING_REGISTRY_CAPACITY,
                 "worker_only_mappings": "unsupported unless first used on guard thread",
                 "other_backends": null, "device_bytes": null, "filesystem_operations": null,
-                "classification": "Unclassified; payload vs allocator/category attribution unavailable"},
+                "classification": "PrimitiveCallsiteV1; coarse native write call sites, including an explicit unclassified category; flush/fence bytes are not split by category"},
         }),
     )?;
     run_times.record("header_and_settings", start)?;
@@ -918,10 +950,14 @@ fn durable_gc_measurements() -> Result<()> {
                 store = Store::new(&engine, ());
                 round_times.record("store_construct", start)?;
                 let start = Instant::now();
-                store.open_transaction_storage(&module, &memory, &log)?;
+                {
+                    let _phase = allocation_profile::recovery_phase()?;
+                    store.open_transaction_storage(&module, &memory, &log)?;
+                }
                 let reopen_ns = nanos(start)?;
                 round_times.add("storage_open", reopen_ns)?;
                 let start = Instant::now();
+                let allocation_after_open = allocation_profile::snapshot()?;
                 let objects_after_open = store_objects(&store);
                 if let Some(model) = cycle {
                     model.verify_objects(&objects_after_open)?;
@@ -960,6 +996,7 @@ fn durable_gc_measurements() -> Result<()> {
                     "timing": round_timing, "validation_counts": {"before_gc": verify_before,
                         "after_gc": verify_after, "after_reopen": verify_reopen},
                     "store_objects_after_open": objects_after_open,
+                    "allocation_profile_after_open": allocation_after_open,
                     "store_objects_after_reopen_validation": store_objects(&store),
                     "process_memory_after_open": memory_after_open,
                     "process_memory_after_reopen_validation": process_memory(),
@@ -998,7 +1035,7 @@ fn durable_gc_measurements() -> Result<()> {
                         "counters": scenario_io,
                         "counter_overflowed": scenario_io_after["counter_overflowed"],
                         "scope": "continuous case/size guard: Store creation, seed, setup GC, mutations, all GC calls, validation, reopens, final Store drop",
-                        "write_classification": "Unclassified", "dax_supported": false,
+                        "write_classification": "PrimitiveCallsiteV1", "dax_supported": false,
                         "device_bytes_supported": false, "filesystem_operations_supported": false,
                         "device_bytes": null, "other_backend_bytes": null},
                     "storage_before": storage_before_scenario, "storage_after": storage_after_scenario,
@@ -1010,10 +1047,16 @@ fn durable_gc_measurements() -> Result<()> {
         }
     }
     let run_timing = run_times.finish()?;
+    let (allocation_profile, profile_valid) = profile.finish()?;
     emit(
         &mut ledger,
         json!({"record": "complete", "timing": run_timing, "measurement_rows": rows, "scenario_summaries": scenarios,
+            "allocation_profile": allocation_profile,
             "process_memory_at_end": process_memory()}),
     )?;
+    ensure!(
+        profile_valid,
+        "allocation profile INVALID; see final ledger snapshot"
+    );
     Ok(())
 }

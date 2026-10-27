@@ -8,7 +8,7 @@
 //! is explicit; no event log or global allocator instrumentation is used.
 //!
 //! Bytes are application requests, not unique dirty bytes or device traffic.
-//! All writes are explicitly Unclassified. Reads count valid mapped range
+//! Write categories identify primitive call sites; untagged writes remain Unclassified. Reads count valid mapped range
 //! exposure (before the callback), not callback success or device read traffic.
 //! DAX wrappers are excluded: their CLWB/SFENCE path is not measured here.
 //! File creation, truncation, set_len, directory sync and scratch I/O are outside
@@ -22,8 +22,68 @@ use std::sync::{Mutex, MutexGuard};
 
 pub(crate) const MAPPING_REGISTRY_CAPACITY: usize = 256;
 
+/// Primitive categories, not inferred object liveness or device traffic.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(usize)]
+pub(crate) enum WriteClass {
+    Unclassified,
+    RecordAppend,
+    LogAppend,
+    Visibility,
+    Allocator,
+    Retirement,
+    Bootstrap,
+}
+impl WriteClass {
+    pub(crate) const ALL: [Self; 7] = [
+        Self::Unclassified,
+        Self::RecordAppend,
+        Self::LogAppend,
+        Self::Visibility,
+        Self::Allocator,
+        Self::Retirement,
+        Self::Bootstrap,
+    ];
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::Unclassified => "Unclassified",
+            Self::RecordAppend => "RecordAppend",
+            Self::LogAppend => "LogAppend",
+            Self::Visibility => "Visibility",
+            Self::Allocator => "Allocator",
+            Self::Retirement => "Retirement",
+            Self::Bootstrap => "Bootstrap",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct WriteCounters {
+    pub write_attempted_calls: u64,
+    pub write_attempted_bytes: u64,
+    pub write_successful_calls: u64,
+    pub write_successful_bytes: u64,
+}
+std::thread_local! { static WRITE_CLASS: Cell<WriteClass> = const { Cell::new(WriteClass::Unclassified) }; }
+/// Thread-bound, allocation-free nesting; the innermost primitive wins.
+pub(super) struct ClassGuard {
+    previous: WriteClass,
+    _thread_bound: PhantomData<Rc<()>>,
+}
+pub(super) fn classify(class: WriteClass) -> ClassGuard {
+    ClassGuard {
+        previous: WRITE_CLASS.replace(class),
+        _thread_bound: PhantomData,
+    }
+}
+impl Drop for ClassGuard {
+    fn drop(&mut self) {
+        WRITE_CLASS.set(self.previous);
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Snapshot {
+    pub by_class: [WriteCounters; 7],
     pub write_attempted_calls: u64,
     pub write_attempted_bytes: u64,
     pub write_successful_calls: u64,
@@ -121,7 +181,7 @@ pub(crate) fn begin() -> Guard {
         .expect("I/O measurement run ID exhausted");
     state.active = true;
     state.counters = Some(Snapshot {
-        write_classification: "Unclassified",
+        write_classification: "PrimitiveCallsiteV1",
         ..Snapshot::default()
     });
     state.mappings = [EMPTY; MAPPING_REGISTRY_CAPACITY];
@@ -150,7 +210,7 @@ pub(crate) fn snapshot() -> Snapshot {
         .counters
         .clone()
         .unwrap_or_else(|| Snapshot {
-            write_classification: "Unclassified",
+            write_classification: "PrimitiveCallsiteV1",
             ..Snapshot::default()
         })
 }
@@ -190,6 +250,7 @@ pub(super) struct Operation {
     offset: u64,
     len: u64,
     msync_argument: u64,
+    class: WriteClass,
 }
 
 // Saturation is explicit, never silent wrapping. u64 fields are JSON-friendly.
@@ -221,6 +282,7 @@ pub(super) fn attempt(mapping: &Mapping, kind: Kind, offset: usize, len: usize) 
         offset: offset as u64,
         len: len as u64,
         msync_argument: 0,
+        class: WRITE_CLASS.get(),
     };
     if !ACTIVE.load(Ordering::Acquire) {
         return operation;
@@ -255,6 +317,17 @@ pub(super) fn attempt(mapping: &Mapping, kind: Kind, offset: usize, len: usize) 
         Kind::Write => {
             count!(c, write_attempted_calls, 1);
             count!(c, write_attempted_bytes, operation.len);
+            let class = &mut c.by_class[operation.class as usize];
+            add(
+                &mut class.write_attempted_calls,
+                1,
+                &mut c.counter_overflowed,
+            );
+            add(
+                &mut class.write_attempted_bytes,
+                operation.len,
+                &mut c.counter_overflowed,
+            );
         }
         Kind::Read => {
             count!(c, read_attempted_calls, 1);
@@ -327,6 +400,17 @@ impl Operation {
             Kind::Write => {
                 count!(c, write_successful_calls, 1);
                 count!(c, write_successful_bytes, self.len);
+                let class = &mut c.by_class[self.class as usize];
+                add(
+                    &mut class.write_successful_calls,
+                    1,
+                    &mut c.counter_overflowed,
+                );
+                add(
+                    &mut class.write_successful_bytes,
+                    self.len,
+                    &mut c.counter_overflowed,
+                );
             }
             Kind::Read => {
                 count!(c, read_successful_calls, 1);

@@ -1,0 +1,479 @@
+{
+  "format": "transaction-gc-completion-sparse-fixture-v2-v1",
+  "status": "PASS",
+  "scope": "Final compiled common-source closure is recorded in 2026-10-27-gc-completion-runtime.json and 2026-10-27-gc-completion-sources.json. This artifact verifies terminal runner records, raw ledger/log hashes, compiled-source manifest bindings, the exact fixture-only source transition, and sparse identity/floor/cycle/reopen ledger checks; it does not independently rerun the runtime.",
+  "runs": [
+    {
+      "label": "sparse-default",
+      "mode": "default",
+      "exit_code": 0,
+      "elapsed_seconds": 14.258249014616013,
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--",
+        "runtime::transaction::durable_gc_sparse_measurement_tests::durable_gc_sparse_numeric_id_measurements",
+        "--ignored",
+        "--exact",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "environment": {
+        "CARGO_NET_OFFLINE": "true",
+        "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target",
+        "CARGO_BUILD_JOBS": "4",
+        "WASMTIME_GC_SPARSE_ROUNDS": "6",
+        "WASMTIME_GC_SPARSE_LOG_BLOCKS": "256",
+        "WASMTIME_GC_SPARSE_LEDGER": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3-sparse-fixture-v2/sparse-default.jsonl",
+        "WASMTIME_GC_SPARSE_STORAGE_DIR": "/home/shisoft/.cache/wasmtime-gc-storage"
+      },
+      "ledger": {
+        "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3-sparse-fixture-v2/sparse-default.jsonl",
+        "sha256": "0719e84833892760fa82619219fb7ed34fb27735a98f28e1e6c2ba4ca650c079"
+      },
+      "log": {
+        "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3-sparse-fixture-v2/sparse-default.log",
+        "sha256": "cd69b53f8241977dca9f3714811e29e52ecb3685d7a9f08e7ee5adc33e4d1c1d"
+      },
+      "compiled_source_binding": {
+        "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3-sparse-fixture-v2/sparse-default-compiled-sources.json",
+        "sha256": "40b23987976f2212d50264d1bb4fb193e379e468a13743a593d2b2b3bba388fe",
+        "binary_sha256": "9e00b01b8ae7d411e0f91b580463a4b503198f7a60c67858ce97a9e2555cb996",
+        "input_count": 397
+      },
+      "binding_validation": {
+        "status": "terminal runner/artifact/manifest bindings verified",
+        "runner_index": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3-sparse-fixture-v2/sparse-runs.jsonl",
+        "runner_index_sha256_at_audit": "dd58796459d58a5ce5ecbbb027ad42900a60895f9d311134b1b26de98cb13cf1",
+        "current_inputs_rehashed": false,
+        "current_binary_rehashed": false
+      },
+      "scenarios": [
+        {
+          "case": "compact",
+          "numeric_ids": [
+            0,
+            1,
+            2
+          ],
+          "rounds": 6,
+          "live_objects": 3,
+          "resident_slot_candidates": 3,
+          "logical_slot_high_water": 3,
+          "exact_ids_values_distinct_cycle_closure_alias_and_cold_reopen_checks": true,
+          "gc_timing": {
+            "samples": 6,
+            "sum_ms": 540.980053,
+            "median_ms": 78.490416,
+            "maximum_ms": 129.565965
+          },
+          "cold_reopen_timing": {
+            "samples": 6,
+            "sum_ms": 43.030429,
+            "median_ms": 7.0567965,
+            "maximum_ms": 7.941431
+          },
+          "metadata_scan_timing": {
+            "samples": 6,
+            "sum_ms": 5.337795,
+            "median_ms": 0.8726445,
+            "maximum_ms": 0.982179
+          },
+          "root_materialization_timing": {
+            "samples": 6,
+            "sum_ms": 0.525298,
+            "median_ms": 0.084725,
+            "maximum_ms": 0.104139
+          },
+          "final_version_floors": {
+            "0": 2,
+            "1": 2,
+            "2": 2
+          },
+          "storage_final": {
+            "allocated_bytes": 1404928,
+            "files": [
+              {
+                "allocated_bytes": 1400832,
+                "logical_bytes": 134217728,
+                "name": "log"
+              },
+              {
+                "allocated_bytes": 4096,
+                "logical_bytes": 452,
+                "name": "log.module"
+              }
+            ],
+            "logical_bytes": 134218180,
+            "scope": "file length and Unix st_blocks * 512; neither is write traffic"
+          }
+        },
+        {
+          "case": "sparse",
+          "numeric_ids": [
+            0,
+            1048576,
+            1099511627776
+          ],
+          "rounds": 6,
+          "live_objects": 3,
+          "resident_slot_candidates": 3,
+          "logical_slot_high_water": 1099511627777,
+          "exact_ids_values_distinct_cycle_closure_alias_and_cold_reopen_checks": true,
+          "gc_timing": {
+            "samples": 6,
+            "sum_ms": 528.187609,
+            "median_ms": 74.688316,
+            "maximum_ms": 127.948227
+          },
+          "cold_reopen_timing": {
+            "samples": 6,
+            "sum_ms": 40.41844,
+            "median_ms": 6.768017,
+            "maximum_ms": 7.258161
+          },
+          "metadata_scan_timing": {
+            "samples": 6,
+            "sum_ms": 5.461013,
+            "median_ms": 0.818404,
+            "maximum_ms": 1.247668
+          },
+          "root_materialization_timing": {
+            "samples": 6,
+            "sum_ms": 0.463899,
+            "median_ms": 0.0713045,
+            "maximum_ms": 0.10089
+          },
+          "final_version_floors": {
+            "0": 2,
+            "1048576": 2,
+            "1099511627776": 2
+          },
+          "storage_final": {
+            "allocated_bytes": 1671168,
+            "files": [
+              {
+                "allocated_bytes": 1667072,
+                "logical_bytes": 134217728,
+                "name": "log"
+              },
+              {
+                "allocated_bytes": 4096,
+                "logical_bytes": 452,
+                "name": "log.module"
+              }
+            ],
+            "logical_bytes": 134218180,
+            "scope": "file length and Unix st_blocks * 512; neither is write traffic"
+          }
+        }
+      ],
+      "measurement_rows": 12,
+      "fixture_variant": "sparse-owned-primary-scan-v2",
+      "scan_admission": "existing live Store owned durable-log mapping; no ownerless Native open or repair; every round still drops all old Store state and cold reopens before validating exact identities/values/cycle/aliases"
+    },
+    {
+      "label": "sparse-mvcc",
+      "mode": "mvcc",
+      "exit_code": 0,
+      "elapsed_seconds": 14.850144025869668,
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--features",
+        "transaction-mvcc",
+        "--",
+        "runtime::transaction::durable_gc_sparse_measurement_tests::durable_gc_sparse_numeric_id_measurements",
+        "--ignored",
+        "--exact",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "environment": {
+        "CARGO_NET_OFFLINE": "true",
+        "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target",
+        "CARGO_BUILD_JOBS": "4",
+        "WASMTIME_GC_SPARSE_ROUNDS": "6",
+        "WASMTIME_GC_SPARSE_LOG_BLOCKS": "256",
+        "WASMTIME_GC_SPARSE_LEDGER": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3-sparse-fixture-v2/sparse-mvcc.jsonl",
+        "WASMTIME_GC_SPARSE_STORAGE_DIR": "/home/shisoft/.cache/wasmtime-gc-storage"
+      },
+      "ledger": {
+        "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3-sparse-fixture-v2/sparse-mvcc.jsonl",
+        "sha256": "778edf9f3cf70bd134237d171553688eabca476e73de1d76a8f3686cd877da5a"
+      },
+      "log": {
+        "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3-sparse-fixture-v2/sparse-mvcc.log",
+        "sha256": "bdee3b8abd439261693647bdb044dd744a51d97286159d7c6d055cc69b6e54b1"
+      },
+      "compiled_source_binding": {
+        "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3-sparse-fixture-v2/sparse-mvcc-compiled-sources.json",
+        "sha256": "10d760e614849f07381a99a3765fcf333688cc64da304a43490a1c66193a83f2",
+        "binary_sha256": "1540bcd535e336ef63271f805d455de637155bdba928e079c536d0fc080a60c2",
+        "input_count": 403
+      },
+      "binding_validation": {
+        "status": "terminal runner/artifact/manifest bindings verified",
+        "runner_index": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3-sparse-fixture-v2/sparse-runs.jsonl",
+        "runner_index_sha256_at_audit": "dd58796459d58a5ce5ecbbb027ad42900a60895f9d311134b1b26de98cb13cf1",
+        "current_inputs_rehashed": false,
+        "current_binary_rehashed": false
+      },
+      "scenarios": [
+        {
+          "case": "compact",
+          "numeric_ids": [
+            0,
+            1,
+            2
+          ],
+          "rounds": 6,
+          "live_objects": 3,
+          "resident_slot_candidates": 3,
+          "logical_slot_high_water": 3,
+          "exact_ids_values_distinct_cycle_closure_alias_and_cold_reopen_checks": true,
+          "gc_timing": {
+            "samples": 6,
+            "sum_ms": 516.103311,
+            "median_ms": 73.177642,
+            "maximum_ms": 121.541675
+          },
+          "cold_reopen_timing": {
+            "samples": 6,
+            "sum_ms": 39.070113,
+            "median_ms": 6.496197,
+            "maximum_ms": 6.997492
+          },
+          "metadata_scan_timing": {
+            "samples": 6,
+            "sum_ms": 5.404514,
+            "median_ms": 0.808654,
+            "maximum_ms": 1.309158
+          },
+          "root_materialization_timing": {
+            "samples": 6,
+            "sum_ms": 0.460838,
+            "median_ms": 0.0729,
+            "maximum_ms": 0.099489
+          },
+          "final_version_floors": {
+            "0": 2,
+            "1": 2,
+            "2": 2
+          },
+          "storage_final": {
+            "allocated_bytes": 1404928,
+            "files": [
+              {
+                "allocated_bytes": 1400832,
+                "logical_bytes": 134217728,
+                "name": "log"
+              },
+              {
+                "allocated_bytes": 4096,
+                "logical_bytes": 452,
+                "name": "log.module"
+              }
+            ],
+            "logical_bytes": 134218180,
+            "scope": "file length and Unix st_blocks * 512; neither is write traffic"
+          }
+        },
+        {
+          "case": "sparse",
+          "numeric_ids": [
+            0,
+            1048576,
+            1099511627776
+          ],
+          "rounds": 6,
+          "live_objects": 3,
+          "resident_slot_candidates": 3,
+          "logical_slot_high_water": 1099511627777,
+          "exact_ids_values_distinct_cycle_closure_alias_and_cold_reopen_checks": true,
+          "gc_timing": {
+            "samples": 6,
+            "sum_ms": 525.99639,
+            "median_ms": 76.152579,
+            "maximum_ms": 120.731435
+          },
+          "cold_reopen_timing": {
+            "samples": 6,
+            "sum_ms": 39.051963,
+            "median_ms": 6.531662,
+            "maximum_ms": 6.776352
+          },
+          "metadata_scan_timing": {
+            "samples": 6,
+            "sum_ms": 4.856564,
+            "median_ms": 0.797589,
+            "maximum_ms": 0.869849
+          },
+          "root_materialization_timing": {
+            "samples": 6,
+            "sum_ms": 0.44514,
+            "median_ms": 0.07137,
+            "maximum_ms": 0.08484
+          },
+          "final_version_floors": {
+            "0": 2,
+            "1048576": 2,
+            "1099511627776": 2
+          },
+          "storage_final": {
+            "allocated_bytes": 1671168,
+            "files": [
+              {
+                "allocated_bytes": 1667072,
+                "logical_bytes": 134217728,
+                "name": "log"
+              },
+              {
+                "allocated_bytes": 4096,
+                "logical_bytes": 452,
+                "name": "log.module"
+              }
+            ],
+            "logical_bytes": 134218180,
+            "scope": "file length and Unix st_blocks * 512; neither is write traffic"
+          }
+        }
+      ],
+      "measurement_rows": 12,
+      "fixture_variant": "sparse-owned-primary-scan-v2",
+      "scan_admission": "existing live Store owned durable-log mapping; no ownerless Native open or repair; every round still drops all old Store state and cold reopens before validating exact identities/values/cycle/aliases"
+    }
+  ],
+  "source_variant_transition": [
+    {
+      "mode": "default",
+      "before_manifest": {
+        "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/sparse-default-compiled-sources.json",
+        "sha256": "8b5345bdc7527e70c226f09309c0ec1aef7b43fece9ebc68ffaa51ea26fb3446",
+        "binary_sha256": "be9e1ec8d357963814bf198f122a399f7763935f6fb373a380fc21e500cda399",
+        "input_count": 397
+      },
+      "after_manifest": {
+        "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3-sparse-fixture-v2/sparse-default-compiled-sources.json",
+        "sha256": "40b23987976f2212d50264d1bb4fb193e379e468a13743a593d2b2b3bba388fe",
+        "binary_sha256": "9e00b01b8ae7d411e0f91b580463a4b503198f7a60c67858ce97a9e2555cb996",
+        "input_count": 397
+      },
+      "changed_inputs": {
+        "crates/wasmtime/src/runtime/transaction/durable_gc_sparse_measurement_tests.rs": {
+          "before": "cb49f4522aef7735a53baad85f075f43d99c1162e5970f301b6022e61eb7b634",
+          "after": "e5d74ca867d0d7316dd54396a2f253f7d529c4284c294c8e86a9136ffcc76065"
+        }
+      },
+      "all_other_compiled_inputs_identical": true,
+      "production_input_changes": [],
+      "pre_rebuild_binary_verification_marker": {
+        "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/before-sparse-fixture-rebuild.json",
+        "sha256": "b1244473510928f5e053b80c450cc0c0494bcbb6da62cbd578e379a8ab357850"
+      }
+    },
+    {
+      "mode": "mvcc",
+      "before_manifest": {
+        "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/online-mvcc-compiled-sources.json",
+        "sha256": "6fd6fa07fb372bdf8e435a1cf5d6e3547e22a1a46c6c205f5ac726b9b8a30bab",
+        "binary_sha256": "e80d6dc4cb0eb9ec184c97a5534a9cfec2b15246f6f111b91d906fbd443720ae",
+        "input_count": 403
+      },
+      "after_manifest": {
+        "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3-sparse-fixture-v2/sparse-mvcc-compiled-sources.json",
+        "sha256": "10d760e614849f07381a99a3765fcf333688cc64da304a43490a1c66193a83f2",
+        "binary_sha256": "1540bcd535e336ef63271f805d455de637155bdba928e079c536d0fc080a60c2",
+        "input_count": 403
+      },
+      "changed_inputs": {
+        "crates/wasmtime/src/runtime/transaction/durable_gc_sparse_measurement_tests.rs": {
+          "before": "cb49f4522aef7735a53baad85f075f43d99c1162e5970f301b6022e61eb7b634",
+          "after": "e5d74ca867d0d7316dd54396a2f253f7d529c4284c294c8e86a9136ffcc76065"
+        }
+      },
+      "all_other_compiled_inputs_identical": true,
+      "production_input_changes": [],
+      "pre_rebuild_binary_verification_marker": {
+        "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/before-sparse-fixture-rebuild.json",
+        "sha256": "b1244473510928f5e053b80c450cc0c0494bcbb6da62cbd578e379a8ab357850"
+      }
+    }
+  ],
+  "production_inputs_unchanged_from_qualified_v3": true,
+  "earlier_current_production_datasets_remain_bound_to_original_test_binary_variant": true,
+  "historical_failed_prefix": {
+    "record": {
+      "label": "sparse-default",
+      "mode": "default",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--",
+        "runtime::transaction::durable_gc_sparse_measurement_tests::durable_gc_sparse_numeric_id_measurements",
+        "--ignored",
+        "--exact",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "compiled_source_binding": {
+        "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/sparse-default-compiled-sources.json",
+        "sha256": "8b5345bdc7527e70c226f09309c0ec1aef7b43fece9ebc68ffaa51ea26fb3446",
+        "binary_sha256": "be9e1ec8d357963814bf198f122a399f7763935f6fb373a380fc21e500cda399",
+        "input_count": 397
+      },
+      "environment": {
+        "CARGO_NET_OFFLINE": "true",
+        "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target",
+        "CARGO_BUILD_JOBS": "4",
+        "WASMTIME_GC_SPARSE_ROUNDS": "6",
+        "WASMTIME_GC_SPARSE_LOG_BLOCKS": "256",
+        "WASMTIME_GC_SPARSE_LEDGER": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/sparse-default.jsonl",
+        "WASMTIME_GC_SPARSE_STORAGE_DIR": "/home/shisoft/.cache/wasmtime-gc-storage"
+      },
+      "exit_code": 101,
+      "complete": false,
+      "profile_valid": true,
+      "elapsed_seconds": 0.49452882818877697,
+      "ledger": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/sparse-default.jsonl",
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/sparse-default.log",
+      "log_sha256": "0e956f5c6666f3b49bbaec3d03b64636a13710d3d1c5057e9ef88317dab8c68d",
+      "ledger_sha256": "bc5412f19e7dcebf64e75d041c9b3bb70c3c8bfe56a971e16dc748c2d571b403",
+      "measurement_rows": 0,
+      "scenario_summaries": 0
+    },
+    "evidence": "2026-10-27-completion-v3-sparse-initial-failure.json",
+    "status": "FAILED ownerless inspection fixture; zero measurement rows; NOT included in passing results"
+  },
+  "auditors": {
+    "/tmp/transaction-gc-completion-v3-audit.py": "80eb821efcedd820cacf38165902ab636f45e4d2b679c4f05572beb96298161a",
+    "/tmp/transaction-gc-online-retention-summary.py": "118af3420f81ac99a7d408e4fafb181151f5fb68b0eb1f3b2d6a43635275ea6e"
+  },
+  "filesystem_context": {
+    "storage_directory": "/home/shisoft/.cache/wasmtime-gc-storage",
+    "observed_type": "ext4",
+    "source": "/dev/nvme2n1p2",
+    "mount": "/"
+  },
+  "limits": [
+    "Finite real-file, three-node ring, exact sparse IDs and six rounds per case/mode; not a complete fault or arbitrary-graph exploration.",
+    "Fixture-only scan now uses existing owned primary mapping; metadata scan timing excludes Native reopen/allocator repair. Actual public Store cold reopen remains separately measured and checked every round.",
+    "Source manifest input sets/recorded hashes compared, not duplicated. Final common-source closure resides in the referenced completion source evidence.",
+    "Requested heap/component-RAM and device traffic are unmeasured by this sparse fixture."
+  ]
+}

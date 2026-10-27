@@ -1,0 +1,2296 @@
+{
+  "format": "transaction-gc-memory-costs-v1",
+  "qualification_directory": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3",
+  "status": "complete_12_valid_profiles",
+  "definitions": {
+    "units": "requested bytes; usable-size disabled",
+    "origins": "allocation origin; realloc preserves origin; Resident is partial explicit TLS tagging",
+    "window_peak": "total tracked live Rust heap during window, including preexisting state; above_entry is net growth, not isolated scratch",
+    "peaks": "hook-lifetime envelope, not physical/RSS; do not sum independent origin peaks",
+    "final_lifecycle": "after Store drop, before Engine drop; unscoped Application includes harness/JIT",
+    "retained_gc": "may include moved-in resident allocations; not pure workspace",
+    "runtime_directory_entries": "existing shared Runtime RAM inventory of persistent objects; not an additional durable lookup directory",
+    "instrumentation": "static pointer table separately reported; no production RAM cap"
+  },
+  "online": [
+    {
+      "mode": "default",
+      "ledger": {
+        "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/online-default.jsonl",
+        "sha256": "206005d6374e5ec8de67daa3bce53afd45933b2630f739ee25d18714add3a35e"
+      },
+      "populations": [
+        {
+          "population": 32,
+          "rounds": 40,
+          "same_store_instance_all_rounds": true,
+          "final_counts": {
+            "directory_entries": 32,
+            "directory_reservations": 0,
+            "next_object_index": 192,
+            "object_granule_versions": 1,
+            "object_versions": 32,
+            "other_granule_versions": 2
+          },
+          "cell_pool": 96,
+          "free_cells": 64,
+          "final_requested_live_delta_from_initial": 46048,
+          "final_online_origin_current": {
+            "unscoped_application_harness_jit": 3015901,
+            "gc": 258928,
+            "recovery": 0,
+            "resident": 2392440
+          },
+          "generation_reuse": {
+            "distinct_reused_block_keys": 37,
+            "observed_generation_advances": 789,
+            "observer_tracked_block_keys": 256,
+            "scope": "same durable incarnation/region/block across observations; generation advances, not inferred file growth or device writes"
+          }
+        },
+        {
+          "population": 128,
+          "rounds": 40,
+          "same_store_instance_all_rounds": true,
+          "final_counts": {
+            "directory_entries": 128,
+            "directory_reservations": 0,
+            "next_object_index": 288,
+            "object_granule_versions": 1,
+            "object_versions": 128,
+            "other_granule_versions": 2
+          },
+          "cell_pool": 384,
+          "free_cells": 256,
+          "final_requested_live_delta_from_initial": 139344,
+          "final_online_origin_current": {
+            "unscoped_application_harness_jit": 3036565,
+            "gc": 384960,
+            "recovery": 192,
+            "resident": 2487608
+          },
+          "generation_reuse": {
+            "distinct_reused_block_keys": 61,
+            "observed_generation_advances": 669,
+            "observer_tracked_block_keys": 256,
+            "scope": "same durable incarnation/region/block across observations; generation advances, not inferred file growth or device writes"
+          }
+        }
+      ],
+      "final_origin_current": {
+        "unscoped_application_harness_jit": 2402431,
+        "gc": 0,
+        "recovery": 544,
+        "resident": 0
+      }
+    },
+    {
+      "mode": "mvcc",
+      "ledger": {
+        "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/online-mvcc.jsonl",
+        "sha256": "511b776b77fda209c8b4320e9f7c4298c91b75ca2b8cca208a5cdd093d71e858"
+      },
+      "populations": [
+        {
+          "population": 32,
+          "rounds": 40,
+          "same_store_instance_all_rounds": true,
+          "final_counts": {
+            "directory_entries": 32,
+            "directory_reservations": 0,
+            "next_object_index": 192,
+            "object_granule_versions": 1,
+            "object_versions": 32,
+            "other_granule_versions": 2
+          },
+          "cell_pool": 96,
+          "free_cells": 64,
+          "final_requested_live_delta_from_initial": 46048,
+          "final_online_origin_current": {
+            "unscoped_application_harness_jit": 3032191,
+            "gc": 258928,
+            "recovery": 0,
+            "resident": 2392440
+          },
+          "generation_reuse": {
+            "distinct_reused_block_keys": 37,
+            "observed_generation_advances": 789,
+            "observer_tracked_block_keys": 256,
+            "scope": "same durable incarnation/region/block across observations; generation advances, not inferred file growth or device writes"
+          }
+        },
+        {
+          "population": 128,
+          "rounds": 40,
+          "same_store_instance_all_rounds": true,
+          "final_counts": {
+            "directory_entries": 128,
+            "directory_reservations": 0,
+            "next_object_index": 288,
+            "object_granule_versions": 1,
+            "object_versions": 128,
+            "other_granule_versions": 2
+          },
+          "cell_pool": 384,
+          "free_cells": 256,
+          "final_requested_live_delta_from_initial": 139344,
+          "final_online_origin_current": {
+            "unscoped_application_harness_jit": 3052855,
+            "gc": 384960,
+            "recovery": 192,
+            "resident": 2487608
+          },
+          "generation_reuse": {
+            "distinct_reused_block_keys": 61,
+            "observed_generation_advances": 669,
+            "observer_tracked_block_keys": 256,
+            "scope": "same durable incarnation/region/block across observations; generation advances, not inferred file growth or device writes"
+          }
+        }
+      ],
+      "final_origin_current": {
+        "unscoped_application_harness_jit": 2416297,
+        "gc": 0,
+        "recovery": 544,
+        "resident": 0
+      }
+    }
+  ],
+  "memory_cells": [
+    {
+      "mode": "default",
+      "backend": "file",
+      "population": 32,
+      "runner": {
+        "label": "memory-default-file-32",
+        "mode": "default",
+        "command": [
+          "cargo",
+          "test",
+          "-p",
+          "wasmtime",
+          "--lib",
+          "--offline",
+          "-j4",
+          "--",
+          "runtime::transaction::durable_gc_measurement_tests::physical::stress::durable_gc_physical_stress",
+          "--ignored",
+          "--exact",
+          "--nocapture",
+          "--test-threads=1"
+        ],
+        "compiled_source_binding": {
+          "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-default-file-32-compiled-sources.json",
+          "sha256": "8b5345bdc7527e70c226f09309c0ec1aef7b43fece9ebc68ffaa51ea26fb3446",
+          "binary_sha256": "be9e1ec8d357963814bf198f122a399f7763935f6fb373a380fc21e500cda399",
+          "input_count": 397
+        },
+        "environment": {
+          "CARGO_NET_OFFLINE": "true",
+          "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target",
+          "CARGO_BUILD_JOBS": "4",
+          "WASMTIME_GC_MEASURE_SIZES": "32",
+          "WASMTIME_GC_MEASURE_ROUNDS": "4",
+          "WASMTIME_GC_MEASURE_LOG_BLOCKS": "256",
+          "WASMTIME_GC_MEASURE_MAX_SLICES": "0",
+          "WASMTIME_GC_MEASURE_STRESS_BACKENDS": "file",
+          "WASMTIME_GC_MEASURE_PROFILE": "1",
+          "WASMTIME_GC_MEASURE_LEDGER": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-default-file-32.jsonl",
+          "WASMTIME_GC_MEASURE_STORAGE_DIR": "/home/shisoft/.cache/wasmtime-gc-storage"
+        },
+        "exit_code": 0,
+        "complete": true,
+        "profile_valid": true,
+        "elapsed_seconds": 4.611386528238654,
+        "ledger": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-default-file-32.jsonl",
+        "log": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-default-file-32.log",
+        "log_sha256": "b783b08200ec9f8b844b117fff8bf1bc73b1ffc3f01b695fbdd57118afc100b7",
+        "ledger_sha256": "54076854363d8515b0aa2b48dc9ccc8ebefcdb0b4e620f8ee31fe9b3772dee8b",
+        "measurement_rows": 4,
+        "scenario_summaries": 1
+      },
+      "ledger": {
+        "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-default-file-32.jsonl",
+        "sha256": "54076854363d8515b0aa2b48dc9ccc8ebefcdb0b4e620f8ee31fe9b3772dee8b"
+      },
+      "run": {
+        "format": "transaction-gc-physical-stress-v1",
+        "settings": {
+          "array_factor": 16,
+          "cases": [
+            "unchanged_heap",
+            "few_updates",
+            "root_removal",
+            "churn",
+            "large_roots",
+            "large_array",
+            "cycle_graph"
+          ],
+          "gc": {
+            "max_slices": null,
+            "metadata_cache_bytes": null,
+            "metadata_work": 16384,
+            "slice_bytes": 65536,
+            "slice_work": 1024,
+            "slices_per_batch": 8
+          },
+          "log_block_bytes": 524288,
+          "log_blocks": 256,
+          "max_calls": 100000,
+          "rounds": 4,
+          "seed": 1,
+          "sizes": [
+            32
+          ],
+          "updates": 2
+        },
+        "compiled_relevant_features": [
+          "std",
+          "runtime",
+          "cranelift",
+          "wat",
+          "gc",
+          "gc-copying",
+          "gc-drc",
+          "gc-null",
+          "transaction",
+          "transaction-cc-lockbased"
+        ],
+        "test_binary": "/home/shisoft/Dropbox/Code/Research/wasmtime/target/debug/build/wasmtime/a5b5994cc8517458/out/wasmtime-a5b5994cc8517458",
+        "source_commit_at_execution": "a51209150560a3b31f6269843703bc910671b052",
+        "runner_provenance": null,
+        "provenance": null
+      },
+      "source_was_dirty": true,
+      "source_status_sha256": "e924a9f3403699dd68a4acb45c7b374f329edafde55fce61da1f5962add849c5",
+      "final_requested": {
+        "cumulative": 271617497,
+        "current": 2429547,
+        "freed": 269187950,
+        "peak": 6532054
+      },
+      "final_origin_current": {
+        "unscoped_application_harness_jit": 2429195,
+        "gc": 0,
+        "recovery": 352,
+        "resident": 0
+      },
+      "phases": {
+        "unscoped_application_harness_jit": {
+          "origin_requested": {
+            "cumulative": 173478692,
+            "current": 2429195,
+            "freed": 171049497,
+            "peak": 3902318
+          },
+          "windows_requested": {
+            "completed": 1,
+            "peak_live_requested": 6532054,
+            "peak_requested_above_entry": 6532054
+          }
+        },
+        "gc": {
+          "origin_requested": {
+            "cumulative": 73068897,
+            "current": 0,
+            "freed": 73068897,
+            "peak": 799866
+          },
+          "windows_requested": {
+            "completed": 5,
+            "peak_live_requested": 6487505,
+            "peak_requested_above_entry": 783418
+          }
+        },
+        "recovery": {
+          "origin_requested": {
+            "cumulative": 15457236,
+            "current": 352,
+            "freed": 15456884,
+            "peak": 1122509
+          },
+          "windows_requested": {
+            "completed": 4,
+            "peak_live_requested": 3956521,
+            "peak_requested_above_entry": 1122157
+          }
+        },
+        "resident": {
+          "origin_requested": {
+            "cumulative": 9612672,
+            "current": 0,
+            "freed": 9612672,
+            "peak": 2402680
+          },
+          "windows_requested": {
+            "completed": 0,
+            "peak_live_requested": 0,
+            "peak_requested_above_entry": 0
+          }
+        }
+      },
+      "instrumentation_storage_bytes": 12587312
+    },
+    {
+      "mode": "default",
+      "backend": "file",
+      "population": 128,
+      "runner": {
+        "label": "memory-default-file-128",
+        "mode": "default",
+        "command": [
+          "cargo",
+          "test",
+          "-p",
+          "wasmtime",
+          "--lib",
+          "--offline",
+          "-j4",
+          "--",
+          "runtime::transaction::durable_gc_measurement_tests::physical::stress::durable_gc_physical_stress",
+          "--ignored",
+          "--exact",
+          "--nocapture",
+          "--test-threads=1"
+        ],
+        "compiled_source_binding": {
+          "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-default-file-128-compiled-sources.json",
+          "sha256": "8b5345bdc7527e70c226f09309c0ec1aef7b43fece9ebc68ffaa51ea26fb3446",
+          "binary_sha256": "be9e1ec8d357963814bf198f122a399f7763935f6fb373a380fc21e500cda399",
+          "input_count": 397
+        },
+        "environment": {
+          "CARGO_NET_OFFLINE": "true",
+          "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target",
+          "CARGO_BUILD_JOBS": "4",
+          "WASMTIME_GC_MEASURE_SIZES": "128",
+          "WASMTIME_GC_MEASURE_ROUNDS": "4",
+          "WASMTIME_GC_MEASURE_LOG_BLOCKS": "256",
+          "WASMTIME_GC_MEASURE_MAX_SLICES": "0",
+          "WASMTIME_GC_MEASURE_STRESS_BACKENDS": "file",
+          "WASMTIME_GC_MEASURE_PROFILE": "1",
+          "WASMTIME_GC_MEASURE_LEDGER": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-default-file-128.jsonl",
+          "WASMTIME_GC_MEASURE_STORAGE_DIR": "/home/shisoft/.cache/wasmtime-gc-storage"
+        },
+        "exit_code": 0,
+        "complete": true,
+        "profile_valid": true,
+        "elapsed_seconds": 10.518077553249896,
+        "ledger": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-default-file-128.jsonl",
+        "log": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-default-file-128.log",
+        "log_sha256": "960c22738e6f8f6aeb074721f7fff2e785da935ec71feebb78c9fb50c8e79b11",
+        "ledger_sha256": "806b43493c4809bde77f57151ad32ba05af578be089b753ec1a1f507dd5eea04",
+        "measurement_rows": 4,
+        "scenario_summaries": 1
+      },
+      "ledger": {
+        "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-default-file-128.jsonl",
+        "sha256": "806b43493c4809bde77f57151ad32ba05af578be089b753ec1a1f507dd5eea04"
+      },
+      "run": {
+        "format": "transaction-gc-physical-stress-v1",
+        "settings": {
+          "array_factor": 16,
+          "cases": [
+            "unchanged_heap",
+            "few_updates",
+            "root_removal",
+            "churn",
+            "large_roots",
+            "large_array",
+            "cycle_graph"
+          ],
+          "gc": {
+            "max_slices": null,
+            "metadata_cache_bytes": null,
+            "metadata_work": 16384,
+            "slice_bytes": 65536,
+            "slice_work": 1024,
+            "slices_per_batch": 8
+          },
+          "log_block_bytes": 524288,
+          "log_blocks": 256,
+          "max_calls": 100000,
+          "rounds": 4,
+          "seed": 1,
+          "sizes": [
+            128
+          ],
+          "updates": 2
+        },
+        "compiled_relevant_features": [
+          "std",
+          "runtime",
+          "cranelift",
+          "wat",
+          "gc",
+          "gc-copying",
+          "gc-drc",
+          "gc-null",
+          "transaction",
+          "transaction-cc-lockbased"
+        ],
+        "test_binary": "/home/shisoft/Dropbox/Code/Research/wasmtime/target/debug/build/wasmtime/a5b5994cc8517458/out/wasmtime-a5b5994cc8517458",
+        "source_commit_at_execution": "a51209150560a3b31f6269843703bc910671b052",
+        "runner_provenance": null,
+        "provenance": null
+      },
+      "source_was_dirty": true,
+      "source_status_sha256": "e924a9f3403699dd68a4acb45c7b374f329edafde55fce61da1f5962add849c5",
+      "final_requested": {
+        "cumulative": 930682742,
+        "current": 2424312,
+        "freed": 928258430,
+        "peak": 6690390
+      },
+      "final_origin_current": {
+        "unscoped_application_harness_jit": 2423960,
+        "gc": 0,
+        "recovery": 352,
+        "resident": 0
+      },
+      "phases": {
+        "unscoped_application_harness_jit": {
+          "origin_requested": {
+            "cumulative": 684332593,
+            "current": 2423960,
+            "freed": 681908633,
+            "peak": 3903843
+          },
+          "windows_requested": {
+            "completed": 1,
+            "peak_live_requested": 6690390,
+            "peak_requested_above_entry": 6690390
+          }
+        },
+        "gc": {
+          "origin_requested": {
+            "cumulative": 209122721,
+            "current": 0,
+            "freed": 209122721,
+            "peak": 923514
+          },
+          "windows_requested": {
+            "completed": 5,
+            "peak_live_requested": 6690390,
+            "peak_requested_above_entry": 854842
+          }
+        },
+        "recovery": {
+          "origin_requested": {
+            "cumulative": 27108340,
+            "current": 352,
+            "freed": 27107988,
+            "peak": 1169357
+          },
+          "windows_requested": {
+            "completed": 4,
+            "peak_live_requested": 3998902,
+            "peak_requested_above_entry": 1169005
+          }
+        },
+        "resident": {
+          "origin_requested": {
+            "cumulative": 10119088,
+            "current": 0,
+            "freed": 10119088,
+            "peak": 2528568
+          },
+          "windows_requested": {
+            "completed": 0,
+            "peak_live_requested": 0,
+            "peak_requested_above_entry": 0
+          }
+        }
+      },
+      "instrumentation_storage_bytes": 12587312
+    },
+    {
+      "mode": "default",
+      "backend": "file",
+      "population": 512,
+      "runner": {
+        "label": "memory-default-file-512",
+        "mode": "default",
+        "command": [
+          "cargo",
+          "test",
+          "-p",
+          "wasmtime",
+          "--lib",
+          "--offline",
+          "-j4",
+          "--",
+          "runtime::transaction::durable_gc_measurement_tests::physical::stress::durable_gc_physical_stress",
+          "--ignored",
+          "--exact",
+          "--nocapture",
+          "--test-threads=1"
+        ],
+        "compiled_source_binding": {
+          "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-default-file-512-compiled-sources.json",
+          "sha256": "8b5345bdc7527e70c226f09309c0ec1aef7b43fece9ebc68ffaa51ea26fb3446",
+          "binary_sha256": "be9e1ec8d357963814bf198f122a399f7763935f6fb373a380fc21e500cda399",
+          "input_count": 397
+        },
+        "environment": {
+          "CARGO_NET_OFFLINE": "true",
+          "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target",
+          "CARGO_BUILD_JOBS": "4",
+          "WASMTIME_GC_MEASURE_SIZES": "512",
+          "WASMTIME_GC_MEASURE_ROUNDS": "4",
+          "WASMTIME_GC_MEASURE_LOG_BLOCKS": "256",
+          "WASMTIME_GC_MEASURE_MAX_SLICES": "0",
+          "WASMTIME_GC_MEASURE_STRESS_BACKENDS": "file",
+          "WASMTIME_GC_MEASURE_PROFILE": "1",
+          "WASMTIME_GC_MEASURE_LEDGER": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-default-file-512.jsonl",
+          "WASMTIME_GC_MEASURE_STORAGE_DIR": "/home/shisoft/.cache/wasmtime-gc-storage"
+        },
+        "exit_code": 0,
+        "complete": true,
+        "profile_valid": true,
+        "elapsed_seconds": 62.093048652634025,
+        "ledger": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-default-file-512.jsonl",
+        "log": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-default-file-512.log",
+        "log_sha256": "eeeafecb22dadd8b64cc1031f7a5c6b07d7a8523ff3743f62570537e5a6c371c",
+        "ledger_sha256": "8d1d3d9bbaab2ebed2b5cb2c9431a275579065fc5c6edd8c13c0f6706224f6c7",
+        "measurement_rows": 4,
+        "scenario_summaries": 1
+      },
+      "ledger": {
+        "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-default-file-512.jsonl",
+        "sha256": "8d1d3d9bbaab2ebed2b5cb2c9431a275579065fc5c6edd8c13c0f6706224f6c7"
+      },
+      "run": {
+        "format": "transaction-gc-physical-stress-v1",
+        "settings": {
+          "array_factor": 16,
+          "cases": [
+            "unchanged_heap",
+            "few_updates",
+            "root_removal",
+            "churn",
+            "large_roots",
+            "large_array",
+            "cycle_graph"
+          ],
+          "gc": {
+            "max_slices": null,
+            "metadata_cache_bytes": null,
+            "metadata_work": 16384,
+            "slice_bytes": 65536,
+            "slice_work": 1024,
+            "slices_per_batch": 8
+          },
+          "log_block_bytes": 524288,
+          "log_blocks": 256,
+          "max_calls": 100000,
+          "rounds": 4,
+          "seed": 1,
+          "sizes": [
+            512
+          ],
+          "updates": 2
+        },
+        "compiled_relevant_features": [
+          "std",
+          "runtime",
+          "cranelift",
+          "wat",
+          "gc",
+          "gc-copying",
+          "gc-drc",
+          "gc-null",
+          "transaction",
+          "transaction-cc-lockbased"
+        ],
+        "test_binary": "/home/shisoft/Dropbox/Code/Research/wasmtime/target/debug/build/wasmtime/a5b5994cc8517458/out/wasmtime-a5b5994cc8517458",
+        "source_commit_at_execution": "a51209150560a3b31f6269843703bc910671b052",
+        "runner_provenance": null,
+        "provenance": null
+      },
+      "source_was_dirty": true,
+      "source_status_sha256": "e924a9f3403699dd68a4acb45c7b374f329edafde55fce61da1f5962add849c5",
+      "final_requested": {
+        "cumulative": 7999309513,
+        "current": 2438037,
+        "freed": 7996871476,
+        "peak": 8894731
+      },
+      "final_origin_current": {
+        "unscoped_application_harness_jit": 2437685,
+        "gc": 0,
+        "recovery": 352,
+        "resident": 0
+      },
+      "phases": {
+        "unscoped_application_harness_jit": {
+          "origin_requested": {
+            "cumulative": 7157731614,
+            "current": 2437685,
+            "freed": 7155293929,
+            "peak": 4749569
+          },
+          "windows_requested": {
+            "completed": 1,
+            "peak_live_requested": 8894731,
+            "peak_requested_above_entry": 8894731
+          }
+        },
+        "gc": {
+          "origin_requested": {
+            "cumulative": 755753695,
+            "current": 0,
+            "freed": 755753695,
+            "peak": 2719986
+          },
+          "windows_requested": {
+            "completed": 5,
+            "peak_live_requested": 8894731,
+            "peak_requested_above_entry": 2460186
+          }
+        },
+        "recovery": {
+          "origin_requested": {
+            "cumulative": 73689116,
+            "current": 352,
+            "freed": 73688764,
+            "peak": 2176285
+          },
+          "windows_requested": {
+            "completed": 4,
+            "peak_live_requested": 5022627,
+            "peak_requested_above_entry": 2175933
+          }
+        },
+        "resident": {
+          "origin_requested": {
+            "cumulative": 12135088,
+            "current": 0,
+            "freed": 12135088,
+            "peak": 3030072
+          },
+          "windows_requested": {
+            "completed": 0,
+            "peak_live_requested": 0,
+            "peak_requested_above_entry": 0
+          }
+        }
+      },
+      "instrumentation_storage_bytes": 12587312
+    },
+    {
+      "mode": "default",
+      "backend": "multi",
+      "population": 32,
+      "runner": {
+        "label": "memory-default-multi-32",
+        "mode": "default",
+        "command": [
+          "cargo",
+          "test",
+          "-p",
+          "wasmtime",
+          "--lib",
+          "--offline",
+          "-j4",
+          "--",
+          "runtime::transaction::durable_gc_measurement_tests::physical::stress::durable_gc_physical_stress",
+          "--ignored",
+          "--exact",
+          "--nocapture",
+          "--test-threads=1"
+        ],
+        "compiled_source_binding": {
+          "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-default-multi-32-compiled-sources.json",
+          "sha256": "8b5345bdc7527e70c226f09309c0ec1aef7b43fece9ebc68ffaa51ea26fb3446",
+          "binary_sha256": "be9e1ec8d357963814bf198f122a399f7763935f6fb373a380fc21e500cda399",
+          "input_count": 397
+        },
+        "environment": {
+          "CARGO_NET_OFFLINE": "true",
+          "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target",
+          "CARGO_BUILD_JOBS": "4",
+          "WASMTIME_GC_MEASURE_SIZES": "32",
+          "WASMTIME_GC_MEASURE_ROUNDS": "4",
+          "WASMTIME_GC_MEASURE_LOG_BLOCKS": "256",
+          "WASMTIME_GC_MEASURE_MAX_SLICES": "0",
+          "WASMTIME_GC_MEASURE_STRESS_BACKENDS": "multi",
+          "WASMTIME_GC_MEASURE_PROFILE": "1",
+          "WASMTIME_GC_MEASURE_LEDGER": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-default-multi-32.jsonl",
+          "WASMTIME_GC_MEASURE_STORAGE_DIR": "/home/shisoft/.cache/wasmtime-gc-storage"
+        },
+        "exit_code": 0,
+        "complete": true,
+        "profile_valid": true,
+        "elapsed_seconds": 5.356885394081473,
+        "ledger": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-default-multi-32.jsonl",
+        "log": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-default-multi-32.log",
+        "log_sha256": "2e1d3d66b57f957cc2d52848c796ee26b50d76f224d7d1aab48509d79cf6ae44",
+        "ledger_sha256": "2ba114e980870e544f856a0f2fa938b55c93831c683e366f2d7757f30e35597a",
+        "measurement_rows": 4,
+        "scenario_summaries": 1
+      },
+      "ledger": {
+        "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-default-multi-32.jsonl",
+        "sha256": "2ba114e980870e544f856a0f2fa938b55c93831c683e366f2d7757f30e35597a"
+      },
+      "run": {
+        "format": "transaction-gc-physical-stress-v1",
+        "settings": {
+          "array_factor": 16,
+          "cases": [
+            "unchanged_heap",
+            "few_updates",
+            "root_removal",
+            "churn",
+            "large_roots",
+            "large_array",
+            "cycle_graph"
+          ],
+          "gc": {
+            "max_slices": null,
+            "metadata_cache_bytes": null,
+            "metadata_work": 16384,
+            "slice_bytes": 65536,
+            "slice_work": 1024,
+            "slices_per_batch": 8
+          },
+          "log_block_bytes": 524288,
+          "log_blocks": 256,
+          "max_calls": 100000,
+          "rounds": 4,
+          "seed": 1,
+          "sizes": [
+            32
+          ],
+          "updates": 2
+        },
+        "compiled_relevant_features": [
+          "std",
+          "runtime",
+          "cranelift",
+          "wat",
+          "gc",
+          "gc-copying",
+          "gc-drc",
+          "gc-null",
+          "transaction",
+          "transaction-cc-lockbased"
+        ],
+        "test_binary": "/home/shisoft/Dropbox/Code/Research/wasmtime/target/debug/build/wasmtime/a5b5994cc8517458/out/wasmtime-a5b5994cc8517458",
+        "source_commit_at_execution": "a51209150560a3b31f6269843703bc910671b052",
+        "runner_provenance": null,
+        "provenance": null
+      },
+      "source_was_dirty": true,
+      "source_status_sha256": "e924a9f3403699dd68a4acb45c7b374f329edafde55fce61da1f5962add849c5",
+      "final_requested": {
+        "cumulative": 390392911,
+        "current": 2418575,
+        "freed": 387974336,
+        "peak": 8021946
+      },
+      "final_origin_current": {
+        "unscoped_application_harness_jit": 2417919,
+        "gc": 0,
+        "recovery": 656,
+        "resident": 0
+      },
+      "phases": {
+        "unscoped_application_harness_jit": {
+          "origin_requested": {
+            "cumulative": 260124543,
+            "current": 2417919,
+            "freed": 257706624,
+            "peak": 5387402
+          },
+          "windows_requested": {
+            "completed": 1,
+            "peak_live_requested": 8021946,
+            "peak_requested_above_entry": 8021946
+          }
+        },
+        "gc": {
+          "origin_requested": {
+            "cumulative": 93864100,
+            "current": 0,
+            "freed": 93864100,
+            "peak": 1070442
+          },
+          "windows_requested": {
+            "completed": 5,
+            "peak_live_requested": 7107558,
+            "peak_requested_above_entry": 1069626
+          }
+        },
+        "recovery": {
+          "origin_requested": {
+            "cumulative": 26791516,
+            "current": 656,
+            "freed": 26790860,
+            "peak": 1673295
+          },
+          "windows_requested": {
+            "completed": 4,
+            "peak_live_requested": 4543249,
+            "peak_requested_above_entry": 1672639
+          }
+        },
+        "resident": {
+          "origin_requested": {
+            "cumulative": 9612752,
+            "current": 0,
+            "freed": 9612752,
+            "peak": 2402680
+          },
+          "windows_requested": {
+            "completed": 0,
+            "peak_live_requested": 0,
+            "peak_requested_above_entry": 0
+          }
+        }
+      },
+      "instrumentation_storage_bytes": 12587312
+    },
+    {
+      "mode": "default",
+      "backend": "multi",
+      "population": 128,
+      "runner": {
+        "label": "memory-default-multi-128",
+        "mode": "default",
+        "command": [
+          "cargo",
+          "test",
+          "-p",
+          "wasmtime",
+          "--lib",
+          "--offline",
+          "-j4",
+          "--",
+          "runtime::transaction::durable_gc_measurement_tests::physical::stress::durable_gc_physical_stress",
+          "--ignored",
+          "--exact",
+          "--nocapture",
+          "--test-threads=1"
+        ],
+        "compiled_source_binding": {
+          "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-default-multi-128-compiled-sources.json",
+          "sha256": "8b5345bdc7527e70c226f09309c0ec1aef7b43fece9ebc68ffaa51ea26fb3446",
+          "binary_sha256": "be9e1ec8d357963814bf198f122a399f7763935f6fb373a380fc21e500cda399",
+          "input_count": 397
+        },
+        "environment": {
+          "CARGO_NET_OFFLINE": "true",
+          "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target",
+          "CARGO_BUILD_JOBS": "4",
+          "WASMTIME_GC_MEASURE_SIZES": "128",
+          "WASMTIME_GC_MEASURE_ROUNDS": "4",
+          "WASMTIME_GC_MEASURE_LOG_BLOCKS": "256",
+          "WASMTIME_GC_MEASURE_MAX_SLICES": "0",
+          "WASMTIME_GC_MEASURE_STRESS_BACKENDS": "multi",
+          "WASMTIME_GC_MEASURE_PROFILE": "1",
+          "WASMTIME_GC_MEASURE_LEDGER": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-default-multi-128.jsonl",
+          "WASMTIME_GC_MEASURE_STORAGE_DIR": "/home/shisoft/.cache/wasmtime-gc-storage"
+        },
+        "exit_code": 0,
+        "complete": true,
+        "profile_valid": true,
+        "elapsed_seconds": 11.679397532716393,
+        "ledger": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-default-multi-128.jsonl",
+        "log": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-default-multi-128.log",
+        "log_sha256": "54632511f3fe42d08d1a4b97fb99aed720615fd82336762a2af0f0d217b20a5c",
+        "ledger_sha256": "08601997fc8bc326fadff2dfc04d538bc12c3d95e1c755cd1bf64c722b290752",
+        "measurement_rows": 4,
+        "scenario_summaries": 1
+      },
+      "ledger": {
+        "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-default-multi-128.jsonl",
+        "sha256": "08601997fc8bc326fadff2dfc04d538bc12c3d95e1c755cd1bf64c722b290752"
+      },
+      "run": {
+        "format": "transaction-gc-physical-stress-v1",
+        "settings": {
+          "array_factor": 16,
+          "cases": [
+            "unchanged_heap",
+            "few_updates",
+            "root_removal",
+            "churn",
+            "large_roots",
+            "large_array",
+            "cycle_graph"
+          ],
+          "gc": {
+            "max_slices": null,
+            "metadata_cache_bytes": null,
+            "metadata_work": 16384,
+            "slice_bytes": 65536,
+            "slice_work": 1024,
+            "slices_per_batch": 8
+          },
+          "log_block_bytes": 524288,
+          "log_blocks": 256,
+          "max_calls": 100000,
+          "rounds": 4,
+          "seed": 1,
+          "sizes": [
+            128
+          ],
+          "updates": 2
+        },
+        "compiled_relevant_features": [
+          "std",
+          "runtime",
+          "cranelift",
+          "wat",
+          "gc",
+          "gc-copying",
+          "gc-drc",
+          "gc-null",
+          "transaction",
+          "transaction-cc-lockbased"
+        ],
+        "test_binary": "/home/shisoft/Dropbox/Code/Research/wasmtime/target/debug/build/wasmtime/a5b5994cc8517458/out/wasmtime-a5b5994cc8517458",
+        "source_commit_at_execution": "a51209150560a3b31f6269843703bc910671b052",
+        "runner_provenance": null,
+        "provenance": null
+      },
+      "source_was_dirty": true,
+      "source_status_sha256": "e924a9f3403699dd68a4acb45c7b374f329edafde55fce61da1f5962add849c5",
+      "final_requested": {
+        "cumulative": 1078263037,
+        "current": 2427325,
+        "freed": 1075835712,
+        "peak": 8180160
+      },
+      "final_origin_current": {
+        "unscoped_application_harness_jit": 2426669,
+        "gc": 0,
+        "recovery": 656,
+        "resident": 0
+      },
+      "phases": {
+        "unscoped_application_harness_jit": {
+          "origin_requested": {
+            "cumulative": 796674613,
+            "current": 2426669,
+            "freed": 794247944,
+            "peak": 5400272
+          },
+          "windows_requested": {
+            "completed": 1,
+            "peak_live_requested": 8180160,
+            "peak_requested_above_entry": 8180160
+          }
+        },
+        "gc": {
+          "origin_requested": {
+            "cumulative": 230242492,
+            "current": 0,
+            "freed": 230242492,
+            "peak": 1100394
+          },
+          "windows_requested": {
+            "completed": 5,
+            "peak_live_requested": 7288308,
+            "peak_requested_above_entry": 1099578
+          }
+        },
+        "recovery": {
+          "origin_requested": {
+            "cumulative": 41226236,
+            "current": 656,
+            "freed": 41225580,
+            "peak": 1720143
+          },
+          "windows_requested": {
+            "completed": 4,
+            "peak_live_requested": 4600215,
+            "peak_requested_above_entry": 1719487
+          }
+        },
+        "resident": {
+          "origin_requested": {
+            "cumulative": 10119696,
+            "current": 0,
+            "freed": 10119696,
+            "peak": 2528568
+          },
+          "windows_requested": {
+            "completed": 0,
+            "peak_live_requested": 0,
+            "peak_requested_above_entry": 0
+          }
+        }
+      },
+      "instrumentation_storage_bytes": 12587312
+    },
+    {
+      "mode": "default",
+      "backend": "multi",
+      "population": 512,
+      "runner": {
+        "label": "memory-default-multi-512",
+        "mode": "default",
+        "command": [
+          "cargo",
+          "test",
+          "-p",
+          "wasmtime",
+          "--lib",
+          "--offline",
+          "-j4",
+          "--",
+          "runtime::transaction::durable_gc_measurement_tests::physical::stress::durable_gc_physical_stress",
+          "--ignored",
+          "--exact",
+          "--nocapture",
+          "--test-threads=1"
+        ],
+        "compiled_source_binding": {
+          "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-default-multi-512-compiled-sources.json",
+          "sha256": "8b5345bdc7527e70c226f09309c0ec1aef7b43fece9ebc68ffaa51ea26fb3446",
+          "binary_sha256": "be9e1ec8d357963814bf198f122a399f7763935f6fb373a380fc21e500cda399",
+          "input_count": 397
+        },
+        "environment": {
+          "CARGO_NET_OFFLINE": "true",
+          "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target",
+          "CARGO_BUILD_JOBS": "4",
+          "WASMTIME_GC_MEASURE_SIZES": "512",
+          "WASMTIME_GC_MEASURE_ROUNDS": "4",
+          "WASMTIME_GC_MEASURE_LOG_BLOCKS": "256",
+          "WASMTIME_GC_MEASURE_MAX_SLICES": "0",
+          "WASMTIME_GC_MEASURE_STRESS_BACKENDS": "multi",
+          "WASMTIME_GC_MEASURE_PROFILE": "1",
+          "WASMTIME_GC_MEASURE_LEDGER": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-default-multi-512.jsonl",
+          "WASMTIME_GC_MEASURE_STORAGE_DIR": "/home/shisoft/.cache/wasmtime-gc-storage"
+        },
+        "exit_code": 0,
+        "complete": true,
+        "profile_valid": true,
+        "elapsed_seconds": 65.16903191618621,
+        "ledger": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-default-multi-512.jsonl",
+        "log": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-default-multi-512.log",
+        "log_sha256": "4838b9c8eb3823bad708ec8407e2f68973db8b4c111570d5acca7b9c1b2a1634",
+        "ledger_sha256": "3b35d966fdfbbba88e718ffe877dfd921c468268a2b51763fa3fb3d4a863987e",
+        "measurement_rows": 4,
+        "scenario_summaries": 1
+      },
+      "ledger": {
+        "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-default-multi-512.jsonl",
+        "sha256": "3b35d966fdfbbba88e718ffe877dfd921c468268a2b51763fa3fb3d4a863987e"
+      },
+      "run": {
+        "format": "transaction-gc-physical-stress-v1",
+        "settings": {
+          "array_factor": 16,
+          "cases": [
+            "unchanged_heap",
+            "few_updates",
+            "root_removal",
+            "churn",
+            "large_roots",
+            "large_array",
+            "cycle_graph"
+          ],
+          "gc": {
+            "max_slices": null,
+            "metadata_cache_bytes": null,
+            "metadata_work": 16384,
+            "slice_bytes": 65536,
+            "slice_work": 1024,
+            "slices_per_batch": 8
+          },
+          "log_block_bytes": 524288,
+          "log_blocks": 256,
+          "max_calls": 100000,
+          "rounds": 4,
+          "seed": 1,
+          "sizes": [
+            512
+          ],
+          "updates": 2
+        },
+        "compiled_relevant_features": [
+          "std",
+          "runtime",
+          "cranelift",
+          "wat",
+          "gc",
+          "gc-copying",
+          "gc-drc",
+          "gc-null",
+          "transaction",
+          "transaction-cc-lockbased"
+        ],
+        "test_binary": "/home/shisoft/Dropbox/Code/Research/wasmtime/target/debug/build/wasmtime/a5b5994cc8517458/out/wasmtime-a5b5994cc8517458",
+        "source_commit_at_execution": "a51209150560a3b31f6269843703bc910671b052",
+        "runner_provenance": null,
+        "provenance": null
+      },
+      "source_was_dirty": true,
+      "source_status_sha256": "e924a9f3403699dd68a4acb45c7b374f329edafde55fce61da1f5962add849c5",
+      "final_requested": {
+        "cumulative": 8264190540,
+        "current": 2400598,
+        "freed": 8261789942,
+        "peak": 9564545
+      },
+      "final_origin_current": {
+        "unscoped_application_harness_jit": 2399942,
+        "gc": 0,
+        "recovery": 656,
+        "resident": 0
+      },
+      "phases": {
+        "unscoped_application_harness_jit": {
+          "origin_requested": {
+            "cumulative": 7373928687,
+            "current": 2399942,
+            "freed": 7371528745,
+            "peak": 6457705
+          },
+          "windows_requested": {
+            "completed": 1,
+            "peak_live_requested": 9564545,
+            "peak_requested_above_entry": 9564545
+          }
+        },
+        "gc": {
+          "origin_requested": {
+            "cumulative": 778974753,
+            "current": 0,
+            "freed": 778974753,
+            "peak": 2493448
+          },
+          "windows_requested": {
+            "completed": 5,
+            "peak_live_requested": 9473459,
+            "peak_requested_above_entry": 2482144
+          }
+        },
+        "recovery": {
+          "origin_requested": {
+            "cumulative": 99149868,
+            "current": 656,
+            "freed": 99149212,
+            "peak": 2731031
+          },
+          "windows_requested": {
+            "completed": 4,
+            "peak_live_requested": 5586848,
+            "peak_requested_above_entry": 2730375
+          }
+        },
+        "resident": {
+          "origin_requested": {
+            "cumulative": 12137232,
+            "current": 0,
+            "freed": 12137232,
+            "peak": 3030072
+          },
+          "windows_requested": {
+            "completed": 0,
+            "peak_live_requested": 0,
+            "peak_requested_above_entry": 0
+          }
+        }
+      },
+      "instrumentation_storage_bytes": 12587312
+    },
+    {
+      "mode": "mvcc",
+      "backend": "file",
+      "population": 32,
+      "runner": {
+        "label": "memory-mvcc-file-32",
+        "mode": "mvcc",
+        "command": [
+          "cargo",
+          "test",
+          "-p",
+          "wasmtime",
+          "--lib",
+          "--offline",
+          "-j4",
+          "--features",
+          "transaction-mvcc",
+          "--",
+          "runtime::transaction::durable_gc_measurement_tests::physical::stress::durable_gc_physical_stress",
+          "--ignored",
+          "--exact",
+          "--nocapture",
+          "--test-threads=1"
+        ],
+        "compiled_source_binding": {
+          "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-mvcc-file-32-compiled-sources.json",
+          "sha256": "6fd6fa07fb372bdf8e435a1cf5d6e3547e22a1a46c6c205f5ac726b9b8a30bab",
+          "binary_sha256": "e80d6dc4cb0eb9ec184c97a5534a9cfec2b15246f6f111b91d906fbd443720ae",
+          "input_count": 403
+        },
+        "environment": {
+          "CARGO_NET_OFFLINE": "true",
+          "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target",
+          "CARGO_BUILD_JOBS": "4",
+          "WASMTIME_GC_MEASURE_SIZES": "32",
+          "WASMTIME_GC_MEASURE_ROUNDS": "4",
+          "WASMTIME_GC_MEASURE_LOG_BLOCKS": "256",
+          "WASMTIME_GC_MEASURE_MAX_SLICES": "0",
+          "WASMTIME_GC_MEASURE_STRESS_BACKENDS": "file",
+          "WASMTIME_GC_MEASURE_PROFILE": "1",
+          "WASMTIME_GC_MEASURE_LEDGER": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-mvcc-file-32.jsonl",
+          "WASMTIME_GC_MEASURE_STORAGE_DIR": "/home/shisoft/.cache/wasmtime-gc-storage"
+        },
+        "exit_code": 0,
+        "complete": true,
+        "profile_valid": true,
+        "elapsed_seconds": 4.178072816692293,
+        "ledger": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-mvcc-file-32.jsonl",
+        "log": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-mvcc-file-32.log",
+        "log_sha256": "b07faeab10459255ece1325a2048728145c65c910331967d467f94d2385eede7",
+        "ledger_sha256": "c1d134c3d499fb41006b04cc6141a7c0332e002e76ade5f4db5718df9677e542",
+        "measurement_rows": 4,
+        "scenario_summaries": 1
+      },
+      "ledger": {
+        "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-mvcc-file-32.jsonl",
+        "sha256": "c1d134c3d499fb41006b04cc6141a7c0332e002e76ade5f4db5718df9677e542"
+      },
+      "run": {
+        "format": "transaction-gc-physical-stress-v1",
+        "settings": {
+          "array_factor": 16,
+          "cases": [
+            "unchanged_heap",
+            "few_updates",
+            "root_removal",
+            "churn",
+            "large_roots",
+            "large_array",
+            "cycle_graph"
+          ],
+          "gc": {
+            "max_slices": null,
+            "metadata_cache_bytes": null,
+            "metadata_work": 16384,
+            "slice_bytes": 65536,
+            "slice_work": 1024,
+            "slices_per_batch": 8
+          },
+          "log_block_bytes": 524288,
+          "log_blocks": 256,
+          "max_calls": 100000,
+          "rounds": 4,
+          "seed": 1,
+          "sizes": [
+            32
+          ],
+          "updates": 2
+        },
+        "compiled_relevant_features": [
+          "std",
+          "runtime",
+          "cranelift",
+          "wat",
+          "gc",
+          "gc-copying",
+          "gc-drc",
+          "gc-null",
+          "transaction",
+          "transaction-mvcc",
+          "transaction-cc-lockbased"
+        ],
+        "test_binary": "/home/shisoft/Dropbox/Code/Research/wasmtime/target/debug/build/wasmtime/5ca35f043b5f674a/out/wasmtime-5ca35f043b5f674a",
+        "source_commit_at_execution": "a51209150560a3b31f6269843703bc910671b052",
+        "runner_provenance": null,
+        "provenance": null
+      },
+      "source_was_dirty": true,
+      "source_status_sha256": "2132ae584d40a442eb31da3c718f4d915adc5770ee606d0f554f93db226ed2a7",
+      "final_requested": {
+        "cumulative": 276512250,
+        "current": 2418278,
+        "freed": 274093972,
+        "peak": 7099513
+      },
+      "final_origin_current": {
+        "unscoped_application_harness_jit": 2417926,
+        "gc": 0,
+        "recovery": 352,
+        "resident": 0
+      },
+      "phases": {
+        "unscoped_application_harness_jit": {
+          "origin_requested": {
+            "cumulative": 177445221,
+            "current": 2417926,
+            "freed": 175027295,
+            "peak": 4469777
+          },
+          "windows_requested": {
+            "completed": 1,
+            "peak_live_requested": 7099513,
+            "peak_requested_above_entry": 7099513
+          }
+        },
+        "gc": {
+          "origin_requested": {
+            "cumulative": 74058529,
+            "current": 0,
+            "freed": 74058529,
+            "peak": 799866
+          },
+          "windows_requested": {
+            "completed": 5,
+            "peak_live_requested": 6476548,
+            "peak_requested_above_entry": 684026
+          }
+        },
+        "recovery": {
+          "origin_requested": {
+            "cumulative": 15395828,
+            "current": 352,
+            "freed": 15395476,
+            "peak": 1126429
+          },
+          "windows_requested": {
+            "completed": 4,
+            "peak_live_requested": 3949172,
+            "peak_requested_above_entry": 1126077
+          }
+        },
+        "resident": {
+          "origin_requested": {
+            "cumulative": 9612672,
+            "current": 0,
+            "freed": 9612672,
+            "peak": 2402680
+          },
+          "windows_requested": {
+            "completed": 0,
+            "peak_live_requested": 0,
+            "peak_requested_above_entry": 0
+          }
+        }
+      },
+      "instrumentation_storage_bytes": 12587312
+    },
+    {
+      "mode": "mvcc",
+      "backend": "file",
+      "population": 128,
+      "runner": {
+        "label": "memory-mvcc-file-128",
+        "mode": "mvcc",
+        "command": [
+          "cargo",
+          "test",
+          "-p",
+          "wasmtime",
+          "--lib",
+          "--offline",
+          "-j4",
+          "--features",
+          "transaction-mvcc",
+          "--",
+          "runtime::transaction::durable_gc_measurement_tests::physical::stress::durable_gc_physical_stress",
+          "--ignored",
+          "--exact",
+          "--nocapture",
+          "--test-threads=1"
+        ],
+        "compiled_source_binding": {
+          "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-mvcc-file-128-compiled-sources.json",
+          "sha256": "6fd6fa07fb372bdf8e435a1cf5d6e3547e22a1a46c6c205f5ac726b9b8a30bab",
+          "binary_sha256": "e80d6dc4cb0eb9ec184c97a5534a9cfec2b15246f6f111b91d906fbd443720ae",
+          "input_count": 403
+        },
+        "environment": {
+          "CARGO_NET_OFFLINE": "true",
+          "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target",
+          "CARGO_BUILD_JOBS": "4",
+          "WASMTIME_GC_MEASURE_SIZES": "128",
+          "WASMTIME_GC_MEASURE_ROUNDS": "4",
+          "WASMTIME_GC_MEASURE_LOG_BLOCKS": "256",
+          "WASMTIME_GC_MEASURE_MAX_SLICES": "0",
+          "WASMTIME_GC_MEASURE_STRESS_BACKENDS": "file",
+          "WASMTIME_GC_MEASURE_PROFILE": "1",
+          "WASMTIME_GC_MEASURE_LEDGER": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-mvcc-file-128.jsonl",
+          "WASMTIME_GC_MEASURE_STORAGE_DIR": "/home/shisoft/.cache/wasmtime-gc-storage"
+        },
+        "exit_code": 0,
+        "complete": true,
+        "profile_valid": true,
+        "elapsed_seconds": 8.767262970097363,
+        "ledger": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-mvcc-file-128.jsonl",
+        "log": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-mvcc-file-128.log",
+        "log_sha256": "a573a6962fd6f580adcf25c0c53e90686f37e2032fa783b13f62452927e60012",
+        "ledger_sha256": "ddb3d95c12603706cb64f889eab0a1180f19b3722967f8739fa85f403d50e450",
+        "measurement_rows": 4,
+        "scenario_summaries": 1
+      },
+      "ledger": {
+        "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-mvcc-file-128.jsonl",
+        "sha256": "ddb3d95c12603706cb64f889eab0a1180f19b3722967f8739fa85f403d50e450"
+      },
+      "run": {
+        "format": "transaction-gc-physical-stress-v1",
+        "settings": {
+          "array_factor": 16,
+          "cases": [
+            "unchanged_heap",
+            "few_updates",
+            "root_removal",
+            "churn",
+            "large_roots",
+            "large_array",
+            "cycle_graph"
+          ],
+          "gc": {
+            "max_slices": null,
+            "metadata_cache_bytes": null,
+            "metadata_work": 16384,
+            "slice_bytes": 65536,
+            "slice_work": 1024,
+            "slices_per_batch": 8
+          },
+          "log_block_bytes": 524288,
+          "log_blocks": 256,
+          "max_calls": 100000,
+          "rounds": 4,
+          "seed": 1,
+          "sizes": [
+            128
+          ],
+          "updates": 2
+        },
+        "compiled_relevant_features": [
+          "std",
+          "runtime",
+          "cranelift",
+          "wat",
+          "gc",
+          "gc-copying",
+          "gc-drc",
+          "gc-null",
+          "transaction",
+          "transaction-mvcc",
+          "transaction-cc-lockbased"
+        ],
+        "test_binary": "/home/shisoft/Dropbox/Code/Research/wasmtime/target/debug/build/wasmtime/5ca35f043b5f674a/out/wasmtime-5ca35f043b5f674a",
+        "source_commit_at_execution": "a51209150560a3b31f6269843703bc910671b052",
+        "runner_provenance": null,
+        "provenance": null
+      },
+      "source_was_dirty": true,
+      "source_status_sha256": "2132ae584d40a442eb31da3c718f4d915adc5770ee606d0f554f93db226ed2a7",
+      "final_requested": {
+        "cumulative": 801091278,
+        "current": 2437788,
+        "freed": 798653490,
+        "peak": 7270551
+      },
+      "final_origin_current": {
+        "unscoped_application_harness_jit": 2437436,
+        "gc": 0,
+        "recovery": 352,
+        "resident": 0
+      },
+      "phases": {
+        "unscoped_application_harness_jit": {
+          "origin_requested": {
+            "cumulative": 554032553,
+            "current": 2437436,
+            "freed": 551595117,
+            "peak": 4493423
+          },
+          "windows_requested": {
+            "completed": 1,
+            "peak_live_requested": 7270551,
+            "peak_requested_above_entry": 7270551
+          }
+        },
+        "gc": {
+          "origin_requested": {
+            "cumulative": 210125409,
+            "current": 0,
+            "freed": 210125409,
+            "peak": 923514
+          },
+          "windows_requested": {
+            "completed": 5,
+            "peak_live_requested": 6703018,
+            "peak_requested_above_entry": 755450
+          }
+        },
+        "recovery": {
+          "origin_requested": {
+            "cumulative": 26814228,
+            "current": 352,
+            "freed": 26813876,
+            "peak": 1173277
+          },
+          "windows_requested": {
+            "completed": 4,
+            "peak_live_requested": 4016298,
+            "peak_requested_above_entry": 1172925
+          }
+        },
+        "resident": {
+          "origin_requested": {
+            "cumulative": 10119088,
+            "current": 0,
+            "freed": 10119088,
+            "peak": 2528568
+          },
+          "windows_requested": {
+            "completed": 0,
+            "peak_live_requested": 0,
+            "peak_requested_above_entry": 0
+          }
+        }
+      },
+      "instrumentation_storage_bytes": 12587312
+    },
+    {
+      "mode": "mvcc",
+      "backend": "file",
+      "population": 512,
+      "runner": {
+        "label": "memory-mvcc-file-512",
+        "mode": "mvcc",
+        "command": [
+          "cargo",
+          "test",
+          "-p",
+          "wasmtime",
+          "--lib",
+          "--offline",
+          "-j4",
+          "--features",
+          "transaction-mvcc",
+          "--",
+          "runtime::transaction::durable_gc_measurement_tests::physical::stress::durable_gc_physical_stress",
+          "--ignored",
+          "--exact",
+          "--nocapture",
+          "--test-threads=1"
+        ],
+        "compiled_source_binding": {
+          "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-mvcc-file-512-compiled-sources.json",
+          "sha256": "6fd6fa07fb372bdf8e435a1cf5d6e3547e22a1a46c6c205f5ac726b9b8a30bab",
+          "binary_sha256": "e80d6dc4cb0eb9ec184c97a5534a9cfec2b15246f6f111b91d906fbd443720ae",
+          "input_count": 403
+        },
+        "environment": {
+          "CARGO_NET_OFFLINE": "true",
+          "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target",
+          "CARGO_BUILD_JOBS": "4",
+          "WASMTIME_GC_MEASURE_SIZES": "512",
+          "WASMTIME_GC_MEASURE_ROUNDS": "4",
+          "WASMTIME_GC_MEASURE_LOG_BLOCKS": "256",
+          "WASMTIME_GC_MEASURE_MAX_SLICES": "0",
+          "WASMTIME_GC_MEASURE_STRESS_BACKENDS": "file",
+          "WASMTIME_GC_MEASURE_PROFILE": "1",
+          "WASMTIME_GC_MEASURE_LEDGER": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-mvcc-file-512.jsonl",
+          "WASMTIME_GC_MEASURE_STORAGE_DIR": "/home/shisoft/.cache/wasmtime-gc-storage"
+        },
+        "exit_code": 0,
+        "complete": true,
+        "profile_valid": true,
+        "elapsed_seconds": 40.94959771074355,
+        "ledger": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-mvcc-file-512.jsonl",
+        "log": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-mvcc-file-512.log",
+        "log_sha256": "7be049d1cd9182d5292ceb02a400c4f756073c6ba67af7017f193d159f293f88",
+        "ledger_sha256": "f6fdd11f60f2e1fefcbd2e4b8b2138be34495907f54440299c63707f802e486d",
+        "measurement_rows": 4,
+        "scenario_summaries": 1
+      },
+      "ledger": {
+        "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-mvcc-file-512.jsonl",
+        "sha256": "f6fdd11f60f2e1fefcbd2e4b8b2138be34495907f54440299c63707f802e486d"
+      },
+      "run": {
+        "format": "transaction-gc-physical-stress-v1",
+        "settings": {
+          "array_factor": 16,
+          "cases": [
+            "unchanged_heap",
+            "few_updates",
+            "root_removal",
+            "churn",
+            "large_roots",
+            "large_array",
+            "cycle_graph"
+          ],
+          "gc": {
+            "max_slices": null,
+            "metadata_cache_bytes": null,
+            "metadata_work": 16384,
+            "slice_bytes": 65536,
+            "slice_work": 1024,
+            "slices_per_batch": 8
+          },
+          "log_block_bytes": 524288,
+          "log_blocks": 256,
+          "max_calls": 100000,
+          "rounds": 4,
+          "seed": 1,
+          "sizes": [
+            512
+          ],
+          "updates": 2
+        },
+        "compiled_relevant_features": [
+          "std",
+          "runtime",
+          "cranelift",
+          "wat",
+          "gc",
+          "gc-copying",
+          "gc-drc",
+          "gc-null",
+          "transaction",
+          "transaction-mvcc",
+          "transaction-cc-lockbased"
+        ],
+        "test_binary": "/home/shisoft/Dropbox/Code/Research/wasmtime/target/debug/build/wasmtime/5ca35f043b5f674a/out/wasmtime-5ca35f043b5f674a",
+        "source_commit_at_execution": "a51209150560a3b31f6269843703bc910671b052",
+        "runner_provenance": null,
+        "provenance": null
+      },
+      "source_was_dirty": true,
+      "source_status_sha256": "2132ae584d40a442eb31da3c718f4d915adc5770ee606d0f554f93db226ed2a7",
+      "final_requested": {
+        "cumulative": 5116691900,
+        "current": 2400964,
+        "freed": 5114290936,
+        "peak": 8846418
+      },
+      "final_origin_current": {
+        "unscoped_application_harness_jit": 2400612,
+        "gc": 0,
+        "recovery": 352,
+        "resident": 0
+      },
+      "phases": {
+        "unscoped_application_harness_jit": {
+          "origin_requested": {
+            "cumulative": 4275282193,
+            "current": 2400612,
+            "freed": 4272881581,
+            "peak": 4921935
+          },
+          "windows_requested": {
+            "completed": 1,
+            "peak_live_requested": 8846418,
+            "peak_requested_above_entry": 8846418
+          }
+        },
+        "gc": {
+          "origin_requested": {
+            "cumulative": 756808607,
+            "current": 0,
+            "freed": 756808607,
+            "peak": 2719986
+          },
+          "windows_requested": {
+            "completed": 5,
+            "peak_live_requested": 8846418,
+            "peak_requested_above_entry": 2360794
+          }
+        },
+        "recovery": {
+          "origin_requested": {
+            "cumulative": 72466012,
+            "current": 352,
+            "freed": 72465660,
+            "peak": 2180205
+          },
+          "windows_requested": {
+            "completed": 4,
+            "peak_live_requested": 4989474,
+            "peak_requested_above_entry": 2179853
+          }
+        },
+        "resident": {
+          "origin_requested": {
+            "cumulative": 12135088,
+            "current": 0,
+            "freed": 12135088,
+            "peak": 3030072
+          },
+          "windows_requested": {
+            "completed": 0,
+            "peak_live_requested": 0,
+            "peak_requested_above_entry": 0
+          }
+        }
+      },
+      "instrumentation_storage_bytes": 12587312
+    },
+    {
+      "mode": "mvcc",
+      "backend": "multi",
+      "population": 32,
+      "runner": {
+        "label": "memory-mvcc-multi-32",
+        "mode": "mvcc",
+        "command": [
+          "cargo",
+          "test",
+          "-p",
+          "wasmtime",
+          "--lib",
+          "--offline",
+          "-j4",
+          "--features",
+          "transaction-mvcc",
+          "--",
+          "runtime::transaction::durable_gc_measurement_tests::physical::stress::durable_gc_physical_stress",
+          "--ignored",
+          "--exact",
+          "--nocapture",
+          "--test-threads=1"
+        ],
+        "compiled_source_binding": {
+          "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-mvcc-multi-32-compiled-sources.json",
+          "sha256": "6fd6fa07fb372bdf8e435a1cf5d6e3547e22a1a46c6c205f5ac726b9b8a30bab",
+          "binary_sha256": "e80d6dc4cb0eb9ec184c97a5534a9cfec2b15246f6f111b91d906fbd443720ae",
+          "input_count": 403
+        },
+        "environment": {
+          "CARGO_NET_OFFLINE": "true",
+          "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target",
+          "CARGO_BUILD_JOBS": "4",
+          "WASMTIME_GC_MEASURE_SIZES": "32",
+          "WASMTIME_GC_MEASURE_ROUNDS": "4",
+          "WASMTIME_GC_MEASURE_LOG_BLOCKS": "256",
+          "WASMTIME_GC_MEASURE_MAX_SLICES": "0",
+          "WASMTIME_GC_MEASURE_STRESS_BACKENDS": "multi",
+          "WASMTIME_GC_MEASURE_PROFILE": "1",
+          "WASMTIME_GC_MEASURE_LEDGER": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-mvcc-multi-32.jsonl",
+          "WASMTIME_GC_MEASURE_STORAGE_DIR": "/home/shisoft/.cache/wasmtime-gc-storage"
+        },
+        "exit_code": 0,
+        "complete": true,
+        "profile_valid": true,
+        "elapsed_seconds": 4.866672821342945,
+        "ledger": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-mvcc-multi-32.jsonl",
+        "log": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-mvcc-multi-32.log",
+        "log_sha256": "86253e9011845cee6ab7fe28750b97245bf1540aaab98a6a71bc7513309330c1",
+        "ledger_sha256": "415296b54cb2c753e32cbf4dd3313011c1d6e7c8b6209ef73f46c8e198a91f40",
+        "measurement_rows": 4,
+        "scenario_summaries": 1
+      },
+      "ledger": {
+        "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-mvcc-multi-32.jsonl",
+        "sha256": "415296b54cb2c753e32cbf4dd3313011c1d6e7c8b6209ef73f46c8e198a91f40"
+      },
+      "run": {
+        "format": "transaction-gc-physical-stress-v1",
+        "settings": {
+          "array_factor": 16,
+          "cases": [
+            "unchanged_heap",
+            "few_updates",
+            "root_removal",
+            "churn",
+            "large_roots",
+            "large_array",
+            "cycle_graph"
+          ],
+          "gc": {
+            "max_slices": null,
+            "metadata_cache_bytes": null,
+            "metadata_work": 16384,
+            "slice_bytes": 65536,
+            "slice_work": 1024,
+            "slices_per_batch": 8
+          },
+          "log_block_bytes": 524288,
+          "log_blocks": 256,
+          "max_calls": 100000,
+          "rounds": 4,
+          "seed": 1,
+          "sizes": [
+            32
+          ],
+          "updates": 2
+        },
+        "compiled_relevant_features": [
+          "std",
+          "runtime",
+          "cranelift",
+          "wat",
+          "gc",
+          "gc-copying",
+          "gc-drc",
+          "gc-null",
+          "transaction",
+          "transaction-mvcc",
+          "transaction-cc-lockbased"
+        ],
+        "test_binary": "/home/shisoft/Dropbox/Code/Research/wasmtime/target/debug/build/wasmtime/5ca35f043b5f674a/out/wasmtime-5ca35f043b5f674a",
+        "source_commit_at_execution": "a51209150560a3b31f6269843703bc910671b052",
+        "runner_provenance": null,
+        "provenance": null
+      },
+      "source_was_dirty": true,
+      "source_status_sha256": "2132ae584d40a442eb31da3c718f4d915adc5770ee606d0f554f93db226ed2a7",
+      "final_requested": {
+        "cumulative": 420981232,
+        "current": 2406837,
+        "freed": 418574395,
+        "peak": 8012080
+      },
+      "final_origin_current": {
+        "unscoped_application_harness_jit": 2406181,
+        "gc": 0,
+        "recovery": 656,
+        "resident": 0
+      },
+      "phases": {
+        "unscoped_application_harness_jit": {
+          "origin_requested": {
+            "cumulative": 290006424,
+            "current": 2406181,
+            "freed": 287600243,
+            "peak": 5377536
+          },
+          "windows_requested": {
+            "completed": 1,
+            "peak_live_requested": 8012080,
+            "peak_requested_above_entry": 8012080
+          }
+        },
+        "gc": {
+          "origin_requested": {
+            "cumulative": 94690668,
+            "current": 0,
+            "freed": 94690668,
+            "peak": 1070442
+          },
+          "windows_requested": {
+            "completed": 5,
+            "peak_live_requested": 7099404,
+            "peak_requested_above_entry": 862362
+          }
+        },
+        "recovery": {
+          "origin_requested": {
+            "cumulative": 26671388,
+            "current": 656,
+            "freed": 26670732,
+            "peak": 1675959
+          },
+          "windows_requested": {
+            "completed": 4,
+            "peak_live_requested": 4534775,
+            "peak_requested_above_entry": 1675303
+          }
+        },
+        "resident": {
+          "origin_requested": {
+            "cumulative": 9612752,
+            "current": 0,
+            "freed": 9612752,
+            "peak": 2402680
+          },
+          "windows_requested": {
+            "completed": 0,
+            "peak_live_requested": 0,
+            "peak_requested_above_entry": 0
+          }
+        }
+      },
+      "instrumentation_storage_bytes": 12587312
+    },
+    {
+      "mode": "mvcc",
+      "backend": "multi",
+      "population": 128,
+      "runner": {
+        "label": "memory-mvcc-multi-128",
+        "mode": "mvcc",
+        "command": [
+          "cargo",
+          "test",
+          "-p",
+          "wasmtime",
+          "--lib",
+          "--offline",
+          "-j4",
+          "--features",
+          "transaction-mvcc",
+          "--",
+          "runtime::transaction::durable_gc_measurement_tests::physical::stress::durable_gc_physical_stress",
+          "--ignored",
+          "--exact",
+          "--nocapture",
+          "--test-threads=1"
+        ],
+        "compiled_source_binding": {
+          "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-mvcc-multi-128-compiled-sources.json",
+          "sha256": "6fd6fa07fb372bdf8e435a1cf5d6e3547e22a1a46c6c205f5ac726b9b8a30bab",
+          "binary_sha256": "e80d6dc4cb0eb9ec184c97a5534a9cfec2b15246f6f111b91d906fbd443720ae",
+          "input_count": 403
+        },
+        "environment": {
+          "CARGO_NET_OFFLINE": "true",
+          "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target",
+          "CARGO_BUILD_JOBS": "4",
+          "WASMTIME_GC_MEASURE_SIZES": "128",
+          "WASMTIME_GC_MEASURE_ROUNDS": "4",
+          "WASMTIME_GC_MEASURE_LOG_BLOCKS": "256",
+          "WASMTIME_GC_MEASURE_MAX_SLICES": "0",
+          "WASMTIME_GC_MEASURE_STRESS_BACKENDS": "multi",
+          "WASMTIME_GC_MEASURE_PROFILE": "1",
+          "WASMTIME_GC_MEASURE_LEDGER": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-mvcc-multi-128.jsonl",
+          "WASMTIME_GC_MEASURE_STORAGE_DIR": "/home/shisoft/.cache/wasmtime-gc-storage"
+        },
+        "exit_code": 0,
+        "complete": true,
+        "profile_valid": true,
+        "elapsed_seconds": 9.763923537917435,
+        "ledger": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-mvcc-multi-128.jsonl",
+        "log": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-mvcc-multi-128.log",
+        "log_sha256": "bc814d80fdd2c7c66ac4fbaaf7102ea7d4340a2bd90d3ea97f62f5db2bc42306",
+        "ledger_sha256": "a0cf44dbfaaf5da9e6818290f924e398815d60cdac59f7c0d6fcecea8384463d",
+        "measurement_rows": 4,
+        "scenario_summaries": 1
+      },
+      "ledger": {
+        "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-mvcc-multi-128.jsonl",
+        "sha256": "a0cf44dbfaaf5da9e6818290f924e398815d60cdac59f7c0d6fcecea8384463d"
+      },
+      "run": {
+        "format": "transaction-gc-physical-stress-v1",
+        "settings": {
+          "array_factor": 16,
+          "cases": [
+            "unchanged_heap",
+            "few_updates",
+            "root_removal",
+            "churn",
+            "large_roots",
+            "large_array",
+            "cycle_graph"
+          ],
+          "gc": {
+            "max_slices": null,
+            "metadata_cache_bytes": null,
+            "metadata_work": 16384,
+            "slice_bytes": 65536,
+            "slice_work": 1024,
+            "slices_per_batch": 8
+          },
+          "log_block_bytes": 524288,
+          "log_blocks": 256,
+          "max_calls": 100000,
+          "rounds": 4,
+          "seed": 1,
+          "sizes": [
+            128
+          ],
+          "updates": 2
+        },
+        "compiled_relevant_features": [
+          "std",
+          "runtime",
+          "cranelift",
+          "wat",
+          "gc",
+          "gc-copying",
+          "gc-drc",
+          "gc-null",
+          "transaction",
+          "transaction-mvcc",
+          "transaction-cc-lockbased"
+        ],
+        "test_binary": "/home/shisoft/Dropbox/Code/Research/wasmtime/target/debug/build/wasmtime/5ca35f043b5f674a/out/wasmtime-5ca35f043b5f674a",
+        "source_commit_at_execution": "a51209150560a3b31f6269843703bc910671b052",
+        "runner_provenance": null,
+        "provenance": null
+      },
+      "source_was_dirty": true,
+      "source_status_sha256": "2132ae584d40a442eb31da3c718f4d915adc5770ee606d0f554f93db226ed2a7",
+      "final_requested": {
+        "cumulative": 1069039324,
+        "current": 2441991,
+        "freed": 1066597333,
+        "peak": 8193754
+      },
+      "final_origin_current": {
+        "unscoped_application_harness_jit": 2441335,
+        "gc": 0,
+        "recovery": 656,
+        "resident": 0
+      },
+      "phases": {
+        "unscoped_application_harness_jit": {
+          "origin_requested": {
+            "cumulative": 786744684,
+            "current": 2441335,
+            "freed": 784303349,
+            "peak": 5421327
+          },
+          "windows_requested": {
+            "completed": 1,
+            "peak_live_requested": 8193754,
+            "peak_requested_above_entry": 8193754
+          }
+        },
+        "gc": {
+          "origin_requested": {
+            "cumulative": 231245316,
+            "current": 0,
+            "freed": 231245316,
+            "peak": 1052402
+          },
+          "windows_requested": {
+            "completed": 5,
+            "peak_live_requested": 7302126,
+            "peak_requested_above_entry": 818138
+          }
+        },
+        "recovery": {
+          "origin_requested": {
+            "cumulative": 40929628,
+            "current": 656,
+            "freed": 40928972,
+            "peak": 1722807
+          },
+          "windows_requested": {
+            "completed": 4,
+            "peak_live_requested": 4617545,
+            "peak_requested_above_entry": 1722151
+          }
+        },
+        "resident": {
+          "origin_requested": {
+            "cumulative": 10119696,
+            "current": 0,
+            "freed": 10119696,
+            "peak": 2528568
+          },
+          "windows_requested": {
+            "completed": 0,
+            "peak_live_requested": 0,
+            "peak_requested_above_entry": 0
+          }
+        }
+      },
+      "instrumentation_storage_bytes": 12587312
+    },
+    {
+      "mode": "mvcc",
+      "backend": "multi",
+      "population": 512,
+      "runner": {
+        "label": "memory-mvcc-multi-512",
+        "mode": "mvcc",
+        "command": [
+          "cargo",
+          "test",
+          "-p",
+          "wasmtime",
+          "--lib",
+          "--offline",
+          "-j4",
+          "--features",
+          "transaction-mvcc",
+          "--",
+          "runtime::transaction::durable_gc_measurement_tests::physical::stress::durable_gc_physical_stress",
+          "--ignored",
+          "--exact",
+          "--nocapture",
+          "--test-threads=1"
+        ],
+        "compiled_source_binding": {
+          "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-mvcc-multi-512-compiled-sources.json",
+          "sha256": "6fd6fa07fb372bdf8e435a1cf5d6e3547e22a1a46c6c205f5ac726b9b8a30bab",
+          "binary_sha256": "e80d6dc4cb0eb9ec184c97a5534a9cfec2b15246f6f111b91d906fbd443720ae",
+          "input_count": 403
+        },
+        "environment": {
+          "CARGO_NET_OFFLINE": "true",
+          "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target",
+          "CARGO_BUILD_JOBS": "4",
+          "WASMTIME_GC_MEASURE_SIZES": "512",
+          "WASMTIME_GC_MEASURE_ROUNDS": "4",
+          "WASMTIME_GC_MEASURE_LOG_BLOCKS": "256",
+          "WASMTIME_GC_MEASURE_MAX_SLICES": "0",
+          "WASMTIME_GC_MEASURE_STRESS_BACKENDS": "multi",
+          "WASMTIME_GC_MEASURE_PROFILE": "1",
+          "WASMTIME_GC_MEASURE_LEDGER": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-mvcc-multi-512.jsonl",
+          "WASMTIME_GC_MEASURE_STORAGE_DIR": "/home/shisoft/.cache/wasmtime-gc-storage"
+        },
+        "exit_code": 0,
+        "complete": true,
+        "profile_valid": true,
+        "elapsed_seconds": 43.71239355113357,
+        "ledger": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-mvcc-multi-512.jsonl",
+        "log": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-mvcc-multi-512.log",
+        "log_sha256": "fbf59f8ba9a208f543298c0d1c1e3350c64a8b48e0aec6bdd041fa1912fbcea0",
+        "ledger_sha256": "489c021b6a4504a04c2a2fe34905e29f8d18d5b7411d0a46de4cf7a51bae3253",
+        "measurement_rows": 4,
+        "scenario_summaries": 1
+      },
+      "ledger": {
+        "path": "/home/shisoft/.cache/wasmtime-gc-measurements/completion-2026-10-27/qualified-v3/memory-mvcc-multi-512.jsonl",
+        "sha256": "489c021b6a4504a04c2a2fe34905e29f8d18d5b7411d0a46de4cf7a51bae3253"
+      },
+      "run": {
+        "format": "transaction-gc-physical-stress-v1",
+        "settings": {
+          "array_factor": 16,
+          "cases": [
+            "unchanged_heap",
+            "few_updates",
+            "root_removal",
+            "churn",
+            "large_roots",
+            "large_array",
+            "cycle_graph"
+          ],
+          "gc": {
+            "max_slices": null,
+            "metadata_cache_bytes": null,
+            "metadata_work": 16384,
+            "slice_bytes": 65536,
+            "slice_work": 1024,
+            "slices_per_batch": 8
+          },
+          "log_block_bytes": 524288,
+          "log_blocks": 256,
+          "max_calls": 100000,
+          "rounds": 4,
+          "seed": 1,
+          "sizes": [
+            512
+          ],
+          "updates": 2
+        },
+        "compiled_relevant_features": [
+          "std",
+          "runtime",
+          "cranelift",
+          "wat",
+          "gc",
+          "gc-copying",
+          "gc-drc",
+          "gc-null",
+          "transaction",
+          "transaction-mvcc",
+          "transaction-cc-lockbased"
+        ],
+        "test_binary": "/home/shisoft/Dropbox/Code/Research/wasmtime/target/debug/build/wasmtime/5ca35f043b5f674a/out/wasmtime-5ca35f043b5f674a",
+        "source_commit_at_execution": "a51209150560a3b31f6269843703bc910671b052",
+        "runner_provenance": null,
+        "provenance": null
+      },
+      "source_was_dirty": true,
+      "source_status_sha256": "2132ae584d40a442eb31da3c718f4d915adc5770ee606d0f554f93db226ed2a7",
+      "final_requested": {
+        "cumulative": 5878838205,
+        "current": 2420838,
+        "freed": 5876417367,
+        "peak": 9573641
+      },
+      "final_origin_current": {
+        "unscoped_application_harness_jit": 2420182,
+        "gc": 0,
+        "recovery": 656,
+        "resident": 0
+      },
+      "phases": {
+        "unscoped_application_harness_jit": {
+          "origin_requested": {
+            "cumulative": 4988636856,
+            "current": 2420182,
+            "freed": 4986216674,
+            "peak": 6466801
+          },
+          "windows_requested": {
+            "completed": 1,
+            "peak_live_requested": 9573641,
+            "peak_requested_above_entry": 9573641
+          }
+        },
+        "gc": {
+          "origin_requested": {
+            "cumulative": 780121641,
+            "current": 0,
+            "freed": 780121641,
+            "peak": 2493448
+          },
+          "windows_requested": {
+            "completed": 5,
+            "peak_live_requested": 9482779,
+            "peak_requested_above_entry": 2385584
+          }
+        },
+        "recovery": {
+          "origin_requested": {
+            "cumulative": 97942476,
+            "current": 656,
+            "freed": 97941820,
+            "peak": 2733695
+          },
+          "windows_requested": {
+            "completed": 4,
+            "peak_live_requested": 5610352,
+            "peak_requested_above_entry": 2733039
+          }
+        },
+        "resident": {
+          "origin_requested": {
+            "cumulative": 12137232,
+            "current": 0,
+            "freed": 12137232,
+            "peak": 3030072
+          },
+          "windows_requested": {
+            "completed": 0,
+            "peak_live_requested": 0,
+            "peak_requested_above_entry": 0
+          }
+        }
+      },
+      "instrumentation_storage_bytes": 12587312
+    }
+  ],
+  "validation": {
+    "independent_memory_processes": 12,
+    "profiled_measurement_rounds": 48,
+    "all_runner_exit_codes_zero": true,
+    "all_final_profiles_valid": true,
+    "all_final_in_flight_zero": true,
+    "all_final_unknown_live_false": true,
+    "all_final_omitted_pointer_records_zero": true,
+    "all_ledger_hashes_match_runner": true,
+    "all_compiled_source_manifest_hashes_match_runner": true,
+    "semantic_checks_per_round": [
+      "all_values",
+      "self_identity",
+      "root_aliases",
+      "reopen",
+      "fixed_population"
+    ],
+    "multi_both_actual_source_regions_all_rounds": true,
+    "same_store_online_measurements": 160
+  },
+  "raw_counter_paths": {
+    "memory_snapshot": "complete.allocation_profile.snapshot",
+    "origin_requested": "snapshot.origins[index of label in snapshot.phase_order].requested.{current,peak,cumulative,freed}",
+    "window_requested": "snapshot.windows[index of label in snapshot.phase_order].{peak_live_requested,peak_requested_above_entry}",
+    "total_requested": "snapshot.requested",
+    "online_counts": "measurement.physical_after_gc.store_objects.runtime_retained_metadata_counts",
+    "online_heap": "measurement.physical_after_gc.store_objects.heap_usage",
+    "online_snapshot": "measurement.allocation_profile_after_gc.snapshot"
+  }
+}

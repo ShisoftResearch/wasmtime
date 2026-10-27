@@ -275,3 +275,101 @@ fn raw_copy_reservation_dax_preserves_live_claim_and_consumes_finish() {
         old.offset + 64
     );
 }
+
+/// Fresh allocation has exactly the initializer and Active-metadata barriers;
+/// a reopened existing tail retains its separate reservation barrier.
+#[test]
+fn raw_copy_fresh_reservation_io_keeps_allocator_order_and_existing_tail_flush() {
+    let (directory, mut region) = file();
+    let extent;
+    let original_meta;
+    {
+        let _measurement = io_measurement::begin();
+        let token = region.gc_reserve_copy_extent(128).unwrap();
+        extent = token.extent();
+        original_meta = region.current_block_meta(extent.chunk).unwrap();
+        let counters = io_measurement::snapshot();
+        let written = (size_of::<DataChunkHeader>() + BlockMeta::BYTE_LEN) as u64;
+        assert_eq!(counters.write_attempted_calls, 2);
+        assert_eq!(counters.write_successful_calls, 2);
+        assert_eq!(counters.write_attempted_bytes, written);
+        assert_eq!(counters.write_successful_bytes, written);
+        assert_eq!(counters.flush_attempted_calls, 2);
+        assert_eq!(counters.flush_successful_calls, 2);
+        assert_eq!(counters.flush_attempted_requested_bytes, written);
+        assert_eq!(counters.flush_successful_requested_bytes, written);
+        assert_eq!(counters.fence_data_attempted_calls, 2);
+        assert_eq!(counters.fence_data_successful_calls, 2);
+        assert!(!counters.counter_overflowed);
+        drop(token);
+    }
+    drop(region);
+    let mut reopened =
+        FileBackedMemoryBlockRegion::open_for_test(&directory.path().join("copy")).unwrap();
+    assert_eq!(
+        reopened.current_block_meta(extent.chunk).unwrap(),
+        original_meta
+    );
+    let header = reopened.data_chunk_header(extent.chunk).unwrap();
+    assert_eq!(header.stream_id, COPY_DATA_STREAM);
+    assert_eq!(header.next_chunk, NO_NEXT_BLOCK);
+    assert_eq!(
+        reopened.chunk_tail_offset(header).unwrap(),
+        size_of::<DataChunkHeader>()
+    );
+    let mut token;
+    {
+        let _measurement = io_measurement::begin();
+        token = reopened.gc_reserve_copy_extent(128).unwrap();
+        assert_eq!(token.extent(), extent);
+        let counters = io_measurement::snapshot();
+        assert_eq!(counters.write_attempted_calls, 0);
+        assert_eq!(counters.write_successful_calls, 0);
+        assert_eq!(counters.flush_attempted_calls, 1);
+        assert_eq!(counters.flush_successful_calls, 1);
+        assert_eq!(
+            counters.flush_successful_requested_bytes,
+            size_of::<DataChunkHeader>() as u64
+        );
+        assert_eq!(counters.fence_data_attempted_calls, 1);
+        assert_eq!(counters.fence_data_successful_calls, 1);
+    }
+    {
+        let _measurement = io_measurement::begin();
+        reopened
+            .gc_write_copy_extent(&mut token, 0, &[7; 128])
+            .unwrap();
+        let counters = io_measurement::snapshot();
+        let payload = counters.by_class[io_measurement::WriteClass::RecordAppend as usize];
+        assert_eq!(counters.write_attempted_calls, 1);
+        assert_eq!(counters.write_successful_bytes, 128);
+        assert_eq!(payload.write_attempted_calls, 1);
+        assert_eq!(payload.write_successful_calls, 1);
+        assert_eq!(payload.write_attempted_bytes, 128);
+        assert_eq!(payload.write_successful_bytes, 128);
+        assert_eq!(
+            counters.by_class[io_measurement::WriteClass::Unclassified as usize]
+                .write_attempted_calls,
+            0
+        );
+    }
+    reopened.gc_finish_copy_extent(token).unwrap();
+    drop(reopened);
+    let reopened =
+        FileBackedMemoryBlockRegion::open_for_test(&directory.path().join("copy")).unwrap();
+    assert_eq!(
+        reopened
+            .chunk_tail_offset(reopened.data_chunk_header(extent.chunk).unwrap())
+            .unwrap(),
+        size_of::<DataChunkHeader>() + 128
+    );
+    assert_eq!(
+        reopened
+            .read(
+                extent.block as usize * BLOCK_SIZE + extent.offset as usize,
+                128
+            )
+            .unwrap(),
+        vec![7; 128]
+    );
+}
