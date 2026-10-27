@@ -1576,3 +1576,23 @@ identified another open persistence-ordering obligation: LP bytes must become
 durable before an increased entry count can expose a reused stale slot. The
 current reserved writer has not yet added that intervening fence. This is a
 known next correction, not covered by the passing non-crash publication tests.
+
+### Allocation/publication crash gate and reproduced failures
+
+After checkpoint `c42d8d9912`, independent TLC verification matched all **62**
+expected outcomes: 31 positive checks, 12 deliberately broken controls, and 19
+reachability witnesses. The parent verified 66 source/frozen inputs, the jar,
+report binding and all 62 logs. [Gate evidence](gc-evidence/2026-10-26-allocation-publication-gate.json)
+records the exact hashes. Bounds are one 1/3-cell allocation, two crashes and
+three attempts; metadata records persist as coherent old/new units, not as an
+atomic whole span. Global overlap detection remains an abstract model input
+requiring concrete runtime tests. Completion repair assumes every relevant
+writer durably initializes the empty header before Active metadata, and exact
+LP bytes before publishing the count. Ordinary allocation still needs updating.
+
+The linked persisted-image allocation regression suite passed two cases and
+failed two, reproducing three fresh-span and six reused-span incomplete images.
+Those tests require retained authority to remain usable and are intentionally
+red pending repair; startup rejection is not counted as successful resumption.
+They use explicit independently fsynced image snapshots, not a claim of actual
+device power-cut coverage. The completion plan remains active.

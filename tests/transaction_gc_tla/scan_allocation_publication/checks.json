@@ -1,0 +1,467 @@
+[
+  {
+    "name": "Free1RejectSafe",
+    "module": "AllocationPublication.tla",
+    "config": "Free1RejectSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "Free1RejectLiveness",
+    "module": "AllocationPublication.tla",
+    "config": "Free1RejectLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "Free1CompleteSafe",
+    "module": "AllocationPublication.tla",
+    "config": "Free1CompleteSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "Free1CompleteLiveness",
+    "module": "AllocationPublication.tla",
+    "config": "Free1CompleteLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "Retired1RejectSafe",
+    "module": "AllocationPublication.tla",
+    "config": "Retired1RejectSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "Retired1RejectLiveness",
+    "module": "AllocationPublication.tla",
+    "config": "Retired1RejectLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "Retired1CompleteSafe",
+    "module": "AllocationPublication.tla",
+    "config": "Retired1CompleteSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "Retired1CompleteLiveness",
+    "module": "AllocationPublication.tla",
+    "config": "Retired1CompleteLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "Free3RejectSafe",
+    "module": "AllocationPublication.tla",
+    "config": "Free3RejectSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "Free3RejectLiveness",
+    "module": "AllocationPublication.tla",
+    "config": "Free3RejectLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "Free3CompleteSafe",
+    "module": "AllocationPublication.tla",
+    "config": "Free3CompleteSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "Free3CompleteLiveness",
+    "module": "AllocationPublication.tla",
+    "config": "Free3CompleteLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "Retired3RejectSafe",
+    "module": "AllocationPublication.tla",
+    "config": "Retired3RejectSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "Retired3RejectLiveness",
+    "module": "AllocationPublication.tla",
+    "config": "Retired3RejectLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "Retired3CompleteSafe",
+    "module": "AllocationPublication.tla",
+    "config": "Retired3CompleteSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "Retired3CompleteLiveness",
+    "module": "AllocationPublication.tla",
+    "config": "Retired3CompleteLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "ActiveBeforeHeader",
+    "module": "AllocationPublication.tla",
+    "config": "ActiveBeforeHeader.cfg",
+    "category": "negative",
+    "expect": "invariant",
+    "invariant": "Safe"
+  },
+  {
+    "name": "SkipHeaderFence",
+    "module": "AllocationPublication.tla",
+    "config": "SkipHeaderFence.cfg",
+    "category": "negative",
+    "expect": "invariant",
+    "invariant": "Safe"
+  },
+  {
+    "name": "SkipSpanFence",
+    "module": "AllocationPublication.tla",
+    "config": "SkipSpanFence.cfg",
+    "category": "negative",
+    "expect": "invariant",
+    "invariant": "Safe"
+  },
+  {
+    "name": "LinkBeforeSpan",
+    "module": "AllocationPublication.tla",
+    "config": "LinkBeforeSpan.cfg",
+    "category": "negative",
+    "expect": "invariant",
+    "invariant": "Safe"
+  },
+  {
+    "name": "DiscardOldAuthority",
+    "module": "AllocationPublication.tla",
+    "config": "DiscardOldAuthority.cfg",
+    "category": "negative",
+    "expect": "invariant",
+    "invariant": "Safe"
+  },
+  {
+    "name": "CountBeforeLP",
+    "module": "AllocationPublication.tla",
+    "config": "CountBeforeLP.cfg",
+    "category": "negative",
+    "expect": "invariant",
+    "invariant": "Safe"
+  },
+  {
+    "name": "LPBeforeData",
+    "module": "AllocationPublication.tla",
+    "config": "LPBeforeData.cfg",
+    "category": "negative",
+    "expect": "invariant",
+    "invariant": "Safe"
+  },
+  {
+    "name": "ResetOrphanGeneration",
+    "module": "AllocationPublication.tla",
+    "config": "ResetOrphanGeneration.cfg",
+    "category": "negative",
+    "expect": "invariant",
+    "invariant": "Safe"
+  },
+  {
+    "name": "ReuseBeforeCleanupFence",
+    "module": "AllocationPublication.tla",
+    "config": "ReuseBeforeCleanupFence.cfg",
+    "category": "negative",
+    "expect": "invariant",
+    "invariant": "Safe"
+  },
+  {
+    "name": "AcceptPartialSpan",
+    "module": "AllocationPublication.tla",
+    "config": "AcceptPartialSpan.cfg",
+    "category": "negative",
+    "expect": "invariant",
+    "invariant": "Safe"
+  },
+  {
+    "name": "LegacyEmptyHeaderRepair",
+    "module": "AllocationPublication.tla",
+    "config": "LegacyEmptyHeaderRepair.cfg",
+    "category": "negative",
+    "expect": "invariant",
+    "invariant": "RepairUsesFreshHeader"
+  },
+  {
+    "name": "WitnessHeaderOnlyRestartReuse",
+    "module": "AllocationPublication.tla",
+    "config": "WitnessHeaderOnlyRestartReuse.cfg",
+    "category": "reachability",
+    "expect": "invariant",
+    "invariant": "NoHeaderOnlyReuse"
+  },
+  {
+    "name": "WitnessCoherentOrphanRestartReuse",
+    "module": "AllocationPublication.tla",
+    "config": "WitnessCoherentOrphanRestartReuse.cfg",
+    "category": "reachability",
+    "expect": "invariant",
+    "invariant": "NoOrphanReuse"
+  },
+  {
+    "name": "WitnessPartialFailClosed",
+    "module": "AllocationPublication.tla",
+    "config": "WitnessPartialFailClosed.cfg",
+    "category": "reachability",
+    "expect": "invariant",
+    "invariant": "NoPartialRejected"
+  },
+  {
+    "name": "WitnessLostAckPublication",
+    "module": "AllocationPublication.tla",
+    "config": "WitnessLostAckPublication.cfg",
+    "category": "reachability",
+    "expect": "invariant",
+    "invariant": "NoLostAck"
+  },
+  {
+    "name": "WitnessLinkedEmptyResume",
+    "module": "AllocationPublication.tla",
+    "config": "WitnessLinkedEmptyResume.cfg",
+    "category": "reachability",
+    "expect": "invariant",
+    "invariant": "NoLinkedResume"
+  },
+  {
+    "name": "WitnessTwoCrashesThreeAttempts",
+    "module": "AllocationPublication.tla",
+    "config": "WitnessTwoCrashesThreeAttempts.cfg",
+    "category": "reachability",
+    "expect": "invariant",
+    "invariant": "NoRepeatedRestart"
+  },
+  {
+    "name": "WitnessUnfencedHeader",
+    "module": "AllocationPublication.tla",
+    "config": "WitnessUnfencedHeader.cfg",
+    "category": "reachability",
+    "expect": "invariant",
+    "invariant": "NoUnfencedHeader"
+  },
+  {
+    "name": "WitnessPartiallyPersistedHeader",
+    "module": "AllocationPublication.tla",
+    "config": "WitnessPartiallyPersistedHeader.cfg",
+    "category": "reachability",
+    "expect": "invariant",
+    "invariant": "NoPartialHeader"
+  },
+  {
+    "name": "WitnessPartialSpanRepaired",
+    "module": "AllocationPublication.tla",
+    "config": "WitnessPartialSpanRepaired.cfg",
+    "category": "reachability",
+    "expect": "invariant",
+    "invariant": "NoPartialRepaired"
+  },
+  {
+    "name": "WitnessSuffixAnchorRepair",
+    "module": "AllocationPublication.tla",
+    "config": "WitnessSuffixAnchorRepair.cfg",
+    "category": "reachability",
+    "expect": "invariant",
+    "invariant": "NoSuffixAnchor"
+  },
+  {
+    "name": "WitnessHeadAnchorRepair",
+    "module": "AllocationPublication.tla",
+    "config": "WitnessHeadAnchorRepair.cfg",
+    "category": "reachability",
+    "expect": "invariant",
+    "invariant": "NoHeadAnchor"
+  },
+  {
+    "name": "WitnessRepairRestart",
+    "module": "AllocationPublication.tla",
+    "config": "WitnessRepairRestart.cfg",
+    "category": "reachability",
+    "expect": "invariant",
+    "invariant": "NoRepairRestart"
+  },
+  {
+    "name": "OwnerConflictReject",
+    "module": "AllocationPublication.tla",
+    "config": "OwnerConflictReject.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "WitnessOwnerConflictReject",
+    "module": "AllocationPublication.tla",
+    "config": "WitnessOwnerConflictReject.cfg",
+    "category": "reachability",
+    "expect": "invariant",
+    "invariant": "NoConflictRejected"
+  },
+  {
+    "name": "GenerationConflictReject",
+    "module": "AllocationPublication.tla",
+    "config": "GenerationConflictReject.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "WitnessGenerationConflictReject",
+    "module": "AllocationPublication.tla",
+    "config": "WitnessGenerationConflictReject.cfg",
+    "category": "reachability",
+    "expect": "invariant",
+    "invariant": "NoConflictRejected"
+  },
+  {
+    "name": "ExtentConflictReject",
+    "module": "AllocationPublication.tla",
+    "config": "ExtentConflictReject.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "WitnessExtentConflictReject",
+    "module": "AllocationPublication.tla",
+    "config": "WitnessExtentConflictReject.cfg",
+    "category": "reachability",
+    "expect": "invariant",
+    "invariant": "NoConflictRejected"
+  },
+  {
+    "name": "SealedConflictReject",
+    "module": "AllocationPublication.tla",
+    "config": "SealedConflictReject.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "WitnessSealedConflictReject",
+    "module": "AllocationPublication.tla",
+    "config": "WitnessSealedConflictReject.cfg",
+    "category": "reachability",
+    "expect": "invariant",
+    "invariant": "NoConflictRejected"
+  },
+  {
+    "name": "MixedConflictReject",
+    "module": "AllocationPublication.tla",
+    "config": "MixedConflictReject.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "WitnessMixedConflictReject",
+    "module": "AllocationPublication.tla",
+    "config": "WitnessMixedConflictReject.cfg",
+    "category": "reachability",
+    "expect": "invariant",
+    "invariant": "NoConflictRejected"
+  },
+  {
+    "name": "NeighborConflictReject",
+    "module": "AllocationPublication.tla",
+    "config": "NeighborConflictReject.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "WitnessNeighborConflictReject",
+    "module": "AllocationPublication.tla",
+    "config": "WitnessNeighborConflictReject.cfg",
+    "category": "reachability",
+    "expect": "invariant",
+    "invariant": "NoConflictRejected"
+  },
+  {
+    "name": "SkipGlobalPreflight",
+    "module": "AllocationPublication.tla",
+    "config": "SkipGlobalPreflight.cfg",
+    "category": "negative",
+    "expect": "invariant",
+    "invariant": "ConflictRejectedWithoutMutation"
+  },
+  {
+    "name": "UndoFreeRejectSafe",
+    "module": "AllocationPublication.tla",
+    "config": "UndoFreeRejectSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "UndoFreeRejectLiveness",
+    "module": "AllocationPublication.tla",
+    "config": "UndoFreeRejectLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "UndoFreeCompleteSafe",
+    "module": "AllocationPublication.tla",
+    "config": "UndoFreeCompleteSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "UndoFreeCompleteLiveness",
+    "module": "AllocationPublication.tla",
+    "config": "UndoFreeCompleteLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "UndoRetiredRejectSafe",
+    "module": "AllocationPublication.tla",
+    "config": "UndoRetiredRejectSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "UndoRetiredRejectLiveness",
+    "module": "AllocationPublication.tla",
+    "config": "UndoRetiredRejectLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "UndoRetiredCompleteSafe",
+    "module": "AllocationPublication.tla",
+    "config": "UndoRetiredCompleteSafe.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "UndoRetiredCompleteLiveness",
+    "module": "AllocationPublication.tla",
+    "config": "UndoRetiredCompleteLiveness.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "KindConflictReject",
+    "module": "AllocationPublication.tla",
+    "config": "KindConflictReject.cfg",
+    "category": "positive",
+    "expect": "pass"
+  },
+  {
+    "name": "WitnessKindConflictReject",
+    "module": "AllocationPublication.tla",
+    "config": "WitnessKindConflictReject.cfg",
+    "category": "reachability",
+    "expect": "invariant",
+    "invariant": "NoConflictRejected"
+  }
+]
