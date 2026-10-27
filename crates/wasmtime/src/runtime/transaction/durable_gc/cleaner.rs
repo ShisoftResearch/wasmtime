@@ -234,10 +234,7 @@ impl MixedChunkCleaner {
                     report.work += scan.work;
                     self.phase = match scan.chunk {
                         Some(chunk) => {
-                            ensure!(
-                                chunk.region == 0 && chunk.blocks > 0,
-                                "mixed cleaner requires a nonempty single-region chunk"
-                            );
+                            ensure!(chunk.blocks > 0, "mixed cleaner requires a nonempty chunk");
                             self.cleanup_scope = Some(
                                 log.gc_page_reader()?
                                     .with_region_view(chunk.region, |view| {
@@ -640,3 +637,7 @@ fn same_expected_source(
         _ => false,
     }
 }
+
+#[cfg(all(test, target_os = "linux"))]
+#[path = "cleaner/multi_region_tests.rs"]
+mod multi_region_tests;

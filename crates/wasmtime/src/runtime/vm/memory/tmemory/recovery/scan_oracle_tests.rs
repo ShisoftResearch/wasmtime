@@ -269,9 +269,9 @@ impl Workload {
                 entry.seal_crc32();
                 let meta = self.region.view().block_meta(entry.data_block)?;
                 data_chunks.insert((meta.chunk_start, meta.chunk_blocks));
-                let block = self.region.append_log_entry(stream, entry)?;
-                log_blocks.insert(block);
-                last = Some(entry);
+                let receipt = self.region.append_log_entry_with_receipt(stream, entry)?;
+                log_blocks.insert(receipt.block());
+                last = Some(receipt);
             }
         }
         let last =
@@ -286,15 +286,7 @@ impl Workload {
         }
         self.region.fence()?;
         let actual_lp = if committed {
-            let block = self.region.mark_last_log_entry_committed(
-                stream,
-                last.logical_id,
-                last.version,
-                last.data_block,
-                last.data_offset,
-                last.data_block_generation(),
-                TxLogEntryRole::TObjectPub,
-            )?;
+            let block = self.region.mark_last_log_entry_committed(stream, last)?;
             self.region.flush(block as usize * BLOCK_SIZE, BLOCK_SIZE)?;
             self.region.fence()?;
             let view = self.region.view();

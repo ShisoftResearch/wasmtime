@@ -1409,3 +1409,36 @@ The gate is accepted for dependent implementation within these limits. The prior
 68-check stream-birth gate is unchanged. Runtime still requires cumulative
 inventory union; no descriptor omission has been enabled. Immutable layout/PGC
 rollover and live canonical origin dependencies remain separate obligations.
+
+### Exact append receipts and region-local evacuation
+
+Verified 42 focused tests, then the full default suite (1,725 passed, 11 ignored)
+and MVCC suite (1,867 passed, 11 ignored), with zero failures.
+[Commands, source hashes and logs](gc-evidence/2026-10-26-append-receipt-multiregion-runtime.json)
+record the exact evidence and minor formatting/warning-fix differences.
+
+Commit markers now carry an opaque receipt captured by the actual append. Native
+receipts bind storage incarnation, stream, allocation generation, log sequence,
+entry index and complete LP preimage including transaction ID. Volatile receipts
+use explicit actor identity and monotonic append ordinals. A marker cannot commit
+an identical-looking replacement after retirement/reuse, a different transaction,
+or another backend's LP. Retrying the same LP after a lost acknowledgment remains
+idempotent. Commit marking, subsequent flush and fence use the receipt's actual
+region, independently of later application placement. Real-file tests exercise
+reuse, reopen, changed placement and exact retries; negative native tests inspect
+zero mutation before rejection. This does not yet bind every earlier transaction
+effect to one destination; that integration remains open.
+
+GC copy-certificate publication now explicitly routes its data, LP and durability
+operations to the source/replacement region. The cleaner no longer rejects region
+one solely because application routing selects zero. A real-file cleaner test
+uses acknowledged/recovered PGC liveness, moves the live object out of a mixed
+chunk, preserves its alias/value/version, retires the source and reopens correctly.
+Cross-region evacuation is still unsupported. The initial fixture visibility
+compile error was fixed through an existing layout API, without widening fields.
+
+Original Wasmtime/WasmGC collector directories remain unchanged. Production
+control capture/recovery activation, shared append exclusions and complete
+transaction binding, finite history rollover/reserves, and measurements remain
+unfinished. These tests do not establish a storage bound or device power-loss
+guarantee.

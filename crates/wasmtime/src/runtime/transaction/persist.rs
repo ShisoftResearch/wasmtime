@@ -10,8 +10,8 @@ use crate::runtime::transaction::type_layout::{
 };
 pub(crate) use crate::runtime::vm::block_region::RecoveredGcRecord;
 use crate::runtime::vm::block_region::{
-    BlockRegionBackendView, DaxPmemBlockRegion, FileBackedMemoryBlockRegion, RawCopyReservation,
-    StorageCoordinationKey, StreamCursor,
+    BlockRegionBackendView, DaxPmemBlockRegion, FileBackedMemoryBlockRegion,
+    NativeLogAppendReceipt, RawCopyReservation, StorageCoordinationKey, StreamCursor,
 };
 #[cfg(test)]
 use crate::runtime::vm::unpack_object_granule_id;
@@ -34,6 +34,8 @@ pub(crate) use gc_retirement::*;
 mod gc_copy;
 pub(crate) use gc_copy::*;
 pub(crate) mod gc_control;
+#[cfg(test)]
+mod receipt_tests;
 
 #[cfg(test)]
 use super::persist_region_set::MultiRegionDurableLogBackend;
@@ -72,6 +74,7 @@ pub(crate) struct PendingGranuleUndo {
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq)]
 pub(crate) struct PendingCommitLogEntry {
+    pub(crate) receipt: LogAppendReceipt,
     pub(crate) logical_id: u64,
     pub(crate) version: u32,
     pub(crate) chunk_start_block: u32,
@@ -80,6 +83,140 @@ pub(crate) struct PendingCommitLogEntry {
     pub(crate) data_block_generation: u32,
     pub(crate) durable_region_index: u32,
     pub(crate) role: TxLogEntryRole,
+}
+
+/// Append-time mutation identity, never durable commitment or replay authority.
+#[derive(Debug, Clone, Copy, Eq, PartialEq)]
+pub(crate) struct LogAppendReceipt {
+    region: u32,
+    identity: AppendIdentity,
+}
+#[derive(Debug, Clone, Copy, Eq, PartialEq)]
+enum AppendIdentity {
+    Native(NativeLogAppendReceipt),
+    Volatile {
+        instance: u64,
+        ordinal: u64,
+        stream: u32,
+        preimage: TxLogEntry,
+    },
+}
+impl LogAppendReceipt {
+    fn native(receipt: NativeLogAppendReceipt) -> Self {
+        Self {
+            region: 0,
+            identity: AppendIdentity::Native(receipt),
+        }
+    }
+    pub(super) fn region(self) -> u32 {
+        self.region
+    }
+    pub(super) fn in_region(mut self, region: u32) -> Self {
+        self.region = region;
+        self
+    }
+    fn stream(self) -> u32 {
+        match self.identity {
+            AppendIdentity::Native(r) => r.stream(),
+            AppendIdentity::Volatile { stream, .. } => stream,
+        }
+    }
+    fn preimage(self) -> TxLogEntry {
+        match self.identity {
+            AppendIdentity::Native(r) => r.preimage(),
+            AppendIdentity::Volatile { preimage, .. } => preimage,
+        }
+    }
+    pub(super) fn native_receipt(self) -> Result<NativeLogAppendReceipt> {
+        match self.identity {
+            AppendIdentity::Native(r) => Ok(r),
+            AppendIdentity::Volatile { .. } => {
+                bail!("volatile append receipt cannot mutate native storage")
+            }
+        }
+    }
+    fn txid(self) -> u32 {
+        self.preimage().tx_meta >> 1
+    }
+    fn validate_preimage(self, mut actual: TxLogEntry) -> Result<()> {
+        ensure!(actual.validate_crc32(), "corrupt commit LP entry");
+        let mut expected = self.preimage();
+        actual.tx_meta &= !1;
+        expected.tx_meta &= !1;
+        ensure!(
+            actual == expected,
+            "commit LP differs from append receipt preimage (including txid)"
+        );
+        Ok(())
+    }
+}
+impl PendingCommitLogEntry {
+    pub(super) fn validate_receipt(self, stream: u32) -> Result<()> {
+        let entry = self.receipt.preimage();
+        ensure!(
+            self.receipt.stream() == stream
+                && self.receipt.region() == self.durable_region_index
+                && entry.logical_id == self.logical_id
+                && entry.version == self.version
+                && entry.data_block == self.data_block
+                && entry.data_offset == self.data_offset
+                && entry.data_block_generation() == self.data_block_generation
+                && entry.role()? == self.role,
+            "commit marker differs from append receipt or actual data/log region"
+        );
+        Ok(())
+    }
+}
+
+/// Explicit volatile append actor. Ordinals never restart when a stream is
+/// removed/recreated, and cannot be mistaken for native allocation identities.
+#[derive(Debug)]
+struct VolatileAppendIssuer {
+    instance: u64,
+    next: u64,
+    latest: BTreeMap<u32, LogAppendReceipt>,
+}
+impl Default for VolatileAppendIssuer {
+    fn default() -> Self {
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        let instance = NEXT
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
+            .expect("volatile append actor identity exhausted");
+        Self {
+            instance,
+            next: 0,
+            latest: BTreeMap::new(),
+        }
+    }
+}
+impl VolatileAppendIssuer {
+    fn appended(&mut self, stream: u32, preimage: TxLogEntry) -> Result<LogAppendReceipt> {
+        self.next = self
+            .next
+            .checked_add(1)
+            .context("volatile append ordinal exhausted")?;
+        let receipt = LogAppendReceipt {
+            region: 0,
+            identity: AppendIdentity::Volatile {
+                instance: self.instance,
+                ordinal: self.next,
+                stream,
+                preimage,
+            },
+        };
+        self.latest.insert(stream, receipt);
+        Ok(receipt)
+    }
+    fn validate(&self, stream: u32, marker: PendingCommitLogEntry) -> Result<()> {
+        marker.validate_receipt(stream)?;
+        // Multi-region wrappers supply the actual external region separately.
+        let local = marker.receipt.in_region(0);
+        ensure!(
+            self.latest.get(&stream) == Some(&local),
+            "commit receipt belongs to another volatile append or actor"
+        );
+        Ok(())
+    }
 }
 
 #[derive(Debug, Clone, Copy, Eq, Ord, PartialEq, PartialOrd)]
@@ -516,6 +653,7 @@ pub(crate) trait DurableSink {
     ) -> Result<DurableDataRecordPointer>;
     fn append_log_entry(
         &mut self,
+        stream_id: u32,
         logical_id: u64,
         version: u32,
         tx_meta: u32,
@@ -524,8 +662,14 @@ pub(crate) trait DurableSink {
         data_block_generation: u32,
         is_final: bool,
         role: TxLogEntryRole,
-    ) -> Result<()>;
+    ) -> Result<LogAppendReceipt>;
     fn mark_last_log_entry_committed(&mut self, marker: PendingCommitLogEntry) -> Result<()>;
+    fn flush_log_for(&mut self, _receipt: LogAppendReceipt) -> Result<()> {
+        self.flush_log()
+    }
+    fn fence_for(&mut self, _receipt: LogAppendReceipt) -> Result<()> {
+        self.fence()
+    }
     fn flush_data(&mut self) -> Result<()>;
     fn flush_log(&mut self) -> Result<()>;
     fn fence(&mut self) -> Result<()>;
@@ -547,6 +691,20 @@ pub(crate) struct TxDurableLog {
 /// fence primitives for log entries and role-specific data records. File-backed
 /// storage is one implementation of this trait, not a separate commit path.
 pub(crate) trait TxDurableLogBackend: core::fmt::Debug + Send + Sync {
+    /// Route the entire GC publication, including durability operations, to one
+    /// explicit region. Leaf backends have only region zero.
+    fn append_gc_record_in_region(
+        &mut self,
+        region: u32,
+        stream: u32,
+        txid: u32,
+        epoch: u64,
+        sequence: u64,
+        payload: &[u8],
+    ) -> Result<()> {
+        ensure!(region == 0, "GC publication region is missing");
+        append_gc_record_to_backend(self, stream, txid, epoch, sequence, payload)
+    }
     #[cfg(test)]
     fn force_gc_stream_rollover_for_test(&mut self, _: u32, _: bool, _: bool) -> Result<()> {
         bail!("rollover hook requires native backend")
@@ -667,12 +825,22 @@ pub(crate) trait TxDurableLogBackend: core::fmt::Debug + Send + Sync {
         data_stream: DurableDataStream,
         record: &[u8],
     ) -> Result<DurableDataRecordPointer>;
-    fn append_log_entry(&mut self, transaction_stream_id: u32, entry: TxLogEntry) -> Result<()>;
+    fn append_log_entry(
+        &mut self,
+        transaction_stream_id: u32,
+        entry: TxLogEntry,
+    ) -> Result<LogAppendReceipt>;
     fn mark_last_log_entry_committed(
         &mut self,
         transaction_stream_id: u32,
         marker: PendingCommitLogEntry,
     ) -> Result<()>;
+    fn flush_log_for(&mut self, _receipt: LogAppendReceipt) -> Result<()> {
+        self.flush_log()
+    }
+    fn fence_for(&mut self, _receipt: LogAppendReceipt) -> Result<()> {
+        self.fence()
+    }
     fn flush_data(&mut self) -> Result<()>;
     fn flush_log(&mut self) -> Result<()>;
     fn fence(&mut self) -> Result<()>;
@@ -811,7 +979,11 @@ pub(super) trait DurableRegionStorage: core::fmt::Debug + Send + Sync {
         stream: StreamCursor,
         record: &[u8],
     ) -> Result<bool>;
-    fn append_log_entry(&mut self, stream: StreamCursor, entry: TxLogEntry) -> Result<u32>;
+    fn append_log_entry(
+        &mut self,
+        stream: StreamCursor,
+        entry: TxLogEntry,
+    ) -> Result<NativeLogAppendReceipt>;
     fn append_log_entry_requires_allocation(&self, stream: StreamCursor) -> Result<bool>;
     fn mark_last_log_entry_committed(
         &mut self,
@@ -848,6 +1020,7 @@ pub(super) trait DurableRegionStorage: core::fmt::Debug + Send + Sync {
 
 #[derive(Debug)]
 struct InMemoryTxDurableLog {
+    append_issuer: VolatileAppendIssuer,
     streams: BTreeMap<u32, TxDurableStreamState>,
     type_layouts: TypeLayoutRegistry,
     incarnation: StorageIncarnation,
@@ -857,6 +1030,7 @@ impl Default for InMemoryTxDurableLog {
     fn default() -> Self {
         static NEXT: AtomicU64 = AtomicU64::new(1);
         Self {
+            append_issuer: VolatileAppendIssuer::default(),
             streams: BTreeMap::new(),
             type_layouts: TypeLayoutRegistry::default(),
             incarnation: StorageIncarnation {
@@ -898,6 +1072,42 @@ impl Default for TxDurableLog {
     }
 }
 
+fn append_gc_record_to_backend<B: TxDurableLogBackend + ?Sized>(
+    storage: &mut B,
+    stream_id: u32,
+    txid: u32,
+    epoch: u64,
+    sequence: u64,
+    payload: &[u8],
+) -> Result<()> {
+    DurableDataStream::ObjectPublication.file_backed_stream_id(stream_id)?;
+    let record = RecoveredGcRecord {
+        stream_id,
+        txid,
+        epoch,
+        sequence,
+        payload: payload.to_vec(),
+    }
+    .encode()?;
+    let pointer =
+        storage.append_data_record(stream_id, DurableDataStream::ObjectPublication, &record)?;
+    storage.flush_data()?;
+    storage.fence()?;
+    let mut entry = TxLogEntry::new(
+        epoch,
+        txid,
+        (txid << 1) | 1,
+        pointer.data_block,
+        pointer.data_offset,
+    );
+    entry.set_role(TxLogEntryRole::Gc);
+    entry.set_data_block_generation(pointer.data_block_generation)?;
+    entry.seal_crc32();
+    storage.append_log_entry(stream_id, entry)?;
+    storage.flush_log()?;
+    storage.fence()
+}
+
 impl TxDurableLog {
     pub(crate) fn append_gc_record(
         &mut self,
@@ -907,35 +1117,14 @@ impl TxDurableLog {
         sequence: u64,
         payload: &[u8],
     ) -> Result<()> {
-        DurableDataStream::ObjectPublication.file_backed_stream_id(stream_id)?;
-        let record = RecoveredGcRecord {
+        append_gc_record_to_backend(
+            self.storage.as_mut(),
             stream_id,
             txid,
             epoch,
             sequence,
-            payload: payload.to_vec(),
-        }
-        .encode()?;
-        let pointer = self.storage.append_data_record(
-            stream_id,
-            DurableDataStream::ObjectPublication,
-            &record,
-        )?;
-        self.storage.flush_data()?;
-        self.storage.fence()?;
-        let mut entry = TxLogEntry::new(
-            epoch,
-            txid,
-            (txid << 1) | 1,
-            pointer.data_block,
-            pointer.data_offset,
-        );
-        entry.set_role(TxLogEntryRole::Gc);
-        entry.set_data_block_generation(pointer.data_block_generation)?;
-        entry.seal_crc32();
-        self.storage.append_log_entry(stream_id, entry)?;
-        self.storage.flush_log()?;
-        self.storage.fence()
+            payload,
+        )
     }
 
     pub(crate) fn recover_gc_records(&self) -> Result<Vec<RecoveredGcRecord>> {
@@ -1524,11 +1713,16 @@ impl TxDurableLogBackend for InMemoryTxDurableLog {
         })
     }
 
-    fn append_log_entry(&mut self, transaction_stream_id: u32, entry: TxLogEntry) -> Result<()> {
+    fn append_log_entry(
+        &mut self,
+        transaction_stream_id: u32,
+        entry: TxLogEntry,
+    ) -> Result<LogAppendReceipt> {
         let state = self.streams.entry(transaction_stream_id).or_default();
         validate_gc_transaction_boundary(entry, state.log_entries.last().copied())?;
+        let receipt = self.append_issuer.appended(transaction_stream_id, entry)?;
         state.log_entries.push(entry);
-        Ok(())
+        Ok(receipt)
     }
 
     fn mark_last_log_entry_committed(
@@ -1536,6 +1730,7 @@ impl TxDurableLogBackend for InMemoryTxDurableLog {
         transaction_stream_id: u32,
         marker: PendingCommitLogEntry,
     ) -> Result<()> {
+        self.append_issuer.validate(transaction_stream_id, marker)?;
         let state = self
             .streams
             .get_mut(&transaction_stream_id)
@@ -1544,6 +1739,7 @@ impl TxDurableLogBackend for InMemoryTxDurableLog {
             .log_entries
             .last_mut()
             .context("transaction commit LP requires a log entry")?;
+        marker.receipt.validate_preimage(*entry)?;
         ensure!(
             entry.logical_id == marker.logical_id
                 && entry.version == marker.version
@@ -1675,8 +1871,12 @@ impl DurableRegionStorage for FileBackedMemoryBlockRegion {
         FileBackedMemoryBlockRegion::append_data_record_requires_allocation(self, stream, record)
     }
 
-    fn append_log_entry(&mut self, stream: StreamCursor, entry: TxLogEntry) -> Result<u32> {
-        FileBackedMemoryBlockRegion::append_log_entry(self, stream, entry)
+    fn append_log_entry(
+        &mut self,
+        stream: StreamCursor,
+        entry: TxLogEntry,
+    ) -> Result<NativeLogAppendReceipt> {
+        FileBackedMemoryBlockRegion::append_log_entry_with_receipt(self, stream, entry)
     }
 
     fn append_log_entry_requires_allocation(&self, stream: StreamCursor) -> Result<bool> {
@@ -1691,12 +1891,7 @@ impl DurableRegionStorage for FileBackedMemoryBlockRegion {
         FileBackedMemoryBlockRegion::mark_last_log_entry_committed(
             self,
             stream,
-            marker.logical_id,
-            marker.version,
-            marker.data_block,
-            marker.data_offset,
-            marker.data_block_generation,
-            marker.role,
+            marker.receipt.native_receipt()?,
         )
     }
 
@@ -1850,8 +2045,12 @@ impl DurableRegionStorage for DaxPmemBlockRegion {
         DaxPmemBlockRegion::append_data_record_requires_allocation(self, stream, record)
     }
 
-    fn append_log_entry(&mut self, stream: StreamCursor, entry: TxLogEntry) -> Result<u32> {
-        DaxPmemBlockRegion::append_log_entry(self, stream, entry)
+    fn append_log_entry(
+        &mut self,
+        stream: StreamCursor,
+        entry: TxLogEntry,
+    ) -> Result<NativeLogAppendReceipt> {
+        DaxPmemBlockRegion::append_log_entry_with_receipt(self, stream, entry)
     }
 
     fn append_log_entry_requires_allocation(&self, stream: StreamCursor) -> Result<bool> {
@@ -1866,12 +2065,7 @@ impl DurableRegionStorage for DaxPmemBlockRegion {
         DaxPmemBlockRegion::mark_last_log_entry_committed(
             self,
             stream,
-            marker.logical_id,
-            marker.version,
-            marker.data_block,
-            marker.data_offset,
-            marker.data_block_generation,
-            marker.role,
+            marker.receipt.native_receipt()?,
         )
     }
 
@@ -2312,7 +2506,11 @@ where
         })
     }
 
-    fn append_log_entry(&mut self, transaction_stream_id: u32, entry: TxLogEntry) -> Result<()> {
+    fn append_log_entry(
+        &mut self,
+        transaction_stream_id: u32,
+        entry: TxLogEntry,
+    ) -> Result<LogAppendReceipt> {
         self.with_shared_storage_lock(|this| {
             let stream = this.stream_cursor(transaction_stream_id)?;
             if this.region.append_log_entry_requires_allocation(stream)? {
@@ -2322,7 +2520,8 @@ where
             if entry.role()? == TxLogEntryRole::Gc && entry.tx_meta & 1 != 0 {
                 validate_gc_transaction_boundary(entry, this.region.last_log_entry(stream)?)?;
             }
-            let log_block = this.region.append_log_entry(stream, entry)?;
+            let receipt = this.region.append_log_entry(stream, entry)?;
+            let log_block = receipt.block();
             this.pending_log_blocks.insert(log_block);
             if entry.role()? == TxLogEntryRole::Gc && entry.tx_meta & 1 != 0 {
                 let view = this.region.view();
@@ -2338,7 +2537,7 @@ where
                     entry: header.entry_count - 1,
                 });
             }
-            Ok(())
+            Ok(LogAppendReceipt::native(receipt))
         })
     }
 
@@ -2347,11 +2546,31 @@ where
         transaction_stream_id: u32,
         marker: PendingCommitLogEntry,
     ) -> Result<()> {
+        marker.validate_receipt(transaction_stream_id)?;
         self.with_shared_storage_lock(|this| {
             let stream = this.stream_cursor(transaction_stream_id)?;
             let log_block = this.region.mark_last_log_entry_committed(stream, marker)?;
             this.pending_log_blocks.insert(log_block);
             Ok(())
+        })
+    }
+
+    fn flush_log_for(&mut self, receipt: LogAppendReceipt) -> Result<()> {
+        self.with_shared_storage_lock(|this| {
+            let native = receipt.native_receipt()?;
+            native.validate_current(&this.region.view())?;
+            this.region.flush_log_block(native.block())?;
+            this.pending_log_blocks.remove(&native.block());
+            Ok(())
+        })
+    }
+
+    fn fence_for(&mut self, receipt: LogAppendReceipt) -> Result<()> {
+        self.with_shared_storage_lock(|this| {
+            receipt
+                .native_receipt()?
+                .validate_current(&this.region.view())?;
+            this.region.fence()
         })
     }
 
@@ -2486,6 +2705,7 @@ impl DurableSink for TxDurableLogSink<'_> {
 
     fn append_log_entry(
         &mut self,
+        stream_id: u32,
         logical_id: u64,
         version: u32,
         tx_meta: u32,
@@ -2494,7 +2714,11 @@ impl DurableSink for TxDurableLogSink<'_> {
         data_block_generation: u32,
         is_final: bool,
         role: TxLogEntryRole,
-    ) -> Result<()> {
+    ) -> Result<LogAppendReceipt> {
+        ensure!(
+            stream_id == self.stream_id,
+            "publisher differs from actual append stream"
+        );
         let mut entry = TMemory::publication_log_entry(
             logical_id,
             version,
@@ -2513,6 +2737,14 @@ impl DurableSink for TxDurableLogSink<'_> {
         self.log
             .storage
             .mark_last_log_entry_committed(self.stream_id, marker)
+    }
+
+    fn flush_log_for(&mut self, receipt: LogAppendReceipt) -> Result<()> {
+        self.log.storage.flush_log_for(receipt)
+    }
+
+    fn fence_for(&mut self, receipt: LogAppendReceipt) -> Result<()> {
+        self.log.storage.fence_for(receipt)
     }
 
     fn flush_data(&mut self) -> Result<()> {
@@ -2564,7 +2796,8 @@ where
         self.sink.flush_data()?;
         self.sink.fence()?;
 
-        self.sink.append_log_entry(
+        let receipt = self.sink.append_log_entry(
+            self.stream_id,
             undo.logical_id,
             undo.version,
             self.txid << 1,
@@ -2574,10 +2807,15 @@ where
             false,
             TxLogEntryRole::TMemoryUndo,
         )?;
+        ensure!(
+            receipt.region() == pointer.durable_region_index,
+            "data pointer region differs from actual log append region"
+        );
         self.sink.flush_log()?;
         self.sink.fence()?;
 
         Ok(PendingCommitLogEntry {
+            receipt,
             logical_id: undo.logical_id,
             version: undo.version,
             chunk_start_block: pointer.chunk_start_block,
@@ -2603,7 +2841,8 @@ where
         self.sink.flush_data()?;
         self.sink.fence()?;
 
-        self.sink.append_log_entry(
+        let receipt = self.sink.append_log_entry(
+            self.stream_id,
             pub_.logical_id,
             pub_.version,
             self.txid << 1,
@@ -2613,10 +2852,15 @@ where
             false,
             TxLogEntryRole::TObjectPub,
         )?;
+        ensure!(
+            receipt.region() == pointer.durable_region_index,
+            "data pointer region differs from actual log append region"
+        );
         self.sink.flush_log()?;
         self.sink.fence()?;
 
         Ok(PendingCommitLogEntry {
+            receipt,
             logical_id: pub_.logical_id,
             version: pub_.version,
             chunk_start_block: pointer.chunk_start_block,
@@ -2661,7 +2905,8 @@ where
 
         let mut markers = Vec::with_capacity(records.len());
         for (publication, pointer) in records {
-            self.sink.append_log_entry(
+            let receipt = self.sink.append_log_entry(
+                self.stream_id,
                 publication.logical_id,
                 publication.version,
                 self.txid << 1,
@@ -2671,7 +2916,12 @@ where
                 false,
                 TxLogEntryRole::TObjectPub,
             )?;
+            ensure!(
+                receipt.region() == pointer.durable_region_index,
+                "data pointer region differs from actual log append region"
+            );
             markers.push(PendingCommitLogEntry {
+                receipt,
                 logical_id: publication.logical_id,
                 version: publication.version,
                 chunk_start_block: pointer.chunk_start_block,
@@ -2702,9 +2952,14 @@ where
         &mut self,
         marker: PendingCommitLogEntry,
     ) -> Result<()> {
+        marker.validate_receipt(self.stream_id)?;
+        ensure!(
+            marker.receipt.txid() == self.txid,
+            "commit publisher txid differs from append receipt"
+        );
         self.sink.mark_last_log_entry_committed(marker)?;
-        self.sink.flush_log()?;
-        self.sink.fence()?;
+        self.sink.flush_log_for(marker.receipt)?;
+        self.sink.fence_for(marker.receipt)?;
         Ok(())
     }
 
@@ -2731,6 +2986,7 @@ pub(crate) enum RecordingBackendEvent {
 #[cfg(test)]
 #[derive(Debug)]
 struct RecordingTxDurableLogBackend {
+    append_issuer: VolatileAppendIssuer,
     events: Arc<Mutex<Vec<RecordingBackendEvent>>>,
     next_data_block: u32,
     type_layouts: TypeLayoutRegistry,
@@ -2742,6 +2998,7 @@ struct RecordingTxDurableLogBackend {
 impl RecordingTxDurableLogBackend {
     fn new(events: Arc<Mutex<Vec<RecordingBackendEvent>>>) -> Self {
         Self {
+            append_issuer: VolatileAppendIssuer::default(),
             events,
             next_data_block: 0,
             type_layouts: TypeLayoutRegistry::default(),
@@ -2809,16 +3066,21 @@ impl TxDurableLogBackend for RecordingTxDurableLogBackend {
         })
     }
 
-    fn append_log_entry(&mut self, _transaction_stream_id: u32, entry: TxLogEntry) -> Result<()> {
+    fn append_log_entry(
+        &mut self,
+        transaction_stream_id: u32,
+        entry: TxLogEntry,
+    ) -> Result<LogAppendReceipt> {
         self.push_event(RecordingBackendEvent::AppendLogEntry(entry.role()?));
-        Ok(())
+        self.append_issuer.appended(transaction_stream_id, entry)
     }
 
     fn mark_last_log_entry_committed(
         &mut self,
-        _transaction_stream_id: u32,
+        transaction_stream_id: u32,
         marker: PendingCommitLogEntry,
     ) -> Result<()> {
+        self.append_issuer.validate(transaction_stream_id, marker)?;
         self.push_event(RecordingBackendEvent::MarkLogEntryCommitted(marker.role));
         Ok(())
     }
@@ -2887,6 +3149,7 @@ enum DurabilityEvent {
 #[cfg(test)]
 #[derive(Debug, Default)]
 struct RecordingDurability {
+    append_issuer: VolatileAppendIssuer,
     events: Vec<DurabilityEvent>,
     tx_meta: Vec<u32>,
     roles: Vec<TxLogEntryRole>,
@@ -2935,6 +3198,7 @@ impl DurableSink for RetirementFailingDurability {
 
     fn append_log_entry(
         &mut self,
+        stream_id: u32,
         logical_id: u64,
         version: u32,
         tx_meta: u32,
@@ -2943,8 +3207,9 @@ impl DurableSink for RetirementFailingDurability {
         data_block_generation: u32,
         is_final: bool,
         role: TxLogEntryRole,
-    ) -> Result<()> {
+    ) -> Result<LogAppendReceipt> {
         self.inner.append_log_entry(
+            stream_id,
             logical_id,
             version,
             tx_meta,
@@ -3002,23 +3267,31 @@ impl DurableSink for RecordingDurability {
 
     fn append_log_entry(
         &mut self,
-        _logical_id: u64,
-        _version: u32,
+        stream_id: u32,
+        logical_id: u64,
+        version: u32,
         tx_meta: u32,
-        _data_block: u32,
-        _data_offset: u32,
-        _data_block_generation: u32,
+        data_block: u32,
+        data_offset: u32,
+        data_block_generation: u32,
         is_final: bool,
         role: TxLogEntryRole,
-    ) -> Result<()> {
+    ) -> Result<LogAppendReceipt> {
         self.events.push(DurabilityEvent::LogWrite);
         let stored_tx_meta = if is_final { tx_meta | 1 } else { tx_meta & !1 };
         self.tx_meta.push(stored_tx_meta);
         self.roles.push(role);
-        Ok(())
+        let mut entry =
+            TxLogEntry::new(logical_id, version, stored_tx_meta, data_block, data_offset);
+        entry.set_role(role);
+        entry.set_data_block_generation(data_block_generation)?;
+        entry.seal_crc32();
+        self.append_issuer.appended(stream_id, entry)
     }
 
-    fn mark_last_log_entry_committed(&mut self, _marker: PendingCommitLogEntry) -> Result<()> {
+    fn mark_last_log_entry_committed(&mut self, marker: PendingCommitLogEntry) -> Result<()> {
+        self.append_issuer
+            .validate(marker.receipt.stream(), marker)?;
         let entry = self
             .tx_meta
             .last_mut()
@@ -3869,6 +4142,7 @@ mod tests {
         {
             let mut sink = log.stream_sink(7);
             sink.append_log_entry(
+                7,
                 0x1000_0000_0000_002a,
                 3,
                 11 << 1,

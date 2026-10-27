@@ -2,6 +2,10 @@
 
 #![allow(dead_code)]
 
+mod append_receipt;
+pub(crate) use append_receipt::NativeLogAppendReceipt;
+#[cfg(test)]
+mod append_receipt_tests;
 mod gc_copy;
 pub(crate) use gc_copy::RawCopyReservation;
 #[cfg(test)]
@@ -3069,15 +3073,20 @@ impl VMemoryBlockRegion {
         Ok(log_block)
     }
 
+    /// Capture the actual LP allocation before releasing the append guard.
+    pub(crate) fn append_log_entry_with_receipt(
+        &mut self,
+        stream: StreamCursor,
+        entry: TxLogEntry,
+    ) -> Result<NativeLogAppendReceipt> {
+        let block = self.append_log_entry(stream, entry)?;
+        NativeLogAppendReceipt::capture(&self.view(), stream.stream_id, block, entry)
+    }
+
     pub(crate) fn mark_last_log_entry_committed(
         &mut self,
         stream: StreamCursor,
-        logical_id: u64,
-        version: u32,
-        data_block: u32,
-        data_offset: u32,
-        data_block_generation: u32,
-        role: TxLogEntryRole,
+        receipt: NativeLogAppendReceipt,
     ) -> Result<u32> {
         let state = *self.streams.get(&stream.stream_id).with_context(|| {
             format!("transactional stream {} is not allocated", stream.stream_id)
@@ -3107,29 +3116,24 @@ impl VMemoryBlockRegion {
             entry_index < self.log_entry_capacity(),
             "transactional log block entry count exceeds capacity"
         );
+        receipt.validate_position(
+            &self.view(),
+            stream.stream_id,
+            log_block,
+            header,
+            u32::try_from(entry_index).context("commit LP index overflow")?,
+        )?;
         let entry_offset = self
             .block_offset(log_block)?
             .checked_add(size_of::<LogBlockHeader>())
             .and_then(|offset| offset.checked_add(entry_index * size_of::<TxLogEntry>()))
             .context("transactional log entry write offset overflow")?;
         let mut entry = decode_tx_log_entry(self.read(entry_offset, size_of::<TxLogEntry>())?)?;
-        ensure!(entry.validate_crc32(), "corrupt transactional commit LP entry");
         ensure!(
-            entry.logical_id == logical_id
-                && entry.version == version
-                && entry.data_block == data_block
-                && entry.data_offset == data_offset
-                && entry.data_block_generation() == data_block_generation
-                && entry.role()? == role,
-            "transactional commit LP marker does not match the last log entry for stream {} in block {}: expected logical_id={}, version={}, data=({}, {}, generation {}), role={role:?}; found {entry:?}",
-            stream.stream_id,
-            log_block,
-            logical_id,
-            version,
-            data_block,
-            data_offset,
-            data_block_generation,
+            entry.validate_crc32(),
+            "corrupt transactional commit LP entry"
         );
+        receipt.validate_preimage(entry)?;
         entry.tx_meta |= 1;
         self.write(entry_offset, &encode_tx_log_entry(entry))?;
         Ok(log_block)
@@ -4170,15 +4174,20 @@ impl DaxPmemBlockRegion {
         Ok(log_block)
     }
 
+    /// Capture the actual LP allocation before releasing the append guard.
+    pub(crate) fn append_log_entry_with_receipt(
+        &mut self,
+        stream: StreamCursor,
+        entry: TxLogEntry,
+    ) -> Result<NativeLogAppendReceipt> {
+        let block = self.append_log_entry(stream, entry)?;
+        NativeLogAppendReceipt::capture(&self.view(), stream.stream_id, block, entry)
+    }
+
     pub(crate) fn mark_last_log_entry_committed(
         &mut self,
         stream: StreamCursor,
-        logical_id: u64,
-        version: u32,
-        data_block: u32,
-        data_offset: u32,
-        data_block_generation: u32,
-        role: TxLogEntryRole,
+        receipt: NativeLogAppendReceipt,
     ) -> Result<u32> {
         let state = *self.streams.get(&stream.stream_id).with_context(|| {
             format!("transactional stream {} is not allocated", stream.stream_id)
@@ -4208,29 +4217,24 @@ impl DaxPmemBlockRegion {
             entry_index < self.log_entry_capacity(),
             "transactional log block entry count exceeds capacity"
         );
+        receipt.validate_position(
+            &self.view(),
+            stream.stream_id,
+            log_block,
+            header,
+            u32::try_from(entry_index).context("commit LP index overflow")?,
+        )?;
         let entry_offset = self
             .block_offset(log_block)?
             .checked_add(size_of::<LogBlockHeader>())
             .and_then(|offset| offset.checked_add(entry_index * size_of::<TxLogEntry>()))
             .context("transactional log entry write offset overflow")?;
         let mut entry = decode_tx_log_entry(self.read(entry_offset, size_of::<TxLogEntry>())?)?;
-        ensure!(entry.validate_crc32(), "corrupt transactional commit LP entry");
         ensure!(
-            entry.logical_id == logical_id
-                && entry.version == version
-                && entry.data_block == data_block
-                && entry.data_offset == data_offset
-                && entry.data_block_generation() == data_block_generation
-                && entry.role()? == role,
-            "transactional commit LP marker does not match the last log entry for stream {} in block {}: expected logical_id={}, version={}, data=({}, {}, generation {}), role={role:?}; found {entry:?}",
-            stream.stream_id,
-            log_block,
-            logical_id,
-            version,
-            data_block,
-            data_offset,
-            data_block_generation,
+            entry.validate_crc32(),
+            "corrupt transactional commit LP entry"
         );
+        receipt.validate_preimage(entry)?;
         entry.tx_meta |= 1;
         self.write(entry_offset, &encode_tx_log_entry(entry))?;
         Ok(log_block)
@@ -5855,15 +5859,20 @@ impl FileBackedMemoryBlockRegion {
         Ok(log_block)
     }
 
+    /// Capture the actual LP allocation before releasing the append guard.
+    pub(crate) fn append_log_entry_with_receipt(
+        &mut self,
+        stream: StreamCursor,
+        entry: TxLogEntry,
+    ) -> Result<NativeLogAppendReceipt> {
+        let block = self.append_log_entry(stream, entry)?;
+        NativeLogAppendReceipt::capture(&self.view(), stream.stream_id, block, entry)
+    }
+
     pub(crate) fn mark_last_log_entry_committed(
         &mut self,
         stream: StreamCursor,
-        logical_id: u64,
-        version: u32,
-        data_block: u32,
-        data_offset: u32,
-        data_block_generation: u32,
-        role: TxLogEntryRole,
+        receipt: NativeLogAppendReceipt,
     ) -> Result<u32> {
         let state = *self.streams.get(&stream.stream_id).with_context(|| {
             format!("transactional stream {} is not allocated", stream.stream_id)
@@ -5893,29 +5902,24 @@ impl FileBackedMemoryBlockRegion {
             entry_index < self.log_entry_capacity(),
             "transactional log block entry count exceeds capacity"
         );
+        receipt.validate_position(
+            &self.view(),
+            stream.stream_id,
+            log_block,
+            header,
+            u32::try_from(entry_index).context("commit LP index overflow")?,
+        )?;
         let entry_offset = self
             .block_offset(log_block)?
             .checked_add(size_of::<LogBlockHeader>())
             .and_then(|offset| offset.checked_add(entry_index * size_of::<TxLogEntry>()))
             .context("transactional log entry write offset overflow")?;
         let mut entry = decode_tx_log_entry(self.read(entry_offset, size_of::<TxLogEntry>())?)?;
-        ensure!(entry.validate_crc32(), "corrupt transactional commit LP entry");
         ensure!(
-            entry.logical_id == logical_id
-                && entry.version == version
-                && entry.data_block == data_block
-                && entry.data_offset == data_offset
-                && entry.data_block_generation() == data_block_generation
-                && entry.role()? == role,
-            "transactional commit LP marker does not match the last log entry for stream {} in block {}: expected logical_id={}, version={}, data=({}, {}, generation {}), role={role:?}; found {entry:?}",
-            stream.stream_id,
-            log_block,
-            logical_id,
-            version,
-            data_block,
-            data_offset,
-            data_block_generation,
+            entry.validate_crc32(),
+            "corrupt transactional commit LP entry"
         );
+        receipt.validate_preimage(entry)?;
         entry.tx_meta |= 1;
         self.write(entry_offset, &encode_tx_log_entry(entry))?;
         Ok(log_block)

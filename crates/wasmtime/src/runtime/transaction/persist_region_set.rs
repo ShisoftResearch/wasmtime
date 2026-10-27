@@ -5,7 +5,7 @@ use super::persist::{
     GcMixedRetirementCursor, GcMixedRetirementReport, GcObjectChunkRead, GcObjectChunkRef,
     GcObjectChunkScan, GcObjectChunkScanCursor, GcObjectCopy, GcObjectExtent, GcObjectRecordRef,
     GcObjectValidation, GcValidatedObject, GcValidationProgress, LinearUndoChunkId,
-    PendingCommitLogEntry, TxDurableLogBackend,
+    LogAppendReceipt, PendingCommitLogEntry, TxDurableLogBackend,
 };
 #[cfg(test)]
 use super::persist::{bind_opened_file_backed_region, bind_region_allocator_lock};
@@ -451,10 +451,24 @@ where
     }
     fn ensure_gc_relocation_region(&self, region: u32) -> Result<()> {
         ensure!(
-            self.selected_region_index()? == region as usize,
-            "GC relocation must commit in its source and replacement region"
+            (region as usize) < self.regions.len(),
+            "GC relocation region is missing"
         );
         Ok(())
+    }
+    fn append_gc_record_in_region(
+        &mut self,
+        region: u32,
+        stream: u32,
+        txid: u32,
+        epoch: u64,
+        sequence: u64,
+        payload: &[u8],
+    ) -> Result<()> {
+        self.regions
+            .get_mut(region as usize)
+            .context("GC publication region is missing")?
+            .append_gc_record_in_region(0, stream, txid, epoch, sequence, payload)
     }
     fn gc_next_relocation_txid(&mut self, region: u32) -> Result<u32> {
         self.ensure_gc_relocation_region(region)?;
@@ -775,9 +789,14 @@ where
         Ok(pointer)
     }
 
-    fn append_log_entry(&mut self, transaction_stream_id: u32, entry: TxLogEntry) -> Result<()> {
-        self.selected_region_mut()?
-            .append_log_entry(transaction_stream_id, entry)
+    fn append_log_entry(
+        &mut self,
+        transaction_stream_id: u32,
+        entry: TxLogEntry,
+    ) -> Result<LogAppendReceipt> {
+        let region = self.selected_region_index()?;
+        let receipt = self.regions[region].append_log_entry(transaction_stream_id, entry)?;
+        Ok(receipt.in_region(u32::try_from(region).context("append region index overflow")?))
     }
 
     fn mark_last_log_entry_committed(
@@ -785,8 +804,28 @@ where
         transaction_stream_id: u32,
         marker: PendingCommitLogEntry,
     ) -> Result<()> {
-        self.selected_region_mut()?
+        marker.validate_receipt(transaction_stream_id)?;
+        let index = usize::try_from(marker.receipt.region())?;
+        self.regions
+            .get_mut(index)
+            .context("commit receipt region is out of bounds")?
             .mark_last_log_entry_committed(transaction_stream_id, marker)
+    }
+
+    fn flush_log_for(&mut self, receipt: LogAppendReceipt) -> Result<()> {
+        let index = usize::try_from(receipt.region())?;
+        self.regions
+            .get_mut(index)
+            .context("flush receipt region is out of bounds")?
+            .flush_log_for(receipt)
+    }
+
+    fn fence_for(&mut self, receipt: LogAppendReceipt) -> Result<()> {
+        let index = usize::try_from(receipt.region())?;
+        self.regions
+            .get_mut(index)
+            .context("fence receipt region is out of bounds")?
+            .fence_for(receipt)
     }
 
     fn flush_data(&mut self) -> Result<()> {
@@ -1172,6 +1211,7 @@ impl MultiRegionDurableLogBackend<crate::runtime::vm::block_region::FileBackedMe
 
 #[cfg(test)]
 mod tests {
+    mod receipt_tests;
     use super::{
         MultiRegionDurableLogBackend, RegionPlacement, RegionSelection,
         scoped_thread_owned_region_owner_for_test,
@@ -1190,7 +1230,8 @@ mod tests {
         ObjectPayload, ObjectValue, PersistentRecoveredRecordLocation, StreamPublisher,
     };
     use crate::runtime::vm::block_region::{
-        BlockRegionBackendView, StorageCoordinationKey, StreamCursor, VMemoryBlockRegion,
+        BlockRegionBackendView, NativeLogAppendReceipt, StorageCoordinationKey, StreamCursor,
+        VMemoryBlockRegion,
     };
     use crate::runtime::vm::{
         PackedGranuleDomain, StorageIncarnation, TMemory, TxLogEntry, TxLogEntryRole,
@@ -1241,7 +1282,7 @@ mod tests {
 
     impl DurableRegionStorage for RecordingRegion {
         fn storage_incarnation(&self) -> Result<StorageIncarnation> {
-            Ok(StorageIncarnation { high: 1, low: 1 })
+            self.inner.view().replay_incarnation()
         }
 
         fn storage_coordination_key(&self) -> Result<StorageCoordinationKey> {
@@ -1290,10 +1331,12 @@ mod tests {
             Ok(false)
         }
 
-        fn append_log_entry(&mut self, _stream: StreamCursor, _entry: TxLogEntry) -> Result<u32> {
-            let log_block = self.next_log_block;
-            self.next_log_block += 1;
-            Ok(log_block)
+        fn append_log_entry(
+            &mut self,
+            stream: StreamCursor,
+            entry: TxLogEntry,
+        ) -> Result<NativeLogAppendReceipt> {
+            self.inner.append_log_entry_with_receipt(stream, entry)
         }
 
         fn append_log_entry_requires_allocation(&self, _stream: StreamCursor) -> Result<bool> {
@@ -1302,10 +1345,11 @@ mod tests {
 
         fn mark_last_log_entry_committed(
             &mut self,
-            _stream: StreamCursor,
-            _marker: PendingCommitLogEntry,
+            stream: StreamCursor,
+            marker: PendingCommitLogEntry,
         ) -> Result<u32> {
-            Ok(self.next_log_block.saturating_sub(1))
+            self.inner
+                .mark_last_log_entry_committed(stream, marker.receipt.native_receipt()?)
         }
 
         fn flush_data_chunk(&self, _chunk_start_block: u32) -> Result<()> {

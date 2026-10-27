@@ -417,7 +417,8 @@ fn terminal_tail_file_commit_patch_rejects_stale_or_corrupt_log_without_writes()
         let log = stale.stream_cursor(LOG_STREAM);
         let location = stale.append_data_record(data, &record()).unwrap();
         let expected = entry(location);
-        let block = stale.append_log_entry(log, expected).unwrap();
+        let receipt = stale.append_log_entry_with_receipt(log, expected).unwrap();
+        let block = receipt.block();
         stale.flush_data_chunk(location.chunk_start_block).unwrap();
         stale.flush_log_block(block).unwrap();
         stale.fence().unwrap();
@@ -454,15 +455,7 @@ fn terminal_tail_file_commit_patch_rejects_stale_or_corrupt_log_without_writes()
         {
             let _measurement = io_measurement::begin();
             let error = stale
-                .mark_last_log_entry_committed(
-                    log,
-                    expected.logical_id,
-                    expected.version,
-                    expected.data_block,
-                    expected.data_offset,
-                    expected.data_block_generation(),
-                    expected.role().unwrap(),
-                )
+                .mark_last_log_entry_committed(log, receipt)
                 .unwrap_err();
             assert!(
                 error

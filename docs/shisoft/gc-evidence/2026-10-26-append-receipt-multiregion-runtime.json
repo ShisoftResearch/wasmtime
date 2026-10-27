@@ -1,0 +1,91 @@
+{
+  "base": "8bbb131d04a1fb66851c5db178d9005dedda3cd0",
+  "sources": {
+    "crates/wasmtime/src/runtime/transaction/durable_gc/cleaner.rs": "5feb8d10eaacda401fd8d06ee1dc0e150c0fc6c633a48f77b80f670ac6997b54",
+    "crates/wasmtime/src/runtime/transaction/durable_gc/cleaner/multi_region_tests.rs": "0c6860dd8cbf7d271e809739ed4b0abc068261ef3e0b13b2e392305ca36597e1",
+    "crates/wasmtime/src/runtime/transaction/persist.rs": "bfedad289aba908d0479622323b17c9a832a606c4f6db65d876b0f4ffbef2bb2",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_copy.rs": "88b5345114b198fe40b237fb6cc6cdf1525f9553f0774d05c1fcc1a8d5b008e3",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_copy/multi_region_tests.rs": "36bce2b76ec73e2c1f124788309f2bab1b06d12c604b2c6e75e0bc2d82dc6ad6",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_copy/publisher.rs": "44a440b548139a2d0acff599814995971507850ecd39df1c8b0e80eace5fe5be",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_copy/tests.rs": "a1aa5579bc0ffb895b58178ac4f357839a7f9a1daacbe95e9a266c37f04f46ae",
+    "crates/wasmtime/src/runtime/transaction/persist/receipt_tests.rs": "3af66fb062b69f3ef0215f4b9631d53136938d51b44d988c0bea843028d25971",
+    "crates/wasmtime/src/runtime/transaction/persist_region_set.rs": "20999cae173c88bea92571bbfb39ce7a909828e98d9751f0efa89acfb1f6eb07",
+    "crates/wasmtime/src/runtime/transaction/persist_region_set/tests/receipt_tests.rs": "86f7320af5d1298c684061783c07a7dd936fae8cd81c5e7a3e38f44b4bf74934",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs": "aefb50aa72bdc07e535eed5f099c20e4130143913d5e55a335030dc85c3fafc3",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/append_receipt.rs": "d14778af61c1011ebe9eef145dba7a4a694bfe99d3ee66d1f653a7368ac0b974",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/append_receipt_tests.rs": "667e0729dbd8d6f045a51e0a340658c3264d6a3afcafed0a122a59cdf9c28d25",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/terminal_tail_tests.rs": "52f4f2d7b97c758e005f4fe6d5b745b14dde703e2efd211843cbc83b3559770e",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/scan_oracle_tests.rs": "f544e4bc11c96600e2f3cc9ac455bd631fea848dbe9df876b0c6b714a94fd3a7"
+  },
+  "sources_before_formatting": {
+    "crates/wasmtime/src/runtime/transaction/durable_gc/cleaner.rs": "b9719f68b31c7b82d3ab844e042269334bddd9d097cbece1e9189f146a23fc56",
+    "crates/wasmtime/src/runtime/transaction/durable_gc/cleaner/multi_region_tests.rs": "0c6860dd8cbf7d271e809739ed4b0abc068261ef3e0b13b2e392305ca36597e1",
+    "crates/wasmtime/src/runtime/transaction/persist.rs": "bfedad289aba908d0479622323b17c9a832a606c4f6db65d876b0f4ffbef2bb2",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_copy.rs": "88b5345114b198fe40b237fb6cc6cdf1525f9553f0774d05c1fcc1a8d5b008e3",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_copy/multi_region_tests.rs": "36bce2b76ec73e2c1f124788309f2bab1b06d12c604b2c6e75e0bc2d82dc6ad6",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_copy/publisher.rs": "44a440b548139a2d0acff599814995971507850ecd39df1c8b0e80eace5fe5be",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_copy/tests.rs": "9f4d92e185a1f6dafe3b3f143c8cf98138090c3f1f67fe37be79c9f3bb20be4a",
+    "crates/wasmtime/src/runtime/transaction/persist/receipt_tests.rs": "3af66fb062b69f3ef0215f4b9631d53136938d51b44d988c0bea843028d25971",
+    "crates/wasmtime/src/runtime/transaction/persist_region_set.rs": "20999cae173c88bea92571bbfb39ce7a909828e98d9751f0efa89acfb1f6eb07",
+    "crates/wasmtime/src/runtime/transaction/persist_region_set/tests/receipt_tests.rs": "86f7320af5d1298c684061783c07a7dd936fae8cd81c5e7a3e38f44b4bf74934",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs": "aefb50aa72bdc07e535eed5f099c20e4130143913d5e55a335030dc85c3fafc3",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/append_receipt.rs": "d14778af61c1011ebe9eef145dba7a4a694bfe99d3ee66d1f653a7368ac0b974",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/append_receipt_tests.rs": "667e0729dbd8d6f045a51e0a340658c3264d6a3afcafed0a122a59cdf9c28d25",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/terminal_tail_tests.rs": "52f4f2d7b97c758e005f4fe6d5b745b14dde703e2efd211843cbc83b3559770e",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/scan_oracle_tests.rs": "f544e4bc11c96600e2f3cc9ac455bd631fea848dbe9df876b0c6b714a94fd3a7"
+  },
+  "environment": {
+    "CARGO_NET_OFFLINE": "true",
+    "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target",
+    "rustc": "rustc 1.100.0-nightly (5db7f4be8 2026-09-01)",
+    "kernel": "Linux 7.0.0-30-generic x86_64 GNU/Linux"
+  },
+  "runs": [
+    {
+      "command": "cargo test --offline -j4 -p wasmtime --lib -- receipt_ terminal_tail_ gc_copy_ mixed_cleaner_region_one --test-threads=4",
+      "log": "/tmp/transaction-gc-receipt-multiregion-focused-fixed.log",
+      "sha256": "1fd35606231d8ea73802faa2ddc7d9fcdf6bcdecff98feb0419752db869de82b",
+      "passed": 42,
+      "failed": 0,
+      "ignored": 0,
+      "seconds": 0.1
+    },
+    {
+      "command": "cargo test --offline -j4 -p wasmtime --lib -- --test-threads=4",
+      "log": "/tmp/transaction-gc-receipt-multiregion-default.log",
+      "sha256": "b7c55c07687092174c529fc7f226b462fd15a9bab57b9139ca696dfaf69adc18",
+      "passed": 1725,
+      "failed": 0,
+      "ignored": 11,
+      "seconds": 43.04
+    },
+    {
+      "command": "cargo test --offline -j4 -p wasmtime --lib --features transaction-mvcc -- --test-threads=4",
+      "log": "/tmp/transaction-gc-receipt-multiregion-mvcc.log",
+      "sha256": "6491f2435b003d0cbc655ec3cbee27dad48d42716e944a67fff3f40686a36304",
+      "passed": 1867,
+      "failed": 0,
+      "ignored": 11,
+      "seconds": 46.93
+    }
+  ],
+  "scope_note": "Default source hashes are sources_before_formatting; final sources differ only by rustfmt wrapping in cleaner.rs and gc_copy/tests.rs. MVCC uses final sources. Focused run preceded the fetch_update-to-try_update warning fix; full suites include it.",
+  "initial_failure": {
+    "log": "/tmp/transaction-gc-receipt-multiregion-focused.log",
+    "sha256": "abb7e077e46d4ddab865f91bfe2f7b3aa521b60eb69d25eb29dcb734ba4292c9",
+    "cause": "E0616 test fixture accessed private storage; replaced with existing ensure_type_layout forwarding API, without changing visibility."
+  },
+  "limitations": [
+    "Control capture writer, production semantic recovery activation and captured append policy are not yet complete.",
+    "Current full application writes still need destination/lease binding before all effects; receipts bind terminal marking and its durability operations.",
+    "Region1 evacuation is within its source region; cross-region evacuation is not implemented.",
+    "Actual file reopen and instrumentation are not device power-loss evidence.",
+    "No sustained storage-envelope or bounded-memory claim."
+  ],
+  "production_check": {
+    "command": "cargo check --offline -j4 -p wasmtime --lib",
+    "log": "/tmp/transaction-gc-receipt-multiregion-check.log",
+    "sha256": "264a3521cbc709cdd0216f9338bc9971f84dbfb9ed649bda71306c33960fcd20",
+    "exit_code": 0
+  }
+}

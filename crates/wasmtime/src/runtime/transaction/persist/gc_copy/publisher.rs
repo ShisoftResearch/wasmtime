@@ -1,4 +1,4 @@
-//! GCRL2 publication through the existing selected-region durability protocol.
+//! GCRL2 publication routed to the verified source/replacement storage region.
 
 use super::*;
 
@@ -7,8 +7,8 @@ impl TxDurableLog {
     /// and has checked the expected resident source immediately before this call.
     /// Success commits the certificate, not a resident mapping update. Any append
     /// error requires committed replay before retrying or retiring source bytes.
-    /// Source, destination and selected publication region must currently agree;
-    /// this method does not route publication to another mapped region.
+    /// Source and destination must share a region. The full publication is
+    /// routed there, independently of application thread/NUMA selection.
     pub(crate) fn publish_gc_copy_certificate(
         &mut self,
         certificate: GcCopyCertificate,
@@ -18,7 +18,7 @@ impl TxDurableLog {
         certificate.validate()?;
         self.storage
             .ensure_gc_relocation_region(certificate.expected.region)
-            .context("GC certificate requires source, destination and selected publication in the same region")?;
+            .context("GC certificate requires a mapped source/replacement region")?;
         let incarnation = self
             .storage
             .gc_storage_incarnation(certificate.expected.region)?;
@@ -46,7 +46,8 @@ impl TxDurableLog {
         let txid = self
             .storage
             .gc_next_relocation_txid(certificate.expected.region)?;
-        self.append_gc_record(
+        self.storage.append_gc_record_in_region(
+            certificate.expected.region,
             GC_RELOCATION_STREAM,
             txid,
             certificate.epoch,

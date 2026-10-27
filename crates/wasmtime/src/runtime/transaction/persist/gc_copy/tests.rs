@@ -4,16 +4,19 @@ use crate::runtime::transaction::type_layout::{StructTraceField, TraceSlotKind};
 use crate::runtime::transaction::{ObjectId, ObjectPayload, ObjectValue};
 use crate::runtime::vm::block_region::BLOCK_SIZE;
 
-fn validated(log: &TxDurableLog, reference: GcObjectRecordRef) -> Result<GcValidatedObject> {
+pub(super) fn validated(
+    log: &TxDurableLog,
+    reference: GcObjectRecordRef,
+) -> Result<GcValidatedObject> {
     let mut validation = GcObjectValidation::from_reference(reference, false)?;
     while !log.validate_gc_object_step(&mut validation, 4096, 1)?.done {}
     validation.finish()
 }
-fn begin_copy(log: &mut TxDurableLog, reference: GcObjectRecordRef) -> GcObjectCopy {
+pub(super) fn begin_copy(log: &mut TxDurableLog, reference: GcObjectRecordRef) -> GcObjectCopy {
     let proof = validated(log, reference).unwrap();
     log.begin_gc_object_copy(proof).unwrap()
 }
-fn finish_copy(
+pub(super) fn finish_copy(
     log: &mut TxDurableLog,
     copy: &mut GcObjectCopy,
 ) -> (GcObjectRecordRef, PersistentObjectRecordSource) {
@@ -27,7 +30,7 @@ fn publish_copy(log: &mut TxDurableLog, certificate: GcCopyCertificate) -> Resul
     log.publish_gc_copy_certificate(certificate, &source, &replacement)
 }
 
-fn publish_object(
+pub(super) fn publish_object(
     log: &mut TxDurableLog,
     id: u64,
     fields: usize,
@@ -69,7 +72,7 @@ fn rotate_source(path: &Path) {
     region.fence().unwrap();
 }
 
-fn layout(log: &mut TxDurableLog) {
+pub(super) fn layout(log: &mut TxDurableLog) {
     log.storage
         .ensure_type_layout(&PersistentTypeLayout::Struct {
             id: TypeLayoutId::new(101).unwrap(),
