@@ -774,3 +774,134 @@ fn control_reservation_nonpublisher_successor_precedes_publisher_carrier_initial
     assert_eq!(second.streams, reservation.cohort.regions[&1].final_streams);
     Ok(())
 }
+
+#[test]
+fn control_reservation_exact_lp_fence_precedes_count_exposing_reused_committed_slot() -> Result<()>
+{
+    let (_directory, mut region, selected) = selected_known_fixture();
+    // This fixture returns validated authority without installing writer state.
+    // Reserve must observe that same genuine selected policy and refreshed
+    // allocation floors; never weaken its installed-head admission check.
+    let selected = Arc::new(selected);
+    let policy = region.prepare_append_policy(selected.clone(), 0)?;
+    region.install_append_policy(policy)?;
+    region.refresh_from_image()?;
+    let plan = publication(&region, 1);
+    let geometry = prepare(&region, &plan)?;
+    let placement = geometry.records[0];
+    let claim = geometry.claims[placement.log_claim];
+    let slot = claim.start as usize * BLOCK_SIZE
+        + size_of::<LogBlockHeader>()
+        + placement.log_entry as usize * size_of::<TxLogEntry>();
+    let old_log = region.streams[&GC_CARRIER_STREAM]
+        .current_log_block_start
+        .context("fixture lacks a committed carrier log")?;
+    let old = region.view().log_block_entry(old_log, 0)?;
+    assert!(old.validate_crc32() && old.tx_meta & 1 == 1);
+    // Real old committed bytes and their still-valid body. This is reusable
+    // space; the new empty header must hide these bytes during initialization.
+    region.write(slot, &encode_tx_log_entry(old))?;
+    let reader = GcPageReader::from_region_view(&region.view())?;
+    let runtime = TransactionRegionRuntime::new_for_test();
+    let permit = runtime.begin_persistent_gc_for_test()?;
+    let barrier = CaptureBarrier::acquire(&runtime, &permit, &reader)?;
+    let mut reservation = ControlReservation::reserve(
+        barrier,
+        reader,
+        plan,
+        &[ControlReservationRegion::File {
+            region: 0,
+            native: &region,
+            successors: &[],
+        }],
+    )?;
+    while reservation.next_extent().is_some() {
+        reservation.initialize_next_extent(ControlRegionWriter::File(&mut region))?;
+    }
+    assert_eq!(region.log_block_header(claim.start)?.entry_count, 0);
+    assert_eq!(
+        decode_tx_log_entry(region.read(slot, size_of::<TxLogEntry>())?)?,
+        old
+    );
+    let before = region.read(0, region.view().bytes_len())?;
+    let receipt = {
+        let _measure = io_measurement::begin();
+        let receipt = reservation.append_next_record(ControlRegionWriter::File(&mut region))?;
+        let io = io_measurement::snapshot();
+        // Distinct data, exact-LP and visible-count durability boundaries.
+        assert_eq!(io.flush_successful_calls, 3);
+        assert_eq!(io.fence_data_successful_calls, 3);
+        assert_eq!(io.fence_all_successful_calls, 0);
+        receipt
+    };
+    assert_eq!(receipt.block(), claim.start);
+    assert_eq!(receipt.entry(), placement.log_entry);
+    assert_ne!(receipt.preimage(), old);
+    let after = region.read(0, region.view().bytes_len())?;
+    let header_at = claim.start as usize * BLOCK_SIZE;
+    let header_end = header_at + size_of::<LogBlockHeader>();
+    let slot_end = slot + size_of::<TxLogEntry>();
+    let data = reservation.cohort.regions[&0].claims[placement.data_claim];
+    let data_at = data.start as usize * BLOCK_SIZE;
+    let data_end = data_at + data.blocks as usize * BLOCK_SIZE;
+    let snapshots = tempfile::tempdir()?;
+    let recover = |name: &str, bytes: &[u8]| -> Result<()> {
+        let path = snapshots.path().join(name);
+        std::fs::write(&path, bytes)?;
+        std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(&path)?
+            .sync_all()?;
+        let image = FileBackedMemoryBlockRegion::open_for_test(&path)?;
+        let reader = GcPageReader::from_region_view(&image.view())?;
+        let recovered = ValidatedControlBundle::read_selected(&reader, 0)?
+            .context("retained authority disappeared after LP/count cut")?;
+        ensure!(
+            recovered.id() == selected.id(),
+            "LP/count cut selected a different authority"
+        );
+        Ok(())
+    };
+    // Independent fsync'ed image cuts mirror the concrete write/fence
+    // boundaries. They are not syscall fault injection or byte-tear tests.
+    for (name, lp_persisted, count_persisted) in [
+        ("data-fenced-old-slot", false, false),
+        ("lp-write-old-persists", false, false),
+        ("lp-write-new-persists", true, false),
+        ("lp-flush", true, false),
+        ("lp-fence", true, false),
+        ("count-write-old-persists", true, false),
+        ("count-write-new-persists", true, true),
+        ("count-flush", true, true),
+        ("count-fence", true, true),
+    ] {
+        let mut bytes = before.clone();
+        bytes[data_at..data_end].copy_from_slice(&after[data_at..data_end]);
+        if lp_persisted {
+            bytes[slot..slot_end].copy_from_slice(&after[slot..slot_end]);
+        }
+        if count_persisted {
+            bytes[header_at..header_end].copy_from_slice(&after[header_at..header_end]);
+        }
+        recover(name, &bytes).with_context(|| format!("legal persistence cut {name}"))?;
+    }
+    // Negative control: the old implementation's one shared flush/fence
+    // allowed this image. A new visible count exposes a real old selected
+    // carrier twice; its valid CRC/body must not make that safe or ignorable.
+    let mut count_before_lp = before.clone();
+    count_before_lp[data_at..data_end].copy_from_slice(&after[data_at..data_end]);
+    count_before_lp[header_at..header_end].copy_from_slice(&after[header_at..header_end]);
+    assert_eq!(
+        decode_tx_log_entry(count_before_lp[slot..slot_end].to_vec())?,
+        old
+    );
+    let error = recover("FAULT-count-before-lp", &count_before_lp).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("duplicate or zero control ordinal"),
+        "wrong fault outcome: {error:#}"
+    );
+    Ok(())
+}

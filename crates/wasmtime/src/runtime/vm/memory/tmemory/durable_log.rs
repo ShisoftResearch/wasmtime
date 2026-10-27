@@ -6,7 +6,10 @@ use crate::prelude::*;
 
 pub(crate) const NO_NEXT_BLOCK: u32 = u32::MAX;
 // GCRL2 transactional storage. Earlier region images are unsupported.
-pub(crate) const REGION_MAGIC: u32 = 0x5452_4733;
+// TRG4 requires durable empty allocation headers before Active metadata, and
+// durable LP contents before a larger entry count exposes a reused slot.
+// Older images do not establish those recovery premises and are rejected.
+pub(crate) const REGION_MAGIC: u32 = 0x5452_4734;
 pub(crate) const LOG_BLOCK_MAGIC: u32 = 0x544c_4f47;
 pub(crate) const DATA_CHUNK_MAGIC: u32 = 0x5444_4154;
 

@@ -678,11 +678,17 @@ macro_rules! native_policy_accessors {
             pub(super) fn prepare_policy_refresh(
                 &self,
             ) -> Result<(AppendPolicyRevision, Option<BTreeMap<u32, StreamState>>)> {
+                self.prepare_policy_refresh_from(&self.view())
+            }
+            pub(super) fn prepare_policy_refresh_from(
+                &self,
+                view: &BlockRegionBackendView<'_>,
+            ) -> Result<(AppendPolicyRevision, Option<BTreeMap<u32, StreamState>>)> {
                 let slot = self.raw_append_policy_slot()?;
                 slot.invalidate_unsealed(false)?;
                 let (revision, policy) = slot.writer_state()?;
                 let states = policy
-                    .map(|policy| policy.refresh_states(&self.view()))
+                    .map(|policy| policy.refresh_states(view))
                     .transpose()?;
                 Ok((revision, states))
             }

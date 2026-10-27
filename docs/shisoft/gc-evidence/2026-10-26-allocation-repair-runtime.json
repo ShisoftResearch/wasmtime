@@ -1,0 +1,114 @@
+{
+  "base": "f0ef7266c3ddf0b1bc00d6eefad7d2d469a1e5a2",
+  "sources": {
+    "crates/wasmtime/src/runtime/vm/memory/tmemory.rs": "9e5f507a6c4e5b7e25aa6fd227ea302bcdf46464b5648c2e3ae89a23eeaddb12",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs": "a3b56c813067fc97cdff3782d973330db312ddc71ee57ddfc288adbf8c644812",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/allocation_repair.rs": "0ba72902bbbeb23c78f8e90a80e40cea39eed8234ecf4fa85a270421fbf9e5d2",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/allocation_repair_image_tests.rs": "cbcd95fcf1722395a5046398290f1757b3f0b6a95f32226e7254d82606d52495",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/append_policy.rs": "f4143a176442fdaa1bef806f640b92ab4d76198aec211ae1035e999160d23c0a",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/append_policy/tests.rs": "2348bc5df56deac4ee51b8fb42d1d1a9fc681ecbfa5c50d59cc448f52433515e",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/append_policy/tests/allocation_projection.rs": "e545133cefbf45a51bbb5eee37506294ed4aea78b95030a7fa50a1d0f619ff88",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/control_reservation.rs": "7765526ffdad57a820f4aa55885b85b7003b442365dfa9aca4094ae745675dfd",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/control_reservation/crash_matrix.rs": "aa61766efa3bbebc0652e0a6f849e2ef44937151b82623a89ed91a032cc6f7b1",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/control_reservation/crash_matrix/cross_owner_matrix.rs": "1cc2736b64ab9466abcc224561be9c5b2fb8a570086aa33e82dec38e0a4118ec",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/control_reservation/tests.rs": "78ad661fc3585321a3d66d1cd0830d89f23b45ec4963cabb8ebd0a2067af0b5f",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/terminal_tail_tests.rs": "b9ce8e1bb544b4b2f29e42fb925f0c53c99f79a99abc4d41c3ca705df106d92e",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/terminal_tail_tests/allocation_preimage.rs": "5f62f1c03a3486bb0c49b5be1a0ba453be6286305d30c3d0441453ece1c5c68d",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/durable_log.rs": "4ba4a1a29c553084b1954e9f853afc2c0e3374c29d05aa730a4b7119f53d71dc"
+  },
+  "runs": [
+    {
+      "command": "cargo test -p wasmtime --lib --offline -j4 -- stale_allocation allocation_crash allocation_cross_identity allocation_repair control_reservation::tests append_receipt_tests terminal_tail_tests append_policy_allocation_projection_ durable_header_sizes_match_design file_backed_block_region_allocates_and_flushes_writes --test-threads=4",
+      "log": "/tmp/transaction-gc-allocation-repair-final-coherent.log",
+      "sha256": "7bd566ce079e67ec5ec8c648224e63e79705b6fa2c93c4280e8fcdff294de820",
+      "exit_code": 0,
+      "counts": [
+        62,
+        0,
+        0
+      ]
+    },
+    {
+      "command": "cargo test -p wasmtime --lib --offline -j4 -- --test-threads=4",
+      "log": "/tmp/transaction-gc-allocation-repair-default-accepted.log",
+      "sha256": "b1da396e7725eab6bc8df7352041839169fa166b0b3a92f4028c2be8b3e84314",
+      "exit_code": 0,
+      "counts": [
+        1832,
+        0,
+        11
+      ]
+    },
+    {
+      "command": "cargo test -p wasmtime --lib --offline -j4 --features transaction-mvcc -- --test-threads=4",
+      "log": "/tmp/transaction-gc-allocation-repair-mvcc-accepted.log",
+      "sha256": "e640c74e6c9b45d596933ed9e92a243b61cf022eca3ab94e3cc26db48119311d",
+      "exit_code": 0,
+      "counts": [
+        1974,
+        0,
+        11
+      ]
+    },
+    {
+      "command": "cargo check -p wasmtime --lib --offline -j4 --features transaction-mvcc",
+      "log": "/tmp/transaction-gc-allocation-repair-check-accepted.log",
+      "sha256": "ef0d76289c5f5400148d1f89b8b57b346198295c3e189d531efa622520c8cd72",
+      "exit_code": 0,
+      "counts": null
+    }
+  ],
+  "exploratory_runs": [
+    {
+      "log": "/tmp/transaction-gc-allocation-crash-baseline.log",
+      "sha256": "a3f50dbae7fa2caf72fe782f5bb6f6bc04f9cc0a2c96d50a7e9651ef27dd5357",
+      "accepted": false
+    },
+    {
+      "log": "/tmp/transaction-gc-allocation-ordering-first.log",
+      "sha256": "54225d69545bce493a7d228085cd49f3d44f33c82e9e6172b8be97d313b2d5f7",
+      "accepted": false
+    },
+    {
+      "log": "/tmp/transaction-gc-allocation-repair-integrated-first.log",
+      "sha256": "d19a5525716423b40b2933efe44086485e966bd3c52e79b63fa9b59a42f5a775",
+      "accepted": false
+    },
+    {
+      "log": "/tmp/transaction-gc-allocation-repair-default.log",
+      "sha256": "adf29624823c6cda454ac2815772c8988de32f38f85b22800a60951b4011f23b",
+      "accepted": false
+    },
+    {
+      "log": "/tmp/transaction-gc-stale-allocation-baseline.log",
+      "sha256": "4dffa1af85a0f8a1005078b8fd4d9738e4731759b8883cbb55c8713465190ef0",
+      "accepted": false
+    },
+    {
+      "log": "/tmp/transaction-gc-allocation-repair-final-focused.log",
+      "sha256": "bb1671c74706f643b92ea93c0c61421e71031f5f62910f023307519ad7cb1887",
+      "accepted": false
+    },
+    {
+      "log": "/tmp/transaction-gc-allocation-repair-default-final.log",
+      "sha256": "07ce85f684a2bb2a0c1481f8766cf419eacd1e71805c7de480c4645c09702786",
+      "accepted": false
+    }
+  ],
+  "focused_note": "Only rustfmt of the fixture followed the focused run; both full configurations verify the final frozen sources.",
+  "environment": {
+    "CARGO_NET_OFFLINE": "true",
+    "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target",
+    "rustc": "rustc 1.100.0-nightly (5db7f4be8 2026-09-01)"
+  },
+  "format": "TRG4; reject prior TRG3 without writes or migration",
+  "formal_gate": "2026-10-26-allocation-cross-identity-gate.json",
+  "original_wasmtime_gc_unchanged_against": "517be9f314",
+  "limits": [
+    "Scripted fsynced crash images, not device power-cut traces",
+    "Coherent metadata-record assumptions; no arbitrary hardware byte-tear atomicity claim",
+    "Bare linear payloads excluded from framed allocation completion",
+    "Stale candidate comparison does not replace canonical operation synchronization for concurrent writers",
+    "Full control capture/recovery/install/release, execution-owner registration and finite history rollover remain incomplete"
+  ]
+}

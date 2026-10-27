@@ -36,6 +36,54 @@ fn assert_no_file_writes() {
 }
 
 #[test]
+fn stale_allocation_file_alias_refuses_live_preimage_before_empty_header() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("stale-allocation");
+    let mut stale = FileBackedMemoryBlockRegion::create_for_test(&path, 32).unwrap();
+    let mut writer = FileBackedMemoryBlockRegion::open_for_test(&path).unwrap();
+    let raw = record();
+    let cursor = writer.stream_cursor(DATA_STREAM);
+    let live = writer.append_data_record(cursor, &raw).unwrap();
+    writer.flush_data_chunk(live.chunk_start_block).unwrap();
+    writer.fence().unwrap();
+    let live_header = writer.data_chunk_header(live.chunk_start_block).unwrap();
+    let before = writer.read(0, writer.bytes_len()).unwrap();
+    let cached_metas = stale.block_metas.clone();
+    let cached_entries = stale
+        .block_entries
+        .iter()
+        .map(|e| (e.used, e.list_num))
+        .collect::<Vec<_>>();
+    {
+        let _measurement = io_measurement::begin();
+        let attempted = stale.alloc_data_chunk(0x4000_0008, 0, 64);
+        assert!(
+            attempted.is_err(),
+            "stale allocation {attempted:?} replaced live header {live_header:?} with {:?}",
+            stale.data_chunk_header(live.chunk_start_block).unwrap()
+        );
+        assert_no_file_writes();
+    }
+    assert_eq!(stale.block_metas, cached_metas);
+    assert_eq!(
+        stale
+            .block_entries
+            .iter()
+            .map(|e| (e.used, e.list_num))
+            .collect::<Vec<_>>(),
+        cached_entries
+    );
+    assert_eq!(writer.read(0, writer.bytes_len()).unwrap(), before);
+    stale.refresh_from_image().unwrap();
+    let next = stale.alloc_data_chunk(0x4000_0008, 0, 64).unwrap();
+    assert_ne!(next, live.chunk_start_block);
+    assert_eq!(
+        writer.data_chunk_header(live.chunk_start_block).unwrap(),
+        live_header
+    );
+}
+
+#[test]
 fn terminal_tail_file_stale_snapshot_refuses_linked_predecessors_then_refreshes_successors() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("linked");
@@ -468,3 +516,5 @@ fn terminal_tail_file_commit_patch_rejects_stale_or_corrupt_log_without_writes()
         assert_eq!(stale.streams, state);
     }
 }
+
+mod allocation_preimage;

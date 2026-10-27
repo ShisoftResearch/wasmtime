@@ -574,6 +574,9 @@ impl Simulation {
 #[cfg(test)]
 mod tests;
 
+#[cfg(test)]
+mod crash_matrix;
+
 /// Actual native participant, never a caller-supplied availability bitmap.
 /// Preparation borrows every participant together so a later region cannot fail
 /// capacity after an earlier region has begun persistent preparation.
@@ -820,8 +823,9 @@ impl<'gc> ControlReservation<'gc> {
         self.failed = false;
         Ok(())
     }
-    /// Data and its header are flushed/fenced before the LP; the LP is then
-    /// flushed/fenced before advancing. The immutable plan puts its seal last.
+    /// Data and its header are flushed/fenced before the LP; exact LP bytes
+    /// are flushed/fenced before publishing and fencing the new entry count.
+    /// Only then may the token advance. The immutable plan puts its seal last.
     /// Returned identity is captured from the actual append, not synthesized.
     pub(crate) fn append_next_record(
         &mut self,
@@ -993,10 +997,15 @@ macro_rules! reserved_native_io {
                 entry.seal_crc32();
                 let offset = log.start as usize * BLOCK_SIZE + size_of::<LogBlockHeader>() + at.log_entry as usize * size_of::<TxLogEntry>();
                 self.write_for_capture(access, offset, &encode_tx_log_entry(entry))?;
+                // Reused slots can still contain CRC-valid committed LPs.
+                // Persist the exact replacement before making the slot visible
+                // through entry_count; one shared LP/count fence is insufficient.
+                self.flush_for_capture(access, offset, size_of::<TxLogEntry>())?;
+                self.fence_for_capture(access)?;
                 lh.entry_count = lh.entry_count.checked_add(1).context("reserved LP count overflow")?;
                 self.write_for_capture(access, log.start as usize * BLOCK_SIZE, &lh.as_bytes())?;
                 let receipt = NativeLogAppendReceipt::capture(&self.view(), log.stream, log.start, entry)?;
-                self.flush_for_capture(access, log.start as usize * BLOCK_SIZE, BLOCK_SIZE)?;
+                self.flush_for_capture(access, log.start as usize * BLOCK_SIZE, size_of::<LogBlockHeader>())?;
                 self.fence_for_capture(access)?;
                 Ok(receipt)
             }

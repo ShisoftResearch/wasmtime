@@ -549,3 +549,5 @@ fn append_policy_role_floors_exclude_genesis_and_maintenance_old_tails() {
         );
     }
 }
+
+mod allocation_projection;

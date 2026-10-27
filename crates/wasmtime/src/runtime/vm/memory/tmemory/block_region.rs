@@ -17,6 +17,9 @@ pub(crate) use control_reservation::{
 };
 mod gc_copy;
 pub(crate) use gc_copy::RawCopyReservation;
+mod allocation_repair;
+#[cfg(test)]
+mod allocation_repair_image_tests;
 #[cfg(test)]
 mod gc_retirement_recovery_tests;
 mod retirement_repair;
@@ -1954,6 +1957,75 @@ pub(crate) trait BlockRegionBackend: Sync {
     ) -> Result<Option<RegionChunk>> {
         self.grow_to_blocks(new_payload_block_count)
     }
+}
+
+/// Read-only preflight of the fully planned allocation/retirement image.
+/// Header and LP bytes remain actual mapped bytes; only block_meta is projected.
+/// Deliberately exposes no mapped source, so validation cannot silently rebuild
+/// a physical reader and bypass the projection. This grants no replay authority.
+struct ProjectedBlockRegion<'a, 'view> {
+    physical: &'a BlockRegionBackendView<'view>,
+    metas: &'a [BlockMeta],
+}
+impl BlockRegionBackend for ProjectedBlockRegion<'_, '_> {
+    fn block_size(&self) -> usize {
+        self.physical.block_size()
+    }
+    fn num_blocks(&self) -> usize {
+        self.metas.len()
+    }
+    fn bytes_len(&self) -> usize {
+        self.physical.bytes_len()
+    }
+    fn line_mark_count(&self) -> usize {
+        0
+    }
+    fn block_meta(&self, block: u32) -> Result<BlockMeta> {
+        self.metas
+            .get(block as usize)
+            .copied()
+            .context("projected block metadata out of bounds")
+    }
+    fn read(&self, offset: usize, len: usize) -> Result<Vec<u8>> {
+        self.physical.read(offset, len)
+    }
+    fn with_mapped_slice(
+        &self,
+        offset: usize,
+        len: usize,
+        f: &mut dyn FnMut(&[u8]) -> Result<()>,
+    ) -> Result<()> {
+        self.physical.with_mapped_slice(offset, len, f)
+    }
+    fn alloc_chunk(&mut self, _: usize) -> Result<RegionChunk> {
+        bail!("read-only projected allocation")
+    }
+    fn write(&mut self, _: usize, _: &[u8]) -> Result<()> {
+        bail!("read-only projected allocation")
+    }
+    fn flush(&self, _: usize, _: usize) -> Result<()> {
+        bail!("read-only projected allocation")
+    }
+    fn fence(&self) -> Result<()> {
+        bail!("read-only projected allocation")
+    }
+}
+
+fn apply_allocation_repair(
+    region: &mut impl PersistentGcRegion,
+    plan: &allocation_repair::Plan,
+) -> Result<()> {
+    for (block, meta) in plan.actions() {
+        region.gc_write_block_meta(block, meta)?;
+    }
+    for extent in plan.extents() {
+        region
+            .gc_flush_block_meta_range(extent.chunk_start as usize, extent.chunk_blocks as usize)?;
+    }
+    if !plan.extents().is_empty() {
+        region.gc_fence()?;
+    }
+    Ok(())
 }
 
 pub(crate) use super::durable_log::RecoveredGcRecord;
@@ -3967,6 +4039,16 @@ impl DaxPmemBlockRegion {
         kind: BlockKind,
         owner_thread: u32,
     ) -> Result<RegionChunk> {
+        self.alloc_chunk_for_kind_with_initializer(block_count, kind, owner_thread, |_, _| Ok(()))
+    }
+
+    fn alloc_chunk_for_kind_with_initializer(
+        &mut self,
+        block_count: usize,
+        kind: BlockKind,
+        owner_thread: u32,
+        initialize: impl FnOnce(&mut Self, u32) -> Result<()>,
+    ) -> Result<RegionChunk> {
         let _mutation = self.native_mutation_guard()?;
         ensure!(
             block_count > 0,
@@ -3997,10 +4079,27 @@ impl DaxPmemBlockRegion {
                     u32::try_from(start).context("transactional chunk start block overflow")?;
                 let chunk_blocks = u32::try_from(block_count)
                     .context("transactional chunk block count overflow")?;
+                // The cache only proposes an extent. Another sequential native
+                // alias may already have consumed it. Check EVERY physical span
+                // before reserving RAM or overwriting even an empty header.
+                // The managed durable-log caller additionally serializes and
+                // refreshes under its shared operation lock; this comparison is
+                // not a raw cross-thread allocation protocol.
+                for block in start..end {
+                    ensure!(
+                        self.current_block_meta(
+                            u32::try_from(block).context("allocation preimage block overflow")?
+                        )? == self.block_metas[block],
+                        "transactional allocation preimage is stale; refresh before allocation"
+                    );
+                }
                 for entry in &mut self.block_entries[start..end] {
                     entry.used = 1;
                     entry.list_num = ListKind::Used as i16;
                 }
+                // Persist fresh EMPTY framing before ANY new Active span.
+                // Failed initialization keeps its RAM reservation until rebuild.
+                initialize(self, chunk_start)?;
                 let meta =
                     BlockMeta::active(kind, generation, owner_thread, chunk_start, chunk_blocks);
                 for block in start..end {
@@ -4259,6 +4358,9 @@ impl DaxPmemBlockRegion {
             .and_then(|offset| offset.checked_add(entry_index * size_of::<TxLogEntry>()))
             .context("transactional log entry write offset overflow")?;
         self.write(write_offset, &encode_tx_log_entry(entry))?;
+        // A durable count must not expose an old CRC-valid LP in this slot.
+        self.flush(write_offset, size_of::<TxLogEntry>())?;
+        self.fence()?;
         header.entry_count = header
             .entry_count
             .checked_add(1)
@@ -4341,9 +4443,6 @@ impl DaxPmemBlockRegion {
     pub(crate) fn alloc_log_block(&mut self, stream_id: u32, block_seq: u32) -> Result<u32> {
         let _mutation = self.native_mutation_guard()?;
         self.policy_before_allocation(stream_id, block_seq, true)?;
-        let chunk = self.alloc_chunk_for_kind(1, BlockKind::Log, stream_id)?;
-        let start_block = u32::try_from(chunk.start_block())
-            .context("transactional log block start block overflow")?;
         let header = LogBlockHeader {
             magic: LOG_BLOCK_MAGIC,
             stream_id,
@@ -4351,8 +4450,20 @@ impl DaxPmemBlockRegion {
             next_block: NO_NEXT_BLOCK,
             entry_count: 0,
         };
-        self.write_log_block_header(start_block, header)?;
-        Ok(start_block)
+        let chunk = self.alloc_chunk_for_kind_with_initializer(
+            1,
+            BlockKind::Log,
+            stream_id,
+            |region, start_block| {
+                region.write_log_block_header(start_block, header)?;
+                region.flush(
+                    region.block_offset(start_block)?,
+                    size_of::<LogBlockHeader>(),
+                )?;
+                region.fence()
+            },
+        )?;
+        u32::try_from(chunk.start_block()).context("transactional log block start block overflow")
     }
 
     fn alloc_data_chunk_for_kind(
@@ -4387,9 +4498,6 @@ impl DaxPmemBlockRegion {
             DataChunkClass::Small | DataChunkClass::Medium => 1,
             DataChunkClass::Large => self.required_data_chunk_blocks(total_bytes)?,
         };
-        let chunk = self.alloc_chunk_for_kind(chunk_blocks, kind, stream_id)?;
-        let start_block = u32::try_from(chunk.start_block())
-            .context("transactional data chunk start block overflow")?;
         let header = DataChunkHeader {
             magic: DATA_CHUNK_MAGIC,
             stream_id,
@@ -4401,8 +4509,20 @@ impl DaxPmemBlockRegion {
             tail_in_block: u32::try_from(size_of::<DataChunkHeader>())
                 .context("transactional data chunk header size overflow")?,
         };
-        self.write_data_chunk_header(start_block, header)?;
-        Ok(start_block)
+        let chunk = self.alloc_chunk_for_kind_with_initializer(
+            chunk_blocks,
+            kind,
+            stream_id,
+            |region, start_block| {
+                region.write_data_chunk_header(start_block, header)?;
+                region.flush(
+                    region.block_offset(start_block)?,
+                    size_of::<DataChunkHeader>(),
+                )?;
+                region.fence()
+            },
+        )?;
+        u32::try_from(chunk.start_block()).context("transactional data chunk start block overflow")
     }
 
     fn block_payload_capacity(&self) -> usize {
@@ -4914,13 +5034,38 @@ impl DaxPmemBlockRegion {
 
     fn rebuild_state_from_image(&mut self) -> Result<()> {
         let _mutation = self.native_mutation_guard()?;
-        let (policy_revision, policy_states) = self.prepare_policy_refresh()?;
+        // The schema selects the global header-before-Active protocol. No old
+        // image may enter repair merely because its bytes resemble an empty tail.
+        ensure!(
+            self.region_header()?.magic == REGION_MAGIC,
+            "unsupported allocation publication region schema"
+        );
         self.gc_validate_live_copy_before_rebuild()?;
         let reserved_metadata_blocks = reserved_metadata_blocks(self.num_blocks())?;
-        // Global preflight precedes every repair write and allocator mutation.
-        // Complete and fence retirement before orphan cleanup loses identities.
-        let retirement_plan = retirement_repair::plan(&self.block_metas, reserved_metadata_blocks)?;
-        let free_runs = retirement_repair::free_runs(&self.block_metas, reserved_metadata_blocks)?;
+        let allocation_plan =
+            allocation_repair::plan(&self.view(), &self.block_metas, reserved_metadata_blocks)?;
+        let retirement_plan =
+            retirement_repair::plan(allocation_plan.projected_metas(), reserved_metadata_blocks)?;
+        let free_runs = retirement_repair::free_runs(
+            allocation_plan.projected_metas(),
+            reserved_metadata_blocks,
+        )?;
+        let mut projected = allocation_plan.projected_metas().to_vec();
+        for retired in &retirement_plan {
+            let start = retired.chunk_start as usize;
+            projected[start..start + retired.chunk_blocks as usize].fill(*retired);
+        }
+        // Validate strict selected authority on the COMPLETE proposed image
+        // before the first allocation/retirement write, flush or allocator reset.
+        let (policy_revision, policy_states) = {
+            let physical = self.view();
+            let projection = ProjectedBlockRegion {
+                physical: &physical,
+                metas: &projected,
+            };
+            self.prepare_policy_refresh_from(&BlockRegionBackendView::new(&projection))?
+        };
+        apply_allocation_repair(self, &allocation_plan)?;
         retirement_repair::apply_for_rebuild(self, &retirement_plan, &free_runs)?;
         self.reset_recovered_state();
         self.mark_blocks_used(0, reserved_metadata_blocks)?;
@@ -5172,14 +5317,7 @@ impl DaxPmemBlockRegion {
     }
 
     pub(crate) fn storage_coordination_key(&self) -> Result<StorageCoordinationKey> {
-        self.mapping
-            .mapping
-            .storage_coordination_key()
-            .or_else(|_| {
-                Ok(StorageCoordinationKey::Incarnation(
-                    self.storage_incarnation()?,
-                ))
-            })
+        self.mapping.mapping.storage_coordination_key()
     }
 
     fn write_region_header(&mut self, header: RegionHeader) -> Result<()> {
@@ -5658,6 +5796,16 @@ impl FileBackedMemoryBlockRegion {
         kind: BlockKind,
         owner_thread: u32,
     ) -> Result<RegionChunk> {
+        self.alloc_chunk_for_kind_with_initializer(block_count, kind, owner_thread, |_, _| Ok(()))
+    }
+
+    fn alloc_chunk_for_kind_with_initializer(
+        &mut self,
+        block_count: usize,
+        kind: BlockKind,
+        owner_thread: u32,
+        initialize: impl FnOnce(&mut Self, u32) -> Result<()>,
+    ) -> Result<RegionChunk> {
         let _mutation = self.native_mutation_guard()?;
         ensure!(
             block_count > 0,
@@ -5688,10 +5836,27 @@ impl FileBackedMemoryBlockRegion {
                     u32::try_from(start).context("transactional chunk start block overflow")?;
                 let chunk_blocks = u32::try_from(block_count)
                     .context("transactional chunk block count overflow")?;
+                // The cache only proposes an extent. Another sequential native
+                // alias may already have consumed it. Check EVERY physical span
+                // before reserving RAM or overwriting even an empty header.
+                // The managed durable-log caller additionally serializes and
+                // refreshes under its shared operation lock; this comparison is
+                // not a raw cross-thread allocation protocol.
+                for block in start..end {
+                    ensure!(
+                        self.current_block_meta(
+                            u32::try_from(block).context("allocation preimage block overflow")?
+                        )? == self.block_metas[block],
+                        "transactional allocation preimage is stale; refresh before allocation"
+                    );
+                }
                 for entry in &mut self.block_entries[start..end] {
                     entry.used = 1;
                     entry.list_num = ListKind::Used as i16;
                 }
+                // Persist fresh EMPTY framing before ANY new Active span.
+                // Failed initialization keeps its RAM reservation until rebuild.
+                initialize(self, chunk_start)?;
                 let meta =
                     BlockMeta::active(kind, generation, owner_thread, chunk_start, chunk_blocks);
                 for block in start..end {
@@ -5712,9 +5877,6 @@ impl FileBackedMemoryBlockRegion {
     pub(crate) fn alloc_log_block(&mut self, stream_id: u32, block_seq: u32) -> Result<u32> {
         let _mutation = self.native_mutation_guard()?;
         self.policy_before_allocation(stream_id, block_seq, true)?;
-        let chunk = self.alloc_chunk_for_kind(1, BlockKind::Log, stream_id)?;
-        let start_block = u32::try_from(chunk.start_block())
-            .context("transactional log block start block overflow")?;
         let header = LogBlockHeader {
             magic: LOG_BLOCK_MAGIC,
             stream_id,
@@ -5722,8 +5884,20 @@ impl FileBackedMemoryBlockRegion {
             next_block: NO_NEXT_BLOCK,
             entry_count: 0,
         };
-        self.write_log_block_header(start_block, header)?;
-        Ok(start_block)
+        let chunk = self.alloc_chunk_for_kind_with_initializer(
+            1,
+            BlockKind::Log,
+            stream_id,
+            |region, start_block| {
+                region.write_log_block_header(start_block, header)?;
+                region.flush(
+                    region.block_offset(start_block)?,
+                    size_of::<LogBlockHeader>(),
+                )?;
+                region.fence()
+            },
+        )?;
+        u32::try_from(chunk.start_block()).context("transactional log block start block overflow")
     }
 
     pub(crate) fn alloc_data_chunk(
@@ -5997,6 +6171,9 @@ impl FileBackedMemoryBlockRegion {
             .and_then(|offset| offset.checked_add(entry_index * size_of::<TxLogEntry>()))
             .context("transactional log entry write offset overflow")?;
         self.write(write_offset, &encode_tx_log_entry(entry))?;
+        // A durable count must not expose an old CRC-valid LP in this slot.
+        self.flush(write_offset, size_of::<TxLogEntry>())?;
+        self.fence()?;
         header.entry_count = header
             .entry_count
             .checked_add(1)
@@ -6361,11 +6538,7 @@ impl FileBackedMemoryBlockRegion {
     }
 
     pub(crate) fn storage_coordination_key(&self) -> Result<StorageCoordinationKey> {
-        self.mapping.storage_coordination_key().or_else(|_| {
-            Ok(StorageCoordinationKey::Incarnation(
-                self.storage_incarnation()?,
-            ))
-        })
+        self.mapping.storage_coordination_key()
     }
 
     fn write_region_header(&mut self, header: RegionHeader) -> Result<()> {
@@ -6413,13 +6586,38 @@ impl FileBackedMemoryBlockRegion {
 
     fn rebuild_state_from_image(&mut self) -> Result<()> {
         let _mutation = self.native_mutation_guard()?;
-        let (policy_revision, policy_states) = self.prepare_policy_refresh()?;
+        // The schema selects the global header-before-Active protocol. No old
+        // image may enter repair merely because its bytes resemble an empty tail.
+        ensure!(
+            self.region_header()?.magic == REGION_MAGIC,
+            "unsupported allocation publication region schema"
+        );
         self.gc_validate_live_copy_before_rebuild()?;
         let reserved_metadata_blocks = reserved_metadata_blocks(self.num_blocks())?;
-        // Global preflight precedes every repair write and allocator mutation.
-        // Complete and fence retirement before orphan cleanup loses identities.
-        let retirement_plan = retirement_repair::plan(&self.block_metas, reserved_metadata_blocks)?;
-        let free_runs = retirement_repair::free_runs(&self.block_metas, reserved_metadata_blocks)?;
+        let allocation_plan =
+            allocation_repair::plan(&self.view(), &self.block_metas, reserved_metadata_blocks)?;
+        let retirement_plan =
+            retirement_repair::plan(allocation_plan.projected_metas(), reserved_metadata_blocks)?;
+        let free_runs = retirement_repair::free_runs(
+            allocation_plan.projected_metas(),
+            reserved_metadata_blocks,
+        )?;
+        let mut projected = allocation_plan.projected_metas().to_vec();
+        for retired in &retirement_plan {
+            let start = retired.chunk_start as usize;
+            projected[start..start + retired.chunk_blocks as usize].fill(*retired);
+        }
+        // Validate strict selected authority on the COMPLETE proposed image
+        // before the first allocation/retirement write, flush or allocator reset.
+        let (policy_revision, policy_states) = {
+            let physical = self.view();
+            let projection = ProjectedBlockRegion {
+                physical: &physical,
+                metas: &projected,
+            };
+            self.prepare_policy_refresh_from(&BlockRegionBackendView::new(&projection))?
+        };
+        apply_allocation_repair(self, &allocation_plan)?;
         retirement_repair::apply_for_rebuild(self, &retirement_plan, &free_runs)?;
         self.reset_recovered_state();
         self.mark_blocks_used(0, reserved_metadata_blocks)?;
@@ -6607,9 +6805,6 @@ impl FileBackedMemoryBlockRegion {
             DataChunkClass::Small | DataChunkClass::Medium => 1,
             DataChunkClass::Large => self.required_data_chunk_blocks(total_bytes)?,
         };
-        let chunk = self.alloc_chunk_for_kind(chunk_blocks, kind, stream_id)?;
-        let start_block = u32::try_from(chunk.start_block())
-            .context("transactional data chunk start block overflow")?;
         let header = DataChunkHeader {
             magic: DATA_CHUNK_MAGIC,
             stream_id,
@@ -6621,8 +6816,20 @@ impl FileBackedMemoryBlockRegion {
             tail_in_block: u32::try_from(size_of::<DataChunkHeader>())
                 .context("transactional data chunk header size overflow")?,
         };
-        self.write_data_chunk_header(start_block, header)?;
-        Ok(start_block)
+        let chunk = self.alloc_chunk_for_kind_with_initializer(
+            chunk_blocks,
+            kind,
+            stream_id,
+            |region, start_block| {
+                region.write_data_chunk_header(start_block, header)?;
+                region.flush(
+                    region.block_offset(start_block)?,
+                    size_of::<DataChunkHeader>(),
+                )?;
+                region.fence()
+            },
+        )?;
+        u32::try_from(chunk.start_block()).context("transactional data chunk start block overflow")
     }
 
     fn block_payload_capacity(&self) -> usize {
@@ -7074,8 +7281,9 @@ pub fn publish_committed_tmemory_undo_for_test(
     )?;
     entry.set_role(TxLogEntryRole::TMemoryUndo);
     entry.seal_crc32();
-    write_log_entries_to_file_backed_region(&mut region, log_block, &[entry])?;
     flush_chunk_for_recovery(&region, location.chunk_start_block)?;
+    region.fence()?;
+    write_log_entries_to_file_backed_region(&mut region, log_block, &[entry])?;
     region.flush(region.block_offset(log_block)?, BLOCK_SIZE)?;
     region.fence()?;
     Ok(())
@@ -7185,8 +7393,9 @@ fn publish_committed_data_record_into_region(
         region.block_generation(location.data_block)?,
         true,
     )?;
-    write_log_entries_to_file_backed_region(&mut *region, log_block, &[entry])?;
     flush_chunk_for_recovery(region, location.chunk_start_block)?;
+    region.fence()?;
+    write_log_entries_to_file_backed_region(&mut *region, log_block, &[entry])?;
     region.flush(region.block_offset(log_block)?, BLOCK_SIZE)?;
     region.fence()?;
     Ok(())
@@ -7584,16 +7793,25 @@ fn write_log_entries_to_file_backed_region(
     header.entry_count =
         u32::try_from(entries.len()).context("transactional log entry count overflow")?;
     let block_offset = region.block_offset(start_block)?;
-    region.write(block_offset, &header.as_bytes())?;
     let mut offset = block_offset
         .checked_add(size_of::<LogBlockHeader>())
         .context("transactional log entry write offset overflow")?;
+    ensure!(
+        entries.len() <= region.log_entry_capacity(),
+        "transactional helper log block is full"
+    );
+    let entries_start = offset;
     for entry in entries {
         region.write(offset, &encode_tx_log_entry(*entry))?;
         offset = offset
             .checked_add(size_of::<TxLogEntry>())
             .context("transactional log entry write offset overflow")?;
     }
+    if offset > entries_start {
+        region.flush(entries_start, offset - entries_start)?;
+        region.fence()?;
+    }
+    region.write(block_offset, &header.as_bytes())?;
     Ok(())
 }
 
@@ -8259,8 +8477,10 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn file_backed_block_region_allocates_and_flushes_writes() {
+        let directory = tempfile::tempdir().unwrap();
         let mut region =
-            FileBackedMemoryBlockRegion::new_for_test(2, FileBackedRegionMode::Temp).unwrap();
+            FileBackedMemoryBlockRegion::create_for_test(&directory.path().join("allocation"), 8)
+                .unwrap();
         let chunk = region.alloc_chunk(1).unwrap();
         let range = chunk.byte_range();
 
@@ -8270,7 +8490,7 @@ mod tests {
 
         assert_eq!(region.read(range.start + 8, 4).unwrap(), vec![5, 6, 7, 8]);
         assert_eq!(region.block_size(), BLOCK_SIZE);
-        assert_eq!(region.num_blocks(), 2);
+        assert_eq!(region.num_blocks(), 8);
     }
 
     #[cfg(unix)]

@@ -1615,3 +1615,59 @@ The 21 legal identity combinations include log/data/undo singleton reuse and
 data/undo three-cell reuse; generation and crash bounds remain finite. Runtime
 broadening was authorized only after this reproduction. Concrete image tests
 must still establish the planner's correspondence and global preflight behavior.
+
+### Partial allocation repair and LP visibility checkpoint
+
+The allocation repair now passes the crash-image regressions that previously
+failed. Focused integration passed **62 tests**. The full default library passed
+**1,832** and the full MVCC library passed **1,974**; both failed none and ignored
+11. [Runtime evidence](gc-evidence/2026-10-26-allocation-repair-runtime.json)
+records the commands, frozen source hashes and log hashes.
+
+Custom persistent regions now use **TRG4**. Older TRG3 images are rejected before
+repair writes; no reader/migration fallback was added. Every framed File/DAX
+allocator fences a fresh empty header before any Active span metadata and fences
+the metadata before linking the extent. Both ordinary and reserved log writers
+fence exact LP bytes before increasing the visible entry count. These ordering
+changes add necessary durability barriers; no throughput improvement is claimed.
+Bare linear-payload extents remain outside framed-allocation completion.
+
+The read-only allocation planner globally validates all occupied anchors and
+neighboring spans, derives an exact new identity, and completes only compatible
+Free or one coherent old Retired identity at generation+1. Old/new stream owner
+and log/data/undo kind may differ under the independently accepted 138-case gate.
+Old logs remain singleton; mixed reusable states, inconsistent identities,
+nonempty initialization, overlapping anchors, early links and partial Sealed
+extents reject. Strict append-policy validation runs against projected repaired
+metadata before any physical repair or allocator reset. Repair then flushes the
+whole changed extent and fences; interrupted repair is safe to repeat.
+
+Concrete tests cover 21 legal reuse combinations and 78 independently fsynced
+persisted subsets, each reopened twice, plus planner masks and every repair
+prefix. A valid earlier repair candidate followed by a later corrupt extent
+must reject with zero write/flush/fence attempts and unchanged bytes. An installed
+policy with an invalid required tail also prevents every otherwise valid repair
+write. The persisted-image scripts model selected crash cuts; they do not record
+actual device power cuts or prove arbitrary byte-tear atomicity.
+
+A separate sequential native-alias regression reproduced a stale allocator
+rewriting another handle's data header. Both persistent backends now compare
+all current physical metadata cells with their cached candidate before RAM
+reservation or header initialization. File and research-DAX alias tests, plus a
+17-block late-generation change, preserve bytes/RAM on rejection and permit a
+refresh/retry. This is a stale-candidate check; normal callers still use the
+canonical operation lock for concurrent writes. Physical identity lookup errors
+now propagate instead of falling back from a real file to its incarnation UUID.
+
+Exploratory failures also corrected the old fixed TRG3 size assertion, a test
+fixture using uninitialized raw mapping as a durable allocator, and the DAX test
+trying to reopen an already-unlinked research tempfile. Production checks were
+retained; the DAX fixture uses two actual mappings of a named file in research
+persistence mode, not a claim of device DAX coverage.
+
+Original Wasmtime/WasmGC collector directories are unchanged against
+`517be9f314`. This closes the reproduced allocation/count ordering gaps, not the
+whole completion plan. Cross-runtime execution ownership, complete control
+capture/replay/atomic installation, maintenance-history rollover and sustained
+storage/cost measurements remain open. The design handoff is
+[production orchestration](2026-10-26-control-activation-orchestration.md).
