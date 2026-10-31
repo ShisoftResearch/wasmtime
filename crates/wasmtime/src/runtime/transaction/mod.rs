@@ -18,6 +18,7 @@ mod granule;
 mod ids;
 #[cfg(feature = "transaction-mvcc")]
 mod mvcc;
+mod object_access;
 mod object_directory;
 mod object_gc;
 pub use object_gc::TransactionGcReport;
