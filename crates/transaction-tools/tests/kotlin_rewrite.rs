@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 use wasmparser::{BinaryReader, ElementItems, ExternalKind, Parser, Payload, Validator};
 use wasmtime_transaction_tools::kotlin_metadata::{
-    KotlinField, KotlinFieldKind, KotlinPersistentKind, KotlinPersistentType, KotlinRoot,
-    KotlinSidecar, parse_kotlin_sidecar,
+    KotlinField, KotlinFieldKind, KotlinGcWasmCapture, KotlinPersistentKind, KotlinPersistentType,
+    KotlinRoot, KotlinSidecar, parse_kotlin_sidecar,
 };
 use wasmtime_transaction_tools::kotlin_rewrite::rewrite_kotlin_module;
 
@@ -90,6 +90,10 @@ fn ref_field(name: &str, target: &str, nullable: bool) -> KotlinField {
         r#type: Some(target.into()),
         nullable,
     }
+}
+
+fn nullable_ref_field(name: &str, target: &str) -> KotlinField {
+    ref_field(name, target, true)
 }
 
 #[test]
@@ -353,6 +357,181 @@ fn generic_wasmgc_rewrites_helpers_reachable_from_transaction_functions() {
     let printed = wasmprinter::print_bytes(&output).unwrap();
     assert!(printed.contains("tarray.set"), "{printed}");
     assert!(transaction_objects(&output).functions.len() >= 2);
+}
+
+#[test]
+fn rewrite_accepts_txref_get_into_persistent_field() {
+    let input = wat::parse_str(
+        r#"
+        (module
+          (type $String (struct (field (mut i32))))
+          (type $TxRefString (struct (field (mut (ref null $String)))))
+          (type $Bank (struct (field (mut (ref null $String)))))
+          (func $"twasm.TxRef.get"
+                (param $txref (ref $TxRefString))
+                (result (ref null $String))
+            local.get $txref
+            struct.get $TxRefString 0)
+          (func $install
+                (param $note (ref null $String))
+                (result (ref null $Bank))
+            local.get $note
+            struct.new $Bank)
+          (func (export "publish")
+                (param $txref (ref $TxRefString))
+                (result (ref null $Bank))
+            local.get $txref
+            call $"twasm.TxRef.get"
+            call $install))
+        "#,
+    )
+    .unwrap();
+    let mut sidecar = sidecar(
+        vec![struct_type_with_fields(
+            "Bank",
+            vec![nullable_ref_field("note", "String")],
+        )],
+        &["publish"],
+        vec![],
+    );
+    sidecar.module = "txref-accepted".into();
+    sidecar.gc_wasm.capture = KotlinGcWasmCapture::AllModuleGcTypes;
+
+    let (output, report) = rewrite_kotlin_module(&input, &sidecar).unwrap();
+    let printed = wasmprinter::print_bytes(&output).unwrap();
+
+    assert_valid_module(&output);
+    assert!(report.rewritten_object_ops >= 1, "{report:?}");
+    assert!(printed.contains("tstruct.new"), "{printed}");
+}
+
+#[test]
+fn rewrite_rejects_direct_ordinary_ref_into_persistent_field() {
+    let input = wat::parse_str(
+        r#"
+        (module
+          (type $String (struct (field (mut i32))))
+          (type $Bank (struct (field (mut (ref null $String)))))
+          (func $install
+                (param $note (ref null $String))
+                (result (ref null $Bank))
+            local.get $note
+            struct.new $Bank)
+          (func (export "publish") (result (ref null $Bank))
+            i32.const 7
+            struct.new $String
+            call $install))
+        "#,
+    )
+    .unwrap();
+    let mut sidecar = sidecar(
+        vec![struct_type_with_fields(
+            "Bank",
+            vec![nullable_ref_field("note", "String")],
+        )],
+        &["publish"],
+        vec![],
+    );
+    sidecar.module = "txref-reject-direct".into();
+    sidecar.gc_wasm.capture = KotlinGcWasmCapture::AllModuleGcTypes;
+
+    let err = rewrite_kotlin_module(&input, &sidecar)
+        .unwrap_err()
+        .to_string();
+
+    assert!(
+        err.contains(
+            "ordinary WasmGC reference enters persistent field Bank.note without make_txn_ref"
+        ),
+        "{err}"
+    );
+}
+
+#[test]
+fn rewrite_rejects_unknown_function_result_into_persistent_field() {
+    let input = wat::parse_str(
+        r#"
+        (module
+          (type $String (struct (field (mut i32))))
+          (type $Bank (struct (field (mut (ref null $String)))))
+          (type $make_ty (func (result (ref null $String))))
+          (import "fixture" "make_string" (func $make_string (type $make_ty)))
+          (func (export "publish") (result (ref null $Bank))
+            call $make_string
+            struct.new $Bank))
+        "#,
+    )
+    .unwrap();
+    let mut sidecar = sidecar(
+        vec![struct_type_with_fields(
+            "Bank",
+            vec![nullable_ref_field("note", "String")],
+        )],
+        &["publish"],
+        vec![],
+    );
+    sidecar.module = "txref-reject-unknown".into();
+    sidecar.gc_wasm.capture = KotlinGcWasmCapture::AllModuleGcTypes;
+
+    let err = rewrite_kotlin_module(&input, &sidecar)
+        .unwrap_err()
+        .to_string();
+
+    assert!(
+        err.contains(
+            "ordinary WasmGC reference enters persistent field Bank.note without make_txn_ref"
+        ),
+        "{err}"
+    );
+}
+
+#[test]
+fn rewrite_accepts_repeated_txref_get_into_same_persistent_graph() {
+    let input = wat::parse_str(
+        r#"
+        (module
+          (type $String (struct (field (mut i32))))
+          (type $TxRefString (struct (field (mut (ref null $String)))))
+          (type $Bank
+            (struct
+              (field (mut (ref null $String)))
+              (field (mut (ref null $String)))))
+          (func $"twasm.TxRef.get"
+                (param $txref (ref $TxRefString))
+                (result (ref null $String))
+            local.get $txref
+            struct.get $TxRefString 0)
+          (func (export "publish")
+                (param $txref (ref $TxRefString))
+                (result (ref null $Bank))
+            local.get $txref
+            call $"twasm.TxRef.get"
+            local.get $txref
+            call $"twasm.TxRef.get"
+            struct.new $Bank))
+        "#,
+    )
+    .unwrap();
+    let mut sidecar = sidecar(
+        vec![struct_type_with_fields(
+            "Bank",
+            vec![
+                nullable_ref_field("note", "String"),
+                nullable_ref_field("mirror", "String"),
+            ],
+        )],
+        &["publish"],
+        vec![],
+    );
+    sidecar.module = "txref-repeated".into();
+    sidecar.gc_wasm.capture = KotlinGcWasmCapture::AllModuleGcTypes;
+
+    let (output, report) = rewrite_kotlin_module(&input, &sidecar).unwrap();
+    let printed = wasmprinter::print_bytes(&output).unwrap();
+
+    assert_valid_module(&output);
+    assert!(report.rewritten_object_ops >= 1, "{report:?}");
+    assert!(printed.contains("tstruct.new"), "{printed}");
 }
 
 #[test]

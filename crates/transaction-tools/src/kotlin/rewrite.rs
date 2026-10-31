@@ -49,9 +49,11 @@ struct PersistentTypeIndices {
 #[derive(Default)]
 struct GcTypeInfo {
     persistent: PersistentTypeIndices,
+    explicit_persistent: PersistentTypeIndices,
     module_type_indices: BTreeMap<String, u32>,
     denied_type_indices: BTreeSet<u32>,
     sidecar_type_indices: BTreeMap<String, u32>,
+    persistent_struct_field_names: BTreeMap<(u32, u32), String>,
     struct_field_counts: BTreeMap<u32, usize>,
     struct_field_names: BTreeMap<(u32, String), BTreeSet<u32>>,
     struct_field_storage: BTreeMap<(u32, u32), StorageType>,
@@ -98,6 +100,49 @@ struct RootLowering {
 struct FunctionSignature {
     params: Vec<ParserValType>,
     results: Vec<ParserValType>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum RefProvenance {
+    NonRef,
+    NullRef,
+    OrdinaryRef,
+    PersistentRef,
+    TxnRefAllowed,
+    Parameter(u32),
+    UnknownRef,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum RefCapabilityRequirement {
+    PersistentReceiver,
+    PersistentValue,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct ParamRefRequirement {
+    capability: RefCapabilityRequirement,
+    /// Boundary that first demanded this capability, so a caller-side rejection can
+    /// name the originating field or element instead of just "persistent parameter".
+    boundary: String,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+struct FunctionRefRequirements {
+    params: BTreeMap<u32, ParamRefRequirement>,
+}
+
+impl RefProvenance {
+    fn can_enter_persistent_value(self) -> bool {
+        matches!(
+            self,
+            RefProvenance::NullRef | RefProvenance::PersistentRef | RefProvenance::TxnRefAllowed
+        )
+    }
+
+    fn can_be_persistent_receiver(self) -> bool {
+        matches!(self, RefProvenance::PersistentRef | RefProvenance::NullRef)
+    }
 }
 
 struct KotlinIndexRemapper {
@@ -323,6 +368,17 @@ pub fn rewrite_kotlin_module(
         .extend(root_lowering.globals.iter().map(|root| root.global_index));
     let func_type_params = function_type_params(input)?;
     let defined_function_types = defined_function_type_indices(input)?;
+    let function_signatures = function_index_signatures(input)?;
+    let txref_get_functions = txref_get_function_indices(input)?;
+    let ref_requirements = function_ref_requirements(
+        input,
+        imported_function_count,
+        &func_type_params,
+        &defined_function_types,
+        &gc_type_info,
+        &function_signatures,
+        &txref_get_functions,
+    )?;
     let root_marker_function_indices = root_marker_function_indices(
         input,
         &root_lowering,
@@ -480,11 +536,15 @@ pub fn rewrite_kotlin_module(
                         .context("missing Kotlin rewrite function type parameters")?;
                     let function = rewrite_function_body(
                         &body,
+                        function_index,
                         object_rewrite_function_indices.contains(&function_index),
                         &gc_type_info,
                         &root_lowering,
                         &mut index_remapper,
                         &params,
+                        &function_signatures,
+                        &ref_requirements,
+                        &txref_get_functions,
                         &marker_literals,
                         &mut report,
                     )?;
@@ -528,20 +588,42 @@ pub fn rewrite_kotlin_module(
 
 fn rewrite_function_body(
     body: &wasmparser::FunctionBody<'_>,
+    function_index: u32,
     rewrite_object_ops: bool,
     gc_type_info: &GcTypeInfo,
     root_lowering: &RootLowering,
     index_remapper: &mut KotlinIndexRemapper,
     params: &[ParserValType],
+    function_signatures: &BTreeMap<u32, FunctionSignature>,
+    ref_requirements: &BTreeMap<u32, FunctionRefRequirements>,
+    txref_get_functions: &BTreeSet<u32>,
     marker_literals: &KotlinMarkerLiterals,
     report: &mut KotlinRewriteReport,
 ) -> Result<Function> {
     let mut type_reencoder = RoundtripReencoder;
     let local_types = local_types(body, params)?;
+    let param_count =
+        u32::try_from(params.len()).context("Kotlin rewrite parameter count overflow")?;
     let required_temps = required_temps(body, rewrite_object_ops, gc_type_info)?;
     let (local_decls, temp_locals) =
         local_decls_with_temps(&mut type_reencoder, body, &local_types, required_temps)?;
     let mut function = Function::new(local_decls);
+    let function_requirements = ref_requirements
+        .get(&function_index)
+        .cloned()
+        .unwrap_or_default();
+    let mut value_stack = Vec::<RefProvenance>::new();
+    let mut local_provenance = (0..local_types.len())
+        .map(|index| {
+            local_initial_provenance(
+                u32::try_from(index).unwrap(),
+                param_count,
+                &local_types,
+                &function_requirements,
+                gc_type_info,
+            )
+        })
+        .collect::<Vec<_>>();
     let mut type_stack = Vec::new();
     let mut reader = body.get_operators_reader()?;
     let mut operators = Vec::new();
@@ -566,6 +648,7 @@ fn rewrite_function_body(
                 });
                 function.instruction(&Instruction::Call(unit_getter));
                 type_stack.push(None);
+                value_stack.push(RefProvenance::NonRef);
                 index = marker.next_index;
                 continue;
             }
@@ -578,6 +661,7 @@ fn rewrite_function_body(
                 global_index: root.global_index,
             });
             type_stack.push(Some(root.type_index));
+            value_stack.push(RefProvenance::PersistentRef);
             index = marker.next_index;
             continue;
         }
@@ -589,6 +673,7 @@ fn rewrite_function_body(
                     global_index: root.global_index,
                 });
                 type_stack.push(Some(root.type_index));
+                value_stack.push(RefProvenance::PersistentRef);
                 index += 1;
                 continue;
             }
@@ -602,6 +687,13 @@ fn rewrite_function_body(
                         root.type_index
                     );
                 }
+                if let Some(signature) = function_signatures.get(&function_index) {
+                    for _ in &signature.params {
+                        value_stack.pop();
+                    }
+                } else {
+                    value_stack.clear();
+                }
                 let unit_getter = root_lowering
                     .unit_getter_func
                     .context("Kotlin setRoot marker lowering requires kotlin.Unit_getInstance")?;
@@ -611,6 +703,7 @@ fn rewrite_function_body(
                 });
                 function.instruction(&Instruction::Call(unit_getter));
                 type_stack.push(None);
+                value_stack.push(RefProvenance::NonRef);
                 index += 1;
                 continue;
             }
@@ -622,7 +715,32 @@ fn rewrite_function_body(
             update_type_stack_for_operator(&op, &local_types, &mut type_stack);
             None
         };
+        update_provenance_for_operator(
+            &op,
+            &local_types,
+            &mut local_provenance,
+            &mut value_stack,
+            None,
+            gc_type_info,
+            function_signatures,
+            ref_requirements,
+            txref_get_functions,
+        )?;
         match op {
+            Operator::StructNew { struct_type_index }
+                if rewrite_object_ops
+                    && emits_transaction_struct_constructor(gc_type_info, struct_type_index) =>
+            {
+                function.instruction(&Instruction::TStructNew(struct_type_index));
+                report.rewritten_object_ops += 1;
+            }
+            Operator::StructNewDefault { struct_type_index }
+                if rewrite_object_ops
+                    && emits_transaction_struct_constructor(gc_type_info, struct_type_index) =>
+            {
+                function.instruction(&Instruction::TStructNewDefault(struct_type_index));
+                report.rewritten_object_ops += 1;
+            }
             Operator::StructGet {
                 struct_type_index,
                 field_index,
@@ -683,6 +801,32 @@ fn rewrite_function_body(
                 function.instruction(&Instruction::TStructSet {
                     struct_type_index,
                     field_index,
+                });
+                report.rewritten_object_ops += 1;
+            }
+            Operator::ArrayNew { array_type_index }
+                if rewrite_object_ops
+                    && emits_transaction_array_constructor(gc_type_info, array_type_index) =>
+            {
+                function.instruction(&Instruction::TArrayNew(array_type_index));
+                report.rewritten_object_ops += 1;
+            }
+            Operator::ArrayNewDefault { array_type_index }
+                if rewrite_object_ops
+                    && emits_transaction_array_constructor(gc_type_info, array_type_index) =>
+            {
+                function.instruction(&Instruction::TArrayNewDefault(array_type_index));
+                report.rewritten_object_ops += 1;
+            }
+            Operator::ArrayNewFixed {
+                array_type_index,
+                array_size,
+            } if rewrite_object_ops
+                && emits_transaction_array_constructor(gc_type_info, array_type_index) =>
+            {
+                function.instruction(&Instruction::TArrayNewFixed {
+                    array_type_index,
+                    array_size,
                 });
                 report.rewritten_object_ops += 1;
             }
@@ -755,6 +899,587 @@ fn rewrite_function_body(
     }
 
     Ok(function)
+}
+
+fn analyze_function_ref_requirements(
+    body: &wasmparser::FunctionBody<'_>,
+    params: &[ParserValType],
+    gc_type_info: &GcTypeInfo,
+    function_signatures: &BTreeMap<u32, FunctionSignature>,
+    known_requirements: &BTreeMap<u32, FunctionRefRequirements>,
+    txref_get_functions: &BTreeSet<u32>,
+) -> Result<FunctionRefRequirements> {
+    let local_types = local_types(body, params)?;
+    let param_count =
+        u32::try_from(params.len()).context("Kotlin provenance parameter count overflow")?;
+    let mut local_provenance = (0..local_types.len())
+        .map(|index| {
+            let index = u32::try_from(index).unwrap();
+            local_initial_provenance(
+                index,
+                param_count,
+                &local_types,
+                &FunctionRefRequirements::default(),
+                gc_type_info,
+            )
+        })
+        .collect::<Vec<_>>();
+    let mut stack = Vec::<RefProvenance>::new();
+    let mut requirements = FunctionRefRequirements::default();
+    let mut reader = body.get_operators_reader()?;
+    while !reader.eof() {
+        let op = reader.read()?;
+        update_provenance_for_operator(
+            &op,
+            &local_types,
+            &mut local_provenance,
+            &mut stack,
+            Some(&mut requirements),
+            gc_type_info,
+            function_signatures,
+            known_requirements,
+            txref_get_functions,
+        )?;
+    }
+    Ok(requirements)
+}
+
+fn update_provenance_for_operator(
+    op: &Operator<'_>,
+    _local_types: &[ParserValType],
+    local_provenance: &mut [RefProvenance],
+    stack: &mut Vec<RefProvenance>,
+    mut requirements: Option<&mut FunctionRefRequirements>,
+    gc_type_info: &GcTypeInfo,
+    function_signatures: &BTreeMap<u32, FunctionSignature>,
+    known_requirements: &BTreeMap<u32, FunctionRefRequirements>,
+    txref_get_functions: &BTreeSet<u32>,
+) -> Result<()> {
+    match op {
+        Operator::LocalGet { local_index } => {
+            stack.push(
+                local_provenance
+                    .get(*local_index as usize)
+                    .copied()
+                    .unwrap_or(RefProvenance::UnknownRef),
+            );
+        }
+        Operator::LocalSet { local_index } => {
+            let value = stack.pop().unwrap_or(RefProvenance::UnknownRef);
+            if let Some(slot) = local_provenance.get_mut(*local_index as usize) {
+                *slot = value;
+            }
+        }
+        Operator::LocalTee { local_index } => {
+            let value = stack.pop().unwrap_or(RefProvenance::UnknownRef);
+            if let Some(slot) = local_provenance.get_mut(*local_index as usize) {
+                *slot = value;
+            }
+            stack.push(value);
+        }
+        Operator::Drop => {
+            stack.pop();
+        }
+        Operator::RefNull { .. } => stack.push(RefProvenance::NullRef),
+        Operator::StructNew { struct_type_index } => {
+            validate_persistent_struct_constructor_values(
+                *struct_type_index,
+                stack,
+                gc_type_info,
+                requirements.as_deref_mut(),
+            )?;
+            let constructed =
+                if emits_transaction_struct_constructor(gc_type_info, *struct_type_index) {
+                    RefProvenance::PersistentRef
+                } else {
+                    RefProvenance::OrdinaryRef
+                };
+            stack.push(constructed);
+        }
+        Operator::StructNewDefault { struct_type_index } => {
+            let constructed =
+                if emits_transaction_struct_constructor(gc_type_info, *struct_type_index) {
+                    RefProvenance::PersistentRef
+                } else {
+                    RefProvenance::OrdinaryRef
+                };
+            stack.push(constructed);
+        }
+        Operator::StructGet {
+            struct_type_index,
+            field_index,
+        } => {
+            let receiver = stack.pop().unwrap_or(RefProvenance::UnknownRef);
+            if gc_type_info.persistent.structs.contains(struct_type_index) {
+                if let Some(requirements) = requirements.as_deref_mut() {
+                    require_or_record_persistent_receiver(
+                        receiver,
+                        requirements,
+                        "persistent struct receiver",
+                    )?;
+                } else {
+                    ensure_ref_can_be_persistent_receiver(receiver, "persistent struct receiver")?;
+                }
+            }
+            let provenance = gc_type_info
+                .struct_fields
+                .get(&(*struct_type_index, *field_index))
+                .copied()
+                .map(|field_ty| {
+                    if !val_type_is_ref(field_ty) {
+                        RefProvenance::NonRef
+                    } else if gc_type_info.persistent.structs.contains(struct_type_index) {
+                        RefProvenance::PersistentRef
+                    } else {
+                        ref_result_provenance(
+                            field_ty,
+                            module_ref_type_index(field_ty),
+                            gc_type_info,
+                        )
+                    }
+                })
+                .unwrap_or(RefProvenance::UnknownRef);
+            stack.push(provenance);
+        }
+        Operator::StructGetS {
+            struct_type_index, ..
+        }
+        | Operator::StructGetU {
+            struct_type_index, ..
+        } => {
+            let receiver = stack.pop().unwrap_or(RefProvenance::UnknownRef);
+            if gc_type_info.persistent.structs.contains(struct_type_index) {
+                if let Some(requirements) = requirements.as_deref_mut() {
+                    require_or_record_persistent_receiver(
+                        receiver,
+                        requirements,
+                        "persistent struct receiver",
+                    )?;
+                } else {
+                    ensure_ref_can_be_persistent_receiver(receiver, "persistent struct receiver")?;
+                }
+            }
+            stack.push(RefProvenance::NonRef);
+        }
+        Operator::StructSet {
+            struct_type_index,
+            field_index,
+        } => {
+            let value = stack.pop().unwrap_or(RefProvenance::UnknownRef);
+            let receiver = stack.pop().unwrap_or(RefProvenance::UnknownRef);
+            if has_explicit_persistent_struct(gc_type_info, *struct_type_index)
+                && gc_type_info
+                    .struct_fields
+                    .get(&(*struct_type_index, *field_index))
+                    .copied()
+                    .is_some_and(val_type_is_ref)
+            {
+                let label = ref_boundary_label_for_struct_field(
+                    gc_type_info,
+                    *struct_type_index,
+                    *field_index,
+                );
+                if let Some(requirements) = requirements.as_deref_mut() {
+                    require_or_record_persistent_value(value, requirements, label)?;
+                } else {
+                    ensure_ref_can_enter_persistent_value(value, label)?;
+                }
+            }
+            if gc_type_info.persistent.structs.contains(struct_type_index) {
+                if let Some(requirements) = requirements.as_deref_mut() {
+                    require_or_record_persistent_receiver(
+                        receiver,
+                        requirements,
+                        "persistent struct receiver",
+                    )?;
+                } else {
+                    ensure_ref_can_be_persistent_receiver(receiver, "persistent struct receiver")?;
+                }
+            }
+        }
+        Operator::ArrayNew { array_type_index } => {
+            validate_persistent_array_constructor_value(
+                *array_type_index,
+                stack,
+                gc_type_info,
+                requirements.as_deref_mut(),
+            )?;
+            let constructed =
+                if emits_transaction_array_constructor(gc_type_info, *array_type_index) {
+                    RefProvenance::PersistentRef
+                } else {
+                    RefProvenance::OrdinaryRef
+                };
+            stack.push(constructed);
+        }
+        Operator::ArrayNewDefault { array_type_index } => {
+            stack.pop();
+            let constructed =
+                if emits_transaction_array_constructor(gc_type_info, *array_type_index) {
+                    RefProvenance::PersistentRef
+                } else {
+                    RefProvenance::OrdinaryRef
+                };
+            stack.push(constructed);
+        }
+        Operator::ArrayNewFixed {
+            array_type_index,
+            array_size,
+        } => {
+            validate_persistent_array_fixed_constructor_values(
+                *array_type_index,
+                *array_size,
+                stack,
+                gc_type_info,
+                requirements.as_deref_mut(),
+            )?;
+            let constructed =
+                if emits_transaction_array_constructor(gc_type_info, *array_type_index) {
+                    RefProvenance::PersistentRef
+                } else {
+                    RefProvenance::OrdinaryRef
+                };
+            stack.push(constructed);
+        }
+        Operator::ArrayGet { array_type_index } => {
+            let _index = stack.pop();
+            let receiver = stack.pop().unwrap_or(RefProvenance::UnknownRef);
+            if gc_type_info.persistent.arrays.contains(array_type_index) {
+                if let Some(requirements) = requirements.as_deref_mut() {
+                    require_or_record_persistent_receiver(
+                        receiver,
+                        requirements,
+                        "persistent array receiver",
+                    )?;
+                } else {
+                    ensure_ref_can_be_persistent_receiver(receiver, "persistent array receiver")?;
+                }
+            }
+            let provenance = gc_type_info
+                .array_elements
+                .get(array_type_index)
+                .copied()
+                .map(|element_ty| {
+                    if !val_type_is_ref(element_ty) {
+                        RefProvenance::NonRef
+                    } else if gc_type_info.persistent.arrays.contains(array_type_index) {
+                        RefProvenance::PersistentRef
+                    } else {
+                        ref_result_provenance(
+                            element_ty,
+                            module_ref_type_index(element_ty),
+                            gc_type_info,
+                        )
+                    }
+                })
+                .unwrap_or(RefProvenance::UnknownRef);
+            stack.push(provenance);
+        }
+        Operator::ArrayGetS { array_type_index } | Operator::ArrayGetU { array_type_index } => {
+            let _index = stack.pop();
+            let receiver = stack.pop().unwrap_or(RefProvenance::UnknownRef);
+            if gc_type_info.persistent.arrays.contains(array_type_index) {
+                if let Some(requirements) = requirements.as_deref_mut() {
+                    require_or_record_persistent_receiver(
+                        receiver,
+                        requirements,
+                        "persistent array receiver",
+                    )?;
+                } else {
+                    ensure_ref_can_be_persistent_receiver(receiver, "persistent array receiver")?;
+                }
+            }
+            stack.push(RefProvenance::NonRef);
+        }
+        Operator::ArraySet { array_type_index } => {
+            let value = stack.pop().unwrap_or(RefProvenance::UnknownRef);
+            let _index = stack.pop();
+            let receiver = stack.pop().unwrap_or(RefProvenance::UnknownRef);
+            if has_explicit_persistent_array(gc_type_info, *array_type_index)
+                && gc_type_info
+                    .array_elements
+                    .get(array_type_index)
+                    .copied()
+                    .is_some_and(val_type_is_ref)
+            {
+                let label = ref_boundary_label_for_array_element(gc_type_info, *array_type_index);
+                if let Some(requirements) = requirements.as_deref_mut() {
+                    require_or_record_persistent_value(value, requirements, label)?;
+                } else {
+                    ensure_ref_can_enter_persistent_value(value, label)?;
+                }
+            }
+            if gc_type_info.persistent.arrays.contains(array_type_index) {
+                if let Some(requirements) = requirements.as_deref_mut() {
+                    require_or_record_persistent_receiver(
+                        receiver,
+                        requirements,
+                        "persistent array receiver",
+                    )?;
+                } else {
+                    ensure_ref_can_be_persistent_receiver(receiver, "persistent array receiver")?;
+                }
+            }
+        }
+        Operator::ArrayLen => {
+            let receiver = stack.pop().unwrap_or(RefProvenance::UnknownRef);
+            if matches!(
+                receiver,
+                RefProvenance::PersistentRef | RefProvenance::Parameter(_)
+            ) {
+                if let Some(requirements) = requirements.as_deref_mut() {
+                    require_or_record_persistent_receiver(
+                        receiver,
+                        requirements,
+                        "persistent array receiver",
+                    )?;
+                } else {
+                    ensure_ref_can_be_persistent_receiver(receiver, "persistent array receiver")?;
+                }
+            }
+            stack.push(RefProvenance::NonRef);
+        }
+        Operator::Call { function_index } => {
+            apply_call_provenance(
+                *function_index,
+                stack,
+                gc_type_info,
+                function_signatures,
+                known_requirements,
+                txref_get_functions,
+                requirements,
+            )?;
+        }
+        Operator::I32Const { .. }
+        | Operator::I64Const { .. }
+        | Operator::F32Const { .. }
+        | Operator::F64Const { .. }
+        | Operator::V128Const { .. } => stack.push(RefProvenance::NonRef),
+        Operator::RefAsNonNull => {
+            let value = stack.pop().unwrap_or(RefProvenance::UnknownRef);
+            stack.push(value);
+        }
+        Operator::Nop => {}
+        other => {
+            // Numeric operators cannot produce or consume references, but they do change
+            // the operand stack depth. Model that depth change so the shadow stack stays
+            // aligned; clearing it would make later pops read the wrong slot and reject
+            // a receiver that was pushed before this operator.
+            if let Some((pops, pushes)) = numeric_stack_effect(other) {
+                for _ in 0..pops {
+                    stack.pop();
+                }
+                for _ in 0..pushes {
+                    stack.push(RefProvenance::NonRef);
+                }
+            } else {
+                stack.clear();
+                for provenance in local_provenance {
+                    if matches!(
+                        *provenance,
+                        RefProvenance::OrdinaryRef | RefProvenance::TxnRefAllowed
+                    ) {
+                        *provenance = RefProvenance::UnknownRef;
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Stack effect `(pops, pushes)` for operators that only manipulate numeric values.
+///
+/// The provenance walker tracks references only, and every reference-producing
+/// operator is matched explicitly. These purely numeric operators would otherwise
+/// fall into the conservative catch-all, which clears the shadow stack and thereby
+/// desynchronizes it from the real operand stack.
+fn numeric_stack_effect(op: &Operator<'_>) -> Option<(usize, usize)> {
+    use Operator::*;
+    let effect = match op {
+        I32Add | I32Sub | I32Mul | I32DivS | I32DivU | I32RemS | I32RemU | I32And | I32Or
+        | I32Xor | I32Shl | I32ShrS | I32ShrU | I32Rotl | I32Rotr | I64Add | I64Sub | I64Mul
+        | I64DivS | I64DivU | I64RemS | I64RemU | I64And | I64Or | I64Xor | I64Shl | I64ShrS
+        | I64ShrU | I64Rotl | I64Rotr | F32Add | F32Sub | F32Mul | F32Div | F32Min | F32Max
+        | F32Copysign | F64Add | F64Sub | F64Mul | F64Div | F64Min | F64Max | F64Copysign => (2, 1),
+        I32Eq | I32Ne | I32LtS | I32LtU | I32GtS | I32GtU | I32LeS | I32LeU | I32GeS | I32GeU
+        | I64Eq | I64Ne | I64LtS | I64LtU | I64GtS | I64GtU | I64LeS | I64LeU | I64GeS | I64GeU
+        | F32Eq | F32Ne | F32Lt | F32Gt | F32Le | F32Ge | F64Eq | F64Ne | F64Lt | F64Gt | F64Le
+        | F64Ge => (2, 1),
+        I32Eqz | I64Eqz | I32Clz | I32Ctz | I32Popcnt | I64Clz | I64Ctz | I64Popcnt | F32Abs
+        | F32Neg | F32Ceil | F32Floor | F32Trunc | F32Nearest | F32Sqrt | F64Abs | F64Neg
+        | F64Ceil | F64Floor | F64Trunc | F64Nearest | F64Sqrt | I32WrapI64 | I64ExtendI32S
+        | I64ExtendI32U | I32Extend8S | I32Extend16S | I64Extend8S | I64Extend16S
+        | I64Extend32S | F32DemoteF64 | F64PromoteF32 | I32TruncF32S | I32TruncF32U
+        | I32TruncF64S | I32TruncF64U | I64TruncF32S | I64TruncF32U | I64TruncF64S
+        | I64TruncF64U | F32ConvertI32S | F32ConvertI32U | F32ConvertI64S | F32ConvertI64U
+        | F64ConvertI32S | F64ConvertI32U | F64ConvertI64S | F64ConvertI64U | I32ReinterpretF32
+        | I64ReinterpretF64 | F32ReinterpretI32 | F64ReinterpretI64 => (1, 1),
+        _ => return None,
+    };
+    Some(effect)
+}
+
+fn apply_call_provenance(
+    function_index: u32,
+    stack: &mut Vec<RefProvenance>,
+    gc_type_info: &GcTypeInfo,
+    function_signatures: &BTreeMap<u32, FunctionSignature>,
+    known_requirements: &BTreeMap<u32, FunctionRefRequirements>,
+    txref_get_functions: &BTreeSet<u32>,
+    mut caller_requirements: Option<&mut FunctionRefRequirements>,
+) -> Result<()> {
+    let Some(signature) = function_signatures.get(&function_index) else {
+        stack.clear();
+        return Ok(());
+    };
+    let mut args = Vec::with_capacity(signature.params.len());
+    for _ in &signature.params {
+        args.push(stack.pop().unwrap_or(RefProvenance::UnknownRef));
+    }
+    args.reverse();
+    if let Some(requirements) = known_requirements.get(&function_index) {
+        for (param_index, requirement) in &requirements.params {
+            let provenance = args
+                .get(*param_index as usize)
+                .copied()
+                .unwrap_or(RefProvenance::UnknownRef);
+            // Propagate the callee's originating boundary so the diagnostic names the
+            // ultimate field or element rather than the intermediate parameter.
+            let boundary = requirement.boundary.as_str();
+            match requirement.capability {
+                RefCapabilityRequirement::PersistentReceiver => {
+                    if let Some(caller_requirements) = caller_requirements.as_deref_mut() {
+                        require_or_record_persistent_receiver(
+                            provenance,
+                            caller_requirements,
+                            boundary,
+                        )?;
+                    } else {
+                        ensure_ref_can_be_persistent_receiver(provenance, boundary)?;
+                    }
+                }
+                RefCapabilityRequirement::PersistentValue => {
+                    if let Some(caller_requirements) = caller_requirements.as_deref_mut() {
+                        require_or_record_persistent_value(
+                            provenance,
+                            caller_requirements,
+                            boundary,
+                        )?;
+                    } else {
+                        ensure_ref_can_enter_persistent_value(provenance, boundary)?;
+                    }
+                }
+            }
+        }
+    }
+    if txref_get_functions.contains(&function_index) {
+        for result in &signature.results {
+            if val_type_is_ref(*result) {
+                stack.push(RefProvenance::TxnRefAllowed);
+            } else {
+                stack.push(RefProvenance::NonRef);
+            }
+        }
+        return Ok(());
+    }
+    for result in &signature.results {
+        let type_index = module_ref_type_index(*result);
+        stack.push(ref_result_provenance(*result, type_index, gc_type_info));
+    }
+    Ok(())
+}
+
+fn validate_persistent_struct_constructor_values(
+    struct_type_index: u32,
+    stack: &mut Vec<RefProvenance>,
+    gc_type_info: &GcTypeInfo,
+    mut requirements: Option<&mut FunctionRefRequirements>,
+) -> Result<()> {
+    let field_count = gc_type_info
+        .struct_field_counts
+        .get(&struct_type_index)
+        .copied()
+        .unwrap_or(0);
+    let mut values = Vec::with_capacity(field_count);
+    for _ in 0..field_count {
+        values.push(stack.pop().unwrap_or(RefProvenance::UnknownRef));
+    }
+    values.reverse();
+    if !has_explicit_persistent_struct(gc_type_info, struct_type_index) {
+        return Ok(());
+    }
+    for (field_index, value) in values.into_iter().enumerate() {
+        let field_index = u32::try_from(field_index).context("persistent field index overflow")?;
+        let Some(field_ty) = gc_type_info
+            .struct_fields
+            .get(&(struct_type_index, field_index))
+            .copied()
+        else {
+            continue;
+        };
+        if !val_type_is_ref(field_ty) {
+            continue;
+        }
+        let label =
+            ref_boundary_label_for_struct_field(gc_type_info, struct_type_index, field_index);
+        if let Some(requirements) = requirements.as_deref_mut() {
+            require_or_record_persistent_value(value, requirements, label)?;
+        } else {
+            ensure_ref_can_enter_persistent_value(value, label)?;
+        }
+    }
+    Ok(())
+}
+
+fn validate_persistent_array_constructor_value(
+    array_type_index: u32,
+    stack: &mut Vec<RefProvenance>,
+    gc_type_info: &GcTypeInfo,
+    mut requirements: Option<&mut FunctionRefRequirements>,
+) -> Result<()> {
+    let _length = stack.pop();
+    let value = stack.pop().unwrap_or(RefProvenance::UnknownRef);
+    if !has_explicit_persistent_array(gc_type_info, array_type_index)
+        || !persistent_array_has_ref_elements(gc_type_info, array_type_index)
+    {
+        return Ok(());
+    }
+    let label = ref_boundary_label_for_array_element(gc_type_info, array_type_index);
+    if let Some(requirements) = requirements.as_deref_mut() {
+        require_or_record_persistent_value(value, requirements, label)?;
+    } else {
+        ensure_ref_can_enter_persistent_value(value, label)?;
+    }
+    Ok(())
+}
+
+fn validate_persistent_array_fixed_constructor_values(
+    array_type_index: u32,
+    array_size: u32,
+    stack: &mut Vec<RefProvenance>,
+    gc_type_info: &GcTypeInfo,
+    mut requirements: Option<&mut FunctionRefRequirements>,
+) -> Result<()> {
+    let mut values = Vec::with_capacity(array_size as usize);
+    for _ in 0..array_size {
+        values.push(stack.pop().unwrap_or(RefProvenance::UnknownRef));
+    }
+    values.reverse();
+    if !has_explicit_persistent_array(gc_type_info, array_type_index)
+        || !persistent_array_has_ref_elements(gc_type_info, array_type_index)
+    {
+        return Ok(());
+    }
+    let label = ref_boundary_label_for_array_element(gc_type_info, array_type_index);
+    for value in values {
+        if let Some(requirements) = requirements.as_deref_mut() {
+            require_or_record_persistent_value(value, requirements, label.as_str())?;
+        } else {
+            ensure_ref_can_enter_persistent_value(value, label.as_str())?;
+        }
+    }
+    Ok(())
 }
 
 fn local_types(
@@ -1134,6 +1859,21 @@ fn update_type_stack_for_operator(
         Operator::ArraySet { .. } => {
             pop_n(type_stack, 3);
         }
+        Operator::ArrayNew { array_type_index } => {
+            pop_n(type_stack, 2);
+            type_stack.push(Some(*array_type_index));
+        }
+        Operator::ArrayNewDefault { array_type_index } => {
+            pop_n(type_stack, 1);
+            type_stack.push(Some(*array_type_index));
+        }
+        Operator::ArrayNewFixed {
+            array_type_index,
+            array_size,
+        } => {
+            pop_n(type_stack, *array_size as usize);
+            type_stack.push(Some(*array_type_index));
+        }
         Operator::RefNull { hty } => {
             type_stack.push(heap_type_index(*hty));
         }
@@ -1154,6 +1894,241 @@ fn module_ref_type_index(ty: ParserValType) -> Option<u32> {
         ParserValType::Ref(ref_type) => ref_type.type_index()?.unpack().as_module_index(),
         _ => None,
     }
+}
+
+fn val_type_is_ref(ty: ParserValType) -> bool {
+    matches!(ty, ParserValType::Ref(_))
+}
+
+fn local_initial_provenance(
+    local_index: u32,
+    param_count: u32,
+    local_types: &[ParserValType],
+    function_requirements: &FunctionRefRequirements,
+    gc_type_info: &GcTypeInfo,
+) -> RefProvenance {
+    let Some(ty) = local_types.get(local_index as usize).copied() else {
+        return RefProvenance::UnknownRef;
+    };
+    if !val_type_is_ref(ty) {
+        return RefProvenance::NonRef;
+    }
+    // A value whose static type is a declared `@Persistent` class is a persistent
+    // reference by construction; it needs no `make_txn_ref` provenance.
+    if ref_type_is_explicit_persistent(ty, gc_type_info) {
+        return RefProvenance::PersistentRef;
+    }
+    if let Some(requirement) = function_requirements.params.get(&local_index) {
+        return match requirement.capability {
+            RefCapabilityRequirement::PersistentReceiver => RefProvenance::PersistentRef,
+            RefCapabilityRequirement::PersistentValue => RefProvenance::TxnRefAllowed,
+        };
+    }
+    if local_index < param_count {
+        return RefProvenance::Parameter(local_index);
+    }
+    RefProvenance::OrdinaryRef
+}
+
+/// True when `ty` is a reference to a type the sidecar explicitly declares persistent.
+///
+/// This is deliberately narrower than `gc_type_info.persistent`, which under
+/// `gcWasm.capture = "allModuleGcTypes"` also contains ordinary runtime shapes
+/// (e.g. `kotlin.String`) that are merely layout-known, not user-declared state.
+fn ref_type_is_explicit_persistent(ty: ParserValType, gc_type_info: &GcTypeInfo) -> bool {
+    let Some(type_index) = module_ref_type_index(ty) else {
+        return false;
+    };
+    has_explicit_persistent_struct(gc_type_info, type_index)
+        || has_explicit_persistent_array(gc_type_info, type_index)
+}
+
+fn ref_result_provenance(
+    result_ty: ParserValType,
+    type_index: Option<u32>,
+    gc_type_info: &GcTypeInfo,
+) -> RefProvenance {
+    if !val_type_is_ref(result_ty) {
+        return RefProvenance::NonRef;
+    }
+    let _ = (type_index, gc_type_info);
+    RefProvenance::OrdinaryRef
+}
+
+fn ref_boundary_label_for_struct_field(
+    gc_type_info: &GcTypeInfo,
+    struct_type_index: u32,
+    field_index: u32,
+) -> String {
+    let type_name = gc_type_info
+        .sidecar_type_indices
+        .iter()
+        .find_map(|(name, index)| (*index == struct_type_index).then_some(name.as_str()))
+        .unwrap_or("persistent struct");
+    let field_name = gc_type_info
+        .persistent_struct_field_names
+        .get(&(struct_type_index, field_index))
+        .map(String::as_str)
+        .or_else(|| {
+            gc_type_info
+                .struct_field_names
+                .iter()
+                .find_map(|((type_index, name), indices)| {
+                    (*type_index == struct_type_index && indices.contains(&field_index))
+                        .then_some(name.as_str())
+                })
+        })
+        .unwrap_or("field");
+    format!("persistent field {type_name}.{field_name}")
+}
+
+fn ref_boundary_label_for_array_element(
+    gc_type_info: &GcTypeInfo,
+    array_type_index: u32,
+) -> String {
+    if let Some(type_name) = gc_type_info
+        .sidecar_type_indices
+        .iter()
+        .find_map(|(name, index)| (*index == array_type_index).then_some(name.as_str()))
+    {
+        format!("persistent array element {type_name}")
+    } else {
+        "persistent array element".to_string()
+    }
+}
+
+fn record_param_requirement(
+    requirements: &mut FunctionRefRequirements,
+    index: u32,
+    requirement: RefCapabilityRequirement,
+    boundary: String,
+) {
+    let slot = requirements
+        .params
+        .entry(index)
+        .or_insert_with(|| ParamRefRequirement {
+            capability: requirement,
+            boundary: boundary.clone(),
+        });
+    if matches!(
+        (slot.capability, requirement),
+        (
+            RefCapabilityRequirement::PersistentValue,
+            RefCapabilityRequirement::PersistentReceiver
+        )
+    ) {
+        slot.capability = RefCapabilityRequirement::PersistentReceiver;
+        slot.boundary = boundary;
+    }
+}
+
+fn ensure_ref_can_enter_persistent_value(
+    provenance: RefProvenance,
+    boundary: impl std::fmt::Display,
+) -> Result<()> {
+    ensure!(
+        provenance.can_enter_persistent_value(),
+        "ordinary WasmGC reference enters {boundary} without make_txn_ref"
+    );
+    Ok(())
+}
+
+fn ensure_ref_can_be_persistent_receiver(
+    provenance: RefProvenance,
+    boundary: impl std::fmt::Display,
+) -> Result<()> {
+    ensure!(
+        provenance.can_be_persistent_receiver(),
+        "ordinary WasmGC reference used as {boundary} without persistent provenance"
+    );
+    Ok(())
+}
+
+fn require_or_record_persistent_value(
+    provenance: RefProvenance,
+    requirements: &mut FunctionRefRequirements,
+    boundary: impl std::fmt::Display,
+) -> Result<()> {
+    match provenance {
+        RefProvenance::Parameter(index) => {
+            record_param_requirement(
+                requirements,
+                index,
+                RefCapabilityRequirement::PersistentValue,
+                boundary.to_string(),
+            );
+            Ok(())
+        }
+        provenance => ensure_ref_can_enter_persistent_value(provenance, boundary),
+    }
+}
+
+fn require_or_record_persistent_receiver(
+    provenance: RefProvenance,
+    requirements: &mut FunctionRefRequirements,
+    boundary: impl std::fmt::Display,
+) -> Result<()> {
+    match provenance {
+        RefProvenance::Parameter(index) => {
+            record_param_requirement(
+                requirements,
+                index,
+                RefCapabilityRequirement::PersistentReceiver,
+                boundary.to_string(),
+            );
+            Ok(())
+        }
+        provenance => ensure_ref_can_be_persistent_receiver(provenance, boundary),
+    }
+}
+
+fn persistent_struct_has_ref_fields(gc_type_info: &GcTypeInfo, struct_type_index: u32) -> bool {
+    let Some(field_count) = gc_type_info
+        .struct_field_counts
+        .get(&struct_type_index)
+        .copied()
+    else {
+        return false;
+    };
+    (0..field_count).any(|field_index| {
+        gc_type_info
+            .struct_fields
+            .get(&(struct_type_index, field_index as u32))
+            .copied()
+            .is_some_and(val_type_is_ref)
+    })
+}
+
+fn persistent_array_has_ref_elements(gc_type_info: &GcTypeInfo, array_type_index: u32) -> bool {
+    gc_type_info
+        .array_elements
+        .get(&array_type_index)
+        .copied()
+        .is_some_and(val_type_is_ref)
+}
+
+fn has_explicit_persistent_struct(gc_type_info: &GcTypeInfo, struct_type_index: u32) -> bool {
+    gc_type_info
+        .explicit_persistent
+        .structs
+        .contains(&struct_type_index)
+}
+
+fn has_explicit_persistent_array(gc_type_info: &GcTypeInfo, array_type_index: u32) -> bool {
+    gc_type_info
+        .explicit_persistent
+        .arrays
+        .contains(&array_type_index)
+}
+
+fn emits_transaction_struct_constructor(gc_type_info: &GcTypeInfo, struct_type_index: u32) -> bool {
+    has_explicit_persistent_struct(gc_type_info, struct_type_index)
+        && persistent_struct_has_ref_fields(gc_type_info, struct_type_index)
+}
+
+fn emits_transaction_array_constructor(gc_type_info: &GcTypeInfo, array_type_index: u32) -> bool {
+    has_explicit_persistent_array(gc_type_info, array_type_index)
+        && persistent_array_has_ref_elements(gc_type_info, array_type_index)
 }
 
 fn local_type_index(local_types: &[ParserValType], local_index: u32) -> Option<u32> {
@@ -1538,6 +2513,63 @@ fn transaction_call_closure_function_indices(
     function_call_closure(transaction_function_indices, &call_edges)
 }
 
+fn function_ref_requirements(
+    input: &[u8],
+    imported_function_count: u32,
+    func_type_params: &BTreeMap<u32, Vec<ParserValType>>,
+    defined_function_types: &[u32],
+    gc_type_info: &GcTypeInfo,
+    function_signatures: &BTreeMap<u32, FunctionSignature>,
+    txref_get_functions: &BTreeSet<u32>,
+) -> Result<BTreeMap<u32, FunctionRefRequirements>> {
+    let mut requirements = BTreeMap::<u32, FunctionRefRequirements>::new();
+    for _ in 0..8 {
+        let previous = requirements.clone();
+        requirements = BTreeMap::new();
+        let mut next_defined_func = 0u32;
+        for payload in Parser::new(0).parse_all(input) {
+            if let Payload::CodeSectionStart { range, .. } =
+                payload.context("failed to parse Kotlin provenance payload")?
+            {
+                let body_bytes = input
+                    .get(range.start..range.end)
+                    .context("invalid Kotlin provenance code section range")?;
+                let reader = BinaryReader::new(body_bytes, range.start);
+                let section = CodeSectionReader::new(reader)?;
+                for body in section {
+                    let body = body?;
+                    let function_index = imported_function_count
+                        .checked_add(next_defined_func)
+                        .context("Kotlin provenance function index overflow")?;
+                    let type_index = *defined_function_types
+                        .get(next_defined_func as usize)
+                        .context("missing Kotlin provenance function type")?;
+                    let params = func_type_params
+                        .get(&type_index)
+                        .cloned()
+                        .context("missing Kotlin provenance function parameters")?;
+                    let analyzed = analyze_function_ref_requirements(
+                        &body,
+                        &params,
+                        gc_type_info,
+                        function_signatures,
+                        &previous,
+                        txref_get_functions,
+                    )?;
+                    if !analyzed.params.is_empty() {
+                        requirements.insert(function_index, analyzed);
+                    }
+                    next_defined_func += 1;
+                }
+            }
+        }
+        if requirements == previous {
+            return Ok(requirements);
+        }
+    }
+    Ok(requirements)
+}
+
 fn ordinary_shared_function_indices(input: &[u8]) -> Result<BTreeSet<u32>> {
     let mut indices = BTreeSet::new();
     let mut function_entries = exported_function_names(input)?
@@ -1770,6 +2802,15 @@ fn function_indices_by_name(
         .collect())
 }
 
+fn txref_get_function_indices(input: &[u8]) -> Result<BTreeSet<u32>> {
+    function_indices_by_name(input, |name| {
+        name == "twasm.TxRef.get"
+            || name.ends_with(".TxRef.get")
+            || name.ends_with("TxRef.<get-value>")
+            || (name.contains("TxRef") && name.ends_with(".get"))
+    })
+}
+
 fn root_marker_function_indices(
     input: &[u8],
     root_lowering: &RootLowering,
@@ -1875,6 +2916,24 @@ fn function_type_params(input: &[u8]) -> Result<BTreeMap<u32, Vec<ParserValType>
         .into_iter()
         .map(|(type_index, signature)| (type_index, signature.params))
         .collect())
+}
+
+fn function_index_signatures(input: &[u8]) -> Result<BTreeMap<u32, FunctionSignature>> {
+    let type_signatures = function_type_signatures(input)?;
+    let imported_types = imported_function_type_indices(input)?;
+    let defined_types = defined_function_type_indices(input)?;
+    let mut signatures = BTreeMap::new();
+    for (index, type_index) in imported_types
+        .into_iter()
+        .chain(defined_types.into_iter())
+        .enumerate()
+    {
+        let index = u32::try_from(index).context("Kotlin rewrite function index overflow")?;
+        if let Some(signature) = type_signatures.get(&type_index).cloned() {
+            signatures.insert(index, signature);
+        }
+    }
+    Ok(signatures)
 }
 
 fn function_type_signatures(input: &[u8]) -> Result<BTreeMap<u32, FunctionSignature>> {
@@ -2116,9 +3175,11 @@ fn gc_type_info(input: &[u8], sidecar: &KotlinSidecar) -> Result<GcTypeInfo> {
         match persistent_type.kind {
             KotlinPersistentKind::Struct => {
                 info.persistent.structs.insert(type_index);
+                info.explicit_persistent.structs.insert(type_index);
             }
             KotlinPersistentKind::Array => {
                 info.persistent.arrays.insert(type_index);
+                info.explicit_persistent.arrays.insert(type_index);
             }
         }
     }
@@ -2151,6 +3212,43 @@ fn gc_type_info(input: &[u8], sidecar: &KotlinSidecar) -> Result<GcTypeInfo> {
                     persistent_type.name, field.name
                 ),
             )?;
+        }
+    }
+
+    for persistent_type in &sidecar.persistent_types {
+        if persistent_type.kind != KotlinPersistentKind::Struct {
+            continue;
+        }
+        let type_index = info.sidecar_type_indices[&persistent_type.name];
+        let has_named_fields = info
+            .struct_field_names
+            .keys()
+            .any(|(named_type_index, _)| *named_type_index == type_index);
+        for (ordinal, field) in persistent_type.fields.iter().enumerate() {
+            let field_index = if has_named_fields {
+                let field_indices = info
+                    .struct_field_names
+                    .get(&(type_index, field.name.clone()))
+                    .with_context(|| {
+                        format!(
+                            "persistent type {} field {} was not found in WasmGC field names",
+                            persistent_type.name, field.name
+                        )
+                    })?;
+                if field_indices.len() != 1 {
+                    bail!(
+                        "ambiguous Kotlin rewrite field name {} on persistent type {}: {:?}",
+                        field.name,
+                        persistent_type.name,
+                        field_indices
+                    );
+                }
+                *field_indices.iter().next().unwrap()
+            } else {
+                u32::try_from(ordinal).context("Kotlin sidecar field ordinal overflow")?
+            };
+            info.persistent_struct_field_names
+                .insert((type_index, field_index), field.name.clone());
         }
     }
 

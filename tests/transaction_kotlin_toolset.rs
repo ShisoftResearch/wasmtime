@@ -239,7 +239,7 @@ fn kotlin_rewritten_bank_executes_and_recovers_file_backed_roots() -> Result<()>
     );
     ensure!(
         recovered.object_winners.len() >= 3,
-        "expected recovered Bank and Account records, got {}",
+        "expected recovered Bank, Account, and note records, got {}",
         recovered.object_winners.len()
     );
     let root_winner = recovered
@@ -247,13 +247,22 @@ fn kotlin_rewritten_bank_executes_and_recovers_file_backed_roots() -> Result<()>
         .iter()
         .find(|winner| winner.object_id == recovered.root_object_ids[0])
         .context("root ObjectId did not have a recovered object record")?;
-    let alice_ref = recovered_object_ref_field(&root_winner.record_bytes, 2, 0)?
+    let alice_ref = recovered_object_ref_field(&root_winner.record_bytes, 3, 0)?
         .context("recovered Bank alice field was null")?;
-    let bob_ref = recovered_object_ref_field(&root_winner.record_bytes, 2, 1)?
+    let bob_ref = recovered_object_ref_field(&root_winner.record_bytes, 3, 1)?
         .context("recovered Bank bob field was null")?;
+    let note_ref = recovered_object_ref_field(&root_winner.record_bytes, 3, 2)?
+        .context("recovered Bank note field was null")?;
     ensure!(
         alice_ref != bob_ref,
         "alice and bob should be distinct accounts"
+    );
+    ensure!(
+        recovered
+            .object_winners
+            .iter()
+            .any(|winner| winner.object_id == note_ref),
+        "recovered Bank note ObjectId did not have a persistent record"
     );
     let alice = recovered
         .object_winners

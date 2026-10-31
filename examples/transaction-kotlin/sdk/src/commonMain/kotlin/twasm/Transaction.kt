@@ -8,6 +8,14 @@ annotation class Persistent
 @Retention(AnnotationRetention.BINARY)
 annotation class TxnFunc
 
+class TxRef<T> internal constructor(val value: T)
+
+fun <T> make_txn_ref(value: T): TxRef<T> =
+    TxRef(value)
+
+fun <T> TxRef<T>.get(): T =
+    value
+
 inline fun transaction(block: () -> Unit) {
     block()
 }
