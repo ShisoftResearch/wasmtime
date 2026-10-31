@@ -233,6 +233,7 @@ members = [
 ]
 exclude = [
   'docs/rust_wasi_markdown_parser',
+  'tools/transactional-kotlin',
 ]
 
 [workspace.package]
@@ -417,6 +418,7 @@ object = { version = "0.40.0", default-features = false, features = ['read_core'
 gimli = { version = "0.33.0", default-features = false, features = ['read'] }
 addr2line = { version = "0.26.0", default-features = false }
 anyhow = { version = "1.0.103", default-features = false }
+getrandom = { version = "0.4.3", features = ["std"] }
 anyhow-for-testing = { package = "anyhow", version = "1.0.100", default-features = false }
 windows-sys = "0.61.2"
 env_logger = "0.11.5"

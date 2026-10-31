@@ -13,6 +13,7 @@ dependencyResolutionManagement {
 
 rootProject.name = "transaction-kotlin"
 include(":sdk")
+project(":sdk").projectDir = file("../../tools/transactional-kotlin/kotlin/sdk")
 include(":bank")
 include(":collections")
 include(":initialization-test")

@@ -1,0 +1,257 @@
+<div id="txn-gc-flows-oct21">
+  <style>
+    #txn-gc-flows-oct21 { color: var(--foreground); }
+    #txn-gc-flows-oct21 .gc-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px; }
+    #txn-gc-flows-oct21 .gc-section { margin-top: 24px; }
+    #txn-gc-flows-oct21 .gc-heading h2,
+    #txn-gc-flows-oct21 .gc-heading h3 { margin: 0; }
+    #txn-gc-flows-oct21 .gc-chart { width: 100%; margin-top: 12px; }
+    #txn-gc-flows-oct21 .gc-chart svg { display: block; width: 100%; overflow: visible; }
+    #txn-gc-flows-oct21 .gc-node { fill: var(--muted); stroke: var(--border); stroke-width: 1; }
+    #txn-gc-flows-oct21 .gc-node-durable { fill: color-mix(in srgb, var(--viz-series-1) 14%, var(--background)); }
+    #txn-gc-flows-oct21 .gc-node-decision { fill: color-mix(in srgb, var(--foreground) 5%, var(--background)); }
+    #txn-gc-flows-oct21 .gc-node-terminal { fill: var(--background); }
+    #txn-gc-flows-oct21 .gc-text { fill: var(--foreground); font: inherit; }
+    #txn-gc-flows-oct21 .gc-edge { fill: none; stroke: var(--muted-foreground); stroke-width: 1.5; }
+    #txn-gc-flows-oct21 .gc-edge-optional { stroke-dasharray: 4 4; }
+    #txn-gc-flows-oct21 .gc-edge-label { fill: var(--muted-foreground); font: inherit; }
+    #txn-gc-flows-oct21 .gc-legend { display: flex; align-items: center; gap: 8px; }
+    #txn-gc-flows-oct21 .gc-legend svg { width: 14px; height: 14px; flex-shrink: 0; }
+  </style>
+
+  <div class="gc-heading">
+    <h2>Transactional GC flows</h2>
+    <span class="gc-legend text-small">
+      <svg viewBox="0 0 14 14" aria-hidden="true"><rect x="1" y="1" width="12" height="12" rx="3" fill="var(--viz-series-1)" fill-opacity="0.35"></rect></svg>
+      Durable write
+    </span>
+  </div>
+
+  <div class="nav nav-pills" role="tablist" aria-label="GC flow">
+    <button class="nav-link active" id="gc-tab-native" role="tab" aria-controls="gc-panel-native" aria-selected="true" type="button">Volatile</button>
+    <button class="nav-link" id="gc-tab-persistent" role="tab" aria-controls="gc-panel-persistent" aria-selected="false" type="button">Persistent</button>
+    <button class="nav-link" id="gc-tab-proposed" role="tab" aria-controls="gc-panel-proposed" aria-selected="false" type="button">Proposed</button>
+  </div>
+
+  <section class="gc-section" id="gc-panel-native" role="tabpanel" aria-labelledby="gc-tab-native">
+    <div class="gc-heading">
+      <h3 id="gc-native-heading">Current volatile transactional GC</h3>
+      <span class="text-small text-muted">RAM reclamation · no durable file deletion</span>
+    </div>
+    <div class="gc-chart" data-gc-chart="native"></div>
+  </section>
+
+  <section class="gc-section" id="gc-panel-persistent" role="tabpanel" aria-labelledby="gc-tab-persistent" hidden>
+    <div class="gc-heading">
+      <h3 id="gc-persistent-heading">Current persistent GC maintenance</h3>
+      <span class="text-small text-muted">RAM marking progress · separate durable cleaning</span>
+    </div>
+    <div class="gc-chart" data-gc-chart="persistent"></div>
+  </section>
+
+  <section class="gc-section" id="gc-panel-proposed" role="tabpanel" aria-labelledby="gc-tab-proposed" hidden>
+    <div class="gc-heading">
+      <h3 id="gc-proposed-heading">Proposed incremental collector</h3>
+      <span class="text-small text-muted">Design only · not implemented</span>
+    </div>
+    <div class="gc-chart" data-gc-chart="proposed"></div>
+  </section>
+
+  <noscript>Current RAM collection checks quiescence, traces registered roots, compacts surviving records, and reclaims unreachable volatile objects. Persistent marking keeps its worklist in RAM; separate cleaning durably commits copied records. The proposed collector adds a protected epoch view, bounded scans, atomic progress records, crash replay, and bounded safe cleaning.</noscript>
+
+  <script>
+    (() => {
+      const root = document.getElementById('txn-gc-flows-oct21');
+      const namespace = 'http://www.w3.org/2000/svg';
+      const definitions = {
+        native: {
+          title: 'Current volatile transactional garbage collection',
+          description: 'Host-requested collection defers for live execution, acquires shared admission, traces registered roots, and compacts RAM storage without deleting durable records. Live handles remain unchanged.',
+          nodes: [
+            { text: 'Host requests collection\ntransaction_gc()' },
+            { text: 'Execution quiescent?', kind: 'decision', nextLabel: 'Yes', branch: { text: 'Defer collection\nLive guest, transaction or suspension', label: 'No' } },
+            { text: 'Gather registered roots\nHost · globals · tables · elements' },
+            { text: 'Acquire shared GC admission\nMVCC: quiescence and version rebase', branch: { text: 'Return error\nNo sweep', label: 'Blocked' } },
+            { text: 'Resolve root graph\nRetain persistent slots and bridge roots' },
+            { text: 'Trace typed object graph', branch: { text: 'Return error\nNo sweep', label: 'Invalid' } },
+            { text: 'Build compacted storage\nSurviving RAM records' },
+            { text: 'Remove dead volatile objects\nRebind backing records; keep live handles' },
+            { text: 'Retire dead handles\nReturn collection statistics', kind: 'terminal' }
+          ]
+        },
+        persistent: {
+          title: 'Current persistent garbage collection maintenance',
+          description: 'Persistent marking can step by an object budget but keeps progress only in RAM. Finish drains remaining work. A separate cleaning operation copies live durable records and commits replacements before retiring eligible chunks. A crash loses marking progress.',
+          nodes: [
+            { text: 'Persistent maintenance request' },
+            { text: 'Require quiescence\nAcquire shared / MVCC admission' },
+            { text: 'Create or resume RAM state\nMark set + gray worklist', branch: { text: 'RAM progress lost\nRecovery replays storage and traces roots', label: 'Crash' } },
+            { text: 'Requested operation?', kind: 'decision', nextLabel: 'Finish', branch: { text: 'Trace up to N objects\nReturn with progress in RAM', label: 'Step' } },
+            { text: 'Drain remaining gray work\nFinish is not bounded' },
+            { text: 'Validate complete mark report', branch: { text: 'Reject sweep\nInvalid graph', label: 'Invalid' } },
+            { text: 'Sweep dead persistent entries\nFrom the RAM index', nextLabel: 'Separate request', optionalNext: true },
+            { text: 'Optional block cleaning\nCopy live durable records' },
+            { text: 'Durably commit\nReplacement publications', kind: 'durable' },
+            { text: 'Install new record locations\nRetire eligible old chunks', kind: 'terminal' }
+          ]
+        },
+        proposed: {
+          title: 'Proposed durable bounded crash-resumable incremental collector',
+          description: 'A proposed cycle establishes a durable epoch and protected heap view. Bounded tracing commits marks, queue changes and scan cursors atomically. Further increments resume from committed work, including after a crash. Completion publishes a liveness checkpoint, followed by bounded validated copying and reader-safe retirement. This design is not implemented.',
+          nodes: [
+            { text: 'Establish durable epoch\nCapture roots + protect heap view', kind: 'durable' },
+            { text: 'Load committed gray work\nCheckpoint + progress log' },
+            { text: 'Trace bounded edges / bytes\nKeep partial-array scan cursor' },
+            { text: 'Atomically commit progress\nMarks + queue changes + cursor', kind: 'durable', branch: { text: 'Restore checkpoint\nReplay committed steps after a crash', label: 'Restart', returnTo: 1 } },
+            { text: 'More gray work?', kind: 'decision', nextLabel: 'No', branch: { text: 'Yield to caller\nContinue in the next increment', label: 'Yes', returnTo: 1 } },
+            { text: 'Publish completed\nLiveness checkpoint', kind: 'durable' },
+            { text: 'Release marking-view pin\nKeep cycle liveness protection' },
+            { text: 'Bounded record copying\nValidate source; commit replacement', kind: 'durable' },
+            { text: 'Retire blocks only when safe\nNo reader / snapshot still needs them' },
+            { text: 'Cycle complete', kind: 'terminal' }
+          ]
+        }
+      };
+
+      function element(tag, attributes, text) {
+        const item = document.createElementNS(namespace, tag);
+        for (const [name, value] of Object.entries(attributes || {})) item.setAttribute(name, value);
+        if (text !== undefined) item.textContent = text;
+        return item;
+      }
+
+      const canvas = document.createElement('canvas');
+      const context = canvas.getContext('2d');
+
+      function wrap(text, maximum) {
+        const lines = [];
+        for (const paragraph of text.split('\n')) {
+          let line = '';
+          for (const word of paragraph.split(' ')) {
+            const proposal = line ? line + ' ' + word : word;
+            if (context.measureText(proposal).width <= maximum) {
+              line = proposal;
+              continue;
+            }
+            if (line) lines.push(line);
+            line = '';
+            for (const character of word) {
+              if (line && context.measureText(line + character).width > maximum) {
+                lines.push(line);
+                line = '';
+              }
+              line += character;
+            }
+          }
+          if (line) lines.push(line);
+        }
+        return lines;
+      }
+
+      function draw(container, key) {
+        const definition = definitions[key];
+        const width = Math.max(240, Math.floor(container.getBoundingClientRect().width));
+        const computed = getComputedStyle(root);
+        const fontSize = parseFloat(computed.fontSize);
+        context.font = computed.font || `${fontSize}px ${computed.fontFamily}`;
+        const lineSpacing = fontSize * 1.4;
+        const gap = width < 450 ? 40 : 64;
+        const available = width - 32;
+        const mainWidth = Math.min(320, Math.round((available - gap) * 0.63));
+        const branchWidth = Math.min(220, available - gap - mainWidth);
+        const groupWidth = mainWidth + gap + branchWidth;
+        const left = (width - groupWidth) / 2;
+        const branchLeft = left + mainWidth + gap;
+        const layouts = [];
+        let cursor = 12;
+
+        for (const node of definition.nodes) {
+          const lines = wrap(node.text, mainWidth - 24);
+          const height = Math.max(54, lines.length * lineSpacing + 24);
+          let branch = null;
+          if (node.branch) {
+            const branchLines = wrap(node.branch.text, branchWidth - 20);
+            branch = { ...node.branch, lines: branchLines, height: Math.max(54, branchLines.length * lineSpacing + 24) };
+          }
+          const rowHeight = Math.max(height, branch ? branch.height : 0);
+          layouts.push({ ...node, lines, height, branch, centerY: cursor + rowHeight / 2 });
+          cursor += rowHeight + (node.nextLabel ? 56 : 34);
+        }
+
+        const svg = element('svg', { viewBox: `0 0 ${width} ${cursor}`, height: cursor, role: 'img', 'aria-labelledby': `gc-${key}-title gc-${key}-description` });
+        svg.append(element('title', { id: `gc-${key}-title` }, definition.title));
+        svg.append(element('desc', { id: `gc-${key}-description` }, definition.description));
+        const markerId = `gc-${key}-arrow`;
+        const defs = element('defs');
+        const marker = element('marker', { id: markerId, viewBox: '0 0 8 8', markerWidth: 6, markerHeight: 6, refX: 7, refY: 4, orient: 'auto', markerUnits: 'strokeWidth' });
+        marker.append(element('path', { d: 'M 0 0 L 8 4 L 0 8 z', fill: 'var(--muted-foreground)' }));
+        defs.append(marker);
+        svg.append(defs);
+        const edges = element('g');
+        const nodes = element('g');
+        svg.append(edges, nodes);
+
+        function edge(path, optional) {
+          edges.append(element('path', { d: path, class: 'gc-edge' + (optional ? ' gc-edge-optional' : ''), 'marker-end': `url(#${markerId})` }));
+        }
+
+        function label(text, horizontal, vertical, anchor) {
+          edges.append(element('text', { x: horizontal, y: vertical, 'text-anchor': anchor || 'middle', class: 'gc-edge-label text-small' }, text));
+        }
+
+        function nodeBox(node, horizontal, boxWidth) {
+          const top = node.centerY - node.height / 2;
+          const group = element('g', { 'data-gc-node': 'true' });
+          group.append(element('rect', { x: horizontal, y: top, width: boxWidth, height: node.height, rx: node.kind === 'decision' ? 24 : 8, class: 'gc-node' + (node.kind ? ` gc-node-${node.kind}` : '') }));
+          const text = element('text', { x: horizontal + boxWidth / 2, 'text-anchor': 'middle', class: 'gc-text' });
+          const baseline = node.centerY - (node.lines.length - 1) * lineSpacing / 2 + fontSize * 0.35;
+          node.lines.forEach((line, index) => text.append(element('tspan', { x: horizontal + boxWidth / 2, y: baseline + index * lineSpacing }, line)));
+          group.append(text);
+          nodes.append(group);
+        }
+
+        const returns = [];
+        layouts.forEach((node, index) => {
+          nodeBox(node, left, mainWidth);
+          if (index + 1 < layouts.length) {
+            const next = layouts[index + 1];
+            const start = node.centerY + node.height / 2;
+            const end = next.centerY - next.height / 2;
+            edge(`M ${left + mainWidth / 2} ${start} V ${end - 2}`, node.optionalNext);
+            if (node.nextLabel) label(node.nextLabel, left + mainWidth / 2 + 10, (start + end) / 2 + 3, 'start');
+          }
+          if (node.branch) {
+            const branch = { ...node.branch, centerY: node.centerY, kind: 'terminal' };
+            nodeBox(branch, branchLeft, branchWidth);
+            edge(`M ${left + mainWidth} ${node.centerY} H ${branchLeft - 2}`, false);
+            label(branch.label, left + mainWidth + gap / 2, node.centerY - 10);
+            if (branch.returnTo !== undefined) returns.push({ source: branch, target: layouts[branch.returnTo] });
+          }
+        });
+
+        if (returns.length) {
+          const bus = width - 7;
+          const target = returns[0].target;
+          const bottom = Math.max(...returns.map(item => item.source.centerY));
+          for (const item of returns) edges.append(element('path', { d: `M ${branchLeft + branchWidth} ${item.source.centerY} H ${bus}`, class: 'gc-edge gc-edge-optional' }));
+          edge(`M ${bus} ${bottom} V ${target.centerY} H ${left + mainWidth + 2}`, true);
+          label('Resume', branchLeft + branchWidth / 2, target.centerY - 10);
+        }
+        container.replaceChildren(svg);
+      }
+
+      const containers = [...root.querySelectorAll('[data-gc-chart]')];
+      const observer = new ResizeObserver(entries => {
+        for (const entry of entries) {
+          const width = Math.floor(entry.contentRect.width);
+          if (width > 0 && entry.target.dataset.renderedWidth !== String(width)) {
+            entry.target.dataset.renderedWidth = String(width);
+            draw(entry.target, entry.target.dataset.gcChart);
+          }
+        }
+      });
+      for (const container of containers) observer.observe(container);
+      document.fonts.ready.then(() => containers.forEach(container => draw(container, container.dataset.gcChart)));
+    })();
+  </script>
+</div>

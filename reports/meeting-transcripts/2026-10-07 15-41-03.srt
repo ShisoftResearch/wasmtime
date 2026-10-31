@@ -1,0 +1,5192 @@
+1
+00:00:16,710 --> 00:00:22,350
+So I'm just sort of calling your mind back
+to this was the big picture path you
+
+2
+00:00:22,350 --> 00:00:26,790
+had laid out. And then I'm asking you,
+where are you on that path?
+
+3
+00:00:31,880 --> 00:00:37,530
+In my impression, in the last two weeks, I
+
+4
+00:00:37,530 --> 00:00:40,990
+refined Kotlin as
+
+5
+00:00:43,770 --> 00:00:46,970
+one of the languages.
+
+6
+00:00:49,310 --> 00:00:53,670
+I think I can do pretty much what I
+
+7
+00:00:54,830 --> 00:01:00,610
+wanted to do, but I'm just not sure if
+there's anything else.
+
+8
+00:01:06,610 --> 00:01:08,710
+And it's not, I don't know, it's not so
+much a question.
+
+9
+00:01:08,770 --> 00:01:10,990
+What I want it to do, there's the
+
+10
+00:01:11,850 --> 00:01:14,650
+simple transaction spec.
+
+11
+00:01:15,230 --> 00:01:19,750
+It's how much does that overall system
+correspond to that spec.
+
+12
+00:01:20,310 --> 00:01:20,830
+Okay.
+
+13
+00:01:22,670 --> 00:01:24,670
+Now, realizing that...
+
+14
+00:01:28,220 --> 00:01:30,200
+I've started a little bit of work.
+
+15
+00:01:30,940 --> 00:01:35,560
+I got roadblocked for a while because I
+had a pile of reviews I had to do for a
+
+16
+00:01:35,560 --> 00:01:41,540
+conference. But I started preliminary work
+on transactional Virgil, and then
+
+17
+00:01:41,540 --> 00:01:46,140
+that should proceed through the next month
+or two to where we'll have a
+
+18
+00:01:46,620 --> 00:01:50,960
+transactional source language compiling
+through to
+
+19
+00:01:50,990 --> 00:01:55,130
+Wasm with simple transactions.
+
+20
+00:02:02,360 --> 00:02:04,460
+following the Virgil compiler toolchain.
+
+21
+00:02:06,260 --> 00:02:10,210
+So I've been... Anyway, I set that as a
+goal for myself.
+
+22
+00:02:10,870 --> 00:02:16,570
+This is somewhat assuming that you didn't
+want to go work on that and that your
+
+23
+00:02:16,570 --> 00:02:18,570
+focus is more on the runtime.
+
+24
+00:02:24,080 --> 00:02:29,580
+So, I mean, the purpose of the Kotlin
+part, as I see it, and I don't know
+whether
+
+25
+00:02:29,580 --> 00:02:34,820
+you understand it that way, it might be
+helpful to hear, is that it gives you a
+
+26
+00:02:34,820 --> 00:02:35,360
+way...
+
+27
+00:02:35,680 --> 00:02:40,520
+to write programs and generate
+transactional WebAssembly.
+
+28
+00:02:40,720 --> 00:02:42,670
+Yeah. Okay.
+
+29
+00:02:44,260 --> 00:02:45,100
+Now
+
+30
+00:02:45,940 --> 00:02:50,380
+it's conceivable that it uses
+transactional WebAssembly only in a very
+stylized
+
+31
+00:02:50,380 --> 00:02:50,800
+way.
+
+32
+00:02:52,120 --> 00:02:56,720
+And maybe your Wasmtime setup assumes
+
+33
+00:02:56,720 --> 00:03:00,340
+that it's being done in that style.
+
+34
+00:03:00,540 --> 00:03:03,440
+So I don't know what would happen if...
+
+35
+00:03:03,940 --> 00:03:08,800
+I get transactional Virgil done and then
+hand you a simple transactions Wasm file.
+
+36
+00:03:09,000 --> 00:03:11,480
+Will you be able to execute it properly?
+It should be.
+
+37
+00:03:12,810 --> 00:03:13,330
+Okay.
+
+38
+00:03:15,240 --> 00:03:16,880
+Well, they follow the same spec.
+
+39
+00:03:17,640 --> 00:03:23,300
+And last time I actually did a
+cross-check, it works.
+
+40
+00:03:25,070 --> 00:03:27,710
+But it was like a few months ago.
+
+41
+00:03:28,630 --> 00:03:33,910
+Okay. So you took and ran some stuff on
+the reference interpreter?
+
+42
+00:03:34,470 --> 00:03:36,970
+Yes. Okay. That's good.
+
+43
+00:03:37,270 --> 00:03:42,560
+So my Wasmtime
+
+44
+00:03:42,560 --> 00:03:48,420
+implementation can pass all the tests in
+the simple transaction,
+
+45
+00:03:48,840 --> 00:03:51,300
+from a simple transaction.
+
+46
+00:03:52,260 --> 00:03:52,980
+Okay.
+
+47
+00:03:56,070 --> 00:03:58,790
+Right, okay, so that gets us to
+transactions.
+
+48
+00:03:59,660 --> 00:04:04,820
+Then somewhere in here, presumably, we're
+going the additional step to
+
+49
+00:04:04,820 --> 00:04:05,400
+persistence.
+
+50
+00:04:08,640 --> 00:04:10,580
+Yeah, I think, okay,
+
+51
+00:04:14,320 --> 00:04:19,920
+so I think for now, what I need to do is
+to separate transaction and persistence,
+
+52
+00:04:20,020 --> 00:04:25,600
+because when I do transaction, I also did
+persistence.
+
+53
+00:04:31,380 --> 00:04:33,480
+That's where you ran into the identity
+issues.
+
+54
+00:04:36,460 --> 00:04:39,780
+yeah um actually right
+
+55
+00:04:40,900 --> 00:04:46,740
+right yeah that's why i end up into
+identity issue and i think even with um
+even
+
+56
+00:04:46,740 --> 00:04:52,560
+with transaction with uh even for
+transaction without persistence we still
+have
+
+57
+00:04:52,560 --> 00:04:54,860
+identity issue because they
+
+58
+00:04:55,950 --> 00:05:00,590
+are in separate memory space um so
+
+59
+00:05:02,350 --> 00:05:03,270
+i
+
+60
+00:05:04,810 --> 00:05:08,870
+mean it's not going to be too much a
+problem but
+
+61
+00:05:10,640 --> 00:05:16,200
+Well, okay, so... But something we need to
+deal with, I mean, under the hood.
+
+62
+00:05:16,220 --> 00:05:21,380
+All right, so I guess there's a question
+here of whether this identity problem
+
+63
+00:05:21,380 --> 00:05:23,780
+is, whether
+
+64
+00:05:26,020 --> 00:05:31,730
+it changes the semantics of transactional
+
+65
+00:05:32,050 --> 00:05:37,160
+WebAssembly to where passing your Wasmtime
+implementation,
+
+66
+00:05:37,440 --> 00:05:40,990
+things generated by, say, transactional
+Virgil.
+
+67
+00:05:42,420 --> 00:05:46,220
+would give different behavior from what's
+intended.
+
+68
+00:05:48,840 --> 00:05:54,760
+Or if this just has to do with how you
+defined
+
+69
+00:05:54,760 --> 00:05:57,260
+transactional or persistent Kotlin.
+
+70
+00:05:59,050 --> 00:06:04,760
+And I may personally have issues there
+about the semantics of that, but
+
+71
+00:06:04,760 --> 00:06:10,300
+that's a client language design choice,
+maybe.
+
+72
+00:06:14,220 --> 00:06:19,840
+But it did seem that you were making a
+distinction
+
+73
+00:06:19,840 --> 00:06:25,350
+between objects of transactional
+
+74
+00:06:25,350 --> 00:06:29,990
+type that were allocated outside
+transactions versus ones allocated inside
+
+75
+00:06:29,990 --> 00:06:32,170
+transactions or something like that.
+
+76
+00:06:32,290 --> 00:06:36,770
+I don't know. There was this copying of
+objects that was going on that
+
+77
+00:06:36,770 --> 00:06:38,930
+destroyed object identity.
+
+78
+00:06:38,930 --> 00:06:43,340
+Well, I used to use copy, but not anymore.
+
+79
+00:06:44,600 --> 00:06:45,220
+Okay.
+
+80
+00:06:50,540 --> 00:06:52,760
+So you solved the identity issue?
+
+81
+00:06:54,060 --> 00:06:54,740
+Yeah,
+
+82
+00:06:55,680 --> 00:06:56,520
+I believe that.
+
+83
+00:06:57,810 --> 00:07:03,750
+Okay. I mean, I do recall we talked about
+when
+
+84
+00:07:04,290 --> 00:07:09,850
+we look forward toward a persistent
+system, if we then have three categories
+of
+
+85
+00:07:09,850 --> 00:07:15,180
+objects, non-persistent ones, which are
+ones that
+
+86
+00:07:15,180 --> 00:07:18,160
+have, well,
+
+87
+00:07:19,420 --> 00:07:22,440
+among other things, the ones that don't
+have transactional type.
+
+88
+00:07:22,990 --> 00:07:27,970
+because only transactional things can
+become persistent because
+
+89
+00:07:29,220 --> 00:07:34,920
+dealing with persistent objects sensibly
+requires using
+
+90
+00:07:34,920 --> 00:07:40,500
+transactions. But transactional objects
+might or might not be
+
+91
+00:07:40,500 --> 00:07:43,860
+persistent depending on their reachability
+from persistent root.
+
+92
+00:07:46,620 --> 00:07:52,410
+So I think we had agreed that in an
+initial prototype,
+
+93
+00:07:54,000 --> 00:07:58,840
+It was maybe okay to just make all the
+transactional objects persistent,
+
+94
+00:07:59,160 --> 00:08:01,480
+realizing
+
+95
+00:08:03,020 --> 00:08:05,380
+they could put a huge load on the
+persistent GC.
+
+96
+00:08:05,860 --> 00:08:06,460
+But
+
+97
+00:08:08,020 --> 00:08:10,800
+that's the downside of forcing
+
+98
+00:08:13,880 --> 00:08:18,760
+transactional to mean persistent, you
+know, to make those concepts the same.
+
+99
+00:08:20,120 --> 00:08:25,350
+Does any of this sound familiar in terms
+of previous conversations?
+
+100
+00:08:25,950 --> 00:08:28,790
+Yeah, yeah. Okay, right.
+
+101
+00:08:30,830 --> 00:08:34,800
+So that would be okay for that prototype.
+
+102
+00:08:37,790 --> 00:08:38,630
+And
+
+103
+00:08:42,700 --> 00:08:44,680
+I suppose it's a
+
+104
+00:08:47,240 --> 00:08:51,040
+design decision that
+
+105
+00:08:55,550 --> 00:08:58,650
+could have performance consequences.
+
+106
+00:09:00,750 --> 00:09:05,370
+How bad they are depends on, I suppose,
+the workload.
+
+107
+00:09:05,730 --> 00:09:07,330
+So I'm
+
+108
+00:09:11,140 --> 00:09:12,860
+thinking...
+
+109
+00:09:19,880 --> 00:09:24,380
+So it might be that shared transactional
+objects that aren't persistent just
+
+110
+00:09:24,380 --> 00:09:27,420
+aren't particularly used.
+
+111
+00:09:31,170 --> 00:09:34,090
+Although, what is a use case?
+
+112
+00:09:34,230 --> 00:09:39,390
+Well, a use case would be an application
+that wants transactions but isn't
+
+113
+00:09:39,390 --> 00:09:40,510
+particularly using persistence.
+
+114
+00:09:42,540 --> 00:09:47,680
+So if you wanted an engine that could
+serve both
+
+115
+00:09:47,940 --> 00:09:50,040
+patterns of use, then...
+
+116
+00:09:51,060 --> 00:09:52,620
+It would have to deal with it.
+
+117
+00:09:52,740 --> 00:09:58,740
+Anyway, go ahead. So I'm thinking like
+maybe we can define a, maybe
+
+118
+00:10:00,080 --> 00:10:05,800
+we can say all the transactional,
+
+119
+00:10:05,800 --> 00:10:09,460
+I mean, those are tglobal, maybe pglobal.
+
+120
+00:10:10,740 --> 00:10:13,220
+They are the persistent routes.
+
+121
+00:10:14,590 --> 00:10:20,180
+Yes. And... I mean, some tables and all
+might also be routes,
+
+122
+00:10:20,260 --> 00:10:20,620
+but...
+
+123
+00:10:20,990 --> 00:10:22,930
+Let's start with the globals.
+
+124
+00:10:23,010 --> 00:10:28,990
+Yeah. Right. So, I mean, for a user, they
+can
+
+125
+00:10:28,990 --> 00:10:31,050
+define something like a pglobal.
+
+126
+00:10:31,250 --> 00:10:33,130
+So everything down the route.
+
+127
+00:10:35,880 --> 00:10:40,660
+I mean, everything referred from the
+route, they are persistent.
+
+128
+00:10:42,280 --> 00:10:42,840
+Yes.
+
+129
+00:10:43,900 --> 00:10:45,880
+Recursively, right? Because it's by
+reachability.
+
+130
+00:10:46,220 --> 00:10:48,300
+Right, right. And everything else.
+
+131
+00:10:49,360 --> 00:10:51,820
+They don't have a persistent root.
+
+132
+00:10:52,100 --> 00:10:54,880
+They are just transactional.
+
+133
+00:10:55,640 --> 00:10:59,020
+And they are produced by a transaction.
+
+134
+00:10:59,120 --> 00:11:01,200
+They are transactional but non-persistent.
+
+135
+00:11:03,640 --> 00:11:09,610
+Well, yeah, but let's be clear that this
+is all
+
+136
+00:11:09,610 --> 00:11:11,590
+defined by reachability, right?
+
+137
+00:11:11,750 --> 00:11:17,240
+Yeah. So I could have a pglobal and a
+
+138
+00:11:17,240 --> 00:11:20,850
+tglobal that both point to the same
+object.
+
+139
+00:11:22,060 --> 00:11:24,600
+which means that that object is
+persistent.
+
+140
+00:11:25,090 --> 00:11:27,400
+Yeah. Right.
+
+141
+00:11:29,950 --> 00:11:33,630
+So it does not mean that
+
+142
+00:11:34,360 --> 00:11:39,200
+pglobals and tglobals automatically
+separate the spaces.
+
+143
+00:11:39,460 --> 00:11:41,440
+The separation is by reachability.
+
+144
+00:11:44,070 --> 00:11:46,210
+So the
+
+145
+00:11:47,550 --> 00:11:52,190
+transactional but not persistent objects
+are the transactional objects that are
+
+146
+00:11:52,190 --> 00:11:57,730
+not reachable from persistent routes but
+are otherwise reachable, if that
+
+147
+00:12:01,920 --> 00:12:02,360
+makes sense.
+
+148
+00:12:02,710 --> 00:12:03,690
+I
+
+149
+00:12:16,240 --> 00:12:22,000
+think I started to become convinced that
+maybe there
+
+150
+00:12:25,930 --> 00:12:28,030
+are significant
+
+151
+00:12:29,990 --> 00:12:35,730
+barriers to efficient implementation of
+this three category
+
+152
+00:12:35,730 --> 00:12:36,690
+system.
+
+153
+00:12:39,420 --> 00:12:45,210
+That is, if the object IDs are allocated
+from different pools.
+
+154
+00:12:47,850 --> 00:12:53,490
+Then we have transaction local things for
+new objects, and then the survivors
+
+155
+00:12:53,490 --> 00:12:55,530
+get moved and their IDs get changed.
+
+156
+00:12:55,670 --> 00:12:57,350
+But that's all within the one transaction.
+
+157
+00:12:57,750 --> 00:13:02,920
+That's not a big problem. But if later
+
+158
+00:13:03,590 --> 00:13:09,440
+on a transaction wants to take a
+transactional but not persistent
+
+159
+00:13:09,440 --> 00:13:13,640
+object and manages to link it into a
+persistent structure, so now that object
+
+160
+00:13:13,640 --> 00:13:14,440
+becomes persistent.
+
+161
+00:13:15,910 --> 00:13:19,510
+And if the IDs are in different spaces,
+then the object's ID is changing.
+
+162
+00:13:22,620 --> 00:13:28,380
+And we don't have an easy way to find and
+
+163
+00:13:28,380 --> 00:13:33,290
+fix all the references to the ID.
+
+164
+00:13:33,710 --> 00:13:39,030
+So it might mean that the ID spaces of the
+two can't be separated.
+
+165
+00:13:39,290 --> 00:13:44,570
+The storage could be. We could move the
+storage and then in your object table
+
+166
+00:13:44,570 --> 00:13:45,630
+change one pointer.
+
+167
+00:13:50,100 --> 00:13:53,420
+Dealing with the IDs could
+
+168
+00:13:55,430 --> 00:13:57,050
+be a little bit problematic.
+
+169
+00:14:02,540 --> 00:14:07,580
+Although, again, you might be able to
+devise a scheme where the
+
+170
+00:14:10,210 --> 00:14:16,110
+object IDs for persistent and for
+non-persistent transactional objects are
+drawn
+
+171
+00:14:16,110 --> 00:14:18,330
+from the same ID space.
+
+172
+00:14:18,530 --> 00:14:20,350
+They live in the same object table.
+
+173
+00:14:21,500 --> 00:14:24,180
+But, say,
+
+174
+00:14:25,600 --> 00:14:28,000
+for example, if...
+
+175
+00:14:28,330 --> 00:14:30,170
+There's a system shutdown and restart.
+
+176
+00:14:30,710 --> 00:14:36,390
+There's a way to know that, oh, certain
+object table entries were
+
+177
+00:14:36,390 --> 00:14:39,070
+not persistent and
+
+178
+00:14:40,160 --> 00:14:43,270
+thus that
+
+179
+00:14:45,420 --> 00:14:48,280
+ID
+
+180
+00:14:49,400 --> 00:14:55,000
+becomes reusable because the objects are
+gone and the references to them are gone.
+
+181
+00:14:58,000 --> 00:15:01,140
+Yeah, I think that's not a problem.
+
+182
+00:15:04,480 --> 00:15:06,120
+I mean, for now,
+
+183
+00:15:10,470 --> 00:15:14,320
+Okay, so for now there's a
+
+184
+00:15:21,480 --> 00:15:26,940
+feature I
+
+185
+00:15:26,940 --> 00:15:30,760
+just discussed with Cloud and implemented.
+
+186
+00:15:33,530 --> 00:15:38,870
+So out of any transaction, you can
+
+187
+00:15:38,870 --> 00:15:42,550
+define a
+
+188
+00:15:42,800 --> 00:15:47,640
+transactional object, t object.
+
+189
+00:15:50,790 --> 00:15:53,890
+and assign or not assign anything.
+
+190
+00:15:54,130 --> 00:15:58,990
+But it's a T object, so we know it can be
+accessed by
+
+191
+00:15:58,990 --> 00:16:02,940
+transactions, but not...
+
+192
+00:16:02,940 --> 00:16:06,400
+Tom, what do you mean by a T object?
+
+193
+00:16:07,250 --> 00:16:10,510
+Is that your Kotlin concept?
+
+194
+00:16:10,610 --> 00:16:14,710
+Because there's no T object in
+WebAssembly.
+
+195
+00:16:15,600 --> 00:16:18,680
+There's t structs and t arrays.
+
+196
+00:16:19,040 --> 00:16:19,360
+Right.
+
+197
+00:16:20,910 --> 00:16:26,120
+It's like a t, like a transactional
+object.
+
+198
+00:16:26,660 --> 00:16:30,260
+Okay. All right. So a t struct or t array.
+
+199
+00:16:30,400 --> 00:16:36,080
+So when you say define, you mean do like
+taray.new, create an
+
+200
+00:16:36,080 --> 00:16:36,460
+object.
+
+201
+00:16:38,540 --> 00:16:40,340
+Or maybe
+
+202
+00:16:43,130 --> 00:16:43,990
+just a reference.
+
+203
+00:16:46,770 --> 00:16:47,410
+Well.
+
+204
+00:16:48,710 --> 00:16:53,070
+So I have a function that has a local
+variable that's a tref.
+
+205
+00:16:54,180 --> 00:16:54,780
+Yeah.
+
+206
+00:16:55,880 --> 00:16:56,480
+Which,
+
+207
+00:17:00,340 --> 00:17:02,900
+by the way, will start null, right?
+
+208
+00:17:03,000 --> 00:17:04,880
+Until you assign something to it.
+
+209
+00:17:05,310 --> 00:17:09,490
+Right. And in a transaction, I can
+
+210
+00:17:09,970 --> 00:17:13,550
+assign something to it.
+
+211
+00:17:14,120 --> 00:17:19,880
+But the transaction object is still
+
+212
+00:17:19,880 --> 00:17:21,460
+not...
+
+213
+00:17:23,180 --> 00:17:27,840
+It's still not accessible from the
+persistent route.
+
+214
+00:17:31,200 --> 00:17:37,180
+That's possible, yes. In particular, if I
+have a function, let's say,
+
+215
+00:17:37,260 --> 00:17:41,500
+inside a transaction, and in the function
+I have a local variable of treft type,
+
+216
+00:17:41,700 --> 00:17:46,900
+and then I do, let's say, a tstruct new,
+so I create an object on the heap, and
+
+217
+00:17:46,900 --> 00:17:48,480
+then I assign...
+
+218
+00:17:49,360 --> 00:17:52,100
+The reference to that object to the local
+variable.
+
+219
+00:17:52,300 --> 00:17:57,680
+I just have a local variable pointing to a
+non-persistent transactional object.
+
+220
+00:17:59,000 --> 00:18:04,560
+In another transaction, after the first
+
+221
+00:18:04,560 --> 00:18:07,180
+transaction, even though the
+
+222
+00:18:07,720 --> 00:18:12,280
+transactional reference is
+
+223
+00:18:12,280 --> 00:18:15,360
+not accessible outside the transaction,
+
+224
+00:18:16,400 --> 00:18:18,180
+But if I have a second...
+
+225
+00:18:18,180 --> 00:18:22,940
+It might be or it might not be, but let's
+say it isn't.
+
+226
+00:18:22,960 --> 00:18:26,300
+Well, if it's not accessible outside the
+transaction and the transaction
+
+227
+00:18:26,300 --> 00:18:28,780
+completes, then there's no reference to
+the object.
+
+228
+00:18:31,720 --> 00:18:33,360
+No reference to the object.
+
+229
+00:18:34,590 --> 00:18:35,510
+Well, again,
+
+230
+00:18:36,980 --> 00:18:42,690
+let's limit the scenario to you do, you
+know, tra.new,
+
+231
+00:18:42,850 --> 00:18:47,050
+and then you do, what is it, a local set.
+
+232
+00:18:47,690 --> 00:18:50,430
+You set the local variable to refer to
+that object.
+
+233
+00:18:50,790 --> 00:18:56,710
+And let's say that local variable is local
+to a tfunc, a transactional
+
+234
+00:18:56,710 --> 00:18:56,910
+function.
+
+235
+00:18:57,720 --> 00:19:02,180
+So if nothing else is done with that local
+variable, when the tfunc returns and
+
+236
+00:19:02,180 --> 00:19:05,880
+the transaction completes, the variable is
+gone, the reference is gone, and the
+
+237
+00:19:05,880 --> 00:19:08,040
+object is reclaimable. Nobody's pointing
+to it.
+
+238
+00:19:08,300 --> 00:19:13,880
+Okay, if I assign the local variable to
+something in the
+
+239
+00:19:13,880 --> 00:19:14,380
+transaction,
+
+240
+00:19:15,340 --> 00:19:16,680
+and... Okay.
+
+241
+00:19:18,480 --> 00:19:24,240
+Like some pre-existing object or some
+outer variable
+
+242
+00:19:24,240 --> 00:19:28,840
+or something? Some variable constructed
+inside a transaction.
+
+243
+00:19:31,600 --> 00:19:34,860
+What do you mean by variable constructed?
+
+244
+00:19:35,880 --> 00:19:41,540
+Okay, it's like... The only variables
+
+245
+00:19:41,540 --> 00:19:45,220
+in WebAssembly are the globals and the
+locals.
+
+246
+00:19:49,920 --> 00:19:50,960
+So...
+
+247
+00:19:51,500 --> 00:19:57,160
+If I have an ordinary function that has
+inside it a tblock, and if in that
+
+248
+00:19:57,160 --> 00:20:03,000
+tblock, which is defining a transaction, I
+assign to a local variable of the
+
+249
+00:20:03,000 --> 00:20:08,940
+function, then the reference can outlive
+the transaction and the
+
+250
+00:20:08,940 --> 00:20:09,300
+object.
+
+251
+00:20:10,320 --> 00:20:13,540
+So then you have a no permissions
+reference to the object.
+
+252
+00:20:18,310 --> 00:20:24,070
+Okay, how do I have a no permission
+reference to the object, outlive the
+
+253
+00:20:24,070 --> 00:20:24,410
+transaction?
+
+254
+00:20:25,640 --> 00:20:27,400
+Or nothing can alter the transaction.
+
+255
+00:20:29,040 --> 00:20:31,300
+Well, I have a function.
+
+256
+00:20:31,500 --> 00:20:33,580
+The function has local variables.
+
+257
+00:20:33,580 --> 00:20:37,500
+Yeah. And the lifetime of the local
+variables is the whole function, right?
+
+258
+00:20:38,220 --> 00:20:40,660
+The whole function execution. Yeah.
+
+259
+00:20:41,040 --> 00:20:42,740
+So the variable doesn't go away.
+
+260
+00:20:43,260 --> 00:20:47,480
+Its contents start null in the case of a
+tref.
+
+261
+00:20:48,410 --> 00:20:51,670
+And then inside the function, I have a
+tblock.
+
+262
+00:20:52,450 --> 00:20:53,790
+So that's a transaction.
+
+263
+00:20:55,410 --> 00:21:01,370
+And inside that T block, I create an
+object and I assign it to the local
+
+264
+00:21:01,370 --> 00:21:02,410
+variable of the function.
+
+265
+00:21:06,000 --> 00:21:07,620
+And then the transaction commits.
+
+266
+00:21:09,440 --> 00:21:13,180
+And so then after the transaction commits,
+the local variable of that function
+
+267
+00:21:13,180 --> 00:21:14,540
+still points to that object.
+
+268
+00:21:18,420 --> 00:21:18,900
+Yeah.
+
+269
+00:21:20,150 --> 00:21:21,970
+I have to do it with a T block, though.
+
+270
+00:21:22,190 --> 00:21:26,470
+If I do it with a T bunk, then as soon as
+the function returns, the local
+
+271
+00:21:26,470 --> 00:21:27,170
+variable's gone.
+
+272
+00:21:28,930 --> 00:21:30,430
+Right. Unless...
+
+273
+00:21:30,920 --> 00:21:36,840
+Unless the local variable is a sign, I
+mean, it's a return through the function.
+
+274
+00:21:36,880 --> 00:21:40,260
+Well, yes, okay. Well, you can return a
+reference to the object.
+
+275
+00:21:40,420 --> 00:21:41,420
+Yes, you could do that.
+
+276
+00:21:42,640 --> 00:21:46,340
+Now, when I say there's no permissions,
+the
+
+277
+00:21:46,560 --> 00:21:49,400
+rule
+
+278
+00:21:50,460 --> 00:21:55,140
+is any thing flowing out
+
+279
+00:21:55,140 --> 00:22:00,580
+in a return, or if you're signing
+
+280
+00:22:00,580 --> 00:22:01,380
+to...
+
+281
+00:22:03,220 --> 00:22:08,820
+A variable that lives longer than
+transaction.
+
+282
+00:22:09,180 --> 00:22:14,290
+Its permissions are going to have to be no
+permissions because otherwise
+
+283
+00:22:14,290 --> 00:22:19,070
+you'd be able to use it without
+reacquiring access
+
+284
+00:22:19,070 --> 00:22:22,160
+in some future transaction.
+
+285
+00:22:22,460 --> 00:22:26,080
+So that would be wrong. So it has to have
+no permissions.
+
+286
+00:22:26,440 --> 00:22:29,080
+But it still refers to the object.
+
+287
+00:22:30,880 --> 00:22:32,780
+So the reachability is the same.
+
+288
+00:22:33,520 --> 00:22:39,280
+whether I can't and then some future
+transaction I can do a cast read or cast
+
+289
+00:22:39,280 --> 00:22:44,020
+write to gain access within that
+transaction yeah yeah does that make sense
+yeah
+
+290
+00:22:44,020 --> 00:22:48,480
+yeah it makes sense so there are ways to
+do so at any rate yes there are ways to
+
+291
+00:22:48,480 --> 00:22:53,440
+assign to a variable or return from a
+function a reference to an object that you
+
+292
+00:22:53,440 --> 00:22:57,240
+created in the transaction it's not
+persistent yet though it's
+
+293
+00:23:01,590 --> 00:23:01,890
+not so
+
+294
+00:23:03,820 --> 00:23:09,060
+So, I mean, if you haven't linked it into
+some persistent structure or assigned it
+
+295
+00:23:09,060 --> 00:23:13,340
+to a global root, then no, it's still a
+transactional object, but it's not
+
+296
+00:23:13,340 --> 00:23:13,760
+persistent.
+
+297
+00:23:14,660 --> 00:23:20,560
+But it may be, if it's reachable from a
+tglobal, but no pglobal, or
+
+298
+00:23:20,560 --> 00:23:26,530
+from a local variable, then, you know,
+it's
+
+299
+00:23:26,530 --> 00:23:27,130
+still reachable.
+
+300
+00:23:28,300 --> 00:23:28,720
+Yeah.
+
+301
+00:23:38,060 --> 00:23:39,640
+I don't know, I mean, you could have...
+
+302
+00:23:42,100 --> 00:23:46,660
+How useful this case is, I don't know, but
+I can define a semantics for it.
+
+303
+00:23:54,200 --> 00:23:59,940
+It's just the tricky part came if we
+wanted to use separate object tables
+
+304
+00:23:59,940 --> 00:24:05,560
+for persistent objects and then for
+non-persistent transactional and then for
+
+305
+00:24:05,560 --> 00:24:06,280
+other objects.
+
+306
+00:24:08,930 --> 00:24:14,500
+If we want to use separate object tables
+for them, then when an object changes
+
+307
+00:24:14,500 --> 00:24:16,640
+category, it has to get a new object ID.
+
+308
+00:24:21,030 --> 00:24:21,630
+Yeah.
+
+309
+00:24:32,300 --> 00:24:36,900
+So that can be, I suppose, a little bit
+problematic.
+
+310
+00:24:38,940 --> 00:24:41,520
+There might be a number of ways of
+handling it.
+
+311
+00:24:41,720 --> 00:24:46,140
+One thing in particular, we're talking
+about transactional objects, right?
+
+312
+00:24:46,280 --> 00:24:47,740
+So to use them,
+
+313
+00:24:48,940 --> 00:24:52,880
+to actually use them, you have to do a
+cast read or a cast write or whatever.
+
+314
+00:24:53,540 --> 00:24:59,520
+And that's a place where we can do a check
+to say, oh, this object has become
+
+315
+00:24:59,520 --> 00:25:01,900
+persistent and so it's moved and it's got
+a new ID.
+
+316
+00:25:08,440 --> 00:25:08,920
+And
+
+317
+00:25:10,420 --> 00:25:15,180
+there's an indirection overhead, I guess.
+
+318
+00:25:15,380 --> 00:25:19,360
+And there's also the cost of providing the
+mechanism that detects this.
+
+319
+00:25:19,700 --> 00:25:23,400
+But I think it works out okay.
+
+320
+00:25:24,780 --> 00:25:28,160
+That is, all the old references have to be
+in...
+
+321
+00:25:29,370 --> 00:25:30,730
+non-persistent objects.
+
+322
+00:25:33,360 --> 00:25:39,190
+And then if a reference is installed in a
+persistent object, we'll
+
+323
+00:25:39,190 --> 00:25:42,790
+check in, do the reachability check, and
+we'll say, oh, actually this object has
+
+324
+00:25:42,790 --> 00:25:46,310
+already been made persistent, here's its
+new ID, and we can put the correct ID
+
+325
+00:25:46,310 --> 00:25:51,150
+into the persistent object as we commit
+the transaction.
+
+326
+00:25:54,590 --> 00:26:00,390
+So we might be able to live with one of
+those objects having two different IDs.
+
+327
+00:26:01,520 --> 00:26:06,200
+with the non-persistent one kind of
+forwarding to the persistent one.
+
+328
+00:26:08,290 --> 00:26:08,570
+Right.
+
+329
+00:26:09,520 --> 00:26:11,700
+If we wanted to keep separate object
+tables.
+
+330
+00:26:11,900 --> 00:26:15,300
+It might also be possible to implement a
+single object table.
+
+331
+00:26:19,010 --> 00:26:24,760
+The entries might have to be marked with
+whether the object is persistent or not.
+
+332
+00:26:25,070 --> 00:26:27,750
+The table itself would be persistent, I
+guess.
+
+333
+00:26:32,040 --> 00:26:36,200
+I'd say a difficulty could be, depending
+
+334
+00:26:38,820 --> 00:26:40,720
+on the details of how you do it.
+
+335
+00:26:43,670 --> 00:26:47,110
+You have, say, a system crash or shutdown
+or whatever.
+
+336
+00:26:47,230 --> 00:26:52,550
+You come back, and then the entries that
+were for non-persistent objects,
+
+337
+00:26:52,830 --> 00:26:55,250
+you need to be able to reuse them.
+
+338
+00:27:01,510 --> 00:27:06,990
+But if you essentially only have one bit
+of information there, of persistent, non
+
+339
+00:27:06,990 --> 00:27:10,110
+-persistent, you might say, oh, I can just
+reuse the non-persistent ones.
+
+340
+00:27:10,250 --> 00:27:13,470
+But how can I tell old...
+
+341
+00:27:35,470 --> 00:27:35,870
+You
+
+342
+00:27:39,070 --> 00:27:42,450
+might be able to do it say on a block by
+block basis.
+
+343
+00:27:43,270 --> 00:27:47,570
+The issue is I wouldn't want to
+necessarily, on system restart, have to go
+through
+
+344
+00:27:47,570 --> 00:27:51,550
+the whole darned object table to clear out
+all the old non-persistent IDs.
+
+345
+00:27:56,130 --> 00:27:59,210
+But I could do it in a lazy way, block by
+block or something.
+
+346
+00:28:08,220 --> 00:28:10,620
+I'm not sure you're getting what the issue
+is.
+
+347
+00:28:11,020 --> 00:28:16,320
+Okay, so I'll try to be really concrete
+about a mechanism.
+
+348
+00:28:17,200 --> 00:28:19,620
+You wouldn't have to do it exactly this
+way.
+
+349
+00:28:19,760 --> 00:28:25,260
+But let's imagine that each object table
+entry has a bit in it that says whether
+
+350
+00:28:25,260 --> 00:28:30,240
+it's for a persistent object or whether
+it's for a non-persistent object.
+
+351
+00:28:30,580 --> 00:28:32,160
+Okay. Okay.
+
+352
+00:28:33,560 --> 00:28:37,460
+Now, you run the system a while, it's
+running along, crash.
+
+353
+00:28:38,160 --> 00:28:43,260
+So you've got a bunch of object table
+entries, some of which say I'm persistent,
+
+354
+00:28:43,480 --> 00:28:45,280
+some of which say I'm non-persistent.
+
+355
+00:28:45,500 --> 00:28:48,780
+The non-persistent ones should be
+discarded.
+
+356
+00:28:49,490 --> 00:28:51,790
+Those objects are gone. They're
+non-persistent.
+
+357
+00:28:51,950 --> 00:28:54,310
+So the table entries are reusable.
+
+358
+00:28:56,390 --> 00:29:01,010
+Now, I've restarted the system, I'm
+running along, I'm allocating some of
+those
+
+359
+00:29:01,010 --> 00:29:05,370
+non-persistent ones, and I'm creating new
+non-persistent objects in there.
+
+360
+00:29:05,750 --> 00:29:11,010
+If I walk up to a particular slot, how do
+I know whether that slot that says it's
+
+361
+00:29:11,010 --> 00:29:16,190
+non-persistent is an old one that I should
+discard or a new one that I want to
+
+362
+00:29:16,190 --> 00:29:17,570
+hold onto for the time being?
+
+363
+00:29:19,790 --> 00:29:25,150
+I'm confused. Why do we even put this
+non-persistent
+
+364
+00:29:25,150 --> 00:29:26,730
+object table?
+
+365
+00:29:28,160 --> 00:29:33,050
+Well, we're not separating the ID spaces.
+
+366
+00:29:34,470 --> 00:29:39,130
+We're allocating the IDs for all
+transactional objects from the same ID
+space so
+
+367
+00:29:39,130 --> 00:29:41,010
+they're in the same table. Okay.
+
+368
+00:29:44,540 --> 00:29:50,340
+And you're probably not going to persist
+object table entry by
+
+369
+00:29:50,340 --> 00:29:52,180
+entry. No, no.
+
+370
+00:29:55,210 --> 00:29:58,730
+Though I suppose, I mean, depending
+exactly how you do it, I mean, we know on
+the
+
+371
+00:29:58,730 --> 00:30:04,650
+one hand, as we allocate object IDs, we'll
+be logging it, so there'll be
+
+372
+00:30:04,650 --> 00:30:09,190
+a log, and then there's some kind of
+rolling snapshot.
+
+373
+00:30:09,570 --> 00:30:15,180
+Maybe the snapshotting doesn't save the
+non-persistent ones, and then you're good.
+
+374
+00:30:15,300 --> 00:30:20,680
+You know, after a crash, if you load back
+a block of object table, the non
+
+375
+00:30:20,680 --> 00:30:24,560
+-persistent ones will be clear. They'll
+just look like unallocated ones.
+
+376
+00:30:24,880 --> 00:30:30,620
+yeah okay so it could be you know maybe
+not a
+
+377
+00:30:30,620 --> 00:30:34,380
+problem depending on how other parts of
+the system work I
+
+378
+00:30:42,980 --> 00:30:48,360
+don't know anyway so the point here is
+that I
+
+379
+00:30:50,860 --> 00:30:56,800
+suppose you know there's a design decision
+of when an object goes from non
+
+380
+00:30:56,800 --> 00:31:01,410
+persistent to persistent does it get a new
+ID or not
+
+381
+00:31:03,850 --> 00:31:06,870
+And I believe you could build the system
+either way.
+
+382
+00:31:13,210 --> 00:31:15,450
+And each is going to have its advantages.
+
+383
+00:31:15,570 --> 00:31:20,510
+In some ways it's simpler to have all
+those IDs just in one table.
+
+384
+00:31:24,680 --> 00:31:29,400
+It does kind of mean the non-persistent
+ones might create
+
+385
+00:31:30,680 --> 00:31:34,020
+some degree of fragmentation in the ID
+space.
+
+386
+00:31:40,060 --> 00:31:45,860
+yeah there's imagine I create a whole
+bunch of non persistent transactional
+
+387
+00:31:45,860 --> 00:31:51,220
+objects and then I don't know one of them
+in a block becomes persistent
+
+388
+00:31:51,220 --> 00:31:54,360
+I don't
+
+389
+00:31:57,050 --> 00:31:59,090
+know I guess you
+
+390
+00:32:01,170 --> 00:32:04,610
+know there's still a mechanism there to
+let you reuse the IDs so it doesn't really
+
+391
+00:32:04,610 --> 00:32:07,910
+matter I think
+
+392
+00:32:09,060 --> 00:32:10,840
+the way the whole object ID
+
+393
+00:32:11,950 --> 00:32:16,190
+Assuming that objects, once they get their
+ID, that ID never changes.
+
+394
+00:32:16,750 --> 00:32:22,110
+If that's true, then the size of your
+object table has got to be
+
+395
+00:32:22,110 --> 00:32:24,430
+like the maximum
+
+396
+00:32:25,320 --> 00:32:29,360
+object ID you've ever seen, maybe plus a
+little, sort of rounded up.
+
+397
+00:32:33,720 --> 00:32:39,720
+But there might be a bunch of stuff in
+there that's completely free, where no
+
+398
+00:32:39,720 --> 00:32:40,600
+IDs are used.
+
+399
+00:32:42,620 --> 00:32:44,820
+So there's a question there.
+
+400
+00:32:46,770 --> 00:32:49,070
+would the object table get to be sparse?
+
+401
+00:32:49,720 --> 00:32:55,540
+But persistent objects can die and GC then
+frees up stuff
+
+402
+00:32:55,540 --> 00:32:57,920
+and you can end up with sparsity the same
+way.
+
+403
+00:33:14,080 --> 00:33:16,120
+I don't know if it's a problem.
+
+404
+00:33:16,440 --> 00:33:18,720
+It may not really be a problem.
+
+405
+00:33:22,920 --> 00:33:27,960
+I think the only way you get that kind of
+sparsity is if at one point in time you
+
+406
+00:33:27,960 --> 00:33:30,980
+were using a whole bunch of IDs and then
+
+407
+00:33:31,740 --> 00:33:33,740
+A bunch of those objects go away.
+
+408
+00:33:34,040 --> 00:33:36,540
+You could end up with a sparse table
+afterward.
+
+409
+00:33:37,040 --> 00:33:40,020
+But it must have been somewhat dense at
+some point.
+
+410
+00:33:58,490 --> 00:34:04,350
+Plus, I mean, it would be possible to run
+an offline tool to reassign IDs and
+
+411
+00:34:04,350 --> 00:34:06,050
+kind of compact the ID space.
+
+412
+00:34:13,020 --> 00:34:13,540
+Yeah.
+
+413
+00:34:20,040 --> 00:34:21,700
+Anyway. So I don't know.
+
+414
+00:34:21,720 --> 00:34:24,700
+Maybe I'm turning a non-problem into a
+problem.
+
+415
+00:34:26,780 --> 00:34:27,300
+Unnecessarily.
+
+416
+00:34:28,640 --> 00:34:30,540
+I don't know what to say.
+
+417
+00:34:43,690 --> 00:34:48,790
+Okay, it's going to be, it's going to get
+into an old argument again
+
+418
+00:34:48,790 --> 00:34:49,790
+about
+
+419
+00:34:50,620 --> 00:34:55,990
+if we should even persist object table.
+
+420
+00:35:05,710 --> 00:35:10,170
+Well, explain to me how you would
+reconstruct it if you didn't have it.
+
+421
+00:35:11,870 --> 00:35:15,970
+Well, like I said, just scan the whole
+storage and...
+
+422
+00:35:17,640 --> 00:35:18,760
+But...
+
+423
+00:35:19,950 --> 00:35:24,890
+I might have more than one version of an
+object out there, so I have to keep track
+
+424
+00:35:24,890 --> 00:35:28,270
+of the version that I've seen, I guess.
+
+425
+00:35:29,700 --> 00:35:34,340
+I mean, it does assume that the heap is
+scannable.
+
+426
+00:35:36,440 --> 00:35:41,820
+And not all systems can do that.
+
+427
+00:35:43,010 --> 00:35:48,930
+It also assumes that if, for example, the
+garbage collector decides an
+
+428
+00:35:48,930 --> 00:35:50,410
+object
+
+429
+00:35:51,370 --> 00:35:53,590
+can be reclaimed, that you have to go...
+
+430
+00:35:54,790 --> 00:35:59,070
+Mark something in the object, not just the
+object table entry, that
+
+431
+00:36:01,860 --> 00:36:05,180
+that space is no longer used, or something
+like that.
+
+432
+00:36:05,380 --> 00:36:06,740
+Well, I don't know, maybe not.
+
+433
+00:36:11,880 --> 00:36:13,840
+Mark in the persistent space?
+
+434
+00:36:16,290 --> 00:36:18,330
+Well, yeah, I mean...
+
+435
+00:36:18,330 --> 00:36:24,230
+So you want to scan the whole heap, so
+it's a whole bunch of blocks of object
+
+436
+00:36:24,230 --> 00:36:27,630
+contents, right? Yeah. And presumably each
+object...
+
+437
+00:36:27,960 --> 00:36:32,280
+Well, first off, I think you're assuming
+that the objects are packed one against
+
+438
+00:36:32,280 --> 00:36:34,200
+another. Maybe that's true, right?
+
+439
+00:36:34,380 --> 00:36:37,220
+But it slightly constrains your system
+design.
+
+440
+00:36:37,820 --> 00:36:40,500
+Bump pointer allocation in a block is
+reasonable.
+
+441
+00:36:42,600 --> 00:36:46,800
+And then, you know, each object, I'll call
+it, in fact, it's a version of an
+
+442
+00:36:46,800 --> 00:36:50,600
+object. Each object version has to say
+what object it is and what version.
+
+443
+00:36:52,480 --> 00:36:54,860
+And that might be necessary anyway.
+
+444
+00:36:56,000 --> 00:37:00,980
+So you're going to use that information to
+determine whether
+
+445
+00:37:00,980 --> 00:37:03,940
+this object should go in the object table.
+
+446
+00:37:06,910 --> 00:37:08,170
+So you scan through.
+
+447
+00:37:09,470 --> 00:37:14,660
+If it's the first time you've seen that
+object number, you put it in the table and
+
+448
+00:37:14,660 --> 00:37:16,620
+remember the version number that it had.
+
+449
+00:37:16,780 --> 00:37:20,660
+And if you see the same object number
+again, you have to compare the version
+
+450
+00:37:20,660 --> 00:37:21,040
+numbers.
+
+451
+00:37:21,930 --> 00:37:24,710
+To decide which one to keep, right?
+
+452
+00:37:24,830 --> 00:37:25,190
+Yeah.
+
+453
+00:37:27,940 --> 00:37:33,770
+But what if the object in question, not
+just the version,
+
+454
+00:37:33,890 --> 00:37:39,290
+but the whole object, is one that the
+garbage collector decided
+
+455
+00:37:39,610 --> 00:37:41,570
+we don't need anymore.
+
+456
+00:37:41,750 --> 00:37:44,310
+So the object has been collected by the
+collector.
+
+457
+00:37:47,470 --> 00:37:49,190
+So you're scanning through object storage.
+
+458
+00:37:49,450 --> 00:37:54,490
+How do I know that this object number 117
+or whatever
+
+459
+00:37:54,490 --> 00:37:56,630
+is a dead object?
+
+460
+00:38:03,690 --> 00:38:09,130
+Okay, the first principle we discussed
+
+461
+00:38:09,130 --> 00:38:12,130
+for this system is we
+
+462
+00:38:14,370 --> 00:38:19,050
+don't do write randomly.
+
+463
+00:38:21,470 --> 00:38:22,390
+Yeah.
+
+464
+00:38:25,930 --> 00:38:31,770
+When we're creating new object to new
+object versions, we're filling blocks
+
+465
+00:38:31,770 --> 00:38:37,610
+sequentially. So if we want to bookkeeping
+garbage collector,
+
+466
+00:38:38,230 --> 00:38:39,790
+we
+
+467
+00:38:40,880 --> 00:38:41,980
+need to find some other way.
+
+468
+00:38:43,900 --> 00:38:44,780
+Because
+
+469
+00:38:52,430 --> 00:38:58,310
+for every storage system, it's very
+harmful to do
+
+470
+00:38:58,380 --> 00:39:00,920
+random write, even for persistent memory.
+
+471
+00:39:02,540 --> 00:39:07,400
+I'm not denying that, I'm just saying
+
+472
+00:39:07,400 --> 00:39:12,720
+I run the garbage collector, it completes
+the cycle and
+
+473
+00:39:12,720 --> 00:39:16,380
+determines which objects are reachable and
+which aren't.
+
+474
+00:39:16,400 --> 00:39:22,260
+So that's good, but how then do
+
+475
+00:39:22,260 --> 00:39:23,340
+we take advantage of that?
+
+476
+00:39:25,320 --> 00:39:29,360
+How do we take advantage of the garbage
+collector
+
+477
+00:39:29,360 --> 00:39:35,180
+without doing the
+
+478
+00:39:35,180 --> 00:39:38,560
+full GC after each restart?
+
+479
+00:39:42,860 --> 00:39:45,380
+Well, yeah, I don't want to do a trace on
+every restart.
+
+480
+00:39:45,460 --> 00:39:47,760
+I mean, a scan is bad enough, but a trace
+would be horrible.
+
+481
+00:39:49,130 --> 00:39:52,410
+Right. So when
+
+482
+00:39:54,330 --> 00:39:56,770
+a GC completes...
+
+483
+00:40:01,620 --> 00:40:03,120
+I don't know.
+
+484
+00:40:04,270 --> 00:40:10,070
+Persistent information is provided so that
+going forward, we
+
+485
+00:40:10,070 --> 00:40:14,830
+don't try to hold on to the objects that
+it discovered were dead.
+
+486
+00:40:39,970 --> 00:40:44,770
+Among other things, we don't really have a
+concrete notion of what the garbage
+
+487
+00:40:44,770 --> 00:40:46,710
+collector's data structure was like.
+
+488
+00:40:50,850 --> 00:40:55,690
+And it might be that it has something like
+a bitmap.
+
+489
+00:40:56,030 --> 00:40:56,710
+Yeah.
+
+490
+00:40:58,390 --> 00:41:03,390
+you know of mark bits now you're talking
+about an object table oriented system so
+
+491
+00:41:03,390 --> 00:41:09,160
+what it would mark would be object IDs and
+
+492
+00:41:17,320 --> 00:41:22,380
+you know that's fine for the in-memory
+data structure yeah but
+
+493
+00:41:22,380 --> 00:41:28,060
+you're assuming that that whole data
+structure gets discarded on a crash and
+
+494
+00:41:28,060 --> 00:41:33,280
+I don't necessarily see a way to rebuild
+it
+
+495
+00:41:36,140 --> 00:41:42,050
+Now maybe what would happen is the GC
+
+496
+00:41:44,580 --> 00:41:47,850
+might write
+
+497
+00:41:48,750 --> 00:41:54,650
+out its bitmap persistently, a snapshot of
+its bitmap when it completes
+
+498
+00:41:54,650 --> 00:42:00,510
+or something like that. So you'd have that
+available to say, okay,
+
+499
+00:42:00,570 --> 00:42:04,010
+as of the last GC, here's what was live
+and dead.
+
+500
+00:42:05,950 --> 00:42:10,030
+So you'd have that to refer to as you
+rebuild your table.
+
+501
+00:42:14,150 --> 00:42:18,670
+We can put some kind of like a seal for
+each of the block.
+
+502
+00:42:19,130 --> 00:42:19,770
+A
+
+503
+00:42:21,250 --> 00:42:21,730
+seal?
+
+504
+00:42:23,550 --> 00:42:28,240
+Indicates like a summary
+
+505
+00:42:30,350 --> 00:42:32,230
+or something at
+
+506
+00:42:34,540 --> 00:42:35,520
+the end of the block.
+
+507
+00:42:37,410 --> 00:42:43,070
+Wait, of an object contents block or a
+object
+
+508
+00:42:43,070 --> 00:42:45,710
+table block? Object table block maybe?
+
+509
+00:42:48,330 --> 00:42:54,250
+Well, I mean, I don't care what the
+summary is, but you're not saving
+
+510
+00:42:54,250 --> 00:42:56,190
+object table blocks persistently.
+
+511
+00:42:56,630 --> 00:43:00,550
+But this data structure that I'm talking
+about would need to be saved
+
+512
+00:43:00,550 --> 00:43:04,390
+persistently, I think, if you want to have
+that information available on a
+
+513
+00:43:04,390 --> 00:43:04,710
+restart.
+
+514
+00:43:09,430 --> 00:43:15,240
+So the GC would be considered complete
+once it successfully saved its bitmap
+
+515
+00:43:15,240 --> 00:43:16,040
+persistently.
+
+516
+00:43:18,040 --> 00:43:20,100
+Where does it save the bitmap?
+
+517
+00:43:22,120 --> 00:43:26,720
+In the bitmap area. I mean, you design it
+so it has a place to put it.
+
+518
+00:43:26,800 --> 00:43:28,380
+But in the persistent store.
+
+519
+00:43:29,980 --> 00:43:35,860
+It would say, here's the bit table of live
+and dead object IDs
+
+520
+00:43:35,860 --> 00:43:38,580
+as of the last GC. Okay,
+
+521
+00:43:42,510 --> 00:43:46,370
+so how often will the search bitmap get
+written?
+
+522
+00:43:47,740 --> 00:43:51,100
+Every time the full GC trace completes.
+
+523
+00:43:52,230 --> 00:43:54,370
+Full GC trace completes.
+
+524
+00:43:55,630 --> 00:43:57,270
+Well, that doesn't sound too bad.
+
+525
+00:43:57,410 --> 00:43:59,630
+It's kind of infrequent, right?
+
+526
+00:44:00,130 --> 00:44:02,050
+I would think.
+
+527
+00:44:06,780 --> 00:44:10,680
+And there might be
+
+528
+00:44:11,740 --> 00:44:16,720
+tricks like if it's fairly sparse, you
+encode it one way.
+
+529
+00:44:16,880 --> 00:44:21,060
+If it's not so sparse, you encode it
+another way on a block-by-block basis or
+
+530
+00:44:21,060 --> 00:44:26,740
+something. I don't know. But I'm sure
+there are ways of encoding a bitmap
+
+531
+00:44:26,740 --> 00:44:27,860
+efficiently.
+
+532
+00:44:32,500 --> 00:44:36,800
+So you would need that plus the log of
+
+533
+00:44:36,800 --> 00:44:39,810
+changes since then.
+
+534
+00:44:42,700 --> 00:44:46,540
+You need to know which object IDs have
+been allocated after that point.
+
+535
+00:44:49,400 --> 00:44:52,080
+Because then that turns dead ones to live
+ones.
+
+536
+00:44:55,750 --> 00:44:57,390
+Yeah, that would be the problem.
+
+537
+00:45:15,560 --> 00:45:17,180
+Well, I mean, I don't know.
+
+538
+00:45:17,240 --> 00:45:19,580
+Maybe another possibility.
+
+539
+00:45:20,970 --> 00:45:25,750
+Well, no, this doesn't quite work because
+you're assuming...
+
+540
+00:45:26,350 --> 00:45:30,530
+Well, you were originally assuming that
+what you have available to reconstruct the
+
+541
+00:45:30,530 --> 00:45:35,990
+object table is just all the object
+contents with each object saying,
+
+542
+00:45:36,110 --> 00:45:38,790
+here's my ID and version number, right?
+
+543
+00:45:39,050 --> 00:45:44,050
+Yeah. So, okay, maybe we can, maybe for
+each of the objects we,
+
+544
+00:45:44,070 --> 00:45:49,880
+I mean, we collect the garbage, we can
+also
+
+545
+00:45:49,880 --> 00:45:53,570
+record the version number.
+
+546
+00:45:56,440 --> 00:45:57,560
+Yes, but...
+
+547
+00:45:58,090 --> 00:46:00,900
+Where? I mean,
+
+548
+00:46:04,400 --> 00:46:06,500
+you don't want an unbounded log, right?
+
+549
+00:46:06,760 --> 00:46:10,370
+No. You want a fairly small log.
+
+550
+00:46:19,230 --> 00:46:24,960
+It might be possible to store some
+information
+
+551
+00:46:24,960 --> 00:46:27,900
+in a block, on a block-by-block basis.
+
+552
+00:46:30,470 --> 00:46:31,110
+Let's
+
+553
+00:46:42,380 --> 00:46:43,060
+see, so...
+
+554
+00:46:44,240 --> 00:46:49,780
+We're assuming that all allocation of new
+objects or new versions goes into
+
+555
+00:46:49,780 --> 00:46:52,700
+empty blocks, right?
+
+556
+00:46:53,790 --> 00:46:54,170
+Yeah.
+
+557
+00:46:55,030 --> 00:46:57,990
+Okay. Well, I think we can leverage that
+then.
+
+558
+00:46:58,210 --> 00:47:03,850
+So if our GC information, you know, have a
+
+559
+00:47:03,850 --> 00:47:08,650
+timestamp of this is, you know, when that
+GC happened, right?
+
+560
+00:47:08,850 --> 00:47:13,950
+Yeah. So if we then are looking at a
+block.
+
+561
+00:47:16,980 --> 00:47:18,380
+Yeah.
+
+562
+00:47:24,230 --> 00:47:25,630
+Yeah.
+
+563
+00:47:26,440 --> 00:47:27,360
+Yeah.
+
+564
+00:47:50,740 --> 00:47:52,140
+Anyway.
+
+565
+00:48:09,670 --> 00:48:13,870
+One way or another, there's probably going
+to be some degree of random access
+
+566
+00:48:13,870 --> 00:48:16,210
+going on in this process.
+
+567
+00:48:16,410 --> 00:48:20,290
+As you go through and look at the objects,
+you're going to need to be probing that
+
+568
+00:48:20,290 --> 00:48:26,010
+GC bit table to see what it says about a
+particular object ID.
+
+569
+00:48:26,470 --> 00:48:28,970
+And those accesses will be kind of random.
+
+570
+00:48:31,590 --> 00:48:35,920
+Maybe we can do it just when recovering.
+
+571
+00:48:38,570 --> 00:48:40,950
+Well, yeah. I mean, that's only during
+recovery.
+
+572
+00:48:42,060 --> 00:48:47,960
+you know just saying it's a random access
+as you process each object in a
+
+573
+00:48:47,960 --> 00:48:52,250
+block so you're doing this scan of your
+whole heap you're looking at a particular
+
+574
+00:48:52,250 --> 00:48:56,590
+block and then you know each object in
+that block you've got to go probe this bit
+
+575
+00:48:56,590 --> 00:48:57,110
+yeah
+
+576
+00:49:06,390 --> 00:49:10,180
+but you know but
+
+577
+00:49:12,360 --> 00:49:15,760
+it it's what it would be anyhow
+
+578
+00:49:22,630 --> 00:49:25,610
+Right, so is this conversation being
+helpful?
+
+579
+00:49:25,770 --> 00:49:27,550
+We've been at it about an hour.
+
+580
+00:49:28,270 --> 00:49:29,390
+Yes, helpful.
+
+581
+00:49:30,610 --> 00:49:32,950
+Is there
+
+582
+00:49:34,260 --> 00:49:39,460
+more you want to accomplish today? Or
+maybe you feel you have a good direction
+to
+
+583
+00:49:39,460 --> 00:49:41,440
+do some work now? I don't know.
+
+584
+00:49:42,160 --> 00:49:48,080
+Maybe I can think about how
+
+585
+00:49:48,080 --> 00:49:52,380
+to make garbage collector resumable.
+
+586
+00:49:54,180 --> 00:49:59,320
+I don't have the need to just do a full GC
+after
+
+587
+00:49:59,320 --> 00:50:02,440
+restore.
+
+588
+00:50:05,200 --> 00:50:10,800
+Well, no, I mean, there's no need to do a
+full GC after restore here from what I
+
+589
+00:50:10,800 --> 00:50:11,480
+was talking about.
+
+590
+00:50:12,470 --> 00:50:18,270
+Yeah, I'm just saying prevent that because
+for now, what I have
+
+591
+00:50:18,270 --> 00:50:20,650
+for now, I do need to...
+
+592
+00:50:22,680 --> 00:50:27,500
+I do need to kind of do like a full GC to
+figure out where the garbage are.
+
+593
+00:50:29,390 --> 00:50:32,850
+Right. Well, I mean, that's a whole nother
+issue.
+
+594
+00:50:35,180 --> 00:50:35,660
+Well,
+
+595
+00:50:36,740 --> 00:50:40,080
+I mean, one thing I was wondering, and
+maybe I was making a slightly different
+
+596
+00:50:40,080 --> 00:50:45,180
+assumption than you were, I was kind of
+assuming you didn't want to get too deeply
+
+597
+00:50:45,180 --> 00:50:49,560
+involved in constructing a garbage
+collector for your system.
+
+598
+00:50:50,360 --> 00:50:53,730
+That you didn't want to go...
+
+599
+00:51:04,780 --> 00:51:10,560
+I think the problem is not
+
+600
+00:51:10,560 --> 00:51:15,080
+more work. The problem is how
+
+601
+00:51:17,190 --> 00:51:18,910
+useful
+
+602
+00:51:19,870 --> 00:51:22,310
+and how interesting the idea is.
+
+603
+00:51:23,850 --> 00:51:28,050
+Well, there's loads of things in this life
+that are interesting and useful, but
+
+604
+00:51:28,050 --> 00:51:32,390
+how much of them do you want to throw into
+one dissertation is the question.
+
+605
+00:51:32,850 --> 00:51:35,570
+So I'm not telling you not to, right?
+
+606
+00:51:35,950 --> 00:51:41,150
+Yeah. But at least originally it had
+seemed you had wanted to
+
+607
+00:51:41,150 --> 00:51:46,850
+keep the scope from getting too broad in
+terms of
+
+608
+00:51:46,850 --> 00:51:48,730
+dealing with GC issues.
+
+609
+00:51:50,920 --> 00:51:56,020
+but I would agree yes I mean ultimately it
+should be I
+
+610
+00:51:56,020 --> 00:52:00,470
+guess what I would call a kind of
+coarse-grained incremental collector
+
+611
+00:52:01,150 --> 00:52:06,930
+that is it should be able to do some
+increment of
+
+612
+00:52:06,930 --> 00:52:11,010
+work and persist that and to do another
+increment of work and persist that and so
+
+613
+00:52:11,010 --> 00:52:14,270
+forth okay so I'm
+
+614
+00:52:15,320 --> 00:52:19,770
+not sure if you are good to discuss about
+this thing but
+
+615
+00:52:22,000 --> 00:52:24,780
+Well, I mean, I think conceptually it
+might be straightforward.
+
+616
+00:52:25,900 --> 00:52:30,880
+So if we're talking about a tracing GC, at
+
+617
+00:52:30,880 --> 00:52:36,370
+any given point, it's kind of dealing with
+
+618
+00:52:36,370 --> 00:52:42,100
+two things. Or let's think of it in terms
+of the garbage collector
+
+619
+00:52:42,100 --> 00:52:44,880
+color schemes, you know, black, gray,
+white.
+
+620
+00:52:45,040 --> 00:52:48,120
+Are you familiar with the tricolor
+concept?
+
+621
+00:52:52,200 --> 00:52:55,760
+The tricolor abstraction of how tracing GC
+works?
+
+622
+00:52:57,340 --> 00:53:03,290
+I know tricolor, but I'm not sure how it
+relates to GC.
+
+623
+00:53:03,290 --> 00:53:09,260
+In a given collection cycle, every object
+starts white, which means we don't
+
+624
+00:53:09,260 --> 00:53:13,880
+know. But as far as we know, it's not
+reachable.
+
+625
+00:53:14,140 --> 00:53:19,890
+That's what white means. It might be
+reachable, but we haven't proved that it
+is
+
+626
+00:53:19,890 --> 00:53:20,570
+reachable yet.
+
+627
+00:53:21,990 --> 00:53:27,110
+Then, starting from roots, we start
+adjusting object colors.
+
+628
+00:53:27,230 --> 00:53:31,290
+So if we find, oh, something's reachable
+from a root, we mark it gray.
+
+629
+00:53:31,590 --> 00:53:37,510
+So gray means this object is reachable,
+but we have not looked at it to look
+
+630
+00:53:37,510 --> 00:53:39,350
+at what pointers it has going out.
+
+631
+00:53:39,630 --> 00:53:43,510
+Right. So the gray objects are the work
+queue.
+
+632
+00:53:44,450 --> 00:53:48,810
+The objects we need to inspect and then do
+something about their outgoing pointers
+
+633
+00:53:48,810 --> 00:53:49,650
+in the tracing.
+
+634
+00:53:51,370 --> 00:53:57,170
+And then once we pick up a gray object and
+go through all of its pointers,
+
+635
+00:53:57,330 --> 00:54:03,030
+then it becomes black, which means it's
+reachable and we've looked at all the
+
+636
+00:54:03,030 --> 00:54:05,870
+pointers going out from it and marked
+them.
+
+637
+00:54:06,050 --> 00:54:09,330
+So marking makes something at least gray.
+
+638
+00:54:09,490 --> 00:54:11,150
+So if it's white, it turns gray.
+
+639
+00:54:11,510 --> 00:54:13,110
+If it's gray, it stays gray.
+
+640
+00:54:13,270 --> 00:54:16,290
+If it's black, it stays black. That's what
+marking does.
+
+641
+00:54:16,590 --> 00:54:19,410
+Okay, so it's not tricolor I'm thinking
+of.
+
+642
+00:54:21,400 --> 00:54:26,960
+Maybe you're thinking of tricolor use for,
+I don't know, dealing with cycles in a
+
+643
+00:54:26,960 --> 00:54:30,320
+reference counting collector or something.
+I'm thinking about like a graph
+
+644
+00:54:30,320 --> 00:54:33,260
+problem, tricolor with like a...
+
+645
+00:54:33,260 --> 00:54:35,600
+Oh, no, no, no, no. It's not graph
+coloring.
+
+646
+00:54:35,740 --> 00:54:36,240
+Not at all.
+
+647
+00:54:38,370 --> 00:54:41,930
+It's just an abstraction of a certain kind
+of collector.
+
+648
+00:54:42,350 --> 00:54:47,370
+Now the rule when dealing with the white,
+gray, black color
+
+649
+00:54:48,130 --> 00:54:49,910
+abstraction is...
+
+650
+00:54:50,820 --> 00:54:53,740
+A black object cannot point to a white
+object.
+
+651
+00:54:59,490 --> 00:55:05,410
+So as we're running along, when we
+discover an object is
+
+652
+00:55:05,410 --> 00:55:09,770
+reachable, if so far it was white, we make
+it gray, we put it on the work list.
+
+653
+00:55:10,980 --> 00:55:14,900
+If we have a gray object and we're looking
+at the pointers going out, then we have
+
+654
+00:55:14,900 --> 00:55:20,810
+to make sure that everything it points to
+is at least gray, which
+
+655
+00:55:20,810 --> 00:55:21,770
+means it's gray or black.
+
+656
+00:55:22,610 --> 00:55:25,390
+If it's white, then we make it gray and
+put it on the work list.
+
+657
+00:55:25,550 --> 00:55:25,710
+Right.
+
+658
+00:55:26,410 --> 00:55:28,290
+If it's already gray, we leave it on the
+work list.
+
+659
+00:55:28,430 --> 00:55:31,910
+If it's already black, we know that it's
+finished and we can ignore it.
+
+660
+00:55:32,410 --> 00:55:37,890
+So once I have a gray object where none
+
+661
+00:55:37,890 --> 00:55:42,310
+of its pointers point to white objects, I
+can turn that gray object black and
+
+662
+00:55:42,310 --> 00:55:42,990
+we're done with it.
+
+663
+00:55:43,910 --> 00:55:44,310
+Okay,
+
+664
+00:55:45,760 --> 00:55:47,320
+so for
+
+665
+00:55:48,920 --> 00:55:53,620
+a collector of this style to be able to
+work in an incremental way, we need a way
+
+666
+00:55:53,620 --> 00:55:56,140
+of representing the gray set and the black
+set.
+
+667
+00:55:58,000 --> 00:56:02,180
+So the black set might just be, well, in
+
+668
+00:56:03,780 --> 00:56:06,580
+some sense, we can use a mark bit.
+
+669
+00:56:07,180 --> 00:56:11,600
+A single mark bit distinguishes white from
+gray or black.
+
+670
+00:56:11,800 --> 00:56:17,740
+Now, the gray set, as opposed to the
+black, is really just a work
+
+671
+00:56:17,740 --> 00:56:18,500
+list, right?
+
+672
+00:56:21,920 --> 00:56:24,100
+It's a set of objects that we need to
+inspect.
+
+673
+00:56:26,090 --> 00:56:28,610
+Generically called a work list. It's a
+set, right?
+
+674
+00:56:28,650 --> 00:56:30,510
+In fact, it might be a multi-set.
+
+675
+00:56:32,880 --> 00:56:37,120
+on exactly how your GC works, but probably
+a set.
+
+676
+00:56:37,400 --> 00:56:39,780
+So you've got the gray set, if you will.
+
+677
+00:56:40,690 --> 00:56:44,720
+So we need a way of representing the gray
+set, the work list.
+
+678
+00:56:45,100 --> 00:56:51,050
+But let's assume that we work in kind of a
+
+679
+00:56:51,050 --> 00:56:56,390
+transaction. So we're going to run a
+transaction that's going to do some GC
+work,
+
+680
+00:56:56,550 --> 00:56:58,830
+not the whole garbage collection, but some
+GC work.
+
+681
+00:56:58,990 --> 00:57:02,910
+So it has a current gray set, and it has a
+current set of mark bits.
+
+682
+00:57:03,640 --> 00:57:07,860
+And it's going to look at some of those
+gray objects.
+
+683
+00:57:09,010 --> 00:57:12,850
+And then it may cause
+
+684
+00:57:13,680 --> 00:57:15,980
+some of the things they point to to become
+gray.
+
+685
+00:57:16,200 --> 00:57:18,800
+So that would add things to the gray set,
+right?
+
+686
+00:57:20,190 --> 00:57:23,350
+Yeah. Right? So that's part of the
+tracing.
+
+687
+00:57:23,770 --> 00:57:29,760
+And then if it finishes looking at all the
+outgoing pointers of some
+
+688
+00:57:29,760 --> 00:57:34,540
+gray object, then that goes in the black
+category.
+
+689
+00:57:36,460 --> 00:57:38,500
+It gets dropped from the gray set.
+
+690
+00:57:39,060 --> 00:57:42,100
+So anyway, so we do some increment of
+work.
+
+691
+00:57:42,280 --> 00:57:46,140
+We just look at some number of gray
+objects and do a certain amount of work,
+
+692
+00:57:46,260 --> 00:57:47,820
+however we want to control it.
+
+693
+00:57:49,480 --> 00:57:54,360
+But we do it as a transaction, and that
+transaction is against the
+
+694
+00:57:54,480 --> 00:58:00,280
+mark bit set, set of mark bits,
+
+695
+00:58:00,480 --> 00:58:06,180
+and the gray set. And the gray set is
+probably just an explicit list of
+
+696
+00:58:06,180 --> 00:58:06,740
+objects.
+
+697
+00:58:08,630 --> 00:58:12,390
+and the mark bit set we only add to,
+right?
+
+698
+00:58:13,090 --> 00:58:15,430
+But the gray set we add and subtract from.
+
+699
+00:58:17,320 --> 00:58:22,680
+But when we do some GC work, it creates a
+delta on the
+
+700
+00:58:22,680 --> 00:58:25,880
+mark bit map and the gray set.
+
+701
+00:58:29,100 --> 00:58:34,790
+And if we log that delta reliably, then we
+can have a way
+
+702
+00:58:34,790 --> 00:58:40,640
+to reconstruct this data structure and go
+
+703
+00:58:40,640 --> 00:58:41,060
+forward.
+
+704
+00:58:41,600 --> 00:58:43,280
+after a restart or whatever.
+
+705
+00:58:45,180 --> 00:58:49,840
+So you log the deltas and then
+occasionally log the whole table so that
+you don't
+
+706
+00:58:49,840 --> 00:58:54,800
+have to spend necessarily too much work
+rebuilding it from the deltas.
+
+707
+00:58:57,470 --> 00:58:59,010
+Does that make sense? Yeah.
+
+708
+00:58:59,290 --> 00:59:04,370
+So it's something that's been there for
+years, right?
+
+709
+00:59:04,550 --> 00:59:05,410
+It's not new.
+
+710
+00:59:07,140 --> 00:59:10,740
+Well, I don't know if anyone's actually
+built one of these particularly.
+
+711
+00:59:10,960 --> 00:59:11,760
+They might have.
+
+712
+00:59:12,730 --> 00:59:16,090
+But the concept is kind of natural.
+
+713
+00:59:17,260 --> 00:59:20,680
+Once you think about, you know, the white,
+gray, black.
+
+714
+00:59:21,910 --> 00:59:26,070
+Color is more like a state transition.
+
+715
+00:59:27,220 --> 00:59:27,780
+Yeah.
+
+716
+00:59:31,480 --> 00:59:34,220
+Objects start white, they turn gray, and
+then they turn black.
+
+717
+00:59:34,850 --> 00:59:39,450
+Then you have that other constraint that
+black cannot point to white.
+
+718
+00:59:40,160 --> 00:59:45,240
+So you can't move something to black until
+everything it points to is not white.
+
+719
+00:59:48,460 --> 00:59:50,620
+And if you keep doing that,
+
+720
+00:59:52,180 --> 00:59:54,280
+Until the gray set is empty, you're done.
+
+721
+00:59:55,580 --> 00:59:59,580
+And at that point, the white objects are
+unreachable and the black ones are
+
+722
+00:59:59,580 --> 00:59:59,940
+reachable.
+
+723
+01:00:02,410 --> 01:00:05,710
+And just do something to the unreachable?
+
+724
+01:00:07,160 --> 01:00:11,020
+Yeah, to reclaim the space, the IDs,
+whatever is involved.
+
+725
+01:00:13,200 --> 01:00:13,760
+So
+
+726
+01:00:14,600 --> 01:00:16,620
+this
+
+727
+01:00:18,540 --> 01:00:23,500
+can all execute as essentially a
+transaction within your transaction
+system.
+
+728
+01:00:23,660 --> 01:00:26,520
+But of course, it's not a transaction
+against your ordinary objects.
+
+729
+01:00:26,580 --> 01:00:28,120
+It's against the side data structure.
+
+730
+01:00:37,580 --> 01:00:38,160
+You
+
+731
+01:00:38,960 --> 01:00:43,460
+do have to deal with the fact that there's
+other activity going on in the system
+
+732
+01:00:43,460 --> 01:00:44,880
+while the GC is running.
+
+733
+01:00:48,720 --> 01:00:49,300
+Like?
+
+734
+01:00:51,500 --> 01:00:54,200
+Well, let's
+
+735
+01:00:56,180 --> 01:00:59,120
+say, for example, some new objects are
+allocated.
+
+736
+01:00:59,950 --> 01:01:05,430
+The typical way to deal with that is what
+we would call allocate black.
+
+737
+01:01:05,890 --> 01:01:09,030
+So if new objects are allocated while the
+collector is running,
+
+738
+01:01:11,740 --> 01:01:14,080
+and so on.
+
+739
+01:01:36,860 --> 01:01:40,940
+user transactions running along, and they
+want to look at the same object.
+
+740
+01:01:48,400 --> 01:01:54,380
+So there, the issue is you don't know the
+exact
+
+741
+01:01:54,380 --> 01:01:59,700
+set of outgoing pointers because you don't
+know if the user transaction is going
+
+742
+01:01:59,700 --> 01:02:04,300
+to abort or commit. And if it's going to
+commit, you don't necessarily know
+
+743
+01:02:04,300 --> 01:02:10,220
+if the state the object has right now is
+what it's going to be.
+
+744
+01:02:14,250 --> 01:02:18,790
+Whatever the tracing of the individual
+objects does, it has to work correctly in
+
+745
+01:02:18,790 --> 01:02:21,030
+the face of ongoing transactions.
+
+746
+01:02:26,350 --> 01:02:30,890
+So certainly it has to look at the last
+committed version, and you also have to do
+
+747
+01:02:30,890 --> 01:02:35,310
+something related to an uncommitted
+version.
+
+748
+01:02:42,560 --> 01:02:47,600
+Now, you could say, oh, well, we'll just
+call that a transactional conflict,
+
+749
+01:02:47,760 --> 01:02:53,580
+and GC always wins. So the GC just blows
+the other transaction away
+
+750
+01:02:53,580 --> 01:02:55,520
+so they can sample the object.
+
+751
+01:02:57,710 --> 01:03:03,250
+Once it's done looking at the object, then
+the transaction that got
+
+752
+01:03:03,250 --> 01:03:04,730
+killed off could restart.
+
+753
+01:03:06,380 --> 01:03:11,920
+So this would essentially mean that the GC
+locks the objects in its gray set
+
+754
+01:03:11,920 --> 01:03:15,280
+and acquires them with right permission.
+
+755
+01:03:17,050 --> 01:03:19,250
+And in a way where it dominates.
+
+756
+01:03:20,360 --> 01:03:25,620
+Or you could have something where the GC
+increment could fail and restart.
+
+757
+01:03:26,550 --> 01:03:28,950
+But you'd want a way for that eventually
+to progress.
+
+758
+01:03:30,910 --> 01:03:31,470
+similar
+
+759
+01:03:32,780 --> 01:03:38,730
+to an ordinary transaction with its own
+start time and you
+
+760
+01:03:38,730 --> 01:03:42,250
+know where if it keeps getting blown away
+eventually gets to be oldest and then
+
+761
+01:03:42,250 --> 01:03:46,770
+it's going to assert privilege and make
+sure its increment can complete so
+
+762
+01:03:48,530 --> 01:03:51,230
+you know it might just work naturally but
+
+763
+01:03:54,500 --> 01:04:00,320
+it would be you know acquiring I guess not
+write but read would be acquiring read
+
+764
+01:04:00,320 --> 01:04:03,800
+privilege but maybe maybe what we were
+calling owner
+
+765
+01:04:04,540 --> 01:04:07,560
+If it's oldest, it'd be acquiring owner.
+
+766
+01:04:07,820 --> 01:04:12,480
+But in any case, it'd be acquiring read
+privilege to be able to look at the fields
+
+767
+01:04:12,480 --> 01:04:13,360
+of the object.
+
+768
+01:04:21,730 --> 01:04:24,310
+Like with many things, the devil might be
+in the details.
+
+769
+01:04:24,510 --> 01:04:26,890
+But I think something like that could
+work.
+
+770
+01:04:30,670 --> 01:04:36,050
+So that's just for a simple background
+concurrent
+
+771
+01:04:36,050 --> 01:04:37,170
+tracer as
+
+772
+01:04:38,130 --> 01:04:43,010
+opposed to trying to do something akin to
+LXR.
+
+773
+01:04:51,060 --> 01:04:55,610
+I think we determined that doing reference
+counting, well,
+
+774
+01:04:56,150 --> 01:05:00,930
+I don't know how useful reference counting
+would be when you have the object
+
+775
+01:05:00,930 --> 01:05:06,630
+table. Maybe, I mean, you'd get the object
+IDs back and be able to reuse them.
+
+776
+01:05:07,370 --> 01:05:12,750
+And the object storage, the way you're
+running it, it'd get reclaimed eventually
+
+777
+01:05:12,750 --> 01:05:17,970
+anyway. The blocks would, you know, the
+object versions would become
+
+778
+01:05:17,970 --> 01:05:19,230
+dead.
+
+779
+01:05:20,200 --> 01:05:22,540
+The blocks they were in could be reclaimed
+and all that.
+
+780
+01:05:24,000 --> 01:05:24,960
+So I don't know.
+
+781
+01:05:39,650 --> 01:05:42,410
+But if you, you know, I
+
+782
+01:05:45,170 --> 01:05:47,090
+know that I wouldn't object.
+
+783
+01:05:47,270 --> 01:05:51,490
+I can't obviously completely speak for
+other committee members.
+
+784
+01:05:51,770 --> 01:05:56,490
+I'm not sure they would object if you just
+hunted on,
+
+785
+01:05:56,610 --> 01:06:01,690
+you know, an incremental transactional GC
+and you just said, you know, I'm going
+
+786
+01:06:01,690 --> 01:06:06,130
+to do maybe even a stop the world global
+trace to do collection.
+
+787
+01:06:07,080 --> 01:06:12,480
+Just say, you know, a fancy performant GC
+is not
+
+788
+01:06:12,480 --> 01:06:14,860
+part of my thesis goals.
+
+789
+01:06:15,100 --> 01:06:18,400
+If you want to do it that way, you know,
+I'm okay with that.
+
+790
+01:06:28,050 --> 01:06:32,830
+Well, if it's necessary for my thesis, I
+think I can
+
+791
+01:06:34,110 --> 01:06:36,850
+do it. It's just...
+
+792
+01:06:39,210 --> 01:06:44,650
+well that's what I'm saying I don't think
+a performant collector is necessary some
+
+793
+01:06:44,650 --> 01:06:49,690
+kind of collector maybe to demonstrate
+that collection can be done right yeah
+
+794
+01:06:50,330 --> 01:06:53,670
+but because
+
+795
+01:06:55,270 --> 01:07:01,110
+I'm not sure how far down that path you
+want to go maybe we can
+
+796
+01:07:01,110 --> 01:07:05,820
+just copy some open source and efficient
+collector
+
+797
+01:07:09,020 --> 01:07:11,120
+I have no idea what you'd be talking about
+there.
+
+798
+01:07:11,300 --> 01:07:16,320
+I know of no persistent system garbage
+collector that you could just drop in.
+
+799
+01:07:19,560 --> 01:07:20,080
+Okay.
+
+800
+01:07:21,480 --> 01:07:25,800
+Right. You've got your own object tables,
+you've got your own storage format,
+
+801
+01:07:26,210 --> 01:07:32,150
+but a stop the world global trace would
+strike me
+
+802
+01:07:32,150 --> 01:07:36,850
+as a fairly simple thing to write.
+
+803
+01:07:37,430 --> 01:07:41,290
+Yeah. I mean, it's vulnerable to failure,
+sure.
+
+804
+01:07:47,520 --> 01:07:48,560
+But if
+
+805
+01:07:49,390 --> 01:07:51,110
+having
+
+806
+01:07:52,100 --> 01:07:55,260
+a desirable
+
+807
+01:07:56,700 --> 01:08:01,920
+garbage collector is
+
+808
+01:08:02,630 --> 01:08:07,050
+not part of the goal of the thesis, then I
+would say don't invest your time in it.
+
+809
+01:08:07,490 --> 01:08:12,790
+Just show that it can be done, that you
+haven't built a system that can't be
+
+810
+01:08:12,790 --> 01:08:13,170
+collected.
+
+811
+01:08:18,700 --> 01:08:22,280
+What kind of system is not collectible?
+
+812
+01:08:32,740 --> 01:08:37,100
+Well, I suppose one where you didn't have
+the ability to trace through the
+
+813
+01:08:37,100 --> 01:08:37,980
+objects. I see.
+
+814
+01:08:39,590 --> 01:08:45,550
+For one. Yeah. I mean, another would be
+one, let's see, like, well, you want to
+
+815
+01:08:45,550 --> 01:08:48,210
+be able to reconstruct the object table
+from a scan of the heap.
+
+816
+01:08:52,180 --> 01:08:57,420
+So if the storage format were something
+where you just couldn't do a scan from one
+
+817
+01:08:57,420 --> 01:09:00,780
+end of a block to the other and find the
+objects, that would be a problem.
+
+818
+01:09:04,080 --> 01:09:09,900
+Like LXR's native way of doing things, or
+really it's Emix more than LXR, you're
+
+819
+01:09:09,900 --> 01:09:15,340
+not necessarily able to scan a block left
+to right and find all the objects.
+
+820
+01:09:17,500 --> 01:09:22,440
+Because it finds holes, and then it'll
+allocate objects in an aligned way in the
+
+821
+01:09:22,440 --> 01:09:26,320
+holes, but there can be a gap before the
+start of the hole.
+
+822
+01:09:33,830 --> 01:09:39,270
+If you try to read it left to right,
+you'll have a dead object sticking into
+and
+
+823
+01:09:39,270 --> 01:09:45,270
+cutting off part of the next object that
+happens to be at the start of a line,
+
+824
+01:09:45,410 --> 01:09:46,930
+as they call it, and
+
+825
+01:09:47,760 --> 01:09:52,000
+so forth. So the MX format isn't scannable
+left to right.
+
+826
+01:09:55,230 --> 01:09:56,790
+But, I mean, you're not doing MX.
+
+827
+01:10:08,740 --> 01:10:13,120
+I mean, I don't know. If you want to have
+a persistent system where you can show
+
+828
+01:10:13,120 --> 01:10:18,540
+that it can go down and come back up and
+run a while and so forth, if it has
+
+829
+01:10:19,280 --> 01:10:22,640
+no way to collect garbage, then it'll just
+get bigger and bigger and then
+
+830
+01:10:22,640 --> 01:10:24,140
+eventually croak out of memory.
+
+831
+01:10:27,330 --> 01:10:29,810
+And I'm not sure that's good.
+
+832
+01:10:31,500 --> 01:10:33,300
+I mean, what else I can show?
+
+833
+01:10:34,870 --> 01:10:40,150
+Something more exciting to show in the
+thesis?
+
+834
+01:10:41,320 --> 01:10:43,850
+More exciting than what?
+
+835
+01:10:45,010 --> 01:10:49,710
+Not that one, just something reasonable or
+something actually interesting to show
+
+836
+01:10:49,710 --> 01:10:53,420
+in the thesis. In terms of garbage
+collection?
+
+837
+01:10:53,780 --> 01:10:56,700
+No, in terms of the whole system.
+
+838
+01:10:58,230 --> 01:11:03,790
+Well, I mean, I think the, again, at least
+our original concept of
+
+839
+01:11:03,790 --> 01:11:08,570
+the whole system is that it would be
+really easy to switch around
+
+840
+01:11:08,570 --> 01:11:10,170
+which...
+
+841
+01:11:12,440 --> 01:11:16,600
+concurrency control and recovery
+mechanisms in which persistence mechanism
+and all
+
+842
+01:11:16,600 --> 01:11:18,820
+you were using. Yeah, yeah. Right?
+
+843
+01:11:18,960 --> 01:11:19,300
+Yeah.
+
+844
+01:11:20,890 --> 01:11:26,670
+And it supports persistent transactional
+WebAssembly.
+
+845
+01:11:26,830 --> 01:11:28,590
+However, that ends up being defined.
+
+846
+01:11:28,850 --> 01:11:30,570
+We need to do a little work on that.
+
+847
+01:11:31,390 --> 01:11:37,150
+So there's the spec, and you show not only
+
+848
+01:11:37,150 --> 01:11:40,890
+can that spec be implemented, but that...
+
+849
+01:11:42,730 --> 01:11:47,510
+It's possible to take a software
+engineering approach that allows this sort
+of
+
+850
+01:11:47,510 --> 01:11:51,990
+plug and play with certain different
+components.
+
+851
+01:11:53,630 --> 01:11:54,330
+And
+
+852
+01:12:01,920 --> 01:12:05,560
+I don't know, maybe show some degree of
+usability.
+
+853
+01:12:05,680 --> 01:12:11,510
+We're not striving for any particular
+absolute performance or even necessarily
+
+854
+01:12:11,510 --> 01:12:13,270
+any particular relative performance.
+
+855
+01:12:15,390 --> 01:12:16,090
+I
+
+856
+01:12:18,290 --> 01:12:22,410
+think you probably want to do...
+
+857
+01:12:23,950 --> 01:12:29,610
+Some performance measurements, but maybe,
+you know, a goal of the thesis would be
+
+858
+01:12:29,610 --> 01:12:34,990
+to indicate opportunities for future
+
+859
+01:12:34,990 --> 01:12:39,070
+performance improvement as opposed to
+making those improvements yourself.
+
+860
+01:12:41,810 --> 01:12:46,170
+Yeah. There's sort of like only so much
+you can do in one thesis.
+
+861
+01:12:46,410 --> 01:12:50,790
+I mean, well, there's only so much you
+ought to do in one thesis.
+
+862
+01:12:50,790 --> 01:12:53,270
+It's probably a better way to put it if
+you want to finish.
+
+863
+01:12:54,190 --> 01:12:56,630
+before, you know, the next decade or
+something.
+
+864
+01:12:59,280 --> 01:13:02,900
+And, you know, and you have limited time.
+
+865
+01:13:03,080 --> 01:13:08,340
+The college and the federal authorities
+and all are kind of ratcheting up their
+
+866
+01:13:09,110 --> 01:13:11,210
+constraints.
+
+867
+01:13:12,630 --> 01:13:16,610
+You're not super tight yet, but you don't
+want to get to be in a really tight
+
+868
+01:13:16,610 --> 01:13:17,130
+position.
+
+869
+01:13:18,690 --> 01:13:24,350
+Well, I was actually already kind of in a
+tight position, and I...
+
+870
+01:13:26,830 --> 01:13:29,230
+Okay, never mind. That's another topic.
+
+871
+01:13:29,530 --> 01:13:31,090
+Well, we've talked about that before.
+
+872
+01:13:31,550 --> 01:13:37,510
+And anyway, I think after this election
+and a little bit
+
+873
+01:13:37,510 --> 01:13:40,750
+into the next Congress, we may know more.
+
+874
+01:13:41,990 --> 01:13:47,530
+Well, just hopefully they don't go riot
+and
+
+875
+01:13:47,530 --> 01:13:53,190
+declare some state of emergency and take
+it by force or something.
+
+876
+01:13:53,870 --> 01:13:54,810
+Yeah, well.
+
+877
+01:13:57,480 --> 01:14:00,060
+Obviously, I hope that doesn't happen
+either.
+
+878
+01:14:01,540 --> 01:14:02,200
+Well,
+
+879
+01:14:05,510 --> 01:14:07,230
+that's not something I should talk about.
+
+880
+01:14:07,710 --> 01:14:13,480
+Not as a non-citizen who
+
+881
+01:14:13,480 --> 01:14:15,460
+is
+
+882
+01:14:16,900 --> 01:14:22,840
+perhaps more vulnerable to having
+something happen to them if
+
+883
+01:14:22,840 --> 01:14:24,740
+they say something the government doesn't
+like.
+
+884
+01:14:27,170 --> 01:14:28,290
+Anyhow, yeah.
+
+885
+01:14:31,620 --> 01:14:37,250
+Right, so what do you want to try to
+accomplish over
+
+886
+01:14:37,250 --> 01:14:39,010
+the next week, say?
+
+887
+01:14:41,350 --> 01:14:47,110
+Okay, I think I really need to look into
+what, I mean, I think I already
+
+888
+01:14:47,110 --> 01:14:48,550
+have a working,
+
+889
+01:14:49,570 --> 01:14:55,490
+except for the GC part, which we just
+discussed, I think I still have a
+
+890
+01:14:55,490 --> 01:14:56,670
+lot of gammy to fill.
+
+891
+01:14:57,590 --> 01:15:00,110
+But for other part, I really need to get
+into...
+
+892
+01:15:05,670 --> 01:15:09,600
+What is the state of it right now?
+
+893
+01:15:11,560 --> 01:15:17,320
+I mean, I have something, I mean, I
+checked myself, it's
+
+894
+01:15:17,320 --> 01:15:19,060
+working, but not so sure.
+
+895
+01:15:19,840 --> 01:15:24,260
+I mean, okay, so here's my thoughts.
+
+896
+01:15:25,560 --> 01:15:29,280
+I just think like everything I can achieve
+with...
+
+897
+01:15:30,700 --> 01:15:36,600
+I think that gender coding is not
+something I should put a lot of
+
+898
+01:15:36,600 --> 01:15:37,320
+effort into.
+
+899
+01:15:39,430 --> 01:15:45,070
+So I personally more care
+
+900
+01:15:45,640 --> 01:15:51,280
+about if the idea is something actually
+kind of novel,
+
+901
+01:15:51,520 --> 01:15:53,340
+I mean the novelty of the idea.
+
+902
+01:15:56,510 --> 01:16:01,350
+So, I mean, I'm still kind of expecting
+there might be something
+
+903
+01:16:01,350 --> 01:16:02,910
+new,
+
+904
+01:16:04,080 --> 01:16:09,980
+something interesting coming out, but just
+not so sure what is
+
+905
+01:16:09,980 --> 01:16:14,080
+that going to be, I mean, just from my
+thesis.
+
+906
+01:16:15,240 --> 01:16:20,160
+Because for now, I just feel like most of
+the projects just put
+
+907
+01:16:20,160 --> 01:16:24,970
+different ideas together and make them
+fit.
+
+908
+01:16:29,650 --> 01:16:31,270
+Well, I
+
+909
+01:16:35,010 --> 01:16:40,890
+don't think there's been much work out
+there on language
+
+910
+01:16:40,890 --> 01:16:46,470
+-independent or language-neutral virtual
+machines that can run some kind
+
+911
+01:16:46,470 --> 01:16:48,170
+of persistent code.
+
+912
+01:16:49,730 --> 01:16:53,950
+And especially not in the modern hardware
+domain.
+
+913
+01:16:54,770 --> 01:17:00,290
+There was still work done in the 90s, but
+the whole computer hardware
+
+914
+01:17:00,290 --> 01:17:01,770
+situation is different then.
+
+915
+01:17:04,060 --> 01:17:05,060
+So
+
+916
+01:17:07,140 --> 01:17:13,100
+the relative timing factors could have
+been very different.
+
+917
+01:17:14,540 --> 01:17:20,540
+So what do you think about maybe I can
+
+918
+01:17:20,540 --> 01:17:22,060
+actually
+
+919
+01:17:23,980 --> 01:17:28,360
+submit some kind of system
+
+920
+01:17:28,940 --> 01:17:32,220
+paper somewhere?
+
+921
+01:17:40,520 --> 01:17:46,440
+I always hope that at least one paper
+
+922
+01:17:46,440 --> 01:17:48,540
+can come out of thesis work.
+
+923
+01:17:50,590 --> 01:17:56,050
+I haven't always seen that happen for a
+variety of reasons.
+
+924
+01:18:03,120 --> 01:18:08,920
+There's no paper out there on, say, design
+and implementation of persistent
+
+925
+01:18:08,920 --> 01:18:10,060
+WebAssembly, right?
+
+926
+01:18:11,580 --> 01:18:13,100
+Not like this.
+
+927
+01:18:15,750 --> 01:18:18,450
+Not like transactional persistence.
+
+928
+01:18:19,830 --> 01:18:21,430
+In what way? WebAssembly?
+
+929
+01:18:47,050 --> 01:18:51,350
+We call it persistent WebAssembly, and
+then this paper is about the design and
+
+930
+01:18:51,350 --> 01:18:52,370
+implementation of that.
+
+931
+01:18:53,250 --> 01:18:57,560
+So that's a kind of paper that people have
+done.
+
+932
+01:19:02,850 --> 01:19:08,470
+And that could be submitted to some
+conference or other
+
+933
+01:19:08,470 --> 01:19:09,170
+for sure.
+
+934
+01:19:10,070 --> 01:19:14,530
+Whether things get in, whether they get in
+in the time frame before you graduate,
+
+935
+01:19:14,850 --> 01:19:16,050
+I don't know.
+
+936
+01:19:17,270 --> 01:19:18,350
+It doesn't matter.
+
+937
+01:19:22,990 --> 01:19:24,750
+Wait, does it really matter?
+
+938
+01:19:25,710 --> 01:19:29,660
+Well, as I recall, well,
+
+939
+01:19:30,900 --> 01:19:34,440
+I don't know, maybe my recollection is off
+on this.
+
+940
+01:19:34,580 --> 01:19:39,780
+So, do you see yourself as heading more
+toward academia or more toward industry
+
+941
+01:19:39,780 --> 01:19:40,960
+after you're done?
+
+942
+01:19:43,880 --> 01:19:49,100
+Well, I don't think I accomplished
+anything in academia, but...
+
+943
+01:19:50,810 --> 01:19:56,410
+But also, I mean, the reason I do PhD is I
+don't really want to
+
+944
+01:19:56,410 --> 01:19:57,610
+get
+
+945
+01:19:59,210 --> 01:20:01,270
+too much into industry as well.
+
+946
+01:20:02,330 --> 01:20:04,250
+Well, there's
+
+947
+01:20:05,340 --> 01:20:10,660
+industry, you know, just being a hacker
+working on products, and then there's
+
+948
+01:20:10,660 --> 01:20:12,680
+industry working in a research lab.
+
+949
+01:20:13,580 --> 01:20:18,080
+Well, maybe, yeah, maybe research in
+
+950
+01:20:18,750 --> 01:20:23,630
+industry, but I don't even think they want
+me to do research.
+
+951
+01:20:26,790 --> 01:20:28,550
+There's nothing I can show to them.
+
+952
+01:20:28,830 --> 01:20:31,500
+I actually could have anything.
+
+953
+01:20:32,140 --> 01:20:35,400
+Well, no, I mean, your PhD is
+
+954
+01:20:37,440 --> 01:20:40,380
+the thing that you've done, is the thing
+you can show.
+
+955
+01:20:40,380 --> 01:20:46,200
+Well, PhD is just showing people I go
+through all the training that I can do
+
+956
+01:20:46,200 --> 01:20:52,060
+research. No, show that you could
+understand and build this kind
+
+957
+01:20:52,060 --> 01:20:52,640
+of system.
+
+958
+01:20:54,080 --> 01:20:57,100
+Okay, what kind of system?
+
+959
+01:21:00,230 --> 01:21:03,870
+A language-independent virtual machine
+that supports persistence in transactions.
+
+960
+01:21:04,750 --> 01:21:06,250
+Yeah, but...
+
+961
+01:21:07,470 --> 01:21:08,690
+Poor example.
+
+962
+01:21:09,650 --> 01:21:10,110
+Yeah.
+
+963
+01:21:12,830 --> 01:21:16,710
+They might not be in the market for
+exactly that thing, but they'd say, okay,
+
+964
+01:21:16,770 --> 01:21:20,850
+here's a guy who understands a whole bunch
+of stuff about how languages are
+
+965
+01:21:20,850 --> 01:21:24,490
+implemented, how certain kinds of parts of
+systems are implemented.
+
+966
+01:21:24,830 --> 01:21:26,490
+He understands transaction semantics.
+
+967
+01:21:26,510 --> 01:21:27,430
+He understands persistence.
+
+968
+01:21:29,040 --> 01:21:31,600
+Not everybody in the world understands
+that stuff.
+
+969
+01:21:31,940 --> 01:21:32,300
+Right.
+
+970
+01:21:41,140 --> 01:21:46,980
+And you got in and built it and so forth
+and did some evaluation
+
+971
+01:21:46,980 --> 01:21:49,540
+so you know a bit about how to do that.
+
+972
+01:21:49,960 --> 01:21:53,250
+That's kind of what the PhD is showing.
+
+973
+01:21:53,550 --> 01:21:58,930
+I mean, it also shows that you can do a
+bit of research that
+
+974
+01:21:58,930 --> 01:22:02,550
+has at least a slight degree of novelty to
+it.
+
+975
+01:22:07,360 --> 01:22:12,840
+But when we give you that degree, we're
+saying that we believe that you are
+
+976
+01:22:12,840 --> 01:22:14,500
+a competent...
+
+977
+01:22:29,270 --> 01:22:31,830
+I always
+
+978
+01:22:31,930 --> 01:22:37,370
+think I'm not doing very well
+
+979
+01:22:37,370 --> 01:22:40,730
+during my PhD because I
+
+980
+01:22:41,440 --> 01:22:47,380
+technically from the numbers I
+accomplished almost nothing so what
+
+981
+01:22:47,380 --> 01:22:53,300
+I convinced myself is what I do in my PhD
+is I go through all the trainings to
+
+982
+01:22:53,300 --> 01:22:58,240
+prove I can do research even if I switch
+my
+
+983
+01:22:59,310 --> 01:23:05,310
+If I switch my track to something else,
+maybe I can still have the skill to
+
+984
+01:23:05,310 --> 01:23:10,050
+figure out different things even though
+it's not what I'm
+
+985
+01:23:10,050 --> 01:23:11,850
+good at.
+
+986
+01:23:14,330 --> 01:23:17,210
+Yeah, that was my mindset.
+
+987
+01:23:20,050 --> 01:23:22,030
+Well, if
+
+988
+01:23:29,000 --> 01:23:34,580
+I had to pin down an aspect where
+
+989
+01:23:36,120 --> 01:23:37,660
+and so on.
+
+990
+01:24:05,870 --> 01:24:08,930
+That's the part I'm most concerned about.
+
+991
+01:24:13,700 --> 01:24:19,410
+We've had difficulty agreeing on what the
+dissertation is
+
+992
+01:24:19,410 --> 01:24:25,030
+and what you will do. And you seem to
+chafe against that continually.
+
+993
+01:24:25,250 --> 01:24:27,650
+That's not helpful either because it
+doesn't help you move forward.
+
+994
+01:24:30,020 --> 01:24:33,760
+I do agree. I'm kind of...
+
+995
+01:24:46,480 --> 01:24:51,600
+Well, yes and no. I mean, you learned
+
+996
+01:24:51,600 --> 01:24:57,580
+something about how to design lock-free
+hash
+
+997
+01:24:57,580 --> 01:24:59,660
+tables, right, from your hash table work.
+
+998
+01:25:11,690 --> 01:25:16,270
+It's very hard to say if it's going to
+have any good
+
+999
+01:25:18,730 --> 01:25:21,690
+consequence. But anyway.
+
+1000
+01:25:24,030 --> 01:25:26,110
+Well, you know, I don't know.
+
+1001
+01:25:26,450 --> 01:25:27,070
+It
+
+1002
+01:25:30,070 --> 01:25:33,830
+feeds into, you know, understanding how to
+do certain things.
+
+1003
+01:25:33,910 --> 01:25:35,950
+But, well,
+
+1004
+01:25:39,860 --> 01:25:44,280
+I think we're probably in agreement that
+it hasn't advanced your getting the
+
+1005
+01:25:44,280 --> 01:25:45,640
+degree, particularly.
+
+1006
+01:25:48,180 --> 01:25:50,220
+So I don't know.
+
+1007
+01:25:56,750 --> 01:26:02,680
+I admit that I have my own ideas about
+things and sort of what a good
+
+1008
+01:26:02,680 --> 01:26:03,800
+way to do them is.
+
+1009
+01:26:08,660 --> 01:26:13,420
+And the guys I tend to work with have
+similar ideas.
+
+1010
+01:26:15,160 --> 01:26:20,990
+And I don't know, maybe you haven't bought
+into that mindset
+
+1011
+01:26:20,990 --> 01:26:25,450
+and you have a different mindset. I don't
+know entirely.
+
+1012
+01:26:29,300 --> 01:26:34,980
+So, you know, I try to advise you, but it
+often
+
+1013
+01:26:34,980 --> 01:26:37,320
+seems like you're coming from a very
+different place.
+
+1014
+01:26:37,520 --> 01:26:40,100
+So sometimes I'm at a loss.
+
+1015
+01:27:05,650 --> 01:27:09,990
+Now, I do think that in terms
+
+1016
+01:27:13,450 --> 01:27:18,850
+of, you know, switching over to working on
+Wizards,
+
+1017
+01:27:18,850 --> 01:27:23,610
+I'm not sure exactly what kind of time
+that's going to be good.
+
+1018
+01:27:30,910 --> 01:27:36,670
+We have something that works, but
+
+1019
+01:27:36,700 --> 01:27:42,700
+ultimately we're going to try to catch up
+with where
+
+1020
+01:27:42,700 --> 01:27:46,380
+Ben's team and Wizard and all are now.
+
+1021
+01:27:49,390 --> 01:27:55,110
+I believe that Tim Richards and Joe Chu
+are going to get involved in
+
+1022
+01:27:55,110 --> 01:28:00,990
+refactoring Lizard and getting
+
+1023
+01:28:01,250 --> 01:28:04,630
+the transactions in there in a nice way.
+
+1024
+01:28:05,310 --> 01:28:07,750
+But I don't know how long that effort will
+take.
+
+1025
+01:28:09,120 --> 01:28:15,020
+And then presumably that prototype is one
+that then we get extended to have
+
+1026
+01:28:15,020 --> 01:28:16,000
+persistence in it.
+
+1027
+01:28:17,460 --> 01:28:18,880
+Transactional Virgil...
+
+1028
+01:28:19,940 --> 01:28:23,600
+And then maybe after that persistent
+virtual, well, that's just producing
+
+1029
+01:28:23,600 --> 01:28:27,920
+WebAssembly. So it's somewhat separate
+from the execution engine.
+
+1030
+01:28:30,450 --> 01:28:34,170
+You know, it could be tested on the
+reference implementation, for example.
+
+1031
+01:28:38,620 --> 01:28:40,820
+But, and
+
+1032
+01:28:42,420 --> 01:28:45,460
+I suppose it could also, you know, it
+could also end up producing tests for
+
+1033
+01:28:45,460 --> 01:28:45,900
+Wasmtime.
+
+1034
+01:28:52,240 --> 01:28:54,080
+Well, they should be interchangeable.
+
+1035
+01:28:54,340 --> 01:28:57,620
+Every test you did for
+
+1036
+01:28:57,620 --> 01:29:03,260
+withers should just work fine on the
+Wasmtime.
+
+1037
+01:29:03,840 --> 01:29:09,720
+If not, there must be some specification
+mismatch, which
+
+1038
+01:29:09,720 --> 01:29:14,520
+will be something I will look into and fix
+it.
+
+1039
+01:29:15,410 --> 01:29:18,350
+So it should not be a concern.
+
+1040
+01:29:19,020 --> 01:29:24,820
+But some of this stuff about, well, if
+you've
+
+1041
+01:29:24,820 --> 01:29:30,320
+solved the object identity problem, then
+presumably as we move forward to
+
+1042
+01:29:30,320 --> 01:29:35,030
+persistence, the semantics won't be a
+problem.
+
+1043
+01:29:35,130 --> 01:29:40,240
+There might be different performance
+characteristics.
+
+1044
+01:29:40,480 --> 01:29:45,940
+I don't know whether, I mean, the main
+thing is you wouldn't want the
+
+1045
+01:29:47,190 --> 01:29:50,990
+performance in some dimension to be so bad
+that you couldn't.
+
+1046
+01:29:58,970 --> 01:30:04,270
+I think I
+
+1047
+01:30:04,270 --> 01:30:09,630
+do need a list for what kind of benchmark
+I should
+
+1048
+01:30:09,630 --> 01:30:10,930
+test.
+
+1049
+01:30:12,230 --> 01:30:18,010
+Right. Well, Angela has been working on
+various transactional things.
+
+1050
+01:30:18,270 --> 01:30:19,930
+I think she was looking at
+
+1051
+01:30:22,820 --> 01:30:24,940
+Well, things coming from Java.
+
+1052
+01:30:26,440 --> 01:30:27,080
+I
+
+1053
+01:30:30,280 --> 01:30:35,030
+guess there must be some kind of Java to
+WebAssembly
+
+1054
+01:30:35,030 --> 01:30:38,420
+system out there, compiler, whatever.
+
+1055
+01:30:39,000 --> 01:30:39,940
+I don't know.
+
+1056
+01:30:41,920 --> 01:30:47,820
+But then she wrote a very simple tool that
+just kind of rewrites the ordinary
+
+1057
+01:30:47,820 --> 01:30:53,740
+WebAssembly to transactional for her to be
+able to do her work.
+
+1058
+01:30:55,400 --> 01:31:00,040
+Do you think it's sensible what you're
+getting is in terms of would
+
+1059
+01:31:00,390 --> 01:31:02,560
+programmers code it that way?
+
+1060
+01:31:02,760 --> 01:31:07,580
+I don't know. But I think she was looking
+mostly at the deuce tests and some
+
+1061
+01:31:07,580 --> 01:31:11,620
+things like that from a transactional
+Java.
+
+1062
+01:31:13,170 --> 01:31:14,130
+Transactional Java?
+
+1063
+01:31:16,070 --> 01:31:17,310
+I think so.
+
+1064
+01:31:18,450 --> 01:31:19,090
+Sorry,
+
+1065
+01:31:20,470 --> 01:31:21,990
+I'm just
+
+1066
+01:31:23,750 --> 01:31:25,950
+trying to understand her work.
+
+1067
+01:31:26,640 --> 01:31:27,800
+It's like...
+
+1068
+01:31:28,900 --> 01:31:33,840
+Well, she wants to try to optimize
+transactional WebAssembly.
+
+1069
+01:31:33,960 --> 01:31:38,460
+So she needs transactional WebAssembly
+code to run into her optimizer.
+
+1070
+01:31:38,560 --> 01:31:44,180
+And so she's trying to take some standard
+benchmarks out there
+
+1071
+01:31:44,180 --> 01:31:48,500
+and run them through.
+
+1072
+01:31:49,150 --> 01:31:53,610
+I don't know, I'm forgetting the exact
+technology, but there's a way to get Wasm
+
+1073
+01:31:53,610 --> 01:31:58,270
+out of the things, and she has a little
+tool that transforms Wasm to transactional
+
+1074
+01:31:58,270 --> 01:31:59,830
+Wasm, and then she processes that.
+
+1075
+01:32:00,030 --> 01:32:05,770
+That's curious, so for the transaction,
+sorry, for the benchmark, it's like
+
+1076
+01:32:05,770 --> 01:32:09,530
+Java code, or it's WebAssembly benchmark?
+
+1077
+01:32:19,740 --> 01:32:22,040
+Sorry, the network is not
+
+1078
+01:32:23,480 --> 01:32:23,860
+very good.
+
+1079
+01:32:25,420 --> 01:32:27,990
+I'm forgetting, right?
+
+1080
+01:32:28,150 --> 01:32:29,050
+Sorry, sorry, sorry.
+
+1081
+01:32:30,990 --> 01:32:34,870
+There's some source language. That source
+language produces WebAssembly.
+
+1082
+01:32:35,050 --> 01:32:39,590
+She has a little tool that she uses to
+take the WebAssembly and turn it into a
+
+1083
+01:32:39,590 --> 01:32:42,810
+transactional WebAssembly. She runs that
+into her optimizer.
+
+1084
+01:32:42,910 --> 01:32:43,910
+That's what she's doing.
+
+1085
+01:32:45,090 --> 01:32:48,210
+She had a bunch of students work on it
+over the summer.
+
+1086
+01:32:48,730 --> 01:32:50,670
+I don't think it's C code.
+
+1087
+01:32:51,030 --> 01:32:54,730
+I mean, maybe. Is there a seed of
+WebAssembly?
+
+1088
+01:32:55,650 --> 01:33:01,630
+Javascript, I don't know. It seemed like,
+you know, whatever it is, they have the
+
+1089
+01:33:01,630 --> 01:33:06,770
+Duce test, Duce, D-U-E, D-E-U-C-E, D
+
+1090
+01:33:07,350 --> 01:33:11,010
+-E-U-C-E benchmarks, let me see.
+
+1091
+01:33:15,030 --> 01:33:17,610
+I'm just curious, I'm not...
+
+1092
+01:33:17,950 --> 01:33:19,790
+I'm not trying to push out of anything.
+
+1093
+01:33:19,850 --> 01:33:25,110
+I just want to know because I probably
+also need some benchmark like that.
+
+1094
+01:33:25,990 --> 01:33:29,190
+Deuce. Software, transactional memory, and
+Java.
+
+1095
+01:33:30,120 --> 01:33:31,740
+Oh, so it's Java. Okay, cool.
+
+1096
+01:33:32,540 --> 01:33:35,580
+That's the original source language,
+right?
+
+1097
+01:33:37,090 --> 01:33:42,830
+Yeah. And so she takes those, modifies
+them a little bit, gets
+
+1098
+01:33:42,830 --> 01:33:44,630
+WebAssembly out, and then...
+
+1099
+01:33:45,260 --> 01:33:51,120
+does a simple transformation of ordinary
+WebAssembly to transactional
+
+1100
+01:33:51,120 --> 01:33:52,880
+WebAssembly to get a transactional
+version.
+
+1101
+01:33:53,840 --> 01:33:58,900
+And then she wants to run that through her
+optimizer, her
+
+1102
+01:33:58,900 --> 01:34:04,640
+binarian optimizer. I mean, I'm sure you
+could ask her for whatever programs come
+
+1103
+01:34:04,640 --> 01:34:07,140
+out. I don't know how interesting they
+would be for your purposes.
+
+1104
+01:34:10,200 --> 01:34:13,280
+Anyway, Deuce was a bunch of software
+transactional memory benchmarks.
+
+1105
+01:34:14,640 --> 01:34:16,460
+I'm sure there are others out there.
+
+1106
+01:34:18,820 --> 01:34:22,060
+Deuce, Stamp, some things like that.
+
+1107
+01:34:22,340 --> 01:34:24,560
+Now, some of them, by modern standards,
+
+1108
+01:34:25,880 --> 01:34:30,000
+I have to be careful not to reveal too
+much because it has to do with paper under
+
+1109
+01:34:30,000 --> 01:34:35,580
+review, where I'm the reviewer, but they
+do some silly things
+
+1110
+01:34:35,580 --> 01:34:38,580
+that you would want to do differently or
+cut out.
+
+1111
+01:34:39,100 --> 01:34:40,000
+For example,
+
+1112
+01:34:41,610 --> 01:34:47,530
+25 years ago, it might have been
+reasonable for each transaction to try
+
+1113
+01:34:47,530 --> 01:34:49,890
+to grab a number from a global counter.
+
+1114
+01:34:50,580 --> 01:34:56,440
+But if there aren't very many threads, you
+can maybe manage
+
+1115
+01:34:56,440 --> 01:35:01,200
+to do that. But on a modern system with 80
+cores or something, you end up
+
+1116
+01:35:01,200 --> 01:35:03,960
+serializing everything if you do that.
+
+1117
+01:35:04,580 --> 01:35:08,900
+So what you really need to do is hand out
+a group of...
+
+1118
+01:35:15,710 --> 01:35:20,770
+It's just, you don't want to be doing
+things that a
+
+1119
+01:35:20,770 --> 01:35:26,230
+moderately skilled parallel programmer
+would never do, right?
+
+1120
+01:35:26,350 --> 01:35:29,770
+Because they're stupid to do for parallel
+programming.
+
+1121
+01:35:30,030 --> 01:35:34,690
+So if you wouldn't do it in a system where
+you're doing fine-grained locks, then
+
+1122
+01:35:34,690 --> 01:35:38,310
+you shouldn't be doing it with
+transactions. Transactions aren't a magic
+bullet
+
+1123
+01:35:38,310 --> 01:35:38,810
+to...
+
+1124
+01:35:39,280 --> 01:35:41,380
+Fix your concurrency bottlenecks.
+
+1125
+01:35:44,120 --> 01:35:46,580
+But anyway, so
+
+1126
+01:35:49,020 --> 01:35:54,900
+if you take older benchmarks, you might
+need to think that through a little bit
+
+1127
+01:35:54,900 --> 01:35:58,300
+of how they should reasonably be modified.
+
+1128
+01:36:00,550 --> 01:36:05,990
+But you have to be careful you don't open
+yourself to an accusation of cheating,
+
+1129
+01:36:06,190 --> 01:36:06,450
+right?
+
+1130
+01:36:08,810 --> 01:36:10,450
+But you'd probably, you know, you'd have
+to be honest.
+
+1131
+01:36:10,530 --> 01:36:14,030
+Okay, I took this benchmark and it has
+this thing, which is, you know, kind of
+
+1132
+01:36:14,030 --> 01:36:19,730
+silly serialization point that today you
+wouldn't code it that
+
+1133
+01:36:19,730 --> 01:36:22,850
+way. And I've reworked it to code it the
+sensible way.
+
+1134
+01:36:23,310 --> 01:36:29,270
+And then instead of just measuring the
+fact that the benchmark is doing serial
+
+1135
+01:36:29,270 --> 01:36:32,850
+execution and causing everything to
+conflict, then you get...
+
+1136
+01:36:33,350 --> 01:36:35,050
+and so on.
+
+1137
+01:36:59,290 --> 01:37:02,990
+Okay. And then will we see you at
+tomorrow's group meeting?
+
+1138
+01:37:03,090 --> 01:37:04,670
+Yes. Eight o'clock? Yes.
+
+1139
+01:37:05,390 --> 01:37:10,710
+Okay. And then as for next week, I think
+I'm open at the same time.
+
+1140
+01:37:12,390 --> 01:37:14,150
+That would be the 14th.
+
+1141
+01:37:15,270 --> 01:37:17,610
+And yes, that's what I have down.
+
+1142
+01:37:18,050 --> 01:37:20,870
+Okay? Yep. Thanks. All right.
+
+1143
+01:37:21,700 --> 01:37:24,680
+Okay. Well, I'll see you tomorrow and next
+Wednesday then.
+
+1144
+01:37:25,060 --> 01:37:27,100
+Yeah. Okay. See you.
+
+1145
+01:37:27,680 --> 01:37:28,880
+All right. Bye-bye. Bye.
+

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "module": "reference-bank",
+  "gcWasm": { "capture": "allModuleGcTypes", "denyTypes": [] },
+  "persistentTypes": [
+    { "name": "Account", "kind": "struct", "fields": [
+      { "name": "balance", "kind": "i64", "nullable": false }
+    ] }
+  ],
+  "transactionFunctions": ["balance", "withdraw", "abortReplacement", "abortFieldWrite", "verifyIdentity", "verifyEntropy", "verifyStrings", "main"],
+  "roots": []
+}

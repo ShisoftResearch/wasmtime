@@ -1,4 +1,6 @@
+#[path = "../../../tools/transactional-kotlin/src/common/mod.rs"]
 pub mod common;
+#[path = "../../../tools/transactional-kotlin/src/kotlin/mod.rs"]
 pub mod kotlin;
 pub mod rust;
 

@@ -1,0 +1,53 @@
+warning: methods `translate_transaction_ttable_read_range`, `translate_transaction_ttable_write_range`, and `translate_transaction_ttable_range` are never used
+    --> crates/cranelift/src/func_environ.rs:6904:8
+     |
+2746 | impl FuncEnvironment<'_> {
+     | ------------------------ methods in this implementation
+...
+6904 |     fn translate_transaction_ttable_read_range(
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+6920 |     fn translate_transaction_ttable_write_range(
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+6936 |     fn translate_transaction_ttable_range(
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `wasmtime-internal-cranelift` (lib) generated 1 warning
+warning: method `transaction_attach_region_runtime_for_test` is never used
+    --> crates/wasmtime/src/runtime/store.rs:1082:19
+     |
+ 734 | impl<T> Store<T> {
+     | ---------------- method in this implementation
+...
+1082 |     pub(crate) fn transaction_attach_region_runtime_for_test(
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `wasmtime` (lib) generated 1 warning
+   Compiling wasmtime-cli v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.72s
+     Running tests/transaction_call_frames.rs (target/debug/build/wasmtime-cli/8e3661e78c29c59d/out/transaction_call_frames-8e3661e78c29c59d)
+
+running 1 test
+Error: route transaction_tail_direct, joined, abort=0, collector=Copying, durable=false
+
+Caused by:
+    0: error while executing at wasm backtrace:
+    0:    0x108 - <unknown>!dispatch
+    1:    0x1f1 - <unknown>!<wasm function 7>
+    1: transactional tail target is already active
+
+test caller_frames_preserve_volatile_graphs_and_transaction_authority ... FAILED
+
+failures:
+
+failures:
+    caller_frames_preserve_volatile_graphs_and_transaction_authority
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+
+error: test failed, to rerun pass `--test transaction_call_frames`

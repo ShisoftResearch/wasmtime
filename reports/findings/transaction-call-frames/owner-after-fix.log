@@ -1,0 +1,71 @@
+   Compiling wasmtime-internal-cranelift v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/crates/cranelift)
+warning: methods `translate_transaction_ttable_read_range`, `translate_transaction_ttable_write_range`, and `translate_transaction_ttable_range` are never used
+    --> crates/cranelift/src/func_environ.rs:6930:8
+     |
+2746 | impl FuncEnvironment<'_> {
+     | ------------------------ methods in this implementation
+...
+6930 |     fn translate_transaction_ttable_read_range(
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+6946 |     fn translate_transaction_ttable_write_range(
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+6962 |     fn translate_transaction_ttable_range(
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+   Compiling winch-codegen v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/winch/codegen)
+warning: `wasmtime-internal-cranelift` (lib) generated 1 warning
+   Compiling wasmtime-internal-winch v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/crates/winch)
+   Compiling wasmtime v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/crates/wasmtime)
+warning: method `transaction_attach_region_runtime_for_test` is never used
+    --> crates/wasmtime/src/runtime/store.rs:1082:19
+     |
+ 734 | impl<T> Store<T> {
+     | ---------------- method in this implementation
+...
+1082 |     pub(crate) fn transaction_attach_region_runtime_for_test(
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+   Compiling wiggle v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/crates/wiggle)
+   Compiling wasmtime-wasi-io v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/crates/wasi-io)
+   Compiling wasmtime-wasi-config v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/crates/wasi-config)
+   Compiling wasmtime-wasi-keyvalue v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/crates/wasi-keyvalue)
+   Compiling wasmtime-wizer v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/crates/wizer)
+   Compiling wasmtime-internal-explorer v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/crates/explorer)
+   Compiling wasmtime-wast v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/crates/wast)
+   Compiling wasmtime-cli-flags v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/crates/cli-flags)
+   Compiling test-programs-artifacts v0.0.0 (/home/shisoft/Dropbox/Code/Research/wasmtime/crates/test-programs/artifacts)
+   Compiling wasmtime-test-util v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/crates/test-util)
+   Compiling wasmtime-wasi-nn v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/crates/wasi-nn)
+   Compiling wasmtime-wasi v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/crates/wasi)
+warning: `wasmtime` (lib) generated 1 warning
+   Compiling wasmtime-internal-debugger v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/crates/debugger)
+   Compiling wasmtime-wasi-tls v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/crates/wasi-tls)
+   Compiling wasmtime-wasi-http v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/crates/wasi-http)
+   Compiling wasmtime-cli v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.50s
+     Running tests/transaction_call_frames.rs (target/debug/build/wasmtime-cli/8e3661e78c29c59d/out/transaction_call_frames-8e3661e78c29c59d)
+
+running 1 test
+Error: route transaction_indirect, transactional_dispatch=true: compilation
+
+Caused by:
+    0: failed to compile: wasm[0]::function[2]::dispatch
+    1: WebAssembly translation error
+    2: Invalid input WebAssembly code at offset 254: must be a ttable, not a table
+
+test caller_frames_preserve_volatile_graphs_and_transaction_authority ... FAILED
+
+failures:
+
+failures:
+    caller_frames_preserve_volatile_graphs_and_transaction_authority
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.19s
+
+error: test failed, to rerun pass `--test transaction_call_frames`

@@ -1,0 +1,199 @@
+   Compiling serde_core v1.0.229
+   Compiling wasmtime-internal-core v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/crates/core)
+   Compiling target-lexicon v0.13.5
+   Compiling serde v1.0.229
+   Compiling memchr v2.8.3
+   Compiling static_assertions v1.1.0
+   Compiling serde_json v1.0.151
+   Compiling fallible-iterator v0.3.0
+   Compiling stable_deref_trait v1.2.1
+   Compiling derive_arbitrary v1.4.2
+   Compiling generic-array v0.14.7
+   Compiling gimli v0.33.0
+   Compiling capstone-sys v0.18.0
+   Compiling typenum v1.20.1
+   Compiling wasmtime-internal-cranelift v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/crates/cranelift)
+   Compiling regex-automata v0.4.18
+   Compiling wasmparser v0.258.0 (/home/shisoft/Dropbox/Code/Research/wasm-tools-transaction/crates/wasmparser)
+   Compiling thiserror v2.0.20
+   Compiling winch-codegen v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/winch/codegen)
+   Compiling regalloc2 v0.15.2
+   Compiling getrandom v0.4.3
+   Compiling wasmtime v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/crates/wasmtime)
+   Compiling crossbeam-utils v0.8.22
+   Compiling crossbeam-epoch v0.9.20
+   Compiling bytes v1.12.1
+   Compiling winnow v1.0.4
+   Compiling cfg-if v1.0.4
+   Compiling cpufeatures v0.2.17
+   Compiling crossbeam-deque v0.8.7
+   Compiling toml_writer v1.1.2+spec-1.1.0
+   Compiling camino v1.2.5
+   Compiling zerocopy v0.8.56
+   Compiling zerocopy-derive v0.8.56
+   Compiling rayon-core v1.13.0
+   Compiling bumpalo v3.20.3
+   Compiling unicode-width v0.2.2
+   Compiling thiserror v1.0.69
+   Compiling either v1.18.0
+   Compiling tracing-core v0.1.36
+   Compiling alloca v0.4.0
+   Compiling thiserror-impl v1.0.69
+   Compiling tempfile v3.27.0
+   Compiling cobs v0.3.0
+   Compiling is-terminal v0.4.17
+   Compiling humantime v2.4.0
+   Compiling bitflags v1.3.2
+   Compiling ciborium-io v0.2.2
+   Compiling wasmtime-cli v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime)
+   Compiling gimli v0.32.3
+   Compiling region v3.0.2
+   Compiling memmap2 v0.9.11
+   Compiling itertools v0.13.0
+   Compiling same-file v1.0.6
+   Compiling toml_parser v1.1.3+spec-1.1.0
+   Compiling cast v0.3.0
+   Compiling tokio v1.53.1
+   Compiling tinytemplate v1.2.1
+   Compiling num_cpus v1.17.0
+   Compiling page_size v0.6.0
+   Compiling object v0.40.0
+   Compiling walkdir v2.5.0
+   Compiling tracing v0.1.44
+   Compiling anes v0.1.6
+   Compiling oorandom v11.1.5
+   Compiling similar v3.2.0
+   Compiling rand v0.10.2
+   Compiling bytesize v2.7.0
+   Compiling arbitrary v1.4.2
+   Compiling cranelift-control v0.136.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/cranelift/control)
+   Compiling rayon v1.12.0
+   Compiling block-buffer v0.10.4
+   Compiling crypto-common v0.1.7
+   Compiling digest v0.10.7
+   Compiling sha2 v0.10.9
+   Compiling hashbrown v0.17.1
+   Compiling semver v1.0.28
+   Compiling toml_datetime v1.1.1+spec-1.1.0
+   Compiling serde_spanned v1.1.1
+   Compiling criterion-plot v0.8.2
+   Compiling toml v1.1.4+spec-1.1.0
+   Compiling smallvec v1.16.0
+   Compiling postcard v1.1.3
+   Compiling cargo-platform v0.1.9
+   Compiling indexmap v2.14.1
+   Compiling cargo_metadata v0.19.2
+   Compiling regex v1.13.1
+   Compiling bstr v1.13.1
+   Compiling cranelift-bitset v0.136.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/cranelift/bitset)
+   Compiling pulley-interpreter v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/pulley)
+   Compiling cranelift-entity v0.136.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/cranelift/entity)
+   Compiling env_filter v2.0.0
+   Compiling env_logger v0.10.2
+   Compiling filecheck v0.5.0
+   Compiling env_logger v0.11.11
+   Compiling addr2line v0.26.1
+   Compiling cranelift-bforest v0.136.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/cranelift/bforest)
+   Compiling file-per-thread-logger v0.2.0
+   Compiling cranelift-codegen-meta v0.136.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/cranelift/codegen/meta)
+   Compiling half v2.7.1
+   Compiling capstone v0.14.0
+   Compiling ciborium-ll v0.2.2
+   Compiling ciborium v0.2.2
+   Compiling criterion v0.8.2
+   Compiling cranelift-codegen v0.136.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/cranelift/codegen)
+   Compiling wasm-encoder v0.258.0 (/home/shisoft/Dropbox/Code/Research/wasm-tools-transaction/crates/wasm-encoder)
+   Compiling wasmprinter v0.258.0 (/home/shisoft/Dropbox/Code/Research/wasm-tools-transaction/crates/wasmprinter)
+   Compiling wit-parser v0.258.0 (/home/shisoft/Dropbox/Code/Research/wasm-tools-transaction/crates/wit-parser)
+   Compiling wast v258.0.0 (/home/shisoft/Dropbox/Code/Research/wasm-tools-transaction/crates/wast)
+   Compiling wasm-metadata v0.258.0 (/home/shisoft/Dropbox/Code/Research/wasm-tools-transaction/crates/wasm-metadata)
+   Compiling wasmtime-environ v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/crates/environ)
+   Compiling wit-component v0.258.0 (/home/shisoft/Dropbox/Code/Research/wasm-tools-transaction/crates/wit-component)
+   Compiling wasmtime-internal-wit-bindgen v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/crates/wit-bindgen)
+   Compiling wasmtime-internal-component-macro v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/crates/component-macro)
+   Compiling wat v1.258.0 (/home/shisoft/Dropbox/Code/Research/wasm-tools-transaction/crates/wat)
+   Compiling json-from-wast v0.258.0 (/home/shisoft/Dropbox/Code/Research/wasm-tools-transaction/crates/json-from-wast)
+   Compiling wasm-compose v0.258.0
+   Compiling wasmtime-transaction-tools v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/crates/transaction-tools)
+   Compiling wasmtime-test-util v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/crates/test-util)
+   Compiling wasmtime-test-macros v0.0.0 (/home/shisoft/Dropbox/Code/Research/wasmtime/crates/test-macros)
+   Compiling test-programs-artifacts v0.0.0 (/home/shisoft/Dropbox/Code/Research/wasmtime/crates/test-programs/artifacts)
+   Compiling wasmtime-internal-fiber v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/crates/fiber)
+   Compiling wasmtime-internal-cache v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/crates/cache)
+   Compiling cranelift-frontend v0.136.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/cranelift/frontend)
+   Compiling cranelift-native v0.136.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/cranelift/native)
+   Compiling wasmtime-internal-unwinder v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/crates/unwinder)
+   Compiling cranelift-module v0.136.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/cranelift/module)
+   Compiling cranelift-reader v0.136.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/cranelift/reader)
+   Compiling cranelift-interpreter v0.136.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/cranelift/interpreter)
+   Compiling cranelift-jit v0.136.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/cranelift/jit)
+   Compiling cranelift v0.136.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/cranelift/umbrella)
+   Compiling cranelift-filetests v0.0.0 (/home/shisoft/Dropbox/Code/Research/wasmtime/cranelift/filetests)
+warning: methods `translate_transaction_ttable_read_range`, `translate_transaction_ttable_write_range`, and `translate_transaction_ttable_range` are never used
+    --> crates/cranelift/src/func_environ.rs:6930:8
+     |
+2746 | impl FuncEnvironment<'_> {
+     | ------------------------ methods in this implementation
+...
+6930 |     fn translate_transaction_ttable_read_range(
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+6946 |     fn translate_transaction_ttable_write_range(
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+6962 |     fn translate_transaction_ttable_range(
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `wasmtime-internal-cranelift` (lib) generated 1 warning
+   Compiling wasmtime-internal-winch v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/crates/winch)
+warning: method `transaction_attach_region_runtime_for_test` is never used
+    --> crates/wasmtime/src/runtime/store.rs:1082:19
+     |
+ 734 | impl<T> Store<T> {
+     | ---------------- method in this implementation
+...
+1082 |     pub(crate) fn transaction_attach_region_runtime_for_test(
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+   Compiling wasmtime-cli-flags v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/crates/cli-flags)
+   Compiling wasmtime-wast v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/crates/wast)
+warning: `wasmtime` (lib) generated 1 warning
+    Finished `release` profile [optimized] target(s) in 54.44s
+     Running tests/transaction_call_frames.rs (target/release/build/wasmtime-cli/cf8e9c1beba597f6/out/transaction_call_frames-cf8e9c1beba597f6)
+
+running 7 tests
+test ordinary_cross_module_tail_target_finishes_transferred_transaction ... ok
+test permission_results_require_reacquisition_and_stale_locals_cannot_access_objects ... ok
+test mixed_ordinary_transactional_tail_chain_keeps_owner_without_growing_frames ... ok
+test structured_frame_exits_preserve_results_and_clear_authority ... ok
+test host_tail_results_retain_fresh_joined_allocations ... ok
+test caller_frames_preserve_volatile_graphs_and_transaction_authority ... ok
+test failed_call_and_tail_targets_abort_graphs_and_clear_pending_ownership ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.26s
+
+     Running tests/transaction_lifetime_stress.rs (target/release/build/wasmtime-cli/8d183663f43c088b/out/transaction_lifetime_stress-8d183663f43c088b)
+
+running 2 tests
+test aborted_graph_handles_never_resurrect_during_allocation_churn ... ok
+test seeded_graph_histories_preserve_identity_through_gc_rollback_and_reopen ... FAILED
+
+failures:
+
+---- seeded_graph_histories_preserve_identity_through_gc_rollback_and_reopen stdout ----
+
+thread 'seeded_graph_histories_preserve_identity_through_gc_rollback_and_reopen' (1410944) panicked at tests/transaction_lifetime_stress.rs:383:25:
+assertion failed: format!("{error:#}").contains("wrong store")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    seeded_graph_histories_preserve_identity_through_gc_rollback_and_reopen
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+
+error: test failed, to rerun pass `--test transaction_lifetime_stress`

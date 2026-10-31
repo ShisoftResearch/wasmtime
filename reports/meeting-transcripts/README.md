@@ -1,0 +1,94 @@
+# October 2026 meeting transcripts
+
+Local GPU transcriptions from `/mnt/nas-storage/Footages`. The October 7, 8
+and 14 recordings were transcribed on 2026-10-21; the newly available October 28
+recording was transcribed on 2026-10-28. No audio was uploaded.
+
+| Recording | Audio duration | Segments | Subtitle cues |
+| --- | --- | ---: | ---: |
+| `2026-10-07 15-41-03.mp4` | 1:37:36.789 | 176 | 1145 |
+| `2026-10-08 20-05-45.mp4` | 1:08:17.237 | 129 | 884 |
+| `2026-10-14 15-38-11.mp4` | 1:02:54.336 | 119 | 791 |
+| `2026-10-28 15-29-24.mp4` | 1:25:43.189 | 149 | 693 |
+
+Each recording has four files here:
+
+- `.txt`: readable transcript with recording-relative timestamps.
+- `.srt`: word-aligned subtitles, also saved beside the original video.
+- `.segments.jsonl`: original ASR segments, word timings, and confidence data.
+- `.metadata.json`: model revision, CUDA configuration, coverage, and review flags.
+
+These are automatic transcripts without speaker diarization or a full manual
+audio review. Acronyms, names, and technical homophones can be wrong. The
+`no_speech_prob` review flags are model scores, not findings that a passage is
+incorrect. Discussion notes interpret the relevant passages rather than silently
+editing the raw transcript.
+
+## Garbage collector passages
+
+| Meeting | Timestamp | Subject |
+| --- | --- | --- |
+| October 7 | 10:20–14:28 | Persistence is reachability from persistent roots; stable identity when storage changes |
+| October 7 | 34:43–49:15 | Rebuilding the object table, durable completed-GC information, bitmap checkpoints and changes since the checkpoint |
+| October 7 | 51:50–1:04:43 | Incremental tracing, mark bits, gray worklist, transactional progress deltas, allocations and competing transactions |
+| October 7 | 1:05:20–1:12:53 | Simple tracing is an acceptable fallback; thesis focus is substitutable system components rather than maximum GC performance |
+| October 8 | 18:05–32:44 | Transactional versus persistent objects; reopening stores, types, functions, and module identities |
+| October 8 | 34:10–47:18 | Sharing generated transactional Wasm with the reference-interpreter work; next GC work |
+| October 14 | 38:17–43:06 | Scope choice and an offline collector as a fallback |
+| October 14 | 43:45–46:56 | Bounded GC transactions over mark bits and a worklist |
+| October 14 | 47:37–54:37 | Concurrent mutators, previous committed versions, new-object retention, and snapshot-at-the-beginning reasoning |
+| October 14 | 54:38–57:25 | Separate marking from block evacuation and object-table updates |
+| October 14 | 57:29–1:01:36 | Correctness checking, basic incremental tracing rather than LXR, and compiler/GC work items |
+
+The October 28 GC passages are:
+
+| Timestamp | Subject |
+| --- | --- |
+| 22:29–33:44 | Resumable increments, batched write-ahead logging, object payloads versus publication records, rebuild versus undo |
+| 35:35–43:01 | Full-RAM mark state, retained log growth, checkpointing marks and pending scans |
+| 43:56–57:58 | Transactions between increments, ragged committed-version views, possible read protection, safety and progress |
+| 58:35–1:03:38 | Offline baseline versus the preferred autonomous operating goal; optional ID renumbering |
+| 1:04:07–1:08:46 | Optional byte marks and object-table locality |
+| 1:09:26–1:14:34 | Persistent types, reference-field layouts, array lengths and module/store type binding |
+| 1:15:46–1:24:49 | Requested algorithm design document: abstractions, data structures, update rules and pseudocode |
+
+The October 14 remark about a snapshot per increment is exploratory, not a
+complete algorithm. The design discussion explains why changing the snapshot
+between increments needs additional coordination.
+
+## Transcription configuration
+
+The cached `Systran/faster-whisper-large-v3` model revision is
+`edaa852ec7e145841d8ffdb056a99866b5f0a478`. Inference used the local RTX 5090,
+CUDA FP16, faster-whisper 1.2.1, CTranslate2 4.8.1, batch size 8, English,
+beam size 5, temperature 0, word timestamps, and voice activity detection with
+a 500 ms minimum silence. Audio was decoded locally to mono 16 kHz PCM.
+Technical vocabulary hints were supplied, not proposed GC conclusions.
+
+The local job script and execution log are under
+`/tmp/transactional-gc-meetings-2026-10-21/`. Source videos were not changed;
+new SRT sidecars were created without overwriting existing files.
+
+The companion analysis is
+`docs/shisoft/2026-10-21-transactional-gc-meeting-design.md`.
+
+## October 28 follow-up
+
+The new recording's audio was decoded to mono 16 kHz PCM and transcribed with
+the same cached large-v3 revision on the RTX 5090, CUDA FP16, beam 5, batch 8,
+English, temperature 0 and word timestamps. Inference took 121.9 seconds.
+`2026-10-28-validation.json` records timing/coverage and unchanged-source checks;
+the metadata includes the source video SHA-256. The focused `.review.json`
+contains a second automatic decode around 1:07:20–1:10:00, including a warning
+about repetition in that secondary decoder. The primary raw transcript was not
+silently rewritten.
+
+The reproducibility script is `transcribe_2026_10_28.py`; extracted PCM and the
+execution log remain in
+`/home/shisoft/.cache/wasmtime-meeting-transcriptions/2026-10-28/`.
+
+The new analysis is
+`docs/shisoft/2026-10-28-gc-meeting-follow-up.md` in the persistent-GC worktree.
+It compares the meeting with commit `8a7e9d98d9` and distinguishes implemented
+quiescent behavior from the proposed next interleaving phase. It does not
+reintroduce the historical directory/cache targets in the October 21 proposal.

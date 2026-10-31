@@ -1,0 +1,55 @@
+warning: methods `translate_transaction_ttable_read_range`, `translate_transaction_ttable_write_range`, and `translate_transaction_ttable_range` are never used
+    --> crates/cranelift/src/func_environ.rs:6904:8
+     |
+2746 | impl FuncEnvironment<'_> {
+     | ------------------------ methods in this implementation
+...
+6904 |     fn translate_transaction_ttable_read_range(
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+6920 |     fn translate_transaction_ttable_write_range(
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+6936 |     fn translate_transaction_ttable_range(
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `wasmtime-internal-cranelift` (lib) generated 1 warning
+   Compiling wasmtime v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/crates/wasmtime)
+warning: method `transaction_attach_region_runtime_for_test` is never used
+    --> crates/wasmtime/src/runtime/store.rs:1082:19
+     |
+ 734 | impl<T> Store<T> {
+     | ---------------- method in this implementation
+...
+1082 |     pub(crate) fn transaction_attach_region_runtime_for_test(
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+   Compiling wiggle v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/crates/wiggle)
+   Compiling wasmtime-wasi-io v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/crates/wasi-io)
+   Compiling wasmtime-internal-explorer v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/crates/explorer)
+   Compiling wasmtime-wast v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/crates/wast)
+   Compiling wasmtime-cli-flags v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/crates/cli-flags)
+   Compiling wasmtime-wasi-config v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/crates/wasi-config)
+   Compiling wasmtime-wasi-keyvalue v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/crates/wasi-keyvalue)
+   Compiling wasmtime-wizer v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/crates/wizer)
+   Compiling wasmtime-test-util v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/crates/test-util)
+   Compiling test-programs-artifacts v0.0.0 (/home/shisoft/Dropbox/Code/Research/wasmtime/crates/test-programs/artifacts)
+   Compiling wasmtime-wasi-nn v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/crates/wasi-nn)
+   Compiling wasmtime-wasi v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/crates/wasi)
+warning: `wasmtime` (lib) generated 1 warning
+   Compiling wasmtime-wasi-http v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/crates/wasi-http)
+   Compiling wasmtime-internal-debugger v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/crates/debugger)
+   Compiling wasmtime-wasi-tls v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/crates/wasi-tls)
+   Compiling wasmtime-cli v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.95s
+     Running tests/transaction_call_frames.rs (target/debug/build/wasmtime-cli/8e3661e78c29c59d/out/transaction_call_frames-8e3661e78c29c59d)
+
+running 1 test
+test caller_frames_preserve_volatile_graphs_and_transaction_authority ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.61s
+

@@ -19,6 +19,11 @@ For more information see the examples themselves!
 
 ## Transactional Storage (Research Branch)
 
+The standalone Kotlin SDK, source frontend, rewriter, and example now live in
+[`tools/transactional-kotlin`](../tools/transactional-kotlin/README.md).
+That directory can be archived and built outside the Wasmtime checkout; the
+examples here reuse its canonical SDK and frontend sources.
+
 `transaction_storage.rs` creates or reopens a native transactional Wasm bank
 using the public `Store::create_transaction_storage` and
 `Store::open_transaction_storage` methods. Standard instantiation automatically
