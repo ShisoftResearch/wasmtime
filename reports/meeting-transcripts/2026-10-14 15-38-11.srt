@@ -1,0 +1,3563 @@
+1
+00:00:58,540 --> 00:00:58,860
+Hi.
+
+2
+00:01:05,920 --> 00:01:07,680
+Saving a few emails. Anyway.
+
+3
+00:01:09,050 --> 00:01:10,650
+Here we are. Okay.
+
+4
+00:01:47,300 --> 00:01:50,800
+Give me a sec. I think I need
+
+5
+00:01:52,370 --> 00:01:53,490
+a... Can
+
+6
+00:02:17,810 --> 00:02:20,370
+you hear me? Yes. Okay, good.
+
+7
+00:02:21,030 --> 00:02:22,030
+I can hear you.
+
+8
+00:02:27,530 --> 00:02:28,090
+Okay.
+
+9
+00:02:37,640 --> 00:02:39,740
+Sorry for being late.
+
+10
+00:02:40,820 --> 00:02:43,560
+Well, I was a little bit late for my
+previous meeting.
+
+11
+00:03:02,730 --> 00:03:06,670
+Yeah, I just received an email about
+
+12
+00:03:07,050 --> 00:03:10,370
+they put me in the
+
+13
+00:03:11,650 --> 00:03:17,620
+artifact review.
+
+14
+00:03:18,490 --> 00:03:24,210
+I'm sorry? Sorry. They put me in the PPOP
+
+15
+00:03:24,210 --> 00:03:27,670
+artifact review. Oh, artifact review.
+
+16
+00:03:27,830 --> 00:03:31,540
+Okay. So I just waited.
+
+17
+00:03:32,910 --> 00:03:36,050
+I thought I would just do the review.
+
+18
+00:03:36,410 --> 00:03:41,730
+And in the meanwhile, I think I
+
+19
+00:03:42,370 --> 00:03:46,460
+got feedback
+
+20
+00:03:47,070 --> 00:03:52,910
+from my
+
+21
+00:03:52,910 --> 00:03:53,810
+own paper review.
+
+22
+00:03:54,630 --> 00:03:59,150
+And I think it's still not doing great.
+
+23
+00:04:00,720 --> 00:04:03,800
+But something seems very odd.
+
+24
+00:04:06,220 --> 00:04:09,160
+I mean, they are just two reviewers.
+
+25
+00:04:12,400 --> 00:04:14,100
+That's what I was seeing.
+
+26
+00:04:14,220 --> 00:04:19,220
+I'm on the program committee and I'm
+seeing that papers are getting two
+reviews.
+
+27
+00:04:19,760 --> 00:04:20,340
+Oh.
+
+28
+00:04:22,100 --> 00:04:24,860
+In the first round, I think.
+
+29
+00:04:25,160 --> 00:04:27,800
+I'm trying to remember. Well, okay.
+
+30
+00:04:28,220 --> 00:04:30,060
+Aspos and PPOP work differently.
+
+31
+00:04:30,240 --> 00:04:32,660
+But in any case, I was seeing two reviews.
+
+32
+00:04:34,040 --> 00:04:39,630
+Never mind. So I think it's not going
+anywhere anyway.
+
+33
+00:04:39,950 --> 00:04:43,450
+So I'm just not going to do any rebuttal.
+
+34
+00:04:44,940 --> 00:04:47,460
+Okay, it's not required, so.
+
+35
+00:04:47,780 --> 00:04:53,660
+Yeah, and what I think of my attention is,
+I think
+
+36
+00:04:53,660 --> 00:04:58,840
+this time they have more refined metric.
+
+37
+00:05:00,960 --> 00:05:01,800
+Okay.
+
+38
+00:05:03,020 --> 00:05:03,860
+So,
+
+39
+00:05:05,760 --> 00:05:11,660
+yeah, so the metric is like, they're like
+novelty,
+
+40
+00:05:11,940 --> 00:05:16,300
+experimental mythology, and write quality.
+
+41
+00:05:17,200 --> 00:05:17,740
+Yep.
+
+42
+00:05:19,220 --> 00:05:24,140
+I'm not sure if something new or is
+
+43
+00:05:24,140 --> 00:05:26,680
+just... Is
+
+44
+00:05:30,070 --> 00:05:32,130
+that new to you? I'm just curious.
+
+45
+00:05:32,690 --> 00:05:36,430
+I'm sorry, what? Is this more refined
+
+46
+00:05:36,850 --> 00:05:40,430
+grading
+
+47
+00:05:42,570 --> 00:05:47,230
+kind of like new or just...
+
+48
+00:05:47,230 --> 00:05:48,390
+New
+
+49
+00:05:50,030 --> 00:05:54,110
+in the paper review or just...
+
+50
+00:05:55,220 --> 00:06:01,040
+You mean, are the scales they're asking us
+to
+
+51
+00:06:01,040 --> 00:06:03,220
+review on different this year from last
+year?
+
+52
+00:06:03,360 --> 00:06:06,780
+If you're asking that question, I can't
+say because I wasn't on the committee last
+
+53
+00:06:06,780 --> 00:06:10,460
+year. Oh, I see. Never mind.
+
+54
+00:06:10,600 --> 00:06:11,000
+It doesn't matter.
+
+55
+00:06:12,540 --> 00:06:18,240
+It's whatever the program chairs of this
+instance decided to have.
+
+56
+00:06:18,460 --> 00:06:19,380
+So I'm looking here.
+
+57
+00:06:20,420 --> 00:06:24,720
+Scales are overall merit, where we can put
+down,
+
+58
+00:06:25,480 --> 00:06:30,060
+Reject, weak reject, weak accept, accept,
+and strong accept.
+
+59
+00:06:30,440 --> 00:06:36,080
+We can talk about our expertise, which
+goes from no familiarity
+
+60
+00:06:36,080 --> 00:06:40,260
+to some familiarity to knowledgeable to
+expert.
+
+61
+00:06:41,180 --> 00:06:45,160
+We can judge whether the paper is out of
+scope for a PPOP.
+
+62
+00:06:45,200 --> 00:06:47,020
+That's a yes-no question.
+
+63
+00:06:49,900 --> 00:06:53,000
+We're supposed to write a little summary,
+talk about strengths and weaknesses.
+
+64
+00:06:53,420 --> 00:06:59,380
+Then novelty is a scale of published
+before or openly commercialized,
+
+65
+00:06:59,400 --> 00:07:04,700
+and then incremental improvement, then new
+contribution, then surprisingly new
+
+66
+00:07:04,700 --> 00:07:05,320
+contribution.
+
+67
+00:07:06,420 --> 00:07:12,380
+Experimental methodology goes
+unacceptable, poor, average, good,
+
+68
+00:07:12,540 --> 00:07:13,200
+excellent.
+
+69
+00:07:13,990 --> 00:07:18,670
+There he goes. Unacceptable, needs
+improvement, adequate, well-written,
+
+70
+00:07:18,790 --> 00:07:19,310
+outstanding.
+
+71
+00:07:20,180 --> 00:07:26,020
+And we can offer detailed comments,
+questions for author response, and then we
+
+72
+00:07:26,020 --> 00:07:28,360
+have to make an AI
+
+73
+00:07:29,610 --> 00:07:31,730
+in reviewing. Okay.
+
+74
+00:07:33,030 --> 00:07:37,970
+So that's the components of a review from
+the reviewer's side.
+
+75
+00:07:38,150 --> 00:07:38,530
+Yeah.
+
+76
+00:07:39,640 --> 00:07:40,740
+If that's helpful.
+
+77
+00:07:41,780 --> 00:07:44,180
+Although I'm seeing here, looking at
+PPOP...
+
+78
+00:07:47,690 --> 00:07:53,290
+I'm seeing three or four reviews on the
+papers that I had to do with, I think.
+
+79
+00:07:55,070 --> 00:07:58,550
+So, how many reviews you did?
+
+80
+00:07:58,730 --> 00:08:00,390
+Can you disclose that?
+
+81
+00:08:00,670 --> 00:08:02,350
+Oh, my total number of reviews?
+
+82
+00:08:02,530 --> 00:08:03,810
+For me, personally?
+
+83
+00:08:04,730 --> 00:08:06,910
+I've been assigned...
+
+84
+00:08:06,910 --> 00:08:09,090
+I'm not sure I've done them all.
+
+85
+00:08:09,210 --> 00:08:10,790
+I guess
+
+86
+00:08:12,640 --> 00:08:16,550
+these are all done. So there was round one
+and round two.
+
+87
+00:08:17,940 --> 00:08:23,200
+Round 1 I had 1, 2, 3, 4, 5, 6, 7, 8, 9.
+
+88
+00:08:23,780 --> 00:08:27,100
+And round 2 I had 3 more to review.
+
+89
+00:08:27,730 --> 00:08:33,050
+Oh. So the round 2 ones would be ones that
+presumably were
+
+90
+00:08:33,050 --> 00:08:38,070
+in a little bit of a middle area where
+they wanted another review.
+
+91
+00:08:40,560 --> 00:08:41,400
+Middle area?
+
+92
+00:08:42,960 --> 00:08:45,300
+Yeah, where, you know, there was...
+
+93
+00:08:45,690 --> 00:08:50,490
+Maybe in the weak reject, weak accept, you
+know, or there was disagreement among
+
+94
+00:08:50,490 --> 00:08:56,390
+the reviewers. I mean, let me second just
+look at one of them and
+
+95
+00:08:56,390 --> 00:08:58,690
+look at what happened.
+
+96
+00:08:58,730 --> 00:09:02,370
+So one of them got two round one reviews.
+
+97
+00:09:05,410 --> 00:09:07,930
+One was weak reject, one was weak accept.
+
+98
+00:09:09,650 --> 00:09:13,090
+And then so they requested two round two
+reviews.
+
+99
+00:09:14,950 --> 00:09:17,750
+and they got accept and weak reject.
+
+100
+00:09:19,080 --> 00:09:21,920
+So, you know, there's more evidence, more
+comments.
+
+101
+00:09:22,720 --> 00:09:24,280
+I see, I see.
+
+102
+00:09:26,270 --> 00:09:32,220
+But some of the others, probably, let me
+see,
+
+103
+00:09:32,280 --> 00:09:36,120
+if I look at some of the round one ones,
+yeah,
+
+104
+00:09:43,320 --> 00:09:46,120
+just two reviews and it was weak reject
+and reject.
+
+105
+00:09:48,410 --> 00:09:53,470
+So they didn't request more reviews of
+that paper, for example.
+
+106
+00:09:53,790 --> 00:09:54,130
+Okay.
+
+107
+00:09:55,980 --> 00:10:01,420
+I'd have to look through them all to see
+what's going on with each one, but I
+
+108
+00:10:01,420 --> 00:10:02,100
+don't know.
+
+109
+00:10:03,980 --> 00:10:07,760
+That's how they decided to organize the
+reviewing for that conference.
+
+110
+00:10:08,320 --> 00:10:08,880
+Meanwhile,
+
+111
+00:10:11,000 --> 00:10:14,700
+I'm also doing reviews for Asplos, and
+that's different.
+
+112
+00:10:15,160 --> 00:10:20,810
+In Asplos, first off, in a given year,
+they've got two
+
+113
+00:10:20,810 --> 00:10:21,510
+cycles.
+
+114
+00:10:23,600 --> 00:10:27,460
+There was a, I forget what the earlier one
+was, something like April or May.
+
+115
+00:10:27,640 --> 00:10:30,400
+And then they have this September cycle
+going on.
+
+116
+00:10:30,500 --> 00:10:32,660
+So that's two different times people can
+submit.
+
+117
+00:10:33,220 --> 00:10:38,840
+And if they submit to the first one,
+there's a possibility to revise and
+resubmit
+
+118
+00:10:38,840 --> 00:10:41,800
+to the second one. So it's a little more
+like a journal process.
+
+119
+00:10:44,340 --> 00:10:50,080
+But what we do is there's first, I guess I
+would call it a filtering round.
+
+120
+00:10:50,180 --> 00:10:51,480
+They call it rapid review.
+
+121
+00:10:52,260 --> 00:10:58,240
+So they give us a pile of papers, like 10
+or 12 papers, but we're
+
+122
+00:10:58,330 --> 00:11:03,930
+only asked to look at the first two pages
+and say whether we think it's worth
+
+123
+00:11:03,930 --> 00:11:06,120
+effort to continue reviewing.
+
+124
+00:11:06,620 --> 00:11:12,170
+And so it's a little bit of an up or down
+vote
+
+125
+00:11:12,170 --> 00:11:16,650
+based on the rapid review.
+
+126
+00:11:16,890 --> 00:11:19,990
+And the rapid review, they were asking for
+three reviews there.
+
+127
+00:11:20,840 --> 00:11:25,100
+but like I'm looking at one of them here,
+well
+
+128
+00:11:27,250 --> 00:11:33,220
+in Asplos the scales are different but
+there's an overall impression
+
+129
+00:11:33,220 --> 00:11:38,480
+of could this be a strong Asplos paper and
+one of these that got
+
+130
+00:11:38,480 --> 00:11:43,360
+rejected in rapid review, three reviews,
+one was neutral and two were
+
+131
+00:11:43,360 --> 00:11:46,500
+disagree that it could be a strong paper.
+
+132
+00:11:46,920 --> 00:11:50,220
+So there was nobody saying yes I think it
+could be a strong paper.
+
+133
+00:11:50,840 --> 00:11:54,120
+So it was rejected in that rapid review
+round.
+
+134
+00:11:54,480 --> 00:11:59,740
+So I had, let's see, one, two, three,
+four, five, six, seven, eight papers that
+
+135
+00:11:59,740 --> 00:12:00,820
+fell into that category.
+
+136
+00:12:02,440 --> 00:12:08,140
+And then I'm assigned six papers to do
+full reviews
+
+137
+00:12:08,140 --> 00:12:08,560
+on.
+
+138
+00:12:10,950 --> 00:12:13,970
+And I think some of them I did a rapid
+review of.
+
+139
+00:12:14,510 --> 00:12:15,030
+Yeah.
+
+140
+00:12:22,970 --> 00:12:25,590
+And then I get to do the full review.
+
+141
+00:12:28,720 --> 00:12:31,720
+Where I may or may not have liked the
+paper initially, but anyway.
+
+142
+00:12:32,820 --> 00:12:36,180
+But I only had to read the first two pages
+before, now I need to read the whole
+
+143
+00:12:36,180 --> 00:12:38,260
+paper. I don't know if that's helpful.
+
+144
+00:12:38,620 --> 00:12:43,610
+Yeah. So different conferences do it quite
+differently.
+
+145
+00:12:44,130 --> 00:12:44,570
+Yeah.
+
+146
+00:12:48,260 --> 00:12:48,700
+Right.
+
+147
+00:12:50,110 --> 00:12:50,550
+Okay.
+
+148
+00:12:52,170 --> 00:12:53,770
+How else can I be of help?
+
+149
+00:12:53,970 --> 00:12:56,610
+So, who from would you see in Olive?
+
+150
+00:12:57,490 --> 00:12:59,570
+paper review process.
+
+151
+00:13:00,810 --> 00:13:03,830
+What are actual people doing?
+
+152
+00:13:06,100 --> 00:13:10,560
+Well, I haven't done a lot of reviewing in
+a while.
+
+153
+00:13:11,300 --> 00:13:17,160
+With Asplos and PPOP, I'd say at least
+half
+
+154
+00:13:17,160 --> 00:13:19,420
+the papers are about LLMs.
+
+155
+00:13:21,840 --> 00:13:26,940
+How to make them scale, how to make them
+run fast, I mean, whatever.
+
+156
+00:13:27,500 --> 00:13:28,760
+All of them?
+
+157
+00:13:29,710 --> 00:13:32,670
+I said about half the papers like that,
+apparently.
+
+158
+00:13:33,150 --> 00:13:35,570
+I don't know. Let me see.
+
+159
+00:13:35,670 --> 00:13:37,530
+I can look over the ones assigned to me.
+
+160
+00:13:37,710 --> 00:13:42,190
+I can look at the titles of pretty much
+all of them, I guess.
+
+161
+00:13:42,390 --> 00:13:45,850
+But the ones assigned to me from Asplos,
+let's see.
+
+162
+00:13:49,780 --> 00:13:53,260
+Paging, garbage collection, allocators,
+
+163
+00:13:53,500 --> 00:13:56,320
+speculative
+
+164
+00:13:57,920 --> 00:13:59,920
+execution in LLMs.
+
+165
+00:14:04,930 --> 00:14:08,190
+profiling, transactions, database
+
+166
+00:14:09,120 --> 00:14:09,980
+monitoring.
+
+167
+00:14:17,280 --> 00:14:19,410
+That's some of them.
+
+168
+00:14:21,410 --> 00:14:24,410
+And then in PPOP, let's see.
+
+169
+00:14:26,610 --> 00:14:30,850
+Well, like I say, a bunch of those had to
+do with LLMs or something like them,
+
+170
+00:14:31,010 --> 00:14:35,910
+whereas others had to do with, say,
+transactional memory or...
+
+171
+00:14:39,170 --> 00:14:44,350
+dynamic barriers, efficient ways of doing
+dynamic barriers where you have a bunch
+
+172
+00:14:44,350 --> 00:14:48,390
+of processes that need to coordinate and
+you may be having processes enter and
+
+173
+00:14:48,390 --> 00:14:52,190
+leave the system of coordination and
+things like that.
+
+174
+00:14:52,370 --> 00:14:52,950
+Yeah.
+
+175
+00:14:55,190 --> 00:14:58,610
+Checkpointing LLMs, I don't know, lots of
+stuff.
+
+176
+00:14:58,750 --> 00:15:01,370
+Wait, wait, these are all LLM related?
+
+177
+00:15:02,550 --> 00:15:05,990
+Not all. Oh, okay, it's like overall.
+
+178
+00:15:07,560 --> 00:15:12,600
+Well, I'd say about half of the ones that
+I was assigned are LLM related.
+
+179
+00:15:12,800 --> 00:15:14,500
+And I'm not an LLM expert.
+
+180
+00:15:15,790 --> 00:15:20,610
+But I mean, I didn't say, I didn't tell
+them, don't send me anything about LLMs.
+
+181
+00:15:21,290 --> 00:15:27,110
+Because I don't feel I'm ignorant, but I'm
+not a total expert either.
+
+182
+00:15:27,930 --> 00:15:31,730
+Right. At this point, I think I know what
+a KV cache is.
+
+183
+00:15:31,830 --> 00:15:32,350
+But anyway.
+
+184
+00:15:34,630 --> 00:15:35,270
+I see.
+
+185
+00:15:38,290 --> 00:15:40,770
+Which is not at all the same as a key
+value store.
+
+186
+00:15:40,930 --> 00:15:41,290
+Right.
+
+187
+00:15:44,270 --> 00:15:47,210
+except in a very weird generic sense.
+
+188
+00:15:51,120 --> 00:15:56,460
+So from these, you actually give like,
+
+189
+00:15:56,520 --> 00:16:00,450
+I mean, above average
+
+190
+00:16:00,740 --> 00:16:05,040
+metric. So what are they doing?
+
+191
+00:16:05,140 --> 00:16:08,600
+Are they doing LM or they're doing
+something else?
+
+192
+00:16:08,620 --> 00:16:13,440
+Oh, well, let's see. So how can
+
+193
+00:16:14,460 --> 00:16:18,260
+I see it presented that way?
+
+194
+00:16:21,580 --> 00:16:26,870
+oh here we go okay so i can see
+
+195
+00:16:26,870 --> 00:16:27,930
+oh
+
+196
+00:16:29,400 --> 00:16:34,880
+i don't know which one is mine though
+looking at this i can see what the scores
+
+197
+00:16:34,880 --> 00:16:40,840
+were overall i don't know is that maybe
+that's what you're interested in
+
+198
+00:16:40,840 --> 00:16:46,680
+uh oh not score i just want to know what
+other people are doing so
+
+199
+00:16:46,680 --> 00:16:51,320
+it's like well what other people are doing
+that look like they might be accepted
+
+200
+00:16:51,320 --> 00:16:52,440
+right yeah
+
+201
+00:16:53,230 --> 00:16:57,610
+So let's see, this one is kind of LLM
+related, or at least machine learning.
+
+202
+00:16:58,910 --> 00:17:02,710
+This one, sort of middle of the road on
+barriers.
+
+203
+00:17:03,790 --> 00:17:06,370
+Let's see, this one,
+
+204
+00:17:06,630 --> 00:17:10,760
+transactional memory,
+
+205
+00:17:11,250 --> 00:17:17,250
+machine learning, but not strongly
+positive,
+
+206
+00:17:17,550 --> 00:17:20,330
+but middle of the road. Yeah, something
+like that.
+
+207
+00:17:21,010 --> 00:17:22,110
+I mean, I would say,
+
+208
+00:17:23,120 --> 00:17:28,760
+As is typical of conferences, only a few
+have
+
+209
+00:17:28,980 --> 00:17:33,800
+the more positive scores and more are a
+little bit toward the negative side.
+
+210
+00:17:38,320 --> 00:17:41,030
+Like, you know, look at one here.
+
+211
+00:17:41,130 --> 00:17:44,890
+It's got, I think, three weak rejects and
+one accept, right?
+
+212
+00:17:44,970 --> 00:17:49,850
+So somehow the committee or the chairs or
+whatever have to balance that.
+
+213
+00:17:50,270 --> 00:17:51,090
+I see.
+
+214
+00:17:54,640 --> 00:17:55,200
+Okay.
+
+215
+00:17:56,440 --> 00:17:58,640
+I don't know. Is that helpful at all?
+
+216
+00:17:59,440 --> 00:18:05,330
+And then let's see, the Asplos ones
+doesn't give the
+
+217
+00:18:05,330 --> 00:18:06,890
+same display. I
+
+218
+00:18:08,970 --> 00:18:10,950
+can't really tell you easily.
+
+219
+00:18:11,490 --> 00:18:15,190
+I'd have to go through my individual
+papers and look at the scores.
+
+220
+00:18:16,600 --> 00:18:18,980
+But I would say, you
+
+221
+00:18:22,080 --> 00:18:26,100
+know, at most a few I'm saying accept.
+
+222
+00:18:26,890 --> 00:18:28,470
+And it can be for a variety of reasons.
+
+223
+00:18:29,810 --> 00:18:34,130
+Occasionally, there are papers where I
+would say, well, this is a pretty good
+
+224
+00:18:34,130 --> 00:18:35,870
+paper, but not for this conference.
+
+225
+00:18:36,570 --> 00:18:39,870
+That happens. People are just kind of
+sending it to the wrong place where it
+
+226
+00:18:39,870 --> 00:18:42,450
+doesn't meet the criteria of the
+conference.
+
+227
+00:18:43,510 --> 00:18:49,390
+Other times, it might be a reasonable
+idea, but they
+
+228
+00:18:49,390 --> 00:18:53,850
+overused Gen AI in preparing the text and
+got gobbledygook.
+
+229
+00:18:56,930 --> 00:18:58,810
+It's unacceptable in that regard.
+
+230
+00:18:59,110 --> 00:19:04,610
+Then other times it could have something
+to do with methodology
+
+231
+00:19:04,610 --> 00:19:09,950
+and so forth. Anyway.
+
+232
+00:19:10,250 --> 00:19:11,550
+I see.
+
+233
+00:19:12,620 --> 00:19:16,540
+Okay. That's some useful information.
+
+234
+00:19:17,280 --> 00:19:17,920
+Yeah.
+
+235
+00:19:19,140 --> 00:19:22,480
+There's lots of reasons papers go down.
+
+236
+00:19:22,680 --> 00:19:26,160
+There's not so many reasons why they get
+accepted, unfortunately.
+
+237
+00:19:27,690 --> 00:19:33,390
+Oh, so it's like there are tons of paper
+but not so much
+
+238
+00:19:33,520 --> 00:19:34,260
+good quality.
+
+239
+00:19:35,550 --> 00:19:41,300
+Well, a strong conference generally
+
+240
+00:19:41,300 --> 00:19:47,240
+will accept somewhere between 5 and 15% of
+the
+
+241
+00:19:47,240 --> 00:19:47,640
+submissions.
+
+242
+00:19:49,540 --> 00:19:52,800
+If it's accepting half or more, it's not a
+quality conference.
+
+243
+00:19:53,200 --> 00:19:58,540
+Wait, wait, wait. Okay, so for PPOP this
+time it's like 5 to 15%.
+
+244
+00:19:59,180 --> 00:20:01,520
+I have no idea. I have no idea.
+
+245
+00:20:01,680 --> 00:20:07,440
+I'm just saying, for strong conferences,
+an acceptance rate
+
+246
+00:20:07,440 --> 00:20:13,140
+in the range of 15%, and probably no
+higher than about
+
+247
+00:20:13,140 --> 00:20:19,120
+20%. Otherwise, it's not considered
+selective enough to be a strong
+
+248
+00:20:19,120 --> 00:20:21,560
+venue. I mean,
+
+249
+00:20:24,260 --> 00:20:26,400
+it's sort of a self-fulfilling prophecy, I
+guess.
+
+250
+00:20:30,960 --> 00:20:36,760
+So for this paper, second round, they are
+actually kind of already
+
+251
+00:20:36,760 --> 00:20:39,190
+kind of borderline.
+
+252
+00:20:40,690 --> 00:20:46,610
+Maybe. Maybe. Or there might have been at
+least a certain amount of disagreement
+
+253
+00:20:46,610 --> 00:20:51,650
+among the first round reviewers where they
+want more opinions.
+
+254
+00:20:52,050 --> 00:20:54,650
+I see. I mean, maybe that's saying the
+same thing.
+
+255
+00:20:58,920 --> 00:21:03,660
+Yeah, but well, anyway, I think there is
+no conference
+
+256
+00:21:03,660 --> 00:21:07,840
+acceptance is above like 15% now.
+
+257
+00:21:09,980 --> 00:21:14,780
+Well, I don't know. I mean, there probably
+are, but they wouldn't be considered
+
+258
+00:21:14,780 --> 00:21:17,140
+particularly good conferences.
+
+259
+00:21:17,240 --> 00:21:18,740
+That's the thing, right?
+
+260
+00:21:19,340 --> 00:21:22,320
+Now, workshops are a different matter.
+
+261
+00:21:22,480 --> 00:21:27,580
+Workshops often are accepting a third or
+maybe a bit more of the submissions.
+
+262
+00:21:29,010 --> 00:21:34,780
+But workshops exist more for people to get
+together and
+
+263
+00:21:34,780 --> 00:21:39,760
+exchange ideas about work in progress and
+things like that often.
+
+264
+00:21:40,040 --> 00:21:45,650
+So they're about forming a community and a
+little less about
+
+265
+00:21:45,650 --> 00:21:48,010
+presenting really polished work.
+
+266
+00:21:48,250 --> 00:21:50,370
+Yeah, that I
+
+267
+00:21:51,810 --> 00:21:53,510
+have some experience.
+
+268
+00:21:55,560 --> 00:22:00,860
+Whereas I would say ASPLOS in particular,
+and maybe PPOP as well,
+
+269
+00:22:01,540 --> 00:22:07,060
+there's a bunch of these conferences,
+SIGPLAN conferences and ASPLOS and all,
+
+270
+00:22:07,200 --> 00:22:12,640
+and have moved toward a publication model
+that's a little more like
+
+271
+00:22:12,640 --> 00:22:18,520
+journals. And part of the reason for that
+is, first, rather than
+
+272
+00:22:18,520 --> 00:22:23,560
+just sort of having a single up or down
+opportunity, there can be an opportunity
+
+273
+00:22:23,560 --> 00:22:24,440
+for some...
+
+274
+00:22:36,010 --> 00:22:37,310
+Wait,
+
+275
+00:22:50,570 --> 00:22:54,230
+so it's like journal is more...
+
+276
+00:22:55,560 --> 00:22:59,980
+considerable factor than conference.
+
+277
+00:23:01,410 --> 00:23:07,280
+Journal publications in, you know, for
+some kinds of personnel
+
+278
+00:23:07,280 --> 00:23:12,860
+reviews by some kinds of personnel
+committees are considered good
+
+279
+00:23:12,860 --> 00:23:15,560
+and conferences not so great.
+
+280
+00:23:17,860 --> 00:23:22,600
+That comes about because in some fields
+that's more or less true, right?
+
+281
+00:23:22,680 --> 00:23:27,360
+Where you can essentially take anything to
+a conference and it's not a sign of
+
+282
+00:23:27,360 --> 00:23:32,480
+whether the work is any good. But in
+computer science, traditionally, we've had
+a
+
+283
+00:23:32,480 --> 00:23:37,060
+number of strong conferences where, you
+know, like getting a paper in
+
+284
+00:23:37,060 --> 00:23:38,880
+the
+
+285
+00:23:39,940 --> 00:23:44,970
+SIGPLAN Programming Languages and
+Compilers Conference.
+
+286
+00:23:45,930 --> 00:23:49,930
+is hard. It's harder than getting a paper
+in a journal.
+
+287
+00:23:50,770 --> 00:23:54,210
+But not every personnel committee thinks
+that way.
+
+288
+00:23:54,900 --> 00:23:58,670
+Especially in other countries, apparently.
+
+289
+00:24:01,860 --> 00:24:02,580
+Yeah.
+
+290
+00:24:05,420 --> 00:24:07,360
+But even
+
+291
+00:24:08,360 --> 00:24:14,300
+if they're not kind of trying to
+accommodate that, the opportunity for
+
+292
+00:24:14,300 --> 00:24:19,420
+at least one more round of revision and
+re-review is
+
+293
+00:24:20,330 --> 00:24:25,690
+You know, perhaps good. So if they have
+like two cycles in a year, you submit to
+
+294
+00:24:25,690 --> 00:24:30,770
+one of those cycles, you get your
+feedback, and if it's not accepted, you
+may have
+
+295
+00:24:30,770 --> 00:24:34,510
+an, but, you know, the reviews weren't so
+terrible.
+
+296
+00:24:35,170 --> 00:24:41,130
+Then you have an opportunity to revise and
+get it re-reviewed, generally by
+
+297
+00:24:41,130 --> 00:24:41,910
+the same reviewers.
+
+298
+00:24:43,610 --> 00:24:46,530
+So that's much more like a journal
+process, right?
+
+299
+00:24:46,990 --> 00:24:47,470
+Yeah.
+
+300
+00:24:52,420 --> 00:24:58,000
+And then they publish it as a journal
+
+301
+00:24:58,000 --> 00:25:01,300
+with one or maybe two volumes per year.
+
+302
+00:25:02,050 --> 00:25:07,310
+But there's also an opportunity to come
+present the paper in person at an annual
+
+303
+00:25:07,310 --> 00:25:10,900
+meeting, a conference, if you will.
+
+304
+00:25:11,620 --> 00:25:15,810
+So it's a kind of weird hybrid sort of
+thing.
+
+305
+00:25:16,050 --> 00:25:18,390
+But that's been going on more and more.
+
+306
+00:25:20,620 --> 00:25:23,520
+I don't know. I'm substantially out of the
+game.
+
+307
+00:25:23,620 --> 00:25:27,420
+And after this reviewing experience with
+PPOP and S+, I don't think I'm going to
+
+308
+00:25:27,420 --> 00:25:32,100
+do it again. I find it to be a time sink,
+
+309
+00:25:32,380 --> 00:25:37,840
+and I get sent a whole bunch of things I'm
+not really that interested in,
+
+310
+00:25:38,040 --> 00:25:41,000
+and where I don't have a super amount of
+expertise.
+
+311
+00:25:43,220 --> 00:25:48,100
+Even for this conference you used to be an
+expert in?
+
+312
+00:25:49,160 --> 00:25:52,380
+Yeah. So it's more like, okay.
+
+313
+00:25:53,870 --> 00:25:59,750
+Yeah, where, you know, like half or more
+of the parallel programming papers
+
+314
+00:25:59,750 --> 00:26:01,690
+these days are about LLMs.
+
+315
+00:26:01,930 --> 00:26:07,710
+And they are, it's not like they, I mean,
+even though they're
+
+316
+00:26:07,710 --> 00:26:10,850
+not LLM, they're probably not running
+on...
+
+317
+00:26:12,570 --> 00:26:15,270
+CPU, or multiprocessor CPU.
+
+318
+00:26:15,810 --> 00:26:18,910
+Maybe. They're more like graphic...
+
+319
+00:26:18,910 --> 00:26:23,630
+It depends. I mean, with PPOP, you see
+stuff sometimes that's about algorithms
+
+320
+00:26:23,630 --> 00:26:29,140
+rather than a lot of performance
+measurement of actual big
+
+321
+00:26:29,140 --> 00:26:33,520
+systems. They might just be inventing a
+new algorithm that they think is
+
+322
+00:26:33,520 --> 00:26:35,400
+interesting. And it might be.
+
+323
+00:26:36,660 --> 00:26:38,900
+Things like that. But anyway, yeah.
+
+324
+00:26:40,510 --> 00:26:45,910
+Or, you know, the sort of thing which
+wasn't around, you know, when I was doing
+a
+
+325
+00:26:45,910 --> 00:26:50,170
+lot of my own research work in things like
+disaggregated memory.
+
+326
+00:26:51,790 --> 00:26:57,710
+for example. I can read up and understand
+what it is, but I'm not on the leading
+
+327
+00:26:57,710 --> 00:26:59,830
+edge of it. I'm more like catching up.
+
+328
+00:27:00,070 --> 00:27:05,990
+So that to me means I'm not necessarily
+the best reviewer because I can't look
+
+329
+00:27:05,990 --> 00:27:09,910
+at a paper and say, oh, you should have
+cited this and that and that, right?
+
+330
+00:27:10,270 --> 00:27:15,830
+Because I haven't read all 50 papers of
+the literature or now probably a
+
+331
+00:27:15,830 --> 00:27:16,950
+thousand or whatever.
+
+332
+00:27:18,390 --> 00:27:18,910
+Okay.
+
+333
+00:27:21,580 --> 00:27:22,340
+Sorry,
+
+334
+00:27:23,240 --> 00:27:27,400
+go ahead. Do reviewers really say you need
+to cite that?
+
+335
+00:27:28,600 --> 00:27:31,360
+I mean, that often during review?
+
+336
+00:27:31,760 --> 00:27:34,160
+Yes, it definitely comes up.
+
+337
+00:27:34,550 --> 00:27:37,490
+Where people have not
+
+338
+00:27:37,490 --> 00:27:42,490
+cited important
+
+339
+00:27:42,490 --> 00:27:47,790
+related work. Okay. But it's not
+necessarily your work.
+
+340
+00:27:47,950 --> 00:27:49,950
+It's more like a common...
+
+341
+00:27:50,760 --> 00:27:54,900
+Oh, I mean, I, you know, I wouldn't tell
+them, oh, you need to cite this paper,
+
+342
+00:27:54,980 --> 00:27:57,980
+which happens to be on a mine, unless it,
+you know, really is particularly
+
+343
+00:27:57,980 --> 00:28:03,270
+relevant to, you know, and important to
+them.
+
+344
+00:28:03,450 --> 00:28:07,070
+I remember, let's see, I recently, I
+
+345
+00:28:08,670 --> 00:28:14,390
+mentioned, I think it was one of Steve
+Blackburn's or Tony Hosking's papers
+
+346
+00:28:14,390 --> 00:28:20,190
+that I felt somebody needed to know about
+
+347
+00:28:20,190 --> 00:28:20,810
+and mention.
+
+348
+00:28:22,940 --> 00:28:26,320
+Well, if it's reasonable, I think it's
+fine.
+
+349
+00:28:27,480 --> 00:28:29,380
+Yeah, I mean, I
+
+350
+00:28:30,750 --> 00:28:36,500
+think it's not properly,
+
+351
+00:28:36,700 --> 00:28:41,900
+I don't know, moral or whatever of a
+reviewer just to insist that their own
+papers
+
+352
+00:28:41,900 --> 00:28:44,340
+get cited because they want more
+citations, right?
+
+353
+00:28:44,500 --> 00:28:45,960
+I mean, that's no good.
+
+354
+00:28:48,330 --> 00:28:50,110
+Anyway, right,
+
+355
+00:28:51,400 --> 00:28:51,800
+so...
+
+356
+00:28:54,380 --> 00:28:59,300
+Have you made any progress in your own
+research, your PhD research?
+
+357
+00:29:00,500 --> 00:29:02,740
+Not from
+
+358
+00:29:04,500 --> 00:29:10,070
+last Thursday, but I think I can
+
+359
+00:29:10,070 --> 00:29:15,410
+make some progress maybe tonight or
+
+360
+00:29:15,410 --> 00:29:17,550
+before the Thursday meeting.
+
+361
+00:29:17,970 --> 00:29:20,170
+So, well,
+
+362
+00:29:21,810 --> 00:29:24,550
+putting away, I mean...
+
+363
+00:29:25,260 --> 00:29:29,740
+I'm doing most of the work, so I just need
+to
+
+364
+00:29:29,740 --> 00:29:34,190
+think about what direction.
+
+365
+00:29:36,720 --> 00:29:42,680
+So I think in a Thursday meeting
+
+366
+00:29:42,680 --> 00:29:47,800
+Angela wants to reuse my
+
+367
+00:29:47,800 --> 00:29:52,570
+Kotlin toolchain.
+
+368
+00:29:54,070 --> 00:29:55,810
+Yeah, your Kotlin compiler, yeah.
+
+369
+00:29:55,930 --> 00:30:01,900
+Compiler, right. So I think the way the
+LAM
+
+370
+00:30:01,900 --> 00:30:05,940
+is doing it is more like, okay,
+
+371
+00:30:09,020 --> 00:30:14,840
+it's more like first it compiled Kotlin
+with
+
+372
+00:30:14,840 --> 00:30:18,240
+these annotations into some kind of
+WebAssembly.
+
+373
+00:30:19,630 --> 00:30:23,910
+Does it? Yeah, and then it rewrites
+WebAssembly into
+
+374
+00:30:23,910 --> 00:30:26,310
+transactional WebAssembly.
+
+375
+00:30:26,630 --> 00:30:31,010
+Okay, well, maybe, but here's why I think
+that's doubtful.
+
+376
+00:30:31,090 --> 00:30:34,370
+Yeah. WebAssembly doesn't have any
+annotation mechanism.
+
+377
+00:30:35,990 --> 00:30:40,990
+Right. So I wonder how it gets the
+annotations in.
+
+378
+00:30:45,280 --> 00:30:46,440
+Yeah, I think,
+
+379
+00:30:47,320 --> 00:30:50,840
+okay, maybe I need some evidence.
+
+380
+00:30:53,710 --> 00:30:54,730
+or assumptions.
+
+381
+00:30:57,290 --> 00:30:59,610
+I mean, it strikes
+
+382
+00:31:01,270 --> 00:31:06,630
+me as maybe a little more likely that it
+compiles to a
+
+383
+00:31:06,630 --> 00:31:11,890
+level of intermediate representation sort
+of right before code generation
+
+384
+00:31:11,890 --> 00:31:13,130
+where
+
+385
+00:31:14,250 --> 00:31:19,390
+it still has hold of the annotations and
+then is running this through
+
+386
+00:31:22,990 --> 00:31:23,470
+Yeah,
+
+387
+00:31:24,630 --> 00:31:27,830
+I think I actually need to look into that.
+
+388
+00:31:28,650 --> 00:31:34,440
+I mean, I looked into that a few days ago,
+but not having to figure it
+
+389
+00:31:34,440 --> 00:31:36,600
+out because I didn't put much time.
+
+390
+00:31:38,260 --> 00:31:44,120
+Right. Well, you can ask Claude or
+whatever thing you're using to explain
+
+391
+00:31:44,120 --> 00:31:45,400
+to you how it's working.
+
+392
+00:31:47,170 --> 00:31:50,450
+It might be a lie, but it might provide
+insight.
+
+393
+00:31:50,610 --> 00:31:51,230
+I don't know.
+
+394
+00:31:52,220 --> 00:31:52,700
+Yeah.
+
+395
+00:32:02,770 --> 00:32:06,290
+I don't know what code,
+
+396
+00:32:07,540 --> 00:32:12,680
+etc., you eventually hope to include
+
+397
+00:32:13,060 --> 00:32:13,840
+or
+
+398
+00:32:14,740 --> 00:32:18,500
+refer to in the dissertation that you
+write and turn in.
+
+399
+00:32:18,760 --> 00:32:21,900
+But obviously, you've got to be able to
+stand behind it and explain it.
+
+400
+00:32:22,590 --> 00:32:26,930
+You've got to really know what's going on,
+even if you've got a code assistant to
+
+401
+00:32:26,930 --> 00:32:27,630
+help you write it.
+
+402
+00:32:29,010 --> 00:32:29,530
+Right.
+
+403
+00:32:31,430 --> 00:32:35,110
+You can't just wave your hand and say, I
+got Claude to write this whole thing, and
+
+404
+00:32:35,110 --> 00:32:37,230
+I have nothing more to say about it.
+
+405
+00:32:37,290 --> 00:32:38,930
+I don't
+
+406
+00:32:40,370 --> 00:32:45,590
+think people will find that acceptable.
+Now, in building this prototype, it's not
+
+407
+00:32:45,590 --> 00:32:50,860
+necessarily a problem, but I think it's
+probably helpful for
+
+408
+00:32:50,930 --> 00:32:55,130
+you to know how it works.
+
+409
+00:32:55,230 --> 00:32:58,790
+So my plan is, if I want to make it into
+mine,
+
+410
+00:32:59,840 --> 00:33:05,760
+Like anything, like no matter if it's a
+publication or it's a dissertation,
+
+411
+00:33:06,160 --> 00:33:09,360
+I will just go through everything.
+
+412
+00:33:09,880 --> 00:33:14,280
+I mean, I'm not going to read all the
+code, but I'm going to actually understand
+
+413
+00:33:14,280 --> 00:33:15,600
+the process.
+
+414
+00:33:18,930 --> 00:33:21,450
+But I mean, if it's a
+
+415
+00:33:22,690 --> 00:33:28,440
+standalone executable, this modified
+Kotlin
+
+416
+00:33:28,440 --> 00:33:31,080
+compiler, we can call it, I don't know.
+
+417
+00:33:31,830 --> 00:33:34,190
+tKotlin or whatever for transactional
+Kotlin.
+
+418
+00:33:34,870 --> 00:33:40,810
+If this thing is a standalone program,
+then it or
+
+419
+00:33:40,810 --> 00:33:46,550
+a source code repository from which you
+can compile it would be something
+
+420
+00:33:46,550 --> 00:33:48,850
+that Angela in principle could use.
+
+421
+00:33:49,110 --> 00:33:54,850
+Now it's your intellectual property, so
+you have the right to some
+
+422
+00:33:54,850 --> 00:33:58,790
+control of it instead of just saying I'm
+releasing it out into the broader world.
+
+423
+00:33:59,360 --> 00:34:01,260
+But anyway.
+
+424
+00:34:01,930 --> 00:34:07,710
+Well, okay, so if it's used internally,
+maybe I just do some
+
+425
+00:34:08,000 --> 00:34:13,560
+isolation. I mean, just put the
+
+426
+00:34:13,560 --> 00:34:18,060
+code and all this stuff you need into
+
+427
+00:34:18,280 --> 00:34:24,040
+a separate repository or maybe at least a
+separate
+
+428
+00:34:24,040 --> 00:34:27,180
+folder. Make it self-contained.
+
+429
+00:34:30,610 --> 00:34:34,210
+But the code I might not read through
+much.
+
+430
+00:34:34,790 --> 00:34:38,280
+In what way is it not self-contained now?
+
+431
+00:34:38,440 --> 00:34:42,400
+Did you build it in Wasmtime all in the
+same directory hierarchy?
+
+432
+00:34:42,960 --> 00:34:46,540
+Yeah, yeah. Oh, that maybe wasn't a
+wonderful idea.
+
+433
+00:34:46,660 --> 00:34:51,080
+Right, but I think I can make it
+independent.
+
+434
+00:34:52,370 --> 00:34:53,690
+I mean, self-contained.
+
+435
+00:34:55,090 --> 00:34:55,610
+But
+
+436
+00:34:57,400 --> 00:35:01,520
+if I want to make it public, I mean,
+
+437
+00:35:09,370 --> 00:35:15,210
+I think it
+
+438
+00:35:15,210 --> 00:35:20,370
+would be a kindness to Angela if she could
+use it to generate files.
+
+439
+00:35:20,710 --> 00:35:24,850
+But from her standpoint, where are the
+files?
+
+440
+00:35:26,150 --> 00:35:31,350
+How the files are generated maybe doesn't
+matter so much to her as long as she can
+
+441
+00:35:31,350 --> 00:35:36,590
+stand by her processing of the
+transactional web assembly that comes out.
+
+442
+00:35:37,090 --> 00:35:43,070
+Yeah, I think what she needs more like a
+tool can kind of map produce
+
+443
+00:35:43,070 --> 00:35:48,710
+a bunch of examples for her to test her
+system,
+
+444
+00:35:48,890 --> 00:35:50,730
+right? Yeah, exactly.
+
+445
+00:35:55,430 --> 00:35:59,610
+Yeah, where she can, you know, instead of
+having to write in assembly language,
+
+446
+00:35:59,910 --> 00:36:04,910
+right? She can write in this higher level
+language and have some notion of how it
+
+447
+00:36:04,910 --> 00:36:09,610
+maps down. Now, it's always possible that,
+
+448
+00:36:09,670 --> 00:36:15,660
+you know, each language, every language
+has its own idioms.
+
+449
+00:36:15,980 --> 00:36:19,860
+And it could be that there are patterns.
+
+450
+00:36:22,100 --> 00:36:26,780
+of transactional WebAssembly code that
+your Kotlin thing just isn't going to
+
+451
+00:36:26,780 --> 00:36:31,180
+generate. It doesn't need that pattern for
+what it does.
+
+452
+00:36:31,620 --> 00:36:34,780
+And yet they might be ones that she would
+want to explore.
+
+453
+00:36:35,000 --> 00:36:37,220
+So that's on her to figure that out.
+
+454
+00:36:37,480 --> 00:36:40,350
+If there's, you know...
+
+455
+00:36:41,420 --> 00:36:46,920
+various transactional web assembly that
+she wants to examine and process but that
+
+456
+00:36:46,920 --> 00:36:50,500
+tKotlin can't produce or just doesn't for
+whatever reason.
+
+457
+00:36:50,820 --> 00:36:56,740
+But still, I think it's like, here's this
+thing, it's kind of as is,
+
+458
+00:36:56,800 --> 00:36:57,840
+it does what it does.
+
+459
+00:37:00,020 --> 00:37:05,260
+And you might allow her to just use it
+internally or something.
+
+460
+00:37:05,780 --> 00:37:07,680
+Yeah, I see. Okay.
+
+461
+00:37:08,720 --> 00:37:14,260
+I'll do that. Maybe I can present it maybe
+
+462
+00:37:14,260 --> 00:37:14,780
+tomorrow.
+
+463
+00:37:17,410 --> 00:37:19,410
+I mean, there's stuff already there.
+
+464
+00:37:19,510 --> 00:37:25,430
+I just need to understand it and make it
+self-contained, which is not a lot
+
+465
+00:37:25,430 --> 00:37:25,770
+of work.
+
+466
+00:37:26,630 --> 00:37:32,590
+Now, presumably, it does produce separate
+WebAssembly files, actual
+
+467
+00:37:32,590 --> 00:37:35,230
+files that have the WebAssembly modules in
+them.
+
+468
+00:37:35,270 --> 00:37:35,710
+Is that right?
+
+469
+00:37:36,300 --> 00:37:41,360
+Yes, yes. Okay, and then your Wasmtime
+actually loads those files.
+
+470
+00:37:41,520 --> 00:37:47,140
+So it's not like they're bolted together
+to where there's no WebAssembly file
+
+471
+00:37:47,140 --> 00:37:49,060
+actually produced. No.
+
+472
+00:37:49,780 --> 00:37:53,340
+Okay. Well, I think then, yeah, I mean,
+that's what she needs.
+
+473
+00:37:54,450 --> 00:37:55,030
+Okay.
+
+474
+00:37:58,830 --> 00:38:00,610
+Okay, so... All right.
+
+475
+00:38:00,930 --> 00:38:01,510
+So
+
+476
+00:38:03,460 --> 00:38:05,940
+for my... Well,
+
+477
+00:38:08,250 --> 00:38:10,610
+I haven't reached any... It's
+
+478
+00:38:15,920 --> 00:38:16,540
+more like I...
+
+479
+00:38:17,330 --> 00:38:19,470
+I haven't made much progress yet.
+
+480
+00:38:20,110 --> 00:38:20,710
+Right.
+
+481
+00:38:21,630 --> 00:38:26,890
+Well, you had expressed a desire to work
+on a garbage collector.
+
+482
+00:38:27,290 --> 00:38:27,570
+Yes.
+
+483
+00:38:29,210 --> 00:38:32,170
+And from now,
+
+484
+00:38:33,990 --> 00:38:39,770
+what I can think of for garbage collector
+is to review
+
+485
+00:38:39,770 --> 00:38:45,170
+my current garbage collector design and
+maybe align
+
+486
+00:38:45,170 --> 00:38:47,430
+it into something
+
+487
+00:38:48,390 --> 00:38:53,850
+Something we think is acceptable for our
+
+488
+00:38:54,080 --> 00:38:54,700
+system.
+
+489
+00:38:56,840 --> 00:39:02,560
+If you say, I want to have
+
+490
+00:39:02,560 --> 00:39:08,000
+a garbage collector for some system, maybe
+they will just pick the most simple
+
+491
+00:39:08,000 --> 00:39:08,920
+design.
+
+492
+00:39:11,070 --> 00:39:16,010
+which might not be what we want the
+garbage collector to be.
+
+493
+00:39:17,030 --> 00:39:22,670
+Well, I don't know. I guess the key
+question here
+
+494
+00:39:22,670 --> 00:39:28,480
+is the extent to which the garbage
+collector is part of your
+
+495
+00:39:28,480 --> 00:39:33,720
+thesis product, if you will, part of what
+your dissertation...
+
+496
+00:39:34,000 --> 00:39:38,340
+is looking at producing and in some sense
+evaluating, right?
+
+497
+00:39:38,560 --> 00:39:38,900
+Yeah.
+
+498
+00:39:40,060 --> 00:39:45,300
+Now, I mean, the evaluation might be
+qualitative about the features of the
+system
+
+499
+00:39:45,300 --> 00:39:50,480
+or things like that, or about this ability
+to substitute components and so forth.
+
+500
+00:39:52,350 --> 00:39:56,570
+And then there might be some amount of
+quantitative performance measurement.
+
+501
+00:39:56,870 --> 00:40:02,100
+But depending where you want to be on the
+spectrum and how long you want to spend
+
+502
+00:40:02,100 --> 00:40:03,040
+building stuff,
+
+503
+00:40:03,690 --> 00:40:08,610
+You could just say, well, we'll do a dead
+simple offline garbage collector.
+
+504
+00:40:08,850 --> 00:40:12,970
+So, you know, you shut the system down,
+you got this persistent heap there, you
+
+505
+00:40:12,970 --> 00:40:18,330
+have this offline program that runs
+garbage collection over it and gives you a
+new
+
+506
+00:40:18,330 --> 00:40:22,010
+persistent heap with unreachable stuff
+removed.
+
+507
+00:40:23,500 --> 00:40:28,030
+You know, you could do something like
+that, which...
+
+508
+00:40:29,260 --> 00:40:32,460
+You know, it takes however long it takes
+and produces this thing.
+
+509
+00:40:32,500 --> 00:40:35,320
+If it fails in the middle, you just start
+it over again from the beginning.
+
+510
+00:40:38,270 --> 00:40:42,010
+So, I mean, I don't know, but, you
+
+511
+00:40:42,840 --> 00:40:47,840
+know, a dead simple, non-concurrent
+tracing collector like that,
+
+512
+00:40:48,480 --> 00:40:50,700
+you know, is one way to go.
+
+513
+00:40:51,020 --> 00:40:51,440
+Yeah.
+
+514
+00:40:52,830 --> 00:40:56,330
+So it gives you the ability to run your
+system for a while.
+
+515
+00:40:56,910 --> 00:41:01,890
+shut it down, garbage collected if it's
+getting bloated, and then continue running
+
+516
+00:41:01,890 --> 00:41:02,670
+from that point.
+
+517
+00:41:04,060 --> 00:41:09,980
+It would not really give you the
+opportunity to measure the sort of
+
+518
+00:41:09,980 --> 00:41:15,860
+online garbage collection that people
+might ultimately want in
+
+519
+00:41:15,860 --> 00:41:21,560
+a full blend system. But if GC isn't one
+of the things you're really trying to
+
+520
+00:41:21,560 --> 00:41:24,020
+target and do, then...
+
+521
+00:41:28,240 --> 00:41:30,200
+I think I would find it acceptable.
+
+522
+00:41:34,610 --> 00:41:40,210
+I'm not telling you to do that. I'm just
+saying if you want to minimize work in
+
+523
+00:41:40,210 --> 00:41:42,630
+the GC space, that might be one way to do
+it.
+
+524
+00:41:43,690 --> 00:41:44,910
+Well, okay,
+
+525
+00:41:46,290 --> 00:41:46,910
+here's the thing.
+
+526
+00:41:48,740 --> 00:41:54,560
+I don't think it's going to take too much
+time if it's already kind of like a
+
+527
+00:41:54,560 --> 00:41:56,700
+mature idea. I mean, I
+
+528
+00:41:57,500 --> 00:41:59,260
+think people do a lot of garbage
+collectors.
+
+529
+00:42:02,060 --> 00:42:06,120
+True, but building and debugging
+concurrent GCs can
+
+530
+00:42:07,050 --> 00:42:12,850
+be kind of tricky. Now this, you have the
+advantage that you're
+
+531
+00:42:12,850 --> 00:42:18,110
+working in a transactional world, which
+probably solves a bunch of the concurrency
+
+532
+00:42:18,110 --> 00:42:18,550
+problems.
+
+533
+00:42:20,170 --> 00:42:26,110
+But it puts you in a place where there
+have
+
+534
+00:42:26,110 --> 00:42:30,430
+been very few things where people have
+done
+
+535
+00:42:31,200 --> 00:42:35,420
+Garbage collection in the presence of,
+well, for transactions.
+
+536
+00:42:36,100 --> 00:42:36,780
+Transactions.
+
+537
+00:42:37,600 --> 00:42:40,040
+And also for persistent memory.
+
+538
+00:42:41,200 --> 00:42:45,000
+So you're in a space where there's not a
+lot of prior art.
+
+539
+00:42:47,250 --> 00:42:47,930
+Yeah.
+
+540
+00:42:52,580 --> 00:42:58,290
+So it depends on how well
+
+541
+00:42:58,290 --> 00:43:01,790
+-versed you feel in different GC
+techniques and things like that.
+
+542
+00:43:03,350 --> 00:43:04,030
+And
+
+543
+00:43:05,120 --> 00:43:06,380
+then ways in which you could...
+
+544
+00:43:41,020 --> 00:43:44,320
+Oh, what if the
+
+545
+00:43:45,990 --> 00:43:49,150
+What if that looks like in your mind?
+
+546
+00:43:51,140 --> 00:43:54,020
+Oh, a simple mark sweep compact?
+
+547
+00:43:54,360 --> 00:43:59,810
+I don't know. I mean, the GC you think is
+quite capable.
+
+548
+00:43:59,870 --> 00:44:04,680
+Well, if you just want to do mark sweep,
+
+549
+00:44:04,900 --> 00:44:06,020
+I
+
+550
+00:44:07,590 --> 00:44:09,130
+guess
+
+551
+00:44:12,970 --> 00:44:17,720
+the key thing is you want it to be
+incremental.
+
+552
+00:44:18,180 --> 00:44:18,700
+Yeah.
+
+553
+00:44:19,860 --> 00:44:21,100
+So it's going to...
+
+554
+00:44:22,190 --> 00:44:25,010
+You know, operate, you know, one
+transaction at a time.
+
+555
+00:44:27,220 --> 00:44:30,660
+Conceivably, it could do more than one
+transaction at a time.
+
+556
+00:44:30,740 --> 00:44:32,640
+But let's just think one transaction at a
+time.
+
+557
+00:44:33,140 --> 00:44:37,860
+Each transaction, each GC transaction is
+going to do some increment of work.
+
+558
+00:44:38,520 --> 00:44:41,300
+Well, what is the input state?
+
+559
+00:44:41,460 --> 00:44:42,740
+What is the output state?
+
+560
+00:44:44,080 --> 00:44:48,660
+So GC is going to work on something like a
+
+561
+00:44:48,660 --> 00:44:51,650
+collection of mark bits.
+
+562
+00:44:52,970 --> 00:44:56,890
+stored somewhere. They might be stored in
+the object table.
+
+563
+00:44:57,310 --> 00:45:00,030
+They might be stored separately from the
+object table.
+
+564
+00:45:00,030 --> 00:45:05,910
+Oh, right, right, right. That's the
+incremental you mentioned in
+
+565
+00:45:05,910 --> 00:45:08,270
+our last meeting. Yes.
+
+566
+00:45:08,490 --> 00:45:12,450
+So you've got mark bits and you have a
+work list, right?
+
+567
+00:45:13,600 --> 00:45:17,680
+So the mark will tell you which objects
+you know are reachable, right?
+
+568
+00:45:18,260 --> 00:45:23,380
+The work list tells you which reachable
+objects you haven't looked at their
+
+569
+00:45:23,380 --> 00:45:24,200
+insides yet.
+
+570
+00:45:28,140 --> 00:45:34,080
+And then a unit of work looks at some of
+those objects that you have not looked
+
+571
+00:45:34,080 --> 00:45:39,150
+at yet and marks
+
+572
+00:45:39,890 --> 00:45:42,610
+the things they point to if they're not
+already marked.
+
+573
+00:45:42,770 --> 00:45:46,750
+And if they're not already marked, it puts
+them in the work list.
+
+574
+00:45:47,820 --> 00:45:52,040
+So it's pulling things out of the worklist
+and maybe adding things to the
+
+575
+00:45:52,040 --> 00:45:52,500
+worklist.
+
+576
+00:45:53,330 --> 00:45:59,300
+So one increment is going to do some
+worklist
+
+577
+00:45:59,720 --> 00:46:05,480
+removals, some worklist insertions, and
+set some mark bits.
+
+578
+00:46:08,590 --> 00:46:14,210
+Yeah. Okay. I think I have the scope now.
+
+579
+00:46:14,410 --> 00:46:18,790
+And you keep doing these one after another
+until...
+
+580
+00:46:19,560 --> 00:46:21,400
+The work list is empty. I
+
+581
+00:46:27,450 --> 00:46:29,730
+think I have a scope. So it's more like I
+
+582
+00:46:31,360 --> 00:46:37,000
+need to do an incremental, I mean
+incremental in a sense which
+
+583
+00:46:37,000 --> 00:46:41,300
+is kind of persistent incremental garbage
+collector.
+
+584
+00:46:42,280 --> 00:46:42,840
+Yeah.
+
+585
+00:46:46,050 --> 00:46:50,450
+And presumably there's a knob there you
+turn which is sort of like how big the
+
+586
+00:46:50,450 --> 00:46:52,330
+increments are, right? Yeah.
+
+587
+00:46:53,040 --> 00:46:56,120
+Okay. Yeah, I think that's a good...
+
+588
+00:46:56,840 --> 00:46:59,500
+I think that's a good scope.
+
+589
+00:47:00,640 --> 00:47:04,400
+I'm also relevant for my thesis.
+
+590
+00:47:04,600 --> 00:47:10,560
+It's not like too out of scope. Well, but
+you have to understand things like how
+
+591
+00:47:10,560 --> 00:47:13,060
+this interacts with ongoing transactions.
+
+592
+00:47:13,740 --> 00:47:15,560
+Yeah. So
+
+593
+00:47:16,930 --> 00:47:19,370
+that everything works out right.
+
+594
+00:47:19,760 --> 00:47:21,500
+Right. I
+
+595
+00:47:28,090 --> 00:47:31,470
+would say a tricky thing would have to do
+with...
+
+596
+00:47:37,200 --> 00:47:43,140
+Well, so suppose you've got an ongoing
+transaction and it's writing
+
+597
+00:47:43,550 --> 00:47:49,450
+some object. So that means we have the
+most recent committed version and we
+
+598
+00:47:49,450 --> 00:47:51,870
+have this uncommitted version of the same
+object.
+
+599
+00:47:52,150 --> 00:47:56,710
+And we don't know whether that transaction
+is going to succeed or fail.
+
+600
+00:47:57,750 --> 00:48:03,490
+And if it succeeds, we don't know exactly
+what the state...
+
+601
+00:48:18,110 --> 00:48:21,520
+So something has to be figured out there.
+
+602
+00:48:21,640 --> 00:48:25,140
+You can always look at the latest
+committed version and trace through that.
+
+603
+00:48:25,440 --> 00:48:30,820
+And that covers you if the running
+transaction fails.
+
+604
+00:48:31,930 --> 00:48:34,930
+But let me
+
+605
+00:48:39,220 --> 00:48:40,940
+just think here. I
+
+606
+00:48:43,180 --> 00:48:45,360
+guess we need to convince ourselves.
+
+607
+00:48:46,940 --> 00:48:52,620
+In a transactional world, maybe the
+problem is simpler than it is in the
+ordinary
+
+608
+00:48:52,620 --> 00:48:53,040
+world.
+
+609
+00:48:53,880 --> 00:48:58,320
+So let me state the kind of problem you
+can get in the ordinary world.
+
+610
+00:48:59,080 --> 00:49:04,540
+You've got some nasty mutator which
+
+611
+00:49:04,540 --> 00:49:10,510
+picks up a pointer from inside one object,
+keeps hold of it in
+
+612
+00:49:10,510 --> 00:49:13,450
+its hand, so to speak, in a local variable
+or whatever.
+
+613
+00:49:14,600 --> 00:49:17,620
+zeroes out the pointer in the object it
+took it from.
+
+614
+00:49:18,000 --> 00:49:22,480
+So now we have no heap object pointing to
+this object, let's say.
+
+615
+00:49:23,100 --> 00:49:26,780
+And then at some later time, it takes and
+stores that pointer into some other
+
+616
+00:49:26,780 --> 00:49:30,260
+object. But it stores it into an object
+you already looked at.
+
+617
+00:49:33,100 --> 00:49:36,600
+That's kind of the nasty case for a
+concurrent garbage collector,
+
+618
+00:49:37,900 --> 00:49:43,180
+where the nasty mutator has moved this
+pointer around behind your back, and so
+you
+
+619
+00:49:43,180 --> 00:49:43,700
+miss it.
+
+620
+00:49:44,180 --> 00:49:47,320
+and the object gets reclaimed when it
+should be kept.
+
+621
+00:49:48,120 --> 00:49:53,790
+So systems put in various sorts of read
+and write
+
+622
+00:49:53,790 --> 00:49:56,510
+barriers to make sure that that doesn't
+happen.
+
+623
+00:49:56,750 --> 00:50:00,830
+Now in the transactional world, we've got
+read and write barriers just sort of
+
+624
+00:50:00,830 --> 00:50:04,110
+built into the transaction-ness of it,
+right?
+
+625
+00:50:04,290 --> 00:50:07,950
+If something gets modified, you get a new
+object created.
+
+626
+00:50:08,780 --> 00:50:09,340
+Right.
+
+627
+00:50:11,540 --> 00:50:12,100
+So...
+
+628
+00:50:14,960 --> 00:50:17,720
+That way, I guess, someone can't
+
+629
+00:50:18,520 --> 00:50:20,940
+zap
+
+630
+00:50:21,830 --> 00:50:23,690
+an object that you can't see.
+
+631
+00:50:23,810 --> 00:50:25,910
+I mean, if you look
+
+632
+00:50:27,000 --> 00:50:32,400
+at objects from before this transaction
+that's trying to move the pointer behind
+
+633
+00:50:32,400 --> 00:50:35,380
+your back, you're going to see the pointer
+sitting in one object, right?
+
+634
+00:50:35,640 --> 00:50:37,600
+If you look at the state before that
+transaction.
+
+635
+00:50:37,860 --> 00:50:41,360
+If you look at the state after the
+transaction commits, you're going to see
+it in
+
+636
+00:50:41,360 --> 00:50:43,600
+a different object. But you'll still see
+it.
+
+637
+00:50:49,710 --> 00:50:53,010
+You can't zero out the slot to where you
+can't see it because you can always see
+
+638
+00:50:53,010 --> 00:50:54,750
+the previous version there, right?
+
+639
+00:50:55,030 --> 00:50:56,970
+I don't know if I'm being clear.
+
+640
+00:50:57,410 --> 00:50:59,670
+Yeah, I think I have a general idea.
+
+641
+00:51:03,750 --> 00:51:05,630
+So, and
+
+642
+00:51:06,910 --> 00:51:12,630
+then of course, you know, probably what
+you would say is any objects
+
+643
+00:51:12,630 --> 00:51:15,970
+created and persisted during
+
+644
+00:51:17,890 --> 00:51:21,310
+a GC increment or something like that.
+
+645
+00:51:23,010 --> 00:51:24,450
+will be assumed live.
+
+646
+00:51:29,280 --> 00:51:29,920
+And
+
+647
+00:51:32,700 --> 00:51:37,440
+conceivably, you could say, well,
+
+648
+00:51:37,640 --> 00:51:43,610
+it's a little more complicated, but you
+could enlist the assistance
+
+649
+00:51:43,610 --> 00:51:49,550
+of committing transactions to do some
+stuff or tell you some stuff about
+
+650
+00:51:49,550 --> 00:51:54,290
+what they modified or the new objects they
+created or whatever that might impact
+
+651
+00:51:54,290 --> 00:51:54,590
+GC.
+
+652
+00:51:58,000 --> 00:52:02,400
+If you just keep around all the objects
+they wrote during
+
+653
+00:52:06,050 --> 00:52:11,760
+your increment or whatever, then anything
+they put into those
+
+654
+00:52:11,760 --> 00:52:17,240
+objects either has to be a reference to
+another new object or it has to be a
+
+655
+00:52:17,240 --> 00:52:18,320
+pointer that was around before.
+
+656
+00:52:19,320 --> 00:52:21,320
+So you're not going to lose any pointers.
+
+657
+00:52:28,720 --> 00:52:34,580
+So, though a new object might point to an
+old one, they can't kill off the last
+
+658
+00:52:34,580 --> 00:52:37,080
+pointer to the old one without
+
+659
+00:52:39,860 --> 00:52:42,020
+creating a new version, right?
+
+660
+00:52:42,520 --> 00:52:48,360
+And you, anyway, so I think suitable
+coordination
+
+661
+00:52:48,710 --> 00:52:53,870
+will prevent the nasty cases from
+happening just because transactions are
+these
+
+662
+00:52:53,870 --> 00:52:54,770
+atomic things.
+
+663
+00:52:55,770 --> 00:52:57,530
+Yeah, so
+
+664
+00:52:59,190 --> 00:53:02,950
+supposedly be a little bit easier than...
+
+665
+00:53:03,510 --> 00:53:04,630
+And then more tradition.
+
+666
+00:53:05,840 --> 00:53:08,400
+Well, I think it might be.
+
+667
+00:53:08,600 --> 00:53:09,340
+Right.
+
+668
+00:53:11,840 --> 00:53:17,430
+So this might be what we call a snapshot
+at the beginning style
+
+669
+00:53:17,430 --> 00:53:23,350
+collector. That is, it's essentially
+working off the state
+
+670
+00:53:23,350 --> 00:53:28,510
+of the world when the GC round was
+started.
+
+671
+00:53:28,980 --> 00:53:29,720
+Okay.
+
+672
+00:53:30,950 --> 00:53:32,570
+And it'll keep...
+
+673
+00:53:33,160 --> 00:53:37,840
+It'll tend to keep things that were
+reachable then, plus anything
+
+674
+00:53:37,840 --> 00:53:39,980
+allocated after that.
+
+675
+00:53:43,620 --> 00:53:49,160
+So things allocated during that round of
+GC won't be reclaimed until the next
+
+676
+00:53:49,160 --> 00:53:50,870
+round. Yeah.
+
+677
+00:53:52,000 --> 00:53:57,200
+So the GC is like having an epoch.
+
+678
+00:53:58,540 --> 00:54:01,060
+An epoch, yeah. An epoch.
+
+679
+00:54:01,440 --> 00:54:03,220
+Yeah. Yeah.
+
+680
+00:54:05,350 --> 00:54:07,010
+Now it might be that...
+
+681
+00:54:08,940 --> 00:54:14,180
+Well, if you've got this incremental style
+GC, it might work
+
+682
+00:54:14,180 --> 00:54:19,910
+based on the state of the world at the
+beginning of a particular increment,
+
+683
+00:54:20,130 --> 00:54:24,590
+if you will. But I think that probably
+
+684
+00:54:25,290 --> 00:54:30,920
+still all the objects allocated during the
+whole cycle
+
+685
+00:54:30,920 --> 00:54:33,220
+have to be kept until the next cycle.
+
+686
+00:54:35,400 --> 00:54:37,900
+Now, this is just for...
+
+687
+00:54:38,910 --> 00:54:40,770
+what amounts to a mark sweep GC.
+
+688
+00:54:40,990 --> 00:54:46,690
+Anyway, so what we've described allows you
+to do marking and determine
+
+689
+00:54:46,690 --> 00:54:50,030
+what objects you're going to treat as
+live.
+
+690
+00:54:52,390 --> 00:54:57,290
+Now reclaiming space is a different
+matter.
+
+691
+00:54:57,720 --> 00:55:02,580
+What we had talked about doing it on a
+block by block basis.
+
+692
+00:55:08,460 --> 00:55:14,460
+If in one GC cycle you determine that some
+block doesn't have many
+
+693
+00:55:14,460 --> 00:55:19,880
+objects in it and you want to clear that
+block out,
+
+694
+00:55:20,080 --> 00:55:21,100
+you
+
+695
+00:55:21,970 --> 00:55:24,270
+can mark
+
+696
+00:55:25,390 --> 00:55:27,190
+that block for
+
+697
+00:55:28,920 --> 00:55:32,060
+you to get organized to evacuate.
+
+698
+00:55:32,320 --> 00:55:34,120
+Oh, I guess, well, no, you have object
+table.
+
+699
+00:55:34,420 --> 00:55:40,100
+So, and at the end of a GC
+
+700
+00:55:40,100 --> 00:55:41,640
+cycle, you're going to have these mark
+bits.
+
+701
+00:55:42,350 --> 00:55:44,610
+which let you find the live objects.
+
+702
+00:55:44,830 --> 00:55:49,570
+So you can say, if I have a block that
+doesn't have many objects in it, I can
+then
+
+703
+00:55:49,570 --> 00:55:54,510
+run a little transaction that
+
+704
+00:55:54,540 --> 00:56:00,490
+copies those objects to a new block and
+updates the
+
+705
+00:56:00,490 --> 00:56:01,090
+object table.
+
+706
+00:56:03,840 --> 00:56:04,320
+So
+
+707
+00:56:07,200 --> 00:56:12,400
+that's something that would be your
+sweeping equivalent.
+
+708
+00:56:13,310 --> 00:56:15,110
+And then you get back whole blocks.
+
+709
+00:56:22,630 --> 00:56:28,390
+You could end up with conflicts there
+where some user
+
+710
+00:56:28,390 --> 00:56:32,890
+transaction is trying to update the same
+object that you're trying to copy.
+
+711
+00:56:33,780 --> 00:56:37,540
+There might be some way around that
+because
+
+712
+00:56:38,820 --> 00:56:44,340
+when you're making a copy the contents are
+the same and the only
+
+713
+00:56:44,340 --> 00:56:49,890
+issue is that the transaction trying to
+make a new
+
+714
+00:56:49,890 --> 00:56:51,890
+different copy of the object
+
+715
+00:56:52,650 --> 00:56:56,730
+You just have to make sure it's looking at
+the right place or that it'll put the
+
+716
+00:56:56,730 --> 00:56:59,490
+right thing back into the object table
+entry or whatever.
+
+717
+00:57:01,080 --> 00:57:06,590
+I think that can be worked out to where
+other transactions
+
+718
+00:57:06,590 --> 00:57:08,650
+don't have to conflict with what you're
+doing.
+
+719
+00:57:10,030 --> 00:57:10,470
+Right.
+
+720
+00:57:15,060 --> 00:57:19,110
+So I think that can work with an object
+table scheme.
+
+721
+00:57:19,310 --> 00:57:24,480
+Anyway, but there's details there to get
+figured out and to see if the algorithm
+
+722
+00:57:24,480 --> 00:57:25,020
+is correct.
+
+723
+00:57:29,070 --> 00:57:32,630
+It's the sort of thing where, personally,
+
+724
+00:57:33,440 --> 00:57:37,180
+I would have more confidence in it if it
+got model checked.
+
+725
+00:57:40,360 --> 00:57:44,380
+But that's a whole other can of worms,
+doing model checking.
+
+726
+00:57:46,790 --> 00:57:47,270
+Anyhow.
+
+727
+00:57:50,530 --> 00:57:53,630
+But I think there's loads of other stuff
+for you to do before that.
+
+728
+00:57:53,990 --> 00:57:58,250
+Now, there's more sophisticated
+collectors, like LXR, for example.
+
+729
+00:57:58,550 --> 00:58:03,370
+But I think just doing an incremental mark
+sweep, like
+
+730
+00:58:04,200 --> 00:58:04,980
+we just described.
+
+731
+00:58:06,510 --> 00:58:11,610
+is probably reasonable for your thesis.
+
+732
+00:58:13,160 --> 00:58:18,540
+It's probably one of the least complicated
+incremental transactional collectors
+
+733
+00:58:18,540 --> 00:58:19,580
+you could come up with.
+
+734
+00:58:20,560 --> 00:58:21,240
+Sorry,
+
+735
+00:58:24,900 --> 00:58:29,450
+you mean like LXR or...
+
+736
+00:58:29,450 --> 00:58:31,530
+No, no, what we were just talking about.
+
+737
+00:58:31,970 --> 00:58:33,050
+Okay, I see.
+
+738
+00:58:34,380 --> 00:58:38,560
+I have a little bit of an ulterior motive
+here in that...
+
+739
+00:58:39,920 --> 00:58:45,700
+Richard Jones and perhaps I working with
+him might want to look at more advanced,
+
+740
+00:58:45,920 --> 00:58:51,560
+more complicated algorithms in this space,
+separate from what you're doing
+
+741
+00:58:51,560 --> 00:58:52,540
+in your thesis.
+
+742
+00:58:56,700 --> 00:59:02,460
+So you might have some better idea about
+how to do
+
+743
+00:59:02,460 --> 00:59:02,740
+this?
+
+744
+00:59:03,790 --> 00:59:08,410
+Well, I don't know about better
+necessarily, but LXR is an interesting
+algorithm.
+
+745
+00:59:08,690 --> 00:59:13,350
+It would be interesting to see what
+happens if you try to use it in the
+persistent
+
+746
+00:59:13,350 --> 00:59:18,970
+universe. I see. And, you know, maybe it
+works well, maybe it doesn't.
+
+747
+00:59:18,990 --> 00:59:22,150
+I don't really know. That would be
+something you want to do.
+
+748
+00:59:24,610 --> 00:59:28,750
+Yes, but I don't want to take something
+away from you if you really want to do it.
+
+749
+00:59:28,890 --> 00:59:30,630
+Well, I'll just see if...
+
+750
+00:59:33,320 --> 00:59:39,280
+Well, I'll just do this simple, I mean, a
+basic
+
+751
+00:59:39,280 --> 00:59:43,480
+garbage collector will be interesting
+enough.
+
+752
+00:59:44,420 --> 00:59:45,960
+Yeah, I
+
+753
+00:59:48,010 --> 00:59:52,570
+mean, I think it would be fine to say,
+okay, you implemented this incremental
+
+754
+00:59:52,570 --> 00:59:57,850
+collector and maybe you played around
+tuning it a little bit and you have a
+little
+
+755
+00:59:57,850 --> 01:00:00,730
+bit of evaluation that, you know, might.
+
+756
+01:00:11,960 --> 01:00:17,300
+It's hard to
+
+757
+01:00:18,160 --> 01:00:20,840
+say until you build it and see how it
+acts.
+
+758
+01:00:21,880 --> 01:00:26,920
+Just knowing whether this is a space where
+
+759
+01:00:26,920 --> 01:00:28,860
+doing more work
+
+760
+01:00:30,840 --> 01:00:31,880
+Well,
+
+761
+01:00:48,350 --> 01:00:53,820
+I'll just start from the most basic kind
+and
+
+762
+01:00:54,330 --> 01:00:58,510
+see how I can reach from there.
+
+763
+01:01:00,310 --> 01:01:01,350
+So
+
+764
+01:01:02,440 --> 01:01:08,220
+there are two things I can look
+
+765
+01:01:08,220 --> 01:01:08,560
+at.
+
+766
+01:01:09,400 --> 01:01:12,210
+The garbage collector and
+
+767
+01:01:13,890 --> 01:01:19,830
+Well, first is the Kotlin toolchain for
+
+768
+01:01:19,830 --> 01:01:22,090
+Angela and the garbage collector.
+
+769
+01:01:23,690 --> 01:01:29,510
+So I think I may be not able to make much
+progress on the garbage
+
+770
+01:01:29,510 --> 01:01:31,810
+collector tomorrow, but I think I can.
+
+771
+01:01:31,990 --> 01:01:35,130
+No, I wouldn't think. I mean, it's only a
+day away.
+
+772
+01:01:35,410 --> 01:01:36,050
+But I will.
+
+773
+01:01:37,640 --> 01:01:42,480
+But I think I should be able to provide
+something for Angela tomorrow.
+
+774
+01:01:43,180 --> 01:01:43,740
+Okay.
+
+775
+01:01:46,020 --> 01:01:49,550
+Let me just look what's
+
+776
+01:01:50,700 --> 01:01:52,620
+going on next
+
+777
+01:01:54,220 --> 01:01:55,820
+week and all. Yeah. Okay.
+
+778
+01:01:59,770 --> 01:02:03,150
+Right. Okay. So, I don't know.
+
+779
+01:02:03,170 --> 01:02:04,770
+Do you feel about done for today?
+
+780
+01:02:05,450 --> 01:02:08,850
+Yeah. I think it's too good to work.
+
+781
+01:02:09,930 --> 01:02:15,270
+Okay, shall I schedule this same meeting
+next week?
+
+782
+01:02:16,950 --> 01:02:17,490
+Yeah.
+
+783
+01:02:18,380 --> 01:02:23,620
+Okay, so I've got you down for 3.30 on
+Wednesday the 21st.
+
+784
+01:02:24,240 --> 01:02:28,480
+I'm just realizing I'm going to have to
+move Bo Chen's meeting on the Tuesday, but
+
+785
+01:02:28,480 --> 01:02:30,080
+that's between him and me.
+
+786
+01:02:32,160 --> 01:02:33,240
+Okay, cool.
+
+787
+01:02:35,810 --> 01:02:39,770
+Right, so I guess I'll see you tomorrow
+evening about 8?
+
+788
+01:02:39,890 --> 01:02:40,350
+Yeah.
+
+789
+01:02:41,640 --> 01:02:43,650
+Okay. All right. Full speed ahead.
+
+790
+01:02:43,970 --> 01:02:44,450
+Okay.
+
+791
+01:02:45,340 --> 01:02:46,520
+Bye for now. Bye.
+

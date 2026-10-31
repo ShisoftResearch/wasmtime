@@ -1,0 +1,17 @@
+{
+  "recording": "2026-10-28 15-29-24.mp4",
+  "segments": 149,
+  "words": 8353,
+  "subtitle_cues": 693,
+  "first_segment_start": 0.4,
+  "last_segment_end": 5134.06,
+  "trailing_seconds": 9.129312499999287,
+  "monotonic_segments": true,
+  "word_timestamps_within_segment": true,
+  "source_unchanged_during_asr": true,
+  "device": "cuda",
+  "gpu": "NVIDIA GeForce RTX 5090",
+  "source_sha256": "3aa1dd88d2869910e9bfa5ee6ab2b84f09b2ec6263e4b95f73213a1f2313aae5",
+  "manual_full_audio_review": false,
+  "script": "/home/shisoft/.cache/wasmtime-meeting-transcriptions/2026-10-28/transcribe_gpu.py"
+}

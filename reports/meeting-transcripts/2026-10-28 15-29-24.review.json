@@ -1,0 +1,3038 @@
+{
+  "kind": "automatic second ASR decode of a sparse-text technical passage, not manual verification",
+  "device": "cuda",
+  "model": "large-v3",
+  "batching": false,
+  "clip_start": 4040.0,
+  "clip_length": 160.0,
+  "segments": [
+    {
+      "id": 1,
+      "seek": 0,
+      "start": 0.0,
+      "end": 12.14,
+      "text": " Then, when you follow that reference, you know, to look at and set a mark bit, most of the time, you're going to find an unmarked object.",
+      "tokens": [
+        50365,
+        1396,
+        11,
+        562,
+        291,
+        1524,
+        300,
+        6408,
+        11,
+        291,
+        458,
+        11,
+        281,
+        574,
+        412,
+        293,
+        992,
+        257,
+        1491,
+        857,
+        11,
+        881,
+        295,
+        264,
+        565,
+        11,
+        291,
+        434,
+        516,
+        281,
+        915,
+        364,
+        517,
+        5638,
+        292,
+        2657,
+        13,
+        50981
+      ],
+      "avg_logprob": -0.14893195636664766,
+      "compression_ratio": 1.7654320987654322,
+      "no_speech_prob": 0.00739288330078125,
+      "words": [
+        {
+          "start": 0.0,
+          "end": 0.44,
+          "word": " Then,",
+          "probability": 0.619140625
+        },
+        {
+          "start": 0.44,
+          "end": 1.9,
+          "word": " when",
+          "probability": 0.998046875
+        },
+        {
+          "start": 1.9,
+          "end": 2.06,
+          "word": " you",
+          "probability": 1.0
+        },
+        {
+          "start": 2.06,
+          "end": 2.32,
+          "word": " follow",
+          "probability": 0.99951171875
+        },
+        {
+          "start": 2.32,
+          "end": 2.54,
+          "word": " that",
+          "probability": 0.99951171875
+        },
+        {
+          "start": 2.54,
+          "end": 2.94,
+          "word": " reference,",
+          "probability": 0.99951171875
+        },
+        {
+          "start": 3.26,
+          "end": 4.96,
+          "word": " you",
+          "probability": 0.66455078125
+        },
+        {
+          "start": 4.96,
+          "end": 5.4,
+          "word": " know,",
+          "probability": 0.99951171875
+        },
+        {
+          "start": 5.4,
+          "end": 5.52,
+          "word": " to",
+          "probability": 0.9990234375
+        },
+        {
+          "start": 5.52,
+          "end": 5.94,
+          "word": " look",
+          "probability": 1.0
+        },
+        {
+          "start": 5.94,
+          "end": 6.08,
+          "word": " at",
+          "probability": 0.998046875
+        },
+        {
+          "start": 6.08,
+          "end": 6.32,
+          "word": " and",
+          "probability": 0.9873046875
+        },
+        {
+          "start": 6.32,
+          "end": 6.86,
+          "word": " set",
+          "probability": 0.99365234375
+        },
+        {
+          "start": 6.86,
+          "end": 7.06,
+          "word": " a",
+          "probability": 0.99951171875
+        },
+        {
+          "start": 7.06,
+          "end": 7.26,
+          "word": " mark",
+          "probability": 0.5810546875
+        },
+        {
+          "start": 7.26,
+          "end": 7.48,
+          "word": " bit,",
+          "probability": 0.9833984375
+        },
+        {
+          "start": 7.6,
+          "end": 8.12,
+          "word": " most",
+          "probability": 0.99853515625
+        },
+        {
+          "start": 8.12,
+          "end": 8.36,
+          "word": " of",
+          "probability": 1.0
+        },
+        {
+          "start": 8.36,
+          "end": 8.42,
+          "word": " the",
+          "probability": 1.0
+        },
+        {
+          "start": 8.42,
+          "end": 8.9,
+          "word": " time,",
+          "probability": 1.0
+        },
+        {
+          "start": 8.9,
+          "end": 10.18,
+          "word": " you're",
+          "probability": 0.997802734375
+        },
+        {
+          "start": 10.18,
+          "end": 10.28,
+          "word": " going",
+          "probability": 0.98291015625
+        },
+        {
+          "start": 10.28,
+          "end": 10.46,
+          "word": " to",
+          "probability": 1.0
+        },
+        {
+          "start": 10.46,
+          "end": 10.96,
+          "word": " find",
+          "probability": 1.0
+        },
+        {
+          "start": 10.96,
+          "end": 11.28,
+          "word": " an",
+          "probability": 1.0
+        },
+        {
+          "start": 11.28,
+          "end": 11.82,
+          "word": " unmarked",
+          "probability": 0.9996744791666666
+        },
+        {
+          "start": 11.82,
+          "end": 12.14,
+          "word": " object.",
+          "probability": 0.99951171875
+        }
+      ],
+      "temperature": 0,
+      "recording_start": 4040.0,
+      "recording_end": 4052.14
+    },
+    {
+      "id": 2,
+      "seek": 0,
+      "start": 14.11,
+      "end": 23.43,
+      "text": " If most objects only have one reference to them, then when you follow a reference to an object, most of the time, it's not going to be marked.",
+      "tokens": [
+        51008,
+        759,
+        881,
+        6565,
+        787,
+        362,
+        472,
+        6408,
+        281,
+        552,
+        11,
+        550,
+        562,
+        291,
+        1524,
+        257,
+        6408,
+        281,
+        364,
+        2657,
+        11,
+        881,
+        295,
+        264,
+        565,
+        11,
+        309,
+        311,
+        406,
+        516,
+        281,
+        312,
+        12658,
+        13,
+        51465
+      ],
+      "avg_logprob": -0.14893195636664766,
+      "compression_ratio": 1.7654320987654322,
+      "no_speech_prob": 0.00739288330078125,
+      "words": [
+        {
+          "start": 14.11,
+          "end": 14.55,
+          "word": " If",
+          "probability": 0.990234375
+        },
+        {
+          "start": 14.55,
+          "end": 14.73,
+          "word": " most",
+          "probability": 1.0
+        },
+        {
+          "start": 14.73,
+          "end": 14.99,
+          "word": " objects",
+          "probability": 0.998046875
+        },
+        {
+          "start": 14.99,
+          "end": 15.19,
+          "word": " only",
+          "probability": 0.99951171875
+        },
+        {
+          "start": 15.19,
+          "end": 15.35,
+          "word": " have",
+          "probability": 1.0
+        },
+        {
+          "start": 15.35,
+          "end": 15.51,
+          "word": " one",
+          "probability": 1.0
+        },
+        {
+          "start": 15.51,
+          "end": 15.81,
+          "word": " reference",
+          "probability": 1.0
+        },
+        {
+          "start": 15.81,
+          "end": 15.99,
+          "word": " to",
+          "probability": 1.0
+        },
+        {
+          "start": 15.99,
+          "end": 16.25,
+          "word": " them,",
+          "probability": 1.0
+        },
+        {
+          "start": 16.27,
+          "end": 16.33,
+          "word": " then",
+          "probability": 0.99853515625
+        },
+        {
+          "start": 16.33,
+          "end": 16.45,
+          "word": " when",
+          "probability": 0.99951171875
+        },
+        {
+          "start": 16.45,
+          "end": 16.57,
+          "word": " you",
+          "probability": 1.0
+        },
+        {
+          "start": 16.57,
+          "end": 16.81,
+          "word": " follow",
+          "probability": 1.0
+        },
+        {
+          "start": 16.81,
+          "end": 16.95,
+          "word": " a",
+          "probability": 1.0
+        },
+        {
+          "start": 16.95,
+          "end": 17.19,
+          "word": " reference",
+          "probability": 1.0
+        },
+        {
+          "start": 17.19,
+          "end": 17.39,
+          "word": " to",
+          "probability": 1.0
+        },
+        {
+          "start": 17.39,
+          "end": 17.53,
+          "word": " an",
+          "probability": 1.0
+        },
+        {
+          "start": 17.53,
+          "end": 17.83,
+          "word": " object,",
+          "probability": 1.0
+        },
+        {
+          "start": 18.03,
+          "end": 18.51,
+          "word": " most",
+          "probability": 0.99951171875
+        },
+        {
+          "start": 18.51,
+          "end": 18.61,
+          "word": " of",
+          "probability": 1.0
+        },
+        {
+          "start": 18.61,
+          "end": 18.67,
+          "word": " the",
+          "probability": 1.0
+        },
+        {
+          "start": 18.67,
+          "end": 19.07,
+          "word": " time,",
+          "probability": 1.0
+        },
+        {
+          "start": 19.11,
+          "end": 22.57,
+          "word": " it's",
+          "probability": 0.9990234375
+        },
+        {
+          "start": 22.57,
+          "end": 22.77,
+          "word": " not",
+          "probability": 1.0
+        },
+        {
+          "start": 22.77,
+          "end": 22.89,
+          "word": " going",
+          "probability": 1.0
+        },
+        {
+          "start": 22.89,
+          "end": 23.01,
+          "word": " to",
+          "probability": 1.0
+        },
+        {
+          "start": 23.01,
+          "end": 23.09,
+          "word": " be",
+          "probability": 1.0
+        },
+        {
+          "start": 23.09,
+          "end": 23.43,
+          "word": " marked.",
+          "probability": 0.99951171875
+        }
+      ],
+      "temperature": 0,
+      "recording_start": 4054.11,
+      "recording_end": 4063.43
+    },
+    {
+      "id": 3,
+      "seek": 0,
+      "start": 25.5,
+      "end": 25.94,
+      "text": " Yeah.",
+      "tokens": [
+        51508,
+        865,
+        13,
+        51516
+      ],
+      "avg_logprob": -0.14893195636664766,
+      "compression_ratio": 1.7654320987654322,
+      "no_speech_prob": 0.00739288330078125,
+      "words": [
+        {
+          "start": 25.5,
+          "end": 25.94,
+          "word": " Yeah.",
+          "probability": 0.9306640625
+        }
+      ],
+      "temperature": 0,
+      "recording_start": 4065.5,
+      "recording_end": 4065.94
+    },
+    {
+      "id": 4,
+      "seek": 2296,
+      "start": 29.16,
+      "end": 38.08,
+      "text": " So, you know, that suggests, you know, biasing your marking design toward that performance point.",
+      "tokens": [
+        50365,
+        407,
+        11,
+        291,
+        458,
+        11,
+        300,
+        13409,
+        11,
+        291,
+        458,
+        11,
+        3228,
+        3349,
+        428,
+        25482,
+        1715,
+        7361,
+        300,
+        3389,
+        935,
+        13,
+        50899
+      ],
+      "avg_logprob": -0.11471225188510252,
+      "compression_ratio": 1.8009259259259258,
+      "no_speech_prob": 0.0004107952117919922,
+      "words": [
+        {
+          "start": 29.16,
+          "end": 29.6,
+          "word": " So,",
+          "probability": 0.52587890625
+        },
+        {
+          "start": 29.6,
+          "end": 30.04,
+          "word": " you",
+          "probability": 0.63671875
+        },
+        {
+          "start": 31.64,
+          "end": 31.98,
+          "word": " know,",
+          "probability": 0.99951171875
+        },
+        {
+          "start": 31.98,
+          "end": 32.08,
+          "word": " that",
+          "probability": 0.99560546875
+        },
+        {
+          "start": 32.08,
+          "end": 32.4,
+          "word": " suggests,",
+          "probability": 0.93798828125
+        },
+        {
+          "start": 32.66,
+          "end": 32.92,
+          "word": " you",
+          "probability": 0.99560546875
+        },
+        {
+          "start": 32.92,
+          "end": 33.06,
+          "word": " know,",
+          "probability": 0.9990234375
+        },
+        {
+          "start": 33.06,
+          "end": 34.08,
+          "word": " biasing",
+          "probability": 0.987060546875
+        },
+        {
+          "start": 34.08,
+          "end": 34.4,
+          "word": " your",
+          "probability": 0.99658203125
+        },
+        {
+          "start": 34.4,
+          "end": 35.28,
+          "word": " marking",
+          "probability": 0.9921875
+        },
+        {
+          "start": 35.28,
+          "end": 35.92,
+          "word": " design",
+          "probability": 0.99853515625
+        },
+        {
+          "start": 35.92,
+          "end": 36.98,
+          "word": " toward",
+          "probability": 0.91552734375
+        },
+        {
+          "start": 36.98,
+          "end": 37.22,
+          "word": " that",
+          "probability": 0.99951171875
+        },
+        {
+          "start": 37.22,
+          "end": 37.58,
+          "word": " performance",
+          "probability": 0.99951171875
+        },
+        {
+          "start": 37.58,
+          "end": 38.08,
+          "word": " point.",
+          "probability": 0.9990234375
+        }
+      ],
+      "temperature": 0,
+      "recording_start": 4069.16,
+      "recording_end": 4078.08
+    },
+    {
+      "id": 5,
+      "seek": 2296,
+      "start": 40.14,
+      "end": 53.14,
+      "text": " You know, I just think, if that's true, if most objects only have one reference to them, and that happens to be true in lots of object graphs, there can be a few objects that have lots and lots of pointers to them, but that's less common.",
+      "tokens": [
+        51000,
+        509,
+        458,
+        11,
+        286,
+        445,
+        519,
+        11,
+        498,
+        300,
+        311,
+        2074,
+        11,
+        498,
+        881,
+        6565,
+        787,
+        362,
+        472,
+        6408,
+        281,
+        552,
+        11,
+        293,
+        300,
+        2314,
+        281,
+        312,
+        2074,
+        294,
+        3195,
+        295,
+        2657,
+        24877,
+        11,
+        456,
+        393,
+        312,
+        257,
+        1326,
+        6565,
+        300,
+        362,
+        3195,
+        293,
+        3195,
+        295,
+        44548,
+        281,
+        552,
+        11,
+        457,
+        300,
+        311,
+        1570,
+        2689,
+        13,
+        51651
+      ],
+      "avg_logprob": -0.11471225188510252,
+      "compression_ratio": 1.8009259259259258,
+      "no_speech_prob": 0.0004107952117919922,
+      "words": [
+        {
+          "start": 40.14,
+          "end": 40.58,
+          "word": " You",
+          "probability": 0.61865234375
+        },
+        {
+          "start": 40.58,
+          "end": 40.64,
+          "word": " know,",
+          "probability": 0.99658203125
+        },
+        {
+          "start": 40.7,
+          "end": 40.72,
+          "word": " I",
+          "probability": 0.64013671875
+        },
+        {
+          "start": 40.72,
+          "end": 40.88,
+          "word": " just",
+          "probability": 0.951171875
+        },
+        {
+          "start": 40.88,
+          "end": 41.02,
+          "word": " think,",
+          "probability": 0.9990234375
+        },
+        {
+          "start": 41.06,
+          "end": 41.28,
+          "word": " if",
+          "probability": 0.9931640625
+        },
+        {
+          "start": 41.28,
+          "end": 41.62,
+          "word": " that's",
+          "probability": 0.998779296875
+        },
+        {
+          "start": 41.62,
+          "end": 41.82,
+          "word": " true,",
+          "probability": 1.0
+        },
+        {
+          "start": 41.9,
+          "end": 42.14,
+          "word": " if",
+          "probability": 0.998046875
+        },
+        {
+          "start": 42.14,
+          "end": 42.32,
+          "word": " most",
+          "probability": 0.99951171875
+        },
+        {
+          "start": 42.32,
+          "end": 42.64,
+          "word": " objects",
+          "probability": 0.99853515625
+        },
+        {
+          "start": 42.64,
+          "end": 42.84,
+          "word": " only",
+          "probability": 0.9990234375
+        },
+        {
+          "start": 42.84,
+          "end": 43.08,
+          "word": " have",
+          "probability": 1.0
+        },
+        {
+          "start": 43.08,
+          "end": 43.26,
+          "word": " one",
+          "probability": 0.9990234375
+        },
+        {
+          "start": 43.26,
+          "end": 43.58,
+          "word": " reference",
+          "probability": 1.0
+        },
+        {
+          "start": 43.58,
+          "end": 43.82,
+          "word": " to",
+          "probability": 1.0
+        },
+        {
+          "start": 43.82,
+          "end": 44.06,
+          "word": " them,",
+          "probability": 0.99951171875
+        },
+        {
+          "start": 44.12,
+          "end": 44.44,
+          "word": " and",
+          "probability": 0.998046875
+        },
+        {
+          "start": 44.44,
+          "end": 44.58,
+          "word": " that",
+          "probability": 0.96337890625
+        },
+        {
+          "start": 44.58,
+          "end": 45.62,
+          "word": " happens",
+          "probability": 0.99951171875
+        },
+        {
+          "start": 45.62,
+          "end": 45.76,
+          "word": " to",
+          "probability": 1.0
+        },
+        {
+          "start": 45.76,
+          "end": 45.8,
+          "word": " be",
+          "probability": 1.0
+        },
+        {
+          "start": 45.8,
+          "end": 45.98,
+          "word": " true",
+          "probability": 1.0
+        },
+        {
+          "start": 45.98,
+          "end": 46.16,
+          "word": " in",
+          "probability": 0.99755859375
+        },
+        {
+          "start": 46.16,
+          "end": 46.36,
+          "word": " lots",
+          "probability": 1.0
+        },
+        {
+          "start": 46.36,
+          "end": 46.52,
+          "word": " of",
+          "probability": 1.0
+        },
+        {
+          "start": 46.52,
+          "end": 46.82,
+          "word": " object",
+          "probability": 0.99609375
+        },
+        {
+          "start": 46.82,
+          "end": 47.06,
+          "word": " graphs,",
+          "probability": 0.998046875
+        },
+        {
+          "start": 47.28,
+          "end": 47.96,
+          "word": " there",
+          "probability": 0.99951171875
+        },
+        {
+          "start": 47.96,
+          "end": 48.16,
+          "word": " can",
+          "probability": 0.99951171875
+        },
+        {
+          "start": 48.16,
+          "end": 48.48,
+          "word": " be",
+          "probability": 1.0
+        },
+        {
+          "start": 48.48,
+          "end": 48.64,
+          "word": " a",
+          "probability": 1.0
+        },
+        {
+          "start": 48.64,
+          "end": 48.84,
+          "word": " few",
+          "probability": 0.99951171875
+        },
+        {
+          "start": 48.84,
+          "end": 49.22,
+          "word": " objects",
+          "probability": 0.99951171875
+        },
+        {
+          "start": 49.22,
+          "end": 49.44,
+          "word": " that",
+          "probability": 0.99951171875
+        },
+        {
+          "start": 49.44,
+          "end": 49.58,
+          "word": " have",
+          "probability": 1.0
+        },
+        {
+          "start": 49.58,
+          "end": 49.8,
+          "word": " lots",
+          "probability": 0.99951171875
+        },
+        {
+          "start": 49.8,
+          "end": 49.98,
+          "word": " and",
+          "probability": 0.99267578125
+        },
+        {
+          "start": 49.98,
+          "end": 50.08,
+          "word": " lots",
+          "probability": 1.0
+        },
+        {
+          "start": 50.08,
+          "end": 50.24,
+          "word": " of",
+          "probability": 1.0
+        },
+        {
+          "start": 50.24,
+          "end": 50.48,
+          "word": " pointers",
+          "probability": 0.99853515625
+        },
+        {
+          "start": 50.48,
+          "end": 50.7,
+          "word": " to",
+          "probability": 0.99951171875
+        },
+        {
+          "start": 50.7,
+          "end": 50.92,
+          "word": " them,",
+          "probability": 1.0
+        },
+        {
+          "start": 50.98,
+          "end": 51.34,
+          "word": " but",
+          "probability": 0.99951171875
+        },
+        {
+          "start": 51.34,
+          "end": 52.6,
+          "word": " that's",
+          "probability": 0.998046875
+        },
+        {
+          "start": 52.6,
+          "end": 52.74,
+          "word": " less",
+          "probability": 1.0
+        },
+        {
+          "start": 52.74,
+          "end": 53.14,
+          "word": " common.",
+          "probability": 1.0
+        }
+      ],
+      "temperature": 0,
+      "recording_start": 4080.14,
+      "recording_end": 4093.14
+    },
+    {
+      "id": 6,
+      "seek": 2296,
+      "start": 54.2,
+      "end": 55.62,
+      "text": " You know, they're less common.",
+      "tokens": [
+        51703,
+        509,
+        458,
+        11,
+        436,
+        434,
+        1570,
+        2689,
+        13,
+        51774
+      ],
+      "avg_logprob": -0.11471225188510252,
+      "compression_ratio": 1.8009259259259258,
+      "no_speech_prob": 0.0004107952117919922,
+      "words": [
+        {
+          "start": 54.2,
+          "end": 54.64,
+          "word": " You",
+          "probability": 0.9931640625
+        },
+        {
+          "start": 54.64,
+          "end": 54.78,
+          "word": " know,",
+          "probability": 1.0
+        },
+        {
+          "start": 54.78,
+          "end": 55.14,
+          "word": " they're",
+          "probability": 0.997314453125
+        },
+        {
+          "start": 55.14,
+          "end": 55.36,
+          "word": " less",
+          "probability": 0.99951171875
+        },
+        {
+          "start": 55.36,
+          "end": 55.62,
+          "word": " common.",
+          "probability": 0.99951171875
+        }
+      ],
+      "temperature": 0,
+      "recording_start": 4094.2,
+      "recording_end": 4095.62
+    },
+    {
+      "id": 7,
+      "seek": 2296,
+      "start": 55.7,
+      "end": 56.42,
+      "text": " They tend to be rare.",
+      "tokens": [
+        51778,
+        814,
+        3928,
+        281,
+        312,
+        5892,
+        13,
+        51814
+      ],
+      "avg_logprob": -0.11471225188510252,
+      "compression_ratio": 1.8009259259259258,
+      "no_speech_prob": 0.0004107952117919922,
+      "words": [
+        {
+          "start": 55.7,
+          "end": 55.78,
+          "word": " They",
+          "probability": 0.99951171875
+        },
+        {
+          "start": 55.78,
+          "end": 55.94,
+          "word": " tend",
+          "probability": 0.99951171875
+        },
+        {
+          "start": 55.94,
+          "end": 56.06,
+          "word": " to",
+          "probability": 1.0
+        },
+        {
+          "start": 56.06,
+          "end": 56.14,
+          "word": " be",
+          "probability": 1.0
+        },
+        {
+          "start": 56.14,
+          "end": 56.42,
+          "word": " rare.",
+          "probability": 0.9990234375
+        }
+      ],
+      "temperature": 0,
+      "recording_start": 4095.7,
+      "recording_end": 4096.42
+    },
+    {
+      "id": 8,
+      "seek": 5184,
+      "start": 56.42,
+      "end": 69.28,
+      "text": " But in any case, if that's true, then you're going to be accessing the object table entry in order to get to the object contents to trace the pointers going out.",
+      "tokens": [
+        50365,
+        583,
+        294,
+        604,
+        1389,
+        11,
+        498,
+        300,
+        311,
+        2074,
+        11,
+        550,
+        291,
+        434,
+        516,
+        281,
+        312,
+        26440,
+        264,
+        2657,
+        3199,
+        8729,
+        294,
+        1668,
+        281,
+        483,
+        281,
+        264,
+        2657,
+        15768,
+        281,
+        13508,
+        264,
+        44548,
+        516,
+        484,
+        13,
+        51015
+      ],
+      "avg_logprob": -0.10962701901312798,
+      "compression_ratio": 1.669767441860465,
+      "no_speech_prob": 0.005138397216796875,
+      "words": [
+        {
+          "start": 56.42,
+          "end": 56.96,
+          "word": " But",
+          "probability": 0.80126953125
+        },
+        {
+          "start": 56.96,
+          "end": 57.22,
+          "word": " in",
+          "probability": 0.9521484375
+        },
+        {
+          "start": 57.22,
+          "end": 57.4,
+          "word": " any",
+          "probability": 0.99951171875
+        },
+        {
+          "start": 57.4,
+          "end": 57.78,
+          "word": " case,",
+          "probability": 0.99951171875
+        },
+        {
+          "start": 57.8,
+          "end": 58.42,
+          "word": " if",
+          "probability": 0.9990234375
+        },
+        {
+          "start": 58.42,
+          "end": 58.72,
+          "word": " that's",
+          "probability": 0.998046875
+        },
+        {
+          "start": 58.72,
+          "end": 58.96,
+          "word": " true,",
+          "probability": 1.0
+        },
+        {
+          "start": 59.22,
+          "end": 59.52,
+          "word": " then",
+          "probability": 0.998046875
+        },
+        {
+          "start": 59.52,
+          "end": 61.28,
+          "word": " you're",
+          "probability": 0.990234375
+        },
+        {
+          "start": 61.28,
+          "end": 61.32,
+          "word": " going",
+          "probability": 0.982421875
+        },
+        {
+          "start": 61.32,
+          "end": 61.46,
+          "word": " to",
+          "probability": 0.99951171875
+        },
+        {
+          "start": 61.46,
+          "end": 62.46,
+          "word": " be",
+          "probability": 0.9990234375
+        },
+        {
+          "start": 62.46,
+          "end": 63.38,
+          "word": " accessing",
+          "probability": 1.0
+        },
+        {
+          "start": 63.38,
+          "end": 63.74,
+          "word": " the",
+          "probability": 0.984375
+        },
+        {
+          "start": 63.74,
+          "end": 64.0,
+          "word": " object",
+          "probability": 0.9541015625
+        },
+        {
+          "start": 64.0,
+          "end": 64.24,
+          "word": " table",
+          "probability": 0.99658203125
+        },
+        {
+          "start": 64.24,
+          "end": 64.5,
+          "word": " entry",
+          "probability": 0.99951171875
+        },
+        {
+          "start": 64.5,
+          "end": 65.1,
+          "word": " in",
+          "probability": 0.99462890625
+        },
+        {
+          "start": 65.1,
+          "end": 65.32,
+          "word": " order",
+          "probability": 1.0
+        },
+        {
+          "start": 65.32,
+          "end": 65.56,
+          "word": " to",
+          "probability": 1.0
+        },
+        {
+          "start": 65.56,
+          "end": 66.02,
+          "word": " get",
+          "probability": 1.0
+        },
+        {
+          "start": 66.02,
+          "end": 66.2,
+          "word": " to",
+          "probability": 0.99951171875
+        },
+        {
+          "start": 66.2,
+          "end": 66.34,
+          "word": " the",
+          "probability": 1.0
+        },
+        {
+          "start": 66.34,
+          "end": 66.74,
+          "word": " object",
+          "probability": 0.9990234375
+        },
+        {
+          "start": 66.74,
+          "end": 67.28,
+          "word": " contents",
+          "probability": 0.99853515625
+        },
+        {
+          "start": 67.28,
+          "end": 67.96,
+          "word": " to",
+          "probability": 0.9951171875
+        },
+        {
+          "start": 67.96,
+          "end": 68.26,
+          "word": " trace",
+          "probability": 0.99951171875
+        },
+        {
+          "start": 68.26,
+          "end": 68.46,
+          "word": " the",
+          "probability": 0.99951171875
+        },
+        {
+          "start": 68.46,
+          "end": 68.7,
+          "word": " pointers",
+          "probability": 0.9990234375
+        },
+        {
+          "start": 68.7,
+          "end": 68.92,
+          "word": " going",
+          "probability": 0.99951171875
+        },
+        {
+          "start": 68.92,
+          "end": 69.28,
+          "word": " out.",
+          "probability": 0.99951171875
+        }
+      ],
+      "temperature": 0,
+      "recording_start": 4096.42,
+      "recording_end": 4109.28
+    },
+    {
+      "id": 9,
+      "seek": 5184,
+      "start": 69.58,
+      "end": 69.96,
+      "text": " Yeah.",
+      "tokens": [
+        51045,
+        865,
+        13,
+        51048
+      ],
+      "avg_logprob": -0.10962701901312798,
+      "compression_ratio": 1.669767441860465,
+      "no_speech_prob": 0.005138397216796875,
+      "words": [
+        {
+          "start": 69.58,
+          "end": 69.96,
+          "word": " Yeah.",
+          "probability": 0.10894775390625
+        }
+      ],
+      "temperature": 0,
+      "recording_start": 4109.58,
+      "recording_end": 4109.96
+    },
+    {
+      "id": 10,
+      "seek": 5184,
+      "start": 74.38,
+      "end": 86.38,
+      "text": " So, that suggests that maybe you want to have a bit in the object table entry if you can afford it, if it doesn't get too much in the way of other things.",
+      "tokens": [
+        51060,
+        407,
+        11,
+        300,
+        13409,
+        300,
+        1310,
+        291,
+        528,
+        281,
+        362,
+        257,
+        857,
+        294,
+        264,
+        2657,
+        3199,
+        8729,
+        498,
+        291,
+        393,
+        6157,
+        309,
+        11,
+        498,
+        309,
+        1177,
+        380,
+        483,
+        886,
+        709,
+        294,
+        264,
+        636,
+        295,
+        661,
+        721,
+        13,
+        51666
+      ],
+      "avg_logprob": -0.10962701901312798,
+      "compression_ratio": 1.669767441860465,
+      "no_speech_prob": 0.005138397216796875,
+      "words": [
+        {
+          "start": 74.38,
+          "end": 74.9,
+          "word": " So,",
+          "probability": 0.99267578125
+        },
+        {
+          "start": 75.04,
+          "end": 75.78,
+          "word": " that",
+          "probability": 0.99951171875
+        },
+        {
+          "start": 75.78,
+          "end": 76.2,
+          "word": " suggests",
+          "probability": 0.99951171875
+        },
+        {
+          "start": 76.2,
+          "end": 76.96,
+          "word": " that",
+          "probability": 0.99951171875
+        },
+        {
+          "start": 76.96,
+          "end": 77.42,
+          "word": " maybe",
+          "probability": 0.99853515625
+        },
+        {
+          "start": 77.42,
+          "end": 77.86,
+          "word": " you",
+          "probability": 0.99951171875
+        },
+        {
+          "start": 77.86,
+          "end": 78.16,
+          "word": " want",
+          "probability": 1.0
+        },
+        {
+          "start": 78.16,
+          "end": 78.94,
+          "word": " to",
+          "probability": 1.0
+        },
+        {
+          "start": 78.94,
+          "end": 79.18,
+          "word": " have",
+          "probability": 1.0
+        },
+        {
+          "start": 79.18,
+          "end": 79.4,
+          "word": " a",
+          "probability": 0.99951171875
+        },
+        {
+          "start": 79.4,
+          "end": 80.36,
+          "word": " bit",
+          "probability": 0.99560546875
+        },
+        {
+          "start": 80.36,
+          "end": 80.72,
+          "word": " in",
+          "probability": 1.0
+        },
+        {
+          "start": 80.72,
+          "end": 80.9,
+          "word": " the",
+          "probability": 0.9990234375
+        },
+        {
+          "start": 80.9,
+          "end": 81.38,
+          "word": " object",
+          "probability": 0.9990234375
+        },
+        {
+          "start": 81.38,
+          "end": 81.62,
+          "word": " table",
+          "probability": 0.9990234375
+        },
+        {
+          "start": 81.62,
+          "end": 81.88,
+          "word": " entry",
+          "probability": 0.99951171875
+        },
+        {
+          "start": 81.88,
+          "end": 82.46,
+          "word": " if",
+          "probability": 0.83056640625
+        },
+        {
+          "start": 82.46,
+          "end": 83.06,
+          "word": " you",
+          "probability": 0.98193359375
+        },
+        {
+          "start": 83.06,
+          "end": 83.22,
+          "word": " can",
+          "probability": 1.0
+        },
+        {
+          "start": 83.22,
+          "end": 83.48,
+          "word": " afford",
+          "probability": 1.0
+        },
+        {
+          "start": 83.48,
+          "end": 83.82,
+          "word": " it,",
+          "probability": 1.0
+        },
+        {
+          "start": 83.86,
+          "end": 84.02,
+          "word": " if",
+          "probability": 0.9755859375
+        },
+        {
+          "start": 84.02,
+          "end": 84.18,
+          "word": " it",
+          "probability": 1.0
+        },
+        {
+          "start": 84.18,
+          "end": 84.44,
+          "word": " doesn't",
+          "probability": 1.0
+        },
+        {
+          "start": 84.44,
+          "end": 85.04,
+          "word": " get",
+          "probability": 1.0
+        },
+        {
+          "start": 85.04,
+          "end": 85.2,
+          "word": " too",
+          "probability": 1.0
+        },
+        {
+          "start": 85.2,
+          "end": 85.38,
+          "word": " much",
+          "probability": 1.0
+        },
+        {
+          "start": 85.38,
+          "end": 85.52,
+          "word": " in",
+          "probability": 1.0
+        },
+        {
+          "start": 85.52,
+          "end": 85.6,
+          "word": " the",
+          "probability": 1.0
+        },
+        {
+          "start": 85.6,
+          "end": 85.76,
+          "word": " way",
+          "probability": 1.0
+        },
+        {
+          "start": 85.76,
+          "end": 85.88,
+          "word": " of",
+          "probability": 1.0
+        },
+        {
+          "start": 85.88,
+          "end": 86.06,
+          "word": " other",
+          "probability": 1.0
+        },
+        {
+          "start": 86.06,
+          "end": 86.38,
+          "word": " things.",
+          "probability": 1.0
+        }
+      ],
+      "temperature": 0,
+      "recording_start": 4114.38,
+      "recording_end": 4126.38
+    },
+    {
+      "id": 11,
+      "seek": 5184,
+      "start": 93.27,
+      "end": 96.75,
+      "text": " Now, how do you propose the garbage?",
+      "tokens": [
+        51693,
+        823,
+        11,
+        577,
+        360,
+        291,
+        17421,
+        264,
+        14150,
+        30,
+        51863
+      ],
+      "avg_logprob": -0.10962701901312798,
+      "compression_ratio": 1.669767441860465,
+      "no_speech_prob": 0.005138397216796875,
+      "words": [
+        {
+          "start": 93.27,
+          "end": 93.79,
+          "word": " Now,",
+          "probability": 0.94921875
+        },
+        {
+          "start": 93.85,
+          "end": 94.33,
+          "word": " how",
+          "probability": 0.99951171875
+        },
+        {
+          "start": 94.33,
+          "end": 94.47,
+          "word": " do",
+          "probability": 1.0
+        },
+        {
+          "start": 94.47,
+          "end": 94.59,
+          "word": " you",
+          "probability": 1.0
+        },
+        {
+          "start": 94.59,
+          "end": 94.99,
+          "word": " propose",
+          "probability": 0.9990234375
+        },
+        {
+          "start": 94.99,
+          "end": 96.47,
+          "word": " the",
+          "probability": 0.9599609375
+        },
+        {
+          "start": 96.47,
+          "end": 96.75,
+          "word": " garbage?",
+          "probability": 0.97900390625
+        }
+      ],
+      "temperature": 0,
+      "recording_start": 4133.27,
+      "recording_end": 4136.75
+    },
+    {
+      "id": 12,
+      "seek": 8184,
+      "start": 116.48,
+      "end": 150.0,
+      "text": " Well, you need to look at the object contents, but what's going to tell you what kind of object it is, you know, this is where the fact that you're doing persistent web assembly comes in, because objects are going to have to have a type in them, you know, say, like, you know, I'm a T-struct object, but in fact, my T-struct objects are going to have a type in them, you know, say, like, you know, I'm a T-struct object, but in fact, my T-struct objects are going to have a type in them, you know, say, like, you know, I'm a T-struct object, but in fact, my T-struct objects are going to have a type in them, you know, say, like, you know, I'm a T-struct object, but in fact, my T-struct objects are going to have a type in them, you know, say, like, you know, I'm a",
+      "tokens": [
+        50395,
+        1042,
+        11,
+        291,
+        643,
+        281,
+        574,
+        412,
+        264,
+        2657,
+        15768,
+        11,
+        457,
+        437,
+        311,
+        516,
+        281,
+        980,
+        291,
+        437,
+        733,
+        295,
+        2657,
+        309,
+        307,
+        11,
+        291,
+        458,
+        11,
+        341,
+        307,
+        689,
+        264,
+        1186,
+        300,
+        291,
+        434,
+        884,
+        24315,
+        3670,
+        12103,
+        1487,
+        294,
+        11,
+        570,
+        6565,
+        366,
+        516,
+        281,
+        362,
+        281,
+        362,
+        257,
+        2010,
+        294,
+        552,
+        11,
+        291,
+        458,
+        11,
+        584,
+        11,
+        411,
+        11,
+        291,
+        458,
+        11,
+        286,
+        478,
+        257,
+        314,
+        12,
+        372,
+        1757,
+        2657,
+        11,
+        457,
+        294,
+        1186,
+        11,
+        452,
+        314,
+        12,
+        372,
+        1757,
+        6565,
+        366,
+        516,
+        281,
+        362,
+        257,
+        2010,
+        294,
+        552,
+        11,
+        291,
+        458,
+        11,
+        584,
+        11,
+        411,
+        11,
+        291,
+        458,
+        11,
+        286,
+        478,
+        257,
+        314,
+        12,
+        372,
+        1757,
+        2657,
+        11,
+        457,
+        294,
+        1186,
+        11,
+        452,
+        314,
+        12,
+        372,
+        1757,
+        6565,
+        366,
+        516,
+        281,
+        362,
+        257,
+        2010,
+        294,
+        552,
+        11,
+        291,
+        458,
+        11,
+        584,
+        11,
+        411,
+        11,
+        291,
+        458,
+        11,
+        286,
+        478,
+        257,
+        314,
+        12,
+        372,
+        1757,
+        2657,
+        11,
+        457,
+        294,
+        1186,
+        11,
+        452,
+        314,
+        12,
+        372,
+        1757,
+        6565,
+        366,
+        516,
+        281,
+        362,
+        257,
+        2010,
+        294,
+        552,
+        11,
+        291,
+        458,
+        11,
+        584,
+        11,
+        411,
+        11,
+        291,
+        458,
+        11,
+        286,
+        478,
+        257,
+        314,
+        12,
+        372,
+        1757,
+        2657,
+        11,
+        457,
+        294,
+        1186,
+        11,
+        452,
+        314,
+        12,
+        372,
+        1757,
+        6565,
+        366,
+        516,
+        281,
+        362,
+        257,
+        2010,
+        294,
+        552,
+        11,
+        291,
+        458,
+        11,
+        584,
+        11,
+        411,
+        11,
+        291,
+        458,
+        11,
+        286,
+        478,
+        257
+      ],
+      "avg_logprob": -0.20964124932417422,
+      "compression_ratio": 3.773399014778325,
+      "no_speech_prob": 0.00945281982421875,
+      "words": [
+        {
+          "start": 116.48,
+          "end": 116.92,
+          "word": " Well,",
+          "probability": 0.0009908676147460938
+        },
+        {
+          "start": 119.19,
+          "end": 119.63,
+          "word": " you",
+          "probability": 0.9462890625
+        },
+        {
+          "start": 119.63,
+          "end": 119.79,
+          "word": " need",
+          "probability": 0.978515625
+        },
+        {
+          "start": 119.79,
+          "end": 119.89,
+          "word": " to",
+          "probability": 0.9970703125
+        },
+        {
+          "start": 119.89,
+          "end": 120.03,
+          "word": " look",
+          "probability": 0.9814453125
+        },
+        {
+          "start": 120.03,
+          "end": 120.13,
+          "word": " at",
+          "probability": 0.9873046875
+        },
+        {
+          "start": 120.13,
+          "end": 120.21,
+          "word": " the",
+          "probability": 0.919921875
+        },
+        {
+          "start": 120.21,
+          "end": 120.39,
+          "word": " object",
+          "probability": 0.93115234375
+        },
+        {
+          "start": 120.39,
+          "end": 120.87,
+          "word": " contents,",
+          "probability": 0.94677734375
+        },
+        {
+          "start": 121.03,
+          "end": 121.17,
+          "word": " but",
+          "probability": 0.99267578125
+        },
+        {
+          "start": 121.17,
+          "end": 121.39,
+          "word": " what's",
+          "probability": 0.9794921875
+        },
+        {
+          "start": 121.39,
+          "end": 121.49,
+          "word": " going",
+          "probability": 0.88623046875
+        },
+        {
+          "start": 121.49,
+          "end": 121.63,
+          "word": " to",
+          "probability": 0.9970703125
+        },
+        {
+          "start": 121.63,
+          "end": 121.87,
+          "word": " tell",
+          "probability": 0.99853515625
+        },
+        {
+          "start": 121.87,
+          "end": 122.15,
+          "word": " you",
+          "probability": 0.99755859375
+        },
+        {
+          "start": 122.15,
+          "end": 124.11,
+          "word": " what",
+          "probability": 0.90380859375
+        },
+        {
+          "start": 124.11,
+          "end": 124.73,
+          "word": " kind",
+          "probability": 0.9912109375
+        },
+        {
+          "start": 124.73,
+          "end": 124.89,
+          "word": " of",
+          "probability": 0.99951171875
+        },
+        {
+          "start": 124.89,
+          "end": 125.15,
+          "word": " object",
+          "probability": 0.9951171875
+        },
+        {
+          "start": 125.15,
+          "end": 125.35,
+          "word": " it",
+          "probability": 0.98486328125
+        },
+        {
+          "start": 125.35,
+          "end": 125.59,
+          "word": " is,",
+          "probability": 0.9990234375
+        },
+        {
+          "start": 125.69,
+          "end": 126.67,
+          "word": " you",
+          "probability": 0.57373046875
+        },
+        {
+          "start": 126.67,
+          "end": 126.77,
+          "word": " know,",
+          "probability": 0.9951171875
+        },
+        {
+          "start": 126.81,
+          "end": 127.15,
+          "word": " this",
+          "probability": 0.9921875
+        },
+        {
+          "start": 127.15,
+          "end": 127.37,
+          "word": " is",
+          "probability": 0.9990234375
+        },
+        {
+          "start": 127.37,
+          "end": 127.57,
+          "word": " where",
+          "probability": 0.9990234375
+        },
+        {
+          "start": 127.57,
+          "end": 127.73,
+          "word": " the",
+          "probability": 0.99853515625
+        },
+        {
+          "start": 127.73,
+          "end": 127.97,
+          "word": " fact",
+          "probability": 0.99951171875
+        },
+        {
+          "start": 127.97,
+          "end": 128.15,
+          "word": " that",
+          "probability": 0.9990234375
+        },
+        {
+          "start": 128.15,
+          "end": 128.31,
+          "word": " you're",
+          "probability": 0.99755859375
+        },
+        {
+          "start": 128.31,
+          "end": 128.61,
+          "word": " doing",
+          "probability": 0.9990234375
+        },
+        {
+          "start": 128.61,
+          "end": 129.25,
+          "word": " persistent",
+          "probability": 0.98046875
+        },
+        {
+          "start": 129.25,
+          "end": 129.59,
+          "word": " web",
+          "probability": 0.6923828125
+        },
+        {
+          "start": 129.59,
+          "end": 129.93,
+          "word": " assembly",
+          "probability": 0.9736328125
+        },
+        {
+          "start": 129.93,
+          "end": 130.33,
+          "word": " comes",
+          "probability": 0.99658203125
+        },
+        {
+          "start": 130.33,
+          "end": 130.65,
+          "word": " in,",
+          "probability": 0.99951171875
+        },
+        {
+          "start": 130.73,
+          "end": 131.03,
+          "word": " because",
+          "probability": 0.9970703125
+        },
+        {
+          "start": 131.03,
+          "end": 131.61,
+          "word": " objects",
+          "probability": 0.418212890625
+        },
+        {
+          "start": 131.61,
+          "end": 132.27,
+          "word": " are",
+          "probability": 0.9208984375
+        },
+        {
+          "start": 132.27,
+          "end": 132.39,
+          "word": " going",
+          "probability": 0.9326171875
+        },
+        {
+          "start": 132.39,
+          "end": 132.47,
+          "word": " to",
+          "probability": 0.998046875
+        },
+        {
+          "start": 132.47,
+          "end": 132.57,
+          "word": " have",
+          "probability": 0.99951171875
+        },
+        {
+          "start": 132.57,
+          "end": 132.65,
+          "word": " to",
+          "probability": 0.99755859375
+        },
+        {
+          "start": 132.65,
+          "end": 132.75,
+          "word": " have",
+          "probability": 0.99951171875
+        },
+        {
+          "start": 132.75,
+          "end": 132.87,
+          "word": " a",
+          "probability": 0.998046875
+        },
+        {
+          "start": 132.87,
+          "end": 133.27,
+          "word": " type",
+          "probability": 0.9951171875
+        },
+        {
+          "start": 133.27,
+          "end": 133.53,
+          "word": " in",
+          "probability": 0.990234375
+        },
+        {
+          "start": 133.53,
+          "end": 133.73,
+          "word": " them,",
+          "probability": 0.99365234375
+        },
+        {
+          "start": 139.96,
+          "end": 141.56,
+          "word": " you",
+          "probability": 0.75341796875
+        },
+        {
+          "start": 144.48,
+          "end": 145.42,
+          "word": " know,",
+          "probability": 0.99365234375
+        },
+        {
+          "start": 145.42,
+          "end": 145.62,
+          "word": " say,",
+          "probability": 0.982421875
+        },
+        {
+          "start": 145.68,
+          "end": 145.9,
+          "word": " like,",
+          "probability": 0.9619140625
+        },
+        {
+          "start": 145.9,
+          "end": 146.08,
+          "word": " you",
+          "probability": 0.953125
+        },
+        {
+          "start": 146.08,
+          "end": 146.18,
+          "word": " know,",
+          "probability": 0.99951171875
+        },
+        {
+          "start": 146.18,
+          "end": 146.42,
+          "word": " I'm",
+          "probability": 0.991455078125
+        },
+        {
+          "start": 146.42,
+          "end": 146.52,
+          "word": " a",
+          "probability": 0.99072265625
+        },
+        {
+          "start": 146.52,
+          "end": 146.82,
+          "word": " T",
+          "probability": 0.68896484375
+        },
+        {
+          "start": 146.82,
+          "end": 147.16,
+          "word": "-struct",
+          "probability": 0.59832763671875
+        },
+        {
+          "start": 147.16,
+          "end": 147.7,
+          "word": " object,",
+          "probability": 0.98095703125
+        },
+        {
+          "start": 147.82,
+          "end": 148.8,
+          "word": " but",
+          "probability": 0.99365234375
+        },
+        {
+          "start": 148.8,
+          "end": 149.1,
+          "word": " in",
+          "probability": 0.47802734375
+        },
+        {
+          "start": 149.1,
+          "end": 149.34,
+          "word": " fact,",
+          "probability": 0.99853515625
+        },
+        {
+          "start": 149.34,
+          "end": 149.46,
+          "word": " my",
+          "probability": 0.78515625
+        },
+        {
+          "start": 149.46,
+          "end": 149.74,
+          "word": " T",
+          "probability": 0.609375
+        },
+        {
+          "start": 149.74,
+          "end": 150.0,
+          "word": "-struct",
+          "probability": 0.7257486979166666
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " objects",
+          "probability": 0.0643310546875
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " are",
+          "probability": 0.466064453125
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " going",
+          "probability": 0.17724609375
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " to",
+          "probability": 0.99267578125
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " have",
+          "probability": 0.541015625
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " a",
+          "probability": 0.533203125
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " type",
+          "probability": 0.4296875
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " in",
+          "probability": 0.5400390625
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " them,",
+          "probability": 0.958984375
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " you",
+          "probability": 0.1571044921875
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " know,",
+          "probability": 0.97314453125
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " say,",
+          "probability": 0.024169921875
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " like,",
+          "probability": 0.86572265625
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " you",
+          "probability": 0.74267578125
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " know,",
+          "probability": 0.99560546875
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " I'm",
+          "probability": 0.8994140625
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " a",
+          "probability": 0.9658203125
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " T",
+          "probability": 0.7197265625
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": "-struct",
+          "probability": 0.9832356770833334
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " object,",
+          "probability": 0.9892578125
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " but",
+          "probability": 0.96533203125
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " in",
+          "probability": 0.87890625
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " fact,",
+          "probability": 0.99853515625
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " my",
+          "probability": 0.9580078125
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " T",
+          "probability": 0.97314453125
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": "-struct",
+          "probability": 0.98583984375
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " objects",
+          "probability": 0.82666015625
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " are",
+          "probability": 0.90966796875
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " going",
+          "probability": 0.98193359375
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " to",
+          "probability": 0.99951171875
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " have",
+          "probability": 0.97265625
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " a",
+          "probability": 0.986328125
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " type",
+          "probability": 0.9423828125
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " in",
+          "probability": 0.98291015625
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " them,",
+          "probability": 0.99951171875
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " you",
+          "probability": 0.74072265625
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " know,",
+          "probability": 0.99853515625
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " say,",
+          "probability": 0.57861328125
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " like,",
+          "probability": 0.99658203125
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " you",
+          "probability": 0.9482421875
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " know,",
+          "probability": 1.0
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " I'm",
+          "probability": 0.9931640625
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " a",
+          "probability": 0.9970703125
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " T",
+          "probability": 0.97802734375
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": "-struct",
+          "probability": 0.9977213541666666
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " object,",
+          "probability": 0.95654296875
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " but",
+          "probability": 0.96484375
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " in",
+          "probability": 0.9755859375
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " fact,",
+          "probability": 1.0
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " my",
+          "probability": 0.9873046875
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " T",
+          "probability": 0.9951171875
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": "-struct",
+          "probability": 0.9967447916666666
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " objects",
+          "probability": 0.982421875
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " are",
+          "probability": 0.98779296875
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " going",
+          "probability": 0.99853515625
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " to",
+          "probability": 0.99951171875
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " have",
+          "probability": 0.99853515625
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " a",
+          "probability": 0.9970703125
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " type",
+          "probability": 0.9853515625
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " in",
+          "probability": 0.998046875
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " them,",
+          "probability": 1.0
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " you",
+          "probability": 0.97412109375
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " know,",
+          "probability": 0.99951171875
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " say,",
+          "probability": 0.9296875
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " like,",
+          "probability": 0.998046875
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " you",
+          "probability": 0.98388671875
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " know,",
+          "probability": 1.0
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " I'm",
+          "probability": 0.95654296875
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " a",
+          "probability": 0.99853515625
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " T",
+          "probability": 0.994140625
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": "-struct",
+          "probability": 0.9986979166666666
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " object,",
+          "probability": 0.5302734375
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " but",
+          "probability": 0.982421875
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " in",
+          "probability": 0.99462890625
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " fact,",
+          "probability": 1.0
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " my",
+          "probability": 0.98828125
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " T",
+          "probability": 0.998046875
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": "-struct",
+          "probability": 0.9977213541666666
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " objects",
+          "probability": 0.994140625
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " are",
+          "probability": 0.99365234375
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " going",
+          "probability": 0.9990234375
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " to",
+          "probability": 0.99951171875
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " have",
+          "probability": 0.99951171875
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " a",
+          "probability": 0.9970703125
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " type",
+          "probability": 0.9931640625
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " in",
+          "probability": 0.9990234375
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " them,",
+          "probability": 1.0
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " you",
+          "probability": 0.9873046875
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " know,",
+          "probability": 0.99951171875
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " say,",
+          "probability": 0.9755859375
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " like,",
+          "probability": 0.998046875
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " you",
+          "probability": 0.98583984375
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " know,",
+          "probability": 0.99951171875
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " I'm",
+          "probability": 0.800537109375
+        },
+        {
+          "start": 150.0,
+          "end": 150.0,
+          "word": " a",
+          "probability": 0.99853515625
+        }
+      ],
+      "temperature": 0,
+      "recording_start": 4156.48,
+      "recording_end": 4190.0
+    },
+    {
+      "id": 13,
+      "seek": 11182,
+      "start": 150.0,
+      "end": 159.84,
+      "text": " I have a particular T-struct type. So that means that your objects need a type field. And then the type",
+      "tokens": [
+        50365,
+        286,
+        362,
+        257,
+        1729,
+        314,
+        12,
+        372,
+        1757,
+        2010,
+        13,
+        407,
+        300,
+        1355,
+        300,
+        428,
+        6565,
+        643,
+        257,
+        2010,
+        2519,
+        13,
+        400,
+        550,
+        264,
+        2010,
+        50865
+      ],
+      "avg_logprob": -0.07624162600508758,
+      "compression_ratio": 1.1195652173913044,
+      "no_speech_prob": 0.0,
+      "words": [
+        {
+          "start": 150.0,
+          "end": 150.16,
+          "word": " I",
+          "probability": 0.83642578125
+        },
+        {
+          "start": 150.16,
+          "end": 150.24,
+          "word": " have",
+          "probability": 0.9892578125
+        },
+        {
+          "start": 150.24,
+          "end": 150.28,
+          "word": " a",
+          "probability": 0.99609375
+        },
+        {
+          "start": 150.28,
+          "end": 150.54,
+          "word": " particular",
+          "probability": 0.9794921875
+        },
+        {
+          "start": 150.54,
+          "end": 150.78,
+          "word": " T",
+          "probability": 0.009033203125
+        },
+        {
+          "start": 150.78,
+          "end": 151.1,
+          "word": "-struct",
+          "probability": 0.4516194661458333
+        },
+        {
+          "start": 151.1,
+          "end": 151.48,
+          "word": " type.",
+          "probability": 0.97021484375
+        },
+        {
+          "start": 153.34,
+          "end": 153.82,
+          "word": " So",
+          "probability": 0.646484375
+        },
+        {
+          "start": 153.82,
+          "end": 153.94,
+          "word": " that",
+          "probability": 0.95068359375
+        },
+        {
+          "start": 153.94,
+          "end": 154.14,
+          "word": " means",
+          "probability": 0.9990234375
+        },
+        {
+          "start": 154.14,
+          "end": 154.36,
+          "word": " that",
+          "probability": 0.98681640625
+        },
+        {
+          "start": 154.36,
+          "end": 154.54,
+          "word": " your",
+          "probability": 0.9970703125
+        },
+        {
+          "start": 154.54,
+          "end": 154.88,
+          "word": " objects",
+          "probability": 0.986328125
+        },
+        {
+          "start": 154.88,
+          "end": 156.3,
+          "word": " need",
+          "probability": 0.98974609375
+        },
+        {
+          "start": 156.3,
+          "end": 156.6,
+          "word": " a",
+          "probability": 0.9990234375
+        },
+        {
+          "start": 156.6,
+          "end": 156.86,
+          "word": " type",
+          "probability": 0.93798828125
+        },
+        {
+          "start": 156.86,
+          "end": 157.14,
+          "word": " field.",
+          "probability": 0.98779296875
+        },
+        {
+          "start": 158.82,
+          "end": 159.3,
+          "word": " And",
+          "probability": 0.98583984375
+        },
+        {
+          "start": 159.3,
+          "end": 159.46,
+          "word": " then",
+          "probability": 0.998046875
+        },
+        {
+          "start": 159.46,
+          "end": 159.62,
+          "word": " the",
+          "probability": 0.9765625
+        },
+        {
+          "start": 159.62,
+          "end": 159.84,
+          "word": " type",
+          "probability": 0.97900390625
+        }
+      ],
+      "temperature": 0,
+      "recording_start": 4190.0,
+      "recording_end": 4199.84
+    }
+  ],
+  "quality_notes": [
+    "Independent decoder recovers the optional suggestion to colocate mark information in the object-table entry around 01:08:34\u201301:08:46.",
+    "The secondary decode repeats type-field wording around 01:09:16; do not use that repetition as a transcript correction. Primary raw ASR remains unchanged."
+  ]
+}

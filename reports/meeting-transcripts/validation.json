@@ -1,0 +1,32 @@
+{
+  "validated_on": "2026-10-21",
+  "recordings": [
+    {
+      "recording": "2026-10-07 15-41-03.mp4",
+      "segments": 176,
+      "subtitle_cues": 1145,
+      "timestamp_validation": "passed",
+      "text_hash_validation": "passed",
+      "nas_sidecar_matches": true,
+      "semantic_audio_verification": "not performed"
+    },
+    {
+      "recording": "2026-10-08 20-05-45.mp4",
+      "segments": 129,
+      "subtitle_cues": 884,
+      "timestamp_validation": "passed",
+      "text_hash_validation": "passed",
+      "nas_sidecar_matches": true,
+      "semantic_audio_verification": "not performed"
+    },
+    {
+      "recording": "2026-10-14 15-38-11.mp4",
+      "segments": 119,
+      "subtitle_cues": 791,
+      "timestamp_validation": "passed",
+      "text_hash_validation": "passed",
+      "nas_sidecar_matches": true,
+      "semantic_audio_verification": "not performed"
+    }
+  ]
+}

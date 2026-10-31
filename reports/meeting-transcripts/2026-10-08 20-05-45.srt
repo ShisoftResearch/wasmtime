@@ -1,0 +1,3949 @@
+1
+00:00:00,210 --> 00:00:01,750
+Let me try sending an email.
+
+2
+00:00:02,030 --> 00:00:03,790
+Oh no, here we go, a text.
+
+3
+00:00:04,940 --> 00:00:06,380
+And Angela is here.
+
+4
+00:00:13,100 --> 00:00:18,520
+Okay, so I was going to suggest, Angela,
+that you
+
+5
+00:00:18,520 --> 00:00:24,310
+give your report and questions and such
+
+6
+00:00:24,310 --> 00:00:29,570
+first. Because I haven't, we didn't meet
+this week, so I'm catching up with you
+
+7
+00:00:29,570 --> 00:00:32,320
+for like three weeks worth or something.
+
+8
+00:00:33,290 --> 00:00:33,810
+Yeah.
+
+9
+00:00:34,330 --> 00:00:39,540
+So I have been doing the, with the help of
+Claude,
+
+10
+00:00:39,620 --> 00:00:45,020
+finished translating the inset benchmark,
+and then
+
+11
+00:00:45,020 --> 00:00:50,880
+beyond that I have not done much for
+research because I've been busy
+
+12
+00:00:50,880 --> 00:00:56,280
+with the class that I'm teaching,
+assignments and such that I've been
+creating,
+
+13
+00:00:56,420 --> 00:01:00,860
+and then preparing the lecture slides and
+such.
+
+14
+00:01:01,220 --> 00:01:02,820
+So I've been teaching them.
+
+15
+00:01:05,640 --> 00:01:10,080
+It seems like the material is entirely up
+to me, so I've been doing encoding,
+
+16
+00:01:10,500 --> 00:01:15,540
+ASCII encoding, and then unsigned numbers,
+and then how to decode.
+
+17
+00:01:16,600 --> 00:01:20,580
+Last week I did a class on compilers.
+
+18
+00:01:23,280 --> 00:01:29,180
+Okay, just explaining to them some of the
+stuff we
+
+19
+00:01:29,180 --> 00:01:30,560
+do in computer science, I guess.
+
+20
+00:01:31,360 --> 00:01:36,440
+Yeah, and every class they suggested that
+we have to make it a group activity.
+
+21
+00:01:37,920 --> 00:01:40,860
+So I've been doing that too.
+
+22
+00:01:41,660 --> 00:01:47,220
+And homeworks, it has to be, the
+suggestion was that rather than it being
+
+23
+00:01:47,220 --> 00:01:52,760
+something, they said make it a reflection
+kind of assignment.
+
+24
+00:01:53,280 --> 00:01:56,940
+So then I can also read the reflection
+that they write.
+
+25
+00:01:59,320 --> 00:02:02,740
+Yeah, well, you know, people from other
+disciplines would make that kind of
+
+26
+00:02:02,740 --> 00:02:07,700
+suggestion. We aren't used to having
+students doing a lot of writing that then
+we
+
+27
+00:02:07,700 --> 00:02:08,480
+have to read.
+
+28
+00:02:09,280 --> 00:02:13,080
+But anyway, but you know, in history and
+English and all that's like the standard
+
+29
+00:02:13,080 --> 00:02:13,420
+mode.
+
+30
+00:02:14,360 --> 00:02:19,040
+Yeah, I also, yeah, I've been learning in
+the process too.
+
+31
+00:02:19,120 --> 00:02:20,200
+I taught them Unicode.
+
+32
+00:02:25,750 --> 00:02:30,030
+Interesting. I knew it was variable length
+encoding, but I did not know exactly
+
+33
+00:02:30,030 --> 00:02:32,550
+how it was done. So that was fun for me.
+
+34
+00:02:34,610 --> 00:02:35,130
+Okay.
+
+35
+00:02:37,800 --> 00:02:41,520
+But getting back to your work on this
+project.
+
+36
+00:02:41,800 --> 00:02:46,720
+So I was talking with Hal in a meeting
+with him yesterday.
+
+37
+00:02:48,490 --> 00:02:53,910
+And I couldn't remember some of the
+details of what you've been up to
+
+38
+00:02:53,910 --> 00:02:59,470
+to relay to him. So you talk about
+translating these inset
+
+39
+00:02:59,470 --> 00:03:00,330
+benchmarks.
+
+40
+00:03:01,790 --> 00:03:06,010
+So what is it you're translating from?
+
+41
+00:03:06,150 --> 00:03:07,850
+So what is it that's already out there?
+
+42
+00:03:08,410 --> 00:03:09,050
+Java.
+
+43
+00:03:10,260 --> 00:03:15,300
+I'm using the source code is in Java and
+then
+
+44
+00:03:15,300 --> 00:03:21,200
+I'm using a compiler called TVM that
+
+45
+00:03:21,200 --> 00:03:23,720
+changes Java to Wasm.
+
+46
+00:03:25,850 --> 00:03:29,010
+Changes it to Wasm? You mean compiles it
+to Wasm?
+
+47
+00:03:29,210 --> 00:03:31,070
+Yeah, compiles it to Wasm.
+
+48
+00:03:31,630 --> 00:03:37,630
+Is it like a Java bytecode to Wasm
+translator or does it work from
+
+49
+00:03:37,630 --> 00:03:40,570
+the source? It works from the source code.
+
+50
+00:03:41,810 --> 00:03:47,520
+Hmm, okay. Yeah, and then it replaces, if
+Java code is using certain
+
+51
+00:03:47,520 --> 00:03:51,800
+libraries, then it uses library from TVM.
+
+52
+00:03:52,260 --> 00:03:57,040
+I mean, there's Wasm translations it does
+for exams.
+
+53
+00:03:58,060 --> 00:04:00,500
+What does TVM stand for?
+
+54
+00:04:01,310 --> 00:04:04,230
+The spelling is T-E-A-V-M.
+
+55
+00:04:04,450 --> 00:04:06,290
+I'm not sure what it stands for, though.
+
+56
+00:04:06,870 --> 00:04:09,390
+Oh, like a cup of tea.
+
+57
+00:04:10,010 --> 00:04:10,610
+Yeah.
+
+58
+00:04:11,730 --> 00:04:13,190
+Huh. All right.
+
+59
+00:04:14,170 --> 00:04:16,330
+Let me just see. So
+
+60
+00:04:20,330 --> 00:04:24,510
+if I just look that up, it's an ahead of
+time compiler for Java bytecode.
+
+61
+00:04:24,790 --> 00:04:26,730
+Right. It doesn't work from source code.
+
+62
+00:04:26,790 --> 00:04:27,810
+It works from bytecode.
+
+63
+00:04:28,990 --> 00:04:34,670
+Okay. So it probably runs the Java source
+compiler to get the bytecode,
+
+64
+00:04:34,770 --> 00:04:36,830
+presumably. Okay. Yeah.
+
+65
+00:04:37,050 --> 00:04:40,730
+It says it emits JavaScript and
+WebAssembly that runs in a browser.
+
+66
+00:04:40,890 --> 00:04:44,070
+Okay. Yeah. Close relative of the
+well-known.
+
+67
+00:04:45,340 --> 00:04:47,980
+GWT, which I'm not familiar with.
+
+68
+00:04:49,760 --> 00:04:50,440
+Anyway.
+
+69
+00:04:52,590 --> 00:04:57,530
+Main difference is TVM does not require
+source code, only compiled class files.
+
+70
+00:04:58,090 --> 00:05:02,970
+Source code is not required to be Java, so
+TVM successfully compiles Kotlin and
+
+71
+00:05:02,970 --> 00:05:06,230
+Scala, because they compiled to bytecode,
+presumably.
+
+72
+00:05:08,940 --> 00:05:09,620
+Okay.
+
+73
+00:05:10,560 --> 00:05:11,240
+Right,
+
+74
+00:05:12,160 --> 00:05:18,100
+and then inset, that's just different
+implementations of a mutable set of
+
+75
+00:05:18,100 --> 00:05:19,160
+integers, right?
+
+76
+00:05:20,790 --> 00:05:24,610
+Like it might be done with a linked list,
+it might be done with a hash table, etc.
+
+77
+00:05:25,210 --> 00:05:27,490
+Yeah, red, black trees, stuff like that.
+
+78
+00:05:30,900 --> 00:05:35,120
+And the first one I did was GCBench.
+
+79
+00:05:35,420 --> 00:05:41,350
+For that, I wrote, and the thing I asked
+Claude to
+
+80
+00:05:41,350 --> 00:05:47,340
+do the same thing for. So for that, what I
+did was I extended binarian with a
+
+81
+00:05:47,340 --> 00:05:48,820
+transactionalization pass.
+
+82
+00:05:50,480 --> 00:05:55,620
+because the output from DVM is regular
+Wasm.
+
+83
+00:05:56,220 --> 00:05:57,300
+Uh-huh, yeah.
+
+84
+00:05:59,050 --> 00:06:03,070
+Okay, so where did Claude come in with the
+int set stuff?
+
+85
+00:06:03,210 --> 00:06:06,590
+Because it sounds like you would just be
+able to compile it.
+
+86
+00:06:07,390 --> 00:06:13,310
+So I said, with Claude, I said just some
+of
+
+87
+00:06:13,310 --> 00:06:16,430
+the steps. So going from Wasm would...
+
+88
+00:06:18,830 --> 00:06:24,830
+source code to Wasm I have and then for
+there's layers in between
+
+89
+00:06:24,830 --> 00:06:30,720
+where I have to let me when I compare I
+get a
+
+90
+00:06:30,720 --> 00:06:35,500
+javascript file and then I get a Wasm file
+
+91
+00:06:35,500 --> 00:06:37,610
+and the
+
+92
+00:06:39,400 --> 00:06:44,640
+To run it, I have to run through the Java
+file, because that's the host for the
+
+93
+00:06:44,640 --> 00:06:45,580
+translated Wasm.
+
+94
+00:06:46,460 --> 00:06:50,240
+So I used... No, no, JavaScript, I would
+think.
+
+95
+00:06:50,400 --> 00:06:52,060
+Yeah, JavaScript, yeah.
+
+96
+00:06:52,180 --> 00:06:54,240
+JavaScript and then Wasm, that's what I
+get.
+
+97
+00:06:54,340 --> 00:06:55,720
+And then JavaScript is the host.
+
+98
+00:06:57,300 --> 00:07:03,140
+Yeah, well, even if we want to run tests
+of
+
+99
+00:07:03,140 --> 00:07:06,400
+the Wasm output of the Virgil compiler,
+for example.
+
+100
+00:07:07,590 --> 00:07:10,810
+We use, what's
+
+101
+00:07:11,680 --> 00:07:14,500
+it called, it's
+
+102
+00:07:16,320 --> 00:07:21,240
+a Node.js type thing. But in any case,
+there's a JavaScript wrapper that
+
+103
+00:07:21,240 --> 00:07:26,740
+loads the Wasm module in and runs it and
+relays the results back out.
+
+104
+00:07:27,930 --> 00:07:33,270
+So anyway, that's a standard way to run
+
+105
+00:07:33,270 --> 00:07:35,990
+WebAssembly. But sure, okay.
+
+106
+00:07:36,940 --> 00:07:39,560
+And Claude helped with some of the
+functions.
+
+107
+00:07:39,680 --> 00:07:43,200
+I just asked it to remove,
+
+108
+00:07:44,300 --> 00:07:49,060
+for example, printing and anything that
+has to do with printing and such.
+
+109
+00:07:50,440 --> 00:07:56,380
+So I ask Claude, anything that can be
+stopped or removed, do that
+
+110
+00:07:56,380 --> 00:07:58,480
+and then run the transactionization path.
+
+111
+00:08:00,000 --> 00:08:05,660
+Okay, so to go from Wasm to transactional
+Wasm.
+
+112
+00:08:06,470 --> 00:08:08,470
+Yeah. You have a two-step process.
+
+113
+00:08:08,810 --> 00:08:14,780
+One is to strip out some things that you
+don't have a sensible
+
+114
+00:08:14,780 --> 00:08:19,300
+translation, a sensible transactional way
+to do, like printing, right?
+
+115
+00:08:20,020 --> 00:08:23,940
+And you use Plod to help make a tool to do
+that.
+
+116
+00:08:24,060 --> 00:08:25,820
+Yeah. Right. Yeah. Okay.
+
+117
+00:08:25,880 --> 00:08:31,810
+And then you run your binary and
+WebAssembly to transactional WebAssembly
+
+118
+00:08:31,810 --> 00:08:32,110
+paths.
+
+119
+00:08:34,640 --> 00:08:36,440
+Yeah. Right. Okay.
+
+120
+00:08:38,250 --> 00:08:43,450
+And then you can take the resulting thing
+and run it using, say, the reference
+
+121
+00:08:43,450 --> 00:08:44,210
+interpreter.
+
+122
+00:08:46,280 --> 00:08:49,480
+Yeah. Yeah. Okay. All right.
+
+123
+00:08:50,600 --> 00:08:52,400
+So Hal, that's what she's doing.
+
+124
+00:08:52,980 --> 00:08:54,500
+If it's of any help to you.
+
+125
+00:08:57,610 --> 00:09:02,610
+He might find it useful or interesting to
+have some transactional Wasm files.
+
+126
+00:09:02,690 --> 00:09:03,190
+I don't know.
+
+127
+00:09:04,470 --> 00:09:07,170
+Yeah. So yesterday,
+
+128
+00:09:08,910 --> 00:09:10,270
+after the meeting,
+
+129
+00:09:11,470 --> 00:09:17,430
+So I follow the clue you gave me about
+this thing called DEUCE.
+
+130
+00:09:20,900 --> 00:09:24,700
+DEUCE is
+
+131
+00:09:24,700 --> 00:09:28,780
+kind
+
+132
+00:09:29,740 --> 00:09:33,680
+of an old-fashioned word for two.
+
+133
+00:09:35,600 --> 00:09:40,900
+So like with playing cards, the one is an
+ace.
+
+134
+00:09:41,810 --> 00:09:43,950
+The two is sometimes called a deuce.
+
+135
+00:09:47,030 --> 00:09:52,730
+But anyway, yeah. And it's related to
+French and Latin words for two.
+
+136
+00:09:52,970 --> 00:09:54,530
+But anyway, not that it matters.
+
+137
+00:09:54,710 --> 00:09:57,890
+But yes, but that's where the name comes
+from.
+
+138
+00:09:57,970 --> 00:10:03,970
+But why they called that benchmark suite
+deuce,
+
+139
+00:10:03,970 --> 00:10:05,770
+I don't know. But anyway, go ahead, deuce.
+
+140
+00:10:05,790 --> 00:10:08,710
+So I followed the clue and I read.
+
+141
+00:10:09,420 --> 00:10:13,940
+I like ChartGPT to port DOOS into
+
+142
+00:10:14,320 --> 00:10:18,330
+my transactional Kotlin
+
+143
+00:10:18,810 --> 00:10:24,170
+and use other test cases in DOOS to
+
+144
+00:10:24,170 --> 00:10:28,450
+test against my engine
+
+145
+00:10:28,960 --> 00:10:32,400
+which I end up
+
+146
+00:10:32,400 --> 00:10:38,310
+fix some of the bugs and
+
+147
+00:10:38,310 --> 00:10:39,950
+then I
+
+148
+00:10:41,250 --> 00:10:44,970
+And also, and I take liberty to
+
+149
+00:10:44,970 --> 00:10:50,970
+define this p, to separate
+
+150
+00:10:50,970 --> 00:10:52,910
+tglobal and pglobal.
+
+151
+00:10:54,590 --> 00:10:59,490
+So right now, so before the tglobal is
+
+152
+00:10:59,490 --> 00:11:02,050
+0x40 something, right?
+
+153
+00:11:02,850 --> 00:11:06,470
+41, 42 for read and write permission.
+
+154
+00:11:06,930 --> 00:11:11,350
+So right now I'm using 50 and 51, 50.
+
+155
+00:11:22,730 --> 00:11:24,780
+I need
+
+156
+00:11:26,340 --> 00:11:30,280
+to
+
+157
+00:11:31,370 --> 00:11:32,930
+look at the encoding we have.
+
+158
+00:11:33,110 --> 00:11:36,950
+I would try to make it where the usage of
+the bits is orthogonal.
+
+159
+00:11:41,470 --> 00:11:43,930
+0x10 bit is already used for something.
+
+160
+00:11:44,130 --> 00:11:49,430
+I wouldn't do 50. I might do 60 if the 20
+bit isn't used, if you see what I mean.
+
+161
+00:11:49,670 --> 00:11:51,530
+Anyway, it'll be an easy fix.
+
+162
+00:11:51,610 --> 00:11:55,310
+It doesn't matter a lot.
+
+163
+00:11:55,670 --> 00:11:55,910
+Right, right.
+
+164
+00:11:57,630 --> 00:12:00,130
+So right now I have
+
+165
+00:12:00,130 --> 00:12:05,250
+transactional
+
+166
+00:12:06,250 --> 00:12:08,270
+but not persistent global.
+
+167
+00:12:09,620 --> 00:12:13,140
+persistent, global, and also
+transactional.
+
+168
+00:12:13,300 --> 00:12:19,140
+So in the Kotlin
+
+169
+00:12:19,550 --> 00:12:22,890
+code, let me
+
+170
+00:12:24,910 --> 00:12:29,570
+see. Okay, maybe let me share the screen
+of mine.
+
+171
+00:12:29,770 --> 00:12:29,930
+Sure.
+
+172
+00:12:37,650 --> 00:12:40,870
+So let me make it bigger.
+
+173
+00:12:47,160 --> 00:12:49,040
+Can you see the text?
+
+174
+00:12:51,510 --> 00:12:54,670
+Yeah, it went away for the moment.
+
+175
+00:12:54,770 --> 00:12:58,350
+It's not back yet. It's probably trying to
+send it through.
+
+176
+00:12:58,550 --> 00:13:00,810
+It displayed for a moment, and now it's
+gone.
+
+177
+00:13:01,090 --> 00:13:01,770
+Now it's gone?
+
+178
+00:13:03,570 --> 00:13:05,850
+Yeah, it's black. It's black.
+
+179
+00:13:06,030 --> 00:13:11,130
+I can see your cursor moving around, and I
+see some kind of choice menu-ish thing
+
+180
+00:13:11,130 --> 00:13:14,010
+in the upper right. Okay, let me try
+again.
+
+181
+00:13:14,210 --> 00:13:16,770
+There, now I see the text again.
+
+182
+00:13:17,110 --> 00:13:18,630
+You see the text again.
+
+183
+00:13:19,850 --> 00:13:20,330
+Yeah.
+
+184
+00:13:21,800 --> 00:13:24,460
+um never mind um let
+
+185
+00:13:25,550 --> 00:13:30,130
+me i can read it you can read it uh yeah
+
+186
+00:13:30,930 --> 00:13:34,810
+okay so you can read it now right not
+
+187
+00:13:36,470 --> 00:13:42,330
+now no it just went away okay okay uh huh
+now you can
+
+188
+00:13:42,330 --> 00:13:43,830
+see it yes
+
+189
+00:13:44,830 --> 00:13:50,750
+okay okay uh okay it's just just uh now
+that's bigger and i can see it
+
+190
+00:13:50,750 --> 00:13:52,990
+okay so it's just um
+
+191
+00:13:55,120 --> 00:13:57,580
+Now I cannot see it. Now I can't.
+
+192
+00:13:58,100 --> 00:14:03,460
+Okay. So in the code, I mean, you can
+define
+
+193
+00:14:03,460 --> 00:14:09,400
+transaction class, which is the type you
+
+194
+00:14:09,400 --> 00:14:12,940
+want it to be accepted as a transaction.
+
+195
+00:14:14,360 --> 00:14:16,960
+No, no, no. We lost your audio there.
+
+196
+00:14:19,520 --> 00:14:21,040
+And we're losing it again.
+
+197
+00:14:21,400 --> 00:14:21,820
+Okay.
+
+198
+00:14:23,600 --> 00:14:24,880
+Video or audio?
+
+199
+00:14:26,310 --> 00:14:26,890
+Audio.
+
+200
+00:14:28,280 --> 00:14:30,220
+I mean, if
+
+201
+00:14:31,310 --> 00:14:34,610
+the video is frozen, it's a screen.
+
+202
+00:14:34,750 --> 00:14:36,090
+We're not going to be able to tell.
+
+203
+00:14:37,630 --> 00:14:38,150
+Okay,
+
+204
+00:14:39,720 --> 00:14:39,880
+okay.
+
+205
+00:14:42,580 --> 00:14:44,380
+And now we have a blank window.
+
+206
+00:14:44,760 --> 00:14:45,040
+Yeah.
+
+207
+00:14:50,800 --> 00:14:52,420
+Okay, let me stop sharing.
+
+208
+00:14:54,860 --> 00:14:56,040
+Okay. Do
+
+209
+00:14:59,340 --> 00:14:59,740
+it again.
+
+210
+00:15:15,310 --> 00:15:16,210
+Okay, now
+
+211
+00:15:20,460 --> 00:15:23,640
+Zoom is bugged out.
+
+212
+00:15:26,850 --> 00:15:28,330
+We're not seeing any share.
+
+213
+00:15:29,050 --> 00:15:31,070
+No, I'm not. I'm not, anyway.
+
+214
+00:15:31,290 --> 00:15:34,170
+I can't share because Zoom is buggy.
+
+215
+00:16:05,650 --> 00:16:08,230
+Okay, now we have you in the meeting
+twice.
+
+216
+00:16:08,410 --> 00:16:12,010
+Yeah. If you're speaking, okay, now I hear
+you again.
+
+217
+00:16:18,920 --> 00:16:19,400
+Okay.
+
+218
+00:16:20,450 --> 00:16:21,730
+Now you can see, right?
+
+219
+00:16:23,090 --> 00:16:28,830
+Yes. Okay, so you can define the...
+
+220
+00:16:32,130 --> 00:16:37,190
+tstruct, something like tstruct with
+transaction class because in Kotlin it's
+
+221
+00:16:37,190 --> 00:16:37,690
+called class.
+
+222
+00:16:40,210 --> 00:16:45,890
+And you can define a global variable
+
+223
+00:16:45,890 --> 00:16:49,790
+in Kotlin and give it like transaction TXN
+persistent.
+
+224
+00:16:51,040 --> 00:16:57,040
+Or there's another tag called TXN global,
+which is
+
+225
+00:16:57,040 --> 00:16:57,640
+not persistent.
+
+226
+00:16:59,950 --> 00:17:05,650
+Okay. So it's also a TXN function,
+transactional function, and
+
+227
+00:17:05,650 --> 00:17:08,570
+in this
+
+228
+00:17:10,390 --> 00:17:14,530
+transaction block,
+
+229
+00:17:14,950 --> 00:17:18,050
+something like this,
+
+230
+00:17:21,390 --> 00:17:22,870
+well, okay,
+
+231
+00:17:24,010 --> 00:17:25,750
+this one might be too long.
+
+232
+00:17:25,910 --> 00:17:28,550
+Let me show something a
+
+233
+00:17:29,670 --> 00:17:30,630
+bit simpler.
+
+234
+00:17:34,500 --> 00:17:40,200
+Well, I see in that Wasm export, I see
+some transaction curly bracket.
+
+235
+00:17:40,420 --> 00:17:42,500
+So those are transaction blocks, I guess.
+
+236
+00:17:42,780 --> 00:17:43,040
+Yeah.
+
+237
+00:17:43,990 --> 00:17:45,950
+Okay, this one is much shorter.
+
+238
+00:17:46,130 --> 00:17:50,200
+So class
+
+239
+00:17:51,510 --> 00:17:56,790
+and function and in the Wasm function,
+
+240
+00:17:57,050 --> 00:18:02,850
+you can do something like obtain a
+reference
+
+241
+00:18:02,850 --> 00:18:03,510
+to
+
+242
+00:18:05,520 --> 00:18:10,520
+to a transactional but not persistent
+object.
+
+243
+00:18:11,200 --> 00:18:12,880
+And this one is like a constructor.
+
+244
+00:18:14,870 --> 00:18:20,390
+So you hold a reference to this ledger
+account object.
+
+245
+00:18:20,750 --> 00:18:24,370
+But it's not on persistent heap.
+
+246
+00:18:24,570 --> 00:18:27,490
+It's on a transactional heap.
+
+247
+00:18:28,370 --> 00:18:29,750
+Yeah, I get that.
+
+248
+00:18:35,690 --> 00:18:40,550
+Okay, these are just grab the instance,
+grab the reference of the object.
+
+249
+00:18:41,390 --> 00:18:47,360
+And then do this like execute payment
+
+250
+00:18:47,360 --> 00:18:50,220
+with payment as a parameter.
+
+251
+00:18:52,200 --> 00:18:58,060
+And basically just do, let
+
+252
+00:18:58,890 --> 00:18:59,270
+me see.
+
+253
+00:19:03,700 --> 00:19:05,940
+Right, do this thing.
+
+254
+00:19:07,180 --> 00:19:13,120
+So, and after that, you can return a
+transactional, transaction block, and
+
+255
+00:19:13,120 --> 00:19:17,820
+a transaction can return anything.
+
+256
+00:19:20,360 --> 00:19:25,100
+Like, it can return a reference to an
+object, it can
+
+257
+00:19:25,100 --> 00:19:28,030
+return a derivative.
+
+258
+00:19:28,470 --> 00:19:31,090
+Well, in this case, it's returning a
+Boolean.
+
+259
+00:19:31,330 --> 00:19:33,010
+Yeah, okay, that's fine.
+
+260
+00:19:34,560 --> 00:19:35,940
+So, that's...
+
+261
+00:19:36,520 --> 00:19:39,260
+I mean, that's a shape of the
+transactional Kotlin.
+
+262
+00:19:40,380 --> 00:19:44,090
+Right. Well, in here, I guess,
+
+263
+00:19:44,310 --> 00:19:46,410
+it's
+
+264
+00:19:48,490 --> 00:19:51,690
+computing a Boolean, but it's invoking
+four
+
+265
+00:19:51,910 --> 00:19:54,510
+functions.
+
+266
+00:19:57,490 --> 00:20:01,370
+on transactional things, which need to be
+executed in a transaction, and it's
+
+267
+00:20:01,370 --> 00:20:06,270
+doing it all in one transaction, so you're
+going to get a consistent read across
+
+268
+00:20:06,270 --> 00:20:09,390
+the source and destination objects.
+
+269
+00:20:09,750 --> 00:20:10,570
+Yes. Okay.
+
+270
+00:20:12,390 --> 00:20:14,710
+Well, that makes sense to me.
+
+271
+00:20:25,670 --> 00:20:30,270
+I would say that as soon as you start
+adding persistent,
+
+272
+00:20:31,100 --> 00:20:33,580
+there ends up
+
+273
+00:20:35,180 --> 00:20:40,670
+You know, a need to define, well, what
+does it mean if you, for example, execute
+
+274
+00:20:40,670 --> 00:20:42,190
+this program more than once?
+
+275
+00:20:43,140 --> 00:20:48,080
+Because persistent means the stuff
+outlives the execution of the whole
+program.
+
+276
+00:20:48,260 --> 00:20:48,600
+Yeah.
+
+277
+00:20:49,730 --> 00:20:52,010
+Right. And you come back to it.
+
+278
+00:20:52,050 --> 00:20:56,590
+So somehow, you know, when you run a
+program, you've got to.
+
+279
+00:20:57,260 --> 00:21:01,340
+It either has to know or you have to tell
+it where the store is, right?
+
+280
+00:21:01,440 --> 00:21:06,760
+And then the store may or may not already
+have the persistent globals in it.
+
+281
+00:21:07,180 --> 00:21:13,140
+So there's a bunch of other stuff, right,
+that ultimately needs to be defined and
+
+282
+00:21:13,140 --> 00:21:16,100
+implemented and executed.
+
+283
+00:21:16,620 --> 00:21:22,500
+So I had started to write some little
+design notes about
+
+284
+00:21:22,500 --> 00:21:24,840
+what that...
+
+285
+00:21:25,450 --> 00:21:27,650
+persistent environment might be like.
+
+286
+00:21:30,620 --> 00:21:34,700
+So that's a whole other thing beyond just
+
+287
+00:21:34,730 --> 00:21:40,610
+being able to run and update the
+persistent store.
+
+288
+00:21:40,830 --> 00:21:41,390
+Yeah,
+
+289
+00:21:42,490 --> 00:21:45,530
+that's something you should think about.
+
+290
+00:21:47,650 --> 00:21:48,710
+Well, exactly.
+
+291
+00:21:52,930 --> 00:21:55,950
+So there
+
+292
+00:21:57,520 --> 00:21:58,640
+are design issues there.
+
+293
+00:22:00,240 --> 00:22:05,120
+What would we want that to look like to be
+useful and so forth and and to make
+
+294
+00:22:05,120 --> 00:22:06,360
+sense and all that?
+
+295
+00:22:07,970 --> 00:22:12,370
+So I so I had started to think about it
+and write some stuff down about
+
+296
+00:22:12,400 --> 00:22:16,680
+You know among other things even just a
+normal
+
+297
+00:22:17,830 --> 00:22:21,210
+Wasm environment, you can load multiple
+modules, right?
+
+298
+00:22:21,430 --> 00:22:24,710
+Yeah. So you load one module and export
+some functions.
+
+299
+00:22:24,910 --> 00:22:28,330
+Then you can load another one that imports
+some of those and then maybe exports
+
+300
+00:22:28,330 --> 00:22:34,130
+others. So you can build up this kind of
+stack of modules, if you will.
+
+301
+00:22:34,410 --> 00:22:38,430
+I mean, in general, it's probably a tree
+or a DAG or something.
+
+302
+00:22:40,220 --> 00:22:41,840
+But it wouldn't have cycles.
+
+303
+00:22:42,100 --> 00:22:44,700
+You're not allowed to have import-export
+cycles.
+
+304
+00:22:45,770 --> 00:22:48,130
+You know, Wasm machine, I don't think.
+
+305
+00:22:50,230 --> 00:22:55,370
+So that already exists, you know, multiple
+modules and so forth.
+
+306
+00:22:55,590 --> 00:23:00,490
+But once you start having these persistent
+variables out there, you
+
+307
+00:23:01,680 --> 00:23:07,480
+start sort of pulling the thread and you
+start wanting to have more and more
+
+308
+00:23:07,480 --> 00:23:13,370
+of the module, the instantiated module,
+really, but
+
+309
+00:23:13,370 --> 00:23:17,130
+more and more of the module embedded in
+the store.
+
+310
+00:23:20,930 --> 00:23:26,110
+So, I mean, one thing is global variables,
+the persistent globals.
+
+311
+00:23:26,190 --> 00:23:29,450
+You need to be able to come back to them,
+so they have to be in the store
+
+312
+00:23:29,450 --> 00:23:35,260
+somewhere. You have to have some way of
+finding and connecting up with them.
+
+313
+00:23:35,560 --> 00:23:38,100
+If you run
+
+314
+00:23:39,220 --> 00:23:42,660
+a program in the future that is using the
+same variable.
+
+315
+00:23:43,520 --> 00:23:48,560
+And you have to have a good definition of
+what same variable means, right?
+
+316
+00:23:51,160 --> 00:23:53,280
+So there's stuff going on with that.
+
+317
+00:23:53,500 --> 00:23:59,440
+But, you know, another thing would be
+you've got your, let's say your Kotlin
+
+318
+00:23:59,440 --> 00:24:02,060
+transaction classes, they translate to T
+structs.
+
+319
+00:24:02,440 --> 00:24:06,300
+Each T struct has a type, a heap type.
+
+320
+00:24:07,900 --> 00:24:13,890
+And so you start putting these objects
+into the persistent
+
+321
+00:24:13,890 --> 00:24:14,370
+heap.
+
+322
+00:24:15,290 --> 00:24:16,670
+How do you...
+
+323
+00:24:17,020 --> 00:24:20,660
+You know, connect up the types if you come
+back and execute again, because your
+
+324
+00:24:20,660 --> 00:24:22,740
+types have to match suitably.
+
+325
+00:24:35,790 --> 00:24:41,710
+It's like, you know, in, you know, how
+does Wasmtime, for
+
+326
+00:24:41,710 --> 00:24:47,310
+example, represent the type of a T struct
+
+327
+00:24:47,310 --> 00:24:49,210
+in the T struct object?
+
+328
+00:24:49,390 --> 00:24:55,330
+Presumably, you know, there's a type in
+there and stuff like that.
+
+329
+00:24:58,820 --> 00:25:03,500
+So the persistent store, you have the
+objects there, they have to say what type
+
+330
+00:25:03,500 --> 00:25:06,630
+they are for you to be able to interpret
+them.
+
+331
+00:25:07,190 --> 00:25:12,170
+Anyway, those types have to make sense if
+you walk away from the store and then
+
+332
+00:25:12,170 --> 00:25:14,470
+come back later. That's all I'm saying.
+
+333
+00:25:15,380 --> 00:25:16,160
+I see.
+
+334
+00:25:18,600 --> 00:25:22,560
+So you mean after it got recovered?
+
+335
+00:25:24,780 --> 00:25:25,260
+Well...
+
+336
+00:25:25,740 --> 00:25:29,840
+Yeah, or, you know, you may just shut
+down.
+
+337
+00:25:29,940 --> 00:25:34,400
+Your program's been running a while, the
+program is done, and then you start up
+
+338
+00:25:34,400 --> 00:25:39,240
+again tomorrow, but, you know, with your
+existing data, not a new blank store.
+
+339
+00:25:40,020 --> 00:25:43,640
+So there's a whole issue of how do I
+connect up to a store?
+
+340
+00:25:44,020 --> 00:25:46,160
+And things
+
+341
+00:25:48,530 --> 00:25:49,970
+like that, you know.
+
+342
+00:25:54,680 --> 00:25:56,620
+And other parts of module.
+
+343
+00:25:56,800 --> 00:25:58,000
+So, for example,
+
+344
+00:25:59,480 --> 00:26:04,290
+To be able to do your method dispatch in a
+class.
+
+345
+00:26:04,510 --> 00:26:10,390
+So I assume that there's a class
+inheritance hierarchy concept
+
+346
+00:26:10,390 --> 00:26:12,270
+here. Is that right? Yeah.
+
+347
+00:26:13,380 --> 00:26:18,980
+Yeah. So that means that, or even without
+that,
+
+348
+00:26:19,120 --> 00:26:24,540
+you have, say, your ledger account impl
+class there.
+
+349
+00:26:27,330 --> 00:26:31,530
+Let's say you have one of those objects in
+your persistent heap and at some future
+
+350
+00:26:31,530 --> 00:26:34,710
+point you want to come in and run the
+balance function on it.
+
+351
+00:26:34,790 --> 00:26:36,770
+You've got to be able to find that
+function.
+
+352
+00:26:42,090 --> 00:26:47,830
+So an interesting question is then do the
+functions start to need to be in the
+
+353
+00:26:47,830 --> 00:26:48,170
+store?
+
+354
+00:26:51,810 --> 00:26:57,810
+Or maybe the types and all of it are just
+set up so that you
+
+355
+00:26:57,810 --> 00:26:58,630
+don't need to do that.
+
+356
+00:27:01,840 --> 00:27:07,600
+For the dispatch, there's probably a table
+used, and by that I mean literally a
+
+357
+00:27:07,600 --> 00:27:12,270
+Wasm table used for dispatch.
+
+358
+00:27:12,770 --> 00:27:14,330
+Am I right? Yeah.
+
+359
+00:27:15,750 --> 00:27:19,530
+And for transactional ones, you probably
+have a T table.
+
+360
+00:27:21,950 --> 00:27:25,930
+So an interesting question is, do those
+tables need to be persistent?
+
+361
+00:27:26,680 --> 00:27:28,520
+Maybe not, but if you...
+
+362
+00:27:29,070 --> 00:27:33,290
+walk away from the store and come back
+tomorrow, you need the tables you're using
+
+363
+00:27:33,290 --> 00:27:36,130
+tomorrow to be consistent with the ones
+you used yesterday.
+
+364
+00:27:37,330 --> 00:27:41,810
+Or invoking the same function doesn't mean
+the right thing.
+
+365
+00:27:42,110 --> 00:27:43,390
+So the
+
+366
+00:27:45,350 --> 00:27:51,010
+table is more like an interface,
+
+367
+00:27:51,390 --> 00:27:51,610
+right?
+
+368
+00:27:54,020 --> 00:27:58,710
+No, it's like a vtable or a method
+dispatch table.
+
+369
+00:27:58,950 --> 00:27:59,230
+Yeah.
+
+370
+00:28:07,730 --> 00:28:12,130
+I need to think under what scenario we
+might need
+
+371
+00:28:12,830 --> 00:28:17,470
+Vtable to be persistent.
+
+372
+00:28:21,530 --> 00:28:24,630
+Well, I mean, maybe you don't.
+
+373
+00:28:24,970 --> 00:28:26,970
+So, well,
+
+374
+00:28:28,030 --> 00:28:30,330
+okay, one place where something like that
+comes up.
+
+375
+00:28:30,970 --> 00:28:31,790
+Maybe not.
+
+376
+00:28:32,340 --> 00:28:38,120
+Those tables exactly. But if you think
+about a WebAssembly module, you have
+
+377
+00:28:38,120 --> 00:28:40,600
+functions. And the functions are given
+numbers.
+
+378
+00:28:40,880 --> 00:28:43,660
+Function 0, function 1, function 2, and so
+forth.
+
+379
+00:28:43,960 --> 00:28:48,880
+Now, if you want to pass around a function
+
+380
+00:28:48,880 --> 00:28:54,160
+as a value you're passing around, and at
+some point later you invoke it.
+
+381
+00:28:54,280 --> 00:28:57,560
+And this is a function you might know.
+
+382
+00:28:58,440 --> 00:29:02,220
+It's shape, you know, the types of
+arguments it takes and types of things it
+
+383
+00:29:02,220 --> 00:29:06,420
+returns. But you don't necessarily know
+which exact function it is.
+
+384
+00:29:06,500 --> 00:29:12,200
+So it's like, I define a global variable
+
+385
+00:29:12,200 --> 00:29:15,200
+of a function and I make it persistent.
+
+386
+00:29:17,310 --> 00:29:21,950
+Let's say. And then various places in your
+program, you may assign different
+
+387
+00:29:21,950 --> 00:29:24,210
+functions to that variable. Yeah, yeah,
+yeah.
+
+388
+00:29:24,490 --> 00:29:25,050
+Okay.
+
+389
+00:29:25,630 --> 00:29:28,950
+And then at some point in the future, you
+want to come back and be able to invoke
+
+390
+00:29:28,950 --> 00:29:34,710
+the function. And WebAssembly, you might
+implement it just
+
+391
+00:29:34,970 --> 00:29:36,130
+using a number.
+
+392
+00:29:37,320 --> 00:29:42,860
+And then to invoke the function, you use
+the number to index a table.
+
+393
+00:29:43,600 --> 00:29:44,080
+I
+
+394
+00:29:46,830 --> 00:29:52,420
+mean, that's kind of what tables were
+originally invented for in WebAssembly
+
+395
+00:29:52,420 --> 00:29:54,860
+anyway, is to be able to have function
+variables.
+
+396
+00:29:58,150 --> 00:30:01,710
+I mean, you can't really have a pointer to
+a function exactly.
+
+397
+00:30:02,170 --> 00:30:06,170
+Not a pointer in the sense that, say, C
+would have a pointer to the code.
+
+398
+00:30:07,010 --> 00:30:11,410
+You can only, in WebAssembly, you can only
+mention functions by their function
+
+399
+00:30:11,410 --> 00:30:11,830
+number.
+
+400
+00:30:16,200 --> 00:30:22,180
+Though, you know, I think there might be
+references to functions, which again are
+
+401
+00:30:22,180 --> 00:30:27,240
+internally probably implemented as just a
+number, which indicates what function
+
+402
+00:30:27,240 --> 00:30:27,560
+number.
+
+403
+00:30:29,140 --> 00:30:33,060
+Of course, it would have to indicate which
+module and which function number,
+
+404
+00:30:33,240 --> 00:30:37,560
+because you can have multiple modules
+loaded, and each one of them defines a
+
+405
+00:30:37,560 --> 00:30:43,420
+collection of function numbers. But in any
+case, there's some way to identify
+
+406
+00:30:43,420 --> 00:30:46,540
+a function, but probably more as a number
+of some kind.
+
+407
+00:30:46,660 --> 00:30:51,640
+You need the number that's saved in that
+persistent variable to make sense when
+
+408
+00:30:51,640 --> 00:30:52,520
+you walk back tomorrow.
+
+409
+00:30:55,090 --> 00:30:55,650
+So
+
+410
+00:30:56,900 --> 00:30:59,080
+that doesn't...
+
+411
+00:31:28,900 --> 00:31:30,820
+Now this
+
+412
+00:31:32,610 --> 00:31:35,930
+is all assuming we're not talking about
+
+413
+00:31:37,870 --> 00:31:40,670
+programmer type evolution, right?
+
+414
+00:31:40,890 --> 00:31:44,210
+That's a whole nother level of complexity,
+right?
+
+415
+00:31:44,370 --> 00:31:49,030
+Where you say, oh, I've got my transaction
+class, for example, and I want to make
+
+416
+00:31:49,030 --> 00:31:54,760
+some changes to it, but still be able
+somehow to use the instances
+
+417
+00:31:54,760 --> 00:31:55,640
+I had before.
+
+418
+00:31:58,940 --> 00:32:00,680
+That's rather more tricky.
+
+419
+00:32:01,480 --> 00:32:05,220
+Or even just making a change to the body
+of a function.
+
+420
+00:32:09,260 --> 00:32:10,680
+So you're kind of replacing
+
+421
+00:32:11,400 --> 00:32:14,840
+A function with another one, you know,
+doing that properly.
+
+422
+00:32:16,380 --> 00:32:18,380
+Anyway, just saying.
+
+423
+00:32:22,640 --> 00:32:28,040
+So anyway, this is a whole rich collection
+of semantic issues
+
+424
+00:32:28,040 --> 00:32:33,480
+that one might want to address in doing a
+sort of full-blown persistent
+
+425
+00:32:33,480 --> 00:32:34,100
+system.
+
+426
+00:32:36,040 --> 00:32:41,680
+You can start asking questions like, do
+executing threads
+
+427
+00:32:41,680 --> 00:32:44,600
+persist? And so forth.
+
+428
+00:32:45,800 --> 00:32:49,280
+Once there's some notion of thread or
+stack or something.
+
+429
+00:32:53,270 --> 00:32:53,670
+Anyhow.
+
+430
+00:32:54,710 --> 00:32:55,110
+Yeah.
+
+431
+00:32:58,080 --> 00:33:01,320
+Right. So I don't know. Maybe we should
+move on to hear from Sean.
+
+432
+00:33:01,520 --> 00:33:05,020
+But I don't know. Did you have particular
+things you wanted to go over?
+
+433
+00:33:05,060 --> 00:33:08,100
+And Angela, for your part as well, do
+
+434
+00:33:09,280 --> 00:33:13,120
+you have... Well, let's just wind back to
+Angela for a second.
+
+435
+00:33:13,200 --> 00:33:18,420
+Angela, do you have a clear notion of what
+you're going to be working on over the
+
+436
+00:33:18,420 --> 00:33:18,800
+next...
+
+437
+00:33:20,010 --> 00:33:23,550
+A couple of weeks. As I recall, you won't
+be available next week because you're
+
+438
+00:33:23,550 --> 00:33:26,750
+traveling. Is that right? No, I'll be here
+next week.
+
+439
+00:33:26,790 --> 00:33:29,170
+The week after, I won't be there.
+
+440
+00:33:30,320 --> 00:33:32,660
+I'll be here. I'll be there for next week.
+
+441
+00:33:32,660 --> 00:33:35,400
+Oh, because I thought you had mentioned
+something like the 14th.
+
+442
+00:33:35,400 --> 00:33:37,380
+The 14th is next week. 16th.
+
+443
+00:33:38,160 --> 00:33:40,380
+16th. Did I say 14th or 16th?
+
+444
+00:33:40,860 --> 00:33:43,280
+Oh, 16th. Oh, okay. That's a Friday.
+
+445
+00:33:43,340 --> 00:33:45,260
+Right. Okay. So, all right.
+
+446
+00:33:45,260 --> 00:33:49,560
+So, so we should plan regular meetings
+next week with you.
+
+447
+00:33:49,640 --> 00:33:55,450
+Okay. That's fine. But was there anything
+you wanted to ask about
+
+448
+00:33:55,450 --> 00:33:57,170
+or do you have a clear plan of work?
+
+449
+00:33:58,070 --> 00:34:00,110
+Yeah, I have clear plan of work.
+
+450
+00:34:01,450 --> 00:34:06,890
+Yeah, I'll work on, I plan to work on, now
+
+451
+00:34:07,340 --> 00:34:09,540
+start work on alias analysis now.
+
+452
+00:34:10,290 --> 00:34:15,290
+Oh, okay, cool. Well, yeah, we can dig
+back into that.
+
+453
+00:34:15,750 --> 00:34:16,350
+Yeah.
+
+454
+00:34:17,210 --> 00:34:18,810
+All right.
+
+455
+00:34:19,650 --> 00:34:20,750
+Yeah, go ahead.
+
+456
+00:34:21,570 --> 00:34:27,510
+I had a question for how, so the program
+that you're showing, transit persistence
+
+457
+00:34:27,510 --> 00:34:33,100
+one, like what is, does your transaction
+Kotlin run it now?
+
+458
+00:34:35,000 --> 00:34:40,230
+Does my transaction of Kotlin, sorry, can
+you say again?
+
+459
+00:34:41,570 --> 00:34:44,410
+Are you able to run the test program that
+you're showing?
+
+460
+00:34:47,440 --> 00:34:48,940
+Yeah, so
+
+461
+00:34:50,220 --> 00:34:55,700
+I can provide you a compiled WebAssembly
+code
+
+462
+00:34:55,700 --> 00:34:58,700
+to be able to run it with
+
+463
+00:34:59,530 --> 00:35:05,390
+a simple transaction.
+
+464
+00:35:06,650 --> 00:35:09,830
+I'm not sure if it's going to run well.
+
+465
+00:35:12,750 --> 00:35:17,970
+I mean, on wizard. If wizard is complete,
+should we also run it?
+
+466
+00:35:20,140 --> 00:35:22,640
+Well, I don't think Angela's been using
+wizard.
+
+467
+00:35:22,840 --> 00:35:25,360
+I'm using the reference interpreter.
+
+468
+00:35:25,800 --> 00:35:27,700
+The reference interpreter. Right, right.
+
+469
+00:35:27,700 --> 00:35:29,540
+Yeah, so how's work, Angela?
+
+470
+00:35:29,620 --> 00:35:34,880
+It's two parts. One is the Kotlin to
+transactional WebAssembly compiler, and
+then
+
+471
+00:35:34,880 --> 00:35:37,300
+there's the extended Wasmtime engine.
+
+472
+00:35:39,020 --> 00:35:44,540
+Okay, so then, Kotlin to transactional
+Wasm compiler,
+
+473
+00:35:44,940 --> 00:35:47,860
+and you're doing that because...
+
+474
+00:35:47,860 --> 00:35:51,500
+Oh, because I just want some...
+
+475
+00:35:51,500 --> 00:35:56,490
+Okay, so Kotlin is the only programming
+language I saw.
+
+476
+00:35:56,630 --> 00:36:01,490
+It natively supports garbage
+
+477
+00:36:02,230 --> 00:36:07,690
+collector and tstruct, that kind of set
+of...
+
+478
+00:36:09,100 --> 00:36:11,580
+code generation by itself.
+
+479
+00:36:11,980 --> 00:36:17,740
+Well, that it supported producing
+WebAssembly code targeting
+
+480
+00:36:17,740 --> 00:36:20,320
+the GC extension. Right, right, right.
+
+481
+00:36:20,460 --> 00:36:26,220
+Okay, I see. I just don't see any other
+
+482
+00:36:26,220 --> 00:36:29,960
+language can do that. So I will pick
+Kotlin.
+
+483
+00:36:33,140 --> 00:36:38,820
+Well, I mean, it sounds like it might be
+useful to Angela to be able
+
+484
+00:36:38,820 --> 00:36:39,320
+to
+
+485
+00:36:39,980 --> 00:36:45,340
+Use your compiler that produces the
+transactional WebAssembly
+
+486
+00:36:45,340 --> 00:36:49,210
+to generate her test programs.
+
+487
+00:36:49,510 --> 00:36:50,390
+Yeah,
+
+488
+00:36:51,610 --> 00:36:53,370
+so you're
+
+489
+00:36:54,680 --> 00:36:57,920
+saying that Kotlin can be compiled to...
+
+490
+00:36:58,600 --> 00:37:03,160
+There's a tool that compiles source code
+in Kotlin to
+
+491
+00:37:03,160 --> 00:37:05,200
+WasmGC?
+
+492
+00:37:06,040 --> 00:37:06,920
+Yeah.
+
+493
+00:37:08,980 --> 00:37:09,860
+Okay.
+
+494
+00:37:10,570 --> 00:37:16,430
+Well, if you go look at TVM, like I did at
+the
+
+495
+00:37:16,430 --> 00:37:22,310
+beginning of the meeting, you'll see that
+it takes
+
+496
+00:37:22,310 --> 00:37:26,430
+Java bytecode and translates it to
+WebAssembly.
+
+497
+00:37:27,010 --> 00:37:28,870
+Yeah, that's the tool I've been using.
+
+498
+00:37:29,110 --> 00:37:31,950
+And then I think Kotlin... No, you were
+using that.
+
+499
+00:37:32,030 --> 00:37:36,890
+So Kotlin directly produces the
+WebAssembly bytecode?
+
+500
+00:37:37,780 --> 00:37:41,480
+Yeah, so it's kind of like official.
+
+501
+00:37:45,360 --> 00:37:49,960
+Because my understanding was at least
+originally Kotlin produced Java bytecode.
+
+502
+00:37:50,490 --> 00:37:55,690
+Yeah, that's right. Okay, but this is an
+additional backend they have?
+
+503
+00:37:55,890 --> 00:38:00,950
+Yes. Or maybe they just plug in a TVM post
+processor, I don't know.
+
+504
+00:38:01,750 --> 00:38:07,010
+Actually, I'm not sure how they do it.
+
+505
+00:38:08,740 --> 00:38:09,440
+Okay.
+
+506
+00:38:13,930 --> 00:38:19,730
+And then you're extending this compiler to
+produce
+
+507
+00:38:19,730 --> 00:38:21,110
+transactional Wasm.
+
+508
+00:38:21,970 --> 00:38:26,330
+Well, I didn't change the compiler itself.
+
+509
+00:38:26,950 --> 00:38:30,770
+I made some kind of extension.
+
+510
+00:38:33,830 --> 00:38:37,880
+What do you mean? I mean, if
+
+511
+00:38:38,710 --> 00:38:41,330
+you run it and it produces your other...
+
+512
+00:38:50,660 --> 00:38:51,420
+I
+
+513
+00:38:53,630 --> 00:38:58,970
+think I did something like a
+transformation, but not sure how TVM
+works.
+
+514
+00:39:15,470 --> 00:39:20,490
+I was asking because I thought it was
+something similar to what I was trying to
+do
+
+515
+00:39:20,490 --> 00:39:26,190
+because I am using TVM and then I had to,
+to get transactional Wasm, I had to
+
+516
+00:39:26,190 --> 00:39:32,150
+parse it again with binarian and then
+write a pass where I tell it make this
+
+517
+00:39:32,150 --> 00:39:35,890
+transaction. I mean,
+
+518
+00:39:38,380 --> 00:39:44,300
+I saw that you put annotations in and I
+gather Kotlin can, the Kotlin compiler
+
+519
+00:39:44,300 --> 00:39:45,580
+can pass those through.
+
+520
+00:39:46,280 --> 00:39:51,160
+Similar to Java annotations, right?
+
+521
+00:39:52,220 --> 00:39:57,780
+Yeah. But after that point, it gets vague
+for me
+
+522
+00:39:57,780 --> 00:40:02,780
+what's happening in the middle to get you
+to transactional
+
+523
+00:40:03,480 --> 00:40:04,980
+WebAssembly code coming out.
+
+524
+00:40:05,180 --> 00:40:06,240
+Okay, let me try the code.
+
+525
+00:40:10,480 --> 00:40:12,800
+I'm not so sure about the details.
+
+526
+00:40:12,940 --> 00:40:18,680
+Are you modifying an existing tool or are
+you putting another pass, a separate
+
+527
+00:40:18,680 --> 00:40:20,420
+program in to transform code?
+
+528
+00:40:21,800 --> 00:40:23,660
+I think
+
+529
+00:40:32,940 --> 00:40:36,720
+I have something like Wasm rewrite her.
+
+530
+00:40:39,040 --> 00:40:39,640
+Okay.
+
+531
+00:40:41,760 --> 00:40:44,820
+Okay. How does it know what to rewrite?
+
+532
+00:40:45,040 --> 00:40:50,160
+There's some way in which those
+annotations get embedded in the Wasm?
+
+533
+00:40:53,960 --> 00:40:56,500
+Okay, let me check what's going on.
+
+534
+00:41:02,710 --> 00:41:05,430
+I'm not so sure about...
+
+535
+00:41:06,450 --> 00:41:07,910
+Did
+
+536
+00:41:08,970 --> 00:41:12,450
+you just say, Claude, please make this
+thing for me, and you really don't know
+
+537
+00:41:12,450 --> 00:41:15,030
+that much about what it did in the middle?
+Yeah.
+
+538
+00:41:15,110 --> 00:41:17,750
+I can believe that. Yeah, something like
+that.
+
+539
+00:41:17,910 --> 00:41:22,030
+Because I just want to test if the thing
+works.
+
+540
+00:41:22,470 --> 00:41:27,470
+I didn't pay too much attention in how it
+is implemented.
+
+541
+00:41:31,640 --> 00:41:32,080
+Right.
+
+542
+00:41:33,620 --> 00:41:34,260
+Alright,
+
+543
+00:41:41,820 --> 00:41:43,420
+so I'm going to post a web question.
+
+544
+00:41:43,580 --> 00:41:49,490
+So I'm going to say, how is Kotlin's Wasm
+
+545
+00:41:49,490 --> 00:41:51,610
+backend implemented?
+
+546
+00:41:54,480 --> 00:41:57,980
+Yeah, right, something like a 5000 code of
+a rewriter.
+
+547
+00:42:07,680 --> 00:42:12,540
+Kotlin Wasm is implemented using a
+direct-to-WasmGC compiler architecture
+built
+
+548
+00:42:12,540 --> 00:42:14,500
+from scratch by JetBrains.
+
+549
+00:42:15,700 --> 00:42:19,080
+Okay, so there is no JVM bytecode.
+
+550
+00:42:19,710 --> 00:42:24,110
+But my guess is that Claude took and
+modified that
+
+551
+00:42:27,690 --> 00:42:29,590
+to
+
+552
+00:42:36,860 --> 00:42:39,020
+produce your different WebAssembly.
+
+553
+00:42:39,200 --> 00:42:43,540
+Because I don't see a way to just take
+WebAssembly and turn it into the
+
+554
+00:42:43,540 --> 00:42:47,020
+transactional WebAssembly without the
+annotations.
+
+555
+00:42:47,040 --> 00:42:48,940
+I don't know how you get the annotations
+in there.
+
+556
+00:42:49,120 --> 00:42:50,980
+More precisely, it's more like
+
+557
+00:42:51,070 --> 00:42:56,510
+Claude take the...
+
+558
+00:43:04,240 --> 00:43:09,900
+The Kotlin implementation is split into
+parts and
+
+559
+00:43:10,220 --> 00:43:15,420
+put something like a
+
+560
+00:43:15,420 --> 00:43:18,800
+rewriter in the middle of some process.
+
+561
+00:43:22,770 --> 00:43:23,470
+Right.
+
+562
+00:43:33,910 --> 00:43:39,330
+Well, clearly it had to modify the code
+generator because you're getting different
+
+563
+00:43:39,330 --> 00:43:40,190
+types and
+
+564
+00:43:40,910 --> 00:43:45,610
+stuff and instructions and stuff out right
+yeah yeah and
+
+565
+00:43:49,030 --> 00:43:54,150
+it probably is using those annotations you
+put on there
+
+566
+00:43:54,150 --> 00:44:00,080
+to drive the choice of which way to do
+something like is it
+
+567
+00:44:00,080 --> 00:44:05,450
+a regular function or transactional one
+and then it'll you know give it a
+
+568
+00:44:05,450 --> 00:44:08,290
+different type and things like that right
+
+569
+00:44:11,550 --> 00:44:13,990
+anyway um but
+
+570
+00:44:15,020 --> 00:44:17,800
+but the end product is you have a
+
+571
+00:44:19,020 --> 00:44:24,360
+I guess kind of a standalone program that
+can compile the transactional Kotlin to
+
+572
+00:44:24,360 --> 00:44:26,260
+transactional WebAssembly?
+
+573
+00:44:26,460 --> 00:44:27,080
+Yeah.
+
+574
+00:44:28,510 --> 00:44:29,170
+Okay.
+
+575
+00:44:30,650 --> 00:44:35,790
+And I'm wondering if that is a thing that
+would be useful to Angela and whether
+
+576
+00:44:35,790 --> 00:44:39,890
+you feel it's suitable to share within the
+group.
+
+577
+00:44:39,910 --> 00:44:44,210
+Sure. I need to look into it and make it a
+standalone
+
+578
+00:44:44,210 --> 00:44:47,710
+program you can run.
+
+579
+00:44:54,540 --> 00:44:56,140
+Thank you. That would be helpful.
+
+580
+00:44:56,320 --> 00:44:59,540
+Because then I was thinking about
+everything I had to ignore.
+
+581
+00:44:59,640 --> 00:45:02,220
+For example, printing and exceptions and
+all of that.
+
+582
+00:45:02,340 --> 00:45:06,980
+A lot of things I removed when I tried
+translating my way.
+
+583
+00:45:07,240 --> 00:45:08,920
+So I am very curious.
+
+584
+00:45:13,060 --> 00:45:15,980
+Transactional WebAssembly, you're running
+it on Wasmtime.
+
+585
+00:45:16,900 --> 00:45:22,560
+Yes, but I think the WasmAssembly code
+generator should also run on the
+
+586
+00:45:22,560 --> 00:45:26,820
+simple transaction, the reference
+interpreter.
+
+587
+00:45:27,680 --> 00:45:32,500
+This doesn't solve your problem with
+things like print functions, Angela.
+
+588
+00:45:33,440 --> 00:45:38,260
+How is writing its own programs, which
+probably don't do a lot of that.
+
+589
+00:45:40,390 --> 00:45:42,030
+Yeah, and exceptions too.
+
+590
+00:45:42,090 --> 00:45:46,250
+I think there was some issue that I had to
+remove exceptions for some reason.
+
+591
+00:45:46,350 --> 00:45:47,430
+I forgot why exactly.
+
+592
+00:45:48,230 --> 00:45:51,290
+Well, because WebAssembly doesn't really
+do exceptions.
+
+593
+00:45:52,260 --> 00:45:52,740
+Yeah.
+
+594
+00:45:54,550 --> 00:45:56,670
+Well, I mean, I don't know.
+
+595
+00:45:56,710 --> 00:45:58,710
+To some extent it does, but...
+
+596
+00:45:58,750 --> 00:46:04,450
+Yeah, and I think Claude told me it's okay
+to remove it because it would
+
+597
+00:46:04,450 --> 00:46:08,090
+trap anyway. So, for example, index out of
+it.
+
+598
+00:46:08,230 --> 00:46:08,530
+Yeah.
+
+599
+00:46:10,050 --> 00:46:14,910
+Yeah, various bad things can happen, like
+
+600
+00:46:14,910 --> 00:46:18,910
+index out of range or null pointer
+dereference or whatever.
+
+601
+00:46:19,110 --> 00:46:22,730
+But in Wizard, they just stop the virtual
+machine.
+
+602
+00:46:24,050 --> 00:46:26,250
+And I think the same is more or less true.
+
+603
+00:46:28,190 --> 00:46:31,650
+In fact, I'm sure it has to be true on any
+WebAssembly engine.
+
+604
+00:46:31,950 --> 00:46:34,250
+If you have a fault like that, the machine
+just stops.
+
+605
+00:46:37,720 --> 00:46:42,700
+I think they do have user-defined
+exceptions, but they don't translate.
+
+606
+00:46:43,960 --> 00:46:47,120
+things like null pointer dereference into
+a throwable exception.
+
+607
+00:46:48,010 --> 00:46:48,610
+Okay.
+
+608
+00:46:53,860 --> 00:46:54,460
+Okay.
+
+609
+00:46:56,610 --> 00:47:01,610
+Well, Hao, do you also feel like you have
+a clear path of work for the next week?
+
+610
+00:47:01,950 --> 00:47:05,930
+I think I'll take a closer look into
+
+611
+00:47:05,930 --> 00:47:08,890
+garbage collector.
+
+612
+00:47:10,690 --> 00:47:11,290
+Okay.
+
+613
+00:47:18,040 --> 00:47:18,880
+All right.
+
+614
+00:47:21,580 --> 00:47:27,480
+For my part, I'm starting to get back to
+work on transactional Virgil.
+
+615
+00:47:28,740 --> 00:47:32,400
+It was a sort of prerequisite of doing
+annotations.
+
+616
+00:47:32,400 --> 00:47:34,520
+I'm getting back to the annotations work.
+
+617
+00:47:34,800 --> 00:47:40,260
+And I managed today a tiny increment,
+which is basically
+
+618
+00:47:40,260 --> 00:47:45,420
+updating my checkouts to the latest
+Virgil.
+
+619
+00:47:46,160 --> 00:47:48,880
+Ben has been
+
+620
+00:47:51,160 --> 00:47:56,480
+working on, in fact, I think he's pushed a
+new version of the stable compiler.
+
+621
+00:47:56,760 --> 00:48:00,600
+So he's moved the compiler ahead of
+version number and things like that.
+
+622
+00:48:01,040 --> 00:48:05,400
+So I wanted to make sure that I was
+working in that domain rather than lagging
+
+623
+00:48:05,400 --> 00:48:07,340
+behind. And things seem to work.
+
+624
+00:48:09,070 --> 00:48:11,650
+Okay, Sean, at
+
+625
+00:48:12,580 --> 00:48:12,840
+last.
+
+626
+00:48:14,460 --> 00:48:17,480
+Why can't you tell me about what you've
+been up to and how I might be able to
+
+627
+00:48:17,480 --> 00:48:17,640
+help?
+
+628
+00:48:18,980 --> 00:48:24,100
+So I've been mainly trying to read a few
+papers and also try to bring my thesis.
+
+629
+00:48:24,990 --> 00:48:30,750
+And a question I have is that previously
+we discussed that the main subject
+
+630
+00:48:30,750 --> 00:48:36,550
+of the thesis would be the unifying
+interface for persistence across D-MEM and
+
+631
+00:48:36,550 --> 00:48:37,710
+also DAO backend.
+
+632
+00:48:38,850 --> 00:48:44,530
+And I'm thinking maybe a better way to put
+it would be biggest four product.
+
+633
+00:48:45,090 --> 00:48:49,470
+For one of the tests that I tried to put
+in, it was
+
+634
+00:48:49,470 --> 00:48:54,830
+very similar to the model checking view.
+
+635
+00:48:55,070 --> 00:48:59,790
+And I'm thinking if it's okay to put the
+main subject as
+
+636
+00:48:59,790 --> 00:49:05,650
+something about the model checking testing
+
+637
+00:49:05,650 --> 00:49:10,770
+style and use the interface as the
+substrate for that.
+
+638
+00:49:11,460 --> 00:49:12,440
+I'm not...
+
+639
+00:49:13,380 --> 00:49:15,120
+I'm not quite following.
+
+640
+00:49:17,190 --> 00:49:18,850
+I mean, if
+
+641
+00:49:20,000 --> 00:49:25,460
+you're changing at least a little bit the
+topic or focus of the
+
+642
+00:49:25,460 --> 00:49:30,360
+dissertation or work or whatever, you've
+got to run that by Tony.
+
+643
+00:49:31,040 --> 00:49:36,120
+I can't give you permission to do that
+because I'm not your primary advisor and I
+
+644
+00:49:36,120 --> 00:49:37,260
+don't report to you.
+
+645
+00:49:44,840 --> 00:49:48,680
+Let me see if I can understand what you
+were hearing or what you were saying and
+
+646
+00:49:48,680 --> 00:49:54,000
+what I was hearing. So before we had
+talked about
+
+647
+00:49:54,000 --> 00:49:59,400
+trying to come up with a single interface
+that unifies
+
+648
+00:49:59,400 --> 00:50:02,960
+across various technologies of
+persistence.
+
+649
+00:50:03,540 --> 00:50:04,260
+Yes.
+
+650
+00:50:05,780 --> 00:50:11,160
+And now you're saying you want to deal
+
+651
+00:50:12,060 --> 00:50:12,500
+with
+
+652
+00:50:14,730 --> 00:50:18,610
+An interface that you're not necessarily
+saying works across multiple
+
+653
+00:50:18,610 --> 00:50:22,730
+technologies, but it does some persistent
+technology and you want to model check
+
+654
+00:50:22,730 --> 00:50:28,410
+it? It does work across a few, but then it
+seems like it's
+
+655
+00:50:28,410 --> 00:50:30,530
+not, how do I say it?
+
+656
+00:50:31,790 --> 00:50:33,830
+You don't feel it's fully general?
+
+657
+00:50:34,510 --> 00:50:39,650
+Yeah, it doesn't feel very general because
+of the different atomicity
+
+658
+00:50:39,750 --> 00:50:42,870
+promises of the different technologies.
+
+659
+00:50:46,000 --> 00:50:48,980
+Could you explain? Wait, not automasty.
+
+660
+00:50:49,440 --> 00:50:55,150
+I think it's the granularity, because with
+cashline writebacks, you're doing it on
+
+661
+00:50:55,150 --> 00:50:59,950
+individual cashlines, but then for the
+other ones, it's a bit different.
+
+662
+00:51:03,770 --> 00:51:04,410
+True,
+
+663
+00:51:06,890 --> 00:51:09,550
+but I'm not sure why that matters.
+
+664
+00:51:14,760 --> 00:51:18,680
+That is, there are some units of change.
+
+665
+00:51:19,810 --> 00:51:23,910
+which I tend to call granules or something
+like that.
+
+666
+00:51:24,050 --> 00:51:27,370
+And with the different technologies, the
+granules might be different, but the
+
+667
+00:51:27,370 --> 00:51:30,060
+principle is the same. Yeah, yeah.
+
+668
+00:51:34,390 --> 00:51:39,490
+Well, and the interface the user sees is
+more at
+
+669
+00:51:40,260 --> 00:51:44,260
+the level you were working on it.
+
+670
+00:51:44,300 --> 00:51:46,740
+They're just modifying byte
+
+671
+00:51:47,570 --> 00:51:49,670
+ranges, right? Yeah, byte ranges.
+
+672
+00:51:50,480 --> 00:51:55,780
+Okay, so you provide an interface where
+they can modify byte ranges and
+
+673
+00:51:55,780 --> 00:52:00,880
+do a force of changes out and a fence.
+
+674
+00:52:01,240 --> 00:52:06,320
+I'm not sure it matters what the
+underlying
+
+675
+00:52:06,320 --> 00:52:08,970
+granularity is.
+
+676
+00:52:10,940 --> 00:52:11,860
+Okay, okay.
+
+677
+00:52:15,500 --> 00:52:20,100
+But were you running into some difficulty
+because of that?
+
+678
+00:52:23,150 --> 00:52:28,430
+I think I ran into a few difficulties,
+mainly because of the machine that I had
+
+679
+00:52:28,430 --> 00:52:33,710
+access to. It's the machine that I had
+access to, I think it's an older
+
+680
+00:52:33,710 --> 00:52:37,350
+CPU, it's the cascade NIC Intel.
+
+681
+00:52:37,690 --> 00:52:43,310
+So like the COWP that doesn't really act
+as COWP, it
+
+682
+00:52:43,310 --> 00:52:46,270
+flushes the, it evicts the cache line as
+well.
+
+683
+00:52:46,410 --> 00:52:48,010
+So I had to change out some of my...
+
+684
+00:52:48,010 --> 00:52:51,650
+Well, yeah, so it was, well, so you
+were...
+
+685
+00:52:52,800 --> 00:52:58,760
+You were forced to, instead of using CLWB,
+to use clflush or clflushopt, maybe.
+
+686
+00:53:00,130 --> 00:53:04,110
+Is that what you're saying? Yeah, and I
+also make it so that it batches some of
+
+687
+00:53:04,110 --> 00:53:05,930
+the CLWB instructions.
+
+688
+00:53:08,210 --> 00:53:10,070
+Well, they're not really CLWBs.
+
+689
+00:53:10,070 --> 00:53:12,790
+They're cacheflush. Yeah, yeah,
+cacheflush.
+
+690
+00:53:12,790 --> 00:53:15,490
+Or writeback. Whatever.
+
+691
+00:53:17,550 --> 00:53:21,530
+The cache, I guess I would call it
+cachecleaning instructions.
+
+692
+00:53:21,670 --> 00:53:23,990
+You know, the writeback of dirty stuff,
+right?
+
+693
+00:53:27,080 --> 00:53:33,020
+But I don't quite get why it would require
+batching and the
+
+694
+00:53:33,020 --> 00:53:36,360
+other one wouldn't. I mean, cache lines
+are cache lines.
+
+695
+00:53:39,600 --> 00:53:44,220
+I think it's to improve the performance by
+a bit.
+
+696
+00:53:44,400 --> 00:53:48,480
+Because I did a bit of benchmarking with
+the different technologies.
+
+697
+00:53:48,980 --> 00:53:54,880
+And with batching, the performance is a
+bit
+
+698
+00:53:54,880 --> 00:53:58,100
+better with the PMAP backend.
+
+699
+00:54:05,660 --> 00:54:10,860
+Batching which? So with the PMEM backend,
+PMEM you have CLWB, right?
+
+700
+00:54:11,770 --> 00:54:17,110
+Yeah, yeah, yeah. But then on the CPU that
+I have access to, it does CL flash op
+
+701
+00:54:17,110 --> 00:54:19,410
+as a fullback instead of CLWB.
+
+702
+00:54:24,310 --> 00:54:29,270
+So far as I know, any of the machines that
+actually have PMEM on them
+
+703
+00:54:29,270 --> 00:54:31,570
+support CLWB?
+
+704
+00:54:34,540 --> 00:54:37,440
+On older Intel.
+
+705
+00:54:39,080 --> 00:54:40,740
+microarchitectures, they don't.
+
+706
+00:54:43,490 --> 00:54:45,890
+Is this Shoaib's machine?
+
+707
+00:54:46,330 --> 00:54:51,870
+Yeah, it's Shoaib's machine. So from what
+I know, I mean,
+
+708
+00:54:51,980 --> 00:54:57,200
+CLWB become kind of like a commodity in
+modern hardware,
+
+709
+00:54:57,380 --> 00:55:01,860
+even for like AMD. Well,
+
+710
+00:55:07,390 --> 00:55:08,610
+I don't know about
+
+711
+00:55:09,850 --> 00:55:10,410
+AMD.
+
+712
+00:55:12,970 --> 00:55:16,610
+We're dealing with something that has
+actual Optane memory, right, Sean?
+
+713
+00:55:17,130 --> 00:55:21,290
+Yeah, yeah, yeah, it's Optane, and it's
+met with DEX.
+
+714
+00:55:22,190 --> 00:55:23,710
+Okay, I'm
+
+715
+00:55:27,290 --> 00:55:27,690
+sorry, what?
+
+716
+00:55:34,060 --> 00:55:36,660
+You said something that I didn't
+understand.
+
+717
+00:55:36,960 --> 00:55:38,820
+You said it's Optane and it's...
+
+718
+00:55:38,820 --> 00:55:40,860
+DEX mapping, like direct access.
+
+719
+00:55:42,990 --> 00:55:44,830
+Oh, okay, yeah, okay.
+
+720
+00:55:48,700 --> 00:55:54,300
+Okay, I'm asking the question, do all
+Intel machines that...
+
+721
+00:55:55,720 --> 00:55:57,320
+support DAX
+
+722
+00:55:58,250 --> 00:56:03,160
+-obtained memory, also support
+
+723
+00:56:03,890 --> 00:56:06,810
+the CLWB instruction.
+
+724
+00:56:07,210 --> 00:56:09,290
+Let's see what AI has to say about that.
+
+725
+00:56:14,060 --> 00:56:19,460
+Okay, it claims that all Intel server
+platforms that support Intel-obtained
+
+726
+00:56:19,460 --> 00:56:23,560
+persistent memory using DAX also support
+the CLWB instruction.
+
+727
+00:56:25,430 --> 00:56:30,190
+Even my AMD processor can support CLWB.
+
+728
+00:56:30,990 --> 00:56:34,030
+It just doesn't do processor memory.
+
+729
+00:56:36,260 --> 00:56:39,360
+Well, Sean is saying he's dealing with an
+older processor.
+
+730
+00:56:39,620 --> 00:56:44,340
+If you go back far enough in age, yes, you
+will find processors that don't support
+
+731
+00:56:44,340 --> 00:56:49,600
+CLWB, but I'd be very surprised that they
+support PMEM and not
+
+732
+00:56:49,600 --> 00:56:51,920
+CLWB because PMEM came along so late.
+
+733
+00:56:52,220 --> 00:56:52,980
+Yeah, yeah.
+
+734
+00:56:58,800 --> 00:57:02,260
+But in any case, I'm not sure it matters a
+lot.
+
+735
+00:57:02,380 --> 00:57:07,500
+It just gives a bit of different numbers
+for the benchmark.
+
+736
+00:57:08,100 --> 00:57:10,020
+Probably doesn't matter too much.
+
+737
+00:57:12,670 --> 00:57:13,110
+Okay.
+
+738
+00:57:14,090 --> 00:57:19,860
+But you're saying it somehow encouraged
+you to
+
+739
+00:57:19,860 --> 00:57:24,260
+change the implementation of some of the
+things in the interface, right?
+
+740
+00:57:24,860 --> 00:57:25,440
+Yeah.
+
+741
+00:57:26,340 --> 00:57:27,600
+Okay, but...
+
+742
+00:57:28,590 --> 00:57:32,450
+Does that mean you weren't able to find a
+single unifying interface?
+
+743
+00:57:33,230 --> 00:57:36,510
+No, I still have the interface.
+
+744
+00:57:38,370 --> 00:57:44,370
+Okay, and it just has to do with you moved
+where, which interface
+
+745
+00:57:44,370 --> 00:57:47,050
+function did the cache flush operations?
+
+746
+00:57:53,520 --> 00:57:56,960
+So the interface supports, I don't know,
+five different functions you can call.
+
+747
+00:57:57,240 --> 00:58:02,700
+And it sounds like in one hardware case,
+you hung the CLWBs off of one of those
+
+748
+00:58:02,700 --> 00:58:05,920
+functions. And in another one, you hung
+the CL flushes off a different one.
+
+749
+00:58:09,020 --> 00:58:10,820
+I don't know how you can batch it
+otherwise.
+
+750
+00:58:12,900 --> 00:58:14,080
+Something along those lines.
+
+751
+00:58:15,090 --> 00:58:18,090
+Yes. Something. No, that's too big.
+
+752
+00:58:18,330 --> 00:58:19,650
+Something along those lines.
+
+753
+00:58:23,200 --> 00:58:25,680
+I mean, if you have a set interface.
+
+754
+00:58:26,600 --> 00:58:31,780
+And you say you did this batching, then
+you're moving around
+
+755
+00:58:31,780 --> 00:58:37,090
+either which function or where in the body
+of the function the
+
+756
+00:58:37,760 --> 00:58:40,640
+cache line flushes are being done.
+
+757
+00:58:44,950 --> 00:58:48,130
+Am I right? Because you're not changing
+the interface.
+
+758
+00:58:49,020 --> 00:58:50,840
+No, I'm not changing the interface.
+
+759
+00:58:51,020 --> 00:58:53,200
+It's just the implementation of a few
+functions.
+
+760
+00:58:53,820 --> 00:58:54,960
+Okay, fine.
+
+761
+00:59:00,140 --> 00:59:05,820
+That doesn't invalidate the idea of a
+single interface that then gets
+
+762
+00:59:05,820 --> 00:59:08,300
+different implementations for different
+technologies.
+
+763
+00:59:10,210 --> 00:59:15,690
+It just says that across whatever set of
+machines you have,
+
+764
+00:59:15,870 --> 00:59:21,670
+having DAX PMEM is not the
+
+765
+00:59:21,670 --> 00:59:23,670
+only determining factor of a technology.
+
+766
+00:59:25,040 --> 00:59:30,000
+You have DAX PMEM with CLWB and DAX PMEM
+without CLWB.
+
+767
+00:59:30,040 --> 00:59:34,890
+They're kind of two different technologies
+differing by the processor capability.
+
+768
+00:59:35,430 --> 00:59:36,150
+Okay.
+
+769
+00:59:39,480 --> 00:59:41,620
+You know, it doesn't trouble me.
+
+770
+00:59:41,780 --> 00:59:47,620
+I mean, originally it was the persistence
+technology, but if the CPU
+
+771
+00:59:47,620 --> 00:59:52,080
+capabilities get brought into it for
+whatever reason, I mean, still not sure I
+
+772
+00:59:52,080 --> 00:59:53,180
+believe it, but...
+
+773
+00:59:57,580 --> 01:00:02,700
+Maybe what you're saying is it supports
+the CLWB instruction, but it internally
+
+774
+01:00:02,700 --> 01:00:04,480
+implements it as a CL flush?
+
+775
+01:00:05,160 --> 01:00:07,180
+Oh, yes, yes, yes. Yeah, that's what I
+meant.
+
+776
+01:00:07,200 --> 01:00:08,700
+Okay, well, you should have said that.
+
+777
+01:00:12,570 --> 01:00:16,680
+But still, it's
+
+778
+01:00:18,730 --> 01:00:20,570
+in some sense a different hardware
+platform.
+
+779
+01:00:20,690 --> 01:00:22,170
+It has different performance
+characteristics.
+
+780
+01:00:23,030 --> 01:00:28,570
+Okay, fine, but I don't see why that would
+want to
+
+781
+01:00:28,570 --> 01:00:29,530
+push
+
+782
+01:00:30,680 --> 01:00:31,420
+you toward...
+
+783
+01:00:31,980 --> 01:00:36,280
+The model check. I mean, I think model
+checking is good and that should be done,
+
+784
+01:00:36,400 --> 01:00:37,600
+but it seems to me a different
+
+785
+01:00:38,590 --> 01:00:39,850
+topic.
+
+786
+01:00:40,820 --> 01:00:41,320
+Okay.
+
+787
+01:00:42,160 --> 01:00:47,840
+Well, did you want to be model checking
+
+788
+01:00:47,840 --> 01:00:50,520
+all these different implementations to
+make sure they all work?
+
+789
+01:00:51,440 --> 01:00:57,340
+No. I only did it for the PMM one, just on
+the
+
+790
+01:00:57,340 --> 01:01:00,140
+CWB as fans and also store instructions.
+
+791
+01:01:07,020 --> 01:01:11,650
+So you only did it for the DAX with the
+broken CLWB?
+
+792
+01:01:12,470 --> 01:01:14,350
+Yes. Okay.
+
+793
+01:01:16,240 --> 01:01:16,800
+Fine.
+
+794
+01:01:17,680 --> 01:01:20,860
+All right. So let me ask the question this
+way.
+
+795
+01:01:21,260 --> 01:01:26,380
+Are you saying you want to take this one
+implementation and your checking of it
+
+796
+01:01:26,380 --> 01:01:29,600
+as your dissertation and declare victory?
+
+797
+01:01:30,000 --> 01:01:31,640
+Is that what you're saying? No, no.
+
+798
+01:01:31,740 --> 01:01:34,740
+I'm thinking I still have the interface.
+
+799
+01:01:35,460 --> 01:01:36,020
+Okay.
+
+800
+01:01:42,180 --> 01:01:47,860
+I think a chapter about the model checking
+would be good.
+
+801
+01:01:51,460 --> 01:01:55,080
+Because that makes an argument that the
+interface works, right?
+
+802
+01:02:03,700 --> 01:02:07,600
+So maybe
+
+803
+01:02:11,830 --> 01:02:15,890
+there's a challenge here of whether the
+model checking can be described in a
+
+804
+01:02:15,890 --> 01:02:18,430
+general enough way so that
+
+805
+01:02:19,150 --> 01:02:24,810
+You're in effect proving the interface as
+opposed to proving just a specific
+
+806
+01:02:24,810 --> 01:02:26,230
+implementation of the interface.
+
+807
+01:02:31,100 --> 01:02:31,540
+So
+
+808
+01:02:36,250 --> 01:02:39,150
+I think that's an interesting question.
+
+809
+01:02:40,430 --> 01:02:42,210
+How soon do you have to be done?
+
+810
+01:02:44,690 --> 01:02:47,990
+In two weeks. This has to be submitted in
+two weeks.
+
+811
+01:02:48,150 --> 01:02:49,510
+And next week I have to submit a poster.
+
+812
+01:02:50,370 --> 01:02:53,370
+Of course, I can't talk with you and Tony
+about it for a whole week.
+
+813
+01:02:53,390 --> 01:02:55,790
+So you lose a whole week before we can
+talk about it.
+
+814
+01:02:56,230 --> 01:03:00,590
+Yeah, I'll meet him on Tuesday and I'll
+discuss it with him then.
+
+815
+01:03:01,030 --> 01:03:03,750
+Yeah, that sounds like a good idea.
+
+816
+01:03:04,270 --> 01:03:08,350
+I mean, ideally, I'd
+
+817
+01:03:09,310 --> 01:03:14,610
+like to see all the implementations model
+checked or a suitably abstract
+
+818
+01:03:14,610 --> 01:03:20,430
+model checking done that subsumes them
+all.
+
+819
+01:03:20,550 --> 01:03:23,450
+But maybe that's not going to be possible.
+
+820
+01:03:28,720 --> 01:03:32,820
+So are you truly doing model checking in
+the sense of using Pramula?
+
+821
+01:03:32,820 --> 01:03:35,140
+It's not really. Actually, no.
+
+822
+01:03:35,960 --> 01:03:41,640
+It's in Virtue. It sort of resembles model
+checking, but it's in Virtue.
+
+823
+01:03:41,700 --> 01:03:47,560
+It's an implementation that traces
+operations and tries to enumerate over
+them and
+
+824
+01:03:47,560 --> 01:03:49,060
+checks a few invariants.
+
+825
+01:03:49,580 --> 01:03:51,640
+Sure. Okay. All right.
+
+826
+01:03:51,700 --> 01:03:53,200
+That makes sense.
+
+827
+01:03:55,020 --> 01:04:00,340
+But I will say, you know, if you want to,
+for example, model CLWB that
+
+828
+01:04:00,340 --> 01:04:06,290
+also subsumes the cache flush, is you
+
+829
+01:04:06,450 --> 01:04:12,280
+could have it non-deterministically or in
+just separate runs where you
+
+830
+01:04:12,280 --> 01:04:17,360
+set a flag, do the invalidation of the
+lines in addition to the writeback.
+
+831
+01:04:18,530 --> 01:04:20,530
+and show that it still works, right?
+
+832
+01:04:20,630 --> 01:04:24,990
+That is, you could sort of give the
+hardware the option of just writing it
+back or
+
+833
+01:04:24,990 --> 01:04:26,790
+writing it back and invalidating it.
+
+834
+01:04:26,970 --> 01:04:30,610
+And if it works under both assumptions,
+then, you know, you're good.
+
+835
+01:04:33,140 --> 01:04:33,620
+Okay.
+
+836
+01:04:34,690 --> 01:04:40,220
+But if you were batching them together,
+then you're doing them in a different
+
+837
+01:04:40,220 --> 01:04:43,400
+place. And that would be different model
+checking.
+
+838
+01:04:49,380 --> 01:04:53,680
+Well, are they in a different place with
+respect to the user operations?
+
+839
+01:04:55,410 --> 01:04:56,830
+I guess would be the question.
+
+840
+01:04:58,510 --> 01:05:00,690
+But anyhow.
+
+841
+01:05:02,990 --> 01:05:04,790
+Yeah, so talk it over with Tony.
+
+842
+01:05:05,700 --> 01:05:06,760
+Okay. I guess.
+
+843
+01:05:08,680 --> 01:05:13,320
+But if you've managed to do that model
+checking, I mean, I think that's a good
+
+844
+01:05:13,320 --> 01:05:15,100
+thing. You should talk about it.
+
+845
+01:05:17,740 --> 01:05:20,640
+If it's acceptable to Tony, then you could
+model
+
+846
+01:05:22,630 --> 01:05:26,130
+checking on one of the variants. And this
+is how it worked.
+
+847
+01:05:26,510 --> 01:05:31,030
+And maybe you could say, in principle, it
+could be extended to the other ones.
+
+848
+01:05:31,700 --> 01:05:33,020
+which I assume it could.
+
+849
+01:05:34,220 --> 01:05:36,220
+But your
+
+850
+01:05:37,270 --> 01:05:43,110
+main goal was to have a simple interface
+that all these
+
+851
+01:05:43,110 --> 01:05:45,370
+different technologies could use.
+
+852
+01:05:45,830 --> 01:05:51,800
+So the model checking improves our
+confidence in
+
+853
+01:05:51,800 --> 01:05:53,380
+the interface, right?
+
+854
+01:05:55,100 --> 01:05:55,860
+Okay.
+
+855
+01:05:59,600 --> 01:06:02,380
+Anyway, yeah, talk with Tony.
+
+856
+01:06:03,480 --> 01:06:04,780
+He's your master in this.
+
+857
+01:06:06,220 --> 01:06:08,220
+Okay, other
+
+858
+01:06:11,100 --> 01:06:12,820
+things people would like to talk about
+tonight?
+
+859
+01:06:13,540 --> 01:06:16,400
+I have one last question.
+
+860
+01:06:16,680 --> 01:06:19,420
+It's about, do I have to relate
+
+861
+01:06:19,520 --> 01:06:25,060
+my thesis to Wasm as a motivation?
+
+862
+01:06:25,680 --> 01:06:31,680
+Because it seems like I don't really do
+anything that's related to Wasm
+
+863
+01:06:31,680 --> 01:06:32,060
+much.
+
+864
+01:06:37,860 --> 01:06:41,940
+No, I don't think you need to do that
+necessarily.
+
+865
+01:06:42,240 --> 01:06:47,220
+I mean, you can mention that this was all
+related to this project on persistent
+
+866
+01:06:47,220 --> 01:06:52,960
+Wasm, but you're looking at basically
+
+867
+01:06:54,340 --> 01:06:59,060
+persistence of some data structures at the
+byte level, and
+
+868
+01:06:59,060 --> 01:07:04,840
+there's no direct relationship with
+
+869
+01:07:04,840 --> 01:07:06,420
+WebAssembly as a technology.
+
+870
+01:07:07,140 --> 01:07:07,900
+Okay.
+
+871
+01:07:09,050 --> 01:07:13,430
+Something like that. It was part of this
+larger project that happens to involve
+
+872
+01:07:13,430 --> 01:07:15,870
+WebAssembly, but your part doesn't really.
+
+873
+01:07:18,760 --> 01:07:23,800
+Or, I mean, maybe not mentioning it at
+all, if you can come up with a way of
+
+874
+01:07:23,800 --> 01:07:25,940
+defining the problem.
+
+875
+01:07:26,140 --> 01:07:30,760
+So I think you need a clear problem
+definition somewhere early on in the
+thesis,
+
+876
+01:07:30,940 --> 01:07:36,480
+saying, this is the problem that I was
+addressing, and maybe why it's interesting
+
+877
+01:07:36,480 --> 01:07:38,280
+or important, and that sort of thing.
+
+878
+01:07:39,340 --> 01:07:39,840
+Okay.
+
+879
+01:07:40,740 --> 01:07:44,100
+Thank you. Yeah, no worries.
+
+880
+01:07:44,920 --> 01:07:47,520
+Okay, anybody else? If
+
+881
+01:07:51,840 --> 01:07:53,880
+not, have a good weekend.
+
+882
+01:07:54,140 --> 01:07:57,960
+Happy hacking, happy TAing, and all that,
+and see you next week.
+
+883
+01:07:58,900 --> 01:07:59,600
+Thank you.
+
+884
+01:08:00,440 --> 01:08:03,580
+Okay. Bye-bye. Bye.
+
