@@ -25,6 +25,14 @@ mod object_gc;
 pub use object_gc::TransactionGcReport;
 #[cfg(all(test, feature = "cranelift", feature = "gc", feature = "wat", unix))]
 mod durable_gc_integration_tests;
+#[cfg(all(
+    test,
+    feature = "cranelift",
+    feature = "gc",
+    feature = "wat",
+    target_os = "linux"
+))]
+mod durable_gc_interruption_measurement_tests;
 #[cfg(all(test, feature = "cranelift", feature = "gc", feature = "wat", unix))]
 mod durable_gc_measurement_tests;
 #[cfg(all(test, feature = "cranelift", feature = "gc", feature = "wat", unix))]

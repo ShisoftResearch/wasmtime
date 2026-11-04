@@ -1,0 +1,163 @@
+[
+  {
+    "name": "Safe",
+    "module": "InterleavedView.tla",
+    "config": "Safe.cfg",
+    "scenario": "all",
+    "fault": "none",
+    "max_crashes": 2,
+    "expect": "pass",
+    "invariant": null,
+    "trace_subsequence": [],
+    "crash_scope": "worker"
+  },
+  {
+    "name": "Progress",
+    "module": "InterleavedView.tla",
+    "config": "Progress.cfg",
+    "scenario": "all",
+    "fault": "none",
+    "max_crashes": 2,
+    "expect": "pass",
+    "invariant": null,
+    "trace_subsequence": [],
+    "crash_scope": "worker"
+  },
+  {
+    "name": "Ragged",
+    "module": "InterleavedView.tla",
+    "config": "Ragged.cfg",
+    "scenario": "move",
+    "fault": "latest",
+    "max_crashes": 0,
+    "expect": "invariant",
+    "invariant": "LiveSafety",
+    "trace_subsequence": [
+      "ScanB",
+      "MoveCommit",
+      "ScanA",
+      "Finalize",
+      "SweepX"
+    ],
+    "crash_scope": "worker"
+  },
+  {
+    "name": "BirthOnly",
+    "module": "InterleavedView.tla",
+    "config": "BirthOnly.cfg",
+    "scenario": "promotion",
+    "fault": "birth-only",
+    "max_crashes": 0,
+    "expect": "invariant",
+    "invariant": "LiveSafety",
+    "trace_subsequence": [
+      "Capture",
+      "Promote",
+      "AdmitPromotedRoot",
+      "Finalize",
+      "SweepV"
+    ],
+    "crash_scope": "worker"
+  },
+  {
+    "name": "StaleFinalize",
+    "module": "InterleavedView.tla",
+    "config": "StaleFinalize.cfg",
+    "scenario": "move",
+    "fault": "stale-copy",
+    "max_crashes": 0,
+    "expect": "invariant",
+    "invariant": "NoStaleOverwrite",
+    "trace_subsequence": [
+      "MoveCommit",
+      "PayloadCommit",
+      "Finalize"
+    ],
+    "crash_scope": "worker"
+  },
+  {
+    "name": "SplitCheckpoint",
+    "module": "InterleavedView.tla",
+    "config": "SplitCheckpoint.cfg",
+    "scenario": "move",
+    "fault": "split-checkpoint",
+    "max_crashes": 1,
+    "expect": "invariant",
+    "invariant": "RecoveredLiveSafety",
+    "trace_subsequence": [
+      "ScanA",
+      "CommitBatch",
+      "Crash",
+      "Recover",
+      "Finalize",
+      "SweepX"
+    ],
+    "crash_scope": "worker"
+  },
+  {
+    "name": "WitnessPromotion",
+    "module": "InterleavedView.tla",
+    "config": "WitnessPromotion.cfg",
+    "scenario": "promotion",
+    "fault": "none",
+    "max_crashes": 2,
+    "expect": "invariant",
+    "invariant": "NoPromotionWitness",
+    "trace_subsequence": [
+      "Capture",
+      "MoveCommit",
+      "Promote",
+      "AdmitPromotedRoot",
+      "Finish"
+    ],
+    "crash_scope": "worker"
+  },
+  {
+    "name": "WitnessHost",
+    "module": "InterleavedView.tla",
+    "config": "WitnessHost.cfg",
+    "scenario": "handoff",
+    "fault": "none",
+    "max_crashes": 1,
+    "expect": "invariant",
+    "invariant": "NoHostWitness",
+    "trace_subsequence": [
+      "Capture",
+      "AdmitHostRoot",
+      "ReleaseHost",
+      "Finish"
+    ],
+    "crash_scope": "worker"
+  },
+  {
+    "name": "WholeProcessSafe",
+    "module": "InterleavedView.tla",
+    "config": "WholeProcessSafe.cfg",
+    "scenario": "all",
+    "fault": "none",
+    "max_crashes": 1,
+    "crash_scope": "process",
+    "expect": "pass",
+    "invariant": null,
+    "trace_subsequence": []
+  },
+  {
+    "name": "LostPostE",
+    "module": "InterleavedView.tla",
+    "config": "LostPostE.cfg",
+    "scenario": "promotion",
+    "fault": "lost-poste",
+    "max_crashes": 1,
+    "crash_scope": "process",
+    "expect": "invariant",
+    "invariant": "LiveSafety",
+    "trace_subsequence": [
+      "Promote",
+      "AdmitPromotedRoot",
+      "ProcessCrash",
+      "Recover",
+      "Finalize",
+      "SweepV"
+    ]
+  }
+]

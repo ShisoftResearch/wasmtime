@@ -1,0 +1,41 @@
+{
+  "source_directory": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-interleaving/tests/transaction_gc_tla/interleaved_view",
+  "source_jar": "/home/shisoft/.cache/wasmtime-gc-tlc/scan-capture-supersession-parent-final/tools/tla2tools.jar",
+  "inputs": {
+    "BirthOnly.cfg": "5d8d0092f89e9bfee3c5d7f2197fbf56ba50ff25ade2615383e564d8d708310d",
+    "InterleavedView.tla": "e01f7d80626b6802d510a1740b52bdde49e4a47f735a3a6ae2f3954b1f837555",
+    "LostPostE.cfg": "2e8a703723c2e98222ebdd527627be2be5db37b00c0874aef441793839e00c7e",
+    "Progress.cfg": "9df250ea92214d922c93ed877b4b684ec5ac7985a837e7fbec157f14554ef3f4",
+    "Ragged.cfg": "64115297bee8d368a999a869c35676bddebcd9eab16eaa6949f176deabf7b01f",
+    "Safe.cfg": "5c43facf77523538e4e9114d78051a3f453ce71e05065463803a165ce1b5ff85",
+    "SplitCheckpoint.cfg": "878799caef0208f76177eb0102c1f4a3ed197cf5117d77512ede79f16719f4f2",
+    "StaleFinalize.cfg": "6db3227fcb36449ec3f476e2dff5e417caca0f1a4dcb84860096ace6c9376bc4",
+    "WholeProcessSafe.cfg": "987792e53bc264a6b91c68e3e2c0f2483ba424fa2af90fcf5e17c3697cbc0a56",
+    "WitnessHost.cfg": "b633b5f8a61e755292520f1fbac18885723ea45c7192ab3085ff0772d7a8b766",
+    "WitnessPromotion.cfg": "b7abad47c103a6b10dbff87c542fdb75230994900d93287ab98b2084af4f0bb8",
+    "check.py": "f719f37e84f946db780d740f5e358b3072f75cfaf8c91b938aa5363fbec3b926",
+    "checks.json": "8afb097b36e4f44f7478b96d2020ea97bd75d8d9ad5e2469807d13321b20c255",
+    "oracle.py": "7f7b2e9709b1e583ae744e70fb873d04f245cd025c9dfc7b94cff7477bb3777d"
+  },
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "bootstrap_command": [
+    "tests/transaction_gc_tla/interleaved_view/check.py",
+    "--workers",
+    "2",
+    "--timeout",
+    "120",
+    "--output-dir",
+    "/home/shisoft/.cache/wasmtime-gc-tlc/interleaving-first-batch-2026-11-04"
+  ],
+  "snapshot_runner_command": [
+    "/usr/bin/python3",
+    "/home/shisoft/.cache/wasmtime-gc-tlc/interleaving-first-batch-2026-11-04/inputs/check.py",
+    "--frozen-inputs",
+    "--output-dir",
+    "/home/shisoft/.cache/wasmtime-gc-tlc/interleaving-first-batch-2026-11-04",
+    "--workers",
+    "2",
+    "--timeout",
+    "120"
+  ]
+}
