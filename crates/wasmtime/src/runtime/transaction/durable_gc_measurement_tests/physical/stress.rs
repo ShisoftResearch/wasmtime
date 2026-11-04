@@ -38,7 +38,7 @@ fn backend(
     log.bootstrap_publication_allocator(runtime)?;
     Ok(log)
 }
-fn route(
+pub(in crate::runtime::transaction) fn route(
     store: &mut Store<()>,
     paths: &[std::path::PathBuf],
     blocks: u32,
@@ -60,7 +60,7 @@ fn route(
 /// Private backend fixture for a fresh, otherwise unexposed Store. Uses the
 /// production metadata scan, strict root-driven body materialization, layouts,
 /// allocation/version floors and exact global bindings before instantiation.
-fn multi_store(
+pub(in crate::runtime::transaction) fn multi_store(
     engine: &Engine,
     module: &Module,
     paths: &[std::path::PathBuf],

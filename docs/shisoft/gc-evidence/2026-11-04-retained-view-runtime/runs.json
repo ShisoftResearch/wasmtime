@@ -1,0 +1,621 @@
+{
+  "format": "transaction-gc-retained-view-runtime-v1",
+  "implementation_parent": "b01018c92163d1879bd14666df1e43b5b99c2f2a",
+  "worktree": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-interleaving",
+  "branch": "gc/interleaving-2026-11-04",
+  "external_run_directory": "/home/shisoft/.cache/wasmtime-gc-measurements/retained-view-implementation-2026-11-04",
+  "environment": {
+    "CARGO_NET_OFFLINE": "true",
+    "CARGO_TARGET_DIR": "/home/shisoft/Dropbox/Code/Research/wasmtime/target",
+    "CARGO_BUILD_JOBS": "4"
+  },
+  "final_library_results": {
+    "default": {
+      "label": "default-full-final-1",
+      "passed": 1979,
+      "failed": 0,
+      "ignored": 15
+    },
+    "transaction-mvcc": {
+      "label": "mvcc-full-final-1",
+      "passed": 2128,
+      "failed": 0,
+      "ignored": 16
+    }
+  },
+  "compiled_source_bindings": [
+    {
+      "path": "default-full-final-1-compiled-sources.json",
+      "sha256": "955f1c8c33e6b04ce703fd0136687f07c5ef3a9baf4338dd86ad3090ea9e99c1",
+      "bytes": 59631
+    },
+    {
+      "path": "mvcc-full-final-1-compiled-sources.json",
+      "sha256": "522fb167d4f060f621189d7330ccf3e77ec2b0ecdae6ebd610a9386342d173e7",
+      "bytes": 60737
+    }
+  ],
+  "all_runs_including_development_failures": [
+    {
+      "label": "default-public-1",
+      "mode": "default",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--",
+        "durable_gc_public",
+        "--test-threads=4",
+        "--nocapture"
+      ],
+      "exit_code": 0,
+      "seconds": 49.982,
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/retained-view-implementation-2026-11-04/default-public-1.log",
+      "log_sha256": "a826ce4ed2207302c08731eea10f52fdbc913a6937a1b61c1fe8601f95c6c924",
+      "archived_log": {
+        "path": "default-public-1.log.gz",
+        "sha256": "55d77b511078e901f29f2d34f49f451cc5dcaf97f5a21a473e6c66564cd0ab9f",
+        "bytes": 2234
+      },
+      "test_summaries": [
+        "test result: ok. 17 passed; 0 failed; 1 ignored; 0 measured; 1963 filtered out; finished in 39.63s"
+      ]
+    },
+    {
+      "label": "default-retained-2",
+      "mode": "default",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--",
+        "retained_",
+        "--test-threads=4"
+      ],
+      "exit_code": 0,
+      "seconds": 0.116,
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/retained-view-implementation-2026-11-04/default-retained-2.log",
+      "log_sha256": "0a450bcd1a77448024e753c527aeec40430853fca00f1dc963e2e551c01480b1",
+      "archived_log": {
+        "path": "default-retained-2.log.gz",
+        "sha256": "2b4140b2531b8648a9c0a7e3cde42a9628c21d1cf68e71687fd259c5ac3c8474",
+        "bytes": 2538
+      },
+      "test_summaries": [
+        "test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 1957 filtered out; finished in 0.02s"
+      ]
+    },
+    {
+      "label": "default-images-1",
+      "mode": "default",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--",
+        "retained_view::image_tests",
+        "--test-threads=4"
+      ],
+      "exit_code": 0,
+      "seconds": 26.798,
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/retained-view-implementation-2026-11-04/default-images-1.log",
+      "log_sha256": "4d6c972dd88a7268169d011a004d31bc3fa2967cd1c29453f5ce07a4be8c1e1c",
+      "archived_log": {
+        "path": "default-images-1.log.gz",
+        "sha256": "1733af7aeb4a022db466b028f85d1cd60e8020a9a650db83d90b4e1c09f4a2d3",
+        "bytes": 1927
+      },
+      "test_summaries": [
+        "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1981 filtered out; finished in 0.03s"
+      ]
+    },
+    {
+      "label": "default-full-milestone-1",
+      "mode": "default",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--",
+        "--test-threads=4"
+      ],
+      "exit_code": 0,
+      "seconds": 43.337,
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/retained-view-implementation-2026-11-04/default-full-milestone-1.log",
+      "log_sha256": "d6b29a183927b5665e697e662002ea64e1924481a09bff4c28f793e6b852b805",
+      "archived_log": {
+        "path": "default-full-milestone-1.log.gz",
+        "sha256": "c9b6712f924a77216e6b08b57d568dfeec730b0430c1b76eefcda47c8f4e997b",
+        "bytes": 38378
+      },
+      "test_summaries": [
+        "test result: ok. 1969 passed; 0 failed; 15 ignored; 0 measured; 0 filtered out; finished in 43.22s"
+      ]
+    },
+    {
+      "label": "mvcc-full-milestone-1",
+      "mode": "mvcc",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--features",
+        "transaction-mvcc",
+        "--",
+        "--test-threads=4"
+      ],
+      "exit_code": 0,
+      "seconds": 85.238,
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/retained-view-implementation-2026-11-04/mvcc-full-milestone-1.log",
+      "log_sha256": "74e6d0fa56b0d9f17ca4edabfe5eed210189c3e834c872033a61445db1e83bc1",
+      "archived_log": {
+        "path": "mvcc-full-milestone-1.log.gz",
+        "sha256": "f86f58a0855179b4f6f2f14bd761b793a3a14b848f649f2c24dcf0b4470090af",
+        "bytes": 41240
+      },
+      "test_summaries": [
+        "test result: ok. 2117 passed; 0 failed; 15 ignored; 0 measured; 0 filtered out; finished in 54.83s"
+      ]
+    },
+    {
+      "label": "mvcc-interleaved-1",
+      "mode": "mvcc",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--features",
+        "transaction-mvcc",
+        "--",
+        "interleaved_gc_",
+        "--test-threads=4",
+        "--nocapture"
+      ],
+      "exit_code": 0,
+      "seconds": 30.121,
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/retained-view-implementation-2026-11-04/mvcc-interleaved-1.log",
+      "log_sha256": "68d055f5032f6aca67fa6575c4fd1392e4481c8f2bab170501da75c87c3603d6",
+      "archived_log": {
+        "path": "mvcc-interleaved-1.log.gz",
+        "sha256": "ef222fca258e4ab36d8a092e9464f0b1660c3a3575e732f6b4a3176399c61c36",
+        "bytes": 1866
+      },
+      "test_summaries": [
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2132 filtered out; finished in 0.33s"
+      ]
+    },
+    {
+      "label": "mvcc-interleaved-2",
+      "mode": "mvcc",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--features",
+        "transaction-mvcc",
+        "--",
+        "interleaved_gc_",
+        "--test-threads=4",
+        "--nocapture"
+      ],
+      "exit_code": 101,
+      "seconds": 3.253,
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/retained-view-implementation-2026-11-04/mvcc-interleaved-2.log",
+      "log_sha256": "41e11c818370f2cf927bba93d8829411d0ff166450df856e1bb9b667b6d8b6b1",
+      "archived_log": {
+        "path": "mvcc-interleaved-2.log.gz",
+        "sha256": "112f77d59166d198eb6f0c22b1a1253974750bed172e9571dba4a39ce95f13c7",
+        "bytes": 1862
+      },
+      "test_summaries": []
+    },
+    {
+      "label": "mvcc-interleaved-3",
+      "mode": "mvcc",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--features",
+        "transaction-mvcc",
+        "--",
+        "interleaved_gc_",
+        "--test-threads=4",
+        "--nocapture"
+      ],
+      "exit_code": 0,
+      "seconds": 16.842,
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/retained-view-implementation-2026-11-04/mvcc-interleaved-3.log",
+      "log_sha256": "6f2c1fc85c2208e24b8f910f442d0703c72304b333dcb0b942ae73d511724007",
+      "archived_log": {
+        "path": "mvcc-interleaved-3.log.gz",
+        "sha256": "cdf292682214c2fe6f074710486954cadf7a65ed0afc35d104e77e36ab476ca6",
+        "bytes": 1955
+      },
+      "test_summaries": [
+        "test result: ok. 4 passed; 0 failed; 1 ignored; 0 measured; 2132 filtered out; finished in 3.37s"
+      ]
+    },
+    {
+      "label": "mvcc-interleaved-4",
+      "mode": "mvcc",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--features",
+        "transaction-mvcc",
+        "--",
+        "interleaved_gc_",
+        "--test-threads=4",
+        "--nocapture"
+      ],
+      "exit_code": 0,
+      "seconds": 15.372,
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/retained-view-implementation-2026-11-04/mvcc-interleaved-4.log",
+      "log_sha256": "69b99eefd10093b1bea1eac86201acac2fbccedaab9af6970ba9b490f0f79129",
+      "archived_log": {
+        "path": "mvcc-interleaved-4.log.gz",
+        "sha256": "3f49f0765a04bece6e8f07ada76391368e289246b6c3854366e25ec767f88f6b",
+        "bytes": 1983
+      },
+      "test_summaries": [
+        "test result: ok. 5 passed; 0 failed; 1 ignored; 0 measured; 2132 filtered out; finished in 3.33s"
+      ]
+    },
+    {
+      "label": "mvcc-final-ack-1",
+      "mode": "mvcc",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--features",
+        "transaction-mvcc",
+        "--",
+        "interleaved_gc_final_manifest",
+        "--test-threads=4",
+        "--nocapture"
+      ],
+      "exit_code": 101,
+      "seconds": 3.921,
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/retained-view-implementation-2026-11-04/mvcc-final-ack-1.log",
+      "log_sha256": "0a69929bc94897e76165adff6fdfbbde9ae8e7ee1c7916fb473cdef40177074c",
+      "archived_log": {
+        "path": "mvcc-final-ack-1.log.gz",
+        "sha256": "c2f31e685db55043a4466fb4fc5266d7c89f137b5e188841595c6824dc7c419d",
+        "bytes": 1909
+      },
+      "test_summaries": []
+    },
+    {
+      "label": "mvcc-final-ack-2",
+      "mode": "mvcc",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--features",
+        "transaction-mvcc",
+        "--",
+        "interleaved_gc_final_manifest",
+        "--test-threads=4",
+        "--nocapture"
+      ],
+      "exit_code": 101,
+      "seconds": 13.497,
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/retained-view-implementation-2026-11-04/mvcc-final-ack-2.log",
+      "log_sha256": "3beb9bd4fe761f496f3b23db091c8bb7e72449ee39de86065a2f92a73a4b51b2",
+      "archived_log": {
+        "path": "mvcc-final-ack-2.log.gz",
+        "sha256": "cf0c0b8206a387d6b08ccdf72444ecb288d7681392ed4fd39763bbf9ce698f48",
+        "bytes": 2014
+      },
+      "test_summaries": [
+        "test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2142 filtered out; finished in 0.11s"
+      ]
+    },
+    {
+      "label": "mvcc-final-ack-3",
+      "mode": "mvcc",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--features",
+        "transaction-mvcc",
+        "--",
+        "interleaved_gc_final_manifest",
+        "--test-threads=4",
+        "--nocapture"
+      ],
+      "exit_code": 0,
+      "seconds": 16.251,
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/retained-view-implementation-2026-11-04/mvcc-final-ack-3.log",
+      "log_sha256": "b761d31d8ba6622eb9aa7089cc0edd64dea8881aea2e866dcd78b84f121d9189",
+      "archived_log": {
+        "path": "mvcc-final-ack-3.log.gz",
+        "sha256": "5dcd52c45e6ae5db30b81fbf29ca1e97121cf31c5e2bb171fbad5adeddc3d2af",
+        "bytes": 1868
+      },
+      "test_summaries": [
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2143 filtered out; finished in 0.50s"
+      ]
+    },
+    {
+      "label": "mvcc-targeted-final-1",
+      "mode": "mvcc",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--features",
+        "transaction-mvcc",
+        "--",
+        "interleaved_gc_",
+        "--test-threads=4",
+        "--nocapture"
+      ],
+      "exit_code": 0,
+      "seconds": 14.495,
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/retained-view-implementation-2026-11-04/mvcc-targeted-final-1.log",
+      "log_sha256": "96a799a4e58b911450c0e25cd4010daa7f92c080877d848fd600dcc649733344",
+      "archived_log": {
+        "path": "mvcc-targeted-final-1.log.gz",
+        "sha256": "6694f31c40b7acc0078c7ef631bfd5c36527b0e0c020d77a17ca9235bfc1e740",
+        "bytes": 2340
+      },
+      "test_summaries": [
+        "test result: ok. 7 passed; 0 failed; 1 ignored; 0 measured; 2136 filtered out; finished in 3.28s"
+      ]
+    },
+    {
+      "label": "default-full-final-1",
+      "mode": "default",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--",
+        "--test-threads=4"
+      ],
+      "exit_code": 0,
+      "seconds": 70.258,
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/retained-view-implementation-2026-11-04/default-full-final-1.log",
+      "log_sha256": "d94f100a3858b6c734034951e2b1fff69244dc83156a3b00cffff19d23e90d1d",
+      "archived_log": {
+        "path": "default-full-final-1.log.gz",
+        "sha256": "5d9e1fa3d94c464bf134cf0d12501104ecf7e38a4e0503930b28ce3e27203afe",
+        "bytes": 38661
+      },
+      "test_summaries": [
+        "test result: ok. 1979 passed; 0 failed; 15 ignored; 0 measured; 0 filtered out; finished in 43.04s"
+      ]
+    },
+    {
+      "label": "mvcc-full-final-1",
+      "mode": "mvcc",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--features",
+        "transaction-mvcc",
+        "--",
+        "--test-threads=4"
+      ],
+      "exit_code": 0,
+      "seconds": 54.425,
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/retained-view-implementation-2026-11-04/mvcc-full-final-1.log",
+      "log_sha256": "a16f3db2be76f05738fc22ecd734beb2347ced8b803b7a6ea2c6352300763b5c",
+      "archived_log": {
+        "path": "mvcc-full-final-1.log.gz",
+        "sha256": "00e0a9986235ddf0f2a78f436e61a673dda3f36a26a31a4015db6abf9cc458c8",
+        "bytes": 41446
+      },
+      "test_summaries": [
+        "test result: ok. 2128 passed; 0 failed; 16 ignored; 0 measured; 0 filtered out; finished in 54.30s"
+      ]
+    },
+    {
+      "label": "mvcc-interruption-smoke-1",
+      "mode": "mvcc",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--features",
+        "transaction-mvcc",
+        "--",
+        "runtime::transaction::durable_gc_interruption_measurement_tests::durable_gc_interruption_measurements",
+        "--test-threads=4",
+        "--ignored",
+        "--exact",
+        "--nocapture"
+      ],
+      "exit_code": 0,
+      "seconds": 10.443,
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/retained-view-implementation-2026-11-04/mvcc-interruption-smoke-1.log",
+      "log_sha256": "28d966d5d1b4c03b9250e0f4366247405db02ab738b3cce9a451556f1b1bcaa5",
+      "archived_log": {
+        "path": "mvcc-interruption-smoke-1.log.gz",
+        "sha256": "8931544919af39b5ea6dbb617518772e13af29bb8d1b111c7890d487c0b28c7e",
+        "bytes": 1765
+      },
+      "test_summaries": [
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2143 filtered out; finished in 10.32s"
+      ]
+    },
+    {
+      "label": "default-interruption-smoke-1",
+      "mode": "default",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--",
+        "runtime::transaction::durable_gc_interruption_measurement_tests::durable_gc_interruption_measurements",
+        "--test-threads=4",
+        "--ignored",
+        "--exact",
+        "--nocapture"
+      ],
+      "exit_code": 0,
+      "seconds": 10.183,
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/retained-view-implementation-2026-11-04/default-interruption-smoke-1.log",
+      "log_sha256": "ec490292612b92862bb1401375c6734256c151393d0d8dee57a399404242196e",
+      "archived_log": {
+        "path": "default-interruption-smoke-1.log.gz",
+        "sha256": "fbdb6551d6d7bd12307a71b54db7a1310e23f5fbab19f9d7490f08108d384d95",
+        "bytes": 1763
+      },
+      "test_summaries": [
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1993 filtered out; finished in 10.08s"
+      ]
+    }
+  ],
+  "quiescent_interruption_smokes": [
+    {
+      "label": "default-interruption-smoke-1",
+      "ledger": {
+        "path": "default-interruption-smoke-1.jsonl.gz",
+        "sha256": "abc61903341ad0906359d108142c27e166e5b33ffb0714cf5176fd84f3854de0",
+        "bytes": 57841
+      },
+      "audit": {
+        "path": "default-interruption-smoke-1-audit.json",
+        "sha256": "70327eb99b1c624d4eb9d6917d19bd9d3a79ecf0c42ce27b3a0f9d6da4171baf",
+        "bytes": 20039
+      },
+      "audit_report": {
+        "path": "default-interruption-smoke-1-audit.md",
+        "sha256": "7233184d376b97c370bf7d845ad299507818d0a2c297d78e5a1ac927d7a79ef4",
+        "bytes": 2768
+      },
+      "environment": {
+        "WASMTIME_GC_INTERRUPT_NODES": "8",
+        "WASMTIME_GC_INTERRUPT_ARRAY_LEN": "64",
+        "WASMTIME_GC_INTERRUPT_RESTARTS": "1",
+        "WASMTIME_GC_INTERRUPT_REUSE_ROUNDS": "1",
+        "WASMTIME_GC_INTERRUPT_LOG_BLOCKS": "128",
+        "WASMTIME_GC_INTERRUPT_MARK_BATCH_CUT": "true",
+        "WASMTIME_GC_INTERRUPT_RECOVERY_CUT": "true (default)",
+        "WASMTIME_GC_INTERRUPT_STORAGE_DIR": "/home/shisoft/.cache/wasmtime-gc-storage"
+      },
+      "storage": "ext4 on /dev/nvme2n1p2; warm OS page cache allowed; no power-loss claim"
+    },
+    {
+      "label": "mvcc-interruption-smoke-1",
+      "ledger": {
+        "path": "mvcc-interruption-smoke-1.jsonl.gz",
+        "sha256": "2a140eaa99aa99624ddc47f5c2b1a81b4932714d249b897e28ffc682ea079a8e",
+        "bytes": 57851
+      },
+      "audit": {
+        "path": "mvcc-interruption-smoke-1-audit.json",
+        "sha256": "0482df21cc123532b74929ac8493f44b215dcc12eb8cc0bf80cef1e54854ab87",
+        "bytes": 20034
+      },
+      "audit_report": {
+        "path": "mvcc-interruption-smoke-1-audit.md",
+        "sha256": "7233184d376b97c370bf7d845ad299507818d0a2c297d78e5a1ac927d7a79ef4",
+        "bytes": 2768
+      },
+      "environment": {
+        "WASMTIME_GC_INTERRUPT_NODES": "8",
+        "WASMTIME_GC_INTERRUPT_ARRAY_LEN": "64",
+        "WASMTIME_GC_INTERRUPT_RESTARTS": "1",
+        "WASMTIME_GC_INTERRUPT_REUSE_ROUNDS": "1",
+        "WASMTIME_GC_INTERRUPT_LOG_BLOCKS": "128",
+        "WASMTIME_GC_INTERRUPT_MARK_BATCH_CUT": "true",
+        "WASMTIME_GC_INTERRUPT_RECOVERY_CUT": "true (default)",
+        "WASMTIME_GC_INTERRUPT_STORAGE_DIR": "/home/shisoft/.cache/wasmtime-gc-storage"
+      },
+      "storage": "ext4 on /dev/nvme2n1p2; warm OS page cache allowed; no power-loss claim"
+    }
+  ],
+  "finite_interleaved_debug_observation": {
+    "application_write_calls": 53,
+    "calls_after_open": 578,
+    "control_retired_bytes": 63963136,
+    "exclusive_call_time_sum_ns": "69148796",
+    "gc_metadata_payload_bytes_after_open": 156768,
+    "max_exclusive_call_ns": "8734543",
+    "max_marking_call_ns": "3745328",
+    "occupied_payload_blocks_e": 4,
+    "occupied_payload_blocks_f": 9,
+    "occupied_payload_blocks_next_cycle": 9,
+    "occupied_payload_blocks_peak_sampled": 131,
+    "scope": "finite correctness fixture; debug build; sampled existing metadata outside timed GC calls; excludes initial capture; not a device traffic, hard pause, peak RAM, or power-loss claim"
+  },
+  "tla_evidence": "../2026-11-04-retained-view/iteration-ledger.json (25 expected outcomes; unchanged; no Rust refinement proof)",
+  "scope": "Wasmtime lib tests, actual mapping faults/process exits and declared finite workloads; no hard pause, total RAM, device traffic or power-loss proof; scheduling remains manual"
+}

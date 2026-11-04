@@ -25,6 +25,7 @@ pub const MAX_BUILDER_BYTES: usize = 128 * 1024;
 pub enum ContextTag {
     Roots = 1,
     Frontier = 2,
+    View = 5,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -58,6 +59,7 @@ impl Header {
         let tag = match bytes[4] {
             1 => ContextTag::Roots,
             2 => ContextTag::Frontier,
+            5 => ContextTag::View,
             3 | 4 => crate::bail!("unsupported removed object-directory context tag"),
             _ => crate::bail!("unknown GC context tree tag"),
         };
@@ -483,9 +485,29 @@ pub fn contains_page_ref(
     let reference = match target.tag {
         ContextTag::Roots => roots,
         ContextTag::Frontier => frontier,
+        // Runtime-specific view context is dispatched with its own root.
+        ContextTag::View => return Ok(true),
     };
     let root = read_tagged_root(store, reference, target.tag)?;
     contains_position(store, reference, root, target, candidate)
+}
+
+/// Check a runtime-owned context tree using its explicitly addressed root.
+pub fn contains_blob_page_ref(
+    store: &mut impl GcPageStore,
+    root: GcPageRef,
+    candidate: GcPageRef,
+) -> Result<bool> {
+    if candidate.kind != 0 || candidate.len as usize > MAX_PAGE + FRAME {
+        return Ok(true);
+    }
+    let bytes = store.read_page(candidate)?;
+    if !is_context_page(&bytes) {
+        return Ok(true);
+    }
+    let target = Header::decode(&bytes)?;
+    let header = read_tagged_root(store, root, target.tag)?;
+    contains_position(store, root, header, target, candidate)
 }
 
 fn contains_position(
@@ -600,6 +622,21 @@ mod tests {
         builder.release_buffers()?;
         assert_eq!(builder.buffered_bytes(), 0);
         Ok(root)
+    }
+
+    #[test]
+    fn retained_view_context_has_exact_independent_dependency_root() -> Result<()> {
+        let mut store = Store::default();
+        let roots = build(&mut store, ContextTag::Roots, &[1; 8])?;
+        let frontier = build(&mut store, ContextTag::Frontier, b"application counts")?;
+        let old = build(&mut store, ContextTag::View, &vec![7; LEAF_BYTES + 19])?;
+        let view = build(&mut store, ContextTag::View, &vec![8; LEAF_BYTES + 19])?;
+        assert!(contains_blob_page_ref(&mut store, view, view)?);
+        assert!(!contains_blob_page_ref(&mut store, view, old)?);
+        // A two-root caller has no authority to discard a runtime-owned tree.
+        assert!(contains_page_ref(&mut store, roots, frontier, view)?);
+        assert!(contains_blob_page_ref(&mut store, roots, view).is_err());
+        Ok(())
     }
 
     #[test]

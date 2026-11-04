@@ -621,6 +621,61 @@ impl PagedDurableGc {
         Ok(())
     }
 
+    /// Stage one caller-proven post-E identity in the final Keep union after
+    /// the E trace is durably complete. This performs no graph callback and
+    /// adds no pending work. Existing cursor/root flags remain unchanged.
+    ///
+    /// True means already retained or staged; false means NeedsFlush: a new
+    /// dirty leaf cannot fit the explicit cap, so the caller keeps the ID and
+    /// retries after flushing. This method never publishes. contains_live still
+    /// reads the committed tree until flush publishes the overlay.
+    ///
+    /// complete() alone does not certify F. The caller must keep application
+    /// admission and retirement closed until the final context and entire Keep
+    /// union have committed, including across intermediate capacity flushes.
+    pub(crate) fn retain_completed(
+        &mut self,
+        store: &mut impl GcPageStore,
+        id: u64,
+    ) -> Result<bool> {
+        self.ready()?;
+        ensure!(
+            self.flush.is_none(),
+            "GC checkpoint freezes final Keep additions"
+        );
+        ensure!(
+            self.complete() && self.working.phase == GcPhase::Complete && self.working.pending == 0,
+            "final Keep requires durably completed tracing"
+        );
+        let result = (|| {
+            let mut entry = self.entry(store, id)?;
+            ensure!(
+                !entry.pending(),
+                "completed GC entry still has pending work"
+            );
+            if entry.seen() {
+                return Ok(true);
+            }
+            if self.dirty_slot(id >> 8).is_none()
+                && self
+                    .config
+                    .max_dirty_pages
+                    .is_some_and(|limit| self.dirty.len() >= limit)
+            {
+                return Ok(false);
+            }
+            let discovered = add(self.working.discovered, 1)?;
+            entry.flags |= SEEN | DONE;
+            self.install(store, id, entry)?;
+            self.working.discovered = discovered;
+            Ok(true)
+        })();
+        if result.is_err() {
+            self.poisoned = true;
+        }
+        result
+    }
+
     /// One pending lookup, merging the current dirty overlay overrides.
     pub fn next_pending(&mut self, store: &mut impl GcPageStore) -> Result<Option<u64>> {
         self.ready()?;
@@ -1209,3 +1264,7 @@ impl<'a> Reader<'a> {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+#[path = "paged/final_keep_tests.rs"]
+mod final_keep_tests;

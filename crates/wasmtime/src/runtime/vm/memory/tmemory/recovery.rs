@@ -41,6 +41,9 @@ pub(crate) mod object_metadata;
 mod paged_tests;
 pub(crate) mod relocations;
 pub(crate) mod resident_winners;
+pub(crate) mod retained;
+#[cfg(test)]
+mod retained_tests;
 #[cfg(test)]
 mod scan_oracle_tests;
 #[cfg(test)]

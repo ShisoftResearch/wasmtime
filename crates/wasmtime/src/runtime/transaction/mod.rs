@@ -51,6 +51,7 @@ mod promotion;
 mod region_runtime;
 #[cfg(feature = "transaction")]
 pub(crate) mod reopen;
+mod retained_view;
 mod state;
 pub(crate) mod type_layout;
 mod visibility;

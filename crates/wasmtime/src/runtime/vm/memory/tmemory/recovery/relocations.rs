@@ -240,6 +240,121 @@ impl ObjectCandidate {
         })
     }
 
+    /// Fixed-size selected-source description for incremental retained readers.
+    /// This checks two headers and the extent head, not all span blocks or the
+    /// copied-body checksum. Callers must finish those before exposing edges.
+    pub(super) fn retained_header(
+        &self,
+        view: &BlockRegionBackendView<'_>,
+    ) -> Result<(RecoveredObjectWinner, u32, u32)> {
+        let entry = self.selected_entry()?;
+        let selected = self.winner()?;
+        let inc = view.storage_incarnation()?;
+        let (high, low) = if let Some(origin) = self.ordinary_origin() {
+            (
+                origin.publication.final_lp.incarnation.high,
+                origin.publication.final_lp.incarnation.low,
+            )
+        } else {
+            let reference = self
+                .certificate()
+                .context("retained carried source missing certificate")?
+                .origin
+                .initial;
+            (reference.incarnation_high, reference.incarnation_low)
+        };
+        ensure!(
+            (inc.high, inc.low) == (high, low),
+            "retained source incarnation changed"
+        );
+        let meta = view.block_meta(entry.data_block)?;
+        ensure!(
+            meta.is_active_or_sealed()?
+                && meta.kind()? == BlockKind::ObjectData
+                && meta.generation == entry.data_block_generation(),
+            "retained selected body missing or reused"
+        );
+        let head = view.block_meta(meta.chunk_start)?;
+        ensure!(
+            head.is_active_or_sealed()?
+                && head.kind()? == BlockKind::ObjectData
+                && head.chunk_start == meta.chunk_start
+                && head.generation == meta.generation
+                && head.chunk_blocks == meta.chunk_blocks
+                && head.chunk_blocks > 0,
+            "retained source extent head mismatch"
+        );
+        ensure!(
+            (entry.data_offset as usize) < view.block_size(),
+            "retained source offset outside block"
+        );
+        let absolute = (entry.data_block as usize)
+            .checked_mul(view.block_size())
+            .and_then(|n| n.checked_add(entry.data_offset as usize))
+            .context("retained source offset overflow")?;
+        let prefix = view.read(absolute, 56)?;
+        let outer = TxDataRecordHeader::from_bytes(&prefix[..24])?;
+        let inner = TxObjectHeader::read_from_prefix(&prefix[24..])?;
+        let (domain, object) = unpack_object_granule_id(selected.logical_id)?;
+        ensure!(
+            outer.role()? == TxDataRecordRole::TObjectPub
+                && outer.logical_id == selected.logical_id
+                && outer.version == selected.version
+                && outer.kind == domain as u16
+                && outer.type_info == inner.type_layout_id
+                && inner.object_id == object
+                && inner.version == selected.version
+                && object_domain_matches_object_kind(domain, inner.kind)
+                && inner.record_len == u64::from(outer.payload_len)
+                && inner.record_len >= 32,
+            "retained selected source header mismatch"
+        );
+        TypeLayoutId::new(inner.type_layout_id).context("retained source has zero layout")?;
+        let encoded_len = u64::from(outer.payload_len)
+            .checked_add(24)
+            .context("retained source length overflow")?;
+        let end = absolute
+            .checked_add(usize::try_from(encoded_len)?)
+            .context("retained source end overflow")?;
+        let extent_end = (meta.chunk_start as usize)
+            .checked_add(meta.chunk_blocks as usize)
+            .and_then(|n| n.checked_mul(view.block_size()))
+            .context("retained extent end overflow")?;
+        ensure!(
+            end <= view.bytes_len() && end <= extent_end,
+            "retained body exceeds mapped extent"
+        );
+        if let Some(certificate) = self.certificate() {
+            let reference = certificate.replacement;
+            ensure!(
+                reference.region == self.region()
+                    && reference.incarnation_high == inc.high
+                    && reference.incarnation_low == inc.low
+                    && reference.chunk == meta.chunk_start
+                    && reference.block == entry.data_block
+                    && reference.offset == entry.data_offset
+                    && reference.generation == meta.generation
+                    && reference.len as u64 == encoded_len
+                    && reference.layout == inner.type_layout_id,
+                "retained certificate differs from selected source"
+            );
+        }
+        Ok((
+            RecoveredObjectWinner {
+                object_id: object,
+                version: selected.version,
+                kind: inner.kind,
+                type_layout_id: inner.type_layout_id,
+                data_block: entry.data_block,
+                data_offset: entry.data_offset,
+                data_record_offset: absolute,
+                record_len: inner.record_len,
+            },
+            meta.chunk_start,
+            meta.chunk_blocks,
+        ))
+    }
+
     /// The caller routes the candidate to its original mapped-region index and
     /// calls this only for a selected reachable object (or applicable live proof).
     /// Missing bodies are errors; no old-version or certificate-origin fallback.

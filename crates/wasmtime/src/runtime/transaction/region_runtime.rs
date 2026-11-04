@@ -571,6 +571,7 @@ struct GcCoordinationState {
     attached_stores: u64,
     gc_active: bool,
     durable_gc_pending: bool,
+    retained_phase: Option<RetainedGcAdmission>,
     persistent_gc_epoch: u64,
     capture_session: Weak<CaptureSessionIdentity>,
     // Initialized fallibly at first use; runtime construction need not allocate
@@ -579,7 +580,26 @@ struct GcCoordinationState {
     source_leases: Option<SourceLeaseRegistry>,
 }
 
+/// A retained graph can outlive one exclusive maintenance invocation.
+/// Opening application admission never grants source retirement permission.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum RetainedGcAdmission {
+    ExclusiveTrace,
+    OpenTrace,
+    Finalized,
+}
+
 impl GcCoordinationState {
+    fn user_admission_open(&self) -> bool {
+        !self.durable_gc_pending || self.retained_phase == Some(RetainedGcAdmission::OpenTrace)
+    }
+
+    fn retains_graph(&self) -> bool {
+        matches!(
+            self.retained_phase,
+            Some(RetainedGcAdmission::ExclusiveTrace | RetainedGcAdmission::OpenTrace)
+        )
+    }
     fn source_leases(
         &mut self,
         execution_owner: &Arc<StorageExecutionOwner>,
@@ -1272,13 +1292,24 @@ impl TransactionRegionRuntime {
     /// Reconcile a winner already validated by recovery's committed-relocation
     /// prepass. This is deliberately distinct from generic equal-version
     /// publication: replay, not an arbitrary duplicate, authorizes the move.
-    /// Call under exclusive admission after an uncertain cleaner outcome.
+    /// Call under exclusive admission after an uncertain cleaner outcome or
+    /// while installing the already validated current-F survivor inventory.
+    /// This changes RAM metadata only and grants no physical retirement.
     pub(crate) fn reconcile_recovered_persistent_object_winner(
         &self,
         winner: &crate::runtime::vm::RecoveredObjectWinner,
         mapped_source: Arc<dyn crate::runtime::vm::block_region::MappedRegionSource>,
     ) -> Result<Option<PersistentObjectDirectoryEntry>> {
-        self.ensure_quiescent_cleaner_admission()?;
+        {
+            let state = self.lock_gc_state()?;
+            ensure!(
+                state.gc_active
+                    && state.durable_gc_pending
+                    && state.attached_stores == 1
+                    && state.active_user_commits == 0,
+                "recovered source reconciliation requires exclusive pending GC"
+            );
+        }
         let object = ObjectId {
             object_index: winner.object_id,
         };
@@ -1355,7 +1386,7 @@ impl TransactionRegionRuntime {
         );
         let mut state = self.lock_gc_state()?;
         ensure!(
-            !state.gc_active && !state.durable_gc_pending && state.active_user_commits > 0,
+            !state.gc_active && state.user_admission_open() && state.active_user_commits > 0,
             "source access requires active user admission"
         );
         state
@@ -1399,6 +1430,7 @@ impl TransactionRegionRuntime {
         ensure!(
             state.gc_active
                 && state.durable_gc_pending
+                && !state.retains_graph()
                 && state.attached_stores == 1
                 && state.active_user_commits == 0,
             "source retirement requires pending exclusive GC admission"
@@ -1466,7 +1498,7 @@ impl TransactionRegionRuntime {
         let mut inner = self.lock_gc_state()?;
         ensure!(!inner.gc_active, "persistent GC is active");
         ensure!(
-            !inner.durable_gc_pending,
+            inner.user_admission_open(),
             "durable persistent GC must be resumed before mutation"
         );
         inner.active_user_commits = inner
@@ -1514,6 +1546,35 @@ impl TransactionRegionRuntime {
             "resumable capture must be resolved and released before user admission"
         );
         admission.durable_gc_pending = pending;
+        if !pending {
+            admission.retained_phase = None;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn set_retained_gc_admission(&self, phase: RetainedGcAdmission) -> Result<()> {
+        let mut state = self.lock_gc_state()?;
+        ensure!(
+            state.gc_active
+                && state.durable_gc_pending
+                && state.attached_stores == 1
+                && state.active_user_commits == 0,
+            "retained view transition requires exclusive pending GC"
+        );
+        state.retained_phase = Some(phase);
+        Ok(())
+    }
+
+    /// Latch an increment before releasing exclusive admission on any error.
+    pub(crate) fn close_retained_gc_admission(&self) -> Result<()> {
+        let mut state = self.lock_gc_state()?;
+        ensure!(
+            state.gc_active && state.active_user_commits == 0,
+            "retained maintenance latch requires GC admission"
+        );
+        if state.retained_phase == Some(RetainedGcAdmission::OpenTrace) {
+            state.retained_phase = Some(RetainedGcAdmission::ExclusiveTrace);
+        }
         Ok(())
     }
 
@@ -1531,6 +1592,7 @@ impl TransactionRegionRuntime {
         ensure!(
             admission.gc_active
                 && admission.durable_gc_pending
+                && !admission.retains_graph()
                 && admission.attached_stores == 1
                 && admission.active_user_commits == 0,
             "capture session requires exclusive pending GC with one attached Store"
@@ -1611,7 +1673,7 @@ impl TransactionRegionRuntime {
     pub(crate) fn ensure_durable_gc_mutation_allowed(&self) -> Result<()> {
         let state = self.lock_gc_state()?;
         ensure!(
-            !state.gc_active && !state.durable_gc_pending,
+            !state.gc_active && state.user_admission_open(),
             "durable persistent GC must finish before mutation"
         );
         Ok(())
@@ -1625,6 +1687,7 @@ impl TransactionRegionRuntime {
         ensure!(
             state.gc_active
                 && state.durable_gc_pending
+                && !state.retains_graph()
                 && state.attached_stores == 1
                 && state.active_user_commits == 0,
             "mixed cleaner requires exclusive pending GC with one attached Store"
@@ -1854,7 +1917,7 @@ impl TransactionRegionRuntime {
         // Same ordering as capture: admission interlock, then issuance registry.
         let admission = self.lock_gc_state()?;
         ensure!(
-            !admission.gc_active && !admission.durable_gc_pending,
+            !admission.gc_active && admission.user_admission_open(),
             "durable stream issuance requires user admission"
         );
         self.lock_log_segments()?.issue_fresh()
@@ -2112,7 +2175,7 @@ impl TransactionRegionRuntime {
         let admission = self.lock_gc_state()?;
         ensure!(
             !admission.gc_active
-                && !admission.durable_gc_pending
+                && admission.user_admission_open()
                 && admission.active_user_commits > 0,
             "unsealed stream binding requires current user admission"
         );
@@ -2168,7 +2231,7 @@ impl TransactionRegionRuntime {
         let plan = selected.replay_stream(scope, old.stream_id)?;
         let admission = self.lock_gc_state()?;
         ensure!(
-            !admission.gc_active && !admission.durable_gc_pending,
+            !admission.gc_active && admission.user_admission_open(),
             "durable stream binding requires user admission"
         );
         let mut registry = self.lock_log_segments()?;
@@ -3450,6 +3513,10 @@ impl Drop for RegionStoreAttachment {
 
 #[cfg(test)]
 mod gc_access_tests {
+    mod retained_admission_tests {
+        include!("region_runtime/retained_admission_tests.rs");
+    }
+
     #[test]
     fn pending_capture_adoption_requires_original_idle_runtime_and_one_actual_attachment() {
         let runtime = super::TransactionRegionRuntime::default();

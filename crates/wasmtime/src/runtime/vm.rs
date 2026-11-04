@@ -138,6 +138,8 @@ pub(crate) use crate::runtime::vm::memory::tmemory::recovery::recover_region_for
 #[cfg(all(has_virtual_memory, test))]
 pub(crate) use crate::runtime::vm::memory::tmemory::recovery::recovery_worker_count_for_test;
 #[cfg(has_virtual_memory)]
+pub(crate) use crate::runtime::vm::memory::tmemory::recovery::retained;
+#[cfg(has_virtual_memory)]
 pub(crate) use crate::runtime::vm::memory::tmemory::recovery::{
     RecoveryOptions, RecoveryParallelism,
 };

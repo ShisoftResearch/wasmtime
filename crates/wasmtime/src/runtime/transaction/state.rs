@@ -11,6 +11,7 @@ use super::durable_gc::context::{
 use super::durable_gc::page_store::GcPageRef;
 use super::durable_gc::paged::{PagedDurableGc, PagedGcConfig};
 use super::object_table::default_type_layout_id_for_kind;
+use super::retained_view::RetainedGraphView;
 #[cfg(feature = "transaction-mvcc")]
 use super::visibility::CommitTimestamp;
 use super::visibility::{
@@ -18,11 +19,14 @@ use super::visibility::{
     VisibilityReadContext,
 };
 use super::*;
+use crate::runtime::vm::retained::RetainedObjectCut;
 
 mod control_capture;
 mod frontier;
 mod recovered_install;
+mod retained_closing;
 pub(crate) use recovered_install::PreparedRecoveredState;
+use retained_closing::RetainedClosing;
 
 const TRANSACTION_LOCAL_OBJECT_ID_BASE: u64 = 1u64 << 63;
 static NEXT_VOLATILE_GLOBAL_DOMAIN: AtomicU64 = AtomicU64::new(1);
@@ -39,6 +43,10 @@ fn fresh_gc_epoch(previous: u64, selected_floor: u64) -> Result<u64> {
 /// Work and durability budgets for quiescent persistent collection.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct TransactionPersistentGcConfig {
+    /// Start a one-Store MVCC cycle that admits transactions between marking
+    /// increments. The selected mode is durable and remains fixed for a cycle.
+    /// Copying and reclamation still require exclusive host-boundary calls.
+    pub interleave_transactions: bool,
     /// Maximum object payload bytes inspected by one scan slice.
     pub slice_bytes: u64,
     /// Maximum root/object slots or maintenance work units per slice.
@@ -60,6 +68,7 @@ pub struct TransactionPersistentGcConfig {
 impl Default for TransactionPersistentGcConfig {
     fn default() -> Self {
         Self {
+            interleave_transactions: false,
             slice_bytes: 64 * 1024,
             slice_work: 1024,
             slices_per_batch: 8,
@@ -73,7 +82,11 @@ impl Default for TransactionPersistentGcConfig {
 impl TransactionPersistentGcConfig {
     pub(crate) fn validate(self) -> Result<()> {
         ensure!(
-            self.slice_bytes >= 20
+            !self.interleave_transactions || cfg!(feature = "transaction-mvcc"),
+            "interleaved persistent GC requires transaction-mvcc"
+        );
+        ensure!(
+            self.slice_bytes >= 56
                 && self.slice_work > 0
                 && self.slices_per_batch > 0
                 && self.metadata_work > 0,
@@ -87,6 +100,9 @@ impl TransactionPersistentGcConfig {
 /// Progress and physical reclamation performed by persistent collection.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct TransactionPersistentGcReport {
+    /// Whether ordinary application transactions may run after this call.
+    /// Capture, recovery, final sealing and physical cleanup keep admission closed.
+    pub transactions_allowed: bool,
     /// Durable cycle identity.
     pub epoch: u64,
     /// Preparation, scan, checkpoint, and cleanup steps performed by this invocation.
@@ -96,6 +112,12 @@ pub struct TransactionPersistentGcReport {
     /// Mark, context, and manifest payload bytes appended, excluding framing
     /// and backend metadata. Relocation decisions and object copies are separate.
     pub durable_metadata_bytes: u64,
+    /// Payload/prefix bytes charged while preparing retained sources, including
+    /// ranged validation. Fixed allocator metadata reads are separate.
+    /// Source preparation consumes slices before edge traversal starts.
+    pub source_preparation_bytes: u64,
+    /// Bounded source admission/validation work performed by this invocation.
+    pub source_preparation_work: u64,
     /// Whether tracing, resident cleanup, and conservative reclamation finished.
     pub complete: bool,
     /// Durable identities marked in the current cycle.
@@ -132,6 +154,10 @@ pub struct TransactionPersistentGcReport {
 #[derive(Debug)]
 pub(super) struct RuntimePagedGc {
     collector: PagedDurableGc,
+    retained_view: Option<RetainedGraphView>,
+    interleave: bool,
+    finalized: bool,
+    closing: Option<RetainedClosing>,
     next_sequence: u64,
     next_txid: u32,
     cleanup: super::object_table::ObjectSlotCursor,
@@ -178,17 +204,44 @@ fn paged_gc_config(config: TransactionPersistentGcConfig) -> Result<PagedGcConfi
     }
 }
 
-fn paged_runtime_context(roots: GcPageRef, count: u64, frontier: GcPageRef) -> Vec<u8> {
-    let mut bytes = b"RGC4".to_vec();
+fn paged_runtime_context(
+    roots: GcPageRef,
+    count: u64,
+    frontier: GcPageRef,
+    view: GcPageRef,
+) -> Vec<u8> {
+    paged_runtime_context_for_mode(roots, count, frontier, view, false, None)
+}
+
+fn paged_runtime_context_for_mode(
+    roots: GcPageRef,
+    count: u64,
+    frontier: GcPageRef,
+    view: GcPageRef,
+    interleave: bool,
+    final_view: Option<GcPageRef>,
+) -> Vec<u8> {
+    let mut bytes = b"RGC6".to_vec();
     bytes.extend_from_slice(&count.to_le_bytes());
     bytes.extend_from_slice(&roots.encode());
     bytes.extend_from_slice(&frontier.encode());
+    bytes.extend_from_slice(&view.encode());
+    bytes.push(u8::from(interleave));
+    bytes.push(u8::from(final_view.is_some()));
+    bytes.extend_from_slice(&[0; 6]);
+    bytes.extend_from_slice(&final_view.map_or([0; 80], |reference| reference.encode()));
     bytes
 }
 
 fn decode_paged_runtime_context(bytes: &[u8]) -> Result<(GcPageRef, u64, GcPageRef)> {
     ensure!(
-        bytes.len() == 172 && bytes.starts_with(b"RGC4"),
+        bytes.len() == 340
+            && bytes.starts_with(b"RGC6")
+            && bytes[252] <= 1
+            && bytes[253] <= 1
+            && bytes[254..260] == [0; 6]
+            && (bytes[253] == 1 || bytes[260..340] == [0; 80])
+            && (bytes[253] == 0 || bytes[252] == 1),
         "invalid paged runtime context"
     );
     Ok((
@@ -196,6 +249,23 @@ fn decode_paged_runtime_context(bytes: &[u8]) -> Result<(GcPageRef, u64, GcPageR
         u64::from_le_bytes(bytes[4..12].try_into().unwrap()),
         GcPageRef::decode(&bytes[92..172])?,
     ))
+}
+
+fn decode_retained_view_ref(bytes: &[u8]) -> Result<GcPageRef> {
+    decode_paged_runtime_context(bytes)?;
+    GcPageRef::decode(&bytes[172..252])
+}
+
+fn decode_final_view_ref(bytes: &[u8]) -> Result<Option<GcPageRef>> {
+    decode_paged_runtime_context(bytes)?;
+    (bytes[253] == 1)
+        .then(|| GcPageRef::decode(&bytes[260..340]))
+        .transpose()
+}
+
+fn interleaved_runtime_context(bytes: &[u8]) -> Result<bool> {
+    decode_paged_runtime_context(bytes)?;
+    Ok(bytes[252] == 1)
 }
 
 /// Recovery-only full traversal of a context blob. Unlike per-step lookups,
@@ -234,7 +304,8 @@ fn visit_recovery_context(
 }
 
 struct PagedRuntimeGraph<'a> {
-    objects: &'a mut ObjectTable,
+    retained: &'a mut RetainedGraphView,
+    view: durable_gc::GcView,
     roots: Vec<u64>,
     start: u64,
     count: u64,
@@ -249,6 +320,8 @@ enum GcCapturePhase {
     RootsFinish,
     Frontier,
     FrontierFinish,
+    View,
+    ViewFinish,
     Publish,
 }
 
@@ -270,6 +343,12 @@ pub(super) struct RuntimeGcCapture {
     frontier_pages: GcRootBuilder,
     roots_ref: Option<GcPageRef>,
     frontier_ref: Option<GcPageRef>,
+    retained_view: Option<RetainedGraphView>,
+    view_bytes: Vec<u8>,
+    view_cursor: usize,
+    view_pages: GcRootBuilder,
+    view_ref: Option<GcPageRef>,
+    interleave: bool,
 }
 
 impl core::fmt::Debug for RuntimeGcCapture {
@@ -285,10 +364,11 @@ impl durable_gc::GcGraph for PagedRuntimeGraph<'_> {
     type Error = crate::Error;
     fn root_at(
         &mut self,
-        _view: durable_gc::GcView,
+        view: durable_gc::GcView,
         cursor: u64,
         budget: durable_gc::ReadBudget,
     ) -> Result<durable_gc::ScanRead> {
+        ensure!(view == self.view, "GC root read changed its retained view");
         ensure!(cursor <= self.count, "GC root cursor exceeds captured cut");
         if budget.work == 0 || budget.bytes < 8 {
             return Ok(durable_gc::ScanRead::Yield);
@@ -306,10 +386,8 @@ impl durable_gc::GcGraph for PagedRuntimeGraph<'_> {
             return Ok(durable_gc::ScanRead::Yield);
         };
         ensure!(
-            self.objects.is_persistent(ObjectId {
-                object_index: target
-            })?,
-            "GC root is not durable"
+            self.retained.contains(target),
+            "GC root is absent from retained view"
         );
         Ok(durable_gc::ScanRead::Item {
             target: Some(target),
@@ -320,41 +398,13 @@ impl durable_gc::GcGraph for PagedRuntimeGraph<'_> {
     }
     fn edge_at(
         &mut self,
-        _view: durable_gc::GcView,
+        view: durable_gc::GcView,
         object: u64,
         cursor: u64,
         budget: durable_gc::ReadBudget,
     ) -> Result<durable_gc::ScanRead> {
-        if budget.work == 0 {
-            return Ok(durable_gc::ScanRead::Yield);
-        }
-        self.objects
-            .refresh_persistent_object_from_shared_directory(ObjectId {
-                object_index: object,
-            })?;
-        let slot = self.objects.trace_persistent_slot(
-            ObjectId {
-                object_index: object,
-            },
-            cursor,
-            budget.bytes,
-        )?;
-        if slot.inspected_slots == 0 {
-            return Ok(if slot.done {
-                durable_gc::ScanRead::End {
-                    bytes: slot.bytes_read,
-                    work: 1,
-                }
-            } else {
-                durable_gc::ScanRead::Yield
-            });
-        }
-        Ok(durable_gc::ScanRead::Item {
-            target: slot.child.map(|object| object.object_index),
-            next_cursor: slot.next_cursor,
-            bytes: slot.bytes_read,
-            work: slot.inspected_slots,
-        })
+        ensure!(view == self.view, "GC edge read changed its retained view");
+        self.retained.edge_at(object, cursor, budget)
     }
 }
 
@@ -5043,10 +5093,11 @@ impl TransactionState {
             "unsupported retired durable GC format"
         );
         if let Some(reference) = recovered.gc_manifest {
-            return self.recover_paged_gc(
+            return self.recover_paged_gc_from(
                 reference,
                 &recovered.application_frontier,
                 recovered.forgotten_application_commits,
+                Some(recovered),
             );
         }
         self.durable_gc_recovery_retraced = true;
@@ -5061,6 +5112,16 @@ impl TransactionState {
         reference: GcPageRef,
         application_frontier: &BTreeMap<u32, u64>,
         anonymous: u64,
+    ) -> Result<bool> {
+        self.recover_paged_gc_from(reference, application_frontier, anonymous, None)
+    }
+
+    fn recover_paged_gc_from(
+        &mut self,
+        reference: GcPageRef,
+        application_frontier: &BTreeMap<u32, u64>,
+        anonymous: u64,
+        recovered: Option<&crate::runtime::vm::RecoveredRegion>,
     ) -> Result<bool> {
         let mut store = match &self.recovery_gc_reader {
             Some(reader) => reader.clone(),
@@ -5141,12 +5202,52 @@ impl TransactionState {
             "GC runtime frontier record truncated"
         );
         let complete = collector.complete();
+        let interleave = interleaved_runtime_context(collector.context())?;
         ensure!(
-            !self.gc_maintenance_replay || (complete && same),
+            !interleave || cfg!(feature = "transaction-mvcc"),
+            "interleaved persistent GC requires transaction-mvcc"
+        );
+        let final_view = decode_final_view_ref(collector.context())?;
+        ensure!(
+            final_view.is_none() || complete,
+            "final GC authority has unfinished tracing"
+        );
+        if let Some(reference) = final_view {
+            let mut bytes = Vec::new();
+            visit_recovery_context(&mut store, reference, ContextTag::View, |_, part| {
+                bytes.extend_from_slice(part);
+                Ok(())
+            })?;
+            RetainedObjectCut::decode(&bytes)?;
+        }
+        let finalized = !interleave || final_view.is_some();
+        let completed_authority = complete && finalized;
+        let view_ref = decode_retained_view_ref(collector.context())?;
+        let mut view_bytes = Vec::new();
+        visit_recovery_context(&mut store, view_ref, ContextTag::View, |_, part| {
+            view_bytes.extend_from_slice(part);
+            Ok(())
+        })?;
+        let cut = RetainedObjectCut::decode(&view_bytes)?;
+        let retained_view = if completed_authority {
+            None
+        } else if let Some(recovered) = recovered {
+            Some(RetainedGraphView::new(recovered, &cut, &store)?)
+        } else {
+            let mut retained = None;
+            self.durable_log
+                .with_recovered_region_snapshot(&mut |recovered, _| {
+                    retained = Some(RetainedGraphView::new(recovered, &cut, &store)?);
+                    Ok(())
+                })?;
+            retained
+        };
+        ensure!(
+            !self.gc_maintenance_replay || (completed_authority && same),
             "maintenance recovery changed its completed application view"
         );
         ensure!(
-            complete || same,
+            interleave || complete || same,
             "application changed during unfinished quiescent GC"
         );
         if complete {
@@ -5168,10 +5269,14 @@ impl TransactionState {
         if let Some(runtime) = &self.shared_region_runtime {
             runtime
                 .observe_persistent_object_allocation_frontier(collector.view().birth_frontier)?;
-            runtime.set_durable_gc_pending(!complete || self.gc_maintenance_replay)?;
+            runtime.set_durable_gc_pending(!completed_authority || self.gc_maintenance_replay)?;
         }
         self.paged_gc = Some(RuntimePagedGc {
             collector,
+            retained_view,
+            interleave,
+            finalized,
+            closing: None,
             next_sequence: reference.sequence + 1,
             next_txid: reference.txid + 1,
             cleanup: Default::default(),
@@ -5189,11 +5294,11 @@ impl TransactionState {
             // A reopened completed mark can start a fresh cycle. No completed
             // postmark intent is inferred from it, and no physical retirement
             // resumes without a new acknowledged manifest and exact anchor.
-            cleanup_done: complete,
+            cleanup_done: completed_authority,
             postmark: PagedPostmark::WholeDead,
         });
-        self.durable_gc_recovery_retraced = complete && !same;
-        Ok(!complete || same)
+        self.durable_gc_recovery_retraced = completed_authority && !same;
+        Ok(!completed_authority || same)
     }
 
     /// Call after prepare_durable_gc_recovery and before tracing object bodies.
@@ -5206,7 +5311,7 @@ impl TransactionState {
         let Some(cycle) = &self.paged_gc else {
             return Ok(Vec::new());
         };
-        if cycle.collector.complete() && !self.gc_maintenance_replay {
+        if cycle.collector.complete() && cycle.finalized && !self.gc_maintenance_replay {
             return Ok(Vec::new());
         }
         let (roots, count, _) = decode_paged_runtime_context(cycle.collector.context())?;
@@ -5215,6 +5320,13 @@ impl TransactionState {
             None => self.durable_log.gc_page_reader()?,
         };
         let mut required = Vec::new();
+        if cycle.interleave && cycle.finalized && self.gc_maintenance_replay {
+            let mut cursor = durable_gc::paged::LiveCursor::default();
+            while let Some(id) = cycle.collector.next_live(&mut store, &mut cursor)? {
+                required.push(id);
+            }
+            return Ok(required);
+        }
         let len = visit_recovery_context(&mut store, roots, ContextTag::Roots, |_, part| {
             ensure!(part.len() % 8 == 0, "GC recovery roots are not ID aligned");
             required.extend(
@@ -5232,7 +5344,7 @@ impl TransactionState {
 
     pub(crate) fn durable_gc_recovery_contains(&mut self, object: ObjectId) -> Result<bool> {
         if let Some(cycle) = &mut self.paged_gc {
-            if !cycle.collector.complete() {
+            if !cycle.collector.complete() || !cycle.finalized {
                 return Ok(true);
             }
             let mut store = match &self.recovery_gc_reader {
@@ -5272,7 +5384,7 @@ impl TransactionState {
         mut contains: impl FnMut(u64) -> Result<bool>,
     ) -> Result<()> {
         if let Some(cycle) = &self.paged_gc {
-            if !cycle.collector.complete() {
+            if !cycle.collector.complete() || !cycle.finalized {
                 return Ok(());
             }
             let mut store = match &self.recovery_gc_reader {
@@ -5290,7 +5402,34 @@ impl TransactionState {
         Ok(())
     }
 
+    #[cfg(all(test, feature = "transaction-mvcc"))]
+    pub(super) fn retained_gc_final_flush_pending_for_test(&self) -> bool {
+        self.paged_gc.as_ref().is_some_and(|cycle| {
+            cycle.interleave
+                && !cycle.finalized
+                && cycle.collector.needs_flush()
+                && decode_final_view_ref(cycle.collector.context()).is_ok_and(|view| view.is_some())
+        })
+    }
+
+    #[cfg(all(test, feature = "transaction-mvcc"))]
+    pub(super) fn retained_gc_closing_for_test(&self) -> (bool, bool) {
+        self.paged_gc.as_ref().map_or((false, false), |cycle| {
+            (
+                cycle.collector.complete() && !cycle.finalized && cycle.closing.is_some(),
+                cycle.finalized,
+            )
+        })
+    }
+
     pub(crate) fn durable_gc_needs_root_handles(&self) -> bool {
+        if self
+            .paged_gc
+            .as_ref()
+            .is_some_and(|cycle| cycle.interleave && !cycle.finalized)
+        {
+            return true;
+        }
         self.gc_capture.is_none()
             && self
                 .paged_gc
@@ -5311,6 +5450,9 @@ impl TransactionState {
             "persistent collection requires quiescent transaction state"
         );
         self.with_persistent_gc_admission(objects, true, |_, _, permit, state, objects| {
+            if let Some(runtime) = &state.shared_region_runtime {
+                runtime.close_retained_gc_admission()?;
+            }
             let mut report = TransactionPersistentGcReport {
                 recovery_retraced: state.durable_gc_recovery_retraced,
                 ..Default::default()
@@ -5357,7 +5499,11 @@ impl TransactionState {
                     .as_ref()
                     .is_none_or(|cycle| cycle.collector.complete() && cycle.cleanup_done)
             {
-                state.start_paged_gc_capture(objects, handles)?;
+                state.start_paged_gc_capture(
+                    objects,
+                    handles.clone(),
+                    config.interleave_transactions,
+                )?;
             }
             if state.gc_capture.is_some() {
                 state.advance_gc_capture(objects, config, &mut report)?;
@@ -5366,6 +5512,17 @@ impl TransactionState {
                 }
             }
             let mut cycle = state.paged_gc.take().context("paged GC cycle missing")?;
+            if cycle.interleave {
+                state
+                    .shared_region_runtime
+                    .as_ref()
+                    .context("retained GC requires shared runtime")?
+                    .set_retained_gc_admission(if cycle.finalized {
+                        region_runtime::RetainedGcAdmission::Finalized
+                    } else {
+                        region_runtime::RetainedGcAdmission::ExclusiveTrace
+                    })?;
+            }
             report.epoch = cycle.collector.epoch();
             while let Err(error) = cycle.collector.set_config(paged_gc_config(config)?) {
                 let progress = cycle.collector.report();
@@ -5393,9 +5550,10 @@ impl TransactionState {
                 &mut cycle,
                 &mut report,
                 permit,
+                &handles,
             );
             // Any uncertain operation must rediscover the durable publication.
-            if result.is_err() && cycle.collector.complete() {
+            if result.is_err() && cycle.collector.complete() && cycle.finalized {
                 if cycle
                     .control
                     .as_ref()
@@ -5413,6 +5571,15 @@ impl TransactionState {
                 state.gc_maintenance_replay = true;
             }
             result?;
+            if !report.complete && cycle.interleave && !cycle.collector.complete() {
+                state
+                    .shared_region_runtime
+                    .as_ref()
+                    .context("retained GC requires shared runtime")?
+                    .set_retained_gc_admission(region_runtime::RetainedGcAdmission::OpenTrace)?;
+                report.transactions_allowed = true;
+            }
+            report.transactions_allowed |= report.complete;
             state.paged_gc = if report.complete { None } else { Some(cycle) };
             Ok(report)
         })
@@ -5469,6 +5636,7 @@ impl TransactionState {
         &mut self,
         objects: &mut ObjectTable,
         handles: Vec<u32>,
+        interleave: bool,
     ) -> Result<()> {
         let mut application_frontier = BTreeMap::new();
         let mut anonymous_frontier = 0;
@@ -5477,6 +5645,9 @@ impl TransactionState {
             .as_ref()
             .map_or(0, |cycle| cycle.collector.epoch());
         let mut next_txid = self.paged_gc.as_ref().map_or(1, |cycle| cycle.next_txid);
+        let reader = self.durable_log.gc_page_reader()?;
+        let mut retained_view = None;
+        let mut view_bytes = Vec::new();
         self.durable_log
             .with_recovered_region_snapshot(&mut |recovered, mapped| {
                 ensure!(
@@ -5486,6 +5657,9 @@ impl TransactionState {
                 application_frontier = recovered.application_frontier.clone();
                 recovered.total_application_commits()?;
                 anonymous_frontier = recovered.forgotten_application_commits;
+                let cut = RetainedObjectCut::capture(recovered, &reader)?;
+                view_bytes = cut.encode()?;
+                retained_view = Some(RetainedGraphView::new(recovered, &cut, &reader)?);
                 if let Some(reference) = recovered.gc_manifest {
                     previous_epoch = previous_epoch.max(reference.epoch);
                     next_txid = next_txid.max(reference.txid + 1);
@@ -5517,6 +5691,10 @@ impl TransactionState {
         // This is process-local exclusion, not a durable cycle intent. A crash
         // before publication has made no liveness decision and captures afresh.
         runtime.set_durable_gc_pending(true)?;
+        if interleave {
+            runtime
+                .set_retained_gc_admission(region_runtime::RetainedGcAdmission::ExclusiveTrace)?;
+        }
         self.gc_capture = Some(RuntimeGcCapture {
             epoch,
             birth_frontier,
@@ -5535,6 +5713,12 @@ impl TransactionState {
             frontier_pages: GcRootBuilder::new(ContextTag::Frontier),
             roots_ref: None,
             frontier_ref: None,
+            retained_view,
+            view_bytes,
+            view_cursor: 0,
+            view_pages: GcRootBuilder::new(ContextTag::View),
+            view_ref: None,
+            interleave,
         });
         self.paged_gc = None;
         Ok(())
@@ -5553,10 +5737,13 @@ impl TransactionState {
             .is_none_or(|maximum| report.slices < maximum)
         {
             if matches!(capture.phase, GcCapturePhase::Publish) {
-                let context = paged_runtime_context(
+                let context = paged_runtime_context_for_mode(
                     capture.roots_ref.context("GC roots not sealed")?,
                     capture.roots.count,
                     capture.frontier_ref.context("GC frontier not sealed")?,
+                    capture.view_ref.context("GC retained view not sealed")?,
+                    capture.interleave,
+                    None,
                 );
                 let collector = PagedDurableGc::begin(
                     capture.epoch,
@@ -5571,6 +5758,10 @@ impl TransactionState {
                 )?;
                 let mut cycle = RuntimePagedGc {
                     collector,
+                    retained_view: capture.retained_view.take(),
+                    interleave: capture.interleave,
+                    finalized: !capture.interleave,
+                    closing: None,
                     next_sequence: capture.next_sequence,
                     next_txid: capture.next_txid,
                     cleanup: Default::default(),
@@ -5627,7 +5818,9 @@ impl TransactionState {
             capture.next_sequence,
             capture.next_txid,
         )?;
-        let before = capture.roots.bytes_written + capture.frontier_pages.bytes_written;
+        let before = capture.roots.bytes_written
+            + capture.frontier_pages.bytes_written
+            + capture.view_pages.bytes_written;
         let sequence_before = store.next_sequence();
         let mut bytes_read = 0;
         for _ in 0..config.slice_work {
@@ -5740,13 +5933,37 @@ impl TransactionState {
                 GcCapturePhase::FrontierFinish => {
                     capture.frontier_ref = Some(capture.frontier_pages.finish(&mut store)?);
                     capture.frontier_pages.release_buffers()?;
+                    capture.phase = GcCapturePhase::View;
+                }
+                GcCapturePhase::View => {
+                    let end = capture
+                        .view_cursor
+                        .saturating_add(4096)
+                        .min(capture.view_bytes.len());
+                    if end > capture.view_cursor {
+                        capture
+                            .view_pages
+                            .write(&mut store, &capture.view_bytes[capture.view_cursor..end])?;
+                        capture.view_cursor = end;
+                    } else {
+                        capture.phase = GcCapturePhase::ViewFinish;
+                    }
+                }
+                GcCapturePhase::ViewFinish => {
+                    capture.view_ref = Some(capture.view_pages.finish(&mut store)?);
+                    capture.view_pages.release_buffers()?;
+                    capture.view_bytes = Vec::new();
                     capture.phase = GcCapturePhase::Publish;
                 }
                 GcCapturePhase::Publish => break,
             }
             // One leaf plus its bounded ancestor cascade per preparation slice.
             // Finish uses at most ten 64-way index pages, below 64 KiB total.
-            if capture.roots.bytes_written + capture.frontier_pages.bytes_written > before {
+            if capture.roots.bytes_written
+                + capture.frontier_pages.bytes_written
+                + capture.view_pages.bytes_written
+                > before
+            {
                 break;
             }
         }
@@ -5754,6 +5971,7 @@ impl TransactionState {
         capture.next_txid = store.next_txid();
         report.durable_metadata_bytes += capture.roots.bytes_written
             + capture.frontier_pages.bytes_written
+            + capture.view_pages.bytes_written
             - before
             - (store.next_sequence() - sequence_before) * 44;
         Ok(())
@@ -6013,12 +6231,36 @@ impl TransactionState {
                     .history
                     .get_or_insert_with(|| persist::GcHistoryRetirementCursor::new(anchor));
                 let (roots, _, frontier) = decode_paged_runtime_context(cycle.collector.context())?;
+                let view = decode_retained_view_ref(cycle.collector.context())?;
+                let final_view = decode_final_view_ref(cycle.collector.context())?;
                 let retired =
                     self.durable_log
                         .retire_gc_history_step(history, work, &mut |reference| {
                             let payload = reader.read_page(reference)?;
                             if context::is_context_page(&payload) {
-                                context::contains_page_ref(&mut reader, roots, frontier, reference)
+                                if payload.get(4) == Some(&(ContextTag::View as u8)) {
+                                    let retained = context::contains_blob_page_ref(
+                                        &mut reader,
+                                        view,
+                                        reference,
+                                    )?;
+                                    Ok(retained
+                                        || match final_view {
+                                            Some(root) => context::contains_blob_page_ref(
+                                                &mut reader,
+                                                root,
+                                                reference,
+                                            )?,
+                                            None => false,
+                                        })
+                                } else {
+                                    context::contains_page_ref(
+                                        &mut reader,
+                                        roots,
+                                        frontier,
+                                        reference,
+                                    )
+                                }
                             } else {
                                 cycle.collector.contains_page_ref(&mut reader, reference)
                             }
@@ -6056,6 +6298,7 @@ impl TransactionState {
         cycle: &mut RuntimePagedGc,
         report: &mut TransactionPersistentGcReport,
         permit: Option<&region_runtime::PersistentGcRegionPermit>,
+        handles: &[u32],
     ) -> Result<()> {
         report.epoch = cycle.collector.epoch();
         let mut batch_slices = 0;
@@ -6067,6 +6310,17 @@ impl TransactionState {
                 break;
             }
             if cycle.collector.complete() {
+                if cycle.interleave && !cycle.finalized {
+                    if self.advance_retained_closing(objects, handles, config, cycle, report)? {
+                        self.shared_region_runtime
+                            .as_ref()
+                            .context("retained GC requires shared runtime")?
+                            .set_retained_gc_admission(
+                                region_runtime::RetainedGcAdmission::Finalized,
+                            )?;
+                    }
+                    continue;
+                }
                 if cycle.cleanup.done && !cycle.resident_done {
                     let runtime = self
                         .shared_region_runtime
@@ -6170,13 +6424,43 @@ impl TransactionState {
             } else {
                 (Vec::new(), 0)
             };
+            if cursor >= count {
+                if let Some(object) = cycle.collector.next_pending(&mut store)? {
+                    let prepared = cycle
+                        .retained_view
+                        .as_mut()
+                        .context("GC retained view missing")?
+                        .prepare_object(
+                            object,
+                            durable_gc::ReadBudget {
+                                bytes: config.slice_bytes,
+                                work: config.slice_work,
+                            },
+                        )?;
+                    if prepared.work > 0 || prepared.bytes > 0 {
+                        report.source_preparation_bytes += prepared.bytes;
+                        report.source_preparation_work += prepared.work;
+                        report.slices += 1;
+                        continue;
+                    }
+                    ensure!(
+                        prepared.done,
+                        "retained source preparation made no progress"
+                    );
+                }
+            }
             let roots = bytes
                 .chunks_exact(8)
                 .map(|bytes| u64::from_le_bytes(bytes.try_into().unwrap()))
                 .collect();
+            let view = cycle.collector.view();
             let slice = cycle.collector.slice(
                 &mut PagedRuntimeGraph {
-                    objects,
+                    retained: cycle
+                        .retained_view
+                        .as_mut()
+                        .context("GC retained view missing")?,
+                    view,
                     roots,
                     start: cursor - at as u64 / 8,
                     count,
@@ -8548,6 +8832,12 @@ mod recovery_snapshot_tests {
     ) -> Result<(tempfile::TempDir, TransactionState, GcPageRef, GcPageRef)> {
         let directory = tempfile::tempdir()?;
         let mut log = TxDurableLog::create_file_backed(&directory.path().join("gc"), 64)?;
+        let reader = log.gc_page_reader()?;
+        let mut view_bytes = Vec::new();
+        log.with_recovered_region_snapshot(&mut |recovered, _| {
+            view_bytes = RetainedObjectCut::capture(recovered, &reader)?.encode()?;
+            Ok(())
+        })?;
         let mut pages = RecordedPages {
             inner: persist::TxGcPageStore::new(&mut log, persist::PAGED_GC_STREAM, 7, 0, 1)?,
             leaves: Vec::new(),
@@ -8563,6 +8853,11 @@ mod recovery_snapshot_tests {
             &gc_manifest_encode(&[], &BTreeMap::new(), 1000, 0)?,
         )?;
         let frontier_ref = frontier.finish(&mut pages)?;
+        let mut view = GcRootBuilder::new(ContextTag::View);
+        for bytes in view_bytes.chunks(4096) {
+            view.write(&mut pages, bytes)?;
+        }
+        let view_ref = view.finish(&mut pages)?;
         let mut collector = PagedDurableGc::begin(
             7,
             durable_gc::GcView {
@@ -8571,7 +8866,7 @@ mod recovery_snapshot_tests {
                 birth_frontier: 1000,
             },
             0,
-            &paged_runtime_context(roots_ref, CAPTURED.len() as u64, frontier_ref),
+            &paged_runtime_context(roots_ref, CAPTURED.len() as u64, frontier_ref, view_ref),
             PagedGcConfig::default(),
         )?;
         collector.slice(

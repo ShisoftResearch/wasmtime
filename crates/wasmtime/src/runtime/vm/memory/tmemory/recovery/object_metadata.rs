@@ -12,17 +12,17 @@ use crate::runtime::transaction::ObjectTable;
 use crate::runtime::vm::block_region::MappedGcReadBackend;
 
 #[derive(Debug)]
-struct ObjectRegion {
-    index: u32,
-    byte_base: usize,
-    reader: Option<MappedGcReadBackend>,
+pub(super) struct ObjectRegion {
+    pub(super) index: u32,
+    pub(super) byte_base: usize,
+    pub(super) reader: Option<MappedGcReadBackend>,
     candidates: Vec<ObjectCandidate>,
 }
 
 /// Scan-derived RAM state. Dead candidates remain metadata, never loaded bodies.
 #[derive(Debug, Default)]
 pub(crate) struct RecoveredObjectMetadata {
-    regions: Vec<ObjectRegion>,
+    pub(super) regions: Vec<ObjectRegion>,
 }
 
 impl RecoveredObjectMetadata {
@@ -96,6 +96,60 @@ impl RecoveredObjectMetadata {
             }
         }
         Ok(groups)
+    }
+
+    pub(super) fn retained_reader(
+        &self,
+    ) -> Result<crate::runtime::transaction::persist::GcPageReader> {
+        crate::runtime::transaction::persist::GcPageReader::from_mapped_regions(
+            self.regions
+                .iter()
+                .map(|region| {
+                    region
+                        .reader
+                        .clone()
+                        .context("retained view requires mapped region")
+                })
+                .collect::<Result<_>>()?,
+        )
+    }
+
+    /// Validate every canonical version before filtering by a retained cut.
+    /// Keep eligible carried evidence even if its ordinary alias is outside the
+    /// suffix: a selected C can have replaced that original LP completely.
+    pub(super) fn retained_selected(
+        &self,
+        include: impl Fn(&ObjectCandidate) -> Result<bool>,
+    ) -> Result<BTreeMap<u64, (usize, ObjectCandidate)>> {
+        self.groups()?;
+        let mut eligible = BTreeMap::<(u64, u32), (usize, ObjectCandidate)>::new();
+        for (region_index, region) in self.regions.iter().enumerate() {
+            for candidate in &region.candidates {
+                if !include(candidate)? {
+                    continue;
+                }
+                let key = candidate.key()?;
+                let value = if let Some((old_region, old)) = eligible.get(&key) {
+                    let chosen = *old.join(candidate)?;
+                    (
+                        if chosen == *candidate {
+                            region_index
+                        } else {
+                            *old_region
+                        },
+                        chosen,
+                    )
+                } else {
+                    (region_index, *candidate)
+                };
+                eligible.insert(key, value);
+            }
+        }
+        let mut selected = BTreeMap::new();
+        for ((object, _), candidate) in eligible {
+            selected.insert(object, candidate);
+        }
+        Ok(selected)
     }
 
     pub(crate) fn committed_floors(&self) -> Result<(u64, BTreeMap<u64, u32>)> {

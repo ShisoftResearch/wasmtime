@@ -84,56 +84,67 @@ impl<T> Store<T> {
         self.inner.collect_transaction_objects()
     }
 
-    /// Collects the persistent graph at a quiescent host boundary.
+    /// Advances persistent collection at a quiescent host-call boundary.
     ///
-    /// Scan slices have byte and work budgets. Paged mark state uses a bounded
-    /// metadata budget and mark checkpoints share unchanged pages and index paths.
-    /// Root manifests are paged, including manifests larger than 64 KiB.
-    /// Runtime references retain durable targets through volatile bridges;
-    /// process-local handles and volatile identities are never persisted.
+    /// Every invocation is synchronous and requires no active transaction, guest
+    /// frame, suspended execution, or concurrent component execution. Exactly one
+    /// Store may participate in the shared transaction runtime. The caller must
+    /// maintain exclusive control of the checked module storage files.
     ///
-    /// This collector is synchronous and exclusive. Preparation, scan,
-    /// checkpoint, and cleanup steps count toward `max_slices`. Preparation
-    /// streams a fixed root snapshot into bounded immutable pages; a crash before
-    /// the first manifest discards that preparation and captures fresh roots.
-    /// Store handle enumeration, storage recovery, and MVCC admission rebasing
-    /// still run outside bounded steps. Backend/device latency has no wall-clock
-    /// bound. Directory recovery uses a paged current-object index without a
-    /// final object-winner vector, but object slots are still loaded eagerly.
-    /// Resident slots, mutable directory overlays/version reservations, nonobject
-    /// recovery state, and source application-frontier maps have separate costs.
+    /// By default, persistent mutation stays blocked until the cycle completes.
+    /// With the `transaction-mvcc` feature, setting
+    /// [`TransactionPersistentGcConfig::interleave_transactions`](crate::TransactionPersistentGcConfig::interleave_transactions)
+    /// opts a new cycle into application transactions between marking increments.
+    /// The mode is durable and remains fixed when resuming that cycle. GC runs
+    /// only after a mutator call returns to the host; it does not interrupt Wasm
+    /// or block nested transaction begins inside a running frame.
     ///
-    /// After logical cleanup, a directory checkpoint saves one current source
-    /// per live object and exact committed application/relocation cuts. This is
-    /// a full positional directory rebuild, with writes proportional to its
-    /// entries. It commits and rebases loaded handles before physical cleanup.
-    /// The mark collector and directory builders occupy separate memory phases.
-    /// A bounded cleaner evacuates eligible object-only chunks in 2048-byte
-    /// increments, preserving object identity and logical version. Complete
-    /// encoded records above 64 KiB, chunks above 16 blocks, mixed metadata,
-    /// and unknown dependencies are retained conservatively. Covered relocation
-    /// history can retire after the directory publication. Moves performed after
-    /// that publication remain in its replay tail; raw copy chunks are retained
-    /// while that tail exists, so compaction can lag by a collection cycle.
-    /// Mixed-chunk evacuation currently supports source region zero only.
-    /// These limits do not establish bounded total disk usage.
+    /// Use the returned
+    /// [`transactions_allowed`](crate::TransactionPersistentGcReport::transactions_allowed)
+    /// flag to decide whether application transactions may run after this call.
+    /// An incomplete report alone does not grant admission. Initial capture,
+    /// recovery, final sealing, and physical cleanup keep admission closed.
+    /// Call again to resume work when a slice limit returns incomplete progress.
     ///
-    /// A slice limit returns incomplete progress. Persistent mutation remains
-    /// blocked until a subsequent call finishes the cycle. An unfinished durable
-    /// mark also preserves exclusion on reopening. Recovery validates the latest
-    /// directory and replays its tail before admitting transactions; interrupted
-    /// post-mark physical maintenance can be deferred to a fresh collection.
-    /// The caller must maintain exclusive access to the
-    /// checked module storage files.
+    /// The collector retains an immutable committed graph at its initial cut E,
+    /// including registered runtime/host roots and persistent targets reached
+    /// through volatile bridges. Process-local handles and volatile identities
+    /// are not persisted. Marking reads E records while admitted transactions
+    /// read and publish current versions. Once marking finishes, an exclusive
+    /// closing stage captures F and retains the union of E-marked identities and
+    /// identities newly published or changed since E. It installs their latest F
+    /// records and durably seals that union and F context before releasing E
+    /// protection or allowing cleanup. Objects that became unreachable during
+    /// the cycle can therefore remain until a later collection.
+    ///
+    /// Source preparation, graph scans, and metadata checkpoints use staged byte
+    /// and work budgets. Preparation, marking, checkpoints, closing, and cleanup
+    /// count toward `max_slices`. The optional mark-buffer budget does not bound
+    /// all Store memory: object inventories, resident slots, source evidence and
+    /// closing sets have separate costs. Handle enumeration, recovery, retained
+    /// inventory construction, and MVCC admission rebasing can run synchronously
+    /// outside slice byte/work bounds. Closing setup also scans metadata, and
+    /// reconciliation can validate an entire kept record in one step. Closing
+    /// metadata/reconciliation time is included in
+    /// [`control_capture_synchronous_nanos`](crate::TransactionPersistentGcReport::control_capture_synchronous_nanos).
+    /// These budgets provide no wall-clock or total RAM/disk bound.
+    ///
+    /// Physical maintenance preserves logical identity and record version.
+    /// Validated control authority and committed relocation evidence protect
+    /// source dependencies before eligible storage/history can retire; storage
+    /// with unresolved dependencies is retained conservatively. Recovery checks
+    /// durable progress and retained sources before application admission.
+    /// Remaining physical maintenance after a completed seal may be deferred to
+    /// a fresh cycle on reopening.
     ///
     /// # Errors
     ///
-    /// Requires checked file-backed module storage, no live or suspended guest
-    /// execution, and valid nonzero budgets. Invalid graphs and storage errors
-    /// prevent completion and reclamation. After an I/O failure, committed
-    /// progress and any uncertain directory publication or relocation are replayed
-    /// before further reclamation. Loaded handles are reconciled under admission
-    /// before mutation can resume.
+    /// Requires checked file-backed module storage, one participating Store,
+    /// quiescent execution and valid budgets. Interleaving requires
+    /// `transaction-mvcc`. Invalid graphs, missing retained sources and storage
+    /// errors prevent completion and reclamation. Uncertain metadata/control
+    /// publications or relocations must be resolved from committed history and
+    /// loaded sources reconciled before mutation or reclamation resumes.
     #[cfg(feature = "transaction")]
     pub fn transaction_persistent_gc(
         &mut self,
@@ -1149,7 +1160,9 @@ impl StoreOpaque {
             "persistent collection requires quiescent guest execution"
         );
         let mut handles = alloc::vec::Vec::new();
-        if self.transaction_state().durable_gc_needs_root_handles() {
+        if config.interleave_transactions
+            || self.transaction_state().durable_gc_needs_root_handles()
+        {
             handles = self.gc_roots_mut().transaction_root_handles();
             self.for_each_global(|store, global| {
                 if let Some(handle) = global.transaction_root_handle(store) {

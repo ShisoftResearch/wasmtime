@@ -17,7 +17,7 @@ impl PreparedRecoveredState {
                 .0
                 .paged_gc
                 .as_ref()
-                .is_some_and(|cycle| !cycle.collector.complete())
+                .is_some_and(|cycle| !cycle.collector.complete() || !cycle.finalized)
     }
 }
 

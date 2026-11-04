@@ -1,4 +1,6 @@
 use crate::prelude::*;
+#[cfg(feature = "transaction-mvcc")]
+mod interleaved;
 mod pending_publication;
 use crate::{
     Config, Engine, Instance, Module, RootScope, Store, TransactionAnyRef,
@@ -371,6 +373,15 @@ fn durable_gc_public_rejects_invalid_budgets_before_mutation() -> Result<()> {
     ] {
         assert!(store.transaction_persistent_gc(config).is_err());
     }
+    #[cfg(not(feature = "transaction-mvcc"))]
+    assert!(
+        store
+            .transaction_persistent_gc(TransactionPersistentGcConfig {
+                interleave_transactions: true,
+                ..Default::default()
+            })
+            .is_err()
+    );
     instance
         .get_typed_func::<i32, ()>(&mut store, "seed")?
         .call(&mut store, 5)?;

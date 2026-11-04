@@ -4,7 +4,7 @@ use super::*;
 use std::collections::BTreeSet;
 
 mod online;
-mod stress;
+pub(super) mod stress;
 
 pub(super) fn snapshot(store: &Store<()>) -> Result<Value> {
     let start = Instant::now();

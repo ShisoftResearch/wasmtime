@@ -441,7 +441,7 @@ fn observe(store: &Store<()>, directory: &Path) -> Result<Value> {
         let r = collector.report();
         let context = collector.context();
         ensure!(
-            context.len() == 172 && context.starts_with(b"RGC4"),
+            context.len() == 340 && context.starts_with(b"RGC6"),
             "unexpected runtime GC context schema"
         );
         let count = u64::from_le_bytes(context[4..12].try_into().unwrap());

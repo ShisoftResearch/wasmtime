@@ -19,6 +19,9 @@ mod capacity;
 mod cycle_graph;
 mod physical;
 
+#[cfg(feature = "transaction-mvcc")]
+pub(super) use physical::stress::{multi_store, route};
+
 const PREFIX: &str = "WASMTIME_GC_MEASURE_";
 const CASES: [&str; 7] = [
     "unchanged_heap",
@@ -107,6 +110,7 @@ impl Settings {
             log_blocks: setting("LOG_BLOCKS", "256")?,
             max_calls: setting("MAX_CALLS", "100000")?,
             gc: TransactionPersistentGcConfig {
+                interleave_transactions: false,
                 slice_bytes: setting("SLICE_BYTES", &defaults.slice_bytes.to_string())?,
                 slice_work: setting("SLICE_WORK", &defaults.slice_work.to_string())?,
                 slices_per_batch: setting(
