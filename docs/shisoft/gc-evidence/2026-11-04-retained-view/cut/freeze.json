@@ -1,0 +1,35 @@
+{
+  "inputs": {
+    "check.py": "7d8347d323c20a8022d41f3429b2859f50e1d438a372245589142aa20fd06366",
+    "checks.json": "f9399075cb847ea31480418900666b897b9fd053e62620c065e1efa81f99c266",
+    "RetainedCut.tla": "29e2a255287dfe2b290d010989d02d9aeffa2d62cbbfb9baa4d25b90e2b046fd",
+    "Safe.cfg": "9e9c49b36916194360a83cc3ace065a0ef7023b07337d62aa0a99ab478d4733a",
+    "TotalCut.cfg": "ba0939866e4ca85c8ee66be5c882a6f3fe84fed58beb2da8a30173a58a2ad11c",
+    "LatestOnly.cfg": "5da3781441f0601cb5019806c03ada616b8fd23686cf4d7735aa98abd70e2dba",
+    "BodyOnly.cfg": "9d0e1bde8fa627e7abb03db6556e9139a85e93b20cb5048851fcaed4bb821e94",
+    "RawBody.cfg": "44770a0d08fc14982d7c279efba5ed2e6599d3542dab927dfca96e468a4ae44d",
+    "Progress.cfg": "d630103ff74df67f2ead366db975d613d43bcc4b5cf2f9a3bd61bd1d31fd6b95",
+    "RestartWriter.cfg": "45cc6543869706bbc1defa7ceacfdb1e4c70b84f1035573b0809a5ad8d2f0771",
+    "RetainedProgress.tla": "9ab28e8fe7c66bc1829c68d830f6aeee45828ebc029253e49afc865490174339",
+    "InfiniteArrivals.cfg": "a25915aa7a65434098790064898da7be84d4bde5fe1d36a65075f2829c8a30f0",
+    "NoLatch.cfg": "4aa3352bb25074a5a5ee4b674842ab1807f589faaba02e703803d3cdd31e82cc",
+    "FreshStream.cfg": "fcd8f9b10d6d88ece2f196a4262e48c14c499a19fee9fa241d3bd2bca95e9f25",
+    "CarriedBaseline.cfg": "8c57377b9ec07a5ecf96cd66c2d2fa5782b9ee699a355917b769ef705039d112",
+    "ReferenceClosure.tla": "20a2d696059d8007970df896b602d4115f1e5175aa3aef51f76ed55a3a1b388e",
+    "AllReferenceMoves.cfg": "a38354e0f698be32281cf1081057bc0112ae9f94977fe4d422bd8564cccb49a1",
+    "UnregisteredReference.cfg": "1ba4c12523fa1109fabeda9880d86685408548067f8ab9ac32424022d707c9e8"
+  },
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "command": [
+    "/usr/bin/python3",
+    "/home/shisoft/.cache/wasmtime-gc-tlc/retained-cut-closure-final-2026-11-04/inputs/check.py",
+    "--frozen",
+    "--output-dir",
+    "/home/shisoft/.cache/wasmtime-gc-tlc/retained-cut-closure-final-2026-11-04",
+    "--workers",
+    "2",
+    "--timeout",
+    "60"
+  ],
+  "source": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-interleaving/tests/transaction_gc_tla/retained_cut"
+}

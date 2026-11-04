@@ -1,0 +1,62 @@
+{
+  "Safe": {
+    "path": "Safe.log.gz",
+    "sha256": "a5ac188fbc0ddfec6b0d04e011b97096ddf90c64514afdffa67a0df1d73e923d",
+    "raw_sha256": "655102b2fdc059862b5c349e3494c8e4d0c22df4cbc524cb6f97e48514ba40c9"
+  },
+  "Progress": {
+    "path": "Progress.log.gz",
+    "sha256": "bed29b2e5ea79e2cd50cd1e3741b3bbb709dd8c91411ab5b8cfe91a516d3811f",
+    "raw_sha256": "3bac00e3d87a03398505335b9dc8554e796a592d4a8e6d938d30c15d18f7a31d"
+  },
+  "PruneE": {
+    "path": "PruneE.log.gz",
+    "sha256": "89f1ba61410c250c6050cd38f65327f6bfc0351d599e3b76c6099ac26a228ca4",
+    "raw_sha256": "ea7f251cb289903e285b706d0034d7e38bc5cd96bc5af76a5ee0f59f9257e9e0"
+  },
+  "LostPostE": {
+    "path": "LostPostE.log.gz",
+    "sha256": "879dec9ee64c7f92d4c4a6d229c4477b3416887c485ed9b041083e8dbac9b442",
+    "raw_sha256": "82a8e6dc0847cda80299094e6ac14794b733cbd84b654b22867611c6b19a81db"
+  },
+  "UnanchoredProgress": {
+    "path": "UnanchoredProgress.log.gz",
+    "sha256": "abd1aaa9bacb2c7e663367cf0cb9714a4089ba40e6ed3f628393c0b1854ff75d",
+    "raw_sha256": "33228be390f98ef4686058cbf2f0f82eabc9e26d85657482d1ea2b137ee720e1"
+  },
+  "CursorLatest": {
+    "path": "CursorLatest.log.gz",
+    "sha256": "68f5dbf4ae7fc971a7ae0f637accc8232d646c571a72e1d0c42fe83984a16b06",
+    "raw_sha256": "0633bc399b16949549b4f3bed689285e5cae8ac28288ae637a2da80a6ec90781"
+  },
+  "StaleFinal": {
+    "path": "StaleFinal.log.gz",
+    "sha256": "6b38148c7214b20a18b14b8646a14a86a41f6ac1dcb46d8bc69895d345d952e9",
+    "raw_sha256": "c889e324c69014a9b7b50b25851ac3647a097319db5036fc01ff90a40761443a"
+  },
+  "WitnessLifecycle": {
+    "path": "WitnessLifecycle.log.gz",
+    "sha256": "b80c31e6dacf1c3621380b3ed55418a2437717cfb0e61cfeca29192634d76dc3",
+    "raw_sha256": "bf0fddf944c135768d1b08f54e39fe7cc3e18063ae9db8cfbe0cc7ad7fd8693f"
+  },
+  "WitnessEarlyClose": {
+    "path": "WitnessEarlyClose.log.gz",
+    "sha256": "ac6291c877d8a812d994f15d44453987e2be2150e2f2382e991ed6aacf5381e3",
+    "raw_sha256": "0572d6bf6c7e27581ff55b436ed708dc203dd21a1d77bb44062b87370a449ac1"
+  },
+  "WitnessIntermediatePrune": {
+    "path": "WitnessIntermediatePrune.log.gz",
+    "sha256": "68d74bb8ba85eae136c6b1641531472a53a42227e9fbc8f40eab53c17278d34f",
+    "raw_sha256": "6f32f2399fc0634ccd8b3b006133e35b95dcc7e4dce2656724a75d8fa09fc77c"
+  },
+  "DerivedSafe": {
+    "path": "DerivedSafe.log.gz",
+    "sha256": "7ee44df0508084aa4efed64b03432830054483afb9daea8fccff16c5b9fd2d0c",
+    "raw_sha256": "ff282d3022b1f514eccc33df5af4a34f79f65213df7939c8a19eec1c93aad245"
+  },
+  "DerivedRecovery": {
+    "path": "DerivedRecovery.log.gz",
+    "sha256": "aee8aedc1326c2a2f5c19b5f34cbe506b9cb83e86a01e439c021d2bc16c0f2e5",
+    "raw_sha256": "8a96e7e319146bd7e2e025595d688d38c173e37714a5cc613e87964172bedcc6"
+  }
+}

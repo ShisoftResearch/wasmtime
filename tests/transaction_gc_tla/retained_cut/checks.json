@@ -1,0 +1,86 @@
+[
+  {
+    "name": "Safe",
+    "fault": "none",
+    "expect": "pass",
+    "invariant": null
+  },
+  {
+    "name": "TotalCut",
+    "fault": "total-cut",
+    "expect": "invariant",
+    "invariant": "SnapshotSelection"
+  },
+  {
+    "name": "LatestOnly",
+    "fault": "latest-only",
+    "expect": "invariant",
+    "invariant": "ViewAvailable"
+  },
+  {
+    "name": "BodyOnly",
+    "fault": "body-only",
+    "expect": "invariant",
+    "invariant": "ViewAvailable"
+  },
+  {
+    "name": "RawBody",
+    "fault": "raw-body",
+    "expect": "invariant",
+    "invariant": "PrivateInvisible"
+  },
+  {
+    "name": "Progress",
+    "fault": "none",
+    "expect": "pass",
+    "invariant": null
+  },
+  {
+    "name": "RestartWriter",
+    "fault": "none",
+    "expect": "invariant",
+    "invariant": "NoRestartWriterWitness"
+  },
+  {
+    "name": "InfiniteArrivals",
+    "module": "RetainedProgress.tla",
+    "fault": "none",
+    "expect": "pass",
+    "invariant": null
+  },
+  {
+    "name": "NoLatch",
+    "module": "RetainedProgress.tla",
+    "fault": "no-latch",
+    "expect": "temporal",
+    "invariant": null
+  },
+  {
+    "name": "FreshStream",
+    "fault": "none",
+    "fresh_stream": true,
+    "expect": "pass",
+    "invariant": null
+  },
+  {
+    "name": "CarriedBaseline",
+    "fault": "none",
+    "carried_baseline": true,
+    "expect": "pass",
+    "invariant": null
+  },
+  {
+    "name": "AllReferenceMoves",
+    "module": "ReferenceClosure.tla",
+    "fault": "none",
+    "expect": "pass",
+    "invariant": null
+  },
+  {
+    "name": "UnregisteredReference",
+    "module": "ReferenceClosure.tla",
+    "fault": "raw-admission",
+    "expect": "invariant",
+    "invariant": "ClosedProtection"
+  }
+]

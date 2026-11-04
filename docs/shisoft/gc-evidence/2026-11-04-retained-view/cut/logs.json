@@ -1,0 +1,67 @@
+{
+  "Safe": {
+    "path": "Safe.log.gz",
+    "sha256": "15ab84521d167424a3494481a2f604e33dd46e89912e7e55f195f1f8e04b9ef0",
+    "raw_sha256": "60cc9b720042c4d3ac276f8d99df5b6d04be3e513ba5a9a6fc63fc1d357aeb51"
+  },
+  "TotalCut": {
+    "path": "TotalCut.log.gz",
+    "sha256": "16cf958275625add1b8afb59bf3c153b9631eadf6d29ae0f013356372d4e4871",
+    "raw_sha256": "730b610da149be40297b99ef1344851325eced87287765e82f4e4701975a0c0c"
+  },
+  "LatestOnly": {
+    "path": "LatestOnly.log.gz",
+    "sha256": "7c2cf66fd2a9989d26025c6a92c677f01e715349d88448e7f8d7e9a93fc05b25",
+    "raw_sha256": "f6a2207c656ed286536d44bea657147a176ad1a97af776cee75de615c1ec0c01"
+  },
+  "BodyOnly": {
+    "path": "BodyOnly.log.gz",
+    "sha256": "38850f322718fe546b8e4a8188ca03ae6a73ad4874ffbbf49112f265c3b29413",
+    "raw_sha256": "ae3996a6202ee874dd49b355a26db91ae264431a0834ba0d4cb259a7a6fbbec2"
+  },
+  "RawBody": {
+    "path": "RawBody.log.gz",
+    "sha256": "73c44b7453249167b43d9318e8419d0ad8988b1f9aedbf8d761d4ae1588ceb18",
+    "raw_sha256": "f4d09e88af89cbba6fef675641e36b1a9fd999311fb39b7a4dab88cd6ea84d57"
+  },
+  "Progress": {
+    "path": "Progress.log.gz",
+    "sha256": "7614e1085400d759a849a2dc964df4f8d1458e66da2f07e517eaccdc771a75fb",
+    "raw_sha256": "4baa408917bf118527e7bfb4e939df179c62038fe1ad339c637f79ece6abdbd7"
+  },
+  "RestartWriter": {
+    "path": "RestartWriter.log.gz",
+    "sha256": "e311960b9f250be3f4fc44a07233f7be7e708997311b2b5031147c3394bc877f",
+    "raw_sha256": "b4d66a76bcd9a65b6ea259833154a01150d2d2708358f04a91d5a5aac07d542d"
+  },
+  "InfiniteArrivals": {
+    "path": "InfiniteArrivals.log.gz",
+    "sha256": "c65e483a874a55ca61c424f350a93ce8811d588d91bb4b433c92eefdf82e2bf0",
+    "raw_sha256": "f0fb0aa7a34897d0dfc4fe0d7659d4cb219677e1fef9805bc3a8d59031fcee2f"
+  },
+  "NoLatch": {
+    "path": "NoLatch.log.gz",
+    "sha256": "d0a2d1eee08476d4431e50f51ad463f4c5806dbcb09bc730169d196c74c34a2c",
+    "raw_sha256": "e48462676006e2537bc5b0c3130647d167bd588631e8ab3ace9a79b355eec9a9"
+  },
+  "FreshStream": {
+    "path": "FreshStream.log.gz",
+    "sha256": "a1addbcf322fdee70f49c403015110cbd0ecba87649d162e4944502a7f347703",
+    "raw_sha256": "220ef7460f3e8cfe9788bb0352b65743a6b9c219e32700c782a61e71ecd7a86b"
+  },
+  "CarriedBaseline": {
+    "path": "CarriedBaseline.log.gz",
+    "sha256": "006383a00d02f7ecfca495861acb5bf4eef9cae6eebdc94d80341e8358f25a42",
+    "raw_sha256": "9fbb56afd61c92f852b8e08226db93675ca8c23cb5bd94af4775f7a2e70235ca"
+  },
+  "AllReferenceMoves": {
+    "path": "AllReferenceMoves.log.gz",
+    "sha256": "c55c0d647c4cff2d95104487b86c586fe505e2f05a12423d0b701801ac15db78",
+    "raw_sha256": "581a5e58b45b4b501295660e092344ff2c59be6dd6d7b5da4b456b0e10c55b10"
+  },
+  "UnregisteredReference": {
+    "path": "UnregisteredReference.log.gz",
+    "sha256": "b270a5386fac47bb303994c1bce46341c22ecb16fdd316bf42d445e99fbd13a8",
+    "raw_sha256": "e247b18fa7f818a713d86db9a0154448b9957897ab15a7a5d71cd22d4335b139"
+  }
+}

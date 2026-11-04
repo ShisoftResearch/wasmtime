@@ -1,0 +1,152 @@
+{
+  "status": "bounded candidate checked and source-feasibility reviewed; runtime implementation pending",
+  "scope": "protocol design and TLA+ checking; no runtime changes",
+  "candidate": {
+    "E": "exclusive starting cut: certified baseline C plus exact generation-qualified closed stream suffix boundaries; zero/absent suffix is explicit",
+    "EIndex": "RAM index of every committed persistent winner at E: source, record_version, layout, provenance; rebuild by scan, no durable address directory",
+    "CurrentIndex": "every committed persistent winner before reachability filtering, not just resident handles or rooted objects",
+    "PostE": "current IDs absent from EIndex or with different committed record_version; current version regression is an error",
+    "retention": "retain C/provenance, selected E bodies, current/recovery evidence, layouts and GC checkpoint dependencies until durable replacement authority permits retirement; an existing body lease alone is insufficient",
+    "marking": "read immutable E sources and bind every partial cursor to that version; atomically publish child discovery and cursor progress",
+    "admission": "maintenance request gates new host mutator intervals, lets current call return, then runs an increment; never block nested transaction starts inside a live guest frame to wait for GC",
+    "F": "after durable E mark completion, close admission and capture latest committed F. Keep marked E IDs plus PostE(F), install latest F versions, seal complete E/F authority before release and reclamation; sealed survivor/copy coverage must reconstruct Keep without reading E bodies after those pins are released, reusing existing final-copy certificates where sufficient rather than persisting another address directory",
+    "recovery": "resolve accepted durable commits, reconstruct C/E/current inventories from storage, restore E-bound checkpoint and compute PostE from version differences before admitting new work",
+    "logging": "reuse ordinary commit evidence and batched main-log GC context/checkpoints; no extra GC record per ordinary read or commit is required by this candidate",
+    "initial_physical_policy": "Conservatively retain certified C plus the required complete accepted suffix/provenance closure until sealed F. Do not infer physical retirement eligibility from a RAM version becoming intermediate; ordinary replay/canonical joins may still require its record and group evidence."
+  },
+  "conditions": [
+    "One Store; host-boundary increments; no active transaction or guest frame at initial cut or GC work.",
+    "Fixed admitted storage cohort during a cycle; new streams have explicit empty E suffix cuts.",
+    "All usable references have closed provenance through captured registered roots, valid typed reads and allocations/promotion; arbitrary raw-ID resurrection is excluded.",
+    "No persistent logical deletion, identity reuse or forgetting of required history before final authority.",
+    "Compare committed record_version, never reservation floors, slot/directory revisions or RAM timestamps; version increments must not wrap.",
+    "Legacy compactor which republishes fresh versions is excluded during E, or its publications must conservatively enter PostE.",
+    "MVCC chain rebase can remain only if the independent persistent E index and its complete durable dependencies survive.",
+    "Current mutator calls return to a host boundary and maintenance is fairly serviced; no progress guarantee for a guest that never returns.",
+    "Finite storage cannot accept unlimited writes while retaining history; admission must respect checked space/reserve policy without discarding dependencies."
+  ],
+  "checks": [
+    {
+      "variant": "aggregate cut",
+      "outcome": "TLC SnapshotSelection counterexample",
+      "revision": "exact per-stream closed boundaries"
+    },
+    {
+      "variant": "latest-only pruning",
+      "outcome": "TLC ViewAvailable counterexample",
+      "revision": "retain E dependencies independently of current winners"
+    },
+    {
+      "variant": "body-only pins",
+      "outcome": "TLC ViewAvailable counterexample",
+      "revision": "retain commit/carry and layout dependency closure"
+    },
+    {
+      "variant": "raw-body visibility",
+      "outcome": "TLC PrivateInvisible counterexample after abort",
+      "revision": "accepted commit evidence selects winners"
+    },
+    {
+      "variant": "unlatched recurring arrivals",
+      "outcome": "TLC fair temporal starvation cycle",
+      "revision": "gate new host application intervals during requested maintenance"
+    },
+    {
+      "variant": "arbitrary ID admission",
+      "outcome": "TLC ClosedProtection counterexample",
+      "revision": "enforce closed reference/root contract or explicit admission protection"
+    },
+    {
+      "variant": "certified carried baseline without old LPs",
+      "outcome": "positive CarriedBaseline check",
+      "revision": "E descriptor names C and distinguishes an empty suffix"
+    },
+    {
+      "variant": "PostE version delta",
+      "outcome": "bounded equality checks and source-version audit support simplification",
+      "revision": "derive from complete committed inventories; avoid redundant per-transaction GC logging"
+    }
+  ],
+  "cut_suite": {
+    "run": "/home/shisoft/.cache/wasmtime-gc-tlc/retained-cut-closure-final-2026-11-04",
+    "checks": 13,
+    "matched": true,
+    "report_sha256": "2337599438122b6aace38b860344d0583ed70f8c94f19de8f34ce3df5b91b424"
+  },
+  "limits": [
+    "Component models are not a machine-checked refinement or composition proof for runtime/storage.",
+    "Finite graph and version bounds are explicit; only the dedicated reference-closure and scheduling abstractions permit recurring writes without a transaction quota.",
+    "Storage cohort/generation validation, torn-write commit detection and complete safe-root coverage remain runtime implementation obligations.",
+    "The intermediate-version pruning witness concerns logical model resources. It is not a certificate that the existing backend may physically discard an intermediate publication while replay still needs it."
+  ],
+  "rejected_execution": {
+    "path": "/home/shisoft/.cache/wasmtime-gc-tlc/retained-cut-delta-final-2026-11-04",
+    "reason": "TLA semantic syntax error in new version-delta helper; not a valid safety counterexample or accepted result; fixed in subsequent frozen runs"
+  },
+  "source_review": {
+    "base_commit": "09ead36a3fd86d52d6ff1bf8caa4655c7fece81d",
+    "files": {
+      "source_descriptor": {
+        "path": "crates/wasmtime/src/runtime/transaction/persist/source.rs",
+        "sha256": "a54da81fe5a8d10190f924950b6203df860593117d02bd9cddfe3db07630ae32"
+      },
+      "closed_commit_scan": {
+        "path": "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/committed_scan.rs",
+        "sha256": "3bdbc5a15a86e68e7af15eb5d8b7614412cdef87c2cd10d2a819a36601bb2575"
+      },
+      "versions_and_forgetting": {
+        "path": "crates/wasmtime/src/runtime/transaction/region_runtime.rs",
+        "sha256": "1baaee9a7aab6750fb50f80ac8e8cb02f61a06a5c76990fd8cbb3d3d86c2cabd"
+      },
+      "current_adapter_and_compactor": {
+        "path": "crates/wasmtime/src/runtime/transaction/state.rs",
+        "sha256": "9be778d7543b169a4b2489b02a5ae5a13396274680ca1c842a52be7f92602cc5"
+      },
+      "recovery_before_filter": {
+        "path": "crates/wasmtime/src/runtime/store.rs",
+        "sha256": "6304f9b0ee9be0773e9fcd628df6ad66cf424f5b2692c1700330b993d6179e58"
+      },
+      "host_root_ownership": {
+        "path": "crates/wasmtime/src/runtime/values.rs",
+        "sha256": "18002c46771e17154708ef42376ec432ba604dfefda95426d371dba5b8e9b62d"
+      },
+      "bounded_source_tracing": {
+        "path": "crates/wasmtime/src/runtime/transaction/object_heap.rs",
+        "sha256": "28720d4de92e476ae3fc16bf1f3be34a97c75c1405a929aafdcfabaa6c16d38c"
+      },
+      "source_lease_scope": {
+        "path": "crates/wasmtime/src/runtime/transaction/region_runtime/source_leases.rs",
+        "sha256": "8a6e39fae375e9197800356acd3cfbae3caf67ad485457084111aed758561473"
+      }
+    },
+    "findings": [
+      "Existing ObjectSourceRef describes immutable bodies but does not prove commitment or retain replay authority.",
+      "CommittedStreamCursor provides accepted publication provenance including final LP and ordinal.",
+      "Versions reserve with checked max(previous reservation, committed winner)+1; compare only committed record_version.",
+      "Recovery must expose canonical winners before its root/liveness reduction for E/current inventory construction.",
+      "Existing owned host roots and globals/tables/bridges have capture routes; no concrete safe arbitrary-ID admission was found. Complete coverage remains an implementation/test obligation.",
+      "The old compactor reserves fresh semantic versions; block it during E or classify its publications conservatively.",
+      "GC can index persistent sources independently of volatile MVCC chains, allowing ordinary quiescent rebase if all E dependencies remain retained."
+    ]
+  },
+  "transactions_suite": {
+    "run": "/home/shisoft/.cache/wasmtime-gc-tlc/retained-transactions-derived-parent-final-2026-11-04",
+    "checks": 12,
+    "matched": true,
+    "report_sha256": "2bcbb6d9a343bd623d855f0a05541d8991b4af840ad9419d58538ecf823bd29e"
+  },
+  "total_expected_outcomes": 25,
+  "selected_refinement": {
+    "mechanism": "UseDelta=TRUE: final capture uses current committed version differences instead of a separately maintained PostE cache",
+    "evidence": "DerivedSafe and DerivedRecovery pass, including eventual completion/reclamation with recovery deliberately erasing the cache; cached-baseline LostPostE still violates LiveSafety",
+    "trace_and_bounds": "See transactions/report.json, cut/report.json and source READMEs; component composition/runtime implementation are not proved by summing checks"
+  },
+  "remaining_tasks": [
+    "Implement certified C/E cutoff capture and unfiltered inventory reconstruction",
+    "Implement independent E source reader and complete durable dependency retention fence",
+    "Implement host-boundary admission and latest-F sealed survivor authority",
+    "Verify all safe root/reference paths against the closed-provenance contract",
+    "Run actual interleaved transactions, aborts, recovery, identity and space/pause measurements",
+    "Add automatic maintenance and finish documentation after the protocol stabilizes"
+  ]
+}

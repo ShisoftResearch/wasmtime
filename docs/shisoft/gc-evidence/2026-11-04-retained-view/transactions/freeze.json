@@ -1,0 +1,43 @@
+{
+  "source_directory": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-interleaving/tests/transaction_gc_tla/retained_transactions",
+  "source_jar": "/home/shisoft/.cache/wasmtime-gc-tlc/scan-capture-supersession-parent-final/tools/tla2tools.jar",
+  "inputs": {
+    "CursorLatest.cfg": "5e6b3621555891b9c36707b6e4fda13143e7127ca2fb982f043bfa8d8e169aaf",
+    "DerivedRecovery.cfg": "fe7d47715411f2942839a940755fd2c2f082fef37d4529a1584f727f1e9aefc2",
+    "DerivedSafe.cfg": "5d6dd7dde5cbf873608008db0c3baa35453f2952badb016c26acc3f06c1eab0e",
+    "LostPostE.cfg": "794f69608e07a2277c4e22d195b87a705e027655e1558880570f4b20fee74697",
+    "Progress.cfg": "e3f5ea4fc8dd81ffe88eb5f79995c0c1f6d9cc0e33ca4093b86dfd64a1762f16",
+    "PruneE.cfg": "fb45a4c4d8783fc1370dc2a9857ebdedac18c78c178707a9cc91978c1f2ed201",
+    "RetainedTransactions.tla": "bfbaeda22918c9213b28b7dfb523f93eff4146b3a698bc3c766b2defabe91055",
+    "Safe.cfg": "125b50b396ab37991c30148369d887c79e86967997cde51e3c795c74aefae91b",
+    "StaleFinal.cfg": "44b290de3b6f32ab0322e81d9cdffac0c9a0167c144e3a964011e90827d42e79",
+    "UnanchoredProgress.cfg": "b07f74c41454453d28e4669b46c2fc252ce2f3b1f98d2a65e1c9d141a142aa99",
+    "WitnessEarlyClose.cfg": "76add7e80209dc2485782931695824a51ee847b4b92690617a196ecb8548cf57",
+    "WitnessIntermediatePrune.cfg": "d8d710aafc35671ff820988935bf4b802c50e299050a1682df5da18a70b5f60b",
+    "WitnessLifecycle.cfg": "93055518a545059afd7d07cd48a667cf769b189e1dd5228f73b6f5c7fcbc0a5b",
+    "check.py": "dfc473788eb2598d7a104fcccaa1193c0689c0d86a33a09a277e4ae1efcd67cc",
+    "checks.json": "2890b9959ff9b3982c067fe73c38ca32cc972b66222ea2802550b0d3effc43c3",
+    "iterations.json": "9c540faeaf49a478181c305f786a25fc175c74ccab24eb0a909d5153e382ab0a"
+  },
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "bootstrap_command": [
+    "tests/transaction_gc_tla/retained_transactions/check.py",
+    "--workers",
+    "2",
+    "--timeout",
+    "90",
+    "--output-dir",
+    "/home/shisoft/.cache/wasmtime-gc-tlc/retained-transactions-derived-parent-final-2026-11-04"
+  ],
+  "snapshot_runner_command": [
+    "/usr/bin/python3",
+    "/home/shisoft/.cache/wasmtime-gc-tlc/retained-transactions-derived-parent-final-2026-11-04/inputs/check.py",
+    "--frozen-inputs",
+    "--output-dir",
+    "/home/shisoft/.cache/wasmtime-gc-tlc/retained-transactions-derived-parent-final-2026-11-04",
+    "--workers",
+    "2",
+    "--timeout",
+    "90"
+  ]
+}

@@ -1,0 +1,233 @@
+[
+  {
+    "name": "Safe",
+    "module": "RetainedTransactions.tla",
+    "config": "Safe.cfg",
+    "scenario": "both",
+    "fault": "none",
+    "max_crashes": 1,
+    "expect": "pass",
+    "invariant": null,
+    "trace_subsequence": [],
+    "properties": [],
+    "use_delta": false
+  },
+  {
+    "name": "Progress",
+    "module": "RetainedTransactions.tla",
+    "config": "Progress.cfg",
+    "scenario": "both",
+    "fault": "none",
+    "max_crashes": 1,
+    "expect": "pass",
+    "invariant": null,
+    "trace_subsequence": [],
+    "properties": [
+      "EventuallyComplete",
+      "EventuallyReclaimed"
+    ],
+    "use_delta": false
+  },
+  {
+    "name": "PruneE",
+    "module": "RetainedTransactions.tla",
+    "config": "PruneE.cfg",
+    "scenario": "move",
+    "fault": "prune-e",
+    "max_crashes": 0,
+    "expect": "invariant",
+    "invariant": "EReadAvailable",
+    "trace_subsequence": [
+      "DurableCommit",
+      "Prune"
+    ],
+    "trace_contains_any": [
+      [
+        "ScanA1",
+        "ScanA2",
+        "ScanB1"
+      ]
+    ],
+    "properties": [],
+    "use_delta": false
+  },
+  {
+    "name": "LostPostE",
+    "module": "RetainedTransactions.tla",
+    "config": "LostPostE.cfg",
+    "scenario": "allocation",
+    "fault": "lost-poste",
+    "max_crashes": 1,
+    "expect": "invariant",
+    "invariant": "LiveSafety",
+    "trace_subsequence": [
+      "DurableCommit",
+      "Crash",
+      "Recover",
+      "FinalizePublish",
+      "ReclaimV"
+    ],
+    "properties": [],
+    "use_delta": false
+  },
+  {
+    "name": "UnanchoredProgress",
+    "module": "RetainedTransactions.tla",
+    "config": "UnanchoredProgress.cfg",
+    "scenario": "move",
+    "fault": "unanchored-progress",
+    "max_crashes": 1,
+    "expect": "invariant",
+    "invariant": "RecoveredCursorSource",
+    "trace_subsequence": [
+      "OpenUnanchored",
+      "ScanA1",
+      "CommitCheckpoint",
+      "Prune",
+      "Crash",
+      "Recover"
+    ],
+    "trace_contains": [
+      "DurableCommit"
+    ],
+    "properties": [],
+    "use_delta": false
+  },
+  {
+    "name": "CursorLatest",
+    "module": "RetainedTransactions.tla",
+    "config": "CursorLatest.cfg",
+    "scenario": "move",
+    "fault": "cursor-latest",
+    "max_crashes": 0,
+    "expect": "invariant",
+    "invariant": "LiveSafety",
+    "trace_subsequence": [
+      "ScanA1",
+      "ScanA2",
+      "FinalizePublish",
+      "ReclaimX"
+    ],
+    "properties": [],
+    "trace_subsequences": [
+      [
+        "DurableCommit",
+        "ScanA2"
+      ]
+    ],
+    "trace_contains": [
+      "ScanB1"
+    ],
+    "use_delta": false
+  },
+  {
+    "name": "StaleFinal",
+    "module": "RetainedTransactions.tla",
+    "config": "StaleFinal.cfg",
+    "scenario": "move",
+    "fault": "stale-final",
+    "max_crashes": 0,
+    "expect": "invariant",
+    "invariant": "LatestFinalAuthority",
+    "trace_subsequence": [
+      "DurableCommit",
+      "PrepareFinal",
+      "FinalizePublish"
+    ],
+    "properties": [],
+    "use_delta": false
+  },
+  {
+    "name": "WitnessLifecycle",
+    "module": "RetainedTransactions.tla",
+    "config": "WitnessLifecycle.cfg",
+    "scenario": "allocation",
+    "fault": "none",
+    "max_crashes": 1,
+    "expect": "invariant",
+    "invariant": "NoLifecycleWitness",
+    "trace_subsequence": [
+      "DurableCommit",
+      "Crash",
+      "Recover",
+      "Begin",
+      "DurableCommit",
+      "FinalizePublish",
+      "Finish"
+    ],
+    "properties": [],
+    "trace_subsequences": [
+      [
+        "PrepareBodies",
+        "Abort"
+      ]
+    ],
+    "use_delta": false
+  },
+  {
+    "name": "WitnessEarlyClose",
+    "module": "RetainedTransactions.tla",
+    "config": "WitnessEarlyClose.cfg",
+    "scenario": "move",
+    "fault": "none",
+    "max_crashes": 0,
+    "expect": "invariant",
+    "invariant": "NoEarlyCloseWitness",
+    "trace_subsequence": [
+      "CloseAdmission",
+      "FinalizePublish",
+      "Finish"
+    ],
+    "properties": [],
+    "use_delta": false
+  },
+  {
+    "name": "WitnessIntermediatePrune",
+    "module": "RetainedTransactions.tla",
+    "config": "WitnessIntermediatePrune.cfg",
+    "scenario": "move",
+    "fault": "none",
+    "max_crashes": 0,
+    "expect": "invariant",
+    "invariant": "NoIntermediatePruneWitness",
+    "trace_subsequence": [
+      "DurableCommit",
+      "DurableCommit",
+      "Prune"
+    ],
+    "trace_contains": [
+      "ScanA1"
+    ],
+    "properties": [],
+    "use_delta": false
+  },
+  {
+    "name": "DerivedSafe",
+    "module": "RetainedTransactions.tla",
+    "config": "DerivedSafe.cfg",
+    "scenario": "both",
+    "fault": "none",
+    "max_crashes": 1,
+    "use_delta": true,
+    "expect": "pass",
+    "invariant": null,
+    "trace_subsequence": [],
+    "properties": []
+  },
+  {
+    "name": "DerivedRecovery",
+    "module": "RetainedTransactions.tla",
+    "config": "DerivedRecovery.cfg",
+    "scenario": "both",
+    "fault": "lost-poste",
+    "max_crashes": 1,
+    "use_delta": true,
+    "expect": "pass",
+    "invariant": null,
+    "trace_subsequence": [],
+    "properties": [
+      "EventuallyComplete",
+      "EventuallyReclaimed"
+    ]
+  }
+]

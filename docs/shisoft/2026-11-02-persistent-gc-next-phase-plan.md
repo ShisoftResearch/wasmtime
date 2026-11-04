@@ -1,7 +1,7 @@
 # Persistent GC: plan for transaction interleaving and autonomous maintenance
 
-Date: 2026-11-02. Updated: 2026-11-04. Status: first design/model/measurement
-batch verified; runtime interleaving remains to be implemented.
+Date: 2026-11-02. Updated: 2026-11-04. Status: retained-view protocol iterated
+and model-checked; runtime interleaving remains to be implemented.
 
 Implementation baseline: `8a7e9d98d9b8d046ddf3a1340e5e997795cb132e`, the verified
 quiescent collector. Work resumed in
@@ -44,6 +44,45 @@ neither the model nor the measurements implement online collection.
 
 ## Meeting work checklist
 
+Current priority (November 4 user update): defer polishing the design document.
+First settle the retained-view protocol with TLA+ counterexamples and revisions
+while transactions arrive, commit, abort and restart. Keep this checklist as the
+continuing task record; a checked model is not an implemented runtime feature.
+
+Protocol qualification now matched **25/25 expected TLA+ outcomes**: twelve
+transaction-lifecycle checks and thirteen cutoff/reference-origin/scheduling
+checks. These include actual counterexamples for rejected variants, not 25
+claims that every variant is safe. The derived protection design passes even
+when restart discards its unused RAM protection cache. A separate finite-value
+model allows recurring transactions without a transaction-count quota and
+exposes starvation unless maintenance gates new host calls.
+
+The selected candidate uses an immutable, scan-rebuilt persistent E source
+index alongside the complete current committed inventory. Missing/different
+committed record versions identify post-E objects. Retain the required C/suffix
+proof and bodies, trace E, then close at F and publish latest-version survivor
+authority before releasing dependencies. This does not require GC to retain
+ordinary volatile MVCC chains or log every read/commit separately. Source
+coverage, durable retention enforcement and physical E/F encoding still need
+implementation and tests. Existing production admission is unchanged.
+
+Evidence and recorded revisions:
+[iteration ledger](gc-evidence/2026-11-04-retained-view/iteration-ledger.json),
+[lifecycle model](../../tests/transaction_gc_tla/retained_transactions/README.md),
+[cutoff/reference/progress models](../../tests/transaction_gc_tla/retained_cut/README.md).
+The models have explicit finite graph/version/crash bounds; their component
+composition and the runtime are not machine-checked by this result.
+
+- [x] Preserve the October 28 meeting items and their completion criteria below.
+- [x] Check the earlier bounded fixed-view candidate and quiescent interruption workload.
+- [x] Check explicit transaction lifecycles, new writers after recovery, E-version/evidence retention and final admission closure in bounded TLA+ models; retain iteration results.
+- [x] Review source feasibility and map model assumptions to commit, root and storage-retirement paths; record remaining implementation obligations.
+- [ ] Enforce those assumptions in the runtime and verify complete safe-root/API coverage.
+- [ ] Implement the retained view and scan recovery, then install the protections needed to open admission.
+- [ ] Qualify application/GC interleaving, pauses, retained storage and eventual reuse.
+- [ ] Add automatic maintenance for the selected operating goal.
+- [ ] Finish the Eliot-facing design and type/log/recovery documentation after the protocol stabilizes.
+
 This is the checklist for the October 28 meeting, rather than a list of tests
 already passed. The [meeting follow-up](2026-10-28-gc-meeting-follow-up.md)
 links the transcript and distinguishes Eliot's requests, exploratory suggestions
@@ -52,7 +91,7 @@ some entries, not a replacement for this checklist.
 
 | Meeting item and recording time | Current status | Work and completion evidence |
 | --- | --- | --- |
-| Explain the algorithm, abstractions and data structures; 1:15:46–1:24:49 | Candidate contract and pseudocode written; physical representation details still need consolidation | Complete one reviewable design linking each abstraction to RAM state, durable records, operations and recovery. Explain the choices and separately argue safety, termination and eventual reclamation. |
+| Explain the algorithm, abstractions and data structures; 1:15:46–1:24:49 | Candidate contract and pseudocode written; document polishing deferred by user until protocol stabilizes | First iterate the protocol with TLA+. Later complete one reviewable design linking each abstraction to RAM state, durable records, operations and recovery. Explain the choices and separately argue safety, termination and eventual reclamation. |
 | Distinguish object contents, publication records, RAM tables and recovery; 27:32–33:44 | Existing append/version and scan-rebuild implementation; explanation needs to accompany the new protocol | Document normal commit, abort and crash reconstruction with one example. State which durable record selects a committed version and how E and F use that evidence. |
 | Treat increments as durable maintenance transactions; 23:33–26:21 | Existing batched protocol; new interleaving rules designed only | Keep discovery and cursor progress together. Preserve dependency-before-publication and authority-before-reuse ordering through the new view/finalization format, with focused failure/restart tests. |
 | Reconstruct marked, pending and scanned work; 40:29–43:01 | Implemented for quiescent GC and tested across interruptions | Bind the checkpoint and partial-object cursor to E; recover the same graph version after newer application commits. A literal per-object worklist log is not required. |
@@ -65,19 +104,23 @@ some entries, not a replacement for this checklist.
 
 ## Immediate next batch: retained graph view
 
-Implement stage 3 in the existing worktree. Keep production admission exclusive
-through this batch. Use focused storage/MVCC-layer tests to exercise later
-commits without prematurely enabling the public interleaving mode.
+The current task first checks and revises the protocol with TLA+. Runtime
+implementation below starts after that qualification; document polishing is
+deferred. Keep production admission exclusive through the implementation of
+stage 3. Use focused storage/MVCC-layer tests to exercise later commits without
+prematurely enabling the public interleaving mode.
 
 1. Define the exact durable E cut using existing publication evidence. Trace the
    object/root commit and scan-recovery paths; specify which bodies, layouts and
    commit evidence must survive. Add format fields only for facts not already
    recoverable from committed records.
-2. Implement historical lookup and retention. `PagedRuntimeGraph` in
-   `crates/wasmtime/src/runtime/transaction/state.rs` currently ignores its view
-   argument; the GC path also invokes full MVCC rebase. Make view reads select
-   E and make pruning/rebase respect an active view, while preserving the
-   existing quiescent behavior.
+2. Implement historical lookup using a RAM index of immutable committed
+   persistent sources, independent of process-local MVCC chains.
+   `PagedRuntimeGraph` in `crates/wasmtime/src/runtime/transaction/state.rs`
+   currently ignores its view argument; read E sources directly instead of
+   refreshing the live object table. Full MVCC rebase can remain at quiescent
+   boundaries only if it preserves this separate E index and its durable
+   dependencies. No persisted object-address directory is introduced.
 3. Recover E and the matching version index by scanning retained storage. Keep
    partial-array cursors tied to the selected version. Release view protections
    only after durable cycle replacement and independent reader protections
@@ -86,9 +129,34 @@ commits without prematurely enabling the public interleaving mode.
    check that E reads remain unchanged while current reads see the new values.
    Check an abort, cold recovery, a resumed partial array and eventual release
    of old versions. Run the affected default/MVCC regressions sequentially.
-5. Update the design's concrete state/record/type mapping and result ledger.
-   Record implementation gaps found by the root/publication audit as explicit
-   prerequisites for stage 4.
+5. Update the result ledger and this checklist. Preserve concrete state/record/
+   type findings for later documentation, and record gaps from the root and
+   publication audit as explicit prerequisites for stage 4.
+
+Implementation tasks identified by the model/source review:
+
+- [ ] Capture E against a certified baseline C plus exact closed suffix
+  positions for each scoped stream. Encode baseline-only and new-stream empty
+  suffixes explicitly; the existing aggregate application counts are not a
+  historical record-selection interface.
+- [ ] Expose complete committed E/current winner inventories before root or
+  liveness filtering. Rebuild them by scanning C and accepted suffix records.
+- [ ] Derive post-E protection from missing/different committed record versions
+  in those inventories, including old-ID promotion. Check monotonicity and
+  prevent deletion/reuse until F; exclude the old version-bumping compactor
+  during the active view.
+- [ ] Add a cycle retention fence for C/carry proof, E bodies, commit evidence,
+  layout/undo dependencies and GC context/checkpoints. Existing body-span
+  leases alone do not provide this protection and must not be allocated once
+  per heap object as a substitute.
+- [ ] Bind partial scans to E record versions; reconstruct them after an
+  accepted commit whose acknowledgement or RAM visibility was lost.
+- [ ] Before stage 4, gate new host mutator calls for maintenance, complete
+  root/API coverage and install final F authority. The gate must not block
+  nested transactions inside a guest frame that must first return to the host.
+- [ ] Make sealed F survivor/copy coverage sufficient for recovery after E
+  bodies are released; an E-only completed mark does not authorize later
+  application-state reclamation.
 
 The completion criterion is a working, recoverable historical graph view with
 passing focused tests, not merely a new view identifier or retained physical
