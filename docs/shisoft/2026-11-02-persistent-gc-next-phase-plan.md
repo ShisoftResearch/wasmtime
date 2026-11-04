@@ -157,6 +157,14 @@ Implementation tasks identified by the model/source review:
 - [ ] Make sealed F survivor/copy coverage sufficient for recovery after E
   bodies are released; an E-only completed mark does not authorize later
   application-state reclamation.
+- [ ] Reorder the current postmark pipeline: close admission and prepare/seal
+  latest-F survivor authority before `WholeDead`, mixed-chunk reclamation or
+  metadata forgetting. Give final-copy preparation an explicit survivor
+  selector instead of requiring destructive cleanup of the live table first.
+- [ ] Replace the single pending-GC admission predicate with explicit phase
+  permissions for user entry, exclusive maintenance, recovery and retirement.
+  Update existing source-lease/capture guards consistently; opening user
+  admission must not also grant physical-retirement permission.
 
 The completion criterion is a working, recoverable historical graph view with
 passing focused tests, not merely a new view identifier or retained physical
