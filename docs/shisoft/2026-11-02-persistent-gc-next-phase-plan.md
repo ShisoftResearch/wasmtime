@@ -42,6 +42,59 @@ increments only after version, root and publication protections work. Stage 5
 adds automatic scheduling. The production collector still requires quiescence;
 neither the model nor the measurements implement online collection.
 
+## Meeting work checklist
+
+This is the checklist for the October 28 meeting, rather than a list of tests
+already passed. The [meeting follow-up](2026-10-28-gc-meeting-follow-up.md)
+links the transcript and distinguishes Eliot's requests, exploratory suggestions
+and our selected operating goal. The first-batch results report is evidence for
+some entries, not a replacement for this checklist.
+
+| Meeting item and recording time | Current status | Work and completion evidence |
+| --- | --- | --- |
+| Explain the algorithm, abstractions and data structures; 1:15:46–1:24:49 | Candidate contract and pseudocode written; physical representation details still need consolidation | Complete one reviewable design linking each abstraction to RAM state, durable records, operations and recovery. Explain the choices and separately argue safety, termination and eventual reclamation. |
+| Distinguish object contents, publication records, RAM tables and recovery; 27:32–33:44 | Existing append/version and scan-rebuild implementation; explanation needs to accompany the new protocol | Document normal commit, abort and crash reconstruction with one example. State which durable record selects a committed version and how E and F use that evidence. |
+| Treat increments as durable maintenance transactions; 23:33–26:21 | Existing batched protocol; new interleaving rules designed only | Keep discovery and cursor progress together. Preserve dependency-before-publication and authority-before-reuse ordering through the new view/finalization format, with focused failure/restart tests. |
+| Reconstruct marked, pending and scanned work; 40:29–43:01 | Implemented for quiescent GC and tested across interruptions | Bind the checkpoint and partial-object cursor to E; recover the same graph version after newer application commits. A literal per-object worklist log is not required. |
+| Make tracing safe across reference moves and decide read protection; 43:56–57:58 | Bounded logical candidate checked; runtime view and root coverage remain | Implement retained E reads, version/evidence retention, PostE publication protection and a complete root/API audit. Test moved references, host handoffs, volatile bridges, promotion, allocations and aborts. Add read protection only where the actual API requires it. |
+| Establish operating goal; 58:35–1:03:38 | We selected one-Store MVCC transactions between host-boundary increments | After retained-view tests pass, open admission during marking and preserve latest F values at exclusive finalization. Demonstrate application progress, completion and recovery. Autonomous scheduling is our follow-on goal, not an online algorithm prescribed by Eliot. |
+| Measure long-cycle retained history; 38:14–40:29 | Finite real-file comparison passed; exact obsolete/staged bytes and replay work remain unmeasured | Extend measurements alongside the implemented mode to report version retention, occupancy, recovery cost and final reuse. Add missing counters where needed for the storage decision. Defer mid-cycle history retirement unless measured pressure justifies it. |
+| Explain persistent types/layouts and module binding; 1:09:26–1:14:34 | Existing layout IDs, registry and reopen binding; detailed design coverage remains | Document object headers, scalar/reference field layouts, array lengths, durable layout lifetime, and module/runtime type-to-store mapping. Verify reopen and tracing with the supported types and storage layouts. |
+| Keep the resident mark/object-table approach; 35:35–37:03 | Established architecture | Preserve full-RAM tables and scan recovery while implementing the view. No new persistent address directory or default memory cap is needed. |
+| Consider mark-byte placement/locality; 1:04:07–1:08:46 | Optional experiment, deferred | Benchmark only after the working algorithm exposes a reason to optimize. This is not a correctness blocker or a mandatory representation change. |
+
+## Immediate next batch: retained graph view
+
+Implement stage 3 in the existing worktree. Keep production admission exclusive
+through this batch. Use focused storage/MVCC-layer tests to exercise later
+commits without prematurely enabling the public interleaving mode.
+
+1. Define the exact durable E cut using existing publication evidence. Trace the
+   object/root commit and scan-recovery paths; specify which bodies, layouts and
+   commit evidence must survive. Add format fields only for facts not already
+   recoverable from committed records.
+2. Implement historical lookup and retention. `PagedRuntimeGraph` in
+   `crates/wasmtime/src/runtime/transaction/state.rs` currently ignores its view
+   argument; the GC path also invokes full MVCC rebase. Make view reads select
+   E and make pruning/rebase respect an active view, while preserving the
+   existing quiescent behavior.
+3. Recover E and the matching version index by scanning retained storage. Keep
+   partial-array cursors tied to the selected version. Release view protections
+   only after durable cycle replacement and independent reader protections
+   permit it.
+4. Verify a graph at E, commit changed fields/edges and an array afterward, and
+   check that E reads remain unchanged while current reads see the new values.
+   Check an abort, cold recovery, a resumed partial array and eventual release
+   of old versions. Run the affected default/MVCC regressions sequentially.
+5. Update the design's concrete state/record/type mapping and result ledger.
+   Record implementation gaps found by the root/publication audit as explicit
+   prerequisites for stage 4.
+
+The completion criterion is a working, recoverable historical graph view with
+passing focused tests, not merely a new view identifier or retained physical
+leases. The following batch installs commit/root protection and finalization
+authority before opening application admission between marking calls.
+
 ## Target and limits
 
 The first target is one Store running application transactions **between GC
