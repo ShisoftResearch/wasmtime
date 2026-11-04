@@ -172,6 +172,8 @@ where
 
         #[cfg(feature = "transaction")]
         let _transaction_extern_scope = store.0.transaction_enter_extern_scope();
+        #[cfg(all(feature = "transaction", feature = "gc"))]
+        store.0.transaction_gc_before_call()?;
         let result = (|| {
             // Validate that all runtime values flowing into this store indeed
             // belong within this store, otherwise it would be unsafe for store
@@ -227,6 +229,8 @@ where
             // accessed here should be validly initialized.
             unsafe { Ok(Results::load(&mut store, &storage.results)) }
         })();
+        #[cfg(all(feature = "transaction", feature = "gc"))]
+        store.0.transaction_gc_after_call();
         result
     }
 

@@ -18,6 +18,8 @@ mod allocation_profile;
 mod capacity;
 mod cycle_graph;
 mod physical;
+#[cfg(feature = "transaction-mvcc")]
+mod retained;
 
 #[cfg(feature = "transaction-mvcc")]
 pub(super) use physical::stress::{multi_store, route};

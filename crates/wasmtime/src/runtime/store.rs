@@ -143,6 +143,13 @@ pub use self::async_::CallHookHandler;
 mod gc;
 #[cfg(not(feature = "gc"))]
 mod gc_disabled;
+#[cfg(all(feature = "transaction", feature = "gc"))]
+mod transaction_gc_schedule;
+#[cfg(all(feature = "transaction", feature = "gc"))]
+pub use transaction_gc_schedule::{
+    TransactionPersistentGcBackpressure, TransactionPersistentGcSchedule,
+    TransactionPersistentGcSpace, TransactionPersistentGcStatus,
+};
 
 /// A [`Store`] is a collection of WebAssembly instances and host-defined state.
 ///
@@ -504,6 +511,8 @@ pub struct StoreOpaque {
     transaction_extern_roots_by_handle: BTreeMap<u32, OwnedRooted<ExternRef>>,
     #[cfg(feature = "transaction")]
     transaction_extern_scope_depth: u32,
+    #[cfg(all(feature = "transaction", feature = "gc"))]
+    transaction_gc_schedule: transaction_gc_schedule::AutomaticGc,
     #[cfg(feature = "transaction")]
     next_transaction_extern_handle: u32,
     // GC-related fields.
@@ -786,6 +795,8 @@ impl<T> Store<T> {
             transaction_extern_roots_by_handle: BTreeMap::new(),
             #[cfg(feature = "transaction")]
             transaction_extern_scope_depth: 0,
+            #[cfg(all(feature = "transaction", feature = "gc"))]
+            transaction_gc_schedule: Default::default(),
             #[cfg(feature = "transaction")]
             next_transaction_extern_handle: 2,
             instance_count: 0,

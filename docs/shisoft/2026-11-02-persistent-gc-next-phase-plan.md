@@ -42,9 +42,12 @@ exact cut, independent admission/retirement permissions, and latest-F survivor
 sealing before cleanup. The supported mode is explicit one-Store MVCC calls at
 host boundaries. The [implementation report](2026-11-04-retained-view-implementation-results.md)
 records the final runtime tests, actual crash exits and finite observations.
-The default collector remains exclusive. Stage 5 automatic scheduling and the
-larger workload/cost measurements remain follow-up tasks; applications currently
-call the GC API themselves.
+The default collector remains exclusive. **Stage 5 is now implemented** as
+opt-in host-boundary scheduling, pressure sampling/hold, observable retryable
+errors and idle polling. The [automatic-maintenance report](2026-11-04-automatic-gc-results.md)
+records 39 additional expected TLA+ outcomes, runtime tests and E memory/storage
+measurements. Broader operating-cost work remains; no hard pause or universal
+space-reserve guarantee is claimed.
 
 ## Meeting work checklist
 
@@ -87,8 +90,9 @@ composition and the runtime are not machine-checked by this result.
 - [x] Enforce retained-source/admission assumptions and test registered persistent, host and volatile promotion paths; preserve the typed-reference API contract and its source audit.
 - [x] Implement the retained view and scan recovery, then install the protections needed to open admission.
 - [x] Qualify finite application/GC interleaving, crash recovery, current values and eventual survivor reclamation on file and two-region fixtures.
-- [ ] Broaden pause/retention/replay measurements beyond the finite debug fixtures; exact obsolete/staged/replay counters remain unavailable.
-- [ ] Add automatic maintenance for the selected operating goal.
+- [x] Add ext4 E capture/prepare/drop measurements at 128/1,024/8,192 objects and fixed-count large-array comparison, separate allocation profiling from timing, and sample closing inventory/Keep payloads.
+- [ ] Broaden workload/scale and replay measurements; exact obsolete/staged/replay counters and hard latency/resource guarantees remain unavailable.
+- [x] Add opt-in automatic maintenance for returning host calls, pending recovery before instance setup, explicit idle polling, storage-pressure holds and observable retryable failures; qualify repeated process exits and source-pin release.
 - [ ] Finish the Eliot-facing design and type/log/recovery documentation after the protocol stabilizes.
 
 This is the checklist for the October 28 meeting, rather than a list of tests
@@ -104,16 +108,16 @@ some entries, not a replacement for this checklist.
 | Treat increments as durable maintenance transactions; 23:33–26:21 | Implemented exact-cut E progress and latest-F union seal; acknowledgement-loss and crash tests pass | Keep discovery and cursor progress together. Preserve dependency-before-publication and authority-before-reuse ordering through the new view/finalization format, with focused failure/restart tests. |
 | Reconstruct marked, pending and scanned work; 40:29–43:01 | Implemented for both modes; E cursor/view rebuild tested after newer writes and repeated process exits | Bind the checkpoint and partial-object cursor to E; recover the same graph version after newer application commits. A literal per-object worklist log is not required. |
 | Make tracing safe across reference moves and decide read protection; 43:56–57:58 | Implemented immutable E reads, complete committed-version delta, host handoff and old-ID promotion tests | Implement retained E reads, version/evidence retention, PostE publication protection and a complete root/API audit. Test moved references, host handoffs, volatile bridges, promotion, allocations and aborts. Add read protection only where the actual API requires it. |
-| Establish operating goal; 58:35–1:03:38 | Explicit one-Store MVCC transactions between host-boundary increments now work | After retained-view tests pass, open admission during marking and preserve latest F values at exclusive finalization. Demonstrate application progress, completion and recovery. Autonomous scheduling is our follow-on goal, not an online algorithm prescribed by Eliot. |
-| Measure long-cycle retained history; 38:14–40:29 | Finite real-file comparison passed; exact obsolete/staged bytes and replay work remain unmeasured | Extend measurements alongside the implemented mode to report version retention, occupancy, recovery cost and final reuse. Add missing counters where needed for the storage decision. Defer mid-cycle history retirement unless measured pressure justifies it. |
+| Establish operating goal; 58:35–1:03:38 | One-Store MVCC interleaving and opt-in automatic host-boundary scheduling now work | After retained-view tests pass, open admission during marking and preserve latest F values at exclusive finalization. Demonstrate application progress, completion and recovery. Automatic scheduling now implements our selected operating goal; the meeting did not prescribe that mechanism. |
+| Measure long-cycle retained history; 38:14–40:29 | Finite interruption and ext4 E/closing memory/occupancy measurements pass; exact obsolete/staged bytes and replay work remain unmeasured | Extend measurements alongside the implemented mode to report version retention, occupancy, recovery cost and final reuse. Add missing counters where needed for the storage decision. Defer mid-cycle history retirement unless measured pressure justifies it. |
 | Explain persistent types/layouts and module binding; 1:09:26–1:14:34 | Existing layout IDs, registry and reopen binding; detailed design coverage remains | Document object headers, scalar/reference field layouts, array lengths, durable layout lifetime, and module/runtime type-to-store mapping. Verify reopen and tracing with the supported types and storage layouts. |
 | Keep the resident mark/object-table approach; 35:35–37:03 | Established architecture | Preserve full-RAM tables and scan recovery while implementing the view. No new persistent address directory or default memory cap is needed. |
 | Consider mark-byte placement/locality; 1:04:07–1:08:46 | Optional experiment, deferred | Benchmark only after the working algorithm exposes a reason to optimize. This is not a correctness blocker or a mandatory representation change. |
 
 ## Retained graph view implementation checklist
 
-The tasks below record the completed implementation batch. The current follow-up
-is automatic host-boundary scheduling and broader operating-cost measurements.
+The tasks below record the completed implementation batch. Host-boundary scheduling is implemented. The current follow-up
+is broader operating-cost/scalability work and eventual design polishing.
 Document polishing remains deferred by user request. Both physical layouts and
 the existing exclusive mode are covered by the recorded runtime qualification.
 
@@ -217,7 +221,7 @@ working. A non-MVCC interleaving protocol is outside the first delivery.
 | 2. Measure interrupted-cycle storage | A focused repeated-restart workload and retained-history ledger | We know how unfinished marking affects occupied space, replay work and completion. Decide whether mid-cycle retirement is needed. |
 | 3. Retain and recover a GC view | Actual historical graph reads and durable version protection | A fixed GC view survives application commits, aborts and restart without losing its required records. Admission remains exclusive until stage 4. |
 | 4. Interleave transactions and marking | An explicitly selected MVCC mode | Application transactions successfully execute between incomplete GC calls; values, identity, reachability and recovery remain correct. |
-| 5. Schedule maintenance automatically | Host-boundary scheduling, triggers, reserves and progress reporting | Ordinary workloads make GC progress and reclaim storage without manual GC calls; space pressure has defined behavior. |
+| 5. Schedule maintenance automatically | Implemented host-call/instance/poll scheduling, periodic triggers, optional pressure probes/hold and status | Ordinary sustained calls complete cycles and reuse storage; pre-entry backpressure is distinguishable from post-call maintenance failure. Watermarks are advisory: existing checked native allocation/refusal is authoritative, with no invented hard reserve. |
 | 6. Qualify and document | Results for the supported interleaving mode and updated API/design documents | Core tests, repeated crash/recovery cases, both supported file layouts and the quiescent regressions pass. Report pauses and retention honestly. |
 
 Stages 1 and 2 can proceed independently. Stage 3 depends on the stage 1
@@ -384,15 +388,20 @@ Do not describe incremental marking as a bound on the entire API call or cycle.
 
 ## 5. Add autonomous scheduling and space policy
 
-Once interleaving works, drive it from existing host/transaction boundaries.
-Choose thresholds from the measurements; exact numbers are configuration and
-measurement decisions, not requirements invented by this plan.
+Implemented in `runtime/store/transaction_gc_schedule.rs` with typed/dynamic
+function and pre-instance hooks. Counter/hold scheduling is process-local; GC
+manifest authority remains durable. See the automatic-maintenance report for
+behavior, models, workload costs and the public API. Thresholds remain
+configuration/workload decisions.
 
 - Trigger a cycle from allocation/storage pressure or an explicit request.
 - Advance one active cycle with configurable work and durability batch budgets.
-- Preserve enough free space for copying and checkpoint/publication work; start
-  maintenance before reserve exhaustion. Retain checked refusal/backpressure
-  when there is insufficient safe working space.
+- Start maintenance early using a configurable periodic trigger and optional
+  per-region whole-block watermark. Do not equate a sampled watermark with
+  reserved capacity: bounded models expose burst, sampling-gap and fragmentation
+  exhaustion. Retain native checked reservation/refusal and observable
+  backpressure. Hold after an unmet watermark instead of repeatedly collecting
+  unchanged geometry; probe age includes refused/poll attempts.
 - Expose current phase, pending work, protected/retained bytes, reclaimed space,
   pause duration and the reason work is deferred.
 - Keep maintenance failures observable and retryable. Do not recursively start

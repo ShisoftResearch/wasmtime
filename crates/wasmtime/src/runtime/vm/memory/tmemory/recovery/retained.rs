@@ -420,7 +420,35 @@ pub(crate) struct RetainedObjectInventory {
     regions: Vec<(usize, Option<MappedGcReadBackend>)>,
     source: Option<Arc<dyn MappedRegionSource>>,
 }
+
+/// Logical metadata occupancy, not allocated BTree node bytes or mapped RAM.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct RetainedInventoryUsage {
+    pub(crate) object_entries: usize,
+    pub(crate) version_entries: usize,
+    pub(crate) region_slots: usize,
+    /// Includes this inventory's inline storage and occupied key/value/region
+    /// payloads. Excludes BTree nodes/slack, Vec spare capacity, Arc targets,
+    /// mapped bytes, allocator overhead and other owners of shared metadata.
+    pub(crate) inline_bytes_lower_bound: usize,
+}
+
 impl RetainedObjectInventory {
+    /// No allocation, body read, certificate validation or mapping traversal.
+    pub(crate) fn metadata_usage(&self) -> RetainedInventoryUsage {
+        RetainedInventoryUsage {
+            object_entries: self.entries.len(),
+            version_entries: self.versions.len(),
+            region_slots: self.regions.len(),
+            inline_bytes_lower_bound: core::mem::size_of::<Self>()
+                + self.entries.len()
+                    * (core::mem::size_of::<u64>()
+                        + core::mem::size_of::<(usize, ObjectCandidate)>())
+                + self.versions.len() * (core::mem::size_of::<u64>() + core::mem::size_of::<u32>())
+                + self.regions.len() * core::mem::size_of::<(usize, Option<MappedGcReadBackend>)>(),
+        }
+    }
+
     pub(crate) fn versions(&self) -> &BTreeMap<u64, u32> {
         &self.versions
     }

@@ -78,6 +78,20 @@ fn charge_sync(report: &mut TransactionPersistentGcReport, start: Instant) {
 }
 
 impl RetainedClosing {
+    /// Occupied inline/key-value payloads only, excluding tree nodes, builder
+    /// allocations, spare capacities, mappings and shared Arc targets.
+    pub(super) fn metadata_usage(&self) -> (usize, usize, usize) {
+        let inventory = self.inventory.metadata_usage();
+        let bytes = core::mem::size_of::<Self>() + inventory.inline_bytes_lower_bound
+            - core::mem::size_of::<RetainedObjectInventory>()
+            + (self.keep.len() + self.delta.len()) * core::mem::size_of::<u64>()
+            + self.roots.len() * core::mem::size_of::<ObjectId>()
+            + self.handles.len() * core::mem::size_of::<u32>()
+            + self.view_bytes.len()
+            + self.frontier_bytes.len();
+        (inventory.object_entries, self.keep.len(), bytes)
+    }
+
     fn capture(
         state: &mut TransactionState,
         objects: &mut ObjectTable,

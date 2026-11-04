@@ -1,0 +1,357 @@
+[
+  {
+    "name": "BoundarySafe",
+    "module": "BoundaryScheduler.tla",
+    "fault": "none",
+    "expect": "pass",
+    "invariant": null
+  },
+  {
+    "name": "BoundaryProgress",
+    "module": "BoundaryScheduler.tla",
+    "fault": "none",
+    "expect": "pass",
+    "invariant": null
+  },
+  {
+    "name": "RecoveredErrorWitness",
+    "module": "BoundaryScheduler.tla",
+    "fault": "none",
+    "expect": "invariant",
+    "invariant": "NoRecoveredCompletedWitness",
+    "required_events": [
+      "MaintenanceError",
+      "Crash",
+      "Recover",
+      "Completed"
+    ]
+  },
+  {
+    "name": "EarlyMaintenance",
+    "module": "BoundaryScheduler.tla",
+    "fault": "early-root",
+    "expect": "invariant",
+    "invariant": "RootBeforeMaintenance"
+  },
+  {
+    "name": "NestedMaintenance",
+    "module": "BoundaryScheduler.tla",
+    "fault": "nested",
+    "expect": "invariant",
+    "invariant": "OuterBoundaryOnly"
+  },
+  {
+    "name": "RetroactiveFailure",
+    "module": "BoundaryScheduler.tla",
+    "fault": "retro-error",
+    "expect": "invariant",
+    "invariant": "CommittedNeverFails"
+  },
+  {
+    "name": "ForgottenIntent",
+    "module": "BoundaryScheduler.tla",
+    "fault": "forget-intent",
+    "expect": "invariant",
+    "invariant": "RecoverySelected"
+  },
+  {
+    "name": "UngatedCapture",
+    "module": "BoundaryScheduler.tla",
+    "fault": "no-gate",
+    "expect": "invariant",
+    "invariant": "AdmissionClosed"
+  },
+  {
+    "name": "PeriodicAdequate",
+    "module": "SpacePolicy.tla",
+    "fault": "none",
+    "expect": "pass",
+    "invariant": "NoExhaustion"
+  },
+  {
+    "name": "GatedAdequate",
+    "module": "SpacePolicy.tla",
+    "fault": "none",
+    "expect": "pass",
+    "invariant": "NoExhaustion"
+  },
+  {
+    "name": "GatedPins",
+    "module": "SpacePolicy.tla",
+    "fault": "none",
+    "expect": "pass",
+    "invariant": "NoExhaustion"
+  },
+  {
+    "name": "PinnedWitness",
+    "module": "SpacePolicy.tla",
+    "fault": "none",
+    "expect": "invariant",
+    "invariant": "NoPinnedWitness"
+  },
+  {
+    "name": "SafeExhaustion",
+    "module": "SpacePolicy.tla",
+    "fault": "none",
+    "expect": "pass",
+    "invariant": null
+  },
+  {
+    "name": "PeriodicExhaustion",
+    "module": "SpacePolicy.tla",
+    "fault": "none",
+    "expect": "invariant",
+    "invariant": "NoExhaustion",
+    "required_events": [
+      "CheckpointSpaceBackpressure"
+    ]
+  },
+  {
+    "name": "AdvisoryExhaustion",
+    "module": "SpacePolicy.tla",
+    "fault": "none",
+    "expect": "invariant",
+    "invariant": "NoExhaustion",
+    "required_events": [
+      "CheckpointSpaceBackpressure"
+    ]
+  },
+  {
+    "name": "BurstExhaustion",
+    "module": "SpacePolicy.tla",
+    "fault": "none",
+    "expect": "invariant",
+    "invariant": "NoExhaustion",
+    "required_events": [
+      "CheckpointSpaceBackpressure"
+    ]
+  },
+  {
+    "name": "SamplingGapExhaustion",
+    "module": "SpacePolicy.tla",
+    "fault": "none",
+    "expect": "invariant",
+    "invariant": "NoExhaustion",
+    "required_events": [
+      "CheckpointSpaceBackpressure"
+    ]
+  },
+  {
+    "name": "Overallocate",
+    "module": "SpacePolicy.tla",
+    "fault": "overallocate",
+    "expect": "invariant",
+    "invariant": "PhysicalBounds"
+  },
+  {
+    "name": "EarlyRetire",
+    "module": "SpacePolicy.tla",
+    "fault": "early-reclaim",
+    "expect": "invariant",
+    "invariant": "ProtectedUntilF"
+  },
+  {
+    "name": "IgnorePin",
+    "module": "SpacePolicy.tla",
+    "fault": "ignore-pin",
+    "expect": "invariant",
+    "invariant": "PinnedPreserved"
+  },
+  {
+    "name": "CostPeriodic",
+    "module": "SpacePolicy.tla",
+    "fault": "none",
+    "expect": "invariant",
+    "invariant": "NoTerminalWitness",
+    "cost": {
+      "committed": 3,
+      "refused": 0,
+      "samples": 0,
+      "starts": 1,
+      "writes": 1,
+      "allocated": 2,
+      "cycles": 0,
+      "peak": 8
+    }
+  },
+  {
+    "name": "CostAdvisory",
+    "module": "SpacePolicy.tla",
+    "fault": "none",
+    "expect": "invariant",
+    "invariant": "NoTerminalWitness",
+    "cost": {
+      "committed": 2,
+      "refused": 1,
+      "samples": 5,
+      "starts": 1,
+      "writes": 3,
+      "allocated": 5,
+      "cycles": 0,
+      "peak": 8
+    }
+  },
+  {
+    "name": "CostGated",
+    "module": "SpacePolicy.tla",
+    "fault": "none",
+    "expect": "invariant",
+    "invariant": "NoTerminalWitness",
+    "cost": {
+      "committed": 1,
+      "refused": 2,
+      "samples": 8,
+      "starts": 1,
+      "writes": 4,
+      "allocated": 7,
+      "cycles": 1,
+      "peak": 8
+    }
+  },
+  {
+    "name": "CostReadsPeriodic",
+    "module": "SpacePolicy.tla",
+    "fault": "none",
+    "expect": "invariant",
+    "invariant": "NoTerminalWitness",
+    "cost": {
+      "committed": 3,
+      "refused": 0,
+      "samples": 0,
+      "starts": 1,
+      "writes": 4,
+      "allocated": 7,
+      "cycles": 1,
+      "peak": 7
+    }
+  },
+  {
+    "name": "CostReadsSampled",
+    "module": "SpacePolicy.tla",
+    "fault": "none",
+    "expect": "invariant",
+    "invariant": "NoTerminalWitness",
+    "cost": {
+      "committed": 3,
+      "refused": 0,
+      "samples": 9,
+      "starts": 1,
+      "writes": 4,
+      "allocated": 7,
+      "cycles": 1,
+      "peak": 7
+    }
+  },
+  {
+    "name": "NoFutureBoundary",
+    "module": "BoundaryScheduler.tla",
+    "fault": "none",
+    "expect": "temporal",
+    "invariant": null
+  },
+  {
+    "name": "PinsNeverReleased",
+    "module": "BoundaryScheduler.tla",
+    "fault": "none",
+    "expect": "temporal",
+    "invariant": null
+  },
+  {
+    "name": "FragmentationExhaustion",
+    "module": "SpacePolicy.tla",
+    "fault": "none",
+    "expect": "invariant",
+    "invariant": "NoExhaustion",
+    "required_events": [
+      "CheckpointSpaceBackpressure"
+    ]
+  },
+  {
+    "name": "PersistentWatermark",
+    "module": "SpacePolicy.tla",
+    "fault": "none",
+    "expect": "invariant",
+    "invariant": "NoPersistentPressure",
+    "required_events": [
+      "Completed"
+    ]
+  },
+  {
+    "name": "OngoingCallsProgress",
+    "module": "OngoingCalls.tla",
+    "fault": "none",
+    "expect": "pass",
+    "invariant": null
+  },
+  {
+    "name": "SkippedPostStarvation",
+    "module": "OngoingCalls.tla",
+    "fault": "skip-post",
+    "expect": "temporal",
+    "invariant": null
+  },
+  {
+    "name": "HoldSteady",
+    "module": "PressureHold.tla",
+    "fault": "none",
+    "expect": "pass",
+    "invariant": null
+  },
+  {
+    "name": "HoldResourceProgress",
+    "module": "PressureHold.tla",
+    "fault": "none",
+    "expect": "pass",
+    "invariant": null
+  },
+  {
+    "name": "HoldFreeProgress",
+    "module": "PressureHold.tla",
+    "fault": "none",
+    "expect": "pass",
+    "invariant": null
+  },
+  {
+    "name": "HoldManualProgress",
+    "module": "PressureHold.tla",
+    "fault": "none",
+    "expect": "pass",
+    "invariant": null
+  },
+  {
+    "name": "HoldCrashProgress",
+    "module": "PressureHold.tla",
+    "fault": "none",
+    "expect": "pass",
+    "invariant": null
+  },
+  {
+    "name": "HoldCompletedOnly",
+    "module": "PressureHold.tla",
+    "fault": "completed-only",
+    "expect": "temporal",
+    "invariant": null
+  },
+  {
+    "name": "HoldRepeat",
+    "module": "PressureHold.tla",
+    "fault": "repeat-on-hold",
+    "expect": "invariant",
+    "invariant": "NoUnchangedCycle",
+    "required_events": [
+      "ForcedCompletionSample",
+      "StartNewCycle"
+    ]
+  },
+  {
+    "name": "HoldStaleCompletion",
+    "module": "PressureHold.tla",
+    "fault": "stale-completion",
+    "expect": "invariant",
+    "invariant": "NoUnchangedCycle",
+    "required_events": [
+      "ForcedCompletionSample",
+      "StartNewCycle"
+    ]
+  }
+]

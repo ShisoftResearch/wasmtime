@@ -1333,10 +1333,22 @@ fn transaction_commit_mvcc_impl(store: &mut dyn VMStore, instance: InstanceId) -
         state.staged_object_payloads_for_commit(&*object_table)?
     };
 
-    store
-        .store_opaque_mut()
-        .transaction_state_mut()
-        .ensure_publication_allocator_initialized()?;
+    // A read-only commit emits no publication and needs no allocator/binding
+    // bootstrap. Revalidating the complete durable control inventory here made
+    // N independent reads after GC repeatedly scan the same N-object baseline.
+    // Publication paths still bootstrap before taking their outer commit permit.
+    let read_only = writes.is_empty()
+        && staged_objects.is_empty()
+        && !store
+            .store_opaque()
+            .transaction_state()
+            .has_staged_object_payloads();
+    if !read_only {
+        store
+            .store_opaque_mut()
+            .transaction_state_mut()
+            .ensure_publication_allocator_initialized()?;
+    }
 
     let user_transaction_region_permit = {
         let state = store.store_opaque_mut().transaction_state_mut();
@@ -1348,13 +1360,7 @@ fn transaction_commit_mvcc_impl(store: &mut dyn VMStore, instance: InstanceId) -
     };
 
     validate_mvcc_unversioned_reads(store, instance, &reads)?;
-    if writes.is_empty()
-        && staged_objects.is_empty()
-        && !store
-            .store_opaque()
-            .transaction_state()
-            .has_staged_object_payloads()
-    {
+    if read_only {
         let store = store.store_opaque_mut();
         let (state, object_table) = store.transaction_state_and_object_table_mut();
         state.begin_terminal_commit_with_object_cleanup(object_table)?;

@@ -1,0 +1,91 @@
+{
+  "passed": true,
+  "ledger": "/home/shisoft/.cache/wasmtime-gc-measurements/automatic-maintenance-2026-11-04/retained-profile-2.jsonl",
+  "ledger_sha256": "d31322aff2c9ff60e4468e615c189fe4287f5c477ac982294dc93c5f8d46bd56",
+  "rows": 11,
+  "profiled": true,
+  "filesystem": "ext4",
+  "cells": [
+    {
+      "objects": 128,
+      "array_length": 128,
+      "fresh_e_inline_bytes_lower_bound": 82208,
+      "prepared_e_inline_bytes_lower_bound": 90400,
+      "gc_origin_requested_current_deltas": {
+        "allocation_captured": 146304,
+        "allocation_prepared": 161712,
+        "allocation_dropped": 0
+      },
+      "closing_inline_bytes_lower_bound_sampled_max": 83704,
+      "combined_e_closing_inline_bytes_lower_bound_sampled_max": 174104,
+      "gc_call_ns_sum": 1804305348,
+      "exclusive_after_open_ns_sum": 1347130057,
+      "exclusive_after_open_ns_max": 219311259,
+      "occupied_payload_blocks_before": 2,
+      "occupied_payload_blocks_peak_sampled": 12,
+      "occupied_payload_blocks_complete": 9,
+      "occupied_payload_blocks_next_cycle": 9
+    },
+    {
+      "objects": 1024,
+      "array_length": 1024,
+      "fresh_e_inline_bytes_lower_bound": 644896,
+      "prepared_e_inline_bytes_lower_bound": 710432,
+      "gc_origin_requested_current_deltas": {
+        "allocation_captured": 1183536,
+        "allocation_prepared": 1309056,
+        "allocation_dropped": 0
+      },
+      "closing_inline_bytes_lower_bound_sampled_max": 653560,
+      "combined_e_closing_inline_bytes_lower_bound_sampled_max": 1363992,
+      "gc_call_ns_sum": 12876797908,
+      "exclusive_after_open_ns_sum": 9052666299,
+      "exclusive_after_open_ns_max": 512343159,
+      "occupied_payload_blocks_before": 2,
+      "occupied_payload_blocks_peak_sampled": 19,
+      "occupied_payload_blocks_complete": 9,
+      "occupied_payload_blocks_next_cycle": 13
+    },
+    {
+      "objects": 8192,
+      "array_length": 8192,
+      "fresh_e_inline_bytes_lower_bound": 5146400,
+      "prepared_e_inline_bytes_lower_bound": 5670688,
+      "gc_origin_requested_current_deltas": {
+        "allocation_captured": 9437088,
+        "allocation_prepared": 10438608,
+        "allocation_dropped": 0
+      },
+      "closing_inline_bytes_lower_bound_sampled_max": 5212408,
+      "combined_e_closing_inline_bytes_lower_bound_sampled_max": 10883096,
+      "gc_call_ns_sum": 104615709486,
+      "exclusive_after_open_ns_sum": 71427219311,
+      "exclusive_after_open_ns_max": 3359555342,
+      "occupied_payload_blocks_before": 3,
+      "occupied_payload_blocks_peak_sampled": 70,
+      "occupied_payload_blocks_complete": 15,
+      "occupied_payload_blocks_next_cycle": 24
+    },
+    {
+      "objects": 128,
+      "array_length": 131072,
+      "fresh_e_inline_bytes_lower_bound": 82208,
+      "prepared_e_inline_bytes_lower_bound": 90400,
+      "gc_origin_requested_current_deltas": {
+        "allocation_captured": 146304,
+        "allocation_prepared": 161712,
+        "allocation_dropped": 0
+      },
+      "closing_inline_bytes_lower_bound_sampled_max": 83704,
+      "combined_e_closing_inline_bytes_lower_bound_sampled_max": 174104,
+      "gc_call_ns_sum": 51898552685,
+      "exclusive_after_open_ns_sum": 1996132578,
+      "exclusive_after_open_ns_max": 178694740,
+      "occupied_payload_blocks_before": 7,
+      "occupied_payload_blocks_peak_sampled": 32,
+      "occupied_payload_blocks_complete": 14,
+      "occupied_payload_blocks_next_cycle": 18
+    }
+  ],
+  "scope": "finite fixture and counter checks; inline lower bounds exclude tree/mapping/other-owner costs; GC-origin requested delta is scoped allocation-origin accounting, not physical RAM; exclusive-after-open includes F plus cleanup; occupancy sampled; no device/power-loss/hard-bound proof"
+}

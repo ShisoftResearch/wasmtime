@@ -177,6 +177,16 @@ pub(super) struct RuntimePagedGc {
     postmark: PagedPostmark,
 }
 
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct RetainedGcMetadataUsage {
+    pub(crate) e: Option<super::retained_view::RetainedViewUsage>,
+    pub(crate) closing_inventory_entries: usize,
+    pub(crate) closing_keep_entries: usize,
+    /// Inline occupied payload lower bound, excluding tree nodes, page builders,
+    /// spare capacity, mappings and other GC/capture/runtime owners.
+    pub(crate) closing_inline_bytes_lower_bound: usize,
+}
+
 /// No phase here publishes an object-location map or retires its dependencies.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum PagedPostmark {
@@ -5420,6 +5430,63 @@ impl TransactionState {
                 cycle.finalized,
             )
         })
+    }
+
+    pub(crate) fn durable_gc_page_reader(&self) -> Result<persist::GcPageReader> {
+        self.durable_log.gc_page_reader()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn durable_gc_log_for_test(&self) -> &TxDurableLog {
+        &self.durable_log
+    }
+
+    pub(crate) fn retained_gc_metadata_usage(&self) -> RetainedGcMetadataUsage {
+        let e = self
+            .gc_capture
+            .as_ref()
+            .and_then(|capture| capture.retained_view.as_ref())
+            .or_else(|| {
+                self.paged_gc
+                    .as_ref()
+                    .and_then(|cycle| cycle.retained_view.as_ref())
+            })
+            .map(|view| view.metadata_usage());
+        let (closing_inventory_entries, closing_keep_entries, closing_inline_bytes_lower_bound) =
+            self.paged_gc
+                .as_ref()
+                .and_then(|cycle| cycle.closing.as_ref())
+                .map_or((0, 0, 0), |closing| closing.metadata_usage());
+        RetainedGcMetadataUsage {
+            e,
+            closing_inventory_entries,
+            closing_keep_entries,
+            closing_inline_bytes_lower_bound,
+        }
+    }
+
+    pub(crate) fn durable_gc_phase(&self) -> &'static str {
+        if self.gc_maintenance_replay {
+            "recovery"
+        } else if self.gc_capture.is_some() {
+            "capture"
+        } else if let Some(cycle) = self.paged_gc.as_ref().filter(|c| !c.cleanup_done) {
+            if !cycle.collector.complete() {
+                "mark"
+            } else if !cycle.finalized {
+                "seal"
+            } else {
+                "reclaim"
+            }
+        } else if self
+            .shared_region_runtime
+            .as_ref()
+            .is_some_and(|runtime| runtime.ensure_durable_gc_mutation_allowed().is_err())
+        {
+            "recovery"
+        } else {
+            "idle"
+        }
     }
 
     pub(crate) fn durable_gc_needs_root_handles(&self) -> bool {

@@ -327,6 +327,8 @@ impl Instance {
         asyncness: Asyncness,
         transaction_module_namespace: Option<TransactionModuleNamespace>,
     ) -> Result<Instance> {
+        #[cfg(all(feature = "transaction", feature = "gc"))]
+        store.0.transaction_gc_before_instance()?;
         #[cfg(feature = "transaction")]
         if let Some(runtime) = store
             .0

@@ -108,6 +108,11 @@ pub use store::CallHookHandler;
 pub use store::{
     AsContext, AsContextMut, CallHook, Store, StoreContext, StoreContextMut, UpdateDeadline,
 };
+#[cfg(all(feature = "transaction", feature = "gc"))]
+pub use store::{
+    TransactionPersistentGcBackpressure, TransactionPersistentGcSchedule,
+    TransactionPersistentGcSpace, TransactionPersistentGcStatus,
+};
 #[cfg(feature = "transaction")]
 pub use transaction::TransactionGcReport;
 #[cfg(feature = "transaction")]

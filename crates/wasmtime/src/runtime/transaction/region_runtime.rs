@@ -1670,6 +1670,19 @@ impl TransactionRegionRuntime {
         ))
     }
 
+    /// Hold the admission interlock through a metadata-only pressure sample.
+    /// This excludes new users/attachments without granting retirement rights.
+    pub(crate) fn with_gc_observation<T>(&self, observe: impl FnOnce() -> Result<T>) -> Result<T> {
+        let state = self.lock_gc_state()?;
+        ensure!(
+            !state.gc_active && state.active_user_commits == 0 && state.attached_stores == 1,
+            "persistent GC observation requires one quiescent Store"
+        );
+        let result = observe();
+        drop(state);
+        result
+    }
+
     pub(crate) fn ensure_durable_gc_mutation_allowed(&self) -> Result<()> {
         let state = self.lock_gc_state()?;
         ensure!(

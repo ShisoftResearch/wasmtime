@@ -1206,6 +1206,8 @@ impl Func {
     ) -> Result<()> {
         #[cfg(feature = "transaction")]
         let _transaction_extern_scope = store.0.transaction_enter_extern_scope();
+        #[cfg(all(feature = "transaction", feature = "gc"))]
+        store.0.transaction_gc_before_call()?;
         let result = (|| {
             // Store the argument values into `values_vec`.
             let ty = self.load_ty(store.0);
@@ -1246,6 +1248,8 @@ impl Func {
             store.0.save_wasm_val_raw_storage(values_vec);
             Ok(())
         })();
+        #[cfg(all(feature = "transaction", feature = "gc"))]
+        store.0.transaction_gc_after_call();
         result
     }
 

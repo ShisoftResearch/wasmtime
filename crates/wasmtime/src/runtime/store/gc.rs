@@ -1127,7 +1127,7 @@ impl StoreOpaque {
     }
 
     #[cfg(feature = "transaction")]
-    fn collect_persistent_transaction_objects(
+    pub(super) fn collect_persistent_transaction_objects(
         &mut self,
         config: crate::TransactionPersistentGcConfig,
     ) -> Result<crate::TransactionPersistentGcReport> {

@@ -4,7 +4,9 @@ use super::ObjectKind;
 use super::durable_gc::{ReadBudget, ScanRead};
 use super::object_heap::RetainedRecordFrame;
 use super::persist::{GcObjectValidation, GcPageReader};
-use super::type_layout::{PersistentTypeKind, TypeLayoutId, TypeLayoutRegistry};
+use super::type_layout::{
+    PersistentTypeKind, PersistentTypeLayout, StructTraceField, TypeLayoutId, TypeLayoutRegistry,
+};
 use crate::prelude::*;
 use crate::runtime::vm::block_region::MappedRegionSource;
 use crate::runtime::vm::retained::{
@@ -20,6 +22,26 @@ pub(crate) struct SourcePreparation {
     pub(crate) bytes: u64,
     pub(crate) work: u64,
     pub(crate) done: bool,
+}
+
+/// Occupied E metadata payloads, separate from requested allocator bytes.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct RetainedViewUsage {
+    pub(crate) inventory_entries: usize,
+    pub(crate) version_entries: usize,
+    pub(crate) region_slots: usize,
+    pub(crate) prepared_entries: usize,
+    pub(crate) preparing_entries: usize,
+    pub(crate) layout_entries: usize,
+    pub(crate) struct_trace_fields: usize,
+    /// Includes the inline view (and its single preparation scratch), both
+    /// inventory indexes, live region slots, prepared map key/value payloads,
+    /// primary layout map payloads and live struct-field Vec elements.
+    /// Excludes BTree nodes/slack, Vec spare capacity, the layout fingerprint
+    /// index's heap payloads, Arc targets/shared mappings, allocator overhead,
+    /// page cache/RSS, and the separate collector/capture/finalization state.
+    /// This is a lower bound on described Rust metadata, not a heap census.
+    pub(crate) inline_bytes_lower_bound: usize,
 }
 
 #[derive(Debug)]
@@ -54,6 +76,37 @@ pub(crate) struct RetainedGraphView {
 }
 
 impl RetainedGraphView {
+    /// Nonallocating metadata observation; no object bodies are inspected.
+    pub(crate) fn metadata_usage(&self) -> RetainedViewUsage {
+        let inventory = self.inventory.metadata_usage();
+        let mut layout_entries = 0;
+        let mut struct_trace_fields = 0;
+        for layout in self.layouts.iter() {
+            layout_entries += 1;
+            if let PersistentTypeLayout::Struct { fields, .. } = layout {
+                struct_trace_fields += fields.len();
+            }
+        }
+        RetainedViewUsage {
+            inventory_entries: inventory.object_entries,
+            version_entries: inventory.version_entries,
+            region_slots: inventory.region_slots,
+            prepared_entries: self.prepared.len(),
+            preparing_entries: usize::from(self.preparing.is_some()),
+            layout_entries,
+            struct_trace_fields,
+            inline_bytes_lower_bound: core::mem::size_of::<Self>()
+                - core::mem::size_of::<RetainedObjectInventory>()
+                + inventory.inline_bytes_lower_bound
+                + self.prepared.len()
+                    * (core::mem::size_of::<u64>() + core::mem::size_of::<PreparedRecord>())
+                + layout_entries
+                    * (core::mem::size_of::<TypeLayoutId>()
+                        + core::mem::size_of::<PersistentTypeLayout>())
+                + struct_trace_fields * core::mem::size_of::<StructTraceField>(),
+        }
+    }
+
     pub(crate) fn new(
         recovered: &RecoveredRegion,
         cut: &RetainedObjectCut,

@@ -1,0 +1,8 @@
+{
+  "passed": true,
+  "checks": [
+    "incomplete terminated profile rejected",
+    "wrong_inventory rejected",
+    "invalid_profile rejected"
+  ]
+}
