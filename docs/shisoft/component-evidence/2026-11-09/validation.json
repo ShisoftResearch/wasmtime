@@ -1,0 +1,135 @@
+{
+  "baseline_commit": "2488c6bd196aadfbfa4eb728276d301b9f694588",
+  "component_code_commit": "c112bd8742e6a03c17bd5b3a3a020bd75b08316e",
+  "checkout_note": "The pre-existing uncommitted Kotlin/toolchain and tmemory work was preserved. Tests ran in this checkout; these results do not claim a pristine checkout or every component combination.",
+  "preexisting_patch_sha256": "800275126dab7a1989dedae2d768cbbb1ad4d59b88f92060f407303ec03dd78e",
+  "input_sha256": {
+    "Cargo.toml": "1e018cf24f8ba042acd5a5ad733776a18814d8122b98aa239d8b73b7ece05203",
+    "Cargo.lock": "1e81f6179ea8efdcb3a55f5d77c0bfd739128d4b2097f8fb557bc087d1ca7698",
+    "crates/wasmtime/Cargo.toml": "711c7ad85a484aaaea1fc94e65de63c9b240a07993686e84896724c683028bec",
+    "crates/wasmtime/src/runtime.rs": "9ddf30581bfada56b3b66b283d39b8a0e41f0c8ce3b9248b44a1cfcebe3231fe",
+    "crates/wasmtime/src/runtime/store.rs": "2513cd94487adbc09d93e3eca884508c69817cd57f10447eb8a615154aa5ee4d",
+    "crates/wasmtime/src/runtime/store/transaction_gc_schedule.rs": "e4255a70a90bea580a18ed411a75998b79716329c4618e811d64dd681bef0980",
+    "crates/wasmtime/src/runtime/transaction/config.rs": "3d7ab7dab6980edfd8b842fb982debafe385b62ac5bda416d4fde2fd4d761f9a",
+    "crates/wasmtime/src/runtime/transaction/mod.rs": "2b82db53a0a2636e9a2a2440cb7463db3267ddf9ac73af898ab35443d05bfa16",
+    "crates/wasmtime/src/runtime/transaction/components.rs": "fc58660f6c1a4158cdd1aa485b7e11ae4404b6f5441ac3a4928353f7ca15004e",
+    "crates/wasmtime/src/runtime/transaction/components/tests.rs": "b2321e5bd8d1002c31cd0e2b25f24833ab2db610100055dd28318838675a5be9",
+    "crates/wasmtime/src/runtime/vm/libcalls.rs": "33321fb17338784a095344f7803789259eaab4d931c92cc919ac0bc75ca6d6dc"
+  },
+  "runs": [
+    {
+      "label": "default-suite",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4"
+      ],
+      "exit_code": 0,
+      "log": "default-suite.log.gz",
+      "log_sha256": "c5292b121b91fc0cf92d25c4017e2bb500cac40386317ed6e28b83ac21e232eb",
+      "decompressed_log_sha256": "f2f6dcdb13c90e218c18a44e68942b27f821374e5d16512ca6c6bc1fa4e3c047",
+      "passed": 2047,
+      "failed": 0,
+      "ignored": 16
+    },
+    {
+      "label": "mvcc-suite",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--features",
+        "transaction-mvcc"
+      ],
+      "exit_code": 0,
+      "log": "mvcc-suite.log.gz",
+      "log_sha256": "d522081405454a3085d0569ab57fceb8675b5eb2a84ab349f42a0355501de3cb",
+      "decompressed_log_sha256": "22898b022d59ae4c2f48925ebaeb55a12962d0bc0e30df573ad79e71e03bb26a",
+      "passed": 2197,
+      "failed": 0,
+      "ignored": 18
+    },
+    {
+      "label": "optimistic-mvcc-profile",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--no-default-features",
+        "--features",
+        "anyhow,async,backtrace,cache,gc,gc-copying,gc-drc,gc-null,wat,profiling,parallel-compilation,cranelift,pooling-allocator,demangle,addr2line,coredump,debug-builtins,runtime,component-model,component-model-async,threads,stack-switching,std,debug,compile-time-builtins,wit-parser,transaction-cc-optimistic-validation,transaction-mvcc",
+        "runtime::transaction::components::tests",
+        "--",
+        "--test-threads=4"
+      ],
+      "exit_code": 0,
+      "log": "optimistic-mvcc-profile.log.gz",
+      "log_sha256": "6f7466de09b8f12d0b48df2a5f5aa51767c27674ed63713130fc6d0fa04b3813",
+      "decompressed_log_sha256": "1db4af0a33ea20f48516340866078bf60bfbeeceb67c494ac9ebca017c4c8f73",
+      "passed": 6,
+      "failed": 0,
+      "ignored": 0
+    },
+    {
+      "label": "minimal-build",
+      "command": [
+        "cargo",
+        "build",
+        "-p",
+        "wasmtime",
+        "--offline",
+        "-j4",
+        "--no-default-features",
+        "--features",
+        "cranelift,wat,gc-drc,transaction-cc-optimistic-validation,transaction-mvcc"
+      ],
+      "exit_code": 0,
+      "log": "minimal-build.log.gz",
+      "log_sha256": "de4376662befa457fcbff78d29c3ac0b91f8e75342fabe283662f84a7c890756",
+      "decompressed_log_sha256": "3ed02944233cac1ef6fa0fea874e3855282d6941438bcb303f763e5072dacce2"
+    }
+  ],
+  "superseded_attempt": {
+    "command": "cargo test --lib with the minimal library feature set and optimistic/MVCC",
+    "log": "initial-minimal-test-failure.log.gz",
+    "log_sha256": "ba22a25eba85d26651201345d4c1c371975769aa13052e7d18fef8450ae3a076",
+    "exit_code": 101,
+    "disposition": "The new public enum alias collided with a cfg(test) internal trait in alternate-policy builds; fixed as TransactionConcurrencyPolicy. Other errors were missing cache/threads/pooling/etc features required by existing library unit tests. Minimal library build passes; final alternate-policy tests use the existing benchmark feature closure. This does not qualify the minimal feature unit-test harness."
+  },
+  "map_rules": {
+    "combinations": 168,
+    "compatible": 70,
+    "rejected": 98,
+    "command": [
+      "node",
+      "docs/shisoft/component-evidence/2026-11-09/verify-map.cjs"
+    ],
+    "scope": "JavaScript selection logic and generated recipe checks using a small DOM shim, not execution of 168 runtime systems.",
+    "script_sha256": "0ddc44a213a5db9dfe11d4d8508bdb6d746890909c302303f091a1e57804dab5",
+    "html_sha256": "36e6da5cef5d14d3ef81dac6862333997e5a6619a19cf19ce48b0f6815191c7c"
+  },
+  "visual_review": {
+    "browser": "Google Chrome 155.0.8059.39",
+    "viewport": [
+      1280,
+      2800
+    ],
+    "default_recipe_rendered": true,
+    "screenshot_sha256": "37a6eaa90d2e8df88dce35824e8a02d73fb8a2817d183c48f5f4bb4574b37b5b",
+    "method": "Local headless rendering; full screenshot inspected for readability and clipping. Screenshot remains a local temporary artifact."
+  },
+  "protocol_change": false,
+  "new_model_checking": false
+}

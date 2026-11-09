@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Transaction components and selection</title>
+<style>
+:root{color-scheme:light;--ink:#183044;--muted:#516777;--line:#d6e2e8;--blue:#e9f2ff;--green:#e8f5ee;--paper:#fff}*{box-sizing:border-box}body{margin:0;background:#f4f7f9;color:var(--ink);font:16px/1.55 system-ui,sans-serif}main{max-width:1160px;margin:34px auto;padding:0 24px 50px}h1{font-size:32px;line-height:1.2;margin:0 0 12px}h2{font-size:23px;margin:0 0 12px}h3{font-size:18px;margin:0 0 8px}p{margin:8px 0 16px}.muted{color:var(--muted)}.panel{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:24px;margin:20px 0}.tag{display:inline-block;border-radius:20px;background:var(--green);padding:3px 12px;font-size:13px;font-weight:650}.diagram{width:100%;height:auto;display:block}.node{fill:var(--blue);stroke:#7094bd;stroke-width:1.5}.fixed{fill:var(--green);stroke:#5d9477;stroke-width:1.5}.diagram text{fill:var(--ink);font:16px system-ui,sans-serif}.diagram .small{font-size:13px;fill:var(--muted)}.diagram .title{font-size:17px;font-weight:700}.arrow{stroke:#648096;stroke-width:1.5;fill:none;marker-end:url(#arrow)}.ports{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}button{border:1px solid #9aafbd;border-radius:8px;padding:8px 13px;background:#fff;color:var(--ink);font:inherit;cursor:pointer}button[aria-pressed=true]{background:#173c5a;color:white;border-color:#173c5a}#port{min-height:135px;padding:15px 18px;border-left:4px solid #658ebc;background:#f4f8fd}.grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px}label{display:block;font-size:14px;font-weight:650}select{display:block;width:100%;margin-top:7px;border:1px solid #9aafbd;border-radius:7px;padding:9px 7px;background:#fff;font:14px system-ui;color:var(--ink)}pre{overflow:auto;background:#122b3e;color:#edf5ff;border-radius:9px;padding:18px;font:13px/1.6 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}#result{margin-top:20px;border-radius:8px;padding:13px 16px;background:var(--green)}#result.invalid{background:#fff0ea;color:#823a22}a{color:#185da5}table{width:100%;border-collapse:collapse;margin-top:12px}td,th{padding:11px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;font-size:14px}.two{display:grid;grid-template-columns:1fr 1fr;gap:24px}@media(max-width:760px){main{padding:0 14px}.panel{padding:17px}.grid{grid-template-columns:1fr 1fr}.two{grid-template-columns:1fr}h1{font-size:27px}}
+</style>
+<main>
+<span class="tag">Interface specification and working Wasmtime configuration</span>
+<h1>Transaction component interfaces and selection</h1>
+<p class="muted">Seven concurrency policies, two visibility modes, two checked public storage choices, and <strong>one persistent collector</strong>. Modes and scheduling do not count as extra GC algorithms.</p>
+<section class="panel">
+<h2>Reusable boundaries</h2>
+<svg class="diagram" viewBox="0 0 1080 470" role="img" aria-label="An engine adapter supplies roots, types and reference handles. A common coordinator connects concurrency control, visibility, storage and the transactional collector. Reclamation requires coordinator authority.">
+<defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse"><path d="M0,0 L8,4 L0,8 Z" fill="#648096"/></marker></defs>
+<rect class="node" x="340" y="12" width="400" height="80" rx="12"/>
+<text class="title" x="540" y="42" text-anchor="middle">Engine and language adapter</text><text x="540" y="68" text-anchor="middle">Typed slots · roots · handles · safepoints</text>
+<path class="arrow" d="M540 92 V149"/><text class="small" x="557" y="124">logical operations</text>
+<rect class="fixed" x="340" y="151" width="400" height="140" rx="12"/>
+<text class="title" x="540" y="182" text-anchor="middle">Shared coordinator</text><text x="540" y="209" text-anchor="middle">Commit / abort · admission · recovery</text><text x="540" y="235" text-anchor="middle">Stable IDs · retained views · publication</text><text x="540" y="262" text-anchor="middle">Authority before storage reuse</text>
+<rect class="node" x="10" y="151" width="260" height="90" rx="12"/>
+<text class="title" x="140" y="181" text-anchor="middle">Concurrency control</text><text class="small" x="140" y="207" text-anchor="middle">Acquire · validate · release</text><text class="small" x="140" y="226" text-anchor="middle">7 implementations · build time</text>
+<path class="arrow" d="M270 195 H338"/>
+<rect class="node" x="10" y="315" width="260" height="90" rx="12"/>
+<text class="title" x="140" y="345" text-anchor="middle">Version visibility</text><text class="small" x="140" y="370" text-anchor="middle">Snapshot · version read · retention</text><text class="small" x="140" y="390" text-anchor="middle">Single-version or MVCC · build time</text>
+<path class="arrow" d="M270 360 H305 V261 H338"/>
+<rect class="node" x="810" y="151" width="260" height="125" rx="12"/>
+<text class="title" x="940" y="181" text-anchor="middle">Storage</text><text class="small" x="940" y="207" text-anchor="middle">Read · append · persist · scan</text><text class="small" x="940" y="228" text-anchor="middle">Reuse only with checked authority</text><text class="small" x="940" y="250" text-anchor="middle">Volatile / file · initialization</text>
+<path class="arrow" d="M741 215 H808"/>
+<rect class="node" x="340" y="354" width="400" height="100" rx="12"/>
+<text class="title" x="540" y="385" text-anchor="middle">Our transactional collector</text><text class="small" x="540" y="410" text-anchor="middle">Fixed graph reads · immutable page checkpoints</text><text class="small" x="540" y="434" text-anchor="middle">1 durable implementation · retained E / latest F</text>
+<path class="arrow" d="M540 354 V294"/><text class="small" x="558" y="328">permits, views, main-log publication</text>
+</svg>
+<p class="muted">Blue boxes are component or adapter boundaries. Green is shared protocol ownership. Original WasmGC is unchanged; it is not a selectable implementation of this persistent collector.</p>
+<div class="ports" role="group" aria-label="Inspect a component contract">
+<button data-port="coordinator" aria-pressed="true">Coordinator</button><button data-port="cc" aria-pressed="false">Concurrency</button><button data-port="visibility" aria-pressed="false">Visibility</button><button data-port="storage" aria-pressed="false">Storage</button><button data-port="gc" aria-pressed="false">Collector</button><button data-port="adapter" aria-pressed="false">Engine adapter</button>
+</div>
+<div id="port" aria-live="polite"></div>
+</section>
+<section class="panel">
+<h2>Select a composition</h2>
+<p>These controls show the supported configuration recipe. They do not launch Wasmtime or configure a store. DAX remains an internal research path; an additional collector remains backlog work.</p>
+<div class="grid">
+<label>Concurrency control<select id="cc"><option value="optimistic">Optimistic validation</option><option value="lockbased">Lock-based</option><option value="no-wait">No-wait abort</option><option value="strict-2pl">Strict 2PL</option><option value="timestamp">Timestamp ordering</option><option value="wait-die">Wait-die</option><option value="wound-wait">Wound-wait</option></select></label>
+<label>Visibility<select id="visibility"><option value="mvcc">MVCC</option><option value="single">Single-version</option></select></label>
+<label>Storage<select id="storage"><option value="file">File-backed</option><option value="volatile">Volatile</option></select></label>
+<label>GC cycle mode<select id="mode"><option value="interleaved">Interleaved marking</option><option value="exclusive">Exclusive</option><option value="none">No cycle requested</option></select></label>
+<label>Persistent scheduling<select id="schedule"><option value="automatic">Automatic</option><option value="manual">Manual</option></select></label>
+</div>
+<div id="result" role="status"></div>
+<div id="recipe"><h3 style="margin-top:22px">Build selection</h3><pre id="command"></pre><h3>Wasmtime configuration fragment</h3><pre id="rust"></pre></div>
+<p class="muted">Build the embedding dependency with the same features and defaults disabled. Setup precedes instantiation. Automatic settings are process-local; recovery resumes the cycle mode recorded in storage. Compatibility here does not mean every combination is newly qualified.</p>
+</section>
+<section class="panel two">
+<div><h2>One collector lifecycle</h2><p><strong>Capture E → trace E → close at F → publish replacement C → retire covered storage.</strong></p><p>In interleaved mode, transactions may run between marking calls. Capture, recovery, closing and reclamation remain exclusive host-boundary operations. Always respect <code>transactions_allowed</code>.</p></div>
+<div><h2>Fixed obligations</h2><p>Stable identity and registered roots. Atomic publication. Reconstructable recovery. Batched main-log checkpoints. Recovery after uncertain writes. No reuse before durable replacement and cleared protections.</p><p>No new persistent directory, object-table cache, default RAM cap, backward reader, or live-frame collection.</p></div>
+</section>
+<section class="panel"><h2>Read the specification</h2><p><a href="2026-11-09-transaction-component-contracts.md">Portable contracts</a> · <a href="2026-11-09-transaction-component-selection.md">Selection and code mapping</a> · <a href="2026-11-09-transaction-component-backlog.md">Backlog and validation</a></p></section>
+</main>
+<script>
+'use strict';
+const ports={
+coordinator:['Shared coordinator','Owns transaction and cycle admission, publication decisions, recovery and reclamation authority. A storage receipt is evidence, not permission to reclaim. Components cannot bypass this ordering.'],
+cc:['Concurrency control','Acquire read/write access, report conflict actions, validate and release. One of seven implementations is compiled in. Retry/wait choices still obey the common transaction lifecycle.'],
+visibility:['Version visibility','Owns snapshots, version selection and retention obligations. MVCC and the collector must agree which versions remain readable. A timestamp by itself is not the exact durable E cut.'],
+storage:['Storage effects','Supplies append/read/persist/scan operations and generation-qualified locations. The shared protocol orders application and GC publication in the same log. Physical reuse requires coordinator authority and cleared source protections.'],
+gc:['One retained-graph collector','Consumes logical roots/edges from a fixed view and writes immutable metadata through page-store publication. For interleaved cycles, keeps E-marked identities plus post-E publications, selecting latest F values. Partial or uncertain checkpoints never authorize deletion.'],
+adapter:['Engine and language adapter','Translates typed objects, layouts, roots, handles and safe host boundaries into logical ports. Wasmtime binds them today. Another engine needs an equivalent adapter; no Wasmtime state structure is required by the conceptual contract.']};
+const policies={optimistic:['transaction-cc-optimistic-validation','OptimisticValidation'],lockbased:['transaction-cc-lockbased','LockBased'],'no-wait':['transaction-cc-nowait-abort','NoWaitAbort'],'strict-2pl':['transaction-cc-strict-2pl','StrictTwoPhaseLocking'],timestamp:['transaction-cc-timestamp-ordering','TimestampOrdering'],'wait-die':['transaction-cc-wait-die','WaitDie'],'wound-wait':['transaction-cc-wound-wait','WoundWait']};
+function showPort(key){const target=document.getElementById('port');target.replaceChildren();const h=document.createElement('h3');h.textContent=ports[key][0];const p=document.createElement('p');p.textContent=ports[key][1];target.append(h,p);document.querySelectorAll('[data-port]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.port===key)));}
+function resolve(cc,visibility,storage,mode,schedule){
+ const errors=[];
+ if(storage==='volatile'&&(mode!=='none'||schedule!=='manual'))errors.push('Volatile storage has no persistent cycle or automatic persistent schedule. Select “No cycle requested” and “Manual”; volatile object collection remains available.');
+ if(storage==='file'&&mode==='none'&&schedule==='automatic')errors.push('Automatic maintenance needs an exclusive or interleaved cycle mode. Choose Manual when no new cycle is requested.');
+ if(mode==='interleaved'&&visibility!=='mvcc')errors.push('Interleaved persistent marking requires an MVCC build.');
+ const features=['cranelift','wat','gc-drc',policies[cc][0]];if(visibility==='mvcc')features.push('transaction-mvcc');
+ return {errors,features};
+}
+function update(){const value=id=>document.getElementById(id).value;const cc=value('cc'),visibility=value('visibility'),storage=value('storage'),mode=value('mode'),schedule=value('schedule');const resolved=resolve(cc,visibility,storage,mode,schedule);const result=document.getElementById('result');result.className=resolved.errors.length?'invalid':'';document.getElementById('recipe').hidden=resolved.errors.length>0;
+ if(resolved.errors.length){result.textContent=resolved.errors.join(' ');return;}
+ result.textContent=storage==='file'?'Compatible configuration: one retained-graph collector, checked native-object persistence, one Store, safe host boundaries.':'Compatible volatile configuration: no restart guarantee; transactional object reclamation remains available.';
+ document.getElementById('command').textContent='cargo build -p wasmtime --no-default-features --features '+resolved.features.join(',');
+ const backend=storage==='file'?'TransactionStorageConfig::FileBacked {\n    memory_path: "bank-store/bank.memory".into(),\n    log_path: "bank-store/bank.log".into(),\n    mode: TransactionStorageMode::Create { log_blocks: 64 },\n}':'TransactionStorageConfig::Volatile';
+ let recipe='// Assumes engine, module, store, imports and parent directory are ready.\nlet mut components = TransactionComponentConfig::new('+backend+');\ncomponents.build = TransactionBuildComponents {\n    concurrency_control: TransactionConcurrencyPolicy::'+policies[cc][1]+',\n    visibility: TransactionVisibilityMode::'+(visibility==='mvcc'?'Mvcc':'SingleVersion')+',\n};\n';
+ if(storage==='file'&&schedule==='automatic')recipe+='let mut schedule = TransactionPersistentGcSchedule::default();\nschedule.gc.interleave_transactions = '+String(mode==='interleaved')+';\ncomponents.automatic_gc = Some(schedule);\n';
+ recipe+='store.configure_transaction_components(&module, &components)?;\n// Instantiate only after setup succeeds.\n';
+ if(storage==='file'&&schedule==='manual'&&mode!=='none')recipe+='\n// Later, outside guest frames; resume while admission remains closed.\nlet gc = TransactionPersistentGcConfig {\n    interleave_transactions: '+String(mode==='interleaved')+',\n    ..Default::default()\n};\n// store.transaction_persistent_gc(gc)?; inspect transactions_allowed.\n';
+ if(storage==='file'&&mode==='none')recipe+='// No new cycle requested. Any recovered unfinished cycle still needs service.\n';
+ if(storage==='file')recipe+='// To recover: use Open with the same paths and exact module.\n';
+ document.getElementById('rust').textContent=recipe;
+}
+document.querySelectorAll('[data-port]').forEach(b=>b.addEventListener('click',()=>showPort(b.dataset.port)));document.querySelectorAll('select').forEach(s=>s.addEventListener('change',update));showPort('coordinator');update();
+</script>
+</html>

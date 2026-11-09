@@ -24,12 +24,18 @@ material adds project/specification/evaluation work beyond that batch; November
 [timestamped recording review](2026-11-09-november-recording-follow-up.md).
 The original completed GC checkboxes below remain historical completion records.
 
-- [ ] N1: Agree the thesis claim and component-choice matrix, distinguishing build-time, initialization-time and genuinely dynamic choices; confirm the Wasmtime/Virgil scope with the advisor.
+- [x] N1a: Specify component boundaries including the single implemented persistent collector, portable operation/ownership contracts, supported combinations and selection times. Add a thin working Wasmtime configuration facade and an interactive interface map. See [component selection](2026-11-09-transaction-component-selection.md) and [contracts](2026-11-09-transaction-component-contracts.md).
+- [ ] N1b: Review the component contract and thesis claim with the advisor; confirm the component dimensions and Wasmtime/Virgil scope. The interface delivery does not imply academic agreement.
 - [ ] N2: Define and run a matched flexible-versus-specialized comparison, with generated-code evidence and a measurable performance criterion. Existing CC and GC tuning comparisons are not that experiment.
 - [ ] N3: Write the persistent simple-transactions extension and module-entity persistence matrix. Reuse current pglobal/type/layout support and explicitly classify unsupported or undecided cases.
 - [ ] N4: Resolve the minimal shared-module A+B → A+C store contract: roots, stable type/module identities, tables, functions/code dependencies and loader obligations. Decide semantics before adding encodings or runtime features.
 - [ ] N5: Prepare and personally review a concise component-interface/code walkthrough, including actual static versus boxed backend dispatch and concrete duplication/cleanup findings.
 - [x] Map November 4's two-transaction reference-loss example to retained E, PostE, registered-root/host handoff and existing model/runtime coverage. The meeting does not mandate adding a deletion log on top of retained versions.
+
+The [component backlog](2026-11-09-transaction-component-backlog.md) holds
+replaceability demonstrations, the specialized/flexible evaluation and broader
+qualification. The component contract and source map prepare the N5 walkthrough;
+the researcher's personal review remains open.
 
 This review changes no runtime code or operating mode. It does not turn a
 personal preference for Virgil/Wizard into a mandatory port, require persistent
