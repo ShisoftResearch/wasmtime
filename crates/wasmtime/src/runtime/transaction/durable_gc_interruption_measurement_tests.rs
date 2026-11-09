@@ -903,6 +903,12 @@ fn drive(
             }
         }
     }
+    emit(
+        ledger,
+        json!({"record":"drive_exhausted","label":label,"totals":totals.json(),
+            "snapshot":observe(store,directory)?,"trace":tracing.finish(),
+            "retirement_measurement":retiring.finish()}),
+    )?;
     bail!("GC exceeded MAX_CALLS without reaching requested cut")
 }
 
