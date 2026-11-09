@@ -7,6 +7,7 @@ struct PromotionAttempt {
     in_place_promotions: Vec<(ObjectId, Option<StagedObjectRecord>)>,
     promoted_gc_refs: Vec<u32>,
     durable_leaf_gc_refs: Vec<u32>,
+    pending_in_place_promotions: Option<BTreeSet<ObjectId>>,
 }
 
 impl PromotionAttempt {
@@ -18,6 +19,7 @@ impl PromotionAttempt {
             in_place_promotions: Vec::new(),
             promoted_gc_refs: Vec::new(),
             durable_leaf_gc_refs: Vec::new(),
+            pending_in_place_promotions: None,
         }
     }
 
@@ -33,6 +35,16 @@ impl PromotionAttempt {
     ) {
         self.promoted_sources.push(source);
         self.in_place_promotions.push((source, previous_staged));
+        if let Some(pending) = &mut self.pending_in_place_promotions {
+            pending.insert(source);
+        }
+    }
+
+    fn pending_in_place_promotions(&mut self, state: &TransactionState) -> &BTreeSet<ObjectId> {
+        // Initialize only when validating a payload: attempts that only encounter
+        // already persistent/promoted objects need not scan the promotion map.
+        self.pending_in_place_promotions
+            .get_or_insert_with(|| state.pending_in_place_promotions())
     }
 
     fn record_promoted_gc_ref(&mut self, gc_ref: u32, promoted: ObjectId) {
@@ -76,6 +88,22 @@ impl PromotionAttempt {
             }
         }
         Ok(())
+    }
+}
+
+// A suspended DFS invocation. Payloads contain flat ObjectIds, so dropping the
+// work stack on failure is also independent of graph depth.
+struct PromotionFrame {
+    promoted: ObjectId,
+    payload: ObjectPayload,
+    next_value: usize,
+}
+
+impl PromotionFrame {
+    fn values_mut(&mut self) -> &mut [ObjectValue] {
+        match &mut self.payload {
+            ObjectPayload::Struct(values) | ObjectPayload::Array(values) => values,
+        }
     }
 }
 
@@ -170,9 +198,70 @@ impl TransactionState {
         source: ObjectId,
         attempt: &mut PromotionAttempt,
     ) -> Result<ObjectId> {
+        let (promoted, frame) = self.reserve_transaction_object_for_promotion_in_attempt(
+            object_table,
+            source,
+            attempt,
+        )?;
+        let mut frames = Vec::new();
+        if let Some(frame) = frame {
+            frames.push(frame);
+        }
+        while let Some(frame) = frames.last_mut() {
+            let index = frame.next_value;
+            if let Some(value) = frame.values_mut().get(index) {
+                let object = match value {
+                    ObjectValue::Ref(Some(object)) => Some(*object),
+                    _ => None,
+                };
+                frame.next_value += 1;
+                let Some(object) = object else {
+                    continue;
+                };
+                // Match value rewriting's refresh and persistence checks before
+                // consulting the promotion map, including for back edges.
+                if !self.local_object_table.contains(object) {
+                    object_table.refresh_persistent_object_from_shared_directory(object)?;
+                    if object_table.is_persistent(object)? {
+                        continue;
+                    }
+                }
+                let (child, child_frame) = self
+                    .reserve_transaction_object_for_promotion_in_attempt(
+                        object_table,
+                        object,
+                        attempt,
+                    )?;
+                frame.values_mut()[index] = ObjectValue::Ref(Some(child));
+                // Finish this child before visiting the next sibling. Reserving
+                // its identity first makes aliases and cycles resolve immediately.
+                if let Some(child_frame) = child_frame {
+                    frames.push(child_frame);
+                }
+            } else {
+                let frame = frames.pop().unwrap();
+                object_table.validate_persistent_payload_refs_with_pending(
+                    &frame.payload,
+                    attempt.pending_in_place_promotions(self),
+                )?;
+                self.staged_objects
+                    .insert(frame.promoted, StagedObjectRecord::new(frame.payload));
+            }
+        }
+        Ok(promoted)
+    }
+
+    // Perform the entry portion of promotion, reserving the destination before
+    // any children are visited. The returned frame owns the remaining work.
+    fn reserve_transaction_object_for_promotion_in_attempt(
+        &mut self,
+        object_table: &mut ObjectTable,
+        source: ObjectId,
+        attempt: &mut PromotionAttempt,
+    ) -> Result<(ObjectId, Option<PromotionFrame>)> {
         self.ensure_active()?;
         if let Some(promoted) = self.promoted_objects.get(&source).copied() {
-            return Ok(promoted);
+            return Ok((promoted, None));
         }
 
         let (kind, type_layout_id, runtime_type_index, source_payload) =
@@ -188,7 +277,7 @@ impl TransactionState {
             } else {
                 object_table.refresh_persistent_object_from_shared_directory(source)?;
                 if object_table.is_persistent(source)? {
-                    return Ok(source);
+                    return Ok((source, None));
                 }
                 let kind = object_table.kind(source)?;
                 ensure!(
@@ -213,47 +302,32 @@ impl TransactionState {
             "transactional promotion currently supports struct and array object payloads"
         );
 
-        if !self.local_object_table.contains(source)
+        let promoted = if !self.local_object_table.contains(source)
             && object_table.is_workspace_shared_volatile(source)?
         {
             let previous_staged = self.staged_objects.get(&source).cloned();
             self.promoted_objects.insert(source, source);
             attempt.record_in_place_promotion(source, previous_staged);
-            let promoted_payload = self.rewrite_payload_refs_for_promotion_in_attempt(
-                object_table,
-                source_payload,
-                attempt,
-            )?;
-            object_table.validate_persistent_payload_refs_with_pending(
-                &promoted_payload,
-                &self.pending_in_place_promotions(),
-            )?;
-            self.staged_objects
-                .insert(source, StagedObjectRecord::new(promoted_payload));
-            return Ok(source);
-        }
-
-        let promoted =
-            object_table.reserve_persistent_object_id_for_promotion(kind, type_layout_id)?;
-        self.record_allocated_object(promoted)?;
-        self.promoted_objects.insert(source, promoted);
-        attempt.record_promoted_object(source, promoted);
-        if let Some(runtime_type_index) = runtime_type_index {
-            object_table.set_runtime_type_index(promoted, runtime_type_index)?;
-        }
-
-        let promoted_payload = self.rewrite_payload_refs_for_promotion_in_attempt(
-            object_table,
-            source_payload,
-            attempt,
-        )?;
-        object_table.validate_persistent_payload_refs_with_pending(
-            &promoted_payload,
-            &self.pending_in_place_promotions(),
-        )?;
-        self.staged_objects
-            .insert(promoted, StagedObjectRecord::new(promoted_payload));
-        Ok(promoted)
+            source
+        } else {
+            let promoted =
+                object_table.reserve_persistent_object_id_for_promotion(kind, type_layout_id)?;
+            self.record_allocated_object(promoted)?;
+            self.promoted_objects.insert(source, promoted);
+            attempt.record_promoted_object(source, promoted);
+            if let Some(runtime_type_index) = runtime_type_index {
+                object_table.set_runtime_type_index(promoted, runtime_type_index)?;
+            }
+            promoted
+        };
+        Ok((
+            promoted,
+            Some(PromotionFrame {
+                promoted,
+                payload: source_payload,
+                next_value: 0,
+            }),
+        ))
     }
 
     pub(super) fn pending_in_place_promotions(&self) -> BTreeSet<ObjectId> {
@@ -439,7 +513,7 @@ impl TransactionState {
                 let payload = ObjectPayload::Struct(fields);
                 object_table.validate_persistent_payload_refs_with_pending(
                     &payload,
-                    &self.pending_in_place_promotions(),
+                    attempt.pending_in_place_promotions(self),
                 )?;
                 self.staged_objects
                     .insert(promoted, StagedObjectRecord::new(payload));
@@ -470,7 +544,7 @@ impl TransactionState {
                 let payload = ObjectPayload::Array(elements);
                 object_table.validate_persistent_payload_refs_with_pending(
                     &payload,
-                    &self.pending_in_place_promotions(),
+                    attempt.pending_in_place_promotions(self),
                 )?;
                 self.staged_objects
                     .insert(promoted, StagedObjectRecord::new(payload));
@@ -757,3 +831,6 @@ impl TransactionState {
         Ok(changed)
     }
 }
+
+#[cfg(test)]
+mod tests;
