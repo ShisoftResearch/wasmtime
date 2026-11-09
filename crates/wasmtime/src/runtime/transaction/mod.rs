@@ -12,6 +12,8 @@ use std::path::Path;
 mod allocation_measurement;
 #[cfg(test)]
 mod benchmark;
+#[cfg(feature = "transaction")]
+mod components;
 mod concurrency;
 mod config;
 mod copy_batch;
@@ -61,6 +63,11 @@ mod trace_measurement;
 pub(crate) mod type_layout;
 mod visibility;
 mod wasmtime_layout;
+#[cfg(feature = "transaction")]
+pub use components::{
+    TransactionBuildComponents, TransactionComponentConfig, TransactionPersistentCollector,
+    TransactionStorageConfig, TransactionStorageMode, TransactionVisibilityMode,
+};
 use concurrency::ConcurrencyControlState;
 #[cfg(all(
     test,
@@ -85,6 +92,8 @@ use concurrency::{WaitDie, WaitDieConflictKindForTest};
 #[cfg(all(test, feature = "transaction-cc-wound-wait"))]
 use concurrency::{WoundWait, WoundWaitConflictKindForTest};
 use config::ConcurrencyControl;
+#[cfg(feature = "transaction")]
+pub use config::ConcurrencyControl as TransactionConcurrencyPolicy;
 #[cfg(test)]
 use config::{ConflictPolicy, DurabilityPolicy, ObjectIndexPersistencePolicy};
 pub(crate) use config::{

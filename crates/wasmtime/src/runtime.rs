@@ -116,6 +116,12 @@ pub use store::{
 #[cfg(feature = "transaction")]
 pub use transaction::TransactionGcReport;
 #[cfg(feature = "transaction")]
+pub use transaction::{
+    TransactionBuildComponents, TransactionComponentConfig, TransactionConcurrencyPolicy,
+    TransactionPersistentCollector, TransactionStorageConfig, TransactionStorageMode,
+    TransactionVisibilityMode,
+};
+#[cfg(feature = "transaction")]
 pub use transaction::{TransactionPersistentGcConfig, TransactionPersistentGcReport};
 pub use trap::*;
 pub use types::*;

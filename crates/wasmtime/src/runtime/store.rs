@@ -938,6 +938,60 @@ impl<T> Store<T> {
             .transaction_open_file_backed_storage_for_test(tmemory_path, tx_log_path)
     }
 
+    /// Configure transaction components before instantiating the application.
+    ///
+    /// CC and visibility requirements must match the linked build. File storage
+    /// uses the same checked creation/recovery paths as
+    /// [`Self::create_transaction_storage`] and [`Self::open_transaction_storage`].
+    /// Volatile storage leaves the fresh Store's process-local backend in place;
+    /// the supplied module is checked for engine ownership but is not restricted
+    /// to the persistent-module subset or bound to a durable manifest.
+    ///
+    /// Build choices and schedule budgets are validated before creating files.
+    /// Storage setup is not atomic across files. After a backend or post-setup
+    /// scheduling failure, discard the Store as for the underlying storage APIs.
+    /// This method does not switch components in an instantiated application.
+    #[cfg(feature = "transaction")]
+    pub fn configure_transaction_components(
+        &mut self,
+        module: &Module,
+        config: &crate::TransactionComponentConfig,
+    ) -> Result<()> {
+        use crate::{
+            TransactionPersistentCollector, TransactionStorageConfig, TransactionStorageMode,
+        };
+
+        config.validate()?;
+        ensure!(
+            Engine::same(self.engine(), module.engine()),
+            "cross-engine transaction module"
+        );
+        self.ensure_transaction_storage_unconfigured()?;
+        // The sole supported collector is already installed by the coordinator.
+        // A new variant must acquire an actual installation path here.
+        let TransactionPersistentCollector::RetainedGraph = config.persistent_collector;
+        match &config.storage {
+            TransactionStorageConfig::Volatile => ensure!(
+                self.inner.transaction_config.is_vmemory_only(),
+                "volatile component setup requires a fresh volatile Store"
+            ),
+            TransactionStorageConfig::FileBacked {
+                memory_path,
+                log_path,
+                mode: TransactionStorageMode::Create { log_blocks },
+            } => self.create_transaction_storage(module, memory_path, log_path, *log_blocks)?,
+            TransactionStorageConfig::FileBacked {
+                memory_path,
+                log_path,
+                mode: TransactionStorageMode::Open,
+            } => self.open_transaction_storage(module, memory_path, log_path)?,
+        }
+        if let Some(schedule) = config.automatic_gc {
+            self.set_transaction_persistent_gc_schedule(Some(schedule))?;
+        }
+        Ok(())
+    }
+
     /// Creates file-backed transactional storage bound to the exact `module`.
     ///
     /// Call this before allocating instances in this store. Compile the module

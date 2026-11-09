@@ -40,7 +40,7 @@ impl Default for TransactionPersistentGcSchedule {
 }
 
 impl TransactionPersistentGcSchedule {
-    fn validate(self) -> Result<()> {
+    pub(crate) fn validate(self) -> Result<()> {
         self.gc.validate()?;
         ensure!(
             self.gc.max_slices.is_some_and(|n| n > 0),

@@ -229,16 +229,25 @@ fn validate_tmemory_regions(
     Ok(())
 }
 
-/// Selectable concurrency policy. Selection is currently compile-time for
-/// branch experiments rather than public API.
+/// Transaction concurrency policy, selected when building Wasmtime.
+///
+/// A configuration can require this policy, but cannot change the policy
+/// compiled into the running library.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum ConcurrencyControl {
+pub enum ConcurrencyControl {
+    /// Baseline lock-based conflict control.
     LockBased,
+    /// Abort on a conflicting owner instead of waiting.
     NoWaitAbort,
+    /// Strict two-phase locking.
     StrictTwoPhaseLocking,
+    /// Older transactions may abort younger conflicting owners.
     WoundWait,
+    /// Younger conflicting transactions abort; older ones may wait.
     WaitDie,
+    /// Optimistic read/write validation.
     OptimisticValidation,
+    /// Timestamp-ordered conflict control.
     TimestampOrdering,
 }
 
@@ -477,13 +486,24 @@ impl TransactionConfig {
     pub(crate) fn durable_linear_backing_paths(&self) -> Vec<PathBuf> {
         match self.tmemory_backend {
             TMemoryBackend::FileBackedMemory => match &self.tmemory_file_backing {
-                Some(TMemoryFileBacking::Path(path) | TMemoryFileBacking::ExistingPath(path)) => vec![path.clone()],
-                Some(TMemoryFileBacking::Regions(regions) | TMemoryFileBacking::ExistingRegions(regions)) => regions.iter().map(|r| r.path.clone()).collect(),
+                Some(TMemoryFileBacking::Path(path) | TMemoryFileBacking::ExistingPath(path)) => {
+                    vec![path.clone()]
+                }
+                Some(
+                    TMemoryFileBacking::Regions(regions)
+                    | TMemoryFileBacking::ExistingRegions(regions),
+                ) => regions.iter().map(|r| r.path.clone()).collect(),
                 _ => Vec::new(),
             },
             TMemoryBackend::DaxPmem => match &self.tmemory_dax_pmem_backing {
-                Some(TMemoryDaxPmemBacking::FsDaxPath(path) | TMemoryDaxPmemBacking::ExistingFsDaxPath(path)) => vec![path.clone()],
-                Some(TMemoryDaxPmemBacking::FsDaxRegions(regions) | TMemoryDaxPmemBacking::ExistingFsDaxRegions(regions)) => regions.iter().map(|r| r.path.clone()).collect(),
+                Some(
+                    TMemoryDaxPmemBacking::FsDaxPath(path)
+                    | TMemoryDaxPmemBacking::ExistingFsDaxPath(path),
+                ) => vec![path.clone()],
+                Some(
+                    TMemoryDaxPmemBacking::FsDaxRegions(regions)
+                    | TMemoryDaxPmemBacking::ExistingFsDaxRegions(regions),
+                ) => regions.iter().map(|r| r.path.clone()).collect(),
                 _ => Vec::new(),
             },
             TMemoryBackend::VMemory => Vec::new(),
