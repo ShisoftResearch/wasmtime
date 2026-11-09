@@ -1,0 +1,63 @@
+{
+  "source": "/mnt/nas-storage/Footages/2026-11-02 10-06-24.mp4",
+  "source_bytes": 54500850,
+  "source_mtime_ns": 1793633666375995058,
+  "source_sha256": "2584d3ed9dca90391144651898cd797b98909fd747b01dd3ee35006e699a4505",
+  "source_unchanged": true,
+  "audio_sha256": "3697252af6c874df2a999b7e068f0b62ed65403007963df358c38029a3249e9b",
+  "model": "Systran/faster-whisper-large-v3",
+  "model_revision": "edaa852ec7e145841d8ffdb056a99866b5f0a478",
+  "device": "cuda",
+  "compute_type": "float16",
+  "gpu": "NVIDIA GeForce RTX 5090",
+  "faster_whisper": "1.2.1",
+  "ctranslate2": "4.8.1",
+  "configuration": {
+    "language": "en",
+    "beam_size": 5,
+    "batch_size": 8,
+    "temperature": 0,
+    "word_timestamps": true,
+    "vad_min_silence_ms": 500
+  },
+  "media_duration_seconds": 1681.2,
+  "audio_duration_seconds": 1681.1306875,
+  "speech_seconds": 331.696,
+  "last_segment_end": 1675.28,
+  "segments": 14,
+  "words": 956,
+  "subtitle_cues": 70,
+  "asr_seconds": 4.371972426772118,
+  "total_seconds": 5.193503149785101,
+  "timestamp_anomalies": [],
+  "review_flags": [],
+  "gaps_over_30_seconds": [
+    {
+      "start": 897.07,
+      "end": 1627.88
+    }
+  ],
+  "full_manual_audio_review": false,
+  "speaker_diarization": false,
+  "generated_at": "2026-11-09T16:50:17.249002-05:00",
+  "script_sha256": "c0264e56869517930cafc4d75985645246578f60a345d41c0bc50977471ecb0a",
+  "outputs_sha256": {
+    ".txt": "96f8435a23e385902902cfe634edb5b53930a4e218e8e9504cc623620a4351b5",
+    ".srt": "562680828183e65de1d9d26963bf76d41c3ae4f47dcf8c0f37c061540de881da",
+    ".segments.jsonl": "7512528c33e33e63e2d9d57d4350c27afac25fa13ca7180a704cac9236695099"
+  },
+  "primary_asr_outputs_sha256": {
+    ".txt": "96f8435a23e385902902cfe634edb5b53930a4e218e8e9504cc623620a4351b5",
+    ".srt": "baa9dfdc37ab975aca38681ae7252d60bd8f4858dd81e02eb91237ceac5f88bc",
+    ".segments.jsonl": "7512528c33e33e63e2d9d57d4350c27afac25fa13ca7180a704cac9236695099"
+  },
+  "subtitle_postprocessing": {
+    "script": "format_validate_2026_11.py",
+    "script_sha256": "53a831ff15f784a748d9f49de00b36025358eb36ccef44c02aeb86f02de8577b",
+    "original_srt": "/home/shisoft/.cache/wasmtime-meeting-transcriptions/2026-11-review/2026-11-02 10-06-24.raw-asr.srt",
+    "original_srt_sha256": "baa9dfdc37ab975aca38681ae7252d60bd8f4858dd81e02eb91237ceac5f88bc",
+    "method": "Regroup unchanged ASR words at >1s silence, 7s duration or 80 characters; raw TXT/segments unchanged",
+    "subtitle_cues": 76,
+    "max_cue_seconds": 6.880000000000003
+  }
+}

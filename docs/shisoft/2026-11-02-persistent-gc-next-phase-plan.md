@@ -1,8 +1,9 @@
 # Persistent GC: plan for transaction interleaving and autonomous maintenance
 
 Date: 2026-11-02. Updated: 2026-11-09. Status: retained-view protocol iterated
-and model-checked; all six delivery stages and required meeting follow-up are
-implemented, documented and qualified for the supported one-Store mode below.
+and model-checked; the six October 28 GC delivery stages are implemented,
+documented and qualified for the supported one-Store mode. The later November 4
+specification/thesis follow-up is recorded separately below and remains open.
 
 Implementation baseline: `8a7e9d98d9b8d046ddf3a1340e5e997795cb132e`, the verified
 quiescent collector. Work resumed in
@@ -14,6 +15,27 @@ the main checkout are preserved.
 This plan follows the October 28 meeting and extends the completed quiescent
 prototype. It does not invalidate its earlier tests or claim those tests establish
 the correctness of the proposed interleaving mode.
+
+## Later recording follow-up — November 4, reviewed November 9
+
+The completed GC batch followed October 28. Newly transcribed November 4
+material adds project/specification/evaluation work beyond that batch; November
+2 is unrelated teaching administration. See the
+[timestamped recording review](2026-11-09-november-recording-follow-up.md).
+The original completed GC checkboxes below remain historical completion records.
+
+- [ ] N1: Agree the thesis claim and component-choice matrix, distinguishing build-time, initialization-time and genuinely dynamic choices; confirm the Wasmtime/Virgil scope with the advisor.
+- [ ] N2: Define and run a matched flexible-versus-specialized comparison, with generated-code evidence and a measurable performance criterion. Existing CC and GC tuning comparisons are not that experiment.
+- [ ] N3: Write the persistent simple-transactions extension and module-entity persistence matrix. Reuse current pglobal/type/layout support and explicitly classify unsupported or undecided cases.
+- [ ] N4: Resolve the minimal shared-module A+B → A+C store contract: roots, stable type/module identities, tables, functions/code dependencies and loader obligations. Decide semantics before adding encodings or runtime features.
+- [ ] N5: Prepare and personally review a concise component-interface/code walkthrough, including actual static versus boxed backend dispatch and concrete duplication/cleanup findings.
+- [x] Map November 4's two-transaction reference-loss example to retained E, PostE, registered-root/host handoff and existing model/runtime coverage. The meeting does not mandate adding a deletion log on top of retained versions.
+
+This review changes no runtime code or operating mode. It does not turn a
+personal preference for Virgil/Wizard into a mandatory port, require persistent
+storage for every module entity, add backward compatibility, or open fully
+parallel collection inside live guest frames. Those decisions need an explicit
+scope/semantics contract.
 
 ## Progress as of November 9
 
@@ -110,8 +132,9 @@ serial Cargo/release runs, evidence review and local commits.
 
 ## Meeting work checklist
 
-Current status (November 9 autopilot): required qualification, scoped
-accounting and Eliot-facing documentation are complete. The retained-view protocol has been
+October 28 batch status (November 9 autopilot): its required qualification,
+scoped accounting and Eliot-facing GC documentation are complete. Later November
+4 project work is tracked in N1–N5 above. The retained-view protocol has been
 implemented after the earlier TLA+ iterations. Keep this checklist as the
 continuing task record; a checked model is not an implemented runtime feature.
 

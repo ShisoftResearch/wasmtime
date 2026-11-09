@@ -1,0 +1,41 @@
+[
+  {
+    "recording": "2026-11-02 10-06-24.mp4",
+    "source_unchanged_during_asr": true,
+    "device": "cuda",
+    "source_sha256": "2584d3ed9dca90391144651898cd797b98909fd747b01dd3ee35006e699a4505",
+    "segments": 14,
+    "words": 956,
+    "subtitle_cues": 76,
+    "max_subtitle_seconds": 6.880000000000003,
+    "segment_timestamp_anomalies": [],
+    "word_timestamp_anomalies": [],
+    "vad_joined_segments_over_60s": [
+      [
+        147.05,
+        772.85
+      ]
+    ],
+    "media_duration_seconds": 1681.2,
+    "last_speech_end": 1675.28,
+    "trailing_seconds": 5.920000000000073,
+    "review_note": "Automatic transcription; no full manual audio verification. Word timings handle silence inside VAD-joined segments."
+  },
+  {
+    "recording": "2026-11-04 15-45-01.mp4",
+    "source_unchanged_during_asr": true,
+    "device": "cuda",
+    "source_sha256": "abacb90b591dd7782f92f2519616aa04c25ccd415ead1c91146e66ad1263b36f",
+    "segments": 134,
+    "words": 7305,
+    "subtitle_cues": 711,
+    "max_subtitle_seconds": 7.0,
+    "segment_timestamp_anomalies": [],
+    "word_timestamp_anomalies": [],
+    "vad_joined_segments_over_60s": [],
+    "media_duration_seconds": 4047.75,
+    "last_speech_end": 4037.22,
+    "trailing_seconds": 10.5300000000002,
+    "review_note": "Automatic transcription; no full manual audio verification. Word timings handle silence inside VAD-joined segments."
+  }
+]

@@ -1,0 +1,6 @@
+{
+  "transcription_log_sha256": "fde95890ecec2f5ffec46c9a6de74d043ea2209f8f0a36aaeb34ae86e56afaf0",
+  "review_log_sha256": "2b36ca5d108f5d00a375d915e89721c8d7c22e06a6a5969800a582305e6c8a67",
+  "review_decode_sha256": "568153ece9b32d8b64de352693568a2570d11e17d3cee87d02f0f844ea3d4cbd",
+  "review_script_description": "Same cached large-v3, CUDA FP16, beam5, word timestamps; nonbatched no-VAD 240s clip at source offset3090s. Raw primary outputs unchanged."
+}

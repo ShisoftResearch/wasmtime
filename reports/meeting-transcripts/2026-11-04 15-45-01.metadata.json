@@ -1,0 +1,70 @@
+{
+  "source": "/mnt/nas-storage/Footages/2026-11-04 15-45-01.mp4",
+  "source_bytes": 477459260,
+  "source_mtime_ns": 1793829150449872342,
+  "source_sha256": "abacb90b591dd7782f92f2519616aa04c25ccd415ead1c91146e66ad1263b36f",
+  "source_unchanged": true,
+  "audio_sha256": "7508fe34d7611580baf31bfd96785201984bbbc685a1f05af49aaba404846564",
+  "model": "Systran/faster-whisper-large-v3",
+  "model_revision": "edaa852ec7e145841d8ffdb056a99866b5f0a478",
+  "device": "cuda",
+  "compute_type": "float16",
+  "gpu": "NVIDIA GeForce RTX 5090",
+  "faster_whisper": "1.2.1",
+  "ctranslate2": "4.8.1",
+  "configuration": {
+    "language": "en",
+    "beam_size": 5,
+    "batch_size": 8,
+    "temperature": 0,
+    "word_timestamps": true,
+    "vad_min_silence_ms": 500
+  },
+  "media_duration_seconds": 4047.75,
+  "audio_duration_seconds": 4047.68,
+  "speech_seconds": 3535.76,
+  "last_segment_end": 4037.22,
+  "segments": 134,
+  "words": 7305,
+  "subtitle_cues": 603,
+  "asr_seconds": 20.03605415020138,
+  "total_seconds": 22.5349733075127,
+  "timestamp_anomalies": [],
+  "review_flags": [
+    {
+      "start": 1144.23,
+      "end": 1145.63,
+      "avg_logprob": -1.00390625,
+      "no_speech_prob": 0.052032470703125
+    }
+  ],
+  "gaps_over_30_seconds": [
+    {
+      "start": 3136.37,
+      "end": 3166.65
+    }
+  ],
+  "full_manual_audio_review": false,
+  "speaker_diarization": false,
+  "generated_at": "2026-11-09T16:50:39.784291-05:00",
+  "script_sha256": "c0264e56869517930cafc4d75985645246578f60a345d41c0bc50977471ecb0a",
+  "outputs_sha256": {
+    ".txt": "afcbae7b4be5fd79459759bf685e3fe23d3031697f47c3649499d0bd92e91802",
+    ".srt": "79247e3c1240302076c35ef66d58672ae10fad5707d41ecbfa90b6f60336cbad",
+    ".segments.jsonl": "9cb728831796db6547ac9723c6362020b063d65a35bf6f9e6705318092fdf404"
+  },
+  "primary_asr_outputs_sha256": {
+    ".txt": "afcbae7b4be5fd79459759bf685e3fe23d3031697f47c3649499d0bd92e91802",
+    ".srt": "02ad2c4da472910a7fab618badc1d2256be9a1e20dafc9890f1c40c0ecbbb9e5",
+    ".segments.jsonl": "9cb728831796db6547ac9723c6362020b063d65a35bf6f9e6705318092fdf404"
+  },
+  "subtitle_postprocessing": {
+    "script": "format_validate_2026_11.py",
+    "script_sha256": "53a831ff15f784a748d9f49de00b36025358eb36ccef44c02aeb86f02de8577b",
+    "original_srt": "/home/shisoft/.cache/wasmtime-meeting-transcriptions/2026-11-review/2026-11-04 15-45-01.raw-asr.srt",
+    "original_srt_sha256": "02ad2c4da472910a7fab618badc1d2256be9a1e20dafc9890f1c40c0ecbbb9e5",
+    "method": "Regroup unchanged ASR words at >1s silence, 7s duration or 80 characters; raw TXT/segments unchanged",
+    "subtitle_cues": 711,
+    "max_cue_seconds": 7.0
+  }
+}

@@ -1,0 +1,18 @@
+[
+  {
+    "recording": "2026-11-02 10-06-24.mp4",
+    "transcript_directory": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-interleaving/reports/meeting-transcripts",
+    "main_review_copy": "/home/shisoft/Dropbox/Code/Research/wasmtime/reports/meeting-transcripts",
+    "nas_subtitle": "/mnt/nas-storage/Footages/2026-11-02 10-06-24.srt",
+    "srt_sha256": "562680828183e65de1d9d26963bf76d41c3ae4f47dcf8c0f37c061540de881da",
+    "existing_files_overwritten": false
+  },
+  {
+    "recording": "2026-11-04 15-45-01.mp4",
+    "transcript_directory": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-interleaving/reports/meeting-transcripts",
+    "main_review_copy": "/home/shisoft/Dropbox/Code/Research/wasmtime/reports/meeting-transcripts",
+    "nas_subtitle": "/mnt/nas-storage/Footages/2026-11-04 15-45-01.srt",
+    "srt_sha256": "79247e3c1240302076c35ef66d58672ae10fad5707d41ecbfa90b6f60336cbad",
+    "existing_files_overwritten": false
+  }
+]

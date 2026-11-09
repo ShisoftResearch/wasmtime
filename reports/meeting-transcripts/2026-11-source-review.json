@@ -1,0 +1,43 @@
+{
+  "wasmtime_head": "9c772714e341241aa889ed8e6c3e865bdb7ccaf6",
+  "reviewed_source_sha256": {
+    "crates/wasmtime/src/runtime/transaction/reopen.rs": "35bd3199bfd9a719b2821bbbbe62c150d845ef2e2e399cf6ea1a8c922d975c74",
+    "crates/wasmtime/src/runtime/transaction/durable_ref.rs": "1b14a18b2772bd67e84b725bbe15ba263c6df653a76172ec5a677ad676b5eab9",
+    "crates/wasmtime/src/runtime/transaction/concurrency/mod.rs": "d0bedb40d50eb2f364f5121728636b5fe726c3b36fa06bdd8ed0419da9e4ecca",
+    "crates/wasmtime/src/runtime/transaction/persist.rs": "a6dbad280a89422ccd47cbd5c1f4acf063acb0a8fd8a01d8c3bfe6dc0c476f51",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory.rs": "96897428fc06fcab1c927233097e26fe2c1539789cd8596a4c778ded0ce45c34",
+    "crates/wasmtime/src/runtime/transaction/durable_gc_integration_tests/interleaved.rs": "8e698a2754ec6b93cf3f61611400a9823977051b8d9badce92e1df23b3723023",
+    "tests/transaction_gc_tla/retained_cut/README.md": "cf4abf60c2c514e1f5976639a473ffe6dac355196d56d35004c6d17275dbe745"
+  },
+  "external_sources": {
+    "wasm-persistence": {
+      "head": "9a1151b41b21187f11feb4fbc561175f9ea751e0",
+      "source": "proposals/simple-transactions/MVP.md",
+      "sha256": "ee922fcceb3f4b82b43b16e3d74af8c819624841f724e063e8ee6f71ad311140",
+      "status": " D papers/oopsla2019.pdf\n D papers/pldi2017.pdf\n?? .vscode/\n?? test/core/simple-transactions/tconflict-tmemory_1.wast\n"
+    },
+    "wasm-tools-transaction": {
+      "head": "048b5f89b4a1801ce24a7c2b470cc15d48d9ec2c",
+      "source": "crates/wasmparser/src/readers/core/globals.rs",
+      "sha256": "83cb7eda9e62407c5bf27c6e90cf68db4ab0b7b52599cf2a1b1c607156fa0816",
+      "status": "?? .dropboxignore\n"
+    }
+  },
+  "validation": [
+    {
+      "recording": "2026-11-02 10-06-24",
+      "cuda_verified": true,
+      "all_output_hashes_match": true,
+      "current_cues": 76
+    },
+    {
+      "recording": "2026-11-04 15-45-01",
+      "cuda_verified": true,
+      "all_output_hashes_match": true,
+      "current_cues": 711
+    }
+  ],
+  "runtime_code_changed": false,
+  "new_runtime_tests_run": false,
+  "runtime_evidence": "Existing completed qualification at9c772714e3 reused; this turn transcribes and performs source/document review only."
+}

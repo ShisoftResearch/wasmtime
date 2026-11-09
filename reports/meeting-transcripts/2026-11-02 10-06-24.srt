@@ -1,0 +1,303 @@
+1
+00:00:00,000 --> 00:00:04,160
+Every one of them. So Yisar is going to take the first 10, you're going to take
+
+2
+00:00:04,160 --> 00:00:05,860
+the middle 10, and I'll take the last 11.
+
+3
+00:00:06,850 --> 00:00:13,030
+Okay, sure. And we don't have to stay on Zoom. I will stay on. If you want to log
+
+4
+00:00:13,030 --> 00:00:14,930
+off, that's fine. If you just want to do whatever.
+
+5
+00:00:16,190 --> 00:00:19,850
+And if you just want to work on it at some point today, that's great.
+
+6
+00:00:20,870 --> 00:00:25,010
+I just want to have a quick chat about it. And, you know, just since we haven't
+
+7
+00:00:25,010 --> 00:00:28,390
+talked about homework all that much this semester, just, you know, usual things.
+
+8
+00:00:28,530 --> 00:00:33,810
+You've done this before. You know, if you have any questions, you know, just let
+
+9
+00:00:33,810 --> 00:00:35,590
+me know which ones and I'll take a look at them.
+
+10
+00:00:36,580 --> 00:00:43,420
+Otherwise, I'm sure what you do will be great, and I appreciate your help with this.
+
+11
+00:00:44,060 --> 00:00:50,040
+Sorry, again, I will be 12 to 21.
+
+12
+00:00:51,120 --> 00:00:58,000
+11 through... Oh, sorry, 11 to 21. 20. I'll take 21 through 31.
+
+13
+00:00:58,300 --> 00:01:02,130
+Okay, I see. Yeah, sure, I can do that. Okay. Okay.
+
+14
+00:01:03,710 --> 00:01:06,790
+Yeah, do you want to stay on Zoom or do you just want to split up and do this?
+
+15
+00:01:07,990 --> 00:01:13,570
+I'll stay on Zoom for a little while. Okay, okay. All right, I will too then. And
+
+16
+00:01:13,570 --> 00:01:19,270
+then, yeah, let's just check in after like half an hour and see whether we want
+
+17
+00:01:19,270 --> 00:01:24,530
+to stay on Zoom or not. I don't think I will, but, you know, if you guys need me
+
+18
+00:01:24,530 --> 00:01:25,910
+to stay on, I'm happy to.
+
+19
+00:01:26,890 --> 00:01:32,630
+Yeah. Also, should we, as we are on the call right now, should we pick a time for
+
+20
+00:01:32,630 --> 00:01:36,910
+a weekly meeting? Me and Hal have one, but it may not work for you. Oh, what time
+
+21
+00:01:36,910 --> 00:01:37,530
+is your weekly meeting?
+
+22
+00:01:41,130 --> 00:01:46,830
+Tuesdays 4. Oh, great. Yeah, that'll work for me. Okay. Can you just add me to the
+
+23
+00:01:46,830 --> 00:01:50,230
+invite? I'll just add you. Yeah, I'll just add you to the invite. Yeah, that's great.
+
+24
+00:01:50,310 --> 00:01:53,140
+Awesome. Yay. Yeah, that's easy.
+
+25
+00:01:57,410 --> 00:02:01,830
+Yeah, let's meet tomorrow, I guess, to talk about the midterms. Just do a little
+
+26
+00:02:01,830 --> 00:02:03,330
+debrief on that and see how that went.
+
+27
+00:02:04,590 --> 00:02:11,190
+That would be great. Is that okay? Yes. Okay. I realized that I had only made the
+
+28
+00:02:11,190 --> 00:02:15,670
+schedule to last week because I knew that you'd be coming this week. I'll just make
+
+29
+00:02:15,670 --> 00:02:20,230
+a new one then and add everyone. Oh, that'd be amazing. Okay. All right. Thank you.
+
+30
+00:02:20,690 --> 00:02:24,830
+All right. I'm going to turn off my camera and mute myself, but just holler. I'll
+
+31
+00:02:24,830 --> 00:02:26,130
+have the audio on.
+
+32
+00:02:27,050 --> 00:02:27,770
+Okay. Okay.
+
+33
+00:12:21,350 --> 00:12:23,970
+Professor, I just had a quick question.
+
+34
+00:12:27,490 --> 00:12:27,810
+Yeah.
+
+35
+00:12:29,100 --> 00:12:31,300
+I know that students are allowed to use AI.
+
+36
+00:12:35,980 --> 00:12:41,040
+We don't... You know what? Just a second. Students are allowed to use AI, right?
+
+37
+00:12:41,360 --> 00:12:46,890
+Right, right. That's fine, then. Okay, a student had... I mean, that's what I was
+
+38
+00:12:46,890 --> 00:12:50,810
+supposed to do. They explicitly claimed that we used AI, and that's fine. I just
+
+39
+00:12:50,810 --> 00:12:52,850
+wanted to check. Okay. Yeah, yeah, yeah. Yeah.
+
+40
+00:12:54,150 --> 00:12:59,560
+Yeah, I mean, that's sort of the nature of modern coding, right? So, yeah, that's
+
+41
+00:12:59,560 --> 00:13:05,380
+totally fine. Yeah, if it seems like they're bypassing learning goals, that's not
+
+42
+00:13:05,380 --> 00:13:09,260
+so good, but as long as they're... Yeah.
+
+43
+00:13:10,210 --> 00:13:15,070
+I mean, I'm unsure right now because they haven't specified, they have specified
+
+44
+00:13:15,070 --> 00:13:17,790
+like what they want to do, but they haven't specified what data they used to do
+
+45
+00:13:17,790 --> 00:13:21,390
+it, what libraries or existing tools they used to build the project. So it's unclear
+
+46
+00:13:21,390 --> 00:13:25,870
+if the project is feasible. If I remember correctly, this may also be a single person
+
+47
+00:13:25,870 --> 00:13:29,750
+project, but I don't know where to check that. Okay. Yeah, but that's fine. That
+
+48
+00:13:29,750 --> 00:13:36,090
+sounds like exactly. And I don't think they mandatorily need to talk with me. Maybe
+
+49
+00:13:36,090 --> 00:13:38,510
+they do. I mean, up to you.
+
+50
+00:13:39,780 --> 00:13:41,400
+Yeah, I'll talk with them.
+
+51
+00:13:42,480 --> 00:13:47,420
+Yeah, I mean, given that it's that vague and they probably just dumped into chat,
+
+52
+00:13:47,500 --> 00:13:52,540
+GPT, give me a project for this class, it doesn't sound like they really know what
+
+53
+00:13:52,540 --> 00:13:55,980
+they're doing. So maybe having some guidance would be a good idea.
+
+54
+00:13:58,660 --> 00:14:00,760
+Fair enough. I mean, I think I...
+
+55
+00:14:01,190 --> 00:14:05,390
+I talked to them. They actually reached out to me to ask me about what kind of information
+
+56
+00:14:05,390 --> 00:14:09,130
+they need to provide. And I thought I had told them that, let's let us know what
+
+57
+00:14:09,130 --> 00:14:11,670
+tools you'll be using to build this and what data set you'll be using and what algorithmic
+
+58
+00:14:11,670 --> 00:14:17,270
+approach you have in mind. And it's just not here, so I'm not sure what... I mean,
+
+59
+00:14:17,290 --> 00:14:21,190
+they seemed like they were really interested in doing a very specific kind of project
+
+60
+00:14:21,190 --> 00:14:26,270
+rather than just prompting ChatGPT to give them a project. Right, right. Okay. Yeah.
+
+61
+00:14:26,730 --> 00:14:27,930
+All right, yeah, then...
+
+62
+00:14:28,510 --> 00:14:33,170
+Then tell them they basically need to write the report then with like better. Yeah,
+
+63
+00:14:33,250 --> 00:14:35,430
+that's right. Yeah. Yeah.
+
+64
+00:14:37,230 --> 00:14:44,030
+Oh, I added a rubric item at the beginning of like, you don't need to
+
+65
+00:14:44,030 --> 00:14:47,590
+resubmit, right? I think a lot of students had questions about that. I think that'll
+
+66
+00:14:47,590 --> 00:14:49,990
+clarify it if we just enter that. Yes.
+
+67
+00:14:51,230 --> 00:14:55,710
+I saw that. I've been marking them for all the previous ones I graded. Sounds great.
+
+68
+00:14:55,810 --> 00:14:57,070
+Thank you. Yay.
+
+69
+00:27:07,880 --> 00:27:14,260
+Yeah, I'll drop off. I think 1 through 10 are graded now. Yeah, so just drop off
+
+70
+00:27:14,260 --> 00:27:21,020
+now. And the grading for the midterms is done. So the next thing should just be
+
+71
+00:27:21,020 --> 00:27:27,270
+the final project and homework 4, which I'll just check when the... I think that's
+
+72
+00:27:27,270 --> 00:27:33,860
+right. Okay, yes. And homework 4, we still have two more days and then I'll drop
+
+73
+00:27:33,860 --> 00:27:35,780
+the grading assignments. Okay, cool.
+
+74
+00:27:36,440 --> 00:27:41,020
+That's good. All right. Yep. Bye. Have a good day. Bye. All right.
+
+75
+00:27:42,260 --> 00:27:46,780
+I'm going to drop off, too. Yeah. Bye. All right. Bye-bye. Bye-bye.
+
+76
+00:27:54,960 --> 00:27:55,280
+Okay.

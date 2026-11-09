@@ -1,8 +1,9 @@
-# October 2026 meeting transcripts
+# Meeting transcripts
 
 Local GPU transcriptions from `/mnt/nas-storage/Footages`. The October 7, 8
 and 14 recordings were transcribed on 2026-10-21; the newly available October 28
-recording was transcribed on 2026-10-28. No audio was uploaded.
+recording was transcribed on 2026-10-28. November 2 and 4 were transcribed
+on November 9, 2026. No audio was uploaded.
 
 | Recording | Audio duration | Segments | Subtitle cues |
 | --- | --- | ---: | ---: |
@@ -10,11 +11,13 @@ recording was transcribed on 2026-10-28. No audio was uploaded.
 | `2026-10-08 20-05-45.mp4` | 1:08:17.237 | 129 | 884 |
 | `2026-10-14 15-38-11.mp4` | 1:02:54.336 | 119 | 791 |
 | `2026-10-28 15-29-24.mp4` | 1:25:43.189 | 149 | 693 |
+| `2026-11-02 10-06-24.mp4` | 28:01.131 | 14 | 76 |
+| `2026-11-04 15-45-01.mp4` | 1:07:27.680 | 134 | 711 |
 
 Each recording has four files here:
 
 - `.txt`: readable transcript with recording-relative timestamps.
-- `.srt`: word-aligned subtitles, also saved beside the original video.
+- `.srt`: word-aligned subtitles; historical October outputs were also saved beside the NAS videos. New November files are stored here and copied beside their NAS videos without overwriting existing sidecars.
 - `.segments.jsonl`: original ASR segments, word timings, and confidence data.
 - `.metadata.json`: model revision, CUDA configuration, coverage, and review flags.
 
@@ -92,3 +95,34 @@ The new analysis is
 It compares the meeting with commit `8a7e9d98d9` and distinguishes implemented
 quiescent behavior from the proposed next interleaving phase. It does not
 reintroduce the historical directory/cache targets in the October 21 proposal.
+
+## November review
+
+The November 2 recording is teaching/grading administration. It contributes no
+transactional-Wasm work items. November 4 covers the thesis contribution and
+flexibility/performance evaluation (07:18–18:53), design ownership/readability
+(20:34–26:39), persistent-module specification and A+B/A+C sharing
+(39:27–49:47), and retained-version/deleted-reference GC reasoning (50:19–1:04:29).
+
+[The project follow-up](../../docs/shisoft/2026-11-09-november-recording-follow-up.md)
+separates new specification/evaluation work from GC mechanisms already covered
+by the retained-E implementation. The prior completion report remains the
+October 28 batch's evidence.
+
+`transcribe_2026_11_recent.py` uses the cached CUDA FP16 model. Raw text/segments
+and source hashes remain unchanged. `format_validate_2026_11.py` regroups the
+same words at long silences, keeping subtitles at most seven seconds. The table
+uses these formatted cue counts; the metadata's original `subtitle_cues` field
+belongs to the primary ASR, while `subtitle_postprocessing.subtitle_cues`
+describes the current SRT. `2026-11-recordings-validation.json` records the checks.
+November 2 has one VAD-joined segment spanning a long silent interval; its word
+and subtitle timings provide the more precise locations.
+
+The November 4 `.review.json` preserves a separate unbatched, no-VAD decode
+at 51:30–55:30. It recovers the latest-committed-view hypothesis omitted in the
+primary VAD gap; it is an automatic cross-check, not a silent correction of the
+raw transcript or a manual full-audio verification. The sole low-confidence
+primary segment around 19:04 is not used for a technical requirement.
+
+Extracted audio, original pre-regrouping SRTs and execution logs are under
+`/home/shisoft/.cache/wasmtime-meeting-transcriptions/2026-11-review/`.
