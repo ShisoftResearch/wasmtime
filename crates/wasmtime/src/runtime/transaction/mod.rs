@@ -49,6 +49,8 @@ pub(crate) use persist::{
 };
 mod persist_region_set;
 mod promotion;
+#[cfg(test)]
+pub(crate) mod recovery_measurement;
 mod region_runtime;
 #[cfg(feature = "transaction")]
 pub(crate) mod reopen;

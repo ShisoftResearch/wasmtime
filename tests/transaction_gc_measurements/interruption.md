@@ -1,10 +1,11 @@
 # Interrupted-cycle measurements
 
-This Linux-only, ignored library test measures the existing quiescent public
+This Linux-only, ignored library test measures the public
 `Store` collector. It changes no production code or storage format. The driver
 invokes an exact ignored child test in fresh processes; a normal suite run does
-not execute either test. No application transactions are attempted during
-unfinished marking.
+not execute either test. The default uses exclusive collection; opt-in MVCC
+interleaving adds committed and aborted application transactions during open
+retained-E marking.
 
 Exact driver:
 
@@ -48,7 +49,7 @@ WASMTIME_GC_INTERRUPT_PROVENANCE='parent build command, source revision, binary 
 
 The harness checks child exit codes and the exact matching terminal ledger
 record, so a wrong binary that runs zero tests cannot silently pass. A valid run
-ends with `{"record":"complete","format":"transaction-gc-interruption-v2"}`.
+ends with `{"record":"complete","format":"transaction-gc-interruption-v3"}`.
 The JSONL ledger is created exclusively and appended by serial children. Records
 are flushed and synced before intentional exits. Native files live in a temporary
 subdirectory under `STORAGE_DIR`; the driver removes it on return. The external
@@ -71,6 +72,9 @@ Every setting uses the `WASMTIME_GC_INTERRUPT_` prefix.
 | `MAX_CALLS` | `100000` | Safety limit per GC drive or control-reservation search |
 | `RECOVERY_CUT` | `true` | Run the separate pending-publication recovery fixture |
 | `MARK_BATCH_CUT` | `false` | After each committed marking exit, fail one new batch attempt in another child |
+| `MVCC_INTERLEAVING` | `false` | Opt-in retained-E transaction churn; requires `transaction-mvcc` |
+| `CHURN_ROUNDS` | `4` | Committed rewrite/allocation rounds and matching aborts per arm; range 1–10000 |
+| `HISTORY_EVERY_BATCHES` | `32` | Full census interval during ordinary driving; positive. First batch, planned exits, recovery, churn and completion always take full snapshots. One restores per-batch observation. |
 | `PROVENANCE` | `unspecified` | Parent-supplied build/source/binary/host label |
 
 `ARRAY_LEN=2048` names a slot count, not a >64 KiB record guarantee. The parent
@@ -99,9 +103,10 @@ Four persistent globals retain the head twice, tail, and reference array. The
 oracle checks exact numeric identities, all values/edges, cycle closure, shared
 edges, every array slot and the persistent root-ID set on repeated cold opens.
 After completion it also checks the exact live object set and guest-visible
-values and reference equality. During unfinished marking, guest instantiation is
-blocked by the current collector, so checks use the existing object-table and
-root metadata APIs without completing the cycle.
+values and reference equality. During exclusive unfinished marking, guest instantiation is
+blocked, so checks use the existing object-table and root metadata APIs without
+completing the cycle. MVCC churn uses guest instantiation only when the public
+report explicitly admits transactions.
 
 The uninterrupted arm opens once and drives the cycle to completion. The
 interrupted arm repeatedly cold-opens the **same files**, verifies the graph,
@@ -131,7 +136,8 @@ unchanged selected authority. It does **not** claim that every staged page was
 flushed, that the fence necessarily came from dependency flushing, or that a
 syscall was killed. This optional case observes interrupted checkpoint attempts
 without adding production hooks or a broader fault matrix. V1 committed-batch
-exit ledgers remain development baselines; V2 explicitly records this option.
+exit ledgers remain development baselines. This harness emits V3 only; it does
+not implement compatibility readers.
 
 After eventual completion, both arms perform two independent cold-process
 reopens with full oracles. `primary_complete` and `comparison` describe only
@@ -139,6 +145,46 @@ this primary sequence. Additional whole cycles then measure retirement and
 physical generation reuse, followed by two further cold-process checks. The
 separate recovery fixture runs only in the interrupted arm and is excluded from
 the primary comparison.
+
+## MVCC transaction churn
+
+Set `WASMTIME_GC_INTERRUPT_MVCC_INTERLEAVING=true` on a binary built with
+`transaction-mvcc`. The driver rejects this setting on an exclusive-only binary.
+The original three workloads and both arms remain, with an additional bounded
+semantic workload in each arm. At each durable marking publication that
+admits transactions, at most one remaining churn round runs before the next GC call.
+The harness requires a selected `Marking` checkpoint, and fails if completion
+prevents admission. A planned marking exit requires a newly committed round when rounds remain at
+child entry. With `RESTARTS >= CHURN_ROUNDS`, each round after the first therefore
+runs after cold recovery, under the same retained E epoch. The uninterrupted arm
+performs the same fixed number of rounds across marking calls. Completion fails
+if any configured round remains unperformed. Subsequent children continue that
+same epoch.
+
+Each committed transaction rewrites the existing head value to `1000000 + round`,
+moves reference-array slot zero from head to tail, and allocates one new node.
+The new node has value `round`, a next edge to the previous extra node (null in
+round one), and a shared edge to the original head. A fifth persistent global
+roots the latest extra node, retaining the entire extra chain. Original graph
+IDs, all unchanged edges, cycle closure and other array slots remain checked.
+The captured E roots remain the original three distinct IDs; current persistent
+roots add the latest extra ID.
+
+After each commit, a second transaction attempts a different head rewrite and
+another allocation, then traps. The harness requires the committed persistent-ID
+inventory to remain unchanged, and rechecks every expected payload, edge, root
+and array slot. `application_churn` records count committed transactions and
+`aborted_attempts` separately, carry the full updated `oracle`, and include
+`before` and `snapshot` marking observations. The oracle stores `head_value` and
+`extras` (oldest ID first), and is synced before any planned process exit. No cut
+is injected between an application commit and its oracle update.
+
+Every later validation exposes `head_value`, `extras`, `extra_count` and
+`array_slot_zero_moved`, alongside the original value/edge/identity checks. Final
+exact-live-set checks include all extra nodes. Cold recovery, failed batch
+attempts, completion and subsequent reopens must preserve the committed latest
+values and numeric IDs; the trapping transaction must never become visible.
+Application and observer work remains outside GC-call and cold-open timers.
 
 ## Recovery interruption
 
@@ -205,9 +251,55 @@ incarnation/region/block keys across samples and records generation advances;
 `not_observed` is an honest outcome of a finite configured reuse workload. No
 storage bound or unlimited-crash guarantee is asserted.
 
+`snapshot.history` is the sibling owned-reader `pgc-history-v1` observation.
+It inventories validated physical addressed PGC history, walks the selected
+manifest metadata closure, and partitions records into `selected_closure`,
+`other_published_manifests`, `other_published_dependencies` and
+`unreferenced_images`. Each category and `total` reports `records`, `record_bytes`
+and `payload_bytes`. Record bytes include 44 bytes of storage/envelope framing;
+payload bytes exclude it. Shared dependencies count once. Raw extent tail bytes
+balance validated record bytes plus extent headers and unknown residual bytes.
+Historical dependencies may have retired gaps, counted separately. Unknown
+residual bytes and unreferenced images do not establish reclaimability or failed
+attempt attribution. These categories describe GC metadata images, not every
+object/control/reader dependency needed to prove a complete live-byte bound.
+Observer history scans run after recovery measurement has finished.
+
+`cold_open` and `recovery_interruption` each carry `recovery_measurement`, taken
+with the thread-local observer enabled only around `open_transaction_storage`.
+The serialized sample includes `valid` and these integer fields:
+
+* `gc_record_reads`, `gc_record_bytes`: actual complete raw addressed GC-record
+  reads, before CRC validation, including repeats.
+* `unique_gc_records`, `unique_gc_record_bytes`: distinct addressed records read.
+* `repeated_gc_record_reads`, `repeated_gc_record_bytes`: repeated addressed reads.
+* `manifest_scan_steps`, `manifest_scan_work`, `manifest_candidates`: successful
+  manifest-scan progress and candidates observed during open.
+* `certificate_groups`, `certificate_frames`: committed certificate-capture
+  observations during open; repeated captures across passes are counted.
+
+Samples must be valid and satisfy `reads = unique + repeated` and the same byte
+partition, using checked arithmetic. Uniqueness uses the complete 80-byte GC
+reference within that single open. These count current-thread GC recovery operations, including those reached before
+a failed open returns. They exclude observer scans and do not measure total
+native/application replay entries, repeated graph tracing or device traffic.
+The same record can be read repeatedly for validation or selection; such repeats
+do not by themselves establish repeated tracing of an object graph.
+
 Exact live-checkpoint bytes, obsolete GC bytes, staged/abandoned-page bytes,
-replayed records and repeated trace work are explicitly unavailable (`null`).
-The harness does not walk the full physical dependency closure and never
+total native/application replay entries and repeated graph trace work remain
+explicitly unavailable (`null`).
+The harness does not establish a complete runtime live dependency closure and never
 subtracts manifest size or selected metadata from total PGC occupancy to invent
 those numbers. Observer scans add CPU/RAM/I/O overhead outside GC/open timers;
 there is no component-RSS, device-write or page-cache-cold claim.
+
+Full history census rereads retained metadata, so taking it after every batch
+can make the diagnostic overhead grow quadratically over a long cycle. Ordinary
+`gc_progress` observations are sampled at `HISTORY_EVERY_BATCHES`, with a first
+sample and an eventual completion sample in each invocation. Interrupted drivers
+observe every candidate exit checkpoint; cold opens, failed checkpoint attempts,
+churn and final verification keep mandatory snapshots. Public call/batch/byte/time
+totals still include every executed GC call. Reported history/occupancy peaks
+are sample maxima, not exact instantaneous peaks. Sampling changes observation
+frequency only; it does not change GC slices, batch publication or retirement.

@@ -20,6 +20,9 @@ use std::process::Command;
 use std::str::FromStr;
 use std::time::Instant;
 
+#[path = "durable_gc_interruption_measurement_tests/history.rs"]
+mod history;
+
 const PREFIX: &str = "WASMTIME_GC_INTERRUPT_";
 const CHILD: &str = "runtime::transaction::durable_gc_interruption_measurement_tests::durable_gc_interruption_child";
 const EXIT_MARK: i32 = 73;
@@ -47,6 +50,9 @@ struct Settings {
     reuse_rounds: usize,
     log_blocks: u32,
     max_calls: usize,
+    mvcc_interleaving: bool,
+    churn_rounds: usize,
+    history_every_batches: u64,
 }
 impl Settings {
     fn read() -> Result<Self> {
@@ -57,6 +63,9 @@ impl Settings {
             reuse_rounds: setting("REUSE_ROUNDS", "2")?,
             log_blocks: setting("LOG_BLOCKS", "128")?,
             max_calls: setting("MAX_CALLS", "100000")?,
+            mvcc_interleaving: setting("MVCC_INTERLEAVING", "false")?,
+            churn_rounds: setting("CHURN_ROUNDS", "4")?,
+            history_every_batches: setting("HISTORY_EVERY_BATCHES", "32")?,
         };
         ensure!(
             s.nodes >= 2 && s.nodes <= (i32::MAX - 10000) as usize,
@@ -67,8 +76,20 @@ impl Settings {
             "invalid ARRAY_LEN"
         );
         ensure!(
-            s.restarts > 0 && s.reuse_rounds > 0 && s.log_blocks > 0 && s.max_calls > 0,
+            s.restarts > 0
+                && s.reuse_rounds > 0
+                && s.log_blocks > 0
+                && s.max_calls > 0
+                && s.history_every_batches > 0,
             "counts must be positive"
+        );
+        ensure!(
+            !s.mvcc_interleaving || cfg!(feature = "transaction-mvcc"),
+            "MVCC_INTERLEAVING requires transaction-mvcc"
+        );
+        ensure!(
+            s.churn_rounds > 0 && s.churn_rounds <= 10000,
+            "CHURN_ROUNDS must be 1..=10000"
         );
         Ok(s)
     }
@@ -94,6 +115,13 @@ fn gc_config() -> TransactionPersistentGcConfig {
     }
 }
 
+fn configured_gc(s: &Settings) -> TransactionPersistentGcConfig {
+    TransactionPersistentGcConfig {
+        interleave_transactions: s.mvcc_interleaving,
+        ..gc_config()
+    }
+}
+
 const GRAPH: &str = r#"
 (module
   (rec
@@ -104,6 +132,13 @@ const GRAPH: &str = r#"
   (pglobal $alias (mut (tref null $N)) (tref.null $N))
   (pglobal $tail (mut (tref null $N)) (tref.null $N))
   (pglobal $array (mut (tref null $A)) (tref.null $A))
+  (pglobal $extra (mut (tref null $N)) (tref.null $N))
+  (tfunc (export "churn") (param $round i32) (param $abort i32)
+    (tstruct.set $N $v (tref.cast_write (tglobal.get $head))
+      (i32.add (i32.const 1000000) (local.get $round)))
+    (tarray.set $A (tref.cast_write (tglobal.get $array)) (i32.const 0) (tglobal.get $tail))
+    (tglobal.set $extra (tstruct.new $N (local.get $round) (tglobal.get $extra) (tglobal.get $head)))
+    (if (local.get $abort) (then unreachable)))
   (tfunc (export "seed") (param $count i32) (param $length i32) (param $base i32) (param $cycle i32)
     (local $i i32) (local $head (tref null $N)) (local $tail (tref null $N))
     (loop $build
@@ -131,7 +166,10 @@ const GRAPH: &str = r#"
     (loop $walk
       (local.set $i (i32.sub (local.get $i) (i32.const 1)))
       (if (i32.ne (tstruct.get $N $v (tref.cast_read (local.get $n)))
-        (i32.add (i32.const 10000) (local.get $i))) (then unreachable))
+        (if (result i32) (i32.and (i32.eq (local.get $i) (i32.sub (local.get $count) (i32.const 1)))
+          (i32.eqz (tref.is_null (tglobal.get $extra))))
+          (then (i32.add (i32.const 1000000) (tstruct.get $N $v (tref.cast_read (tglobal.get $extra)))))
+          (else (i32.add (i32.const 10000) (local.get $i))))) (then unreachable))
       (if (i32.eqz (tref.eq (tstruct.get $N $shared (tref.cast_read (local.get $n)))
         (if (result (tref null $N)) (local.get $cycle)
           (then (tglobal.get $tail)) (else (tref.null $N))))) (then unreachable))
@@ -145,7 +183,8 @@ const GRAPH: &str = r#"
     (loop $slots
       (if (i32.eqz (tref.eq
         (tarray.get $A (tref.cast_read (tglobal.get $array)) (local.get $i))
-        (if (result (tref null $N)) (i32.eq (local.get $i) (i32.sub (local.get $length) (i32.const 1)))
+        (if (result (tref null $N)) (i32.or (i32.eq (local.get $i) (i32.sub (local.get $length) (i32.const 1)))
+            (i32.and (i32.eqz (local.get $i)) (i32.eqz (tref.is_null (tglobal.get $extra)))))
           (then (tglobal.get $tail)) (else (tglobal.get $head))))) (then unreachable))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br_if $slots (i32.lt_u (local.get $i) (local.get $length))))
@@ -162,6 +201,30 @@ fn engine_module() -> Result<(Engine, Module)> {
 fn ns(start: Instant) -> Result<u64> {
     u64::try_from(start.elapsed().as_nanos()).context("elapsed overflow")
 }
+fn checked_recovery_sample(sample: impl serde::Serialize) -> Result<Value> {
+    let sample = serde_json::to_value(sample)?;
+    ensure!(sample["valid"] == true, "invalid recovery measurement");
+    for (total, unique, repeated) in [
+        (
+            "gc_record_reads",
+            "unique_gc_records",
+            "repeated_gc_record_reads",
+        ),
+        (
+            "gc_record_bytes",
+            "unique_gc_record_bytes",
+            "repeated_gc_record_bytes",
+        ),
+    ] {
+        let count = |key: &str| sample[key].as_u64().context("missing recovery counter");
+        ensure!(
+            Some(count(total)?) == count(unique)?.checked_add(count(repeated)?),
+            "recovery counter partition mismatch: {total}"
+        );
+    }
+    Ok(sample)
+}
+
 fn emit(ledger: &mut File, value: Value) -> Result<()> {
     serde_json::to_writer(&mut *ledger, &value)?;
     ledger.write_all(b"\n")?;
@@ -252,7 +315,11 @@ fn verify(
             None
         };
         let expected = ObjectPayload::Struct(vec![
-            ObjectValue::I32(10000 + i as i32),
+            ObjectValue::I32(if i == ids.len() - 1 {
+                oracle["head_value"].as_i64().unwrap_or(10000 + i as i64) as i32
+            } else {
+                10000 + i as i32
+            }),
             reference(next),
             reference(cycle.then_some(ids[0])),
         ]);
@@ -267,16 +334,39 @@ fn verify(
     let array = oracle["array"].as_u64().context("oracle array missing")?;
     let mut slots = vec![reference(ids.last().copied()); s.length(case)];
     *slots.last_mut().unwrap() = reference(Some(ids[0]));
+    let extras = oracle["extras"].as_array().cloned().unwrap_or_default();
+    if !extras.is_empty() {
+        slots[0] = reference(Some(ids[0]));
+    }
+    for (i, extra) in extras.iter().enumerate() {
+        let id = extra.as_u64().context("invalid extra ID")?;
+        ensure!(
+            store
+                .transaction_object_table()
+                .payload(ObjectId { object_index: id })?
+                == ObjectPayload::Struct(vec![
+                    ObjectValue::I32((i + 1) as i32),
+                    reference(if i == 0 { None } else { extras[i - 1].as_u64() }),
+                    reference(ids.last().copied()),
+                ]),
+            "churn allocation identity/value/edge mismatch"
+        );
+    }
     ensure!(
         store.transaction_object_table().payload(ObjectId {
             object_index: array
         })? == ObjectPayload::Array(slots),
         "array alias/length mismatch"
     );
-    let expected_roots = [ids[0], *ids.last().unwrap(), array]
+    let mut expected_roots = [ids[0], *ids.last().unwrap(), array]
         .into_iter()
         .map(|object_index| ObjectId { object_index })
         .collect::<std::collections::BTreeSet<_>>();
+    if let Some(extra) = extras.last() {
+        expected_roots.insert(ObjectId {
+            object_index: extra.as_u64().context("invalid extra root")?,
+        });
+    }
     ensure!(
         store.transaction_state().persistent_root_ids()? == expected_roots,
         "persistent root identities changed"
@@ -284,6 +374,7 @@ fn verify(
     if exact {
         let mut expected = ids.clone();
         expected.push(array);
+        expected.extend(extras.iter().map(|v| v.as_u64().unwrap()));
         expected.sort_unstable();
         let actual = store
             .transaction_object_table()
@@ -298,11 +389,32 @@ fn verify(
     }
     Ok(
         json!({"nodes_checked": ids.len(), "array_slots_checked": s.length(case), "exact_live_set": exact,
-        "values_edges_numeric_identity_and_aliases": true}),
+        "values_edges_numeric_identity_and_aliases": true,
+        "head_value": oracle["head_value"].as_i64().unwrap_or(10000 + s.nodes as i64 - 1),
+        "extras": extras, "extra_count": extras.len(), "array_slot_zero_moved": !extras.is_empty()}),
     )
 }
-fn guest_verify(store: &mut Store<()>, module: &Module, s: &Settings, case: &str) -> Result<()> {
-    let instance = Instance::new(&mut *store, module, &[])?;
+// Checked storage permits one module instance per Store. Instantiate only
+// after admission (churn) or when collection has completed (guest validation).
+fn guest_instance<'a>(
+    store: &mut Store<()>,
+    module: &Module,
+    instance: &'a mut Option<Instance>,
+) -> Result<&'a Instance> {
+    if instance.is_none() {
+        *instance = Some(Instance::new(store, module, &[])?);
+    }
+    Ok(instance.as_ref().unwrap())
+}
+
+fn guest_verify(
+    store: &mut Store<()>,
+    module: &Module,
+    s: &Settings,
+    case: &str,
+    instance: &mut Option<Instance>,
+) -> Result<()> {
+    let instance = guest_instance(store, module, instance)?;
     ensure!(
         instance
             .get_typed_func::<(i32, i32, i32), i32>(&mut *store, "check")?
@@ -434,6 +546,7 @@ fn observe(store: &Store<()>, directory: &Path) -> Result<Value> {
         .durable_log
         .recover_region_snapshot()?
         .context("owned recovery snapshot missing")?;
+    let history = history::observe(&mut reader, recovered.gc_manifest)?;
     let mut checkpoint = Value::Null;
     if let Some(reference) = recovered.gc_manifest {
         let mut collector =
@@ -470,15 +583,15 @@ fn observe(store: &Store<()>, directory: &Path) -> Result<Value> {
         "captured_streams": selected.streams().count(),
         "scope": "validated selected control authority; birth floor is a stream allocation floor, not a count of live objects"}));
     Ok(
-        json!({"physical": totals, "block_generations": blocks, "checkpoint": checkpoint,
+        json!({"physical": totals, "block_generations": blocks, "checkpoint": checkpoint, "history": history,
         "persistent_root_object_ids": recovered.root_object_ids, "selected_control": control,
         "application_frontier": recovered.application_frontier,
         "forgotten_application_commits": recovered.forgotten_application_commits,
         "filesystem": storage(directory)?, "observer_elapsed_ns": ns(start)?,
         "scope": "physical blocks across all owned native log regions; PGC counts include all raw active/sealed stream log entries and data extents, not just selected live dependencies; PGC extent tail bytes sum raw extent-header append positions including headers/padding, not authenticated page payload or exact failed-attempt bytes; Metadata subset overlaps state totals; payload excludes Metadata",
         "unavailable": {"exact_live_checkpoint_bytes": null, "retained_obsolete_gc_bytes": null,
-            "staged_or_abandoned_page_bytes": null, "replayed_record_count": null, "repeated_trace_work": null,
-            "reason": "no complete dependency-closure or replay-work observer; do not subtract selected manifest size from total PGC occupancy"}}),
+            "staged_or_abandoned_page_bytes": null, "total_native_application_replay_entries": null, "repeated_trace_work": null,
+            "reason": "complete object-body/control/reader protection closure, exact obsolete/reclaimable bytes, failed-attempt attribution and repeated graph tracing unavailable; history contains selected PGC metadata closure only; addressed GC-record recovery counters are separately scoped"}}),
     )
 }
 
@@ -502,6 +615,77 @@ impl Totals {
     }
 }
 
+// Each round commits a rewrite, moves a reference and retains one fresh node.
+// A second transaction attempts different writes/allocation and traps; compare
+// the committed ID inventory as well as the full independent payload oracle.
+fn churn(
+    store: &mut Store<()>,
+    module: &Module,
+    directory: &Path,
+    ledger: &mut File,
+    label: &Value,
+    s: &Settings,
+    oracle: &mut Value,
+    instance: &mut Option<Instance>,
+) -> Result<()> {
+    let marking = observe(store, directory)?;
+    // Initialization/control batches can admit transactions before a PGC
+    // marking checkpoint is committed. Wait without changing the oracle.
+    if marking["checkpoint"]["phase"] != "Marking" {
+        return Ok(());
+    }
+    let instance = guest_instance(store, module, instance)?;
+    let function = instance.get_typed_func::<(i32, i32), ()>(&mut *store, "churn")?;
+    let mut extras = oracle["extras"].as_array().cloned().unwrap_or_default();
+    let initial = extras.len();
+    ensure!(
+        initial < s.churn_rounds,
+        "all churn rounds already committed"
+    );
+    let round = initial + 1;
+    let before = store.transaction_object_table().persistent_object_ids()?;
+    function.call(&mut *store, (round as i32, 0))?;
+    let after = store.transaction_object_table().persistent_object_ids()?;
+    let added = after
+        .iter()
+        .filter(|id| !before.contains(id))
+        .collect::<Vec<_>>();
+    ensure!(added.len() == 1, "churn must publish one fresh identity");
+    extras.push(json!(added[0].object_index));
+    oracle["extras"] = json!(extras);
+    oracle["head_value"] = json!(1000000 + round);
+    verify(
+        store,
+        oracle,
+        s,
+        label["case"].as_str().context("case missing")?,
+        false,
+    )?;
+    ensure!(
+        function.call(&mut *store, (-(round as i32), 1)).is_err(),
+        "abort transaction did not trap"
+    );
+    ensure!(
+        store.transaction_object_table().persistent_object_ids()? == after,
+        "abort published an identity"
+    );
+    let checks = verify(store, oracle, s, label["case"].as_str().unwrap(), false)?;
+    // No process cut occurs between the committed transaction and this
+    // synced oracle update; this is a planned-exit semantic workload.
+    let mut file = File::create(directory.join("oracle.json"))?;
+    serde_json::to_writer(&mut file, oracle)?;
+    file.sync_all()?;
+    emit(
+        ledger,
+        json!({"record": "application_churn", "label": label,
+        "round": round, "committed_transactions": 1, "aborted_attempts": 1,
+        "new_object_id": added[0].object_index, "latest_head_value": 1000000 + round,
+        "oracle": oracle, "before": marking, "snapshot": observe(store, directory)?,
+        "validation": checks, "scope": "transactions admitted during open retained-E marking; committed rewrite/ref move/allocation then trapping abort; oracle synced before planned exit"}),
+    )?;
+    Ok(())
+}
+
 fn drive(
     store: &mut Store<()>,
     directory: &Path,
@@ -509,7 +693,11 @@ fn drive(
     label: &Value,
     s: &Settings,
     interrupt: bool,
+    module: &Module,
+    oracle: &mut Value,
+    instance: &mut Option<Instance>,
 ) -> Result<Value> {
+    let initial_churn = oracle["extras"].as_array().map_or(0, Vec::len);
     let before = observe(store, directory)?;
     let base = &before["checkpoint"];
     let initial_work = base["work"].as_u64().unwrap_or(0);
@@ -519,9 +707,10 @@ fn drive(
         base["epoch"].as_u64()
     };
     let mut totals = Totals::default();
+    let mut observed_batch = 0;
     for _ in 0..s.max_calls {
         let start = Instant::now();
-        let r = store.transaction_persistent_gc(gc_config())?;
+        let r = store.transaction_persistent_gc(configured_gc(s))?;
         let elapsed = ns(start)?;
         totals.calls += 1;
         totals.slices += r.slices;
@@ -536,6 +725,14 @@ fn drive(
         } else if r.epoch != 0 {
             epoch = Some(r.epoch);
         }
+        if s.mvcc_interleaving
+            && r.transactions_allowed
+            && !r.complete
+            && r.durable_batches > 0
+            && oracle["extras"].as_array().map_or(0, Vec::len) < s.churn_rounds
+        {
+            churn(store, module, directory, ledger, label, s, oracle, instance)?;
+        }
         if interrupt {
             ensure!(
                 !r.complete,
@@ -543,6 +740,17 @@ fn drive(
             );
         }
         if r.durable_batches > 0 || r.complete {
+            // A complete physical history census grows with retained history.
+            // Sample it during ordinary driving; planned exits and completion
+            // always capture the exact current checkpoint and physical image.
+            if !interrupt
+                && !r.complete
+                && totals.batches != r.durable_batches
+                && totals.batches - observed_batch < s.history_every_batches
+            {
+                continue;
+            }
+            observed_batch = totals.batches;
             let after = observe(store, directory)?;
             emit(
                 ledger,
@@ -556,6 +764,11 @@ fn drive(
             )?;
             let checkpoint = &after["checkpoint"];
             if interrupt
+                && (!s.mvcc_interleaving
+                    || initial_churn == s.churn_rounds
+                    || oracle["extras"]
+                        .as_array()
+                        .is_some_and(|v| v.len() > initial_churn))
                 && totals.batches > 0
                 && checkpoint["phase"] == "Marking"
                 && checkpoint["pending"].as_u64().is_some_and(|n| n > 0)
@@ -572,6 +785,13 @@ fn drive(
                 );
             }
             if r.complete {
+                ensure!(
+                    !s.mvcc_interleaving
+                        || oracle["extras"]
+                            .as_array()
+                            .is_some_and(|v| v.len() == s.churn_rounds),
+                    "cycle completed before churn admission"
+                );
                 return Ok(
                     json!({"totals": totals.json(), "before": before, "after": after, "incomplete_marking": false}),
                 );
@@ -609,7 +829,7 @@ fn interrupt_mark_batch(
     let mut totals = Totals::default();
     for _ in 0..s.max_calls {
         let start = Instant::now();
-        let result = store.transaction_persistent_gc(gc_config());
+        let result = store.transaction_persistent_gc(configured_gc(s));
         let elapsed = ns(start)?;
         match result {
             Ok(r) => {
@@ -672,7 +892,7 @@ fn interrupt_mark_batch(
 fn prepare_recovery_cut(store: &mut Store<()>, directory: &Path, s: &Settings) -> Result<Value> {
     let mut reserved = false;
     for _ in 0..s.max_calls {
-        let r = store.transaction_persistent_gc(gc_config())?;
+        let r = store.transaction_persistent_gc(configured_gc(s))?;
         ensure!(!r.complete, "completed before control reservation");
         if r.control_capture_encoded_records > 0 {
             reserved = true;
@@ -688,7 +908,7 @@ fn prepare_recovery_cut(store: &mut Store<()>, directory: &Path, s: &Settings) -
         MappingIoFaultTiming::After,
     );
     for _ in 0..8 {
-        match store.transaction_persistent_gc(gc_config()) {
+        match store.transaction_persistent_gc(configured_gc(s)) {
             Ok(r) => ensure!(!r.complete, "pending publication completed without fault"),
             Err(error) => {
                 let error = format!("{error:#}");
@@ -724,6 +944,7 @@ fn durable_gc_interruption_child() -> Result<()> {
     let s = Settings::read()?;
     let (engine, module) = engine_module()?;
     let mut store = Store::new(&engine, ());
+    let mut instance = None;
     let memory = directory.join("memory");
     let log = directory.join("log");
     if stage == "seed" {
@@ -778,11 +999,12 @@ fn durable_gc_interruption_child() -> Result<()> {
             1,
             MappingIoFaultTiming::After,
         );
+        let run = super::recovery_measurement::begin();
         let start = Instant::now();
-        let error = store
-            .open_transaction_storage(&module, &memory, &log)
-            .expect_err("recovery must reach pending-publication fence");
+        let result = store.open_transaction_storage(&module, &memory, &log);
         let elapsed = ns(start)?;
+        let recovery_measurement = checked_recovery_sample(run.finish())?;
+        let error = result.expect_err("recovery must reach pending-publication fence");
         let error = format!("{error:#}");
         ensure!(
             error.contains("injected actual mapping"),
@@ -792,15 +1014,18 @@ fn durable_gc_interruption_child() -> Result<()> {
             &mut ledger,
             json!({"record": "recovery_interruption", "label": label, "status": "covered",
             "cut": "cold open of pending control publication: first actual FenceData succeeds, acknowledgement is lost",
-            "recovery_until_error_ns": elapsed, "error": error, "filesystem": storage(&directory)?,
+            "recovery_until_error_ns": elapsed, "recovery_measurement": recovery_measurement, "error": error, "filesystem": storage(&directory)?,
             "scope": "exit follows injected error return from inside open; Rust unwinding/cleanup inside open may already have run; no claim of a kill at the instruction or power failure"}),
         )?;
         std::process::exit(EXIT_RECOVERY);
     }
+    let run = super::recovery_measurement::begin();
     let start = Instant::now();
-    store.open_transaction_storage(&module, &memory, &log)?;
+    let result = store.open_transaction_storage(&module, &memory, &log);
     let open_ns = ns(start)?;
-    let oracle: Value = serde_json::from_slice(&fs::read(directory.join("oracle.json"))?)?;
+    let recovery_measurement = checked_recovery_sample(run.finish())?;
+    result?;
+    let mut oracle: Value = serde_json::from_slice(&fs::read(directory.join("oracle.json"))?)?;
     let checks = verify(&store, &oracle, &s, &case, false)?;
     let opened = observe(&store, &directory)?;
     // Following a batch-cut exit, the next fresh process must recover the older
@@ -831,7 +1056,7 @@ fn durable_gc_interruption_child() -> Result<()> {
     }
     emit(
         &mut ledger,
-        json!({"record": "cold_open", "label": label, "recovery_ns": open_ns,
+        json!({"record": "cold_open", "label": label, "recovery_ns": open_ns, "recovery_measurement": recovery_measurement,
         "scope": "open_transaction_storage only; excludes engine/module construction, Store construction, observer scans and oracle", "validation": checks, "snapshot": opened}),
     )?;
     if stage == "batch_cut" {
@@ -860,10 +1085,13 @@ fn durable_gc_interruption_child() -> Result<()> {
             &label,
             &s,
             stage == "mark_exit",
+            &module,
+            &mut oracle,
+            &mut instance,
         )?;
         let checks = verify(&store, &oracle, &s, &case, stage == "complete")?;
         if stage == "complete" {
-            guest_verify(&mut store, &module, &s, &case)?;
+            guest_verify(&mut store, &module, &s, &case, &mut instance)?;
         }
         emit(
             &mut ledger,
@@ -873,7 +1101,7 @@ fn durable_gc_interruption_child() -> Result<()> {
             std::process::exit(EXIT_MARK);
         }
     } else if stage == "prepare_recovery_cut" {
-        guest_verify(&mut store, &module, &s, &case)?;
+        guest_verify(&mut store, &module, &s, &case, &mut instance)?;
         let fault = prepare_recovery_cut(&mut store, &directory, &s)?;
         emit(
             &mut ledger,
@@ -884,7 +1112,7 @@ fn durable_gc_interruption_child() -> Result<()> {
     } else {
         ensure!(stage == "verify", "unknown child stage");
         let checks = verify(&store, &oracle, &s, &case, true)?;
-        guest_verify(&mut store, &module, &s, &case)?;
+        guest_verify(&mut store, &module, &s, &case, &mut instance)?;
         emit(
             &mut ledger,
             json!({"record": "final_reopen", "label": label, "validation": checks,
@@ -1088,14 +1316,14 @@ fn durable_gc_interruption_measurements() -> Result<()> {
     let mark_batch_cut: bool = setting("MARK_BATCH_CUT", "false")?;
     emit(
         &mut ledger,
-        json!({"record": "run", "format": "transaction-gc-interruption-v2",
+        json!({"record": "run", "format": "transaction-gc-interruption-v3",
         "cases": cases, "nodes": s.nodes, "array_len": s.array_len, "restarts": s.restarts,
         "reuse_rounds": s.reuse_rounds, "log_blocks": s.log_blocks, "max_calls": s.max_calls,
         "gc": {"slice_bytes": 256, "slice_work": 1, "slices_per_batch": 8, "metadata_work": 8, "max_slices": 1},
         "test_binary": std::env::current_exe()?.to_string_lossy(), "storage_parent": parent.to_string_lossy(),
         "debug_assertions": cfg!(debug_assertions), "transaction_mvcc": cfg!(feature = "transaction-mvcc"),
         "runner_provenance": setting::<String>("PROVENANCE", "unspecified")?,
-        "mark_batch_cut": mark_batch_cut,
+        "mark_batch_cut": mark_batch_cut, "mvcc_interleaving": s.mvcc_interleaving, "churn_rounds": s.churn_rounds, "history_every_batches": s.history_every_batches,
         "mark_batch_interruption": if mark_batch_cut { "requested: first native FenceData After during each post-mark-exit attempt" } else { "not_covered: MARK_BATCH_CUT=false" },
         "recovery_interruption": if recovery_cut { "requested: pending-control FenceData After hook" } else { "not_covered: disabled by RECOVERY_CUT=false" },
         "timing_scope": "cold process reopen, warm OS page cache allowed; no drop_caches or device traffic claims; summed child GC/open times exclude compiler, observers, ledger sync, process startup and parent orchestration",
@@ -1215,7 +1443,7 @@ fn durable_gc_interruption_measurements() -> Result<()> {
     }
     emit(
         &mut ledger,
-        json!({"record": "complete", "format": "transaction-gc-interruption-v2"}),
+        json!({"record": "complete", "format": "transaction-gc-interruption-v3"}),
     )?;
     Ok(())
 }

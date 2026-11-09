@@ -553,10 +553,13 @@ pub(crate) fn read_gc_record_in_view(
             "GC page data generation mismatch"
         );
     }
-    view.read(
+    let bytes = view.read(
         reference.block as usize * block_size + reference.offset as usize,
         reference.len as usize,
-    )
+    )?;
+    #[cfg(test)]
+    crate::runtime::transaction::recovery_measurement::record_gc_read(reference);
+    Ok(bytes)
 }
 
 /// Discover only committed manifest addresses. Reads fixed headers and checksum
@@ -675,6 +678,11 @@ pub(crate) fn scan_gc_manifests_for_stream_in_view(
         });
     }
     result.done = cursor.done;
+    #[cfg(test)]
+    crate::runtime::transaction::recovery_measurement::manifest_step(
+        result.work,
+        result.candidates.len(),
+    );
     Ok(result)
 }
 

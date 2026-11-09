@@ -130,6 +130,10 @@ pub(crate) fn capture_copy_certificates_from_cursor(
                             "certificates are not in monotonic commit order"
                         );
                     }
+                    #[cfg(test)]
+                    crate::runtime::transaction::recovery_measurement::certificate_group(
+                        group.len(),
+                    );
                     certificates.extend(group);
                 }
             }
