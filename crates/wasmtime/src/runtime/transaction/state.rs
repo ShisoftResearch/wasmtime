@@ -149,6 +149,26 @@ pub struct TransactionPersistentGcReport {
     pub control_retired_bytes: u64,
     /// Fact-preserving control successors installed to forget retired names.
     pub control_forget_batches: u64,
+    /// Wall time spent sealing the retained E/PostE union at F in this call.
+    pub retained_close_nanos: u64,
+    /// Wall time removing dead object slots and resident metadata in this call.
+    pub resident_cleanup_nanos: u64,
+    /// Wall time inspecting/retiring whole dead object chunks in this call.
+    pub whole_dead_nanos: u64,
+    /// Wall time cleaning mixed object chunks in this call.
+    pub mixed_clean_nanos: u64,
+    /// Wall time preparing/copying control survivors, including initial setup.
+    pub control_prepare_nanos: u64,
+    /// Wall time encoding, publishing, verifying and installing final control.
+    pub control_finalize_nanos: u64,
+    /// Wall time retiring history under installed control authority.
+    pub control_retire_nanos: u64,
+    /// Wall time preparing/publishing a fact-preserving forget successor.
+    pub forget_control_nanos: u64,
+    /// Control preparation transitions, including initial setup.
+    pub control_prepare_calls: u64,
+    /// Control finalization transitions.
+    pub control_finalize_calls: u64,
 }
 
 #[derive(Debug)]
@@ -6378,7 +6398,13 @@ impl TransactionState {
             }
             if cycle.collector.complete() {
                 if cycle.interleave && !cycle.finalized {
-                    if self.advance_retained_closing(objects, handles, config, cycle, report)? {
+                    let started = std::time::Instant::now();
+                    let finalized =
+                        self.advance_retained_closing(objects, handles, config, cycle, report)?;
+                    report.retained_close_nanos = report.retained_close_nanos.saturating_add(
+                        u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX),
+                    );
+                    if finalized {
                         self.shared_region_runtime
                             .as_ref()
                             .context("retained GC requires shared runtime")?
@@ -6389,6 +6415,7 @@ impl TransactionState {
                     continue;
                 }
                 if cycle.cleanup.done && !cycle.resident_done {
+                    let started = std::time::Instant::now();
                     let runtime = self
                         .shared_region_runtime
                         .as_ref()
@@ -6415,12 +6442,25 @@ impl TransactionState {
                         }
                         cycle.resident_cursor = Some(object);
                     }
+                    report.resident_cleanup_nanos = report.resident_cleanup_nanos.saturating_add(
+                        u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX),
+                    );
                     report.slices += 1;
                     continue;
                 }
                 if cycle.cleanup.done {
                     let phase = cycle.postmark;
-                    if self
+                    let initializing = cycle.control.is_none()
+                        && !matches!(
+                            phase,
+                            PagedPostmark::ControlRetire
+                                | PagedPostmark::ForgetControl
+                                | PagedPostmark::Complete
+                        );
+                    let preparing = cycle.control.is_none()
+                        || cycle.control.as_ref().is_some_and(|c| !c.is_finalizing());
+                    let started = std::time::Instant::now();
+                    let blocked = self
                         .advance_paged_postmark(
                             objects,
                             config,
@@ -6429,8 +6469,29 @@ impl TransactionState {
                             report,
                             permit,
                         )
-                        .with_context(|| format!("persistent GC postmark {phase:?}"))?
-                    {
+                        .with_context(|| format!("persistent GC postmark {phase:?}"))?;
+                    let elapsed = u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX);
+                    let counter = match phase {
+                        _ if initializing => {
+                            report.control_prepare_calls += 1;
+                            &mut report.control_prepare_nanos
+                        }
+                        PagedPostmark::WholeDead => &mut report.whole_dead_nanos,
+                        PagedPostmark::Mixed => &mut report.mixed_clean_nanos,
+                        PagedPostmark::Control if preparing => {
+                            report.control_prepare_calls += 1;
+                            &mut report.control_prepare_nanos
+                        }
+                        PagedPostmark::Control => {
+                            report.control_finalize_calls += 1;
+                            &mut report.control_finalize_nanos
+                        }
+                        PagedPostmark::ControlRetire => &mut report.control_retire_nanos,
+                        PagedPostmark::ForgetControl => &mut report.forget_control_nanos,
+                        _ => &mut report.resident_cleanup_nanos,
+                    };
+                    *counter = counter.saturating_add(elapsed);
+                    if blocked {
                         // A live source lease/capacity refusal is backpressure,
                         // not completion or an uncertain backend mutation.
                         return Ok(());
@@ -6440,6 +6501,7 @@ impl TransactionState {
                     }
                     continue;
                 }
+                let started = std::time::Instant::now();
                 let mut store = persist::TxGcPageStore::new(
                     &mut self.durable_log,
                     persist::PAGED_GC_STREAM,
@@ -6468,6 +6530,9 @@ impl TransactionState {
                         Ok(live)
                     },
                 )?;
+                report.resident_cleanup_nanos = report.resident_cleanup_nanos.saturating_add(
+                    u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX),
+                );
                 report.slices += 1;
                 debug_assert_eq!(cleanup.done, cycle.cleanup.done);
                 continue;
