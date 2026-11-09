@@ -12,7 +12,10 @@ runs=[json.loads(s) for s in (out/'runs.jsonl').read_text().splitlines()]
 for run in runs:
  label=run['label'];save(label+'.log.gz',gzip.compress((out/(label+'.log')).read_bytes(),mtime=0))
 for name in ['archive_results.py','compare_measures.py','comparison.json','audit_phases.py','audit-negative-controls.json','baseline-instrumentation.patch','run_check.py','bind_sources.py','run_packed_measures.py','packed-measure-launches.json']:
- save(name,(out/name).read_bytes())
+ if name.endswith('.patch'):
+  save(name+'.gz',gzip.compress((out/name).read_bytes(),mtime=0))
+  (dest/name).unlink(missing_ok=True)
+ else:save(name,(out/name).read_bytes())
 measurements=[]
 for label in ['baseline-small','baseline-large','packed-small','packed-large']:
  ledger=out/(label+'.jsonl');rows=[json.loads(s) for s in ledger.read_text().splitlines()]
@@ -40,7 +43,9 @@ for label in ['packing-full-mvcc-final','packing-full-default-final','packed-sma
  validation.append({'label':label,'binary_sha256':b['binary_sha256'],'compiled_input_count':b['compiled_input_count'],'all_current_inputs_match':True})
 assert validation[0]['binary_sha256']==validation[2]['binary_sha256']==validation[3]['binary_sha256']
 for name in ['baseline-large-perf-self.txt','baseline-large-perf-inclusive.txt','packed-large-perf-self.txt']:
- if (out/name).exists():save(name,(out/name).read_bytes())
+ if (out/name).exists():
+  save(name+'.gz',gzip.compress((out/name).read_bytes(),mtime=0))
+  (dest/name).unlink(missing_ok=True)
 record={'date':'2026-11-09','runs':runs,'measurements':measurements,'final_source_validation':validation,'qualification':'Single finite debug-build ext4 trials on fresh mapped files; 128/1024 no CPU sampling; both 8192 trials use identical 49Hz user CPU sampling. Allocation profiling disabled in all four measurement invocations. Successful public GC API time excludes ledger/observer/guest-call overhead. Returned-admission exclusive totals include final sealing and physical maintenance; not isolated F or one contiguous wall pause. I/O counters are application primitive requests, not device traffic; warm OS caches allowed. Same four intervening commits, complete populated-head/tail/alias checks and N->N+1->N inventory assertions. No throughput distribution, power-loss, TB-scale, RAM-cap or global-optimality claim. Failed development runs retained and excluded from final qualification.','perf_raw_external':{name:sha((out/name).read_bytes()) for name in ['baseline-large.perf.data','packed-large.perf.data']}}
 save('runs.json',(json.dumps(record,indent=2)+'\n').encode())
 save('index.json',(json.dumps({'files_sha256':files,'source_head_at_validation':subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip()},indent=2)+'\n').encode())
