@@ -1,6 +1,6 @@
 # Persistent GC: plan for transaction interleaving and autonomous maintenance
 
-Date: 2026-11-02. Updated: 2026-11-04. Status: retained-view protocol iterated
+Date: 2026-11-02. Updated: 2026-11-09. Status: retained-view protocol iterated
 and model-checked; retained-view recovery and opt-in MVCC interleaving implemented,
 with integrated runtime qualification recorded below.
 
@@ -66,6 +66,18 @@ records, publication time from 20.76 s to 0.21 s and exclusive API time from
 individual exclusive call remains about three seconds. Raw copy/finish
 operations are unchanged; broader workload and replay measurements remain open.
 
+The [recovery/history follow-up](2026-11-09-gc-recovery-history-results.md)
+adds exact selected PGC metadata closure and physical record classifications,
+within-open addressed GC-record read/repeat counters, and larger real-file
+interruption workloads. Three completed default/MVCC matrices cover 72 marking
+exits, 72 failed checkpoint attempts, nine failed-open recovery exits and 288
+successful cold opens. The interleaved matrix performs 24 committed changes and
+24 abort attempts, including new commits after recovery under the same E.
+All final inventories and physical reuse checks pass; final PGC record bytes
+and log entries are zero (an empty append extent retains its header/block).
+Full default/MVCC suites pass 2,019/2,169 tests. This is finite qualification,
+not complete native replay/protection accounting or a hard resource bound.
+
 ## Meeting work checklist
 
 Current priority (November 4 user update): defer polishing the design document.
@@ -108,7 +120,9 @@ composition and the runtime are not machine-checked by this result.
 - [x] Implement the retained view and scan recovery, then install the protections needed to open admission.
 - [x] Qualify finite application/GC interleaving, crash recovery, current values and eventual survivor reclamation on file and two-region fixtures.
 - [x] Add ext4 E capture/prepare/drop measurements at 128/1,024/8,192 objects and fixed-count large-array comparison, separate allocation profiling from timing, and sample closing inventory/Keep payloads.
-- [ ] Broaden workload/scale and replay measurements; exact obsolete/staged/replay counters and hard latency/resource guarantees remain unavailable.
+- [x] Broaden finite recovery workloads: 128-node/8,192-slot exclusive default and MVCC runs; 256-node/16,384-slot MVCC runs with commit/abort/reference updates and allocations across cold recovery; eight marking and eight failed-batch exits per interrupted graph, ancillary failed-open recovery and physical reuse.
+- [x] Measure selected PGC metadata closure, other published history and unreferenced images with exact record/tail reconciliation; count addressed GC-record reads/repeats within successful and failed opens. Sample ordinary censuses while keeping mandatory interruption/recovery/terminal snapshots; preserve raw ledgers and auditor controls.
+- [ ] Add late-cycle interruption/recovery measurements, extend scale/workloads as needed and measure complete object-body/control/reader protection accounting, exact obsolete/reclaimable or failed-attempt bytes, total native/application replay and discarded graph-trace work. Current counters are narrower; hard resource/pause bounds are not this phase's completion criterion.
 - [x] Add opt-in automatic maintenance for returning host calls, pending recovery before instance setup, explicit idle polling, storage-pressure holds and observable retryable failures; qualify repeated process exits and source-pin release.
 - [x] Implementation follow-up: measure exclusive phases and qualify byte-target packing of main-log control proofs with finite TLA+, native fault/retry/cold-reopen tests and matched ext4 measurements (November 9 report).
 - [x] Implementation follow-up: measure raw-copy finishing, validation and relocation-publication costs; qualify relocation grouping and visible-count stabilization with 32 expected bounded TLA+ outcomes, native faults/replay tests and matched ext4 trials (November 9 relocation-packing report). Raw-copy persistence operations remain unchanged.
@@ -128,7 +142,7 @@ some entries, not a replacement for this checklist.
 | Reconstruct marked, pending and scanned work; 40:29–43:01 | Implemented for both modes; E cursor/view rebuild tested after newer writes and repeated process exits | Bind the checkpoint and partial-object cursor to E; recover the same graph version after newer application commits. A literal per-object worklist log is not required. |
 | Make tracing safe across reference moves and decide read protection; 43:56–57:58 | Implemented immutable E reads, complete committed-version delta, host handoff and old-ID promotion tests | Implement retained E reads, version/evidence retention, PostE publication protection and a complete root/API audit. Test moved references, host handoffs, volatile bridges, promotion, allocations and aborts. Add read protection only where the actual API requires it. |
 | Establish operating goal; 58:35–1:03:38 | One-Store MVCC interleaving and opt-in automatic host-boundary scheduling now work | After retained-view tests pass, open admission during marking and preserve latest F values at exclusive finalization. Demonstrate application progress, completion and recovery. Automatic scheduling now implements our selected operating goal; the meeting did not prescribe that mechanism. |
-| Measure long-cycle retained history; 38:14–40:29 | Finite interruption and ext4 E/closing memory/occupancy measurements pass; exact obsolete/staged bytes and replay work remain unmeasured | Extend measurements alongside the implemented mode to report version retention, occupancy, recovery cost and final reuse. Add missing counters where needed for the storage decision. Defer mid-cycle history retirement unless measured pressure justifies it. |
+| Measure long-cycle retained history; 38:14–40:29 | Larger interruption/interleaving matrices, exact PGC metadata classes, selected closure and within-open GC read/repeat counters pass; complete protection and native replay/trace accounting remain open | Use the November 9 recovery/history report and ledgers for finite retention, recovery and physical reuse observations. Unreferenced metadata is not inferred reclaimable. Add broader workloads and missing counters before changing storage retirement; no mid-cycle retirement is added by this batch. |
 | Explain persistent types/layouts and module binding; 1:09:26–1:14:34 | Existing layout IDs, registry and reopen binding; detailed design coverage remains | Document object headers, scalar/reference field layouts, array lengths, durable layout lifetime, and module/runtime type-to-store mapping. Verify reopen and tracing with the supported types and storage layouts. |
 | Keep the resident mark/object-table approach; 35:35–37:03 | Established architecture | Preserve full-RAM tables and scan recovery while implementing the view. No new persistent address directory or default memory cap is needed. |
 | Consider mark-byte placement/locality; 1:04:07–1:08:46 | Optional experiment, deferred | Benchmark only after the working algorithm exposes a reason to optimize. This is not a correctness blocker or a mandatory representation change. |

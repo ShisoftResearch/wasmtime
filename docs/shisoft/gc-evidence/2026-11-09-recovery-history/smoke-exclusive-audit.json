@@ -1,0 +1,1255 @@
+{
+  "audit": "PASS",
+  "format": "transaction-gc-interruption-v3",
+  "qualification": "V3_ledger_audit",
+  "ledger": "/home/shisoft/.cache/wasmtime-gc-measurements/recovery-history-2026-11-09/smoke-exclusive.jsonl",
+  "rows": 127,
+  "settings": {
+    "nodes": 16,
+    "array_len": 128,
+    "restarts": 2,
+    "reuse_rounds": 2,
+    "log_blocks": 128,
+    "transaction_mvcc": true,
+    "runner_provenance": "unspecified",
+    "mvcc_interleaving": false,
+    "churn_rounds": 4,
+    "mark_batch_cut": true
+  },
+  "record_counts": {
+    "run": 1,
+    "seed": 2,
+    "cold_open": 20,
+    "gc_progress": 77,
+    "complete": 8,
+    "final_reopen": 8,
+    "primary_complete": 2,
+    "scenario_complete": 2,
+    "mark_exit": 2,
+    "batch_cut": 2,
+    "pending_publication_exit": 1,
+    "recovery_interruption": 1,
+    "comparison": 1
+  },
+  "arms": [
+    {
+      "case": "chain",
+      "arm": "uninterrupted",
+      "mark_exits": 0,
+      "batch_cuts": 0,
+      "batch_attempts": [],
+      "recovery_cuts": 0,
+      "cold_opens": 7,
+      "final_reopens": 4,
+      "validation_records": 15,
+      "all_values_aliases_roots": true,
+      "marking_cuts": [],
+      "primary": {
+        "batch_cut_process_exits": 0,
+        "failed_call_metadata_bytes": null,
+        "failed_gc_api_ns": 0,
+        "failed_gc_calls": 0,
+        "marking_process_exits": 0,
+        "sampled_peak_occupied_payload_blocks": 9,
+        "sampled_peak_pgc_log_entries": 10,
+        "scope": "sum of disjoint successful-invocation public reports, including batch-cut successes; failed calls/timing separate, failed-call metadata and slices unknown; max successful-call duration is not a hard pause bound; cold-open sum includes batch-cut opens and two final verify opens",
+        "totals": {
+          "calls": 692,
+          "cold_open_ns": 18287102,
+          "cold_opens": 3,
+          "control_retired_bytes": 4194304,
+          "durable_batches": 10,
+          "durable_metadata_bytes": 226894,
+          "gc_api_ns": 238129291,
+          "max_gc_api_ns": 12371652,
+          "reclaimed_chunk_reports": 4,
+          "slices": 692
+        }
+      },
+      "primary_wall_ns": 604176790,
+      "all_cycles_control_retired_bytes": 13631488,
+      "generation_reuse": {
+        "distinct_reused_block_keys": 15,
+        "observed_generation_advances": 15,
+        "scope": "same incarnation/region/block across all sampled child processes; no reuse inferred from growth or retired-byte subtraction",
+        "status": "observed"
+      },
+      "measurements": {
+        "historical_missing_dependency_refs_peak": 0,
+        "publication_entries_without_validated_image_peak": 0,
+        "sampled_peak_exact_history": {
+          "total": {
+            "records": 148,
+            "record_bytes": 233406,
+            "payload_bytes": 226894
+          },
+          "selected_closure": {
+            "records": 19,
+            "record_bytes": 26346,
+            "payload_bytes": 25510
+          },
+          "other_published_manifests": {
+            "records": 9,
+            "record_bytes": 5220,
+            "payload_bytes": 4824
+          },
+          "other_published_dependencies": {
+            "records": 120,
+            "record_bytes": 201840,
+            "payload_bytes": 196560
+          },
+          "unreferenced_images": {
+            "records": 0,
+            "record_bytes": 0,
+            "payload_bytes": 0
+          }
+        },
+        "sampled_peak_history_physical": {
+          "extent_tail_bytes": 233434,
+          "extent_header_bytes": 28,
+          "residual_or_padding_unknown_bytes": 0
+        },
+        "recovery_read_sums": {
+          "cold_open": {
+            "opens": 7,
+            "gc_record_reads": 0,
+            "gc_record_bytes": 0,
+            "unique_gc_records": 0,
+            "unique_gc_record_bytes": 0,
+            "repeated_gc_record_reads": 0,
+            "repeated_gc_record_bytes": 0,
+            "manifest_scan_steps": 0,
+            "manifest_scan_work": 0,
+            "manifest_candidates": 0,
+            "certificate_groups": 0,
+            "certificate_frames": 0
+          },
+          "recovery_interruption": {
+            "opens": 0,
+            "gc_record_reads": 0,
+            "gc_record_bytes": 0,
+            "unique_gc_records": 0,
+            "unique_gc_record_bytes": 0,
+            "repeated_gc_record_reads": 0,
+            "repeated_gc_record_bytes": 0,
+            "manifest_scan_steps": 0,
+            "manifest_scan_work": 0,
+            "manifest_candidates": 0,
+            "certificate_groups": 0,
+            "certificate_frames": 0
+          }
+        },
+        "graph_cursor_progress": [
+          {
+            "epoch": 1,
+            "sequence": 1,
+            "phase": "Roots",
+            "work": 0,
+            "root_cursor": 0,
+            "pending": 0,
+            "discovered": 0,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 1,
+            "sequence": 2,
+            "phase": "Marking",
+            "work": 8,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 4,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 1,
+            "sequence": 3,
+            "phase": "Marking",
+            "work": 16,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 6,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 1,
+            "sequence": 4,
+            "phase": "Marking",
+            "work": 24,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 8,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 1,
+            "sequence": 5,
+            "phase": "Marking",
+            "work": 32,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 10,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 1,
+            "sequence": 6,
+            "phase": "Marking",
+            "work": 40,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 12,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 1,
+            "sequence": 7,
+            "phase": "Marking",
+            "work": 48,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 14,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 1,
+            "sequence": 8,
+            "phase": "Marking",
+            "work": 56,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 16,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 1,
+            "sequence": 9,
+            "phase": "Marking",
+            "work": 64,
+            "root_cursor": 3,
+            "pending": 2,
+            "discovered": 17,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 1,
+            "sequence": 10,
+            "phase": "Complete",
+            "work": 71,
+            "root_cursor": 3,
+            "pending": 0,
+            "discovered": 17,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 2,
+            "sequence": 1,
+            "phase": "Roots",
+            "work": 0,
+            "root_cursor": 0,
+            "pending": 0,
+            "discovered": 0,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 2,
+            "sequence": 2,
+            "phase": "Marking",
+            "work": 8,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 4,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 2,
+            "sequence": 3,
+            "phase": "Marking",
+            "work": 16,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 6,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 2,
+            "sequence": 4,
+            "phase": "Marking",
+            "work": 24,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 8,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 2,
+            "sequence": 5,
+            "phase": "Marking",
+            "work": 32,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 10,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 2,
+            "sequence": 6,
+            "phase": "Marking",
+            "work": 40,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 12,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 2,
+            "sequence": 7,
+            "phase": "Marking",
+            "work": 48,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 14,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 2,
+            "sequence": 8,
+            "phase": "Marking",
+            "work": 56,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 16,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 2,
+            "sequence": 9,
+            "phase": "Marking",
+            "work": 64,
+            "root_cursor": 3,
+            "pending": 2,
+            "discovered": 17,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 2,
+            "sequence": 10,
+            "phase": "Complete",
+            "work": 71,
+            "root_cursor": 3,
+            "pending": 0,
+            "discovered": 17,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 3,
+            "sequence": 1,
+            "phase": "Roots",
+            "work": 0,
+            "root_cursor": 0,
+            "pending": 0,
+            "discovered": 0,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 3,
+            "sequence": 2,
+            "phase": "Marking",
+            "work": 8,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 4,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 3,
+            "sequence": 3,
+            "phase": "Marking",
+            "work": 16,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 6,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 3,
+            "sequence": 4,
+            "phase": "Marking",
+            "work": 24,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 8,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 3,
+            "sequence": 5,
+            "phase": "Marking",
+            "work": 32,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 10,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 3,
+            "sequence": 6,
+            "phase": "Marking",
+            "work": 40,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 12,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 3,
+            "sequence": 7,
+            "phase": "Marking",
+            "work": 48,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 14,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 3,
+            "sequence": 8,
+            "phase": "Marking",
+            "work": 56,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 16,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 3,
+            "sequence": 9,
+            "phase": "Marking",
+            "work": 64,
+            "root_cursor": 3,
+            "pending": 2,
+            "discovered": 17,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 3,
+            "sequence": 10,
+            "phase": "Complete",
+            "work": 71,
+            "root_cursor": 3,
+            "pending": 0,
+            "discovered": 17,
+            "per_object_scan_cursors": null
+          }
+        ]
+      },
+      "application_churn_rounds": 0,
+      "final_physical": {
+        "active_blocks": 13,
+        "free_blocks": 104,
+        "mapped_bytes": 67108864,
+        "metadata_blocks": 4,
+        "occupied_payload_blocks": 9,
+        "payload_active_blocks": 9,
+        "payload_free_blocks": 104,
+        "payload_retired_blocks": 11,
+        "pgc_data_extent_blocks": 1,
+        "pgc_data_extent_tail_bytes": 28,
+        "pgc_data_extents": 1,
+        "pgc_log_blocks": 1,
+        "pgc_log_entries": 0,
+        "retired_blocks": 11,
+        "sealed_blocks": 0,
+        "total_blocks": 128
+      }
+    },
+    {
+      "case": "chain",
+      "arm": "interrupted",
+      "mark_exits": 2,
+      "batch_cuts": 2,
+      "batch_attempts": [
+        {
+          "restart": 0,
+          "sequence": 2,
+          "work": 8,
+          "successful_calls": 14,
+          "known_metadata_bytes": 0,
+          "failed_gc_api_ns": 3341911,
+          "before_physical": {
+            "active_blocks": 10,
+            "free_blocks": 118,
+            "mapped_bytes": 67108864,
+            "metadata_blocks": 4,
+            "occupied_payload_blocks": 6,
+            "payload_active_blocks": 6,
+            "payload_free_blocks": 118,
+            "pgc_data_extent_blocks": 1,
+            "pgc_data_extent_tail_bytes": 26954,
+            "pgc_data_extents": 1,
+            "pgc_log_blocks": 1,
+            "pgc_log_entries": 2,
+            "retired_blocks": 0,
+            "sealed_blocks": 0,
+            "total_blocks": 128
+          },
+          "after_physical": {
+            "active_blocks": 10,
+            "free_blocks": 118,
+            "mapped_bytes": 67108864,
+            "metadata_blocks": 4,
+            "occupied_payload_blocks": 6,
+            "payload_active_blocks": 6,
+            "payload_free_blocks": 118,
+            "pgc_data_extent_blocks": 1,
+            "pgc_data_extent_tail_bytes": 52764,
+            "pgc_data_extents": 1,
+            "pgc_log_blocks": 1,
+            "pgc_log_entries": 2,
+            "retired_blocks": 0,
+            "sealed_blocks": 0,
+            "total_blocks": 128
+          }
+        },
+        {
+          "restart": 1,
+          "sequence": 3,
+          "work": 16,
+          "successful_calls": 14,
+          "known_metadata_bytes": 0,
+          "failed_gc_api_ns": 5834151,
+          "before_physical": {
+            "active_blocks": 10,
+            "free_blocks": 118,
+            "mapped_bytes": 67108864,
+            "metadata_blocks": 4,
+            "occupied_payload_blocks": 6,
+            "payload_active_blocks": 6,
+            "payload_free_blocks": 118,
+            "pgc_data_extent_blocks": 1,
+            "pgc_data_extent_tail_bytes": 78574,
+            "pgc_data_extents": 1,
+            "pgc_log_blocks": 1,
+            "pgc_log_entries": 3,
+            "retired_blocks": 0,
+            "sealed_blocks": 0,
+            "total_blocks": 128
+          },
+          "after_physical": {
+            "active_blocks": 10,
+            "free_blocks": 118,
+            "mapped_bytes": 67108864,
+            "metadata_blocks": 4,
+            "occupied_payload_blocks": 6,
+            "payload_active_blocks": 6,
+            "payload_free_blocks": 118,
+            "pgc_data_extent_blocks": 1,
+            "pgc_data_extent_tail_bytes": 104384,
+            "pgc_data_extents": 1,
+            "pgc_log_blocks": 1,
+            "pgc_log_entries": 3,
+            "retired_blocks": 0,
+            "sealed_blocks": 0,
+            "total_blocks": 128
+          }
+        }
+      ],
+      "recovery_cuts": 1,
+      "cold_opens": 13,
+      "final_reopens": 4,
+      "validation_records": 26,
+      "all_values_aliases_roots": true,
+      "marking_cuts": [
+        {
+          "restart": 0,
+          "epoch": 1,
+          "phase": "Marking",
+          "sequence": 2,
+          "sequence_delta": 2,
+          "work": 8,
+          "work_delta": 8,
+          "pending": 3,
+          "metadata_bytes": 26046,
+          "pgc_log_entries": 2,
+          "occupied_payload_blocks": 6
+        },
+        {
+          "restart": 1,
+          "epoch": 1,
+          "phase": "Marking",
+          "sequence": 3,
+          "sequence_delta": 1,
+          "work": 16,
+          "work_delta": 8,
+          "pending": 3,
+          "metadata_bytes": 25106,
+          "pgc_log_entries": 3,
+          "occupied_payload_blocks": 6
+        }
+      ],
+      "primary": {
+        "batch_cut_process_exits": 2,
+        "failed_call_metadata_bytes": null,
+        "failed_gc_api_ns": 9176062,
+        "failed_gc_calls": 2,
+        "marking_process_exits": 2,
+        "sampled_peak_occupied_payload_blocks": 9,
+        "sampled_peak_pgc_log_entries": 10,
+        "scope": "sum of disjoint successful-invocation public reports, including batch-cut successes; failed calls/timing separate, failed-call metadata and slices unknown; max successful-call duration is not a hard pause bound; cold-open sum includes batch-cut opens and two final verify opens",
+        "totals": {
+          "calls": 720,
+          "cold_open_ns": 39389266,
+          "cold_opens": 7,
+          "control_retired_bytes": 4194304,
+          "durable_batches": 10,
+          "durable_metadata_bytes": 226894,
+          "gc_api_ns": 267942793,
+          "max_gc_api_ns": 13199761,
+          "reclaimed_chunk_reports": 4,
+          "slices": 720
+        }
+      },
+      "primary_wall_ns": 1074860782,
+      "all_cycles_control_retired_bytes": 17301504,
+      "generation_reuse": {
+        "distinct_reused_block_keys": 15,
+        "observed_generation_advances": 22,
+        "scope": "same incarnation/region/block across all sampled child processes; no reuse inferred from growth or retired-byte subtraction",
+        "status": "observed"
+      },
+      "measurements": {
+        "historical_missing_dependency_refs_peak": 0,
+        "publication_entries_without_validated_image_peak": 0,
+        "sampled_peak_exact_history": {
+          "total": {
+            "records": 312,
+            "record_bytes": 492486,
+            "payload_bytes": 478758
+          },
+          "selected_closure": {
+            "records": 19,
+            "record_bytes": 26346,
+            "payload_bytes": 25510
+          },
+          "other_published_manifests": {
+            "records": 20,
+            "record_bytes": 11600,
+            "payload_bytes": 10720
+          },
+          "other_published_dependencies": {
+            "records": 273,
+            "record_bytes": 454624,
+            "payload_bytes": 442612
+          },
+          "unreferenced_images": {
+            "records": 32,
+            "record_bytes": 51620,
+            "payload_bytes": 50212
+          }
+        },
+        "sampled_peak_history_physical": {
+          "extent_tail_bytes": 492514,
+          "extent_header_bytes": 28,
+          "residual_or_padding_unknown_bytes": 0
+        },
+        "recovery_read_sums": {
+          "cold_open": {
+            "opens": 13,
+            "gc_record_reads": 366,
+            "gc_record_bytes": 501427,
+            "unique_gc_records": 39,
+            "unique_gc_record_bytes": 37290,
+            "repeated_gc_record_reads": 327,
+            "repeated_gc_record_bytes": 464137,
+            "manifest_scan_steps": 23,
+            "manifest_scan_work": 533,
+            "manifest_candidates": 21,
+            "certificate_groups": 0,
+            "certificate_frames": 0
+          },
+          "recovery_interruption": {
+            "opens": 1,
+            "gc_record_reads": 0,
+            "gc_record_bytes": 0,
+            "unique_gc_records": 0,
+            "unique_gc_record_bytes": 0,
+            "repeated_gc_record_reads": 0,
+            "repeated_gc_record_bytes": 0,
+            "manifest_scan_steps": 0,
+            "manifest_scan_work": 0,
+            "manifest_candidates": 0,
+            "certificate_groups": 0,
+            "certificate_frames": 0
+          }
+        },
+        "graph_cursor_progress": [
+          {
+            "epoch": 1,
+            "sequence": 1,
+            "phase": "Roots",
+            "work": 0,
+            "root_cursor": 0,
+            "pending": 0,
+            "discovered": 0,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 1,
+            "sequence": 2,
+            "phase": "Marking",
+            "work": 8,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 4,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 1,
+            "sequence": 2,
+            "phase": "Marking",
+            "work": 8,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 4,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 1,
+            "sequence": 2,
+            "phase": "Marking",
+            "work": 8,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 4,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 1,
+            "sequence": 2,
+            "phase": "Marking",
+            "work": 8,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 4,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 1,
+            "sequence": 2,
+            "phase": "Marking",
+            "work": 8,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 4,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 1,
+            "sequence": 2,
+            "phase": "Marking",
+            "work": 8,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 4,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 1,
+            "sequence": 3,
+            "phase": "Marking",
+            "work": 16,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 6,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 1,
+            "sequence": 2,
+            "phase": "Marking",
+            "work": 8,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 4,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 1,
+            "sequence": 3,
+            "phase": "Marking",
+            "work": 16,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 6,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 1,
+            "sequence": 3,
+            "phase": "Marking",
+            "work": 16,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 6,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 1,
+            "sequence": 3,
+            "phase": "Marking",
+            "work": 16,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 6,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 1,
+            "sequence": 3,
+            "phase": "Marking",
+            "work": 16,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 6,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 1,
+            "sequence": 3,
+            "phase": "Marking",
+            "work": 16,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 6,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 1,
+            "sequence": 4,
+            "phase": "Marking",
+            "work": 24,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 8,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 1,
+            "sequence": 5,
+            "phase": "Marking",
+            "work": 32,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 10,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 1,
+            "sequence": 6,
+            "phase": "Marking",
+            "work": 40,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 12,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 1,
+            "sequence": 7,
+            "phase": "Marking",
+            "work": 48,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 14,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 1,
+            "sequence": 8,
+            "phase": "Marking",
+            "work": 56,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 16,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 1,
+            "sequence": 9,
+            "phase": "Marking",
+            "work": 64,
+            "root_cursor": 3,
+            "pending": 2,
+            "discovered": 17,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 1,
+            "sequence": 10,
+            "phase": "Complete",
+            "work": 71,
+            "root_cursor": 3,
+            "pending": 0,
+            "discovered": 17,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 1,
+            "sequence": 3,
+            "phase": "Marking",
+            "work": 16,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 6,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 2,
+            "sequence": 1,
+            "phase": "Roots",
+            "work": 0,
+            "root_cursor": 0,
+            "pending": 0,
+            "discovered": 0,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 2,
+            "sequence": 2,
+            "phase": "Marking",
+            "work": 8,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 4,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 2,
+            "sequence": 3,
+            "phase": "Marking",
+            "work": 16,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 6,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 2,
+            "sequence": 4,
+            "phase": "Marking",
+            "work": 24,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 8,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 2,
+            "sequence": 5,
+            "phase": "Marking",
+            "work": 32,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 10,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 2,
+            "sequence": 6,
+            "phase": "Marking",
+            "work": 40,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 12,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 2,
+            "sequence": 7,
+            "phase": "Marking",
+            "work": 48,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 14,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 2,
+            "sequence": 8,
+            "phase": "Marking",
+            "work": 56,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 16,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 2,
+            "sequence": 9,
+            "phase": "Marking",
+            "work": 64,
+            "root_cursor": 3,
+            "pending": 2,
+            "discovered": 17,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 2,
+            "sequence": 10,
+            "phase": "Complete",
+            "work": 71,
+            "root_cursor": 3,
+            "pending": 0,
+            "discovered": 17,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 3,
+            "sequence": 1,
+            "phase": "Roots",
+            "work": 0,
+            "root_cursor": 0,
+            "pending": 0,
+            "discovered": 0,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 3,
+            "sequence": 2,
+            "phase": "Marking",
+            "work": 8,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 4,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 3,
+            "sequence": 3,
+            "phase": "Marking",
+            "work": 16,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 6,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 3,
+            "sequence": 4,
+            "phase": "Marking",
+            "work": 24,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 8,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 3,
+            "sequence": 5,
+            "phase": "Marking",
+            "work": 32,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 10,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 3,
+            "sequence": 6,
+            "phase": "Marking",
+            "work": 40,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 12,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 3,
+            "sequence": 7,
+            "phase": "Marking",
+            "work": 48,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 14,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 3,
+            "sequence": 8,
+            "phase": "Marking",
+            "work": 56,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 16,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 3,
+            "sequence": 9,
+            "phase": "Marking",
+            "work": 64,
+            "root_cursor": 3,
+            "pending": 2,
+            "discovered": 17,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 3,
+            "sequence": 10,
+            "phase": "Complete",
+            "work": 71,
+            "root_cursor": 3,
+            "pending": 0,
+            "discovered": 17,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 4,
+            "sequence": 11,
+            "phase": "Complete",
+            "work": 75,
+            "root_cursor": 7,
+            "pending": 0,
+            "discovered": 17,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 5,
+            "sequence": 1,
+            "phase": "Roots",
+            "work": 0,
+            "root_cursor": 0,
+            "pending": 0,
+            "discovered": 0,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 5,
+            "sequence": 2,
+            "phase": "Marking",
+            "work": 8,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 4,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 5,
+            "sequence": 3,
+            "phase": "Marking",
+            "work": 16,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 6,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 5,
+            "sequence": 4,
+            "phase": "Marking",
+            "work": 24,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 8,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 5,
+            "sequence": 5,
+            "phase": "Marking",
+            "work": 32,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 10,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 5,
+            "sequence": 6,
+            "phase": "Marking",
+            "work": 40,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 12,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 5,
+            "sequence": 7,
+            "phase": "Marking",
+            "work": 48,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 14,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 5,
+            "sequence": 8,
+            "phase": "Marking",
+            "work": 56,
+            "root_cursor": 3,
+            "pending": 3,
+            "discovered": 16,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 5,
+            "sequence": 9,
+            "phase": "Marking",
+            "work": 64,
+            "root_cursor": 3,
+            "pending": 2,
+            "discovered": 17,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 5,
+            "sequence": 10,
+            "phase": "Complete",
+            "work": 71,
+            "root_cursor": 3,
+            "pending": 0,
+            "discovered": 17,
+            "per_object_scan_cursors": null
+          },
+          {
+            "epoch": 4,
+            "sequence": 11,
+            "phase": "Complete",
+            "work": 75,
+            "root_cursor": 7,
+            "pending": 0,
+            "discovered": 17,
+            "per_object_scan_cursors": null
+          }
+        ]
+      },
+      "application_churn_rounds": 0,
+      "final_physical": {
+        "active_blocks": 13,
+        "free_blocks": 104,
+        "mapped_bytes": 67108864,
+        "metadata_blocks": 4,
+        "occupied_payload_blocks": 9,
+        "payload_active_blocks": 9,
+        "payload_free_blocks": 104,
+        "payload_retired_blocks": 11,
+        "pgc_data_extent_blocks": 1,
+        "pgc_data_extent_tail_bytes": 28,
+        "pgc_data_extents": 1,
+        "pgc_log_blocks": 1,
+        "pgc_log_entries": 0,
+        "retired_blocks": 11,
+        "sealed_blocks": 0,
+        "total_blocks": 128
+      }
+    }
+  ],
+  "limits": [
+    "Read-only ledger audit: process exit status remains evidenced by successful parent driver completion, not independently observed here.",
+    "Oracle success is asserted by executed children; raw object payloads are not stored in JSONL for independent re-execution.",
+    "Recovery cut is mapping-I/O error return from open followed by process exit; not a mid-syscall kill.",
+    "History partitions describe observed retained records; unreferenced images are not inferred failed attempts. Recovery counters cover actual observed GC reads only, not total application replay. Repeated bytes are arithmetic read-minus-unique accounting, not independent byte replay proof. Historical published dependencies may be absent; selected closure presence is enforced by the producer. Read counts cover current-thread complete raw addressed-record retrieval after physical validation and before envelope CRC; uniqueness uses the full 80-byte reference within each open, without cross-restart deduplication. Manifest steps count successful whole-step returns; certificate groups/frames count committed capture observations and may repeat across passes. No application/worker-thread replay or repeated graph-trace work claim. Per-object cursor details remain unavailable.",
+    "Process-cold opens allow a warm OS page cache; occupancy is sampled, not an internal instantaneous peak."
+  ]
+}

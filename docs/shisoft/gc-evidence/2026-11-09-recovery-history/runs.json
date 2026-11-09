@@ -1,0 +1,1085 @@
+{
+  "date": "2026-11-09",
+  "runs": [
+    {
+      "label": "observer-and-history-first",
+      "mode": "mvcc",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--features",
+        "transaction-mvcc",
+        "--",
+        "recovery_",
+        "--test-threads=4",
+        "--nocapture"
+      ],
+      "exit_code": 0,
+      "seconds": 35.897,
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/recovery-history-2026-11-09/observer-and-history-first.log",
+      "log_sha256": "6bf5c10765343aff0731cad4895821bd4f55694a100b663466ebae4757077a1e"
+    },
+    {
+      "label": "smoke-exclusive",
+      "mode": "mvcc",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--features",
+        "transaction-mvcc",
+        "--",
+        "runtime::transaction::durable_gc_interruption_measurement_tests::durable_gc_interruption_measurements",
+        "--test-threads=4",
+        "--ignored",
+        "--exact",
+        "--nocapture"
+      ],
+      "exit_code": 0,
+      "seconds": 11.199,
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/recovery-history-2026-11-09/smoke-exclusive.log",
+      "log_sha256": "d48dd47ff3bd56d53afe4ba26742a8002673d20db8e2d6dbd62ddac9aa645a18"
+    },
+    {
+      "label": "smoke-interleaved",
+      "mode": "mvcc",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--features",
+        "transaction-mvcc",
+        "--",
+        "runtime::transaction::durable_gc_interruption_measurement_tests::durable_gc_interruption_measurements",
+        "--test-threads=4",
+        "--ignored",
+        "--exact",
+        "--nocapture"
+      ],
+      "exit_code": 101,
+      "seconds": 0.33,
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/recovery-history-2026-11-09/smoke-interleaved.log",
+      "log_sha256": "886cb21926bb63a297b4816151da24b74ab9579762d14cb7aacf170a1a8da458"
+    },
+    {
+      "label": "smoke-interleaved-2",
+      "mode": "mvcc",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--features",
+        "transaction-mvcc",
+        "--",
+        "runtime::transaction::durable_gc_interruption_measurement_tests::durable_gc_interruption_measurements",
+        "--test-threads=4",
+        "--ignored",
+        "--exact",
+        "--nocapture"
+      ],
+      "exit_code": 101,
+      "seconds": 11.894,
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/recovery-history-2026-11-09/smoke-interleaved-2.log",
+      "log_sha256": "6a0f63f7209d2b93f9ed71133512cab3d59da4de396e5b655aece321ce5b60c0"
+    },
+    {
+      "label": "smoke-interleaved-3",
+      "mode": "mvcc",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--features",
+        "transaction-mvcc",
+        "--",
+        "runtime::transaction::durable_gc_interruption_measurement_tests::durable_gc_interruption_measurements",
+        "--test-threads=4",
+        "--ignored",
+        "--exact",
+        "--nocapture"
+      ],
+      "exit_code": 0,
+      "seconds": 13.139,
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/recovery-history-2026-11-09/smoke-interleaved-3.log",
+      "log_sha256": "02c50a978d76b14ba2011b84e86dde571bf3248329ec0e0757b4827608e530ee"
+    },
+    {
+      "label": "full-mvcc",
+      "mode": "mvcc",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--features",
+        "transaction-mvcc",
+        "--",
+        "--test-threads=4"
+      ],
+      "exit_code": 0,
+      "seconds": 64.093,
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/recovery-history-2026-11-09/full-mvcc.log",
+      "log_sha256": "8706549f55e0c06507d62344aa96f21cf34ddf3a9575504cd5ce90a7cdc50915"
+    },
+    {
+      "label": "interleaved-mvcc",
+      "mode": "mvcc",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--features",
+        "transaction-mvcc",
+        "--",
+        "runtime::transaction::durable_gc_interruption_measurement_tests::durable_gc_interruption_measurements",
+        "--test-threads=4",
+        "--ignored",
+        "--exact",
+        "--nocapture"
+      ],
+      "exit_code": 101,
+      "seconds": 348.544,
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/recovery-history-2026-11-09/interleaved-mvcc.log",
+      "log_sha256": "cd17921a0cb15cd669cd7ce76aed44d1746755a8d28e60acff6b334e259df007"
+    },
+    {
+      "label": "interleaved-mvcc-sampled",
+      "mode": "mvcc",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--features",
+        "transaction-mvcc",
+        "--",
+        "runtime::transaction::durable_gc_interruption_measurement_tests::durable_gc_interruption_measurements",
+        "--test-threads=4",
+        "--ignored",
+        "--exact",
+        "--nocapture"
+      ],
+      "exit_code": 0,
+      "seconds": 565.253,
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/recovery-history-2026-11-09/interleaved-mvcc-sampled.log",
+      "log_sha256": "d4c8467dcec44cfcdbf04439c36558da6369ae54fadab81abfbee9d2c5cd03c1"
+    },
+    {
+      "label": "exclusive-mvcc-sampled",
+      "mode": "mvcc",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--features",
+        "transaction-mvcc",
+        "--",
+        "runtime::transaction::durable_gc_interruption_measurement_tests::durable_gc_interruption_measurements",
+        "--test-threads=4",
+        "--ignored",
+        "--exact",
+        "--nocapture"
+      ],
+      "exit_code": 0,
+      "seconds": 247.096,
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/recovery-history-2026-11-09/exclusive-mvcc-sampled.log",
+      "log_sha256": "d877568814c13631229762cfb79e47f832def9fe5cd7fc490fcc4781665ac952"
+    },
+    {
+      "label": "full-mvcc-final",
+      "mode": "mvcc",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--features",
+        "transaction-mvcc",
+        "--",
+        "--test-threads=4"
+      ],
+      "exit_code": 0,
+      "seconds": 61.328,
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/recovery-history-2026-11-09/full-mvcc-final.log",
+      "log_sha256": "04c99cbbcf41e74897992e1d4d13635288dbe1345c4f7a08b90f6e82a4179b70"
+    },
+    {
+      "label": "full-default-final",
+      "mode": "default",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--",
+        "--test-threads=4"
+      ],
+      "exit_code": 0,
+      "seconds": 85.954,
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/recovery-history-2026-11-09/full-default-final.log",
+      "log_sha256": "f39bb955b67606a017e83ada7f67ae1ed02787ef60848f245958b4e8848d8c6a"
+    },
+    {
+      "label": "exclusive-default-sampled",
+      "mode": "default",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--",
+        "runtime::transaction::durable_gc_interruption_measurement_tests::durable_gc_interruption_measurements",
+        "--test-threads=4",
+        "--ignored",
+        "--exact",
+        "--nocapture"
+      ],
+      "exit_code": 0,
+      "seconds": 230.739,
+      "log": "/home/shisoft/.cache/wasmtime-gc-measurements/recovery-history-2026-11-09/exclusive-default-sampled.log",
+      "log_sha256": "f0f5ca279f85e684dce370efa0d1ee83324a821888e22ae78f1d2caf991ae042"
+    }
+  ],
+  "negative_controls": {
+    "tests": 16,
+    "exit_code": 0,
+    "source_ledger": "interleaved-mvcc-sampled.jsonl.gz",
+    "source_ledger_sha256": "1e31d47b6a07204386fecbcd049eb870b06830e91975e402a2139f25d810864d",
+    "command": [
+      "python3",
+      "audit_interruption_tests.py",
+      "interleaved-mvcc-sampled.jsonl"
+    ],
+    "log": "interleaved-mvcc-sampled-negative-controls.log",
+    "log_sha256": "e8a3438bd799b0dc092180fbc227bc8e8040be915cd7bbcf343f23fb8826c022",
+    "auditor_sha256": "f48a065148ea6da9ff906e5d4f8c6b367591701521fc492945c07a0e82298d3d",
+    "tests_sha256": "8fd0b0d6496b9958ff068a5d6146a56e85b531f94a43e61c2686c77cef87e122"
+  },
+  "matrices": [
+    {
+      "label": "exclusive-default-sampled",
+      "ledger_sha256": "7114c0bd8c17149127d3abb74bd0bbb79737ea94b7febdbe25be9133a08221a9",
+      "settings": {
+        "array_len": 8192,
+        "birth_roots_scope": "captured GC root IDs plus birth_frontier, current recovered persistent root IDs and selected control birth-stream floor; no inferred live/obsolete-byte split",
+        "cases": [
+          "chain",
+          "shared-cycle",
+          "largearray"
+        ],
+        "churn_rounds": 4,
+        "debug_assertions": true,
+        "format": "transaction-gc-interruption-v3",
+        "gc": {
+          "max_slices": 1,
+          "metadata_work": 8,
+          "slice_bytes": 256,
+          "slice_work": 1,
+          "slices_per_batch": 8
+        },
+        "history_every_batches": 32,
+        "log_blocks": 512,
+        "mark_batch_cut": true,
+        "mark_batch_interruption": "requested: first native FenceData After during each post-mark-exit attempt",
+        "max_calls": 100000,
+        "mvcc_interleaving": false,
+        "nodes": 128,
+        "record": "run",
+        "recovery_interruption": "requested: pending-control FenceData After hook",
+        "restarts": 8,
+        "reuse_rounds": 2,
+        "runner_provenance": "unspecified",
+        "storage_parent": "/home/shisoft/.cache/wasmtime-gc-storage",
+        "test_binary": "/home/shisoft/Dropbox/Code/Research/wasmtime/target/debug/build/wasmtime/a5b5994cc8517458/out/wasmtime-a5b5994cc8517458",
+        "timing_scope": "cold process reopen, warm OS page cache allowed; no drop_caches or device traffic claims; summed child GC/open times exclude compiler, observers, ledger sync, process startup and parent orchestration",
+        "transaction_mvcc": false
+      },
+      "audit_file": "exclusive-default-sampled-audit.json",
+      "record_counts": {
+        "run": 1,
+        "seed": 6,
+        "cold_open": 96,
+        "gc_progress": 332,
+        "complete": 22,
+        "final_reopen": 24,
+        "primary_complete": 6,
+        "scenario_complete": 6,
+        "mark_exit": 24,
+        "batch_cut": 24,
+        "pending_publication_exit": 3,
+        "recovery_interruption": 3,
+        "comparison": 3
+      },
+      "batch_history_deltas": [
+        {
+          "case": "chain",
+          "restart": 0,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "chain",
+          "restart": 1,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "chain",
+          "restart": 2,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "chain",
+          "restart": 3,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "chain",
+          "restart": 4,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "chain",
+          "restart": 5,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "chain",
+          "restart": 6,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "chain",
+          "restart": 7,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "shared-cycle",
+          "restart": 0,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "shared-cycle",
+          "restart": 1,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "shared-cycle",
+          "restart": 2,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "shared-cycle",
+          "restart": 3,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "shared-cycle",
+          "restart": 4,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "shared-cycle",
+          "restart": 5,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "shared-cycle",
+          "restart": 6,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "shared-cycle",
+          "restart": 7,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "largearray",
+          "restart": 0,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "largearray",
+          "restart": 1,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "largearray",
+          "restart": 2,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "largearray",
+          "restart": 3,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "largearray",
+          "restart": 4,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "largearray",
+          "restart": 5,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "largearray",
+          "restart": 6,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "largearray",
+          "restart": 7,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        }
+      ]
+    },
+    {
+      "label": "exclusive-mvcc-sampled",
+      "ledger_sha256": "04f3e66b0a8e5da1b385858b5f1f20daf33631b72874cb81bffe20ce008b8d26",
+      "settings": {
+        "array_len": 8192,
+        "birth_roots_scope": "captured GC root IDs plus birth_frontier, current recovered persistent root IDs and selected control birth-stream floor; no inferred live/obsolete-byte split",
+        "cases": [
+          "chain",
+          "shared-cycle",
+          "largearray"
+        ],
+        "churn_rounds": 4,
+        "debug_assertions": true,
+        "format": "transaction-gc-interruption-v3",
+        "gc": {
+          "max_slices": 1,
+          "metadata_work": 8,
+          "slice_bytes": 256,
+          "slice_work": 1,
+          "slices_per_batch": 8
+        },
+        "history_every_batches": 32,
+        "log_blocks": 512,
+        "mark_batch_cut": true,
+        "mark_batch_interruption": "requested: first native FenceData After during each post-mark-exit attempt",
+        "max_calls": 100000,
+        "mvcc_interleaving": false,
+        "nodes": 128,
+        "record": "run",
+        "recovery_interruption": "requested: pending-control FenceData After hook",
+        "restarts": 8,
+        "reuse_rounds": 2,
+        "runner_provenance": "unspecified",
+        "storage_parent": "/home/shisoft/.cache/wasmtime-gc-storage",
+        "test_binary": "/home/shisoft/Dropbox/Code/Research/wasmtime/target/debug/build/wasmtime/5ca35f043b5f674a/out/wasmtime-5ca35f043b5f674a",
+        "timing_scope": "cold process reopen, warm OS page cache allowed; no drop_caches or device traffic claims; summed child GC/open times exclude compiler, observers, ledger sync, process startup and parent orchestration",
+        "transaction_mvcc": true
+      },
+      "audit_file": "exclusive-mvcc-sampled-audit.json",
+      "record_counts": {
+        "run": 1,
+        "seed": 6,
+        "cold_open": 96,
+        "gc_progress": 332,
+        "complete": 22,
+        "final_reopen": 24,
+        "primary_complete": 6,
+        "scenario_complete": 6,
+        "mark_exit": 24,
+        "batch_cut": 24,
+        "pending_publication_exit": 3,
+        "recovery_interruption": 3,
+        "comparison": 3
+      },
+      "batch_history_deltas": [
+        {
+          "case": "chain",
+          "restart": 0,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "chain",
+          "restart": 1,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "chain",
+          "restart": 2,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "chain",
+          "restart": 3,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "chain",
+          "restart": 4,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "chain",
+          "restart": 5,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "chain",
+          "restart": 6,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "chain",
+          "restart": 7,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "shared-cycle",
+          "restart": 0,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "shared-cycle",
+          "restart": 1,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "shared-cycle",
+          "restart": 2,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "shared-cycle",
+          "restart": 3,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "shared-cycle",
+          "restart": 4,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "shared-cycle",
+          "restart": 5,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "shared-cycle",
+          "restart": 6,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "shared-cycle",
+          "restart": 7,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "largearray",
+          "restart": 0,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "largearray",
+          "restart": 1,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "largearray",
+          "restart": 2,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "largearray",
+          "restart": 3,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "largearray",
+          "restart": 4,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "largearray",
+          "restart": 5,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "largearray",
+          "restart": 6,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "largearray",
+          "restart": 7,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        }
+      ]
+    },
+    {
+      "label": "interleaved-mvcc-sampled",
+      "ledger_sha256": "1e31d47b6a07204386fecbcd049eb870b06830e91975e402a2139f25d810864d",
+      "settings": {
+        "array_len": 16384,
+        "birth_roots_scope": "captured GC root IDs plus birth_frontier, current recovered persistent root IDs and selected control birth-stream floor; no inferred live/obsolete-byte split",
+        "cases": [
+          "chain",
+          "shared-cycle",
+          "largearray"
+        ],
+        "churn_rounds": 4,
+        "debug_assertions": true,
+        "format": "transaction-gc-interruption-v3",
+        "gc": {
+          "max_slices": 1,
+          "metadata_work": 8,
+          "slice_bytes": 256,
+          "slice_work": 1,
+          "slices_per_batch": 8
+        },
+        "history_every_batches": 32,
+        "log_blocks": 512,
+        "mark_batch_cut": true,
+        "mark_batch_interruption": "requested: first native FenceData After during each post-mark-exit attempt",
+        "max_calls": 100000,
+        "mvcc_interleaving": true,
+        "nodes": 256,
+        "record": "run",
+        "recovery_interruption": "requested: pending-control FenceData After hook",
+        "restarts": 8,
+        "reuse_rounds": 2,
+        "runner_provenance": "unspecified",
+        "storage_parent": "/home/shisoft/.cache/wasmtime-gc-storage",
+        "test_binary": "/home/shisoft/Dropbox/Code/Research/wasmtime/target/debug/build/wasmtime/5ca35f043b5f674a/out/wasmtime-5ca35f043b5f674a",
+        "timing_scope": "cold process reopen, warm OS page cache allowed; no drop_caches or device traffic claims; summed child GC/open times exclude compiler, observers, ledger sync, process startup and parent orchestration",
+        "transaction_mvcc": true
+      },
+      "audit_file": "interleaved-mvcc-sampled-audit.json",
+      "record_counts": {
+        "run": 1,
+        "seed": 6,
+        "cold_open": 96,
+        "gc_progress": 598,
+        "application_churn": 24,
+        "complete": 22,
+        "final_reopen": 24,
+        "primary_complete": 6,
+        "scenario_complete": 6,
+        "mark_exit": 24,
+        "batch_cut": 24,
+        "pending_publication_exit": 3,
+        "recovery_interruption": 3,
+        "comparison": 3
+      },
+      "batch_history_deltas": [
+        {
+          "case": "chain",
+          "restart": 0,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "chain",
+          "restart": 1,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "chain",
+          "restart": 2,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "chain",
+          "restart": 3,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "chain",
+          "restart": 4,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "chain",
+          "restart": 5,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "chain",
+          "restart": 6,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "chain",
+          "restart": 7,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "shared-cycle",
+          "restart": 0,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "shared-cycle",
+          "restart": 1,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "shared-cycle",
+          "restart": 2,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "shared-cycle",
+          "restart": 3,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "shared-cycle",
+          "restart": 4,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "shared-cycle",
+          "restart": 5,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "shared-cycle",
+          "restart": 6,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "shared-cycle",
+          "restart": 7,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "largearray",
+          "restart": 0,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "largearray",
+          "restart": 1,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "largearray",
+          "restart": 2,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "largearray",
+          "restart": 3,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "largearray",
+          "restart": 4,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "largearray",
+          "restart": 5,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "largearray",
+          "restart": 6,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        },
+        {
+          "case": "largearray",
+          "restart": 7,
+          "selected_closure_unchanged": true,
+          "raw_tail_delta": 25810,
+          "unreferenced_record_bytes_delta": 25810,
+          "unreferenced_records_delta": 16
+        }
+      ]
+    }
+  ],
+  "final_source_validation": [
+    {
+      "label": "full-mvcc-final",
+      "binary_sha256": "eb972ef27d78a7611535da9842156327be3f26c568f094e9a1cb3eedd4d2224e",
+      "compiled_input_count": 428,
+      "all_current_inputs_match": true
+    },
+    {
+      "label": "full-default-final",
+      "binary_sha256": "e174471fd2386b0b9fee6849948e43465a00fffe17f0820d2ba3cfa7876094d2",
+      "compiled_input_count": 419,
+      "all_current_inputs_match": true
+    },
+    {
+      "label": "interleaved-mvcc-sampled",
+      "binary_sha256": "eb972ef27d78a7611535da9842156327be3f26c568f094e9a1cb3eedd4d2224e",
+      "compiled_input_count": 428,
+      "all_current_inputs_match": true
+    },
+    {
+      "label": "exclusive-mvcc-sampled",
+      "binary_sha256": "eb972ef27d78a7611535da9842156327be3f26c568f094e9a1cb3eedd4d2224e",
+      "compiled_input_count": 428,
+      "all_current_inputs_match": true
+    },
+    {
+      "label": "exclusive-default-sampled",
+      "binary_sha256": "e174471fd2386b0b9fee6849948e43465a00fffe17f0820d2ba3cfa7876094d2",
+      "compiled_input_count": 419,
+      "all_current_inputs_match": true
+    }
+  ],
+  "qualification": "Finite single-Store host-boundary workloads, actual fresh ext4 mapped files, process exits and injected native I/O errors. Exact validated PGC record categories and selected metadata closure; unknown residual and other protection closure kept separate. Recovery reads are default-off thread-scoped addressed GC-record retrievals before CRC, deduped by full reference within each open; exclude observer/oracle scans after open. Not all application replay or repeated tracing, device traffic, hardware power cuts, TB-scale, hard latency/resource bounds or release throughput. Failed development smoke fixtures retained and excluded from final qualification. Test-only observations do not change persistent protocol; prior finite model evidence remains separate."
+}

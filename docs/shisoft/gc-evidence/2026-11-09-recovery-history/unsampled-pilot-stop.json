@@ -1,0 +1,8 @@
+{
+  "status": "NONPASS_intentionally_stopped",
+  "reason": "Complete PGC history census after every committed batch makes diagnostic observer cost grow quadratically with retained history. Stop this pilot; keep raw ledger/log. Follow-up uses regular sampled census and mandatory complete exit/recovery/terminal snapshots, preserving runtime work and all semantic checks.",
+  "matrix_pid": 1717151,
+  "stopped_child_pid": 1729738,
+  "stopped_child_command": "/home/shisoft/Dropbox/Code/Research/wasmtime/target/debug/build/wasmtime/5ca35f043b5f674a/out/wasmtime-5ca35f043b5f674a --exact runtime::transaction::durable_gc_interruption_measurement_tests::durable_gc_interruption_child --ignored --nocapture --test-threads=1 ",
+  "time_unix": 1794249648.2866268
+}

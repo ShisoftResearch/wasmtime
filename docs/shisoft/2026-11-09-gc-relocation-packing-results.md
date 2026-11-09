@@ -162,3 +162,8 @@ stable protocol. The [continuous checklist](2026-11-02-persistent-gc-next-phase-
 keeps those open. Copying and finishing now dominate the measured primitive
 costs; any proposal to change their persistence boundaries needs a separate
 model and crash/replay qualification. No further boundary change is made here.
+
+The next [recovery/history qualification](2026-11-09-gc-recovery-history-results.md)
+now records broader interrupted interleaving, selected metadata/history byte
+accounting, within-open GC read observations and eventual physical reuse. Its
+instrumentation and workload settings are separate from these copy-path trials.
