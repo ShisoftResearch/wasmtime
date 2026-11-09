@@ -1,0 +1,46 @@
+[
+  {
+    "label": "grouped-small",
+    "command": [
+      "/usr/bin/python3",
+      "/home/shisoft/.cache/wasmtime-gc-measurements/copy-primitives-2026-11-09/run_check.py",
+      "grouped-small",
+      "mvcc",
+      "runtime::transaction::durable_gc_measurement_tests::retained::durable_gc_retained_view_measurements",
+      "--ignored",
+      "--exact",
+      "--nocapture"
+    ],
+    "env": {
+      "WASMTIME_GC_MEASURE_PROFILE": "0",
+      "WASMTIME_GC_MEASURE_COPY_PRIMITIVES": "1",
+      "WASMTIME_GC_MEASURE_LEDGER": "/home/shisoft/.cache/wasmtime-gc-measurements/copy-primitives-2026-11-09/grouped-small.jsonl",
+      "WASMTIME_GC_MEASURE_STORAGE_DIR": "/home/shisoft/.cache/wasmtime-gc-storage",
+      "WASMTIME_GC_MEASURE_SIZES": "128,1024",
+      "WASMTIME_GC_MEASURE_RETAINED_LARGE_ARRAY": "0",
+      "WASMTIME_GC_MEASURE_LOG_BLOCKS": "1024"
+    }
+  },
+  {
+    "label": "grouped-large",
+    "command": [
+      "/usr/bin/python3",
+      "/home/shisoft/.cache/wasmtime-gc-measurements/copy-primitives-2026-11-09/run_check.py",
+      "grouped-large",
+      "mvcc",
+      "runtime::transaction::durable_gc_measurement_tests::retained::durable_gc_retained_view_measurements",
+      "--ignored",
+      "--exact",
+      "--nocapture"
+    ],
+    "env": {
+      "WASMTIME_GC_MEASURE_PROFILE": "0",
+      "WASMTIME_GC_MEASURE_COPY_PRIMITIVES": "1",
+      "WASMTIME_GC_MEASURE_LEDGER": "/home/shisoft/.cache/wasmtime-gc-measurements/copy-primitives-2026-11-09/grouped-large.jsonl",
+      "WASMTIME_GC_MEASURE_STORAGE_DIR": "/home/shisoft/.cache/wasmtime-gc-storage",
+      "WASMTIME_GC_MEASURE_SIZES": "8192",
+      "WASMTIME_GC_MEASURE_RETAINED_LARGE_ARRAY": "0",
+      "WASMTIME_GC_MEASURE_LOG_BLOCKS": "1024"
+    }
+  }
+]

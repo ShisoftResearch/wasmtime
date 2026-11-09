@@ -1,0 +1,36 @@
+{
+  "label": "grouped-allocation-repair-order",
+  "qualification": "Diagnostic nonpass, excluded from final runtime qualification. Temporary probe expected at least one failed stream discovery before allocator repair; none occurred in the selected 24 fault cases. Every selected case retained a valid original source and allowed a new copy after refresh. The final reachability assertion failed. This does not reproduce the hypothesized ordering defect, nor prove it impossible. Temporary probe removed; final Rust inputs restored exactly to the full-suite-qualified commit 5d442cc258. No production ordering change made.",
+  "probe": {
+    "allocation": "raw source record larger than one native block",
+    "fault_kind": "Write",
+    "fault_ordinals": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12
+    ],
+    "timings": [
+      "Before",
+      "After"
+    ],
+    "cases": 24,
+    "assertions": [
+      "source length exceeds BLOCK_SIZE",
+      "optionally count discovery failures before refresh",
+      "refresh_after_gc_failure succeeds",
+      "stabilize_gc_log_history succeeds after refresh",
+      "original source validates unchanged",
+      "new copy allocation succeeds after refresh",
+      "expected at least one pre-refresh discovery failure (failed)"
+    ]
+  }
+}

@@ -1,0 +1,14 @@
+[
+  {
+    "case": "incomplete",
+    "correctly_rejected": true
+  },
+  {
+    "case": "invalid-sample",
+    "correctly_rejected": true
+  },
+  {
+    "case": "bad-aggregate",
+    "correctly_rejected": true
+  }
+]

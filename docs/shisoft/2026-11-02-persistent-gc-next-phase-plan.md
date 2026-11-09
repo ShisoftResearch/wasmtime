@@ -57,6 +57,15 @@ Copy preparation/mixed cleaning remain the largest measured exclusive costs;
 this is an implementation performance follow-up, not a newly attributed meeting
 requirement. Both full library feature sets pass.
 
+The [November 9 relocation-packing report](2026-11-09-gc-relocation-packing-results.md)
+adds copy-primitive measurements, model-checked batching of finished relocation
+certificates and stabilization of mapped-visible GC counts before recovery uses
+them. In its matched 8,192-object debug trial, publication fell from 8,193 to 35
+records, publication time from 20.76 s to 0.21 s and exclusive API time from
+45.14 s to 24.46 s. Default/MVCC suites pass 2,012/2,162 tests. The largest
+individual exclusive call remains about three seconds. Raw copy/finish
+operations are unchanged; broader workload and replay measurements remain open.
+
 ## Meeting work checklist
 
 Current priority (November 4 user update): defer polishing the design document.
@@ -102,7 +111,7 @@ composition and the runtime are not machine-checked by this result.
 - [ ] Broaden workload/scale and replay measurements; exact obsolete/staged/replay counters and hard latency/resource guarantees remain unavailable.
 - [x] Add opt-in automatic maintenance for returning host calls, pending recovery before instance setup, explicit idle polling, storage-pressure holds and observable retryable failures; qualify repeated process exits and source-pin release.
 - [x] Implementation follow-up: measure exclusive phases and qualify byte-target packing of main-log control proofs with finite TLA+, native fault/retry/cold-reopen tests and matched ext4 measurements (November 9 report).
-- [ ] Implementation follow-up: measure raw-copy finishing, validation and relocation-publication costs before choosing the next copy-path optimization; model any publication/retirement change before implementing it.
+- [x] Implementation follow-up: measure raw-copy finishing, validation and relocation-publication costs; qualify relocation grouping and visible-count stabilization with 32 expected bounded TLA+ outcomes, native faults/replay tests and matched ext4 trials (November 9 relocation-packing report). Raw-copy persistence operations remain unchanged.
 - [ ] Finish the Eliot-facing design and type/log/recovery documentation after the protocol stabilizes.
 
 This is the checklist for the October 28 meeting, rather than a list of tests

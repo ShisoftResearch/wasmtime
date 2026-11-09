@@ -156,3 +156,8 @@ every workspace/dependency crate. The
 logs/ledgers, phase auditor, counter comparison and negative audit controls permit
 checking the reported counts. Raw CPU samples stay in the external cache with
 hashes recorded in the ledger; readable diagnostic reports are archived here.
+
+The follow-up [relocation-packing report](2026-11-09-gc-relocation-packing-results.md)
+now records that primitive breakdown, the selected batched-publication protocol,
+visible-count recovery stabilization and separate matched measurements. The
+observations above retain their original instrumentation and source bindings.
