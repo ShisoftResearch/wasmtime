@@ -69,14 +69,20 @@ fn real_full_capture_installs_then_cold_scan_keeps_only_durable_roots() -> Resul
             }
         }
         assert!(ready);
-        assert!(
-            encoded > 2,
-            "full capture needs more than two copy carriers"
-        );
+        // This small full capture packs into one carrier LP plus its seal.
+        // Physical record counts must not stand in for captured proof facts.
+        assert_eq!(encoded, 2);
         assert!(runtime.set_durable_gc_pending(false).is_err());
         let selected = finalizing.verified.as_ref().unwrap().selected();
         assert_eq!(selected.copies().count(), 2);
         assert_eq!(selected.roots().count(), 1);
+        use crate::runtime::transaction::persist::gc_control::ControlClass;
+        let envelope = selected.envelope();
+        assert!(envelope.total > encoded);
+        assert_eq!(envelope.counts[ControlClass::Copy as usize], 2);
+        assert_eq!(envelope.counts[ControlClass::Global as usize], 1);
+        assert_eq!(envelope.counts[ControlClass::Floors as usize], 1);
+        assert_eq!(envelope.counts[ControlClass::CaptureContract as usize], 1);
         let expected_batch = selected.id();
         let mut local_installed = false;
         log.install_control_publication(&runtime, &mut finalizing.verified, || {
@@ -178,7 +184,11 @@ fn real_full_capture_installs_then_cold_scan_keeps_only_durable_roots() -> Resul
     let mut reopened =
         TxDurableLog::open_file_backed_for_execution(&path, runtime.storage_execution_owner()?)?;
     reopened.with_recovered_region_snapshot(&mut |recovered, _| {
-        assert!(recovered.selected_control().is_some());
+        let selected = recovered
+            .selected_control()
+            .context("missing grouped control after reopen")?;
+        assert_eq!(selected.copies().count(), 2);
+        assert_eq!(selected.roots().count(), 1);
         assert_eq!(recovered.root_object_ids, vec![1]);
         let winners = recovered.materialize_reachable_objects_with_roots(&[])?;
         assert_eq!(winners.len(), 1);

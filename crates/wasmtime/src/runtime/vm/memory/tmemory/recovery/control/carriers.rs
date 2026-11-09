@@ -3,7 +3,7 @@
 //! This proves committed framing and batch closure, not semantic completeness
 //! or retirement authority. Old attempts' bodies are never read. Metadata and
 //! carrier buffers grow with scanned history/batch size. One work unit can read
-//! and decode an entire carrier; this is not a byte-bounded maintenance API.
+//! and decode an entire carrier group; this is not a byte-bounded maintenance API.
 
 use super::super::*;
 use super::attempts::{self, ControlAttemptCursor, ControlAttemptMetadata};
@@ -180,12 +180,18 @@ impl CarrierScanCursor {
             &mut |header, _, payload| {
                 validate_gc_record_blocks(view, entry, payload.len())?;
                 let record = RecoveredGcRecord::decode(header, payload, GC_CARRIER_STREAM, entry)?;
-                let carrier = ControlCarrier::decode(&record.payload)?;
+                // Decode and validate the complete LP payload before retaining
+                // any frame, including when a later frame is malformed.
+                let carriers = ControlCarrier::decode_group(&record.payload)?;
+                let first = carriers.first().context("empty selected carrier group")?;
                 ensure!(
-                    record.epoch == self.envelope.id.nonce && record.sequence == carrier.ordinal,
+                    record.epoch == self.envelope.id.nonce && record.sequence == first.ordinal,
                     "selected carrier wrapper identity mismatch"
                 );
-                self.accumulator.push(carrier)
+                for carrier in carriers {
+                    self.accumulator.push(carrier)?;
+                }
+                Ok(())
             },
         )
     }

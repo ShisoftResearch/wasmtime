@@ -68,7 +68,8 @@ impl MetadataSnapshot {
                 "control capture object allocation floor omits copied object"
             );
         }
-        reconciled.validate(barrier, reader)?;
+        // read_reconciled validates this same proof before and after projection;
+        // avoid a third immediately adjacent full metadata-stamp scan here.
         let nonobjects = CapturedNonobjects::read_reconciled(barrier, reader, 0, reconciled)?;
         ensure!(
             nonobjects.selected_batch() == self.selected_batch(),

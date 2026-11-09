@@ -143,12 +143,24 @@ pub(crate) struct ControlPublicationPlan {
     records: Vec<ControlPlannedRecord>,
     total_data_bytes: u64,
 }
+const CARRIER_GROUP_TARGET: usize = 64 * 1024;
+
 impl ControlPublicationPlan {
     pub(crate) fn new(
         envelope: ControlEnvelope,
         carriers: Vec<ControlCarrier>,
         frontiers: &ControlAllocationFrontiers,
     ) -> Result<Self> {
+        Self::with_carrier_target(envelope, carriers, frontiers, CARRIER_GROUP_TARGET)
+    }
+
+    fn with_carrier_target(
+        envelope: ControlEnvelope,
+        carriers: Vec<ControlCarrier>,
+        frontiers: &ControlAllocationFrontiers,
+        target: usize,
+    ) -> Result<Self> {
+        ensure!(target > 0, "zero control carrier group target");
         ensure!(
             envelope.id.scope == frontiers.scope,
             "control plan frontier scope mismatch"
@@ -169,50 +181,39 @@ impl ControlPublicationPlan {
             envelope.total == u64::try_from(carriers.len())?,
             "control plan carrier count mismatch"
         );
-        // Check the entire txid range before hashing/encoding any record. Serial,
-        // nonce and ordinal are u64 identities independent of these 31-bit IDs.
-        if !carriers.is_empty() {
-            let last = frontiers
-                .next_carrier_txid
-                .checked_add(u32::try_from(carriers.len() - 1)?)
-                .context("control carrier transaction range overflow")?;
-            ensure!(
-                last <= u32::MAX >> 1,
-                "control carrier transaction range exhausted"
-            );
-        }
-        let record_count = carriers
-            .len()
-            .checked_add(1)
-            .context("control record count overflow")?;
         let mut accumulator = ControlBatchAccumulator::new(envelope.id)?;
         for carrier in carriers {
             accumulator.push(carrier)?;
         }
         let carriers = accumulator.verify(&envelope)?;
         let mut records = Vec::new();
-        records
-            .try_reserve_exact(record_count)
-            .context("cannot reserve control plan records")?;
-        let mut total_data_bytes = 0u64;
-        for (index, carrier) in carriers.into_iter().enumerate() {
-            let txid = frontiers
-                .next_carrier_txid
-                .checked_add(u32::try_from(index)?)
-                .context("control carrier transaction range overflow")?;
-            let record = ControlPlannedRecord::new(
-                envelope.id.scope,
-                ControlRecordKind::Carrier,
-                GC_CARRIER_STREAM,
-                txid,
-                envelope.id.nonce,
-                carrier.ordinal,
-                carrier.encode()?,
-            )?;
-            total_data_bytes = total_data_bytes
-                .checked_add(u64::try_from(record.encoded_data.len())?)
-                .context("control plan byte count overflow")?;
-            records.push(record);
+        let mut payload = Vec::new();
+        let mut first_ordinal = 0;
+        for carrier in carriers {
+            let frame = carrier.encode()?;
+            let combined = payload
+                .len()
+                .checked_add(frame.len())
+                .context("control group length overflow")?;
+            if !payload.is_empty() && combined > target {
+                Self::push_group(
+                    &mut records,
+                    &envelope,
+                    frontiers,
+                    first_ordinal,
+                    core::mem::take(&mut payload),
+                )?;
+            }
+            if payload.is_empty() {
+                first_ordinal = carrier.ordinal;
+            }
+            payload
+                .try_reserve(frame.len())
+                .context("cannot reserve control group payload")?;
+            payload.extend_from_slice(&frame);
+        }
+        if !payload.is_empty() {
+            Self::push_group(&mut records, &envelope, frontiers, first_ordinal, payload)?;
         }
         let seal = ControlPlannedRecord::new(
             envelope.id.scope,
@@ -223,15 +224,48 @@ impl ControlPublicationPlan {
             envelope.id.serial,
             envelope.encode()?,
         )?;
-        total_data_bytes = total_data_bytes
-            .checked_add(u64::try_from(seal.encoded_data.len())?)
-            .context("control plan byte count overflow")?;
+        records
+            .try_reserve(1)
+            .context("cannot reserve control seal")?;
         records.push(seal);
+        let total_data_bytes = records.iter().try_fold(0u64, |total, record| {
+            total
+                .checked_add(u64::try_from(record.encoded_data.len())?)
+                .context("control plan byte count overflow")
+        })?;
         Ok(Self {
             envelope,
             records,
             total_data_bytes,
         })
+    }
+    fn push_group(
+        records: &mut Vec<ControlPlannedRecord>,
+        envelope: &ControlEnvelope,
+        frontiers: &ControlAllocationFrontiers,
+        first_ordinal: u64,
+        payload: Vec<u8>,
+    ) -> Result<()> {
+        // LP identities count physical groups, independently of fact ordinals.
+        // All arithmetic and encoding finish before reservation or durable I/O.
+        let txid = frontiers
+            .next_carrier_txid
+            .checked_add(u32::try_from(records.len())?)
+            .context("control carrier transaction range overflow")?;
+        let record = ControlPlannedRecord::new(
+            envelope.id.scope,
+            ControlRecordKind::Carrier,
+            GC_CARRIER_STREAM,
+            txid,
+            envelope.id.nonce,
+            first_ordinal,
+            payload,
+        )?;
+        records
+            .try_reserve(1)
+            .context("cannot reserve control group record")?;
+        records.push(record);
+        Ok(())
     }
     pub(crate) fn id(&self) -> ControlBatchId {
         self.envelope.id
@@ -239,8 +273,10 @@ impl ControlPublicationPlan {
     pub(crate) fn envelope(&self) -> &ControlEnvelope {
         &self.envelope
     }
-    /// Canonical ordinal order, followed by exactly one seal. Each needs one
-    /// singleton GC final LP and its own actual persistence acknowledgment.
+    /// Groups of complete frames in canonical ordinal order, followed by one
+    /// seal. Each group uses one singleton GC final LP and the unchanged
+    /// data/LP/visible-count persistence acknowledgments. A single frame larger
+    /// than the grouping target is kept whole; the target is not a codec cap.
     pub(crate) fn records(&self) -> &[ControlPlannedRecord] {
         &self.records
     }

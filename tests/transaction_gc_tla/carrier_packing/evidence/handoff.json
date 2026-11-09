@@ -1,0 +1,16 @@
+{
+  "archive": "evidence.tar.gz",
+  "archive_sha256": "4d02b51374573b48fe9059cc18248f3c78481358545a03e1f13d879e4a9d422a",
+  "index_sha256": "f9f51751b8d1e0dacc244cffb5702fb6b5880955308e44409378101aff84b45c",
+  "final_source_sha256": {
+    "CarrierPacking.tla": "87868f6f25f2283e79f5a2f721aca7f1f4d2089f40805de77c15ad5913e5c69d",
+    "README.md": "b0f1adaa8c672cac766bc8ed66d5f35536fa42554b754d2cac29d2be756f9119",
+    "RESULTS.md": "f5cf4a614db42cabcf4948db6bb2a8c48002a9fdf1248120847cc82240d9e59e",
+    "check.py": "b7ebb695e89f9978e3a9c05a9cc70eaf2e5bfbe9dfe2efff6433a2be50d3ccad"
+  },
+  "archive_members": 77,
+  "archive_bytes": 40967,
+  "checked_date": "2026-11-09",
+  "qualification": "Exact frozen TLA, runner, and generated configurations; no repository HEAD or runtime qualification.",
+  "verification": "All archive members read back and compared with indexed bytes; final TLA/check.py match checked frozen run; documentation-only update, no TLC rerun."
+}

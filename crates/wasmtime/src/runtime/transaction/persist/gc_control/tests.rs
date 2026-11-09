@@ -939,3 +939,82 @@ fn v4_endpoint_roundtrip_lengths_and_strict_shape() {
     bad.next_txid = 0;
     assert!(bad.validate().is_err());
 }
+
+#[test]
+fn carrier_groups_preserve_frames_and_reject_partial_or_ambiguous_tails() {
+    let one = ControlCarrier {
+        id: id(),
+        ordinal: 1,
+        payload: ControlPayload::Global {
+            instance: Some(1),
+            index: 0,
+            version: 1,
+            roots: vec![42],
+        },
+    };
+    let mut two = one.clone();
+    two.ordinal = 2;
+    two.payload = ControlPayload::Global {
+        instance: Some(1),
+        index: 1,
+        version: 2,
+        roots: vec![],
+    };
+    let first = one.encode().unwrap();
+    let mut group = first.clone();
+    group.extend(two.encode().unwrap());
+    assert_eq!(
+        ControlCarrier::decode_group(&group).unwrap(),
+        vec![one.clone(), two.clone()]
+    );
+    assert_eq!(
+        ControlCarrier::decode_group(&first).unwrap(),
+        vec![one.clone()]
+    );
+    assert!(ControlCarrier::decode_group(&[]).is_err());
+    for end in 1..group.len() {
+        if end != first.len() {
+            assert!(
+                ControlCarrier::decode_group(&group[..end]).is_err(),
+                "cut {end}"
+            );
+        }
+    }
+    // A valid frame boundary is a valid smaller group, never a closed batch.
+    let mut batch = ControlBatchAccumulator::new(id()).unwrap();
+    batch.push(one.clone()).unwrap();
+    batch.push(two.clone()).unwrap();
+    let (seal, _) = batch.finish().unwrap();
+    let mut incomplete = ControlBatchAccumulator::new(id()).unwrap();
+    incomplete.push(one.clone()).unwrap();
+    assert!(incomplete.verify(&seal).is_err());
+    for fault in 0..6 {
+        let mut bad = two.clone();
+        match fault {
+            0 => bad.id.nonce += 1,
+            1 => bad.id.scope.region += 1,
+            2 => bad.ordinal = 1,
+            3 => bad.ordinal = 3,
+            4 => bad.id.serial += 1,
+            _ => bad.id.scope.incarnation_low += 1,
+        }
+        let mut encoded = first.clone();
+        encoded.extend(bad.encode().unwrap());
+        assert!(
+            ControlCarrier::decode_group(&encoded).is_err(),
+            "fault {fault}"
+        );
+    }
+    for size in [0u32, 12, u32::MAX] {
+        let mut bad = group.clone();
+        bad[first.len() + 8..first.len() + 12].copy_from_slice(&size.to_le_bytes());
+        assert!(ControlCarrier::decode_group(&bad).is_err());
+    }
+    group.push(0);
+    assert!(ControlCarrier::decode_group(&group).is_err());
+    let mut max = one;
+    max.ordinal = u64::MAX;
+    let mut overflow = max.encode().unwrap();
+    overflow.extend(two.encode().unwrap());
+    assert!(ControlCarrier::decode_group(&overflow).is_err());
+}

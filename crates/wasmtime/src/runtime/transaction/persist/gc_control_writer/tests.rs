@@ -75,7 +75,7 @@ fn plan_encodes_exact_ordered_gc_records_and_singleton_lp_intents_seal_last() {
     let plan = ControlPublicationPlan::new(envelope.clone(), carriers.clone(), &f).unwrap();
     assert_eq!(plan.id(), envelope.id);
     assert_eq!(plan.envelope(), &envelope);
-    assert_eq!(plan.records().len(), carriers.len() + 1);
+    assert_eq!(plan.records().len(), 2);
     for (index, record) in plan.records().iter().enumerate() {
         assert_eq!(record.scope(), f.scope);
         assert_eq!(record.lp_metadata().role(), TxLogEntryRole::Gc);
@@ -87,14 +87,17 @@ fn plan_encodes_exact_ordered_gc_records_and_singleton_lp_intents_seal_last() {
             (record.epoch(), record.sequence(), record.txid())
         );
         assert_eq!(record.encoded_data().len(), decoded.payload.len() + 40);
-        if let Some(carrier) = carriers.get(index) {
+        if record.kind() == ControlRecordKind::Carrier {
             assert_eq!(record.kind(), ControlRecordKind::Carrier);
             assert_eq!(record.stream(), GC_CARRIER_STREAM);
             assert_eq!(record.data_stream(), 0x4000_0000 | GC_CARRIER_STREAM);
             assert_eq!(record.txid(), f.next_carrier_txid + index as u32);
             assert_eq!(record.epoch(), f.next_attempt_nonce);
             assert_eq!(record.sequence(), index as u64 + 1);
-            assert_eq!(decoded.payload, carrier.encode().unwrap());
+            assert_eq!(
+                ControlCarrier::decode_group(&decoded.payload).unwrap(),
+                carriers
+            );
         } else {
             assert_eq!(record.kind(), ControlRecordKind::Seal);
             assert_eq!(record.stream(), GC_CONTROL_STREAM);
@@ -166,7 +169,9 @@ fn carrier_transaction_range_checks_last_used_id_and_does_not_wrap() {
     let mut f = frontiers();
     f.next_carrier_txid = (u32::MAX >> 1) - 1;
     let (e, c) = batch(&f, payloads());
-    assert!(ControlPublicationPlan::new(e, c, &f).is_err());
+    assert!(ControlPublicationPlan::with_carrier_target(e.clone(), c.clone(), &f, 1).is_err());
+    // All three facts fit in one physical LP, so only one transaction ID is needed.
+    assert!(ControlPublicationPlan::new(e, c, &f).is_ok());
     f.next_carrier_txid = u32::MAX >> 1;
     f.next_control_txid = u32::MAX >> 1;
     let (e, c) = batch(&f, vec![payloads().remove(0)]);
@@ -185,7 +190,14 @@ fn plan_canonicalizes_finished_carrier_order_without_changing_closure_bytes() {
     c.reverse();
     let plan = ControlPublicationPlan::new(e.clone(), c, &f).unwrap();
     assert_eq!(plan.records()[0].sequence(), 1);
-    assert_eq!(plan.records()[2].sequence(), 3);
+    assert_eq!(
+        ControlCarrier::decode_group(&decode(&plan.records()[0]).payload)
+            .unwrap()
+            .iter()
+            .map(|c| c.ordinal)
+            .collect::<Vec<_>>(),
+        vec![1, 2, 3]
+    );
     assert_eq!(
         decode(plan.records().last().unwrap()).payload,
         e.encode().unwrap()
@@ -229,10 +241,82 @@ fn no_semantic_replacement_or_empty_binding_is_invented_by_encoding() {
         .records()
         .iter()
         .filter(|r| r.kind() == ControlRecordKind::Carrier)
-        .map(|r| ControlCarrier::decode(&decode(r).payload).unwrap().payload)
+        .flat_map(|r| {
+            ControlCarrier::decode_group(&decode(r).payload)
+                .unwrap()
+                .into_iter()
+                .map(|c| c.payload)
+        })
         .collect::<Vec<_>>();
     assert_eq!(actual, original);
     assert!(
         matches!(&actual[1], ControlPayload::Table { roots, version: 8, .. } if roots.is_empty())
     );
+}
+
+#[test]
+fn grouping_target_keeps_complete_frames_and_changes_only_physical_lp_count() {
+    let f = frontiers();
+    let (e, carriers) = batch(&f, payloads());
+    let target = carriers[0].encode().unwrap().len() + carriers[1].encode().unwrap().len();
+    let plan = ControlPublicationPlan::with_carrier_target(e.clone(), carriers.clone(), &f, target)
+        .unwrap();
+    assert_eq!(plan.records().len(), 3);
+    assert_eq!(plan.records()[0].sequence(), 1);
+    assert_eq!(plan.records()[1].sequence(), 3);
+    let mut reconstructed = Vec::new();
+    for (i, r) in plan
+        .records()
+        .iter()
+        .filter(|r| r.kind() == ControlRecordKind::Carrier)
+        .enumerate()
+    {
+        let body = decode(r);
+        assert!(body.payload.len() <= target);
+        assert_eq!(body.txid, f.next_carrier_txid + i as u32);
+        reconstructed.extend(ControlCarrier::decode_group(&body.payload).unwrap());
+    }
+    assert_eq!(reconstructed, carriers);
+    let mut check = ControlBatchAccumulator::new(e.id).unwrap();
+    for c in reconstructed {
+        check.push(c).unwrap();
+    }
+    assert_eq!(check.verify(&e).unwrap().len(), 3);
+    // A frame larger than the target remains intact, without a new codec limit.
+    let unpacked = ControlPublicationPlan::with_carrier_target(e, carriers, &f, 1).unwrap();
+    assert_eq!(unpacked.records().len(), 4);
+}
+
+#[test]
+fn default_grouping_scales_by_encoded_bytes_instead_of_fact_count() {
+    let f = frontiers();
+    let payloads = (0..8192)
+        .map(|i| ControlPayload::Global {
+            instance: Some(1),
+            index: i,
+            version: 1,
+            roots: vec![42],
+        })
+        .collect();
+    let (e, carriers) = batch(&f, payloads);
+    let plan = ControlPublicationPlan::new(e.clone(), carriers.clone(), &f).unwrap();
+    assert!(plan.records().len() < 20);
+    let reconstructed = plan
+        .records()
+        .iter()
+        .filter(|r| r.kind() == ControlRecordKind::Carrier)
+        .flat_map(|r| {
+            let d = decode(r);
+            assert!(d.payload.len() <= CARRIER_GROUP_TARGET);
+            let cs = ControlCarrier::decode_group(&d.payload).unwrap();
+            assert_eq!(d.sequence, cs[0].ordinal);
+            cs
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(reconstructed, carriers);
+    let mut check = ControlBatchAccumulator::new(e.id).unwrap();
+    for c in reconstructed {
+        check.push(c).unwrap();
+    }
+    assert_eq!(check.verify(&e).unwrap().len(), 8192);
 }

@@ -920,6 +920,38 @@ impl ControlCarrier {
         ensure!(out.len() == len, "control carrier encoder length mismatch");
         Ok(out)
     }
+    /// Decode one complete LP payload: one or more self-delimiting frames.
+    /// Grouping does not change individual frames or the canonical batch digest.
+    /// No partially decoded group is returned after a malformed later frame.
+    pub(crate) fn decode_group(mut bytes: &[u8]) -> Result<Vec<Self>> {
+        ensure!(!bytes.is_empty(), "empty control carrier group");
+        let mut carriers: Vec<Self> = Vec::new();
+        while !bytes.is_empty() {
+            let length = bytes.get(8..12).context("truncated control group frame")?;
+            let length = u32::from_le_bytes(length.try_into().unwrap()) as usize;
+            ensure!(
+                length >= CARRIER_BYTES,
+                "invalid control group frame length"
+            );
+            let frame = bytes
+                .get(..length)
+                .context("truncated control group frame")?;
+            let carrier = Self::decode(frame)?;
+            if let Some(previous) = carriers.last() {
+                ensure!(
+                    carrier.id == previous.id
+                        && previous.ordinal.checked_add(1) == Some(carrier.ordinal),
+                    "control group identity or ordinal mismatch"
+                );
+            }
+            carriers
+                .try_reserve(1)
+                .context("cannot reserve control group frames")?;
+            carriers.push(carrier);
+            bytes = &bytes[length..];
+        }
+        Ok(carriers)
+    }
     pub(crate) fn decode(bytes: &[u8]) -> Result<Self> {
         let (mut r, id) = read_frame(bytes, CARRIER_MAGIC)?;
         let ordinal = r.u64()?;
