@@ -1,0 +1,6 @@
+{
+  "result": "NONPASS",
+  "artifact": "smoke-phases-require-cuts-error.log",
+  "sha256": "cc9bc9c29d25c6719f19059ff5d6c4357d86bc603ae2f9a66d853a352426d5b9",
+  "reason": "Parent erroneously requested --require-cuts on a phase smoke explicitly configured RECOVERY_CUT=false. Preserved diagnostic invocation; final plain audit is smoke-phases-audit.log."
+}

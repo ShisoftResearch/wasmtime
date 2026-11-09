@@ -1,0 +1,18 @@
+fix(transaction): avoid recursive graph promotion stack overflow
+
+Publishing a 4,096-node transactional graph exhausts the host stack before GC
+starts because promotion recursively rewrites each child's payload. Replace
+that recursive descent with heap work frames while preserving depth-first
+reservation order and postorder validation/staging. Reserve identities before
+children so aliases and back edges retain their existing mapping.
+
+Keep copied and in-place promotions within the existing atomic attempt and
+rollback path. Cache its pending in-place set lazily and update it as new
+in-place objects are reserved, avoiding a promotion-map scan per finished node.
+Ordinary WasmGC traversal and durable transaction/GC ordering are unchanged.
+
+Add a supported-publication regression with a 4,096-node shared cycle on a
+reduced 1 MiB host stack and a deep mixed copied/in-place failure test checking
+exact staged/mapping/allocation rollback, retained earlier work and repair/retry.
+Both focused tests pass. The original optimized seed failure and debugger
+backtrace are preserved; integrated debug/release results follow separately.

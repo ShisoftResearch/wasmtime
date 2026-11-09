@@ -1,0 +1,28 @@
+test(transaction): qualify late GC recovery and account native work
+
+Extend the real-file interruption driver with committed-work thresholds,
+durable pending-object cursors, finalization/relocation/retirement exits and
+normal-budget release workloads. Verify current values, identities, reference
+moves, aborts and physical reuse after cold recovery.
+
+Propagate default-off recovery observations through explicit regional and
+stream workers. Count retrieved entries, repeated physical visits and replay
+reduction/materialization work, retaining work performed before failure.
+Record accepted graph-work intervals by immutable view to distinguish forward
+work from discarded/repeated work across process exits.
+
+Add a read-only native payload/protection census, selected PGC dependency walk,
+isolated failed-attempt image accounting and observations of actual retirement
+decisions. Preserve unknown causes, distinguish record bytes from reclaimable
+whole extents, and test reader/source/intent guards plus generation reuse.
+
+Require the v4 ledger and add 63 audit checks, including deliberate corruption
+controls. The protocol, retirement authority, full-RAM object table, scan
+recovery and original Wasmtime GC algorithms are unchanged.
+
+Validation: full default/MVCC library suites pass 2,038/2,189 tests, with zero
+failures and 16/18 ignored measurement tests. Separately invoked default/MVCC
+late chain/cycle/array matrices and four MVCC phase exits pass; the final array
+cut reaches 94.06% of its observed fixed-view trace. All 63 auditor checks pass
+without skips. Release observations and the final evidence report follow in a
+separate documentation commit.

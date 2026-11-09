@@ -1,0 +1,177 @@
+{
+  "reason": "The first larger release run exposed recursive transactional graph promotion during seed. Preserve prior native runs/source bindings as superseded; repeat final suites/matrices after iterative traversal repair. Raw bytes unchanged. Runs/launches labels get an explicit prefix; original_label and original settings paths remain recorded.",
+  "renames": [
+    {
+      "original": "late-array-mvcc-audit.json",
+      "preserved_as": "before-deep-promotion-late-array-mvcc-audit.json"
+    },
+    {
+      "original": "late-array-mvcc-audit.md",
+      "preserved_as": "before-deep-promotion-late-array-mvcc-audit.md"
+    },
+    {
+      "original": "late-array-mvcc-compiled-sources.json",
+      "preserved_as": "before-deep-promotion-late-array-mvcc-compiled-sources.json"
+    },
+    {
+      "original": "late-array-mvcc.jsonl",
+      "preserved_as": "before-deep-promotion-late-array-mvcc.jsonl"
+    },
+    {
+      "original": "late-array-mvcc.log",
+      "preserved_as": "before-deep-promotion-late-array-mvcc.log"
+    },
+    {
+      "original": "late-graphs-mvcc-audit.json",
+      "preserved_as": "before-deep-promotion-late-graphs-mvcc-audit.json"
+    },
+    {
+      "original": "late-graphs-mvcc-audit.log",
+      "preserved_as": "before-deep-promotion-late-graphs-mvcc-audit.log"
+    },
+    {
+      "original": "late-graphs-mvcc-audit.md",
+      "preserved_as": "before-deep-promotion-late-graphs-mvcc-audit.md"
+    },
+    {
+      "original": "late-graphs-mvcc-compiled-sources.json",
+      "preserved_as": "before-deep-promotion-late-graphs-mvcc-compiled-sources.json"
+    },
+    {
+      "original": "late-graphs-mvcc.jsonl",
+      "preserved_as": "before-deep-promotion-late-graphs-mvcc.jsonl"
+    },
+    {
+      "original": "late-graphs-mvcc.log",
+      "preserved_as": "before-deep-promotion-late-graphs-mvcc.log"
+    },
+    {
+      "original": "phase-boundaries-mvcc-audit.json",
+      "preserved_as": "before-deep-promotion-phase-boundaries-mvcc-audit.json"
+    },
+    {
+      "original": "phase-boundaries-mvcc-audit.log",
+      "preserved_as": "before-deep-promotion-phase-boundaries-mvcc-audit.log"
+    },
+    {
+      "original": "phase-boundaries-mvcc-audit.md",
+      "preserved_as": "before-deep-promotion-phase-boundaries-mvcc-audit.md"
+    },
+    {
+      "original": "phase-boundaries-mvcc-compiled-sources.json",
+      "preserved_as": "before-deep-promotion-phase-boundaries-mvcc-compiled-sources.json"
+    },
+    {
+      "original": "phase-boundaries-mvcc.jsonl",
+      "preserved_as": "before-deep-promotion-phase-boundaries-mvcc.jsonl"
+    },
+    {
+      "original": "phase-boundaries-mvcc.log",
+      "preserved_as": "before-deep-promotion-phase-boundaries-mvcc.log"
+    },
+    {
+      "original": "late-array-default-audit.json",
+      "preserved_as": "before-deep-promotion-late-array-default-audit.json"
+    },
+    {
+      "original": "late-array-default-audit.log",
+      "preserved_as": "before-deep-promotion-late-array-default-audit.log"
+    },
+    {
+      "original": "late-array-default-audit.md",
+      "preserved_as": "before-deep-promotion-late-array-default-audit.md"
+    },
+    {
+      "original": "late-array-default-compiled-sources.json",
+      "preserved_as": "before-deep-promotion-late-array-default-compiled-sources.json"
+    },
+    {
+      "original": "late-array-default.jsonl",
+      "preserved_as": "before-deep-promotion-late-array-default.jsonl"
+    },
+    {
+      "original": "late-array-default.log",
+      "preserved_as": "before-deep-promotion-late-array-default.log"
+    },
+    {
+      "original": "late-graphs-default-audit.json",
+      "preserved_as": "before-deep-promotion-late-graphs-default-audit.json"
+    },
+    {
+      "original": "late-graphs-default-audit.log",
+      "preserved_as": "before-deep-promotion-late-graphs-default-audit.log"
+    },
+    {
+      "original": "late-graphs-default-audit.md",
+      "preserved_as": "before-deep-promotion-late-graphs-default-audit.md"
+    },
+    {
+      "original": "late-graphs-default-compiled-sources.json",
+      "preserved_as": "before-deep-promotion-late-graphs-default-compiled-sources.json"
+    },
+    {
+      "original": "late-graphs-default.jsonl",
+      "preserved_as": "before-deep-promotion-late-graphs-default.jsonl"
+    },
+    {
+      "original": "late-graphs-default.log",
+      "preserved_as": "before-deep-promotion-late-graphs-default.log"
+    },
+    {
+      "original": "full-mvcc-final-compiled-sources.json",
+      "preserved_as": "before-deep-promotion-full-mvcc-final-compiled-sources.json"
+    },
+    {
+      "original": "full-mvcc-final.log",
+      "preserved_as": "before-deep-promotion-full-mvcc-final.log"
+    },
+    {
+      "original": "full-default-final-compiled-sources.json",
+      "preserved_as": "before-deep-promotion-full-default-final-compiled-sources.json"
+    },
+    {
+      "original": "full-default-final.log",
+      "preserved_as": "before-deep-promotion-full-default-final.log"
+    },
+    {
+      "original": "normal-release-512-audit.json",
+      "preserved_as": "before-deep-promotion-normal-release-512-audit.json"
+    },
+    {
+      "original": "normal-release-512-audit.log",
+      "preserved_as": "before-deep-promotion-normal-release-512-audit.log"
+    },
+    {
+      "original": "normal-release-512-audit.md",
+      "preserved_as": "before-deep-promotion-normal-release-512-audit.md"
+    },
+    {
+      "original": "normal-release-512-compiled-sources.json",
+      "preserved_as": "before-deep-promotion-normal-release-512-compiled-sources.json"
+    },
+    {
+      "original": "normal-release-512.jsonl",
+      "preserved_as": "before-deep-promotion-normal-release-512.jsonl"
+    },
+    {
+      "original": "normal-release-512.log",
+      "preserved_as": "before-deep-promotion-normal-release-512.log"
+    },
+    {
+      "original": "normal-release-4096.jsonl",
+      "preserved_as": "before-deep-promotion-normal-release-4096.jsonl"
+    },
+    {
+      "original": "normal-release-4096.log",
+      "preserved_as": "before-deep-promotion-normal-release-4096.log"
+    },
+    {
+      "original": "final-negative-controls.json",
+      "preserved_as": "before-deep-promotion-final-negative-controls.json"
+    },
+    {
+      "original": "final-negative-controls.log",
+      "preserved_as": "before-deep-promotion-final-negative-controls.log"
+    }
+  ]
+}

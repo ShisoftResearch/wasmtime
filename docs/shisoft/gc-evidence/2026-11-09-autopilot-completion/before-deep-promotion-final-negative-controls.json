@@ -1,0 +1,82 @@
+{
+  "format": "gc-negative-controls-v1",
+  "command": [
+    "/usr/bin/python",
+    "tests/transaction_gc_measurements/audit_interruption_tests.py",
+    "/home/shisoft/.cache/wasmtime-gc-measurements/autopilot-2026-11-09/smoke-phases.jsonl"
+  ],
+  "argv": [
+    "/usr/bin/python",
+    "tests/transaction_gc_measurements/audit_interruption_tests.py",
+    "/home/shisoft/.cache/wasmtime-gc-measurements/autopilot-2026-11-09/smoke-phases.jsonl"
+  ],
+  "cwd": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-interleaving",
+  "environment": {
+    "PYTHONDONTWRITEBYTECODE": "1"
+  },
+  "sources": {
+    "auditor": {
+      "path": "tests/transaction_gc_measurements/audit_interruption.py",
+      "sha256_before": "f5bf06dfae0e2d65ad13a7a14cb01bb0e3bd0f7c6edf3d325a9d1eb872599d4d",
+      "sha256_after": "f5bf06dfae0e2d65ad13a7a14cb01bb0e3bd0f7c6edf3d325a9d1eb872599d4d"
+    },
+    "tests": {
+      "path": "tests/transaction_gc_measurements/audit_interruption_tests.py",
+      "sha256_before": "4ef0f89af561d78b4fae02a00126950e721971e69307f97b2657a4d11c75a3ff",
+      "sha256_after": "4ef0f89af561d78b4fae02a00126950e721971e69307f97b2657a4d11c75a3ff"
+    },
+    "doc": {
+      "path": "tests/transaction_gc_measurements/interruption.md",
+      "sha256_before": "351e6206565e9f0ab0186d92c70ba30f0e54d69c80b5ce71017373566ca3dea0",
+      "sha256_after": "351e6206565e9f0ab0186d92c70ba30f0e54d69c80b5ce71017373566ca3dea0"
+    }
+  },
+  "source_hashes_before": {
+    "/home/shisoft/.cache/wasmtime-gc-measurements/autopilot-2026-11-09/smoke-phases.jsonl": "847fd29f4fe5ba45723c295d7acba90dd256d58a38c7ed1af156be7812ce639b",
+    "/home/shisoft/.cache/wasmtime-gc-measurements/autopilot-2026-11-09/late-array-mvcc.jsonl": "8b2d94e3d8653c05caaa38d8c851208896bead7da49766c8222b8a7c06291a98",
+    "tests/transaction_gc_measurements/audit_interruption.py": "f5bf06dfae0e2d65ad13a7a14cb01bb0e3bd0f7c6edf3d325a9d1eb872599d4d",
+    "tests/transaction_gc_measurements/audit_interruption_tests.py": "4ef0f89af561d78b4fae02a00126950e721971e69307f97b2657a4d11c75a3ff",
+    "tests/transaction_gc_measurements/interruption.md": "351e6206565e9f0ab0186d92c70ba30f0e54d69c80b5ce71017373566ca3dea0"
+  },
+  "source_hashes_after": {
+    "/home/shisoft/.cache/wasmtime-gc-measurements/autopilot-2026-11-09/smoke-phases.jsonl": "847fd29f4fe5ba45723c295d7acba90dd256d58a38c7ed1af156be7812ce639b",
+    "/home/shisoft/.cache/wasmtime-gc-measurements/autopilot-2026-11-09/late-array-mvcc.jsonl": "8b2d94e3d8653c05caaa38d8c851208896bead7da49766c8222b8a7c06291a98",
+    "tests/transaction_gc_measurements/audit_interruption.py": "f5bf06dfae0e2d65ad13a7a14cb01bb0e3bd0f7c6edf3d325a9d1eb872599d4d",
+    "tests/transaction_gc_measurements/audit_interruption_tests.py": "4ef0f89af561d78b4fae02a00126950e721971e69307f97b2657a4d11c75a3ff",
+    "tests/transaction_gc_measurements/interruption.md": "351e6206565e9f0ab0186d92c70ba30f0e54d69c80b5ce71017373566ca3dea0"
+  },
+  "source_hashes_unchanged": true,
+  "exit_code": 0,
+  "tests": 63,
+  "passed": 63,
+  "failed": 0,
+  "errors": 0,
+  "skipped": 0,
+  "elapsed_seconds": 11.674,
+  "strict_audit": {
+    "audit": "PASS",
+    "rows": 66
+  },
+  "raw_log": {
+    "filename": "final-negative-controls.log",
+    "path": "/home/shisoft/.cache/wasmtime-gc-measurements/autopilot-2026-11-09/final-negative-controls.log",
+    "sha256": "84b89932fc8576c66205ff84850510dca5d08f04887872039df365229b3e3cdf"
+  },
+  "qualification": "actual_complete_v4_phase_ledger_all_controls_executed",
+  "source_ledger_metadata": {
+    "filename": "smoke-phases.jsonl",
+    "path": "/home/shisoft/.cache/wasmtime-gc-measurements/autopilot-2026-11-09/smoke-phases.jsonl",
+    "sha256": "847fd29f4fe5ba45723c295d7acba90dd256d58a38c7ed1af156be7812ce639b",
+    "sha256_before": "847fd29f4fe5ba45723c295d7acba90dd256d58a38c7ed1af156be7812ce639b",
+    "sha256_after": "847fd29f4fe5ba45723c295d7acba90dd256d58a38c7ed1af156be7812ce639b"
+  },
+  "source_ledger": "smoke-phases.jsonl",
+  "source_ledger_sha256": "847fd29f4fe5ba45723c295d7acba90dd256d58a38c7ed1af156be7812ce639b",
+  "command_display": "PYTHONDONTWRITEBYTECODE=1 /usr/bin/python tests/transaction_gc_measurements/audit_interruption_tests.py /home/shisoft/.cache/wasmtime-gc-measurements/autopilot-2026-11-09/smoke-phases.jsonl",
+  "auditor_sha256": "f5bf06dfae0e2d65ad13a7a14cb01bb0e3bd0f7c6edf3d325a9d1eb872599d4d",
+  "tests_sha256": "4ef0f89af561d78b4fae02a00126950e721971e69307f97b2657a4d11c75a3ff",
+  "interruption_doc_sha256": "351e6206565e9f0ab0186d92c70ba30f0e54d69c80b5ce71017373566ca3dea0",
+  "log": "final-negative-controls.log",
+  "log_sha256": "84b89932fc8576c66205ff84850510dca5d08f04887872039df365229b3e3cdf",
+  "source_and_ledger_hashes_unchanged": true
+}

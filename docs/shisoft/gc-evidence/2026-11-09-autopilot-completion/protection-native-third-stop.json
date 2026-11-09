@@ -1,0 +1,7 @@
+{
+  "status": "NONPASS_terminated_development_test",
+  "reason": "Known failed ack-loss fixture ordinal assumption plus costly repeated full protection census in 24-cycle native reuse fixture. Diagnose deterministic smaller fixture; retain log and perf samples.",
+  "pid": 1960532,
+  "args": "/home/shisoft/Dropbox/Code/Research/wasmtime/target/debug/build/wasmtime/5ca35f043b5f674a/out/wasmtime-5ca35f043b5f674a protection --test-threads=4 --nocapture ",
+  "time_unix": 1794253805.5424893
+}

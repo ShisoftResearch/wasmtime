@@ -1,0 +1,1 @@
+Rustfmt checked 33 changed Rust files; exit 0

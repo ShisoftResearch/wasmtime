@@ -1,0 +1,68 @@
+{
+  "platform": "Linux-7.0.0-30-generic-x86_64-with-glibc2.43",
+  "working_directory": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-interleaving",
+  "storage": "fresh ext4 file-backed mappings; no page-cache eviction or device-I/O measurement",
+  "cargo_execution": "serial; offline; jobs=4; test-threads=4; release matrices use transaction-mvcc build, interleaving only where requested",
+  "source_head": "639414234a6b1e4c72d16f8efffc6b2ecee69c62",
+  "commands": [
+    {
+      "argv": [
+        "rustc",
+        "-vV"
+      ],
+      "stdout": "rustc 1.100.0-nightly (5db7f4be8 2026-09-01)\nbinary: rustc\ncommit-hash: 5db7f4be8a36c1b8ae19299469e2be2b0f052c21\ncommit-date: 2026-09-01\nhost: x86_64-unknown-linux-gnu\nrelease: 1.100.0-nightly\nLLVM version: 23.1.0\n"
+    },
+    {
+      "argv": [
+        "cargo",
+        "-V"
+      ],
+      "stdout": "cargo 1.100.0-nightly (e8cb624d5 2026-08-22)\n"
+    },
+    {
+      "argv": [
+        "uname",
+        "-sr"
+      ],
+      "stdout": "Linux 7.0.0-30-generic\n"
+    },
+    {
+      "argv": [
+        "stat",
+        "-f",
+        "-c",
+        "%T",
+        "/home/shisoft/.cache/wasmtime-gc-storage"
+      ],
+      "stdout": "ext2/ext3\n"
+    }
+  ],
+  "cpu": [
+    {
+      "field": "Architecture:",
+      "data": "x86_64"
+    },
+    {
+      "field": "CPU(s):",
+      "data": "32"
+    },
+    {
+      "field": "Model name:",
+      "data": "AMD Ryzen 9 9950X3D2 16-Core Processor"
+    },
+    {
+      "field": "Thread(s) per core:",
+      "data": "2"
+    },
+    {
+      "field": "Core(s) per socket:",
+      "data": "16"
+    },
+    {
+      "field": "Socket(s):",
+      "data": "1"
+    }
+  ],
+  "rust_min_stack_environment": null,
+  "stack_regression": "No native stack enlargement; public regression uses explicit 1MiB thread stack. Larger native matrices inherit ordinary test-thread setting."
+}

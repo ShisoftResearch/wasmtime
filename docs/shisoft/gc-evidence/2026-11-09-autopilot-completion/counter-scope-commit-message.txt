@@ -1,0 +1,9 @@
+test(transaction): clarify scoped GC observations
+
+Clarify that unavailable snapshot totals are global quantities, while the v4
+native-entry, accepted-trace, isolated-PGC-attempt and actual-retirement
+measurements have explicit narrower scopes. Remove an unused test-only PGC
+membership helper superseded by the selected native dependency walk.
+
+No schema compatibility path, durable protocol or retirement decision changes.
+The final integrated measurements bind this source window.

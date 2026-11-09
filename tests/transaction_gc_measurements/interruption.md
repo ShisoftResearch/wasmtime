@@ -251,8 +251,9 @@ control authority's stream-birth floor/carried-root counts. The stream-birth
 floor is not an object liveness count. Application publication frontiers and forgotten-commit totals are also observed
 to reject application changes during a batch cut. `checkpoint.next_pending_cursor` is null exactly when `next_pending_id` is
 null; otherwise it contains `{object_id,cursor}` recovered from the committed
-entry for that one pending object. The cursor is a byte/adapter-stream offset,
-not an array slot index. It is not an all-object cursor census. Same-object
+entry for that one pending object. This is an adapter-defined scan cursor; the
+current retained reader uses the next logical field/element ordinal. The generic
+core does not prescribe byte units. It is not an all-object cursor census. Same-object
 cursors cannot regress within the same immutable view; completed objects may
 disappear from this observation. The root cursor remains a separate field.
 
@@ -548,6 +549,7 @@ unique logical work, including cross-process deduplication, rather than a
 configured graph-size estimate or total work including repeats. Each cut reports
 selected committed work, its fraction of that union and the raw pending cursor;
 `max_cut_fraction` reports the deepest selected cut. Multiple views, incomplete
-ordinal coverage, or no marking cuts yield null. Cursor offsets remain byte or
-adapter-stream positions, not inferred array slot indices. These fractions do
+ordinal coverage, or no marking cuts yield null. Scan cursors are adapter-defined; the current retained reader uses the next
+logical field/element ordinal, while the generic core does not prescribe byte
+units. These fractions do
 not establish CPU completion percentages or storage bounds.

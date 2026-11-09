@@ -1,0 +1,46 @@
+{
+  "reason": "The representative large workload hit the driver call guard. A smaller diagnostic reaches complete tracing and F seal with ongoing physical maintenance; final retry uses a larger call guard and preserves on-exhaustion state. This is not a change to scan/batch budgets or a new collector protocol. Previous4096nativePASS retained as superseded because the new failure diagnostic changes test binary content.",
+  "renames": [
+    {
+      "original": "normal-release-4096-audit.json",
+      "preserved_as": "before-call-limit-diagnostic-normal-release-4096-audit.json"
+    },
+    {
+      "original": "normal-release-4096-audit.log",
+      "preserved_as": "before-call-limit-diagnostic-normal-release-4096-audit.log"
+    },
+    {
+      "original": "normal-release-4096-audit.md",
+      "preserved_as": "before-call-limit-diagnostic-normal-release-4096-audit.md"
+    },
+    {
+      "original": "normal-release-4096-compiled-sources.json",
+      "preserved_as": "before-call-limit-diagnostic-normal-release-4096-compiled-sources.json"
+    },
+    {
+      "original": "normal-release-4096.jsonl",
+      "preserved_as": "before-call-limit-diagnostic-normal-release-4096.jsonl"
+    },
+    {
+      "original": "normal-release-4096.log",
+      "preserved_as": "before-call-limit-diagnostic-normal-release-4096.log"
+    },
+    {
+      "original": "normal-release-interleaved-16384.jsonl",
+      "preserved_as": "before-call-limit-diagnostic-normal-release-interleaved-16384.jsonl"
+    },
+    {
+      "original": "normal-release-interleaved-16384.log",
+      "preserved_as": "before-call-limit-diagnostic-normal-release-interleaved-16384.log"
+    }
+  ],
+  "confirmed_retry_progress": {
+    "label": "normal-release-interleaved-16384",
+    "stage": "full matrix passed native driver and strict v4 audit",
+    "calls": 514997,
+    "durable_batches": 16,
+    "gc_api_ns": 51170753556,
+    "max_gc_api_ns": 121436751,
+    "note": "Both independent arms complete with two later reuse cycles and final cold inventory/value/identity checks."
+  }
+}

@@ -1,0 +1,135 @@
+{
+  "format": "gc-negative-controls-v1",
+  "command": [
+    "/usr/bin/python",
+    "tests/transaction_gc_measurements/audit_interruption_tests.py",
+    "/home/shisoft/.cache/wasmtime-gc-measurements/autopilot-2026-11-09/smoke-phases.jsonl"
+  ],
+  "command_display": "PYTHONDONTWRITEBYTECODE=1 /usr/bin/python tests/transaction_gc_measurements/audit_interruption_tests.py /home/shisoft/.cache/wasmtime-gc-measurements/autopilot-2026-11-09/smoke-phases.jsonl",
+  "argv": [
+    "/usr/bin/python",
+    "tests/transaction_gc_measurements/audit_interruption_tests.py",
+    "/home/shisoft/.cache/wasmtime-gc-measurements/autopilot-2026-11-09/smoke-phases.jsonl"
+  ],
+  "cwd": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-interleaving",
+  "environment": {
+    "PYTHONDONTWRITEBYTECODE": "1"
+  },
+  "source_ledger": "smoke-phases.jsonl",
+  "source_ledger_sha256": "847fd29f4fe5ba45723c295d7acba90dd256d58a38c7ed1af156be7812ce639b",
+  "source_ledger_metadata": {
+    "filename": "smoke-phases.jsonl",
+    "path": "/home/shisoft/.cache/wasmtime-gc-measurements/autopilot-2026-11-09/smoke-phases.jsonl",
+    "sha256": "847fd29f4fe5ba45723c295d7acba90dd256d58a38c7ed1af156be7812ce639b",
+    "sha256_before": "847fd29f4fe5ba45723c295d7acba90dd256d58a38c7ed1af156be7812ce639b",
+    "sha256_after": "847fd29f4fe5ba45723c295d7acba90dd256d58a38c7ed1af156be7812ce639b"
+  },
+  "sources": {
+    "auditor": {
+      "path": "tests/transaction_gc_measurements/audit_interruption.py",
+      "sha256_before": "f5bf06dfae0e2d65ad13a7a14cb01bb0e3bd0f7c6edf3d325a9d1eb872599d4d",
+      "sha256_after": "f5bf06dfae0e2d65ad13a7a14cb01bb0e3bd0f7c6edf3d325a9d1eb872599d4d"
+    },
+    "tests": {
+      "path": "tests/transaction_gc_measurements/audit_interruption_tests.py",
+      "sha256_before": "4ef0f89af561d78b4fae02a00126950e721971e69307f97b2657a4d11c75a3ff",
+      "sha256_after": "4ef0f89af561d78b4fae02a00126950e721971e69307f97b2657a4d11c75a3ff"
+    },
+    "doc": {
+      "path": "tests/transaction_gc_measurements/interruption.md",
+      "sha256_before": "14b4ed5cb75299e8a83d25670fdec9cb6aadcd8746ec72bd427117eb886207ac",
+      "sha256_after": "14b4ed5cb75299e8a83d25670fdec9cb6aadcd8746ec72bd427117eb886207ac"
+    }
+  },
+  "source_hashes_before": {
+    "/home/shisoft/.cache/wasmtime-gc-measurements/autopilot-2026-11-09/smoke-phases.jsonl": "847fd29f4fe5ba45723c295d7acba90dd256d58a38c7ed1af156be7812ce639b",
+    "/home/shisoft/.cache/wasmtime-gc-measurements/autopilot-2026-11-09/late-array-mvcc.jsonl": "9b7c232377281f8356bb99e9cc91ab3e9cbe0f2b5ba0542d7c20bb9bccca0771",
+    "tests/transaction_gc_measurements/audit_interruption.py": "f5bf06dfae0e2d65ad13a7a14cb01bb0e3bd0f7c6edf3d325a9d1eb872599d4d",
+    "tests/transaction_gc_measurements/audit_interruption_tests.py": "4ef0f89af561d78b4fae02a00126950e721971e69307f97b2657a4d11c75a3ff",
+    "tests/transaction_gc_measurements/interruption.md": "14b4ed5cb75299e8a83d25670fdec9cb6aadcd8746ec72bd427117eb886207ac"
+  },
+  "source_hashes_after": {
+    "/home/shisoft/.cache/wasmtime-gc-measurements/autopilot-2026-11-09/smoke-phases.jsonl": "847fd29f4fe5ba45723c295d7acba90dd256d58a38c7ed1af156be7812ce639b",
+    "/home/shisoft/.cache/wasmtime-gc-measurements/autopilot-2026-11-09/late-array-mvcc.jsonl": "9b7c232377281f8356bb99e9cc91ab3e9cbe0f2b5ba0542d7c20bb9bccca0771",
+    "tests/transaction_gc_measurements/audit_interruption.py": "f5bf06dfae0e2d65ad13a7a14cb01bb0e3bd0f7c6edf3d325a9d1eb872599d4d",
+    "tests/transaction_gc_measurements/audit_interruption_tests.py": "4ef0f89af561d78b4fae02a00126950e721971e69307f97b2657a4d11c75a3ff",
+    "tests/transaction_gc_measurements/interruption.md": "14b4ed5cb75299e8a83d25670fdec9cb6aadcd8746ec72bd427117eb886207ac"
+  },
+  "source_hashes_unchanged": true,
+  "source_and_ledger_hashes_unchanged": true,
+  "auditor_sha256": "f5bf06dfae0e2d65ad13a7a14cb01bb0e3bd0f7c6edf3d325a9d1eb872599d4d",
+  "tests_sha256": "4ef0f89af561d78b4fae02a00126950e721971e69307f97b2657a4d11c75a3ff",
+  "interruption_doc_sha256": "14b4ed5cb75299e8a83d25670fdec9cb6aadcd8746ec72bd427117eb886207ac",
+  "log": "final-negative-controls.log",
+  "log_sha256": "28b64b15040a95c8d136f4800ec73f2bba32c82bb997013969da5ad308e3c720",
+  "raw_log": {
+    "filename": "final-negative-controls.log",
+    "path": "/home/shisoft/.cache/wasmtime-gc-measurements/autopilot-2026-11-09/final-negative-controls.log",
+    "sha256": "28b64b15040a95c8d136f4800ec73f2bba32c82bb997013969da5ad308e3c720"
+  },
+  "exit_code": 0,
+  "tests": 63,
+  "passed": 63,
+  "failed": 0,
+  "errors": 0,
+  "skipped": 0,
+  "elapsed_seconds": 11.357,
+  "strict_audit": {
+    "audit": "PASS",
+    "rows": 66
+  },
+  "late_array_verification": {
+    "late_audit": "PASS",
+    "late_rows": 96,
+    "phase_audit": "PASS",
+    "phase_rows": 66,
+    "independent_late_checks": {
+      "unique_work": 8709,
+      "selected_work": [
+        2048,
+        4096,
+        6144,
+        8192
+      ],
+      "fractions": [
+        0.23515903088758755,
+        0.4703180617751751,
+        0.7054770926627627,
+        0.9406361235503502
+      ],
+      "max_cut_fraction": 0.9406361235503502,
+      "array": 257,
+      "pending_cursors": [
+        {
+          "cursor": 1532,
+          "object_id": 257
+        },
+        {
+          "cursor": 3580,
+          "object_id": 257
+        },
+        {
+          "cursor": 5628,
+          "object_id": 257
+        },
+        {
+          "cursor": 7676,
+          "object_id": 257
+        }
+      ],
+      "repeated_failed_revisited_work": 32
+    },
+    "late_run_provenance": {
+      "runner_provenance": "GC autopilot completion; normal config is public defaults with one slice per call",
+      "test_binary": "/home/shisoft/Dropbox/Code/Research/wasmtime/target/debug/build/wasmtime/5ca35f043b5f674a/out/wasmtime-5ca35f043b5f674a"
+    }
+  },
+  "qualification": "actual_complete_v4_phase_ledger_all_controls_executed_new_final_late_array_verified",
+  "late_binary_observation": {
+    "source_commit": "ca66da6b46d22279f1ac0bf5ca25ebe52a307bde",
+    "binary_path": "/home/shisoft/Dropbox/Code/Research/wasmtime/target/debug/build/wasmtime/5ca35f043b5f674a/out/wasmtime-5ca35f043b5f674a",
+    "binary_sha256_observed": "72caae8de2e9e4489f06d81ca8eae7d708e66db2511039c68a0e88cc422782ed",
+    "scope": "Current file at ledger-reported binary path; launch/input binding remains separately evidenced by parent manifests."
+  },
+  "guide_correction": "Adapter-defined scan cursor; current retained reader uses next logical field/element ordinal; generic core does not prescribe byte units."
+}

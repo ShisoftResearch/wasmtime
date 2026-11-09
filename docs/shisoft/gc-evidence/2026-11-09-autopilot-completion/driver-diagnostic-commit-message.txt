@@ -1,0 +1,12 @@
+test(transaction): retain progress when GC driver reaches call guard
+
+Record the selected checkpoint, actual trace work, retirement observations and
+successful-call totals before failing the interruption driver at MAX_CALLS.
+Large normal-budget workloads with one slice per host call can require many
+more calls than small graphs; preserve evidence to distinguish ongoing physical
+maintenance from missing progress. Successful ledgers are unchanged.
+
+The 128-node/131,072-slot diagnostic reaches complete tracing and a durable F
+seal with ongoing reclamation before its deliberate 5,000-call guard. The
+larger final workload uses a wider driver guard while preserving all GC budgets.
+No runtime protocol, publication or retirement authority changes.

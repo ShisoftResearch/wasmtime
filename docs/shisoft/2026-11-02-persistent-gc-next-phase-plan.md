@@ -1,8 +1,8 @@
 # Persistent GC: plan for transaction interleaving and autonomous maintenance
 
 Date: 2026-11-02. Updated: 2026-11-09. Status: retained-view protocol iterated
-and model-checked; retained-view recovery and opt-in MVCC interleaving implemented,
-with integrated runtime qualification recorded below.
+and model-checked; all six delivery stages and required meeting follow-up are
+implemented, documented and qualified for the supported one-Store mode below.
 
 Implementation baseline: `8a7e9d98d9b8d046ddf3a1340e5e997795cb132e`, the verified
 quiescent collector. Work resumed in
@@ -78,11 +78,41 @@ and log entries are zero (an empty append extent retains its header/block).
 Full default/MVCC suites pass 2,019/2,169 tests. This is finite qualification,
 not complete native replay/protection accounting or a hard resource bound.
 
+The [autopilot completion report](2026-11-09-gc-autopilot-completion-results.md)
+closes the remaining qualification and documentation batch. Default/MVCC suites
+pass 2,040/2,191 tests; late array recovery reaches 94.06% of its fixed-view trace;
+four exclusive-phase process cuts, scoped native/repeated-work and failed-image
+accounting, native protection/actual-retirement observations and larger normal-
+budget release runs pass. The [Eliot document](persistent-gc-design-for-eliot.md)
+now connects the algorithm, types, layouts, publication and recovery rules.
+The report and portable archive distinguish exact scoped measurements from
+sampled peaks, conservative unknown causes and unmeasured global quantities.
+No new mid-cycle retirement protocol, persistent address directory or memory
+bound was added. Optional locality experiments and unsupported parallel modes
+remain future extensions, not unfinished required delivery items.
+
+## Autopilot completion batch — November 9
+
+The user authorized autonomous completion of all remaining work items, including
+Eliot-facing documentation. This supersedes the earlier documentation deferral.
+Protocol changes still require model checking; measurement-only hooks do not
+change collector authority. Sol workers handle native replay, protection capture,
+audit and documentation; the coordinator owns late cuts, trace accounting,
+serial Cargo/release runs, evidence review and local commits.
+
+- [x] Qualify late marking recovery with configurable committed-work advances, durable pending-object cursors, and current-value/identity checks after new commits and aborts.
+- [x] Count native log-entry retrieval/replay work across explicit regional and stream workers, including failed opens, with covered sources and exclusions recorded.
+- [x] Count accepted graph-work ordinals and prove discarded/repeated same-view work across process restarts, separately from decoder CPU or physical I/O.
+- [x] Capture native current/E/control/recovery/reader protections and existing retirement eligibility; reconcile record and whole-extent bytes and attribute isolated failed-attempt images without treating every unreferenced image as garbage.
+- [x] Run representative release-build workloads at normal scan/batch budgets; record recovery/GC costs, retained space, completion and physical reuse, and decide whether measured pressure warrants a new retirement protocol.
+- [x] Finish the coherent Eliot design/type/layout/log/recovery document with source links, progress arguments, final evidence and precise limitations.
+- [x] Reconcile the meeting checklist, verify archived evidence/source bindings and commit the completed local work.
+
 ## Meeting work checklist
 
-Current priority (November 4 user update): defer polishing the design document.
-First settle the retained-view protocol with TLA+ counterexamples and revisions
-while transactions arrive, commit, abort and restart. Keep this checklist as the
+Current status (November 9 autopilot): required qualification, scoped
+accounting and Eliot-facing documentation are complete. The retained-view protocol has been
+implemented after the earlier TLA+ iterations. Keep this checklist as the
 continuing task record; a checked model is not an implemented runtime feature.
 
 Protocol qualification now matched **25/25 expected TLA+ outcomes**: twelve
@@ -122,11 +152,11 @@ composition and the runtime are not machine-checked by this result.
 - [x] Add ext4 E capture/prepare/drop measurements at 128/1,024/8,192 objects and fixed-count large-array comparison, separate allocation profiling from timing, and sample closing inventory/Keep payloads.
 - [x] Broaden finite recovery workloads: 128-node/8,192-slot exclusive default and MVCC runs; 256-node/16,384-slot MVCC runs with commit/abort/reference updates and allocations across cold recovery; eight marking and eight failed-batch exits per interrupted graph, ancillary failed-open recovery and physical reuse.
 - [x] Measure selected PGC metadata closure, other published history and unreferenced images with exact record/tail reconciliation; count addressed GC-record reads/repeats within successful and failed opens. Sample ordinary censuses while keeping mandatory interruption/recovery/terminal snapshots; preserve raw ledgers and auditor controls.
-- [ ] Add late-cycle interruption/recovery measurements, extend scale/workloads as needed and measure complete object-body/control/reader protection accounting, exact obsolete/reclaimable or failed-attempt bytes, total native/application replay and discarded graph-trace work. Current counters are narrower; hard resource/pause bounds are not this phase's completion criterion.
+- [x] Qualify late marking and finalization/relocation/retirement recovery; measure labeled native replay visits, accepted/discarded logical trace work, native payload/protection partitions, confirmed physical retirement and isolated failed-attempt PGC image bytes; run larger normal-budget release workloads. Preserve unknown protection causes and unmeasured global totals explicitly; no hard resource/pause guarantee is claimed.
 - [x] Add opt-in automatic maintenance for returning host calls, pending recovery before instance setup, explicit idle polling, storage-pressure holds and observable retryable failures; qualify repeated process exits and source-pin release.
 - [x] Implementation follow-up: measure exclusive phases and qualify byte-target packing of main-log control proofs with finite TLA+, native fault/retry/cold-reopen tests and matched ext4 measurements (November 9 report).
 - [x] Implementation follow-up: measure raw-copy finishing, validation and relocation-publication costs; qualify relocation grouping and visible-count stabilization with 32 expected bounded TLA+ outcomes, native faults/replay tests and matched ext4 trials (November 9 relocation-packing report). Raw-copy persistence operations remain unchanged.
-- [ ] Finish the Eliot-facing design and type/log/recovery documentation after the protocol stabilizes.
+- [x] Finish the Eliot-facing algorithm, identity/lifetime, type/layout, publication/log, recovery and scheduling explanation with safety/progress arguments and source-bound evidence.
 
 This is the checklist for the October 28 meeting, rather than a list of tests
 already passed. The [meeting follow-up](2026-10-28-gc-meeting-follow-up.md)
@@ -136,23 +166,24 @@ some entries, not a replacement for this checklist.
 
 | Meeting item and recording time | Current status | Work and completion evidence |
 | --- | --- | --- |
-| Explain the algorithm, abstractions and data structures; 1:15:46–1:24:49 | Candidate contract and pseudocode written; document polishing deferred by user until protocol stabilizes | First iterate the protocol with TLA+. Later complete one reviewable design linking each abstraction to RAM state, durable records, operations and recovery. Explain the choices and separately argue safety, termination and eventual reclamation. |
-| Distinguish object contents, publication records, RAM tables and recovery; 27:32–33:44 | Existing append/version and scan-rebuild implementation; explanation needs to accompany the new protocol | Document normal commit, abort and crash reconstruction with one example. State which durable record selects a committed version and how E and F use that evidence. |
+| Explain the algorithm, abstractions and data structures; 1:15:46–1:24:49 | Complete implemented design and source mapping | [Eliot document](persistent-gc-design-for-eliot.md): E/F/C, RAM/durable state, pseudocode, rationale and separate safety, termination and eventual-reclamation arguments. |
+| Distinguish object contents, publication records, RAM tables and recovery; 27:32–33:44 | Implemented and documented | The Eliot document explains normal commit, abort, relocation lineage, complete publication evidence and scan reconstruction of current and E versions. |
 | Treat increments as durable maintenance transactions; 23:33–26:21 | Implemented exact-cut E progress and latest-F union seal; acknowledgement-loss and crash tests pass | Keep discovery and cursor progress together. Preserve dependency-before-publication and authority-before-reuse ordering through the new view/finalization format, with focused failure/restart tests. |
 | Reconstruct marked, pending and scanned work; 40:29–43:01 | Implemented for both modes; E cursor/view rebuild tested after newer writes and repeated process exits | Bind the checkpoint and partial-object cursor to E; recover the same graph version after newer application commits. A literal per-object worklist log is not required. |
 | Make tracing safe across reference moves and decide read protection; 43:56–57:58 | Implemented immutable E reads, complete committed-version delta, host handoff and old-ID promotion tests | Implement retained E reads, version/evidence retention, PostE publication protection and a complete root/API audit. Test moved references, host handoffs, volatile bridges, promotion, allocations and aborts. Add read protection only where the actual API requires it. |
 | Establish operating goal; 58:35–1:03:38 | One-Store MVCC interleaving and opt-in automatic host-boundary scheduling now work | After retained-view tests pass, open admission during marking and preserve latest F values at exclusive finalization. Demonstrate application progress, completion and recovery. Automatic scheduling now implements our selected operating goal; the meeting did not prescribe that mechanism. |
-| Measure long-cycle retained history; 38:14–40:29 | Larger interruption/interleaving matrices, exact PGC metadata classes, selected closure and within-open GC read/repeat counters pass; complete protection and native replay/trace accounting remain open | Use the November 9 recovery/history report and ledgers for finite retention, recovery and physical reuse observations. Unreferenced metadata is not inferred reclaimable. Add broader workloads and missing counters before changing storage retirement; no mid-cycle retirement is added by this batch. |
-| Explain persistent types/layouts and module binding; 1:09:26–1:14:34 | Existing layout IDs, registry and reopen binding; detailed design coverage remains | Document object headers, scalar/reference field layouts, array lengths, durable layout lifetime, and module/runtime type-to-store mapping. Verify reopen and tracing with the supported types and storage layouts. |
+| Measure long-cycle retained history; 38:14–40:29 | Required finite qualification complete | [Completion report](2026-11-09-gc-autopilot-completion-results.md): late repeated exits, larger release workloads, retained PGC/protection classes, labeled native replay, discarded logical work, exact isolated-attempt images, confirmed retirement and reuse. Unknown causes remain explicit; no mid-mark trimming was justified by these finite runs. |
+| Explain persistent types/layouts and module binding; 1:09:26–1:14:34 | Existing implementation and detailed design complete | Eliot document maps object/array headers, durable layout IDs and trace slots, module manifest/namespace checks and runtime rebinding to the source and existing full-suite coverage. |
 | Keep the resident mark/object-table approach; 35:35–37:03 | Established architecture | Preserve full-RAM tables and scan recovery while implementing the view. No new persistent address directory or default memory cap is needed. |
 | Consider mark-byte placement/locality; 1:04:07–1:08:46 | Optional experiment, deferred | Benchmark only after the working algorithm exposes a reason to optimize. This is not a correctness blocker or a mandatory representation change. |
 
 ## Retained graph view implementation checklist
 
-The tasks below record the completed implementation batch. Host-boundary scheduling is implemented. The current follow-up
-is broader operating-cost/scalability work and eventual design polishing.
-Document polishing remains deferred by user request. Both physical layouts and
-the existing exclusive mode are covered by the recorded runtime qualification.
+The tasks below record the completed implementation batch. Host-boundary
+scheduling, required operating observations and Eliot-facing documentation are
+complete. Both physical layouts and the existing exclusive mode are covered by
+the recorded runtime qualification. Larger-scale optimization remains optional
+and should start from measurements rather than new speculative machinery.
 
 1. Define the exact durable E cut using existing publication evidence. Trace the
    object/root commit and scan-recovery paths; specify which bodies, layouts and
@@ -216,6 +247,10 @@ new writers after restart, final latest-value preservation, intermediate/final
 crash exits, host aliases, promotion, and physical retirement admission tests.
 The final exclusive stage still has synchronous metadata scans and whole-record
 validation; no hard wall-clock or total-memory bound is claimed.
+
+The remaining sections preserve the original implementation sequence and its
+acceptance criteria. Completed status is recorded in the checklist above; the
+current behavior is described in the Eliot document and completion report.
 
 ## Target and limits
 
