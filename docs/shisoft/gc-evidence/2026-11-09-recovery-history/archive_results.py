@@ -20,7 +20,10 @@ for p in sorted(out.glob('*.jsonl')):
  if p.name in ['runs.jsonl','matrix-launches.jsonl','verify_evidence.py','summarize_results.py','write_report.py','report-template.md','update_checklist.py','unsampled-pilot-stop.json','audit-before-sampling.py.gz']:continue
  save(p.name+'.gz',gzip.compress(p.read_bytes(),mtime=0))
 for p in sorted(out.glob('*-audit.*')):
- if p.suffix in ['.json','.md','.log']:save(p.name,p.read_bytes())
+ if p.suffix=='.log':
+  save(p.name+'.gz',gzip.compress(p.read_bytes(),mtime=0))
+  (dest/p.name).unlink(missing_ok=True)
+ elif p.suffix in ['.json','.md']:save(p.name,p.read_bytes())
 for p in sorted(out.glob('*-negative-controls.log')):save(p.name,p.read_bytes())
 validation=[]
 for label in ['full-mvcc-final','full-default-final','interleaved-mvcc-sampled','exclusive-mvcc-sampled','exclusive-default-sampled']:
