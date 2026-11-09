@@ -22,6 +22,10 @@ mod origin_index;
 pub(crate) use origin_index::{GcCopyOriginIndex, GcCopyProvenance, GcCopyScope};
 mod publisher;
 
+#[cfg(test)]
+#[path = "gc_copy/measurement.rs"]
+pub(crate) mod copy_measurement;
+
 pub(crate) const GC_RELOCATION_STREAM: u32 = 0x1fff_fffc;
 pub(crate) const GC_COPY_STREAM: u32 = 0x1fff_fffb;
 pub(crate) const MAX_GC_COPY_INCREMENT: usize = 4096;
@@ -658,6 +662,8 @@ impl TxDurableLog {
         &mut self,
         source: GcValidatedObject,
     ) -> Result<GcObjectCopy> {
+        #[cfg(test)]
+        let _timer = copy_measurement::enter(copy_measurement::Phase::Allocate);
         self.storage.begin_gc_object_copy(source)
     }
     pub(crate) fn gc_copy_object_step(
@@ -665,6 +671,8 @@ impl TxDurableLog {
         copy: &mut GcObjectCopy,
         max_bytes: usize,
     ) -> Result<bool> {
+        #[cfg(test)]
+        let _timer = copy_measurement::enter(copy_measurement::Phase::Copy);
         ensure!(
             max_bytes > 0 && max_bytes <= MAX_GC_COPY_INCREMENT,
             "GC copy increment exceeds 4 KiB"
@@ -675,6 +683,8 @@ impl TxDurableLog {
         &mut self,
         copy: &mut GcObjectCopy,
     ) -> Result<(GcValidatedObject, PersistentObjectRecordSource)> {
+        #[cfg(test)]
+        let _timer = copy_measurement::enter(copy_measurement::Phase::Finish);
         self.storage.finish_gc_object_copy(copy)
     }
     pub(crate) fn validate_gc_object_step(
@@ -683,6 +693,8 @@ impl TxDurableLog {
         bytes: usize,
         blocks: usize,
     ) -> Result<GcValidationProgress> {
+        #[cfg(test)]
+        let _timer = copy_measurement::enter(copy_measurement::Phase::SourceValidation);
         ensure!(
             bytes >= 56 && blocks > 0,
             "GC validation needs fixed header and block budget"
@@ -696,6 +708,8 @@ impl TxDurableLog {
         bytes: usize,
         blocks: usize,
     ) -> Result<GcValidationProgress> {
+        #[cfg(test)]
+        let _timer = copy_measurement::enter(copy_measurement::Phase::Readback);
         ensure!(
             bytes >= 56 && blocks > 0,
             "GC readback needs fixed header and block budget"

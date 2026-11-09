@@ -15,6 +15,8 @@ impl TxDurableLog {
         source: &GcValidatedObject,
         replacement: &GcValidatedObject,
     ) -> Result<()> {
+        #[cfg(test)]
+        let _timer = copy_measurement::enter(copy_measurement::Phase::Publish);
         certificate.validate()?;
         self.storage
             .ensure_gc_relocation_region(certificate.expected.region)

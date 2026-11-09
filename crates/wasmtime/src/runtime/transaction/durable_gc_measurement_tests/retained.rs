@@ -6,8 +6,10 @@
 //! WASMTIME_GC_MEASURE_LEDGER to a new JSONL path. PROFILE=1 enables the existing
 //! process-wide requested-allocation observer; run this exact test alone with
 //! one test thread. Use a separate PROFILE=0 run for latency observations.
+//! COPY_PRIMITIVES=1 enables test-only primitive timing/I/O; defaults to 0.
 use super::*;
 use crate::runtime::transaction::durable_gc::{ReadBudget, ScanRead};
+use crate::runtime::transaction::persist::copy_measurement;
 use crate::runtime::transaction::retained_view::{RetainedGraphView, RetainedViewUsage};
 use crate::runtime::vm::retained::{self, RetainedObjectCut};
 
@@ -190,6 +192,53 @@ fn report_phases(report: &crate::TransactionPersistentGcReport) -> Value {
     })
 }
 
+fn copy_primitives(samples: Option<&[copy_measurement::Sample; 6]>) -> Value {
+    let Some(samples) = samples else {
+        return Value::Null;
+    };
+    Value::Object(
+        copy_measurement::PHASES
+            .iter()
+            .zip(samples)
+            .map(|(phase, sample)| {
+                (
+                    phase.name().to_owned(),
+                    json!({"calls": sample.calls, "nanos": sample.nanos,
+                        "read_bytes": sample.read_bytes, "write_bytes": sample.write_bytes,
+                        "flush_calls": sample.flush_calls,
+                        "flush_requested_bytes": sample.flush_requested_bytes,
+                        "fences": sample.fences, "valid": sample.valid}),
+                )
+            })
+            .collect(),
+    )
+}
+
+fn add_copy_primitives(
+    totals: &mut [copy_measurement::Sample; 6],
+    samples: &[copy_measurement::Sample; 6],
+) -> Result<()> {
+    for (total, sample) in totals.iter_mut().zip(samples) {
+        macro_rules! fields {
+            ($($field:ident),*) => {
+                $(total.$field = total.$field.checked_add(sample.$field)
+                    .context(concat!("copy primitive aggregate overflow: ", stringify!($field)))?;)*
+            };
+        }
+        fields!(
+            calls,
+            nanos,
+            read_bytes,
+            write_bytes,
+            flush_calls,
+            flush_requested_bytes,
+            fences
+        );
+        total.valid &= sample.valid;
+    }
+    Ok(())
+}
+
 fn finish_interleaved(
     store: &mut Store<()>,
     instance: &Instance,
@@ -197,6 +246,7 @@ fn finish_interleaved(
     directory: &Path,
     ledger: &mut File,
     array_length: usize,
+    copy_primitives_enabled: bool,
 ) -> Result<Value> {
     let config = TransactionPersistentGcConfig {
         interleave_transactions: true,
@@ -218,6 +268,7 @@ fn finish_interleaved(
     let (mut initial_closed_calls, mut initial_closed_ns, mut total_ns) = (0u64, 0u64, 0u64);
     let (mut synchronous_ns, mut preparation_bytes, mut copied_bytes) = (0u64, 0u64, 0u64);
     let mut phase_totals = report_phases(&Default::default());
+    let mut copy_totals = copy_primitives_enabled.then(|| [copy_measurement::Sample::default(); 6]);
     let mut io_total = serde_json::Map::new();
     let mut io_counter_overflowed = false;
     let allocation_before = allocation_profile::snapshot()?;
@@ -232,12 +283,14 @@ fn finish_interleaved(
     let mut allocation_at_largest_closing = Value::Null;
     for _ in 0..100_000 {
         let io_before = io_measurement::snapshot();
+        let copy_run = copy_primitives_enabled.then(copy_measurement::begin);
         let started = Instant::now();
         let report = {
             let _phase = allocation_profile::gc_phase()?;
             store.transaction_persistent_gc(config)?
         };
         let elapsed = nanos(started)?;
+        let copy_samples = copy_run.map(copy_measurement::Run::finish);
         let io_after = io_measurement::snapshot();
         calls += 1;
         total_ns += elapsed;
@@ -315,6 +368,7 @@ fn finish_interleaved(
                 "application_commits_before_call": writes,
                 "transactions_allowed": report.transactions_allowed, "complete": report.complete,
                 "phases": phases,
+                "copy_primitives": copy_primitives(copy_samples.as_ref()),
                 "control_capture_synchronous_nanos": report.control_capture_synchronous_nanos,
                 "slices": report.slices, "durable_batches": report.durable_batches,
                 "durable_metadata_bytes": report.durable_metadata_bytes,
@@ -329,6 +383,15 @@ fn finish_interleaved(
                 "application_io": {"before": io_before, "after": io_after, "delta": io_change},
             }),
         )?;
+        ensure!(
+            copy_samples
+                .as_ref()
+                .is_none_or(|samples| samples.iter().all(|sample| sample.valid)),
+            "INVALID retained copy primitive profile; see ledger"
+        );
+        if let (Some(totals), Some(samples)) = (&mut copy_totals, &copy_samples) {
+            add_copy_primitives(totals, samples)?;
+        }
         if report.complete {
             completed = true;
             break;
@@ -377,12 +440,14 @@ fn finish_interleaved(
             .all(|id| after_ids.binary_search(id).is_ok())
     );
     let next_io_before = io_measurement::snapshot();
+    let next_copy_run = copy_primitives_enabled.then(copy_measurement::begin);
     let next_started = Instant::now();
     let next = {
         let _phase = allocation_profile::gc_phase()?;
         store.transaction_persistent_gc(TransactionPersistentGcConfig::default())?
     };
     let next_ns = nanos(next_started)?;
+    let next_copy_samples = next_copy_run.map(copy_measurement::Run::finish);
     let next_io_after = io_measurement::snapshot();
     let next_io_before = io_snapshot(&next_io_before);
     let next_io_after = io_snapshot(&next_io_after);
@@ -396,12 +461,19 @@ fn finish_interleaved(
             "epoch": next.epoch, "elapsed_ns": next_ns, "classification": "next_quiescent",
             "transactions_allowed": next.transactions_allowed, "complete": next.complete,
             "phases": next_phases,
+            "copy_primitives": copy_primitives(next_copy_samples.as_ref()),
             "control_capture_synchronous_nanos": next.control_capture_synchronous_nanos,
             "slices": next.slices, "durable_batches": next.durable_batches,
             "copied_bytes": next.copied_bytes, "copied_objects": next.copied_objects,
             "application_io": {"before": next_io_before, "after": next_io_after, "delta": next_io_change},
         }),
     )?;
+    ensure!(
+        next_copy_samples
+            .as_ref()
+            .is_none_or(|samples| samples.iter().all(|sample| sample.valid)),
+        "INVALID retained next-quiescent copy primitive profile; see ledger"
+    );
     assert!(next.complete);
     assert_eq!(inventory_ids(store)?.len(), before_ids.len());
     let mut measurement = json!({"record": "interleaved_cycle", "calls": calls, "application_commits": writes,
@@ -415,7 +487,7 @@ fn finish_interleaved(
             "scope": "sum of interleaved public GC API call deltas only; excludes guest commits, verification, standalone capture and observers; locality predecessors may be outside a GC call; application requests, not device traffic; per-call phases do not attribute individual I/O operations to internal phase boundaries",
             "write_classification": "PrimitiveCallsiteV1", "dax_supported": false,
             "device_bytes_supported": false, "filesystem_operations_supported": false},
-        "phase_observation_scope": "successful public GC calls; phase counters summed only across this interleaved cycle; per-call records correlate elapsed time, returned admission classification and runtime phase counters; timers may overlap or omit work, so do not sum timers into exclusive time or subtract them as a disjoint partition; ledger serialization and measurement observers excluded from API elapsed time; process allocation snapshots include measurement overhead",
+        "phase_observation_scope": "successful public GC calls; phase counters summed only across this interleaved cycle; per-call records correlate elapsed time, returned admission classification and runtime phase counters; timers may overlap or omit work, so do not sum timers into exclusive time or subtract them as a disjoint partition; ledger serialization and boundary sampling excluded from API elapsed time; active copy primitive observer overhead included; process allocation snapshots include measurement overhead",
         "next_quiescent_phases": next_phases,
         "next_quiescent_application_io": {"before": next_io_before, "after": next_io_after, "delta": next_io_change},
         "inventory_e": before_ids.len(), "inventory_f": after_ids.len(),
@@ -434,6 +506,8 @@ fn finish_interleaved(
         "physical_sampled_peak": peak.json(), "storage_before": storage_before,
         "storage_next_cycle": storage(directory)?,
         "scope": "manual public GC, finite four-commit budget, observed admission flags; exclusive-after-open includes F and physical maintenance, not isolated F latency/workspace; synchronous counter also includes control capture/encoding; E and closing current-inventory/Keep counts and inline lower bounds sampled at every returned GC boundary; closing bound also includes live delta/root/handle iterator and view/frontier payloads, excludes BTree nodes, page builders, spare capacity, mappings and other owners; component maxima need not coexist; largest-closing allocator sample is whole-process requested accounting, not F-exclusive memory; internal transient states can be missed within a call; mapped pages/cache/RSS and requested allocations are distinct; sampled occupancy is not an exhaustive peak"});
+    measurement["copy_primitives"] = copy_primitives(copy_totals.as_ref());
+    measurement["next_quiescent_copy_primitives"] = copy_primitives(next_copy_samples.as_ref());
     measurement
         .as_object_mut()
         .unwrap()
@@ -509,15 +583,24 @@ fn durable_gc_retained_view_measurements() -> Result<()> {
         "invalid RETAINED_LARGE_LENGTH"
     );
     let blocks = setting("LOG_BLOCKS", "1024")?;
-    emit(
-        &mut ledger,
-        json!({"record": "run", "format": "retained-view-usage-v1",
+    let copy_primitives_enabled: u8 = setting("COPY_PRIMITIVES", "0")?;
+    ensure!(
+        copy_primitives_enabled <= 1,
+        "COPY_PRIMITIVES must be 0 or 1"
+    );
+    let copy_primitives_enabled = copy_primitives_enabled == 1;
+    let mut run = json!({"record": "run", "format": "retained-view-usage-v1",
         "filesystem": filesystem, "storage_root": storage_root, "populations": populations,
         "large_array_enabled": large_array == 1, "large_array_length": large_length, "log_blocks": blocks, "allocation_profile": profile.configuration(),
         "pointer_width_bits": usize::BITS,
         "source_commit": git(&["rev-parse", "HEAD"]), "features": features(),
-        "accounting": "inline size_of lower bounds count live key/value payloads, not estimated BTree nodes; exclude BTree spare/node metadata, Vec spare, layout fingerprint-index heap payload, Arc targets/shared mappings, allocator overhead, cache/RSS, collector/page-builder state and unsampled internal transients; production E and closing inventory/Keep metadata observed at returned GC boundaries; allocator snapshots separately report requested hook lifetimes; physical observations are durable block occupancy and st_blocks, not device traffic; whole-process RSS/HWM are never attributed to E or F"}),
-    )?;
+        "accounting": "inline size_of lower bounds count live key/value payloads, not estimated BTree nodes; exclude BTree spare/node metadata, Vec spare, layout fingerprint-index heap payload, Arc targets/shared mappings, allocator overhead, cache/RSS, collector/page-builder state and unsampled internal transients; production E and closing inventory/Keep metadata observed at returned GC boundaries; allocator snapshots separately report requested hook lifetimes; physical observations are durable block occupancy and st_blocks, not device traffic; whole-process RSS/HWM are never attributed to E or F"});
+    run["copy_primitives_enabled"] = json!(copy_primitives_enabled);
+    run["copy_primitives_scope"] = json!(
+        "test-only thread-scoped observer active only around each public GC API call; per-call copy_primitives keyed by primitive name; interleaved_cycle copy_primitives sums only interleaved calls, next_quiescent_copy_primitives is separate; null when disabled; calls count outermost primitive invocations; nanos measures primitive wall time excluding before/after I/O snapshot overhead; whole API elapsed includes active observer overhead, but excludes Run begin/finish and ledger serialization; nested phases are ignored, so source validation inside readback is charged to readback; primitive timers cover only their scopes, are not an exhaustive partition of GC, and must not be combined with overlapping runtime phase timers; read_bytes/write_bytes/flush_calls/flush_requested_bytes count successful application requests, not device traffic; fences sums successful data and all fences; every sample.valid is required, aggregates use checked sums"
+    );
+    run["copy_primitives_definitions"] = json!({"allocate": "begin copy allocation", "source_validation": "validate source", "copy": "copy source bytes", "readback": "verify destination, including nested validation", "finish": "finish copy", "publish": "publish relocation"});
+    emit(&mut ledger, run)?;
     let mut config = Config::new();
     config.wasm_gc(true).retain_wasm_bytecode(true);
     let engine = Engine::new(&config)?;
@@ -568,6 +651,7 @@ fn durable_gc_retained_view_measurements() -> Result<()> {
             directory.path(),
             &mut ledger,
             length,
+            copy_primitives_enabled,
         )?;
         cycle["objects"] = json!(objects);
         cycle["array_length"] = json!(length);
