@@ -661,7 +661,7 @@ fn observe(store: &Store<()>, directory: &Path) -> Result<Value> {
         "scope": "physical blocks across all owned native log regions; PGC counts include all raw active/sealed stream log entries and data extents, not just selected live dependencies; PGC extent tail bytes sum raw extent-header append positions including headers/padding, not authenticated page payload or exact failed-attempt bytes; Metadata subset overlaps state totals; payload excludes Metadata",
         "unavailable": {"exact_live_checkpoint_bytes": null, "retained_obsolete_gc_bytes": null,
             "staged_or_abandoned_page_bytes": null, "total_native_application_replay_entries": null, "repeated_trace_work": null,
-            "reason": "complete object-body/control/reader protection closure, exact obsolete/reclaimable bytes, failed-attempt attribution and repeated graph tracing unavailable; history contains selected PGC metadata closure only; addressed GC-record recovery counters are separately scoped"}}),
+            "reason": "unscoped complete dependency/liveness, abandoned-image, native replay and graph-trace totals remain unavailable; declared history/protection scopes, per-open native visits, accepted logical trace ordinals, isolated failed-attempt PGC image bytes and confirmed retirement are reported separately"}}),
     )
 }
 

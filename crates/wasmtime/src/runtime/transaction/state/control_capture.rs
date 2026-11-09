@@ -505,43 +505,4 @@ impl TransactionState {
                 || cycle.collector.contains_live(reader, id)?,
         ))
     }
-
-    pub(crate) fn protection_pgc_for_test(
-        &self,
-        reader: &mut GcPageReader,
-        reference: GcPageRef,
-    ) -> Result<Option<bool>> {
-        let Some(cycle) = &self.paged_gc else {
-            return Ok(None);
-        };
-        if cycle.collector.manifest_ref() == Some(reference) {
-            return Ok(Some(true));
-        }
-        let (roots, _, frontier) = decode_paged_runtime_context(cycle.collector.context())?;
-        let view = decode_retained_view_ref(cycle.collector.context())?;
-        let final_view = decode_final_view_ref(cycle.collector.context())?;
-        let payload = reader.read_page(reference)?;
-        let retained = if context::is_context_page(&payload) {
-            if payload.get(4) == Some(&(ContextTag::View as u8)) {
-                context::contains_blob_page_ref(reader, view, reference)?
-                    || match final_view {
-                        Some(root) => context::contains_blob_page_ref(reader, root, reference)?,
-                        None => false,
-                    }
-            } else {
-                context::contains_page_ref(reader, roots, frontier, reference)?
-            }
-        } else {
-            cycle.collector.contains_page_ref(reader, reference)?
-        };
-        // Matches the history data predicate: newer manifests remain fenced.
-        Ok(Some(
-            retained
-                || (reference.kind == 1
-                    && cycle.anchor.is_none_or(|a| {
-                        (reference.epoch, reference.sequence)
-                            >= (a.reference.epoch, a.reference.sequence)
-                    })),
-        ))
-    }
 }
