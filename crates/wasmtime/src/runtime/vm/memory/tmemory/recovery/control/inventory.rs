@@ -340,6 +340,13 @@ pub(super) fn validate_endpoint(
         }
         for i in 0..h.entry_count {
             let e = view.log_block_entry(b.block, i)?;
+            #[cfg(test)]
+            crate::runtime::transaction::recovery_measurement::native(|n, valid| {
+                crate::runtime::transaction::recovery_measurement::increment(
+                    &mut n.endpoint_entry_visits,
+                    valid,
+                )
+            });
             ensure!(e.validate_crc32(), "endpoint log CRC mismatch");
             e.role()?;
             if covered {

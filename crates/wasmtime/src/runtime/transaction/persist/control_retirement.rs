@@ -176,6 +176,21 @@ impl TxDurableLog {
                                 true,
                             )?
                         {
+                            #[cfg(test)]
+                            protection_measurement::record(
+                                "control",
+                                "proven_obsolete_extent",
+                                SourceKey {
+                                    incarnation_high: incarnation.high,
+                                    incarnation_low: incarnation.low,
+                                    region,
+                                    chunk: block.block,
+                                    span_blocks: meta.chunk_blocks,
+                                    generation: meta.generation,
+                                },
+                                None,
+                                0,
+                            );
                             logs.push(ControlRetirementExtent {
                                 key: SourceKey {
                                     incarnation_high: incarnation.high,
@@ -216,6 +231,21 @@ impl TxDurableLog {
                                     generation,
                                     false,
                                 )? {
+                                    #[cfg(test)]
+                                    protection_measurement::record(
+                                        "control",
+                                        "blocked_uncovered_dependency",
+                                        SourceKey {
+                                            incarnation_high: incarnation.high,
+                                            incarnation_low: incarnation.low,
+                                            region,
+                                            chunk: block,
+                                            span_blocks: meta.chunk_blocks,
+                                            generation,
+                                        },
+                                        None,
+                                        0,
+                                    );
                                     continue;
                                 }
                                 data.push(ControlRetirementExtent {
@@ -239,11 +269,24 @@ impl TxDurableLog {
         }
         // Retire all obsolete LP metadata before any body it previously named.
         logs.extend(data.into_iter().filter(|candidate| {
-            !protected.contains(&(
+            let retained = protected.contains(&(
                 candidate.key.region,
                 candidate.key.chunk,
                 candidate.key.generation,
-            ))
+            ));
+            #[cfg(test)]
+            protection_measurement::record(
+                "control",
+                if retained {
+                    "blocked_selected_or_resident_source"
+                } else {
+                    "proven_obsolete_extent"
+                },
+                candidate.key,
+                None,
+                0,
+            );
+            !retained
         }));
         preparation.validate()?;
         Ok(ControlRetirementCursor {
@@ -292,16 +335,39 @@ impl TxDurableLog {
             if cursor.pending.is_none() {
                 cursor.pending = authority.try_begin(candidate.key)?;
                 if cursor.pending.is_none() {
+                    #[cfg(test)]
+                    protection_measurement::record(
+                        "control",
+                        "blocked_source_or_transition_guard",
+                        candidate.key,
+                        None,
+                        0,
+                    );
                     report.blocked = true;
                     break;
                 }
             }
             // Keep the exact token on every I/O error. A retry must stabilize
             // this same extent before the exclusion can ever be released.
-            let retired = self.storage.retire_control_extent(candidate)?;
+            let outcome = self.storage.retire_control_extent(candidate);
+            #[cfg(test)]
+            protection_measurement::record(
+                "control",
+                match &outcome {
+                    Ok(true) => "backend_retired",
+                    Ok(false) => "backend_refused",
+                    Err(_) => "backend_error_uncertain",
+                },
+                candidate.key,
+                None,
+                0,
+            );
+            let retired = outcome?;
             let token = cursor.pending.take().unwrap();
             if retired {
                 token.finish_committed()?;
+                #[cfg(test)]
+                protection_measurement::record("control", "retired", candidate.key, None, 0);
                 report.retired_bytes = report
                     .retired_bytes
                     .checked_add(

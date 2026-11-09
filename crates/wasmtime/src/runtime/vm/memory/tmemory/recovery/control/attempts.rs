@@ -277,6 +277,13 @@ impl ControlAttemptCursor {
                 "control attempt entry exceeds captured count"
             );
             let entry = view.log_block_entry(address.block, self.entry)?;
+            #[cfg(test)]
+            crate::runtime::transaction::recovery_measurement::native(|n, valid| {
+                crate::runtime::transaction::recovery_measurement::increment(
+                    &mut n.control_attempt_entry_visits,
+                    valid,
+                )
+            });
             ensure!(
                 entry.validate_crc32(),
                 "corrupt control seal/carrier log entry"

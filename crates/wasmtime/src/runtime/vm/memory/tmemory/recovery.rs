@@ -798,8 +798,12 @@ fn replay_streams_parallel(
         |scope| -> Result<RecoveryPhaseResult<Vec<(usize, StreamReplay)>>> {
             let mut handles = Vec::new();
             for range in recovery_partitions(streams.len(), worker_count) {
+                #[cfg(test)]
+                let observation = crate::runtime::transaction::recovery_measurement::token();
                 handles.push(scope.spawn(
                     move || -> Result<RecoveryWorkerBatch<Vec<(usize, StreamReplay)>>> {
+                        #[cfg(test)]
+                        let _observation = observation.enter();
                         let mut out = Vec::new();
                         for index in range {
                             out.push((
@@ -1224,10 +1228,14 @@ fn classify_recovered_winners_parallel(
         |scope| -> Result<RecoveryPhaseResult<Vec<(usize, RecoveredWinnerClassification)>>> {
             let mut handles = Vec::new();
             for range in recovery_partitions(winners.len(), worker_count) {
+                #[cfg(test)]
+                let observation = crate::runtime::transaction::recovery_measurement::token();
                 handles.push(scope.spawn(
                     move || -> Result<
                         RecoveryWorkerBatch<Vec<(usize, RecoveredWinnerClassification)>>,
                     > {
+                        #[cfg(test)]
+                        let _observation = observation.enter();
                         let mut out = Vec::new();
                         for index in range {
                             out.push((
@@ -1962,11 +1970,25 @@ fn replay_stream(
     ) {
         return Ok(replay);
     }
+    #[cfg(test)]
+    crate::runtime::transaction::recovery_measurement::native(|n, valid| {
+        crate::runtime::transaction::recovery_measurement::increment(
+            &mut n.ordinary_stream_visits,
+            valid,
+        )
+    });
     let mut pending: Option<PendingTransaction> = None;
 
     for &log_block in &stream.log_blocks {
         let entries = region.log_block_entries(log_block)?;
         for entry in entries {
+            #[cfg(test)]
+            crate::runtime::transaction::recovery_measurement::native(|n, valid| {
+                crate::runtime::transaction::recovery_measurement::increment(
+                    &mut n.ordinary_examined_entry_visits,
+                    valid,
+                )
+            });
             ensure!(
                 entry.validate_crc32(),
                 "transactional recovery found corrupt log entry in stream {} block {}",
@@ -1991,6 +2013,13 @@ fn replay_stream(
 
             if is_final_lp(entry) {
                 if entry.role()? != TxLogEntryRole::Gc {
+                    #[cfg(test)]
+                    crate::runtime::transaction::recovery_measurement::native(|n, valid| {
+                        crate::runtime::transaction::recovery_measurement::increment(
+                            &mut n.ordinary_application_commit_visits,
+                            valid,
+                        )
+                    });
                     replay.application_commits = replay
                         .application_commits
                         .checked_add(1)
@@ -2042,6 +2071,13 @@ fn replay_stream(
                         }
                     }
                     if committed.role()? == TxLogEntryRole::TObjectPub {
+                        #[cfg(test)]
+                        crate::runtime::transaction::recovery_measurement::native(|n, valid| {
+                            crate::runtime::transaction::recovery_measurement::increment(
+                                &mut n.publication_reduction_visits,
+                                valid,
+                            )
+                        });
                         let winner = RecoveryWinner {
                             logical_id: committed.logical_id,
                             version: committed.version,
@@ -2716,6 +2752,104 @@ mod tests {
     }
 
     #[test]
+    fn entry_observation_keeps_successful_bulk_retrieval_before_read_fault() {
+        use super::super::block_region::{BlockRegionBackend, RegionChunk};
+        use super::super::durable_log::{BlockMeta, StorageIncarnation};
+        struct ReadFault<'a> {
+            region: &'a VMemoryBlockRegion,
+            fail_at: usize,
+        }
+        impl BlockRegionBackend for ReadFault<'_> {
+            fn volatile_replay_incarnation(&self) -> Option<StorageIncarnation> {
+                BlockRegionBackend::volatile_replay_incarnation(self.region)
+            }
+            fn block_size(&self) -> usize {
+                self.region.block_size()
+            }
+            fn num_blocks(&self) -> usize {
+                self.region.num_blocks()
+            }
+            fn bytes_len(&self) -> usize {
+                self.region.bytes_len()
+            }
+            fn line_mark_count(&self) -> usize {
+                BlockRegionBackend::line_mark_count(self.region)
+            }
+            fn block_meta(&self, block: u32) -> Result<BlockMeta> {
+                BlockRegionBackend::block_meta(self.region, block)
+            }
+            fn alloc_chunk(&mut self, _: usize) -> Result<RegionChunk> {
+                unreachable!()
+            }
+            fn read(&self, offset: usize, len: usize) -> Result<Vec<u8>> {
+                ensure!(offset != self.fail_at, "observer injected entry read fault");
+                self.region.read(offset, len)
+            }
+            fn write(&mut self, _: usize, _: &[u8]) -> Result<()> {
+                unreachable!()
+            }
+            fn flush(&self, _: usize, _: usize) -> Result<()> {
+                unreachable!()
+            }
+            fn fence(&self) -> Result<()> {
+                unreachable!()
+            }
+        }
+        let mut region = sample_region_with_two_streams();
+        let discovered = discover_region(&region.view()).unwrap();
+        let block = discovered.streams[0].log_blocks[0];
+        let original = region.view().log_block_entry(block, 0).unwrap();
+        write_log_entries(&mut region, block, &[original, original]);
+        let fault = ReadFault {
+            region: &region,
+            fail_at: block as usize * BLOCK_SIZE
+                + size_of::<LogBlockHeader>()
+                + size_of::<TxLogEntry>(),
+        };
+        let view = BlockRegionBackendView::new(&fault);
+        let observation = crate::runtime::transaction::recovery_measurement::begin();
+        assert!(
+            view.log_block_entries(block)
+                .unwrap_err()
+                .to_string()
+                .contains("injected entry read fault")
+        );
+        assert_eq!(view.log_block_entry(block, 0).unwrap(), original);
+        let sample = observation.finish();
+        assert!(sample.valid);
+        assert_eq!(sample.native.ordinary_entry_visits, 1);
+        assert_eq!(sample.native.ordinary_examined_entry_visits, 0);
+        assert_eq!(sample.native.addressed_entry_visits, 1);
+        assert_eq!(sample.native.unique_physical_entries, 1);
+        assert_eq!(sample.native.repeated_physical_entry_visits, 1);
+        assert_eq!(sample.native.entry_crc_validations, 2);
+    }
+
+    #[test]
+    fn parallel_replay_observation_retains_failed_and_sibling_worker_work() {
+        let mut region = sample_region_with_two_streams();
+        let discovered = discover_region(&region.view()).unwrap();
+        assert_eq!(discovered.streams.len(), 2);
+        corrupt_log_entry_data_block(&mut region, discovered.streams[0].log_blocks[0], 0);
+        let observation = crate::runtime::transaction::recovery_measurement::begin();
+        let result = replay_streams_parallel(
+            &region.view(),
+            &discovered.streams,
+            &discovered.data_chunk_index,
+            2,
+            &relocations::RelocationIndex::default(),
+            None,
+        );
+        assert!(result.is_err());
+        let sample = observation.finish();
+        assert!(sample.valid);
+        assert_eq!(sample.native.ordinary_stream_visits, 2);
+        assert!(sample.native.ordinary_entry_visits >= 2);
+        assert!(sample.native.entry_crc_validations < sample.native.ordinary_entry_visits);
+        assert_eq!(sample.native.ordinary_application_commit_visits, 1);
+    }
+
+    #[test]
     fn parallel_stream_replay_matches_serial_recovery() {
         let mut region = VMemoryBlockRegion::new(64).unwrap();
         let type_layouts = TypeLayoutRegistry::default();
@@ -2758,6 +2892,7 @@ mod tests {
             false,
         );
 
+        let serial_observation = crate::runtime::transaction::recovery_measurement::begin();
         let serial = recover_region_with_options(
             &region.view(),
             type_layouts.clone(),
@@ -2766,6 +2901,8 @@ mod tests {
             },
         )
         .unwrap();
+        let serial_sample = serial_observation.finish();
+        let parallel_observation = crate::runtime::transaction::recovery_measurement::begin();
         let parallel = recover_region_with_options(
             &region.view(),
             type_layouts,
@@ -2774,6 +2911,27 @@ mod tests {
             },
         )
         .unwrap();
+        let parallel_sample = parallel_observation.finish();
+        assert!(serial_sample.valid && parallel_sample.valid);
+        assert!(parallel_sample.native.propagated_scope_entries > 0);
+        assert!(parallel_sample.native.ordinary_entry_visits > 0);
+        assert!(parallel_sample.native.ordinary_application_commit_visits > 0);
+        assert_eq!(
+            serial_sample.native.ordinary_entry_visits,
+            parallel_sample.native.ordinary_entry_visits
+        );
+        assert_eq!(
+            serial_sample.native.ordinary_application_commit_visits,
+            parallel_sample.native.ordinary_application_commit_visits
+        );
+        assert_eq!(
+            serial_sample.native.unique_physical_entries,
+            parallel_sample.native.unique_physical_entries
+        );
+        assert_eq!(
+            serial_sample.native.cursor_entry_visits,
+            parallel_sample.native.cursor_entry_visits
+        );
 
         assert_eq!(serial.next_stream_id, parallel.next_stream_id);
         assert_eq!(
@@ -3054,7 +3212,17 @@ mod tests {
     #[test]
     fn recovery_rejects_corrupt_non_final_log_entry() {
         let region = sample_region_with_corrupt_non_final_log_entry();
+        let observation = crate::runtime::transaction::recovery_measurement::begin();
         let err = recover_region_for_test(&region).unwrap_err();
+        let sample = observation.finish();
+        assert!(sample.valid);
+        assert!(sample.native.cursor_entry_visits > 0);
+        assert!(
+            sample.native.entry_crc_validations
+                < sample.native.cursor_entry_visits
+                    + sample.native.ordinary_entry_visits
+                    + sample.native.addressed_entry_visits
+        );
         assert!(err.to_string().contains("corrupt committed scan log entry"));
     }
 

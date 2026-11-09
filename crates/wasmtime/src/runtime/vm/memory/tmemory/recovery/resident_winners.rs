@@ -43,6 +43,13 @@ impl ResidentWinnerBuilder {
         original_block: u32,
         original_offset: u32,
     ) -> Result<()> {
+        #[cfg(test)]
+        crate::runtime::transaction::recovery_measurement::native(|n, valid| {
+            crate::runtime::transaction::recovery_measurement::increment(
+                &mut n.winner_reduction_attempts,
+                valid,
+            )
+        });
         ensure!(!self.poisoned, "resident recovery builder requires restart");
         let key = (winner.logical_id, winner.version);
         let candidate = Candidate {
@@ -69,6 +76,13 @@ impl ResidentWinnerBuilder {
         } else {
             self.candidates.insert(key, candidate);
         }
+        #[cfg(test)]
+        crate::runtime::transaction::recovery_measurement::native(|n, valid| {
+            crate::runtime::transaction::recovery_measurement::increment(
+                &mut n.winner_reduction_successes,
+                valid,
+            )
+        });
         Ok(())
     }
 

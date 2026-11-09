@@ -4351,3 +4351,30 @@ mod gc_access_tests {
 #[cfg(test)]
 #[path = "region_runtime/stream_allocator_tests.rs"]
 mod stream_allocator_tests;
+
+#[cfg(test)]
+impl TransactionRegionRuntime {
+    /// Hold host-boundary admission during an observation, passing a probe
+    /// which uses the already-held interlock (no nested gc_state lock).
+    /// Unlike retirement authority, this creates no intent or token.
+    pub(crate) fn with_protection_observation_for_test<T>(
+        &self,
+        observe: impl FnOnce(&dyn Fn(SourceKey) -> Result<bool>) -> Result<T>,
+    ) -> Result<T> {
+        let state = self.lock_gc_state()?;
+        ensure!(
+            !state.gc_active && state.active_user_commits == 0 && state.attached_stores == 1,
+            "protection observation requires one quiescent Store"
+        );
+        let probe = |key: SourceKey| {
+            key.validate()?;
+            match &state.source_leases {
+                Some(registry) => registry.span_blocks_retirement_for_test(key),
+                None => Ok(false),
+            }
+        };
+        let result = observe(&probe);
+        drop(state);
+        result
+    }
+}

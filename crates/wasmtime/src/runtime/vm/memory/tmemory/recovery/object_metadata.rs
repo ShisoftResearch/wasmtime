@@ -77,6 +77,13 @@ impl RecoveredObjectMetadata {
         let mut groups: BTreeMap<(u64, u32), (usize, &ObjectCandidate)> = BTreeMap::new();
         for (region_index, region) in self.regions.iter().enumerate() {
             for candidate in &region.candidates {
+                #[cfg(test)]
+                crate::runtime::transaction::recovery_measurement::native(|n, valid| {
+                    crate::runtime::transaction::recovery_measurement::increment(
+                        &mut n.candidate_visits,
+                        valid,
+                    )
+                });
                 ensure!(
                     candidate.region() == region.index,
                     "object candidate region mismatch"
@@ -125,6 +132,13 @@ impl RecoveredObjectMetadata {
         let mut eligible = BTreeMap::<(u64, u32), (usize, ObjectCandidate)>::new();
         for (region_index, region) in self.regions.iter().enumerate() {
             for candidate in &region.candidates {
+                #[cfg(test)]
+                crate::runtime::transaction::recovery_measurement::native(|n, valid| {
+                    crate::runtime::transaction::recovery_measurement::increment(
+                        &mut n.candidate_visits,
+                        valid,
+                    )
+                });
                 if !include(candidate)? {
                     continue;
                 }
@@ -212,7 +226,21 @@ impl RecoveredObjectMetadata {
             .reader
             .as_ref()
             .context("object record requires mapped recovery storage")?;
+        #[cfg(test)]
+        crate::runtime::transaction::recovery_measurement::native(|n, valid| {
+            crate::runtime::transaction::recovery_measurement::increment(
+                &mut n.hydration_attempts,
+                valid,
+            )
+        });
         let mut winner = candidate.validate_materialize(&BlockRegionBackendView::new(backend))?;
+        #[cfg(test)]
+        crate::runtime::transaction::recovery_measurement::native(|n, valid| {
+            crate::runtime::transaction::recovery_measurement::increment(
+                &mut n.hydration_successes,
+                valid,
+            )
+        });
         let block_base = u32::try_from(region.byte_base / BLOCK_SIZE)?;
         adjust_block_id(
             &mut winner.data_block,

@@ -437,3 +437,111 @@ fn check_resident_source(
 
 #[cfg(all(test, unix))]
 mod tests;
+
+#[cfg(test)]
+impl TransactionState {
+    /// Native selected durable PGC root from the owned backend's read-only
+    /// recovery scan, never the collector's potentially in-flight RAM root.
+    pub(crate) fn protection_selected_manifest_for_test(&self) -> Result<Option<GcPageRef>> {
+        let mut selected = None;
+        ensure!(
+            self.durable_log
+                .with_recovered_region_snapshot(&mut |recovered, _| {
+                    selected = recovered.gc_manifest;
+                    Ok(())
+                })?,
+            "native selected-manifest snapshot unavailable"
+        );
+        Ok(selected)
+    }
+
+    pub(crate) fn protection_e_winners_for_test(
+        &self,
+    ) -> Result<Vec<crate::runtime::vm::RecoveredObjectWinner>> {
+        let retained = self
+            .gc_capture
+            .as_ref()
+            .and_then(|c| c.retained_view.as_ref())
+            .or_else(|| {
+                self.paged_gc.as_ref().and_then(|c| {
+                    // E bodies cease to be protected after F, or after
+                    // exclusive trace/resident cleanup has completed.
+                    if !c.finalized
+                        || !c.collector.complete()
+                        || !c.cleanup.done
+                        || !c.resident_done
+                    {
+                        c.retained_view.as_ref()
+                    } else {
+                        None
+                    }
+                })
+            });
+        match retained {
+            Some(view) => view.protection_winners_for_test(),
+            None => Ok(Vec::new()),
+        }
+    }
+
+    /// Same authority used by WholeDead: no false result before completed mark
+    /// and resident cleanup. `None` is unknown, never proof of obsolescence.
+    pub(crate) fn protection_retain_object_for_test(
+        &self,
+        reader: &mut GcPageReader,
+        id: u64,
+    ) -> Result<Option<bool>> {
+        let Some(cycle) = &self.paged_gc else {
+            return Ok(None);
+        };
+        if !cycle.finalized
+            || !cycle.collector.complete()
+            || !cycle.cleanup.done
+            || !cycle.resident_done
+        {
+            return Ok(None);
+        }
+        Ok(Some(
+            id >= cycle.collector.view().birth_frontier
+                || cycle.collector.contains_live(reader, id)?,
+        ))
+    }
+
+    pub(crate) fn protection_pgc_for_test(
+        &self,
+        reader: &mut GcPageReader,
+        reference: GcPageRef,
+    ) -> Result<Option<bool>> {
+        let Some(cycle) = &self.paged_gc else {
+            return Ok(None);
+        };
+        if cycle.collector.manifest_ref() == Some(reference) {
+            return Ok(Some(true));
+        }
+        let (roots, _, frontier) = decode_paged_runtime_context(cycle.collector.context())?;
+        let view = decode_retained_view_ref(cycle.collector.context())?;
+        let final_view = decode_final_view_ref(cycle.collector.context())?;
+        let payload = reader.read_page(reference)?;
+        let retained = if context::is_context_page(&payload) {
+            if payload.get(4) == Some(&(ContextTag::View as u8)) {
+                context::contains_blob_page_ref(reader, view, reference)?
+                    || match final_view {
+                        Some(root) => context::contains_blob_page_ref(reader, root, reference)?,
+                        None => false,
+                    }
+            } else {
+                context::contains_page_ref(reader, roots, frontier, reference)?
+            }
+        } else {
+            cycle.collector.contains_page_ref(reader, reference)?
+        };
+        // Matches the history data predicate: newer manifests remain fenced.
+        Ok(Some(
+            retained
+                || (reference.kind == 1
+                    && cycle.anchor.is_none_or(|a| {
+                        (reference.epoch, reference.sequence)
+                            >= (a.reference.epoch, a.reference.sequence)
+                    })),
+        ))
+    }
+}

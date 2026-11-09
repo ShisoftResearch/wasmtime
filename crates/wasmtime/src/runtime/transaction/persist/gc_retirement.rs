@@ -295,6 +295,18 @@ pub(super) fn retire_history_in_region<R: DurableRegionStorage>(
                     .region
                     .gc_retire_generation(cursor.block, meta.generation, true)?
                 {
+                    #[cfg(test)]
+                    observe_retirement(
+                        "pgc_history",
+                        "retired",
+                        log.storage_incarnation,
+                        cursor.region,
+                        cursor.block,
+                        meta.generation,
+                        meta.chunk_blocks,
+                        None,
+                        0,
+                    );
                     result.retired_log_blocks.push(cursor.block);
                 }
                 cursor.next_block(1)?;
@@ -326,14 +338,30 @@ pub(super) fn retire_history_in_region<R: DurableRegionStorage>(
             // The caller's completed, stable dependency cut can prove orphaned
             // page images obsolete even above the selected manifest sequence.
             // Future manifest publications still require independent discovery.
-            if (reference.kind == 1
+            let retained = (reference.kind == 1
                 && (reference.epoch, reference.sequence)
                     >= (
                         cursor.anchor.reference.epoch,
                         cursor.anchor.reference.sequence,
                     ))
-                || retain(reference)?
-            {
+                || retain(reference)?;
+            #[cfg(test)]
+            observe_retirement(
+                "pgc_history",
+                if retained {
+                    "blocked_pgc_dependency_or_newer_manifest"
+                } else {
+                    "proven_obsolete_record"
+                },
+                log.storage_incarnation,
+                cursor.region,
+                cursor.block,
+                meta.generation,
+                meta.chunk_blocks,
+                Some(cursor.offset as u64),
+                u64::from(reference.len),
+            );
+            if retained {
                 cursor.next_block(meta.chunk_blocks)?;
                 continue;
             }
@@ -365,6 +393,18 @@ pub(super) fn retire_history_in_region<R: DurableRegionStorage>(
                 && entry.data_block < cursor.block + meta.chunk_blocks
                 && entry.data_block_generation() == meta.generation
             {
+                #[cfg(test)]
+                observe_retirement(
+                    "pgc_history",
+                    "blocked_surviving_log_pointer",
+                    log.storage_incarnation,
+                    cursor.region,
+                    cursor.block,
+                    meta.generation,
+                    meta.chunk_blocks,
+                    None,
+                    0,
+                );
                 cursor.next_block(meta.chunk_blocks)?;
             }
             continue;
@@ -373,7 +413,32 @@ pub(super) fn retire_history_in_region<R: DurableRegionStorage>(
             .region
             .gc_retire_generation(cursor.block, meta.generation, false)?
         {
+            #[cfg(test)]
+            observe_retirement(
+                "pgc_history",
+                "retired",
+                log.storage_incarnation,
+                cursor.region,
+                cursor.block,
+                meta.generation,
+                meta.chunk_blocks,
+                None,
+                0,
+            );
             result.retired_data_chunks.push(cursor.block);
+        } else {
+            #[cfg(test)]
+            observe_retirement(
+                "pgc_history",
+                "backend_refused",
+                log.storage_incarnation,
+                cursor.region,
+                cursor.block,
+                meta.generation,
+                meta.chunk_blocks,
+                None,
+                0,
+            );
         }
         cursor.next_block(meta.chunk_blocks)?;
     }
@@ -409,6 +474,18 @@ pub(super) fn retire_objects_in_region<R: DurableRegionStorage>(
         // Recovery's relocation prepass needs final endpoints until a later
         // application/redirect checkpoint supersedes those dependencies.
         if header.stream_id == (0x4000_0000 | GC_COPY_STREAM) {
+            #[cfg(test)]
+            observe_retirement(
+                "whole_dead",
+                "blocked_recovery_copy_stream",
+                log.storage_incarnation,
+                cursor.region,
+                cursor.block,
+                meta.generation,
+                meta.chunk_blocks,
+                None,
+                0,
+            );
             cursor.block += meta.chunk_blocks;
             cursor.offset = 0;
             continue;
@@ -447,6 +524,22 @@ pub(super) fn retire_objects_in_region<R: DurableRegionStorage>(
             } else {
                 true
             };
+            #[cfg(test)]
+            observe_retirement(
+                "whole_dead",
+                if refused {
+                    "retain_record"
+                } else {
+                    "proven_obsolete_record"
+                },
+                log.storage_incarnation,
+                cursor.region,
+                cursor.block,
+                meta.generation,
+                meta.chunk_blocks,
+                Some(cursor.offset as u64),
+                (end - cursor.offset) as u64,
+            );
             cursor.offset = end;
             if !refused {
                 continue;
@@ -461,8 +554,22 @@ pub(super) fn retire_objects_in_region<R: DurableRegionStorage>(
                 generation: meta.generation,
             };
             let Some(retired) = retire_candidate(authority, key, || {
-                log.region
-                    .gc_retire_generation(cursor.block, meta.generation, false)
+                let result = log
+                    .region
+                    .gc_retire_generation(cursor.block, meta.generation, false);
+                #[cfg(test)]
+                protection_measurement::record(
+                    "whole_dead",
+                    match &result {
+                        Ok(true) => "backend_retired",
+                        Ok(false) => "backend_refused",
+                        Err(_) => "backend_error_uncertain",
+                    },
+                    key,
+                    None,
+                    0,
+                );
+                result
             })?
             else {
                 result.blocked = true;
@@ -488,6 +595,14 @@ fn retire_candidate(
     retire: impl FnOnce() -> Result<bool>,
 ) -> Result<Option<bool>> {
     let Some(token) = authority.try_begin(key)? else {
+        #[cfg(test)]
+        protection_measurement::record(
+            "whole_dead",
+            "blocked_source_or_transition_guard",
+            key,
+            None,
+            0,
+        );
         return Ok(None);
     };
     // No gc_state/registry mutex is held during I/O. The actual exclusion token
@@ -495,6 +610,8 @@ fn retire_candidate(
     let retired = retire()?;
     if retired {
         token.finish_committed()?;
+        #[cfg(test)]
+        protection_measurement::record("whole_dead", "retired", key, None, 0);
     } else {
         token.finish_rejected()?;
     }
@@ -503,3 +620,35 @@ fn retire_candidate(
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+#[path = "../protection_measurement.rs"]
+pub(crate) mod protection_measurement;
+
+#[cfg(test)]
+fn observe_retirement(
+    path: &'static str,
+    decision: &'static str,
+    incarnation: StorageIncarnation,
+    region: u32,
+    block: u32,
+    generation: u32,
+    span_blocks: u32,
+    offset: Option<u64>,
+    record_bytes: u64,
+) {
+    protection_measurement::record(
+        path,
+        decision,
+        SourceKey {
+            incarnation_high: incarnation.high,
+            incarnation_low: incarnation.low,
+            region,
+            chunk: block,
+            generation,
+            span_blocks,
+        },
+        offset,
+        record_bytes,
+    );
+}

@@ -86,6 +86,8 @@ struct Emitting {
     began: bool,
     final_lp: ReplayPosition,
     ordinal: u64,
+    #[cfg(test)]
+    application: bool,
 }
 
 /// Ordinary publication provenance, known before emitting any transaction
@@ -166,6 +168,13 @@ enum ReadResult {
 
 impl CommittedStreamCursor {
     pub(crate) fn new(incarnation: StorageIncarnation, stream: u32) -> Self {
+        #[cfg(test)]
+        crate::runtime::transaction::recovery_measurement::native(|n, valid| {
+            crate::runtime::transaction::recovery_measurement::increment(
+                &mut n.cursor_instances,
+                valid,
+            )
+        });
         Self {
             incarnation,
             stream,
@@ -456,6 +465,17 @@ impl CommittedStreamCursor {
                     if is_final_lp(entry) {
                         transaction.final_lp = Some(position);
                         emit(pending.take().unwrap())?;
+                        #[cfg(test)]
+                        if entry.role()? != TxLogEntryRole::Gc {
+                            crate::runtime::transaction::recovery_measurement::native(
+                                |n, valid| {
+                                    crate::runtime::transaction::recovery_measurement::increment(
+                                        &mut n.classified_application_commit_visits,
+                                        valid,
+                                    )
+                                },
+                            );
+                        }
                     }
                 }
                 ReadResult::BlockEnd => {}
@@ -522,6 +542,22 @@ impl CommittedStreamCursor {
                         txid: output.txid,
                         after: output.after,
                     })?;
+                    #[cfg(test)]
+                    crate::runtime::transaction::recovery_measurement::native(|n, valid| {
+                        crate::runtime::transaction::recovery_measurement::increment(
+                            &mut n.cursor_commit_visits,
+                            valid,
+                        )
+                    });
+                    #[cfg(test)]
+                    if output.application {
+                        crate::runtime::transaction::recovery_measurement::native(|n, valid| {
+                            crate::runtime::transaction::recovery_measurement::increment(
+                                &mut n.cursor_application_commit_visits,
+                                valid,
+                            )
+                        });
+                    }
                     self.safe_position = Some(output.after);
                     self.pending = None;
                     self.emitting = None;
@@ -542,6 +578,17 @@ impl CommittedStreamCursor {
                                     ordinal: output.ordinal,
                                 },
                             })?;
+                            #[cfg(test)]
+                            if entry.role()? == TxLogEntryRole::TObjectPub {
+                                crate::runtime::transaction::recovery_measurement::native(
+                                    |n, valid| {
+                                        crate::runtime::transaction::recovery_measurement::increment(
+                                            &mut n.cursor_publication_visits,
+                                            valid,
+                                        )
+                                    },
+                                );
+                            }
                             output.ordinal = output
                                 .ordinal
                                 .checked_add(1)
@@ -594,6 +641,8 @@ impl CommittedStreamCursor {
                             began: false,
                             final_lp: position,
                             ordinal: 0,
+                            #[cfg(test)]
+                            application: entry.role()? != TxLogEntryRole::Gc,
                         });
                     }
                 }
@@ -730,6 +779,18 @@ impl CommittedStreamCursor {
             crc32: u32_at(24),
             entry_meta: u32_at(28),
         };
+        #[cfg(test)]
+        crate::runtime::transaction::recovery_measurement::entry(
+            (
+                [position.incarnation.high, position.incarnation.low],
+                position.stream,
+                position.block,
+                position.generation,
+                position.entry,
+            ),
+            true,
+            entry.validate_crc32(),
+        );
         ensure!(entry.validate_crc32(), "corrupt committed scan log entry");
         entry.role()?;
         read.entry += 1;

@@ -306,6 +306,8 @@ pub(crate) fn recover_selected(
                                     TxLogEntryRole::TObjectPub => {
                                         // Root/size/object bodies are selected by their typed
                                         // global reducers, never by this physical inventory.
+                                        #[cfg(test)]
+                                        crate::runtime::transaction::recovery_measurement::native(|n, valid| crate::runtime::transaction::recovery_measurement::increment(&mut n.publication_reduction_visits, valid));
                                         winners.push(RecoveryWinner {
                                             logical_id: entry.logical_id,
                                             version: entry.version,
@@ -347,6 +349,8 @@ pub(crate) fn recover_selected(
                                     *n = n
                                         .checked_add(1)
                                         .context("selected application count overflow")?;
+                                    #[cfg(test)]
+                                    crate::runtime::transaction::recovery_measurement::native(|n, valid| crate::runtime::transaction::recovery_measurement::increment(&mut n.selected_application_commit_visits, valid));
                                 }
                             }
                         }

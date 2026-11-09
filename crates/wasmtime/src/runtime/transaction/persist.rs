@@ -32,6 +32,8 @@ pub(crate) use source::ObjectSourceRef;
 mod gc_pages;
 pub(crate) use gc_pages::*;
 mod gc_retirement;
+#[cfg(test)]
+pub(crate) use gc_retirement::protection_measurement;
 pub(crate) use gc_retirement::*;
 mod gc_copy;
 pub(crate) use gc_copy::*;

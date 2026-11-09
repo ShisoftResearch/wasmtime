@@ -139,8 +139,16 @@ fn certified_partial_block_preserves_whole_mixed_tail_without_reading_covered_lp
     assert!(closed.validate(&r.view(), 0).is_err());
     let idx = index(vec![b]);
     let start = grant(closed, CertifiedResume::RetainedBoundary);
+    let observation = crate::runtime::transaction::recovery_measurement::begin();
     let mut c = CommittedStreamCursor::from_certified_start(&r.view(), 0, &idx, &start).unwrap();
     let (status, events) = finish(&mut c, &r, &idx);
+    let sample = observation.finish();
+    assert!(sample.valid);
+    assert_eq!(sample.native.cursor_entry_visits, 4);
+    assert_eq!(sample.native.unique_physical_entries, 2);
+    assert_eq!(sample.native.repeated_physical_entry_visits, 2);
+    assert_eq!(sample.native.cursor_application_commit_visits, 1);
+    assert_eq!(sample.native.cursor_publication_visits, 1);
     assert_eq!(status, ScanStatus::Exhausted);
     let publications = events
         .iter()

@@ -22,13 +22,19 @@ use std::time::Instant;
 
 #[path = "durable_gc_interruption_measurement_tests/history.rs"]
 mod history;
+#[path = "durable_gc_interruption_measurement_tests/protection.rs"]
+mod protection;
+#[path = "durable_gc_interruption_measurement_tests/protection_capture.rs"]
+mod protection_capture;
 
 const PREFIX: &str = "WASMTIME_GC_INTERRUPT_";
 const CHILD: &str = "runtime::transaction::durable_gc_interruption_measurement_tests::durable_gc_interruption_child";
 const EXIT_MARK: i32 = 73;
 const EXIT_RECOVERY: i32 = 74;
 const EXIT_BATCH: i32 = 75;
+const EXIT_PHASE: i32 = 76;
 const CASES: [&str; 3] = ["chain", "shared-cycle", "largearray"];
+const PHASE_CUTS: [&str; 4] = ["closing", "sealed", "relocated", "retired"];
 
 fn setting<T: FromStr>(name: &str, default: &str) -> Result<T> {
     let key = format!("{PREFIX}{name}");
@@ -53,6 +59,9 @@ struct Settings {
     mvcc_interleaving: bool,
     churn_rounds: usize,
     history_every_batches: u64,
+    min_work_per_exit: u64,
+    gc_budget: String,
+    phase_cuts: Vec<String>,
 }
 impl Settings {
     fn read() -> Result<Self> {
@@ -66,6 +75,14 @@ impl Settings {
             mvcc_interleaving: setting("MVCC_INTERLEAVING", "false")?,
             churn_rounds: setting("CHURN_ROUNDS", "4")?,
             history_every_batches: setting("HISTORY_EVERY_BATCHES", "32")?,
+            min_work_per_exit: setting("MIN_WORK_PER_EXIT", "1")?,
+            gc_budget: setting("GC_BUDGET", "stress")?,
+            phase_cuts: setting::<String>("PHASE_CUTS", "")?
+                .split(',')
+                .map(str::trim)
+                .filter(|part| !part.is_empty())
+                .map(str::to_owned)
+                .collect(),
         };
         ensure!(
             s.nodes >= 2 && s.nodes <= (i32::MAX - 10000) as usize,
@@ -76,11 +93,11 @@ impl Settings {
             "invalid ARRAY_LEN"
         );
         ensure!(
-            s.restarts > 0
-                && s.reuse_rounds > 0
+            s.reuse_rounds > 0
                 && s.log_blocks > 0
                 && s.max_calls > 0
-                && s.history_every_batches > 0,
+                && s.history_every_batches > 0
+                && s.min_work_per_exit > 0,
             "counts must be positive"
         );
         ensure!(
@@ -90,6 +107,30 @@ impl Settings {
         ensure!(
             s.churn_rounds > 0 && s.churn_rounds <= 10000,
             "CHURN_ROUNDS must be 1..=10000"
+        );
+        ensure!(
+            matches!(s.gc_budget.as_str(), "stress" | "normal"),
+            "GC_BUDGET must be stress or normal"
+        );
+        ensure!(
+            s.phase_cuts
+                .iter()
+                .enumerate()
+                .all(|(i, phase)| PHASE_CUTS.contains(&phase.as_str())
+                    && !s.phase_cuts[..i].contains(phase)),
+            "PHASE_CUTS must be distinct supported phases"
+        );
+        ensure!(
+            s.phase_cuts.windows(2).all(|pair| PHASE_CUTS
+                .iter()
+                .position(|p| *p == pair[0])
+                .unwrap()
+                < PHASE_CUTS.iter().position(|p| *p == pair[1]).unwrap()),
+            "PHASE_CUTS must follow closing,sealed,relocated,retired order"
+        );
+        ensure!(
+            !s.phase_cuts.iter().any(|p| p == "closing" || p == "sealed") || s.mvcc_interleaving,
+            "closing/sealed cuts require MVCC interleaving"
         );
         Ok(s)
     }
@@ -104,7 +145,13 @@ impl Settings {
 
 // Both arms use the same graph, one-slice API budget and durability policy.
 // Small work units keep a real Marking checkpoint available for planned exits.
-fn gc_config() -> TransactionPersistentGcConfig {
+fn gc_config(s: &Settings) -> TransactionPersistentGcConfig {
+    if s.gc_budget == "normal" {
+        return TransactionPersistentGcConfig {
+            max_slices: Some(1),
+            ..Default::default()
+        };
+    }
     TransactionPersistentGcConfig {
         slice_bytes: 256,
         slice_work: 1,
@@ -118,7 +165,19 @@ fn gc_config() -> TransactionPersistentGcConfig {
 fn configured_gc(s: &Settings) -> TransactionPersistentGcConfig {
     TransactionPersistentGcConfig {
         interleave_transactions: s.mvcc_interleaving,
-        ..gc_config()
+        ..gc_config(s)
+    }
+}
+
+fn runtime_finalization(store: &Store<()>) -> (bool, bool) {
+    #[cfg(feature = "transaction-mvcc")]
+    {
+        store.transaction_state().retained_gc_closing_for_test()
+    }
+    #[cfg(not(feature = "transaction-mvcc"))]
+    {
+        let _ = store;
+        (false, false)
     }
 }
 
@@ -547,6 +606,7 @@ fn observe(store: &Store<()>, directory: &Path) -> Result<Value> {
         .recover_region_snapshot()?
         .context("owned recovery snapshot missing")?;
     let history = history::observe(&mut reader, recovered.gc_manifest)?;
+    let protection = protection_capture::observe(store)?;
     let mut checkpoint = Value::Null;
     if let Some(reference) = recovered.gc_manifest {
         let mut collector =
@@ -569,21 +629,31 @@ fn observe(store: &Store<()>, directory: &Path) -> Result<Value> {
             .chunks_exact(8)
             .map(|b| u64::from_le_bytes(b.try_into().unwrap()))
             .collect::<Vec<_>>();
+        let final_union_sealed = context[253] == 1;
         let view = collector.view();
+        let next_pending = collector.next_pending(&mut reader)?;
+        let pending_cursor = match next_pending {
+            Some(object_id) => Some(json!({"object_id": object_id,
+                "cursor": collector.pending_cursor_for_test(&mut reader, object_id)?
+                    .context("pending object has no checkpoint cursor")?})),
+            None => None,
+        };
         checkpoint = json!({"manifest_ref": reference.encode().to_vec(), "epoch": r.epoch, "sequence": r.sequence, "phase": format!("{:?}", r.phase),
             "root_cursor": r.root_cursor, "discovered": r.discovered, "pending": r.pending, "work": r.work,
-            "next_pending_id": collector.next_pending(&mut reader)?,
+            "next_pending_id": next_pending, "next_pending_cursor": pending_cursor,
+            "final_union_sealed": final_union_sealed,
             "birth_frontier": view.birth_frontier, "generation": view.generation, "publication_cut": view.publication_cut,
             "captured_root_ids": roots, "captured_root_count": count, "frontier_context_bytes": blob_len(&mut reader, frontier)?,
-            "per_object_scan_cursors": null,
-            "scope": "selected committed PGC manifest recovered through paged reader; root cursor/work are committed; individual object cursor API unavailable"});
+            "scope": "selected committed PGC manifest recovered through paged reader; committed root/work plus the next pending object's durable scan cursor, not a census of all object cursors"});
     }
     let control = recovered.selected_control.as_ref().map(|selected| json!({
         "birth_stream_floor": selected.birth_floor(), "carried_root_facts": selected.roots().count(),
         "captured_streams": selected.streams().count(),
         "scope": "validated selected control authority; birth floor is a stream allocation floor, not a count of live objects"}));
+    let (runtime_closing, runtime_sealed) = runtime_finalization(store);
     Ok(
-        json!({"physical": totals, "block_generations": blocks, "checkpoint": checkpoint, "history": history,
+        json!({"physical": totals, "block_generations": blocks, "checkpoint": checkpoint, "history": history, "protection": protection,
+        "runtime_closing": runtime_closing, "runtime_finalized": runtime_sealed,
         "persistent_root_object_ids": recovered.root_object_ids, "selected_control": control,
         "application_frontier": recovered.application_frontier,
         "forgotten_application_commits": recovered.forgotten_application_commits,
@@ -696,11 +766,14 @@ fn drive(
     module: &Module,
     oracle: &mut Value,
     instance: &mut Option<Instance>,
+    phase_cut: Option<&str>,
 ) -> Result<Value> {
     let initial_churn = oracle["extras"].as_array().map_or(0, Vec::len);
     let before = observe(store, directory)?;
     let base = &before["checkpoint"];
     let initial_work = base["work"].as_u64().unwrap_or(0);
+    let tracing = super::trace_measurement::begin();
+    let retiring = super::persist::protection_measurement::begin();
     let mut epoch = if base["phase"] == "Complete" {
         None
     } else {
@@ -730,21 +803,42 @@ fn drive(
             && !r.complete
             && r.durable_batches > 0
             && oracle["extras"].as_array().map_or(0, Vec::len) < s.churn_rounds
+            && (!interrupt || oracle["extras"].as_array().map_or(0, Vec::len) == initial_churn)
         {
             churn(store, module, directory, ledger, label, s, oracle, instance)?;
         }
+        let (closing, sealed) = runtime_finalization(store);
+        let phase_reached = match phase_cut {
+            Some("closing") => closing,
+            Some("sealed") => sealed,
+            Some("relocated") => r.copied_objects > 0,
+            Some("retired") => r.control_retired_bytes > 0 || !r.reclaimed_chunks.is_empty(),
+            None => false,
+            Some(_) => bail!("unsupported phase cut"),
+        };
         if interrupt {
             ensure!(
                 !r.complete,
                 "cycle finished before planned exit; increase NODES/ARRAY_LEN or reduce RESTARTS"
             );
         }
-        if r.durable_batches > 0 || r.complete {
+        if r.durable_batches > 0 || r.complete || phase_reached {
+            let possible_mark_exit = interrupt
+                && store
+                    .transaction_state()
+                    .committed_gc_progress_for_test()
+                    .is_some_and(|(phase, work, pending)| {
+                        phase == super::durable_gc::GcPhase::Marking
+                            && pending > 0
+                            && work > initial_work
+                            && work - initial_work >= s.min_work_per_exit
+                    });
             // A complete physical history census grows with retained history.
             // Sample it during ordinary driving; planned exits and completion
             // always capture the exact current checkpoint and physical image.
-            if !interrupt
+            if !possible_mark_exit
                 && !r.complete
+                && !phase_reached
                 && totals.batches != r.durable_batches
                 && totals.batches - observed_batch < s.history_every_batches
             {
@@ -763,6 +857,17 @@ fn drive(
                 "totals": totals.json(), "snapshot": after}),
             )?;
             let checkpoint = &after["checkpoint"];
+            if phase_reached {
+                ensure!(!r.complete, "phase cut reached only after cycle completion");
+                return Ok(
+                    json!({"totals": totals.json(), "before": before, "after": after,
+                    "incomplete_marking": false, "cut_phase": phase_cut,
+                    "cut_report": {"transactions_allowed":r.transactions_allowed,
+                        "copied_objects":r.copied_objects,"copied_bytes":r.copied_bytes,
+                        "control_retired_bytes":r.control_retired_bytes,"reclaimed_chunks":r.reclaimed_chunks},
+                    "trace":tracing.finish(),"retirement_measurement":retiring.finish()}),
+                );
+            }
             if interrupt
                 && (!s.mvcc_interleaving
                     || initial_churn == s.churn_rounds
@@ -774,14 +879,14 @@ fn drive(
                 && checkpoint["pending"].as_u64().is_some_and(|n| n > 0)
                 && checkpoint["work"]
                     .as_u64()
-                    .is_some_and(|n| n > initial_work)
+                    .is_some_and(|n| n > initial_work && n - initial_work >= s.min_work_per_exit)
             {
                 ensure!(
                     checkpoint["epoch"].as_u64() == epoch,
                     "selected checkpoint epoch differs"
                 );
                 return Ok(
-                    json!({"totals": totals.json(), "before": before, "after": after, "incomplete_marking": true}),
+                    json!({"totals": totals.json(), "before": before, "after": after, "incomplete_marking": true, "trace": tracing.finish(), "retirement_measurement": retiring.finish()}),
                 );
             }
             if r.complete {
@@ -793,7 +898,7 @@ fn drive(
                     "cycle completed before churn admission"
                 );
                 return Ok(
-                    json!({"totals": totals.json(), "before": before, "after": after, "incomplete_marking": false}),
+                    json!({"totals": totals.json(), "before": before, "after": after, "incomplete_marking": false, "trace": tracing.finish(), "retirement_measurement": retiring.finish()}),
                 );
             }
         }
@@ -819,6 +924,7 @@ fn interrupt_mark_batch(
             && checkpoint["sequence"].as_u64().is_some_and(|n| n > 0),
         "batch cut requires a prior committed incomplete marking batch"
     );
+    let attempt_before = protection_capture::attempt_snapshot(store)?;
     let pin = StorageBackingPin::open_existing(&directory.join("log"))?;
     let _fault = inject_mapping_io_fault(
         pin.key().clone(),
@@ -826,6 +932,8 @@ fn interrupt_mark_batch(
         1,
         MappingIoFaultTiming::After,
     );
+    let tracing = super::trace_measurement::begin();
+    let retiring = super::persist::protection_measurement::begin();
     let mut totals = Totals::default();
     for _ in 0..s.max_calls {
         let start = Instant::now();
@@ -870,9 +978,34 @@ fn interrupt_mark_batch(
                 ] {
                     ensure!(after[key] == before[key], "batch cut changed {key}");
                 }
+                let attempt_after = protection_capture::attempt_snapshot(store)?;
+                let images = protection::failed_attempt(&attempt_before, &attempt_after, true)
+                    .map_err(|e| crate::format_err!("{e}"))?;
+                ensure!(
+                    attempt_before.published == attempt_after.published,
+                    "failed marking attempt changed PGC publication identities"
+                );
+                let produced = attempt_after.images.difference(&attempt_before.images)
+                    .map(|image| json!({"incarnation": [image.extent.incarnation.0, image.extent.incarnation.1],
+                        "region": image.extent.region, "chunk": image.extent.chunk,
+                        "generation": image.extent.generation, "offset": image.offset,
+                        "bytes": image.bytes, "digest": image.digest,
+                        "published": attempt_after.published.contains(image)}))
+                    .collect::<Vec<_>>();
+                let failed_images = json!({"format": "pgc-failed-attempt-v1", "exact": images.exact,
+                    "isolated_append_only": true,
+                    "inventory_complete": attempt_before.inventory_complete && attempt_after.inventory_complete,
+                    "publications_complete": attempt_before.publications_complete && attempt_after.publications_complete,
+                    "produced_record_bytes": images.produced_bytes,
+                    "produced_published_record_bytes": images.produced_published_bytes,
+                    "produced_unpublished_record_bytes": images.produced_unpublished_bytes,
+                    "produced_publication_unknown_record_bytes": images.produced_publication_unknown_bytes,
+                    "preexisting_newly_published_record_bytes": images.preexisting_newly_published_bytes,
+                    "disappeared_record_bytes": images.disappeared_bytes, "produced": produced,
+                    "scope": "validated PGC images produced by this isolated append-only marking attempt; excludes allocator headers and non-PGC records; unpublished does not imply reclaimable"});
                 let checks = verify(store, oracle, s, case, false)?;
                 return Ok(
-                    json!({"record": "batch_cut", "before": before, "snapshot": after,
+                    json!({"record": "batch_cut", "before": before, "snapshot": after, "trace": tracing.finish(), "failed_attempt_images": failed_images, "retirement_measurement": retiring.finish(),
                     "successful_call_totals": totals.json(), "attempted_gc_calls": totals.calls + 1,
                     "failed_call": {"error": error, "gc_api_ns": elapsed,
                         "durable_metadata_bytes": null, "slices": null, "durable_batches": null},
@@ -1077,7 +1210,12 @@ fn durable_gc_interruption_child() -> Result<()> {
         emit(&mut ledger, attempt)?;
         std::process::exit(EXIT_BATCH);
     }
-    if stage == "mark_exit" || stage == "complete" {
+    if stage == "mark_exit" || stage == "complete" || stage.starts_with("phase_") {
+        let phase = stage.strip_prefix("phase_");
+        ensure!(
+            phase.is_none_or(|p| s.phase_cuts.iter().any(|q| q == p)),
+            "phase child target not configured"
+        );
         let progress = drive(
             &mut store,
             &directory,
@@ -1088,6 +1226,7 @@ fn durable_gc_interruption_child() -> Result<()> {
             &module,
             &mut oracle,
             &mut instance,
+            phase,
         )?;
         let checks = verify(&store, &oracle, &s, &case, stage == "complete")?;
         if stage == "complete" {
@@ -1095,10 +1234,13 @@ fn durable_gc_interruption_child() -> Result<()> {
         }
         emit(
             &mut ledger,
-            json!({"record": stage, "label": label, "progress": progress, "validation": checks}),
+            json!({"record": if phase.is_some() {"phase_exit"} else {stage.as_str()}, "label": label, "progress": progress, "validation": checks}),
         )?;
         if stage == "mark_exit" {
             std::process::exit(EXIT_MARK);
+        }
+        if phase.is_some() {
+            std::process::exit(EXIT_PHASE);
         }
     } else if stage == "prepare_recovery_cut" {
         guest_verify(&mut store, &module, &s, &case, &mut instance)?;
@@ -1160,6 +1302,7 @@ fn child(
         "verify" => "final_reopen",
         "recovery_cut" => "recovery_interruption",
         "prepare_recovery_cut" => "pending_publication_exit",
+        stage if stage.starts_with("phase_") => "phase_exit",
         stage => stage,
     };
     ensure!(
@@ -1210,6 +1353,7 @@ fn primary_summary(rows: &[Value], case: &str, arm: &str) -> Result<Value> {
                 .context("failed-call timing overflow")?;
         }
         if row["record"] == "mark_exit"
+            || row["record"] == "phase_exit"
             || row["record"] == "complete"
             || row["record"] == "batch_cut"
         {
@@ -1314,14 +1458,17 @@ fn durable_gc_interruption_measurements() -> Result<()> {
     let run = tempfile::tempdir_in(&parent)?;
     let recovery_cut: bool = setting("RECOVERY_CUT", "true")?;
     let mark_batch_cut: bool = setting("MARK_BATCH_CUT", "false")?;
+    let budget = configured_gc(&s);
     emit(
         &mut ledger,
-        json!({"record": "run", "format": "transaction-gc-interruption-v3",
+        json!({"record": "run", "format": "transaction-gc-interruption-v4",
         "cases": cases, "nodes": s.nodes, "array_len": s.array_len, "restarts": s.restarts,
         "reuse_rounds": s.reuse_rounds, "log_blocks": s.log_blocks, "max_calls": s.max_calls,
-        "gc": {"slice_bytes": 256, "slice_work": 1, "slices_per_batch": 8, "metadata_work": 8, "max_slices": 1},
+        "gc": {"slice_bytes": budget.slice_bytes, "slice_work": budget.slice_work, "slices_per_batch": budget.slices_per_batch, "metadata_work": budget.metadata_work, "max_slices": budget.max_slices}, "gc_budget": s.gc_budget, "min_work_per_exit": s.min_work_per_exit,
         "test_binary": std::env::current_exe()?.to_string_lossy(), "storage_parent": parent.to_string_lossy(),
         "debug_assertions": cfg!(debug_assertions), "transaction_mvcc": cfg!(feature = "transaction-mvcc"),
+        "native_coverage": super::recovery_measurement::coverage(),
+        "phase_cuts": s.phase_cuts,
         "runner_provenance": setting::<String>("PROVENANCE", "unspecified")?,
         "mark_batch_cut": mark_batch_cut, "mvcc_interleaving": s.mvcc_interleaving, "churn_rounds": s.churn_rounds, "history_every_batches": s.history_every_batches,
         "mark_batch_interruption": if mark_batch_cut { "requested: first native FenceData After during each post-mark-exit attempt" } else { "not_covered: MARK_BATCH_CUT=false" },
@@ -1357,6 +1504,19 @@ fn durable_gc_interruption_measurements() -> Result<()> {
                             EXIT_BATCH,
                         )?;
                     }
+                }
+            }
+            if arm == "interrupted" {
+                for (index, phase) in s.phase_cuts.iter().enumerate() {
+                    child(
+                        &directory,
+                        &path,
+                        case,
+                        arm,
+                        &format!("phase_{phase}"),
+                        index,
+                        EXIT_PHASE,
+                    )?;
                 }
             }
             child(&directory, &path, case, arm, "complete", s.restarts, 0)?;
@@ -1443,7 +1603,7 @@ fn durable_gc_interruption_measurements() -> Result<()> {
     }
     emit(
         &mut ledger,
-        json!({"record": "complete", "format": "transaction-gc-interruption-v3"}),
+        json!({"record": "complete", "format": "transaction-gc-interruption-v4"}),
     )?;
     Ok(())
 }

@@ -388,3 +388,17 @@ mod tests;
 #[cfg(all(test, feature = "cranelift", feature = "gc", feature = "wat", unix))]
 #[path = "retained_view/image_tests.rs"]
 mod image_tests;
+
+#[cfg(test)]
+impl RetainedGraphView {
+    /// Immutable E physical descriptors. Does not prepare/copy or acquire pins.
+    pub(crate) fn protection_winners_for_test(
+        &self,
+    ) -> Result<Vec<crate::runtime::vm::RecoveredObjectWinner>> {
+        self.inventory
+            .versions()
+            .keys()
+            .map(|&id| Ok(self.inventory.source(id)?.describe()?.winner))
+            .collect()
+    }
+}

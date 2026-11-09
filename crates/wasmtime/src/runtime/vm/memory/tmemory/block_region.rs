@@ -3022,9 +3022,31 @@ impl<'a> BlockRegionBackendView<'a> {
             .block_offset(start_block)?
             .checked_add(size_of::<LogBlockHeader>())
             .context("transactional log block entry area overflow")?;
-        for _ in 0..entry_count {
+        for _entry_index in 0..entry_count {
             let bytes = self.backend.read(offset, size_of::<TxLogEntry>())?;
-            entries.push(decode_tx_log_entry(bytes)?);
+            let entry = decode_tx_log_entry(bytes)?;
+            #[cfg(test)]
+            if crate::runtime::transaction::recovery_measurement::is_active() {
+                match (self.replay_incarnation(), self.block_meta(start_block)) {
+                    (Ok(inc), Ok(meta)) => {
+                        crate::runtime::transaction::recovery_measurement::entry(
+                            (
+                                [inc.high, inc.low],
+                                header.stream_id,
+                                start_block,
+                                meta.generation,
+                                _entry_index as u32,
+                            ),
+                            false,
+                            entry.validate_crc32(),
+                        )
+                    }
+                    _ => crate::runtime::transaction::recovery_measurement::native(|_, valid| {
+                        *valid = false
+                    }),
+                }
+            }
+            entries.push(entry);
             offset = offset
                 .checked_add(size_of::<TxLogEntry>())
                 .context("transactional log block entry offset overflow")?;
@@ -3046,7 +3068,28 @@ impl<'a> BlockRegionBackendView<'a> {
             .checked_add(size_of::<LogBlockHeader>())
             .and_then(|offset| offset.checked_add(index as usize * size_of::<TxLogEntry>()))
             .context("addressed log entry offset overflow")?;
-        decode_tx_log_entry(self.backend.read(offset, size_of::<TxLogEntry>())?)
+        let entry = decode_tx_log_entry(self.backend.read(offset, size_of::<TxLogEntry>())?)?;
+        #[cfg(test)]
+        if crate::runtime::transaction::recovery_measurement::is_active() {
+            match (self.replay_incarnation(), self.block_meta(start_block)) {
+                (Ok(inc), Ok(meta)) => {
+                    crate::runtime::transaction::recovery_measurement::addressed_entry(
+                        (
+                            [inc.high, inc.low],
+                            header.stream_id,
+                            start_block,
+                            meta.generation,
+                            index,
+                        ),
+                        entry.validate_crc32(),
+                    )
+                }
+                _ => crate::runtime::transaction::recovery_measurement::native(|_, valid| {
+                    *valid = false
+                }),
+            }
+        }
+        Ok(entry)
     }
 
     fn last_stream_log_entry(

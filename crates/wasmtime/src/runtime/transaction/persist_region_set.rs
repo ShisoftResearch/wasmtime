@@ -343,7 +343,11 @@ where
             for (index, region) in self.regions.iter().enumerate() {
                 let placement = self.region_placement(index).cloned();
                 let options = self.region_recovery_options(index);
+                #[cfg(test)]
+                let observation = super::recovery_measurement::token();
                 handles.push(scope.spawn(move || -> Result<_> {
+                    #[cfg(test)]
+                    let _observation = observation.enter();
                     let started = std::time::Instant::now();
                     if let Some(cpu_set) = placement.and_then(|placement| placement.cpu_set) {
                         pin_current_thread(cpu_set.as_slice()).with_context(|| {

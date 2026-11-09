@@ -5455,6 +5455,12 @@ impl TransactionState {
     pub(crate) fn durable_gc_page_reader(&self) -> Result<persist::GcPageReader> {
         self.durable_log.gc_page_reader()
     }
+    #[cfg(test)]
+    pub(super) fn committed_gc_progress_for_test(&self) -> Option<(durable_gc::GcPhase, u64, u64)> {
+        self.paged_gc
+            .as_ref()
+            .map(|cycle| cycle.collector.committed_progress_for_test())
+    }
 
     #[cfg(test)]
     pub(crate) fn durable_gc_log_for_test(&self) -> &TxDurableLog {

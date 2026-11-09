@@ -246,6 +246,13 @@ impl NonobjectMetadata {
         result
     }
     fn insert(&mut self, key: Key, version: u32, evidence: Evidence) -> Result<()> {
+        #[cfg(test)]
+        crate::runtime::transaction::recovery_measurement::native(|n, valid| {
+            crate::runtime::transaction::recovery_measurement::increment(
+                &mut n.nonobject_reduction_visits,
+                valid,
+            )
+        });
         if let Some(previous) = self.groups.get(&(key, version)) {
             // Ordinary equality includes final LP, ordinal, incarnation, region,
             // entry position and full entry including generation. Same bytes or
@@ -259,6 +266,13 @@ impl NonobjectMetadata {
         } else {
             self.groups.insert((key, version), evidence);
         }
+        #[cfg(test)]
+        crate::runtime::transaction::recovery_measurement::native(|n, valid| {
+            crate::runtime::transaction::recovery_measurement::increment(
+                &mut n.nonobject_reduction_successes,
+                valid,
+            )
+        });
         Ok(())
     }
     /// Nonconsuming local selection for standalone recovery. Keep all groups
@@ -348,6 +362,13 @@ impl SelectedNonobjectMetadata {
     ) -> Result<NonobjectFacts> {
         let mut facts = NonobjectFacts::default();
         for (key, version, evidence) in self.selected {
+            #[cfg(test)]
+            crate::runtime::transaction::recovery_measurement::native(|n, valid| {
+                crate::runtime::transaction::recovery_measurement::increment(
+                    &mut n.nonobject_materialization_attempts,
+                    valid,
+                )
+            });
             match evidence {
                 Evidence::CarriedRoot { roots, .. } => {
                     let Key::Root(key) = key else {
@@ -373,6 +394,13 @@ impl SelectedNonobjectMetadata {
                 }
                 Evidence::Ordinary(origin) => route(&origin, key, version, &mut facts)?,
             }
+            #[cfg(test)]
+            crate::runtime::transaction::recovery_measurement::native(|n, valid| {
+                crate::runtime::transaction::recovery_measurement::increment(
+                    &mut n.nonobject_materialization_successes,
+                    valid,
+                )
+            });
         }
         Ok(facts)
     }

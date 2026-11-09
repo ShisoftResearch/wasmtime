@@ -606,3 +606,56 @@ mod execution_owner_lifetime_tests {
         Ok(())
     }
 }
+
+#[cfg(test)]
+impl SourceLeaseRegistry {
+    /// Read-only counterpart of try_begin_retirement's refusal checks. Includes
+    /// global capacity/serial exhaustion, not merely overlapping reader leases.
+    /// Does not reserve a cell, change serials, or create/drop an intent.
+    pub(crate) fn span_blocks_retirement_for_test(&self, key: SourceKey) -> Result<bool> {
+        key.validate()?;
+        let state = self.lock()?;
+        Ok(state.next_serial == u64::MAX
+            || state
+                .leases
+                .iter()
+                .flatten()
+                .any(|lease| lease.key.overlaps_validated(key))
+            || state
+                .intents
+                .iter()
+                .flatten()
+                .any(|intent| intent.key.overlaps_validated(key))
+            || state.intents.iter().all(Option::is_some))
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn protection_probe_covers_readers_intents_and_capacity_without_mutation() -> Result<()> {
+    let registry = SourceLeaseRegistry::new(2, 1)?;
+    let a = SourceKey {
+        incarnation_high: 1,
+        incarnation_low: 2,
+        region: 0,
+        chunk: 3,
+        span_blocks: 2,
+        generation: 1,
+    };
+    let b = SourceKey { chunk: 20, ..a };
+    assert!(!registry.span_blocks_retirement_for_test(a)?);
+    let lease = registry.acquire(a)?;
+    assert!(registry.span_blocks_retirement_for_test(SourceKey { generation: 9, ..a })?);
+    assert!(!registry.span_blocks_retirement_for_test(b)?);
+    drop(lease);
+    let token = registry.try_begin_retirement(a)?.unwrap();
+    assert!(registry.span_blocks_retirement_for_test(a)?);
+    assert!(
+        registry.span_blocks_retirement_for_test(b)?,
+        "full intent table blocks unrelated candidates too"
+    );
+    token.finish_rejected()?;
+    assert!(!registry.span_blocks_retirement_for_test(a)?);
+    assert!(!registry.span_blocks_retirement_for_test(b)?);
+    Ok(())
+}

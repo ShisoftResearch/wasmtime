@@ -344,7 +344,7 @@ fn link(bytes: &[u8], out: &mut Vec<GcPageRef>) -> Result<()> {
 }
 
 /// Explicit format walk: never treat arbitrary payload bytes as references.
-fn dependencies(bytes: &[u8]) -> Result<Vec<GcPageRef>> {
+pub(super) fn dependencies(bytes: &[u8]) -> Result<Vec<GcPageRef>> {
     let b = checked_frame(bytes)?;
     let mut out = Vec::new();
     match &b[..4] {

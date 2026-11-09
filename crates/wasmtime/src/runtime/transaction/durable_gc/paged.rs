@@ -580,6 +580,23 @@ impl PagedDurableGc {
     fn entry(&self, store: &mut impl GcPageStore, id: u64) -> Result<Entry> {
         Ok(self.working_leaf(store, id >> 8)?.entries[id as usize & 255])
     }
+    #[cfg(test)]
+    pub(crate) fn pending_cursor_for_test(
+        &self,
+        store: &mut impl GcPageStore,
+        id: u64,
+    ) -> Result<Option<u64>> {
+        let entry = self.entry(store, id)?;
+        Ok(entry.pending().then_some(entry.cursor))
+    }
+    #[cfg(test)]
+    pub(crate) fn committed_progress_for_test(&self) -> (GcPhase, u64, u64) {
+        (
+            self.committed.phase,
+            self.committed.work,
+            self.committed.pending,
+        )
+    }
     fn install(&mut self, store: &mut impl GcPageStore, id: u64, entry: Entry) -> Result<()> {
         let key = id >> 8;
         let slot = if let Some(i) = self.dirty_slot(key) {
@@ -822,6 +839,15 @@ impl PagedDurableGc {
                 ScanRead::Yield => unreachable!(),
             }
             self.working.work = add(self.working.work, work)?;
+            #[cfg(test)]
+            crate::runtime::transaction::trace_measurement::record(
+                self.working.epoch,
+                self.working.view,
+                self.working.work,
+                work,
+                bytes,
+                source.is_none(),
+            );
             self.changed = true;
             used.edges += 1;
             used.bytes += bytes;

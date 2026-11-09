@@ -12,8 +12,8 @@ use super::carriers::CarrierScanCursor;
 pub(crate) use super::certified_start::CertifiedPrefixStart;
 use super::inventory::{PhysicalInventory, PhysicalStream};
 use super::*;
-mod forget;
 mod empty_pgc;
+mod forget;
 mod v4;
 use crate::runtime::transaction::PersistentRootKey;
 use crate::runtime::transaction::persist::gc_control::*;
@@ -223,6 +223,27 @@ pub(crate) struct ValidatedControlBundle {
     selected_carriers: Vec<super::attempts::AttemptEntry>,
 }
 impl ValidatedControlBundle {
+    /// Observation-only selected control closure. Each tuple identifies the
+    /// publisher region, exact committed LP, and its data record pointer.
+    /// This exposes existing selection; it grants no new recovery authority.
+    /// Callers expand the data pointer through stable block metadata to obtain
+    /// the complete data chunk extent, retaining the entry's data generation.
+    #[cfg(test)]
+    pub(crate) fn protection_refs_for_test(&self) -> Vec<(u32, ReplayPosition, TxLogEntry)> {
+        let region = self.envelope.id.scope.region;
+        core::iter::once((
+            region,
+            self.selected_seal.position,
+            self.selected_seal.entry,
+        ))
+        .chain(
+            self.selected_carriers
+                .iter()
+                .map(|carrier| (region, carrier.position, carrier.entry)),
+        )
+        .collect()
+    }
+
     /// The caller keeps all mapped views stable for this entire operation.
     /// No decoded envelope or caller boolean can construct this type.
     pub(crate) fn read_selected(

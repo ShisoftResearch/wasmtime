@@ -56,6 +56,8 @@ mod region_runtime;
 pub(crate) mod reopen;
 mod retained_view;
 mod state;
+#[cfg(test)]
+mod trace_measurement;
 pub(crate) mod type_layout;
 mod visibility;
 mod wasmtime_layout;

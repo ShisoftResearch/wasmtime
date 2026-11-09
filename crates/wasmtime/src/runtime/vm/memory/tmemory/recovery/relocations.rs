@@ -362,6 +362,13 @@ impl ObjectCandidate {
         &self,
         view: &BlockRegionBackendView<'_>,
     ) -> Result<RecoveredObjectWinner> {
+        #[cfg(test)]
+        crate::runtime::transaction::recovery_measurement::native(|n, valid| {
+            crate::runtime::transaction::recovery_measurement::increment(
+                &mut n.materialization_attempts,
+                valid,
+            )
+        });
         ensure!(
             match self.ordinary_origin() {
                 Some(origin) =>
@@ -412,6 +419,13 @@ impl ObjectCandidate {
         // Validate the entire selected ordinary extent as well as its first
         // block. Classification supplies the checked object identity/length.
         validate_gc_record_blocks(view, selected, usize::try_from(materialized.record_len)?)?;
+        #[cfg(test)]
+        crate::runtime::transaction::recovery_measurement::native(|n, valid| {
+            crate::runtime::transaction::recovery_measurement::increment(
+                &mut n.materialization_successes,
+                valid,
+            )
+        });
         Ok(materialized)
     }
 }

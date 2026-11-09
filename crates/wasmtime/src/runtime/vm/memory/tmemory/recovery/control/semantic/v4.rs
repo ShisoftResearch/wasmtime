@@ -108,6 +108,8 @@ impl ValidatedControlBundle {
                             let h = view.log_block_header(b.block)?;
                             for i in 0..h.entry_count {
                                 let e = view.log_block_entry(b.block, i)?;
+            #[cfg(test)]
+            crate::runtime::transaction::recovery_measurement::native(|n, valid| crate::runtime::transaction::recovery_measurement::increment(&mut n.supersession_entry_visits, valid));
                                 ensure!(
                                     e.role()? == TxLogEntryRole::Gc
                                         && e.logical_id <= through_epoch,
