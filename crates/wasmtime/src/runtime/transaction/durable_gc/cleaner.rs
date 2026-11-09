@@ -10,6 +10,7 @@
 //! Backend allocation/retirement metadata scans are synchronous and excluded
 //! from any claim of bounded allocator latency. No original/copy body cache.
 
+use super::super::copy_batch::{GcCopyBatch, PendingGcCopy, same_expected_source};
 use super::super::object_table::MappedChunkScope;
 use super::super::persist::{
     GcCopyCertificate, GcCopyContext, GcCopyScope, GcMixedRetirementCursor, GcObjectChunkRead,
@@ -168,6 +169,7 @@ pub(crate) struct MixedChunkCleaner {
     chunks: GcObjectChunkScanCursor,
     phase: Phase,
     cleanup_scope: Option<MappedChunkScope>,
+    pending: GcCopyBatch,
 }
 
 impl MixedChunkCleaner {
@@ -177,11 +179,12 @@ impl MixedChunkCleaner {
             chunks: GcObjectChunkScanCursor::default(),
             phase: Phase::Select,
             cleanup_scope: None,
+            pending: GcCopyBatch::default(),
         }
     }
 
     pub(crate) fn complete(&self) -> bool {
-        matches!(self.phase, Phase::Done)
+        matches!(self.phase, Phase::Done) && self.pending.is_empty()
     }
     pub(crate) fn requires_replay(&self) -> bool {
         matches!(self.phase, Phase::Poisoned)
@@ -224,6 +227,31 @@ impl MixedChunkCleaner {
             // to reuse/delete its destination or continue source retirement.
             let phase = core::mem::replace(&mut self.phase, Phase::Poisoned);
             let remaining = work - report.work;
+            let boundary = matches!(
+                &phase,
+                Phase::ReleaseCaches { .. } | Phase::Retire { .. } | Phase::Done
+            );
+            let other_scope = match &phase {
+                Phase::Publish { decision, .. } => self
+                    .pending
+                    .needs_flush_for(GcCopyScope::of(decision.expected)),
+                _ => false,
+            };
+            if !self.pending.is_empty() && (self.pending.is_full() || boundary || other_scope) {
+                let committed = self.pending.publish(log, context, runtime, objects, || {
+                    #[cfg(test)]
+                    check_fault(FaultPoint::AfterDurableCommit)?;
+                    Ok(())
+                })?;
+                report.copied_objects += u64::try_from(committed.len())?;
+                report.copied_bytes += committed
+                    .iter()
+                    .map(|c| u64::from(c.replacement.len))
+                    .sum::<u64>();
+                report.work += 1;
+                self.phase = phase;
+                continue;
+            }
             match phase {
                 Phase::Select => {
                     let scan = log.next_gc_object_chunk(&mut self.chunks, remaining)?;
@@ -459,10 +487,9 @@ impl MixedChunkCleaner {
                     let source = copy.source_proof().clone();
                     let kind = source.kind();
                     let provenance = context.prepare_source(copy.source, kind)?;
-                    let serial = context
-                        .max_serial(GcCopyScope::of(copy.source))
-                        .checked_add(1)
-                        .context("GC copy certificate serial exhausted")?;
+                    let serial = self
+                        .pending
+                        .next_serial(context, GcCopyScope::of(copy.source))?;
                     let decision = GcCopyCertificate {
                         serial,
                         epoch: self.epoch,
@@ -502,16 +529,13 @@ impl MixedChunkCleaner {
                         same_expected_source(&current, &expected),
                         "cleaner expected source changed before durable publication"
                     );
-                    log.publish_gc_copy_certificate(decision, &source, &destination)?;
-                    #[cfg(test)]
-                    check_fault(FaultPoint::AfterDurableCommit)?;
-                    context.note_committed(decision)?;
-                    let installed = runtime
-                        .apply_committed_persistent_relocation(&expected, replacement)?
-                        .context("committed relocation requires resident source replay")?;
-                    objects.install_persistent_object_directory_entry(installed)?;
-                    report.copied_objects += 1;
-                    report.copied_bytes += u64::from(decision.replacement.len);
+                    self.pending.stage(PendingGcCopy {
+                        expected,
+                        certificate: decision,
+                        source,
+                        destination,
+                        replacement,
+                    })?;
                     report.work += 1;
                     self.phase = Phase::Scan {
                         chunk,
@@ -617,25 +641,6 @@ fn entry_names_record(
         .as_ref()
         .context("authoritative cleaner object has no source")?;
     scope.names_record(source, reference)
-}
-
-fn same_expected_source(
-    current: &PersistentObjectDirectoryEntry,
-    expected: &PersistentObjectDirectoryEntry,
-) -> bool {
-    match (&current.record_source, &expected.record_source) {
-        (Some(a), Some(b)) => {
-            current.object_id == expected.object_id
-                && current.record_version == expected.record_version
-                && current.directory_version == expected.directory_version
-                && current.kind == expected.kind
-                && current.type_layout_id == expected.type_layout_id
-                && current.runtime_type_index == expected.runtime_type_index
-                && a.location == b.location
-                && alloc::sync::Arc::ptr_eq(&a.mapped_source, &b.mapped_source)
-        }
-        _ => false,
-    }
 }
 
 #[cfg(all(test, target_os = "linux"))]

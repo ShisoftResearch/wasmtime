@@ -734,6 +734,287 @@ fn durable_gc_public_retries_unpublished_copy_without_changing_aliases() -> Resu
     exercise_mixed_chunk_gc(Some(MixedGcFault::CopyWrite))
 }
 
+#[test]
+fn durable_gc_public_replays_entire_control_group_after_partial_alias_install() -> Result<()> {
+    exercise_partial_group_install(false)
+}
+
+#[test]
+fn durable_gc_public_replays_entire_mixed_group_after_partial_alias_install() -> Result<()> {
+    exercise_partial_group_install(true)
+}
+
+fn exercise_partial_group_install(mixed: bool) -> Result<()> {
+    use super::persist::{
+        GC_RELOCATION_STREAM, GcCopyCertificate, GcObjectValidation, RecoveredGcRecord,
+    };
+    use crate::runtime::vm::TxDataRecordHeader;
+    use crate::runtime::vm::block_region::{capture_copy_certificates, discover_streams};
+    // The small case leaves two live nodes in the ordinary writable tail, so
+    // control preparation copies them. The large case puts adjacent survivors
+    // in a sealed object-only chunk and exercises the mixed cleaner instead.
+    let wat = r#"(module
+      (type $N (tstruct (field (mut i32))))
+      (type $A (tarray (mut (tref null $N))))
+      (pglobal $array (mut (tref null $A)) (tref.null $A))
+      (pglobal $first (mut (tref null $N)) (tref.null $N))
+      (pglobal $second (mut (tref null $N)) (tref.null $N))
+      (tfunc (export "seed") (param $count i32)
+        (local $a (tref null $A)) (local $i i32)
+        (local.set $a (tarray.new $A (tref.null $N) (local.get $count)))
+        (loop $fill
+          (tarray.set $A (tref.cast_write (local.get $a)) (local.get $i)
+            (tstruct.new $N (local.get $i)))
+          (local.set $i (i32.add (local.get $i) (i32.const 1)))
+          (br_if $fill (i32.lt_u (local.get $i) (local.get $count))))
+        (tglobal.set $array (local.get $a)))
+      (tfunc (export "prune") (param $index i32)
+        (tglobal.set $first
+          (tarray.get $A (tref.cast_read (tglobal.get $array)) (local.get $index)))
+        (tglobal.set $second
+          (tarray.get $A (tref.cast_read (tglobal.get $array))
+            (i32.add (local.get $index) (i32.const 1))))
+        (tglobal.set $array (tref.null $A)))
+      (tfunc (export "get0") (result (tref null $N)) (tglobal.get $first))
+      (tfunc (export "get1") (result (tref null $N)) (tglobal.get $second))
+      (tfunc (export "value0") (result i32)
+        (tstruct.get $N 0 (tref.cast_read (tglobal.get $first))))
+      (tfunc (export "value1") (result i32)
+        (tstruct.get $N 0 (tref.cast_read (tglobal.get $second))))
+      (tfunc (export "set") (param $value i32)
+        (tstruct.set $N 0 (tref.cast_write (tglobal.get $first)) (local.get $value))
+        (tstruct.set $N 0 (tref.cast_write (tglobal.get $second))
+          (i32.add (local.get $value) (i32.const 1))))
+      (tfunc (export "read") (param (tref null $N)) (result i32)
+        (tstruct.get $N 0 (tref.cast_read (local.get 0))))
+      (tfunc (export "same0") (param (tref null $N)) (result i32)
+        (tref.eq (local.get 0) (tglobal.get $first)))
+      (tfunc (export "same1") (param (tref null $N)) (result i32)
+        (tref.eq (local.get 0) (tglobal.get $second))))"#;
+    let mut config = Config::new();
+    config.wasm_gc(true).retain_wasm_bytecode(true);
+    let engine = Engine::new(&config)?;
+    let module = Module::new(&engine, wat)?;
+    let directory = tempfile::tempdir()?;
+    let memory = directory.path().join("memory");
+    let log_path = directory.path().join("log");
+    let initial_value = if mixed { 12000 } else { 0 };
+    {
+        let mut store = Store::new(&engine, ());
+        store.create_transaction_storage(&module, &memory, &log_path, 256)?;
+        let instance = Instance::new(&mut store, &module, &[])?;
+        instance
+            .get_typed_func::<i32, ()>(&mut store, "seed")?
+            .call(&mut store, if mixed { 20000 } else { 2 })?;
+        instance
+            .get_typed_func::<i32, ()>(&mut store, "prune")?
+            .call(&mut store, initial_value)?;
+        let mut references = Vec::new();
+        for export in ["get0", "get1"] {
+            let mut scope = RootScope::new(&mut store);
+            references.push(
+                instance
+                    .get_typed_func::<(), Option<TransactionAnyRef>>(&mut scope, export)?
+                    .call(&mut scope, ())?
+                    .unwrap()
+                    .to_owned_rooted(&mut scope)?,
+            );
+        }
+        let runtime = store
+            .transaction_state()
+            .shared_region_runtime
+            .clone()
+            .unwrap();
+        let mut roots = Vec::new();
+        let mut cursor = None;
+        while let Some((key, id)) = runtime.next_persistent_root(cursor)? {
+            roots.push(id);
+            cursor = Some((key, id));
+        }
+        assert_eq!(roots.len(), 2);
+        let before = roots
+            .iter()
+            .map(|id| {
+                runtime
+                    .persistent_object_directory_entry(*id)?
+                    .context("missing source")
+            })
+            .collect::<Result<Vec<_>>>()?;
+        let aliases = roots
+            .iter()
+            .map(|id| {
+                store
+                    .transaction_object_table_mut()
+                    .transaction_ref_handle_for_object_id(*id)
+            })
+            .collect::<Result<Vec<_>>>()?;
+        {
+            let _fault = super::copy_batch::fail_after_install_for_test(1);
+            let error = store
+                .transaction_persistent_gc(small_slices(None))
+                .expect_err("partial group installation must fail maintenance");
+            assert!(
+                format!("{error:#}").contains("injected partial GC copy group installation"),
+                "{error:#}"
+            );
+        }
+        // Exactly one member reached RAM, but the same physical LP committed
+        // both. Neither source may have been reclaimed on this error path.
+        let mut changed = 0;
+        for old in &before {
+            let current = runtime
+                .persistent_object_directory_entry(old.object_id)?
+                .unwrap();
+            changed += usize::from(
+                current.record_source.as_ref().unwrap().location
+                    != old.record_source.as_ref().unwrap().location,
+            );
+        }
+        assert_eq!(
+            changed, 1,
+            "fault must interrupt a genuine multi-object installation"
+        );
+        let log = &store.transaction_state().durable_log;
+        let entries = log.log_entries_for_test(GC_RELOCATION_STREAM);
+        assert_eq!(entries.len(), 1, "both decisions must share one LP");
+        let certificates = log.gc_page_reader()?.with_region_view(0, |view| {
+            let entry = entries[0];
+            let at = entry.data_block as usize * view.block_size() + entry.data_offset as usize;
+            let header = TxDataRecordHeader::from_bytes(view.read(at, 24)?)?;
+            let record = RecoveredGcRecord::decode_record(
+                &view.read(at, 24 + header.payload_len as usize)?,
+                GC_RELOCATION_STREAM,
+                entry,
+            )?;
+            let group = GcCopyCertificate::decode_group(&record.payload)?;
+            assert_eq!(group.len(), 2);
+            assert_eq!(
+                capture_copy_certificates(view, 0, &discover_streams(view)?)?,
+                group
+            );
+            Ok(group)
+        })?;
+        assert_eq!(
+            certificates[0].expected.chunk,
+            certificates[1].expected.chunk
+        );
+        for certificate in &certificates {
+            assert!(
+                roots
+                    .iter()
+                    .any(|id| id.object_index == certificate.expected.object)
+            );
+            let mut source = GcObjectValidation::from_reference(certificate.expected, false)?;
+            while !log.validate_gc_object_step(&mut source, 256, 1)?.done {}
+            source.finish()?;
+        }
+        assert!(
+            instance
+                .get_typed_func::<i32, ()>(&mut store, "set")?
+                .call(&mut store, 99)
+                .is_err()
+        );
+        // No explicit replay or directory repair: the next public maintenance
+        // call must recover every committed decision, including the member
+        // missing from the helper's returned/accounted certificate vector.
+        let completed = store.transaction_persistent_gc(small_slices(None))?;
+        assert!(completed.complete);
+        assert!(!completed.reclaimed_chunks.is_empty());
+        for certificate in &certificates {
+            let mut stale = GcObjectValidation::from_reference(certificate.expected, false)?;
+            assert!(
+                store
+                    .transaction_state()
+                    .durable_log
+                    .validate_gc_object_step(&mut stale, 256, 1)
+                    .is_err(),
+                "completed replay must permit physical reclamation of every old source"
+            );
+        }
+        for (index, id) in roots.iter().copied().enumerate() {
+            let current = runtime.persistent_object_directory_entry(id)?.unwrap();
+            let certificate = certificates
+                .iter()
+                .find(|c| c.expected.object == id.object_index)
+                .unwrap();
+            assert_eq!(
+                current.record_source.as_ref().unwrap().location.data_block,
+                certificate.replacement.block
+            );
+            assert_eq!(
+                current.record_source.as_ref().unwrap().location.data_offset,
+                certificate.replacement.offset
+            );
+            assert_eq!(current.record_version, before[index].record_version);
+            assert_eq!(current.directory_version, before[index].directory_version);
+            assert_eq!(
+                store
+                    .transaction_object_table_mut()
+                    .object_id_for_transaction_ref_handle(aliases[index])?,
+                id
+            );
+        }
+        {
+            let mut scope = RootScope::new(&mut store);
+            for (index, reference) in references.iter().enumerate() {
+                let alias = reference.to_rooted(&mut scope)?;
+                assert_eq!(
+                    instance
+                        .get_typed_func::<Option<TransactionAnyRef>, i32>(&mut scope, "read")?
+                        .call(&mut scope, Some(alias))?,
+                    initial_value + index as i32
+                );
+                assert_eq!(
+                    instance
+                        .get_typed_func::<Option<TransactionAnyRef>, i32>(
+                            &mut scope,
+                            ["same0", "same1"][index]
+                        )?
+                        .call(&mut scope, Some(alias))?,
+                    1
+                );
+            }
+            instance
+                .get_typed_func::<i32, ()>(&mut scope, "set")?
+                .call(&mut scope, 31000)?;
+            for (index, reference) in references.iter().enumerate() {
+                let alias = reference.to_rooted(&mut scope)?;
+                assert_eq!(
+                    instance
+                        .get_typed_func::<Option<TransactionAnyRef>, i32>(&mut scope, "read")?
+                        .call(&mut scope, Some(alias))?,
+                    31000 + index as i32
+                );
+            }
+        }
+    }
+    let mut reopened = Store::new(&engine, ());
+    reopened.open_transaction_storage(&module, &memory, &log_path)?;
+    let instance = Instance::new(&mut reopened, &module, &[])?;
+    for (index, export) in ["value0", "value1"].into_iter().enumerate() {
+        assert_eq!(
+            instance
+                .get_typed_func::<(), i32>(&mut reopened, export)?
+                .call(&mut reopened, ())?,
+            31000 + index as i32
+        );
+    }
+    assert!(
+        reopened
+            .transaction_persistent_gc(small_slices(None))?
+            .complete
+    );
+    for (index, export) in ["value0", "value1"].into_iter().enumerate() {
+        assert_eq!(
+            instance
+                .get_typed_func::<(), i32>(&mut reopened, export)?
+                .call(&mut reopened, ())?,
+            31000 + index as i32
+        );
+    }
+    Ok(())
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum MixedGcFault {
     CopyWrite,

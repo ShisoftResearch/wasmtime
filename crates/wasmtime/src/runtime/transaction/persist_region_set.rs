@@ -748,6 +748,12 @@ where
         }
         Ok(())
     }
+    fn stabilize_gc_log_history(&mut self) -> Result<()> {
+        for region in &mut self.regions {
+            region.stabilize_gc_log_history()?;
+        }
+        Ok(())
+    }
     fn begin_gc_object_copy(&mut self, mut proof: GcValidatedObject) -> Result<GcObjectCopy> {
         let index = proof.reference().region;
         self.ensure_gc_relocation_region(index)?;
@@ -1600,6 +1606,10 @@ mod tests {
                 bail!("unselected region log flush failure");
             }
             Ok(())
+        }
+
+        fn flush_gc_log_header(&self, log_block: u32) -> Result<()> {
+            self.flush_log_block(log_block)
         }
 
         fn fence(&self) -> Result<()> {

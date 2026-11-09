@@ -2,6 +2,282 @@
 //! actual owned-file publication fixtures.
 use super::*;
 
+/// Inspect the physical LP payloads as well as the flattened recovery view:
+/// two certificates in RAM alone would not prove grouped publication.
+fn physical_copy_groups(log: &TxDurableLog, region: u32) -> Result<Vec<Vec<GcCopyCertificate>>> {
+    use crate::runtime::transaction::persist::{GC_RELOCATION_STREAM, RecoveredGcRecord};
+    use crate::runtime::vm::TxDataRecordHeader;
+    use crate::runtime::vm::block_region::{capture_copy_certificates, discover_streams};
+    let entries =
+        log.log_entries_for_region_for_test(usize::try_from(region)?, GC_RELOCATION_STREAM);
+    log.gc_page_reader()?.with_region_view(region, |view| {
+        let mut groups = Vec::new();
+        for entry in entries {
+            let at = entry.data_block as usize * view.block_size() + entry.data_offset as usize;
+            let header = TxDataRecordHeader::from_bytes(view.read(at, 24)?)?;
+            let record = RecoveredGcRecord::decode_record(
+                &view.read(at, 24 + header.payload_len as usize)?,
+                GC_RELOCATION_STREAM,
+                entry,
+            )?;
+            let group = GcCopyCertificate::decode_group(&record.payload)?;
+            assert_eq!(
+                (record.epoch, record.sequence),
+                (group[0].epoch, group[0].serial)
+            );
+            groups.push(group);
+        }
+        assert_eq!(
+            capture_copy_certificates(view, region, &discover_streams(view)?)?,
+            groups.iter().flatten().copied().collect::<Vec<_>>()
+        );
+        Ok(groups)
+    })
+}
+
+#[test]
+fn control_copy_group_keeps_both_old_aliases_until_end_of_inventory_drain() -> Result<()> {
+    let directory = tempfile::tempdir()?;
+    let runtime = TransactionRegionRuntime::default();
+    let _attachment = runtime.attach_store();
+    let mut log = TxDurableLog::create_file_backed_for_execution(
+        &directory.path().join("group-end-drain"),
+        128,
+        None,
+        runtime.storage_execution_owner()?,
+    )?;
+    seed(&mut log)?;
+    let mut objects = install(&mut log, &runtime)?;
+    let ids = [ObjectId { object_index: 1 }, ObjectId { object_index: 2 }];
+    let before = ids.map(|id| {
+        runtime
+            .persistent_object_directory_entry(id)
+            .unwrap()
+            .unwrap()
+    });
+    let aliases = ids.map(|id| objects.transaction_ref_handle_for_object_id(id).unwrap());
+    runtime.set_durable_gc_pending(true)?;
+    let permit = runtime.begin_durable_gc_for_test()?;
+    let mut prepared = PreparedControlCapture::begin(&mut log, &runtime, &permit, 1)?;
+    let mut staged = 0;
+    let mut drained = false;
+    let mut ready = false;
+    for _ in 0..1000 {
+        let staging = matches!(&prepared.phase, CopyPhase::Publish { .. });
+        let progress = prepared.step(&mut log, &runtime, &mut objects, 64)?;
+        assert!(progress.bytes <= 64);
+        if staging {
+            staged += 1;
+        }
+        if progress.copied_objects != 0 {
+            assert!(!drained);
+            assert_eq!(staged, 2);
+            assert_eq!(progress.copied_objects, 2);
+            assert_eq!(
+                physical_copy_groups(&log, 0)?
+                    .iter()
+                    .map(Vec::len)
+                    .collect::<Vec<_>>(),
+                vec![2]
+            );
+            drained = true;
+        }
+        for (index, id) in ids.into_iter().enumerate() {
+            let current = runtime.persistent_object_directory_entry(id)?.unwrap();
+            assert_eq!(same_source(&before[index], &current), !drained);
+            assert_eq!(current.record_version, before[index].record_version);
+            assert_eq!(current.directory_version, before[index].directory_version);
+            assert_eq!(
+                objects.object_id_for_transaction_ref_handle(aliases[index])?,
+                id
+            );
+            assert_eq!(
+                objects.payload(id)?,
+                ObjectPayload::Struct(vec![ObjectValue::I32(71 + index as i32)])
+            );
+        }
+        if !drained {
+            assert!(physical_copy_groups(&log, 0)?.is_empty());
+            assert!(prepared.certificates.is_empty());
+        }
+        if progress.ready {
+            ready = true;
+            break;
+        }
+    }
+    assert!(ready && drained);
+    let (barrier, certificates) = prepared.into_captured_objects(&permit)?;
+    assert_eq!(certificates, physical_copy_groups(&log, 0)?.remove(0));
+    assert_eq!(
+        certificates
+            .iter()
+            .map(|c| c.replacement.object)
+            .collect::<Vec<_>>(),
+        vec![1, 2]
+    );
+    assert!(certificates[0].serial < certificates[1].serial);
+    barrier.validate_reader(&log.gc_page_reader()?)?;
+    Ok(())
+}
+
+#[test]
+fn control_reuse_and_region_change_drain_copies_in_certificate_inventory_id_order() -> Result<()> {
+    let directory = tempfile::tempdir()?;
+    let runtime = TransactionRegionRuntime::default();
+    let _attachment = runtime.attach_store();
+    let paths = [directory.path().join("zero"), directory.path().join("one")];
+    let mut log = TxDurableLog::create_file_backed(&paths[0], 128)?;
+    seed(&mut log)?;
+    for id in [3, 4] {
+        let bytes = encode_object_record_for_test(
+            id,
+            1,
+            101,
+            &ObjectPayload::Struct(vec![ObjectValue::I32(70 + id as i32)]),
+        )?;
+        publish(
+            &mut log,
+            PendingPublication::persistent_object(PackedGranuleDomain::TStruct, id, 1, 101, bytes)?,
+            id as u32 + 10,
+        )?;
+    }
+    for (global, id) in [(1, 3), (2, 4)] {
+        publish(
+            &mut log,
+            PendingPublication::persistent_global_root(global, 1, [Some(id)])?,
+            20 + global as u32,
+        )?;
+    }
+    drop(log);
+    let mut other = TxDurableLog::create_file_backed(&paths[1], 128)?;
+    other.ensure_type_layout(&PersistentTypeLayout::Struct {
+        id: TypeLayoutId::new(101).unwrap(),
+        fingerprint: 101,
+        body_size: 20,
+        fields: vec![StructTraceField {
+            field_index: 0,
+            field_offset: 0,
+            value_size: 20,
+            kind: TraceSlotKind::Scalar,
+        }],
+    })?;
+    for id in [5, 6] {
+        let bytes = encode_object_record_for_test(
+            id,
+            1,
+            101,
+            &ObjectPayload::Struct(vec![ObjectValue::I32(70 + id as i32)]),
+        )?;
+        publish(
+            &mut other,
+            PendingPublication::persistent_object(PackedGranuleDomain::TStruct, id, 1, 101, bytes)?,
+            id as u32,
+        )?;
+    }
+    for (global, id) in [(3, 5), (4, 6)] {
+        publish(
+            &mut other,
+            PendingPublication::persistent_global_root(global, 1, [Some(id)])?,
+            7 + global as u32,
+        )?;
+    }
+    drop(other);
+    let regions = paths
+        .iter()
+        .map(|path| {
+            crate::runtime::vm::block_region::FileBackedMemoryBlockRegion::open_for_test(path)
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let mut log = TxDurableLog::with_backend(crate::runtime::transaction::persist_region_set::MultiRegionDurableLogBackend::from_opened_file_backed_regions_for_test(regions)?);
+    let mut objects = ObjectTable::default();
+    log.with_recovered_region_snapshot(&mut |recovered, mapped| {
+        let winners = recovered.materialize_reachable_objects_with_roots(&[2])?;
+        assert_eq!(winners.len(), 6);
+        let mapped = mapped.context("missing reuse fixture mapping")?;
+        runtime.install_recovered_type_layouts(&recovered.type_layouts)?;
+        runtime.install_recovered_persistent_object_directory_entries(&winners, mapped.clone())?;
+        objects.rebuild_from_mapped_recovered_object_winners(
+            &recovered.type_layouts,
+            &winners,
+            mapped,
+        )?;
+        Ok(())
+    })?;
+    objects.set_shared_region_runtime(Some(runtime.clone()));
+    runtime.set_durable_gc_pending(true)?;
+    let permit = runtime.begin_durable_gc_for_test()?;
+    let reused = prior_copy(&mut log, &runtime, &mut objects)?;
+    let mut prepared = PreparedControlCapture::begin(&mut log, &runtime, &permit, 2)?;
+    let mut drains = Vec::new();
+    let mut reuse_count = 0;
+    let mut scope_drained = false;
+    let mut ready = false;
+    for _ in 0..1000 {
+        let scope_boundary = matches!(&prepared.phase, CopyPhase::Publish { certificate, .. } if certificate.expected.region == 1)
+            && prepared.certificates.len() == 2;
+        let progress = prepared.step(&mut log, &runtime, &mut objects, 64)?;
+        if progress.copied_objects != 0 {
+            drains.push(progress.copied_objects);
+        }
+        if scope_boundary {
+            assert_eq!(progress.copied_objects, 2);
+            assert_eq!(
+                prepared
+                    .certificates
+                    .iter()
+                    .map(|c| c.replacement.object)
+                    .collect::<Vec<_>>(),
+                vec![1, 2, 3, 4]
+            );
+            assert!(
+                physical_copy_groups(&log, 1)?.is_empty(),
+                "new scope must wait for the old group to drain"
+            );
+            scope_drained = true;
+        }
+        if progress.reused_certificates != 0 {
+            assert_eq!(
+                drains,
+                vec![1],
+                "lower-ID pending copy must drain before reuse"
+            );
+            assert_eq!(prepared.certificates.len(), 2);
+            assert_eq!(prepared.certificates[1], reused);
+            reuse_count += progress.reused_certificates;
+        }
+        if progress.ready {
+            ready = true;
+            break;
+        }
+    }
+    assert!(ready);
+    assert_eq!(reuse_count, 1);
+    assert_eq!(drains, vec![1, 2, 2]);
+    assert!(scope_drained);
+    let (_barrier, certificates) = prepared.into_captured_objects(&permit)?;
+    assert_eq!(
+        certificates
+            .iter()
+            .map(|c| c.replacement.object)
+            .collect::<Vec<_>>(),
+        vec![1, 2, 3, 4, 5, 6]
+    );
+    assert_eq!(certificates[1], reused);
+    let groups = physical_copy_groups(&log, 0)?;
+    assert_eq!(
+        groups.iter().map(Vec::len).collect::<Vec<_>>(),
+        vec![1, 1, 2]
+    );
+    assert_eq!(groups[1], certificates[..1]);
+    assert_eq!(groups[2], certificates[2..4]);
+    assert_eq!(
+        physical_copy_groups(&log, 1)?,
+        vec![certificates[4..].to_vec()]
+    );
+    assert!(groups[2][0].serial < groups[2][1].serial);
+    Ok(())
+}
+
 #[test]
 fn real_full_capture_installs_then_cold_scan_keeps_only_durable_roots() -> Result<()> {
     let directory = tempfile::tempdir()?;

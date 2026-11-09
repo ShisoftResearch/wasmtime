@@ -5545,6 +5545,7 @@ impl TransactionState {
                 ..Default::default()
             };
             if state.paged_gc.is_none() && state.gc_capture.is_none() {
+                state.durable_log.stabilize_gc_log_history()?;
                 let mut reference = None;
                 let mut frontier = BTreeMap::new();
                 let mut anonymous = 0;

@@ -13,6 +13,9 @@
 //! RAM; metadata discovery/encoding/allocation are synchronous, not bounded work.
 
 use super::*;
+use crate::runtime::transaction::copy_batch::{
+    GcCopyBatch, PendingGcCopy, same_expected_source as same_source,
+};
 use crate::runtime::transaction::object_table::MappedChunkScope;
 use crate::runtime::transaction::persist::{
     GcCopyCertificate, GcCopyContext, GcCopyScope, GcObjectChunkRef, GcObjectCopy,
@@ -92,6 +95,7 @@ pub(super) struct PreparedControlCapture {
     phase: CopyPhase,
     context: GcCopyContext,
     certificates: Vec<GcCopyCertificate>,
+    pending: GcCopyBatch,
     after: Option<ObjectId>,
     epoch: u64,
     preparation: PreparationExclusion,
@@ -128,6 +132,7 @@ impl PreparedControlCapture {
             phase: CopyPhase::Select,
             context,
             certificates: Vec::new(),
+            pending: GcCopyBatch::default(),
             after: None,
             epoch,
             preparation,
@@ -152,6 +157,27 @@ impl PreparedControlCapture {
         let bytes = byte_budget.min(MAX_GC_COPY_INCREMENT);
         let phase = core::mem::replace(&mut self.phase, CopyPhase::Poisoned);
         let mut progress = CopyPreparationProgress::default();
+        let boundary = matches!(
+            &phase,
+            CopyPhase::Reuse { .. } | CopyPhase::Check { .. } | CopyPhase::Ready
+        );
+        let other_scope = match &phase {
+            CopyPhase::Publish { certificate, .. } => self
+                .pending
+                .needs_flush_for(GcCopyScope::of(certificate.expected)),
+            _ => false,
+        };
+        if !self.pending.is_empty() && (self.pending.is_full() || boundary || other_scope) {
+            let committed =
+                self.pending
+                    .publish(log, &mut self.context, runtime, objects, || Ok(()))?;
+            progress.copied_objects = u64::try_from(committed.len())?;
+            progress.copied_bytes = committed.iter().map(|c| u64::from(c.replacement.len)).sum();
+            self.certificates.extend(committed);
+            self.phase = phase;
+            self.preparation.validate()?;
+            return Ok(progress);
+        }
         self.phase = match phase {
             CopyPhase::Select => {
                 if let Some((id, entry)) =
@@ -263,10 +289,8 @@ impl PreparedControlCapture {
                     .prepare_source(source.reference(), source.kind())?;
                 let certificate = GcCopyCertificate {
                     serial: self
-                        .context
-                        .max_serial(GcCopyScope::of(source.reference()))
-                        .checked_add(1)
-                        .context("control copy serial exhausted")?,
+                        .pending
+                        .next_serial(&self.context, GcCopyScope::of(source.reference()))?,
                     epoch: self.epoch,
                     predecessor_serial: provenance.predecessor_serial,
                     kind: source.kind(),
@@ -297,16 +321,14 @@ impl PreparedControlCapture {
                     same_source(&current, &expected),
                     "control source changed before publication"
                 );
-                log.publish_gc_copy_certificate(certificate, &source, &destination)?;
-                self.context.note_committed(certificate)?;
-                let installed = runtime
-                    .apply_committed_persistent_relocation(&expected, replacement)?
-                    .context("control committed copy requires maintenance replay")?;
-                objects.install_persistent_object_directory_entry(installed)?;
-                progress.copied_objects = 1;
-                progress.copied_bytes = u64::from(certificate.replacement.len);
+                self.pending.stage(PendingGcCopy {
+                    expected: expected.clone(),
+                    certificate,
+                    source,
+                    destination,
+                    replacement,
+                })?;
                 self.after = Some(expected.object_id);
-                self.certificates.push(certificate);
                 CopyPhase::Select
             }
             CopyPhase::Check { after, ordinal } => {
@@ -358,7 +380,7 @@ impl PreparedControlCapture {
         permit: &region_runtime::PersistentGcRegionPermit,
     ) -> Result<(CaptureBarrier<'static>, Vec<GcCopyCertificate>)> {
         ensure!(
-            matches!(self.phase, CopyPhase::Ready),
+            matches!(self.phase, CopyPhase::Ready) && self.pending.is_empty(),
             "control objects not completely prepared"
         );
         // The transfer borrows preparation: a rejected transfer retains the
@@ -375,21 +397,6 @@ fn object_kind(kind: ObjectKind) -> Result<u32> {
         ObjectKind::Array => Ok(7),
         _ => bail!("control capture selected nonpersistent object kind"),
     }
-}
-
-fn same_source(a: &PersistentObjectDirectoryEntry, b: &PersistentObjectDirectoryEntry) -> bool {
-    a.object_id == b.object_id
-        && a.kind == b.kind
-        && a.directory_version == b.directory_version
-        && a.record_version == b.record_version
-        && a.type_layout_id == b.type_layout_id
-        && a.runtime_type_index == b.runtime_type_index
-        && match (&a.record_source, &b.record_source) {
-            (Some(a), Some(b)) => {
-                a.location == b.location && Arc::ptr_eq(&a.mapped_source, &b.mapped_source)
-            }
-            _ => false,
-        }
 }
 
 fn check_resident_source(

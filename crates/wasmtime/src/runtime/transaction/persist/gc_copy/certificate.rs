@@ -112,6 +112,46 @@ impl GcCopyCertificate {
         Ok(bytes)
     }
 
+    /// A group is a nonempty concatenation of complete, unchanged GCRL2 frames.
+    /// No decoded prefix escapes if a later frame or group invariant is invalid.
+    pub(crate) fn decode_group(bytes: &[u8]) -> Result<Vec<Self>> {
+        ensure!(
+            !bytes.is_empty() && bytes.len() % Self::ENCODED_LEN == 0,
+            "invalid GC copy certificate group framing"
+        );
+        let certificates = bytes
+            .chunks_exact(Self::ENCODED_LEN)
+            .map(Self::decode)
+            .collect::<Result<Vec<_>>>()?;
+        Self::validate_group(&certificates)?;
+        Ok(certificates)
+    }
+
+    pub(super) fn validate_group<'a>(
+        certificates: impl IntoIterator<Item = &'a Self>,
+    ) -> Result<()> {
+        let mut certificates = certificates.into_iter();
+        let first = certificates
+            .next()
+            .context("empty GC copy certificate group")?;
+        first.validate()?;
+        let scope = GcCopyScope::of(first.expected);
+        let mut previous_serial = first.serial;
+        for certificate in certificates {
+            certificate.validate()?;
+            ensure!(
+                certificate.epoch == first.epoch && GcCopyScope::of(certificate.expected) == scope,
+                "GC copy certificate group epoch or storage scope mismatch"
+            );
+            ensure!(
+                certificate.serial > previous_serial,
+                "GC copy certificate group serials are not strictly increasing"
+            );
+            previous_serial = certificate.serial;
+        }
+        Ok(())
+    }
+
     pub(crate) fn decode(bytes: &[u8]) -> Result<Self> {
         ensure!(
             bytes.len() == Self::ENCODED_LEN
@@ -294,5 +334,78 @@ mod tests {
             bad[offset..offset + bytes.len()].copy_from_slice(&bytes);
             assert!(GcCopyCertificate::decode(&bad).is_err(), "offset {offset}");
         }
+    }
+
+    #[test]
+    fn gc_certificate_groups_preserve_complete_frames_and_sparse_serials() {
+        let first = certificate();
+        for count in [1, 2, 3] {
+            let certificates = (0..count)
+                .map(|index| GcCopyCertificate {
+                    serial: first.serial + index * 7,
+                    ..first
+                })
+                .collect::<Vec<_>>();
+            let bytes = certificates
+                .iter()
+                .flat_map(|c| c.encode().unwrap())
+                .collect::<Vec<_>>();
+            assert_eq!(
+                GcCopyCertificate::decode_group(&bytes).unwrap(),
+                certificates
+            );
+        }
+    }
+
+    #[test]
+    fn gc_certificate_groups_reject_bad_later_frames_and_group_invariants() {
+        let first = certificate();
+        let second = GcCopyCertificate { serial: 9, ..first };
+        let mut variants = Vec::new();
+        let mut bad = second;
+        bad.epoch += 1;
+        variants.push(bad);
+        for field in 0..3 {
+            let mut bad = second;
+            for reference in [
+                &mut bad.origin.initial,
+                &mut bad.expected,
+                &mut bad.replacement,
+            ] {
+                match field {
+                    0 => reference.region += 1,
+                    1 => reference.incarnation_high ^= 1,
+                    2 => reference.incarnation_low ^= 1,
+                    _ => unreachable!(),
+                }
+            }
+            variants.push(bad);
+        }
+        variants.push(first);
+        variants.push(GcCopyCertificate {
+            serial: 8,
+            ..second
+        });
+        for (index, bad) in variants.into_iter().enumerate() {
+            // Every frame is independently valid. Only the group is invalid.
+            let mut bytes = second.encode().unwrap().to_vec();
+            bytes.extend_from_slice(&bad.encode().unwrap());
+            assert!(
+                GcCopyCertificate::decode_group(&bytes).is_err(),
+                "case {index}"
+            );
+        }
+        let mut bytes = first.encode().unwrap().to_vec();
+        bytes.extend_from_slice(&second.encode().unwrap());
+        bytes[GcCopyCertificate::ENCODED_LEN] ^= 1;
+        assert!(GcCopyCertificate::decode_group(&bytes).is_err());
+        assert!(GcCopyCertificate::decode_group(&[]).is_err());
+        let mut bytes = first.encode().unwrap().to_vec();
+        bytes.extend_from_slice(&second.encode().unwrap());
+        for length in GcCopyCertificate::ENCODED_LEN + 1..bytes.len() {
+            assert!(GcCopyCertificate::decode_group(&bytes[..length]).is_err());
+        }
+        bytes.push(0);
+        assert!(GcCopyCertificate::decode_group(&bytes).is_err());
     }
 }

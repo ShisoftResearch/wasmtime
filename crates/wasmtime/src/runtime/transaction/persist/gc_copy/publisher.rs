@@ -2,59 +2,88 @@
 
 use super::*;
 
+pub(crate) struct GcCopyGroupEntry<'a> {
+    pub(crate) certificate: GcCopyCertificate,
+    pub(crate) source: &'a GcValidatedObject,
+    pub(crate) replacement: &'a GcValidatedObject,
+}
+
 impl TxDurableLog {
-    /// The caller holds quiescent admission, has joined canonical provenance,
-    /// and has checked the expected resident source immediately before this call.
-    /// Success commits the certificate, not a resident mapping update. Any append
-    /// error requires committed replay before retrying or retiring source bytes.
-    /// Source and destination must share a region. The full publication is
-    /// routed there, independently of application thread/NUMA selection.
     pub(crate) fn publish_gc_copy_certificate(
         &mut self,
         certificate: GcCopyCertificate,
         source: &GcValidatedObject,
         replacement: &GcValidatedObject,
     ) -> Result<()> {
+        self.publish_gc_copy_group(&[GcCopyGroupEntry {
+            certificate,
+            source,
+            replacement,
+        }])
+    }
+
+    /// The caller holds quiescent admission, has joined canonical provenance,
+    /// and has checked every expected resident source immediately before this
+    /// call. Validate the entire group and all proofs before appending one GC
+    /// wrapper and one final LP. Success commits certificates, not resident
+    /// mapping updates; any append error requires committed replay before
+    /// retrying or retiring source bytes. All frames share a region and epoch.
+    pub(crate) fn publish_gc_copy_group(&mut self, entries: &[GcCopyGroupEntry<'_>]) -> Result<()> {
         #[cfg(test)]
         let _timer = copy_measurement::enter(copy_measurement::Phase::Publish);
-        certificate.validate()?;
-        self.storage
-            .ensure_gc_relocation_region(certificate.expected.region)
-            .context("GC certificate requires a mapped source/replacement region")?;
-        let incarnation = self
-            .storage
-            .gc_storage_incarnation(certificate.expected.region)?;
+        let capacity = entries
+            .len()
+            .checked_mul(GcCopyCertificate::ENCODED_LEN)
+            .context("GC copy certificate group size overflow")?;
         ensure!(
-            certificate.expected.incarnation_high == incarnation.high
-                && certificate.expected.incarnation_low == incarnation.low,
+            capacity <= 64 * 1024,
+            "GC copy certificate group exceeds 64 KiB producer limit"
+        );
+        GcCopyCertificate::validate_group(entries.iter().map(|entry| &entry.certificate))?;
+        let first = entries[0].certificate;
+        self.storage
+            .ensure_gc_relocation_region(first.expected.region)
+            .context("GC certificate requires a mapped source/replacement region")?;
+        let incarnation = self.storage.gc_storage_incarnation(first.expected.region)?;
+        ensure!(
+            first.expected.incarnation_high == incarnation.high
+                && first.expected.incarnation_low == incarnation.low,
             "GC certificate storage incarnation mismatch"
         );
-        ensure!(
-            source.reference() == certificate.expected
-                && replacement.reference() == certificate.replacement
-                && source.kind() == certificate.kind
-                && replacement.kind() == certificate.kind
-                && !source.unpublished
-                && !replacement.unpublished,
-            "GC certificate differs from verified source/destination proofs"
-        );
-        // Caller retains quiescent admission from ranged CRC through this LP.
-        // Recheck fixed identity/generation/extent metadata, never rehash bodies.
         let reader = self.gc_page_reader()?;
-        for proof in [source, replacement] {
-            reader.with_region_view(proof.reference().region, |view| proof.check(view))?;
+        for entry in entries {
+            let certificate = entry.certificate;
+            let source = entry.source;
+            let replacement = entry.replacement;
+            ensure!(
+                source.reference() == certificate.expected
+                    && replacement.reference() == certificate.replacement
+                    && source.kind() == certificate.kind
+                    && replacement.kind() == certificate.kind
+                    && !source.unpublished
+                    && !replacement.unpublished,
+                "GC certificate differs from verified source/destination proofs"
+            );
+            // Recheck fixed identity/generation/extent metadata, never bodies.
+            for proof in [source, replacement] {
+                reader.with_region_view(proof.reference().region, |view| proof.check(view))?;
+            }
         }
-        // LP transaction identity is independent of the certificate serial.
+        let mut payload = Vec::with_capacity(capacity);
+        for entry in entries {
+            payload.extend_from_slice(&entry.certificate.encode()?);
+        }
+        // One LP transaction identity, independent of every certificate serial.
         let txid = self
             .storage
-            .gc_next_relocation_txid(certificate.expected.region)?;
+            .gc_next_relocation_txid(first.expected.region)?;
         self.storage.append_gc_record_in_region(
-            certificate.expected.region,
+            first.expected.region,
             GC_RELOCATION_STREAM,
             txid,
-            certificate.epoch,
-            certificate.serial,
-            &certificate.encode()?,
+            first.epoch,
+            first.serial,
+            &payload,
         )
     }
 }
@@ -252,5 +281,406 @@ mod tests {
         }
         publish_copy(&mut log, good).unwrap();
         assert_eq!(captured(&log), vec![good]);
+    }
+
+    fn copy_chain(
+        log: &mut TxDurableLog,
+        first: GcCopyCertificate,
+        count: usize,
+    ) -> Vec<GcCopyCertificate> {
+        let mut certificates = vec![first];
+        while certificates.len() < count {
+            let previous = *certificates.last().unwrap();
+            let mut copy = begin_copy(log, previous.replacement);
+            while !log.gc_copy_object_step(&mut copy, 32).unwrap() {}
+            let (replacement, _) = finish_copy(log, &mut copy);
+            certificates.push(GcCopyCertificate {
+                serial: previous.serial + 7,
+                predecessor_serial: previous.serial,
+                expected: previous.replacement,
+                replacement,
+                ..previous
+            });
+        }
+        certificates
+    }
+
+    #[test]
+    fn gc_copy_groups_commit_one_lp_and_recover_complete_chains() {
+        let dir = tempfile::tempdir().unwrap();
+        for count in [1, 2, 3] {
+            let _io = crate::runtime::vm::block_region::io_measurement::begin();
+            let path = dir.path().join(format!("publisher-group-{count}"));
+            let (mut log, first) = fixture(&path);
+            let certificates = copy_chain(&mut log, first, count);
+            let sources = certificates
+                .iter()
+                .map(|c| validated(&log, c.expected).unwrap())
+                .collect::<Vec<_>>();
+            let replacements = certificates
+                .iter()
+                .map(|c| validated(&log, c.replacement).unwrap())
+                .collect::<Vec<_>>();
+            let entries = certificates
+                .iter()
+                .zip(&sources)
+                .zip(&replacements)
+                .map(|((&certificate, source), replacement)| GcCopyGroupEntry {
+                    certificate,
+                    source,
+                    replacement,
+                })
+                .collect::<Vec<_>>();
+            assert!(captured(&log).is_empty());
+            let run = copy_measurement::begin();
+            if count == 1 {
+                log.publish_gc_copy_certificate(first, &sources[0], &replacements[0])
+                    .unwrap();
+            } else {
+                log.publish_gc_copy_group(&entries).unwrap();
+            }
+            let samples = run.finish();
+            assert!(samples.iter().all(|sample| sample.valid));
+            assert_eq!(samples[copy_measurement::Phase::Publish as usize].calls, 1);
+            assert_eq!(log.storage.gc_next_relocation_txid(0).unwrap(), 2);
+            assert_eq!(captured(&log), certificates);
+            let last = *certificates.last().unwrap();
+            let mut context = log
+                .gc_page_reader()
+                .unwrap()
+                .capture_copy_context()
+                .unwrap();
+            let provenance = context.prepare_source(last.replacement, last.kind).unwrap();
+            assert_eq!(provenance.origin, first.origin);
+            assert_eq!(provenance.predecessor_serial, last.serial);
+            for certificate in &certificates {
+                assert!(
+                    context
+                        .prepare_source(certificate.expected, certificate.kind)
+                        .is_err()
+                );
+            }
+            drop(log);
+            let region = FileBackedMemoryBlockRegion::open_for_test(&path).unwrap();
+            let view = region.view();
+            assert_eq!(
+                capture_copy_certificates(&view, 0, &discover_streams(&view).unwrap()).unwrap(),
+                certificates
+            );
+            let mut context = GcPageReader::from_region_view(&view)
+                .unwrap()
+                .capture_copy_context()
+                .unwrap();
+            assert_eq!(
+                context.prepare_source(last.replacement, last.kind).unwrap(),
+                provenance
+            );
+        }
+    }
+
+    #[test]
+    fn gc_copy_groups_validate_every_later_certificate_and_proof_before_append() {
+        let dir = tempfile::tempdir().unwrap();
+        for case in 0..13 {
+            let (mut log, first) =
+                fixture(&dir.path().join(format!("publisher-group-reject-{case}")));
+            let certificates = copy_chain(&mut log, first, 2);
+            let sources = certificates
+                .iter()
+                .map(|c| validated(&log, c.expected).unwrap())
+                .collect::<Vec<_>>();
+            let replacements = certificates
+                .iter()
+                .map(|c| validated(&log, c.replacement).unwrap())
+                .collect::<Vec<_>>();
+            let mut bad = certificates[1];
+            let mut bad_source = sources[1].clone();
+            let mut bad_replacement = replacements[1].clone();
+            match case {
+                1 => bad.serial = first.serial,
+                2 => {
+                    bad.serial = first.serial - 1;
+                    bad.predecessor_serial = 0;
+                    bad.origin.initial = bad.expected;
+                }
+                3 => bad.epoch += 1,
+                4..=6 => {
+                    for reference in [
+                        &mut bad.origin.initial,
+                        &mut bad.expected,
+                        &mut bad.replacement,
+                    ] {
+                        match case {
+                            4 => reference.region += 1,
+                            5 => reference.incarnation_high ^= 1,
+                            6 => reference.incarnation_low ^= 1,
+                            _ => unreachable!(),
+                        }
+                    }
+                }
+                7 => bad.kind = PackedGranuleDomain::TArray as u32,
+                8 => bad.replacement.version += 1,
+                9 => bad_replacement.chunk_blocks += 1,
+                10 => bad_source.unpublished = true,
+                11 => bad_replacement.reference.generation += 1,
+                12 => bad_source.chunk_blocks += 1,
+                _ => {}
+            }
+            let good_first = GcCopyGroupEntry {
+                certificate: first,
+                source: &sources[0],
+                replacement: &replacements[0],
+            };
+            let bad_later = GcCopyGroupEntry {
+                certificate: bad,
+                source: &bad_source,
+                replacement: &bad_replacement,
+            };
+            let entries = [good_first, bad_later];
+            let entries = if case == 0 {
+                &entries[..0]
+            } else {
+                &entries[..]
+            };
+            assert!(log.publish_gc_copy_group(entries).is_err(), "case {case}");
+            assert!(
+                captured(&log).is_empty(),
+                "case {case} appended a committed prefix"
+            );
+            assert_eq!(log.storage.gc_next_relocation_txid(0).unwrap(), 1);
+            // A rejected group consumes no LP identity or partial group state.
+            log.publish_gc_copy_group(&[
+                GcCopyGroupEntry {
+                    certificate: first,
+                    source: &sources[0],
+                    replacement: &replacements[0],
+                },
+                GcCopyGroupEntry {
+                    certificate: certificates[1],
+                    source: &sources[1],
+                    replacement: &replacements[1],
+                },
+            ])
+            .unwrap();
+            assert_eq!(captured(&log), certificates);
+            assert_eq!(log.storage.gc_next_relocation_txid(0).unwrap(), 2);
+        }
+    }
+
+    #[test]
+    fn gc_copy_group_producer_rejects_more_than_64_kib_before_append() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut log, certificate) = fixture(&dir.path().join("group-producer-limit"));
+        let source = validated(&log, certificate.expected).unwrap();
+        let replacement = validated(&log, certificate.replacement).unwrap();
+        let entries = (0..249)
+            .map(|index| GcCopyGroupEntry {
+                certificate: GcCopyCertificate {
+                    serial: certificate.serial + index,
+                    ..certificate
+                },
+                source: &source,
+                replacement: &replacement,
+            })
+            .collect::<Vec<_>>();
+        let error = log.publish_gc_copy_group(&entries).unwrap_err();
+        assert!(error.to_string().contains("64 KiB producer limit"));
+        assert!(captured(&log).is_empty());
+        assert_eq!(log.storage.gc_next_relocation_txid(0).unwrap(), 1);
+    }
+
+    #[test]
+    fn gc_copy_visible_count_before_failed_final_fence_requires_stabilization() {
+        use crate::runtime::vm::block_region::{
+            MappingIoFaultKind, MappingIoFaultTiming, inject_mapping_io_fault, io_measurement,
+        };
+
+        let _io = io_measurement::begin();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("publisher-dirty-final-count");
+        let (mut log, first) = fixture(&path);
+        let certificates = copy_chain(&mut log, first, 2);
+        let second = certificates[1];
+        // Warm both relocation data and log allocations before counting fences.
+        publish_copy(&mut log, first).unwrap();
+        assert_eq!(captured(&log), vec![first]);
+        let source = validated(&log, second.expected).unwrap();
+        let replacement = validated(&log, second.replacement).unwrap();
+        let mut old_context = log
+            .gc_page_reader()
+            .unwrap()
+            .capture_copy_context()
+            .unwrap();
+        let old_binding = old_context
+            .prepare_source(second.expected, second.kind)
+            .unwrap();
+        assert_eq!(old_binding.predecessor_serial, first.serial);
+        let key = log
+            .gc_page_reader()
+            .unwrap()
+            .with_region_view(0, |view| {
+                view.mapped_region_source()
+                    .context("dirty-count fixture lacks backing")?
+                    .storage_coordination_key()
+            })
+            .unwrap();
+        let before = io_measurement::snapshot();
+        let error = {
+            let _fault = inject_mapping_io_fault(
+                key.clone(),
+                MappingIoFaultKind::FenceData,
+                3,
+                MappingIoFaultTiming::Before,
+            );
+            log.publish_gc_copy_group(&[GcCopyGroupEntry {
+                certificate: second,
+                source: &source,
+                replacement: &replacement,
+            }])
+            .unwrap_err()
+        };
+        let after = io_measurement::snapshot();
+        assert!(format!("{error:#}").contains("FenceData fault Before"));
+        assert_eq!(
+            after.fence_data_attempted_calls - before.fence_data_attempted_calls,
+            3
+        );
+        assert_eq!(
+            after.fence_data_successful_calls - before.fence_data_successful_calls,
+            2
+        );
+        assert_eq!(
+            after.fence_all_attempted_calls,
+            before.fence_all_attempted_calls
+        );
+        assert!(!before.counter_overflowed && !after.counter_overflowed);
+        // This is a real mapped, CRC-valid final LP exposed through the written
+        // count, despite publication failing BEFORE its final fence succeeds.
+        assert_eq!(captured(&log), certificates);
+        let visible_entries = log
+            .gc_page_reader()
+            .unwrap()
+            .with_region_view(0, |view| {
+                discover_streams(view)?
+                    .iter()
+                    .filter(|stream| stream.stream_id == GC_RELOCATION_STREAM)
+                    .flat_map(|stream| stream.log_blocks.iter())
+                    .try_fold(0u64, |total, &block| {
+                        Ok(total + u64::from(view.log_block_header(block)?.entry_count))
+                    })
+            })
+            .unwrap();
+        assert_eq!(visible_entries, 2);
+        let metadata = |log: &TxDurableLog| {
+            log.gc_page_reader()
+                .unwrap()
+                .with_region_view(0, |view| {
+                    (0..view.num_blocks())
+                        .map(|block| view.block_meta(block as u32))
+                        .collect::<Result<Vec<_>>>()
+                })
+                .unwrap()
+        };
+        let before_metadata = metadata(&log);
+        let before = io_measurement::snapshot();
+        let error = {
+            let _fault = inject_mapping_io_fault(
+                key,
+                MappingIoFaultKind::Flush,
+                1,
+                MappingIoFaultTiming::Before,
+            );
+            log.stabilize_gc_log_history().unwrap_err()
+        };
+        let after = io_measurement::snapshot();
+        assert!(format!("{error:#}").contains("Flush fault Before"));
+        assert_eq!(
+            after.flush_attempted_calls - before.flush_attempted_calls,
+            1
+        );
+        assert_eq!(after.flush_successful_calls, before.flush_successful_calls);
+        assert_eq!(
+            after.fence_data_attempted_calls,
+            before.fence_data_attempted_calls
+        );
+        assert_eq!(
+            after.fence_all_attempted_calls,
+            before.fence_all_attempted_calls
+        );
+        assert_eq!(after.write_attempted_calls, before.write_attempted_calls);
+        assert_eq!(metadata(&log), before_metadata);
+        assert_eq!(
+            old_context
+                .prepare_source(second.expected, second.kind)
+                .unwrap(),
+            old_binding
+        );
+        for reference in [first.expected, second.expected, second.replacement] {
+            assert_eq!(validated(&log, reference).unwrap().reference(), reference);
+        }
+        assert_eq!(captured(&log), certificates);
+        assert!(!before.counter_overflowed && !after.counter_overflowed);
+
+        // Publication drained pending-log bookkeeping before its final fence
+        // failed; stabilization must rediscover physical history on this retry.
+        let before = io_measurement::snapshot();
+        log.stabilize_gc_log_history().unwrap();
+        let after = io_measurement::snapshot();
+        assert!(after.flush_successful_calls > before.flush_successful_calls);
+        assert_eq!(
+            after.flush_attempted_calls - before.flush_attempted_calls,
+            after.flush_successful_calls - before.flush_successful_calls
+        );
+        assert_eq!(
+            after.fence_data_attempted_calls - before.fence_data_attempted_calls,
+            1
+        );
+        assert_eq!(
+            after.fence_data_successful_calls - before.fence_data_successful_calls,
+            1
+        );
+        assert_eq!(
+            after.fence_all_attempted_calls,
+            before.fence_all_attempted_calls
+        );
+        assert_eq!(after.write_attempted_calls, before.write_attempted_calls);
+        assert_eq!(after.write_attempted_bytes, before.write_attempted_bytes);
+        assert_eq!(metadata(&log), before_metadata);
+        assert_eq!(
+            old_context
+                .prepare_source(second.expected, second.kind)
+                .unwrap(),
+            old_binding
+        );
+        assert!(!before.counter_overflowed && !after.counter_overflowed);
+        drop(log);
+        let region = FileBackedMemoryBlockRegion::open_for_test(&path).unwrap();
+        let view = region.view();
+        assert_eq!(
+            capture_copy_certificates(&view, 0, &discover_streams(&view).unwrap()).unwrap(),
+            certificates
+        );
+        let mut recovered = GcPageReader::from_region_view(&view)
+            .unwrap()
+            .capture_copy_context()
+            .unwrap();
+        let current = recovered
+            .prepare_source(second.replacement, second.kind)
+            .unwrap();
+        assert_eq!(current.origin, first.origin);
+        assert_eq!(current.predecessor_serial, second.serial);
+        assert!(
+            recovered
+                .prepare_source(first.expected, first.kind)
+                .is_err()
+        );
+        assert!(
+            recovered
+                .prepare_source(second.expected, second.kind)
+                .is_err()
+        );
+        let mut validation = GcObjectValidation::from_reference(second.replacement, false).unwrap();
+        while !validation.step(&view, 4096, 1).unwrap().done {}
+        assert_eq!(validation.finish().unwrap().reference(), second.replacement);
     }
 }

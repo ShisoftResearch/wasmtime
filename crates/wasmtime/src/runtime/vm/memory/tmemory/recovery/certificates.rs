@@ -9,10 +9,10 @@ use super::*;
 use crate::runtime::transaction::GC_RELOCATION_STREAM;
 use crate::runtime::transaction::persist::GcCopyCertificate;
 
-const WRAPPED_BYTES: usize = GcCopyCertificate::ENCODED_LEN + 16;
-const RECORD_BYTES: usize = WRAPPED_BYTES + 24;
+#[cfg(test)]
+const RECORD_BYTES: usize = GcCopyCertificate::ENCODED_LEN + 40;
 
-/// Capture singleton committed certificates in physical commit order. Equal
+/// Capture committed certificate groups in physical commit order. Equal
 /// serials are preserved for the caller's exact-duplicate/conflict validation;
 /// decreasing serials or epochs are rejected here. Missing prefixes require a
 /// separately certified boundary and are never silently skipped by this API.
@@ -80,50 +80,57 @@ pub(crate) fn capture_copy_certificates_from_cursor(
                         entry.data_offset,
                     )?;
                     let header = TxDataRecordHeader::from_bytes(view.read(offset, 24)?)?;
+                    let payload_len = usize::try_from(header.payload_len)?;
+                    let record_len = payload_len
+                        .checked_add(24)
+                        .context("GC certificate record length overflow")?;
                     ensure!(
-                        header.payload_len as usize == WRAPPED_BYTES
+                        payload_len >= 16 + GcCopyCertificate::ENCODED_LEN
+                            && (payload_len - 16) % GcCopyCertificate::ENCODED_LEN == 0
                             && offset
-                                .checked_add(RECORD_BYTES)
+                                .checked_add(record_len)
                                 .is_some_and(|end| end <= tail),
-                        "invalid committed GCRL2 certificate size"
+                        "invalid committed GCRL2 certificate group size"
                     );
-                    validate_gc_record_blocks(view, entry, WRAPPED_BYTES)?;
+                    validate_gc_record_blocks(view, entry, payload_len)?;
                     let record = RecoveredGcRecord::decode_record(
-                        &view.read(offset, RECORD_BYTES)?,
+                        &view.read(offset, record_len)?,
                         GC_RELOCATION_STREAM,
                         entry,
                     )?;
-                    let certificate = GcCopyCertificate::decode(&record.payload)?;
+                    let group = GcCopyCertificate::decode_group(&record.payload)?;
                     ensure!(
-                        record.epoch == certificate.epoch && record.sequence == certificate.serial,
+                        record.epoch == group[0].epoch && record.sequence == group[0].serial,
                         "certificate envelope epoch or serial mismatch"
                     );
-                    for source in [
-                        certificate.origin.initial,
-                        certificate.expected,
-                        certificate.replacement,
-                    ] {
-                        ensure!(
-                            source.region == region
-                                && source.incarnation_high == incarnation.high
-                                && source.incarnation_low == incarnation.low,
-                            "certificate storage scope mismatch"
-                        );
+                    for certificate in &group {
+                        for source in [
+                            certificate.origin.initial,
+                            certificate.expected,
+                            certificate.replacement,
+                        ] {
+                            ensure!(
+                                source.region == region
+                                    && source.incarnation_high == incarnation.high
+                                    && source.incarnation_low == incarnation.low,
+                                "certificate storage scope mismatch"
+                            );
+                        }
                     }
-                    pending = Some(certificate);
+                    pending = Some(group);
                 }
                 CommittedScanEvent::Commit { .. } => {
-                    let certificate = pending
+                    let group = pending
                         .take()
                         .context("committed certificate transaction is empty")?;
+                    let first = &group[0];
                     if let Some(previous) = certificates.last() {
                         ensure!(
-                            certificate.serial >= previous.serial
-                                && certificate.epoch >= previous.epoch,
+                            first.serial >= previous.serial && first.epoch >= previous.epoch,
                             "certificates are not in monotonic commit order"
                         );
                     }
-                    certificates.push(certificate);
+                    certificates.extend(group);
                 }
             }
             Ok(())
@@ -386,6 +393,309 @@ mod tests {
                 region.append_log_entry(stream, missing).unwrap();
             }
             assert!(capture(&region, 0).is_err(), "case {case}");
+        }
+    }
+
+    fn group_payload(certificates: &[GcCopyCertificate]) -> Vec<u8> {
+        certificates
+            .iter()
+            .flat_map(|c| c.encode().unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn committed_certificate_groups_two_and_three_reopen_in_frame_order() {
+        let dir = tempfile::tempdir().unwrap();
+        for count in [2, 3] {
+            let path = dir.path().join(format!("group-{count}"));
+            let mut region = FileBackedMemoryBlockRegion::create_for_test(&path, 64).unwrap();
+            let first = certificate(&region.view(), 7, 11);
+            let group = (0..count)
+                .map(|index| GcCopyCertificate {
+                    serial: first.serial + index * 7,
+                    ..first
+                })
+                .collect::<Vec<_>>();
+            append(
+                &mut region,
+                first,
+                1,
+                true,
+                TxLogEntryRole::Gc,
+                group_payload(&group),
+                GC_RELOCATION_STREAM,
+                first.serial,
+            );
+            assert_eq!(capture(&region, 7).unwrap(), group);
+            assert!(capture(&region, 0).is_err());
+            // Preserve the independent-wrapper exact replay behavior too.
+            let last = *group.last().unwrap();
+            append_cert(&mut region, last, 2);
+            let mut expected = group;
+            expected.push(last);
+            region
+                .flush(0, region.view().num_blocks() * region.view().block_size())
+                .unwrap();
+            region.fence().unwrap();
+            drop(region);
+            let reopened = FileBackedMemoryBlockRegion::open_for_test(&path).unwrap();
+            assert_eq!(capture(&reopened, 7).unwrap(), expected);
+        }
+    }
+
+    #[test]
+    fn committed_certificate_groups_reject_later_frames_with_valid_outer_crc() {
+        let dir = tempfile::tempdir().unwrap();
+        for case in 0..14 {
+            let mut region = FileBackedMemoryBlockRegion::create_for_test(
+                &dir.path().join(format!("group-bad-{case}")),
+                64,
+            )
+            .unwrap();
+            let earlier = certificate(&region.view(), 0, 1);
+            append_cert(&mut region, earlier, 1);
+            let first = GcCopyCertificate {
+                serial: 11,
+                ..earlier
+            };
+            let mut second = GcCopyCertificate {
+                serial: 19,
+                ..first
+            };
+            match case {
+                1 => second.epoch += 1,
+                2..=4 => {
+                    for reference in [
+                        &mut second.origin.initial,
+                        &mut second.expected,
+                        &mut second.replacement,
+                    ] {
+                        match case {
+                            2 => reference.region += 1,
+                            3 => reference.incarnation_high ^= 1,
+                            4 => reference.incarnation_low ^= 1,
+                            _ => unreachable!(),
+                        }
+                    }
+                }
+                5 => second.serial = first.serial,
+                6 => second.serial = first.serial - 1,
+                _ => {}
+            }
+            let mut payload = group_payload(&[first, second]);
+            match case {
+                0 => payload[GcCopyCertificate::ENCODED_LEN] ^= 1,
+                8 => {
+                    payload.pop();
+                }
+                9 => payload.push(0),
+                10 => payload.clear(),
+                11 => payload
+                    [GcCopyCertificate::ENCODED_LEN + 8..GcCopyCertificate::ENCODED_LEN + 16]
+                    .fill(0),
+                _ => {}
+            }
+            let envelope = if case == 13 {
+                GcCopyCertificate {
+                    epoch: first.epoch + 1,
+                    ..first
+                }
+            } else {
+                first
+            };
+            let entry = append(
+                &mut region,
+                envelope,
+                2,
+                true,
+                TxLogEntryRole::Gc,
+                payload,
+                GC_RELOCATION_STREAM,
+                if case == 7 {
+                    second.serial
+                } else {
+                    first.serial
+                },
+            );
+            if case == 12 {
+                // Claim one more complete frame, beyond the actual chunk tail.
+                let at = entry.data_block as usize * region.view().block_size()
+                    + entry.data_offset as usize;
+                let mut header =
+                    TxDataRecordHeader::from_bytes(region.view().read(at, 24).unwrap()).unwrap();
+                header.payload_len += GcCopyCertificate::ENCODED_LEN as u32;
+                region.write(at, &header.as_bytes()).unwrap();
+            } else {
+                // append() re-encoded the wrapper AFTER the body was damaged:
+                // its full CRC is valid, including the malformed later frame.
+                let (at, _) = DataChunkIndex
+                    .locate_data_record_offset(&region.view(), entry.data_block, entry.data_offset)
+                    .unwrap();
+                let header =
+                    TxDataRecordHeader::from_bytes(region.view().read(at, 24).unwrap()).unwrap();
+                let record = region
+                    .view()
+                    .read(at, 24 + header.payload_len as usize)
+                    .unwrap();
+                RecoveredGcRecord::decode_record(&record, GC_RELOCATION_STREAM, entry).unwrap();
+            }
+            // Neither the valid first frame nor the earlier committed wrapper
+            // can be returned as a partial successful capture.
+            assert!(capture(&region, 0).is_err(), "case {case}");
+        }
+    }
+
+    #[test]
+    fn certificate_groups_require_one_final_lp_and_ignore_provisional_bodies() {
+        let dir = tempfile::tempdir().unwrap();
+        for committed in [false, true] {
+            let mut region = FileBackedMemoryBlockRegion::create_for_test(
+                &dir.path().join(format!("group-provisional-{committed}")),
+                64,
+            )
+            .unwrap();
+            let first = certificate(&region.view(), 0, 1);
+            append_cert(&mut region, first, 1);
+            let second = GcCopyCertificate { serial: 7, ..first };
+            let third = GcCopyCertificate {
+                serial: 13,
+                ..first
+            };
+            let mut payload = group_payload(&[second, third]);
+            if !committed {
+                payload[GcCopyCertificate::ENCODED_LEN] ^= 1;
+            }
+            append(
+                &mut region,
+                second,
+                2,
+                false,
+                TxLogEntryRole::Gc,
+                payload.clone(),
+                GC_RELOCATION_STREAM,
+                second.serial,
+            );
+            assert_eq!(capture(&region, 0).unwrap(), vec![first]);
+            if committed {
+                // A preceding provisional LP in this SAME transaction means
+                // the final LP is not the required singleton publication.
+                append(
+                    &mut region,
+                    second,
+                    2,
+                    true,
+                    TxLogEntryRole::Gc,
+                    payload,
+                    GC_RELOCATION_STREAM,
+                    second.serial,
+                );
+                assert!(capture(&region, 0).is_err());
+            }
+        }
+    }
+
+    #[test]
+    fn certificate_group_crc_covers_every_frame_and_wrapper_length() {
+        let dir = tempfile::tempdir().unwrap();
+        for case in 0..2 {
+            let mut region = FileBackedMemoryBlockRegion::create_for_test(
+                &dir.path().join(format!("group-crc-{case}")),
+                64,
+            )
+            .unwrap();
+            let first = certificate(&region.view(), 0, 1);
+            let second = GcCopyCertificate { serial: 7, ..first };
+            let entry = append(
+                &mut region,
+                first,
+                1,
+                true,
+                TxLogEntryRole::Gc,
+                group_payload(&[first, second]),
+                GC_RELOCATION_STREAM,
+                first.serial,
+            );
+            let at =
+                entry.data_block as usize * region.view().block_size() + entry.data_offset as usize;
+            if case == 0 {
+                // Alter a semantically valid later frame, without resealing.
+                let offset = at + 24 + 12 + GcCopyCertificate::ENCODED_LEN + 64;
+                let changed = region.view().read(offset, 1).unwrap()[0] ^ 1;
+                region.write(offset, &[changed]).unwrap();
+            } else {
+                // A declared singleton prefix cannot reuse the group's CRC.
+                let mut header =
+                    TxDataRecordHeader::from_bytes(region.view().read(at, 24).unwrap()).unwrap();
+                header.payload_len -= GcCopyCertificate::ENCODED_LEN as u32;
+                region.write(at, &header.as_bytes()).unwrap();
+            }
+            assert!(capture(&region, 0).is_err(), "case {case}");
+        }
+    }
+
+    #[test]
+    fn certificate_group_recovery_has_no_producer_cap_and_checks_later_blocks() {
+        use crate::runtime::vm::block_region::PersistentGcRegion;
+
+        let dir = tempfile::tempdir().unwrap();
+        for case in 0..3 {
+            let mut region = FileBackedMemoryBlockRegion::create_for_test(
+                &dir.path().join(format!("group-multiblock-{case}")),
+                64,
+            )
+            .unwrap();
+            let first = certificate(&region.view(), 0, 1);
+            let count = region.view().block_size() / GcCopyCertificate::ENCODED_LEN + 3;
+            let group = (0..count)
+                .map(|index| GcCopyCertificate {
+                    serial: 1 + index as u64 * 7,
+                    ..first
+                })
+                .collect::<Vec<_>>();
+            let payload = group_payload(&group);
+            assert!(payload.len() > 64 * 1024);
+            assert_eq!(GcCopyCertificate::decode_group(&payload).unwrap(), group);
+            let entry = append(
+                &mut region,
+                first,
+                1,
+                true,
+                TxLogEntryRole::Gc,
+                payload.clone(),
+                GC_RELOCATION_STREAM,
+                first.serial,
+            );
+            let streams = discover_streams(&region.view()).unwrap();
+            assert_eq!(
+                capture_copy_certificates(&region.view(), 0, &streams).unwrap(),
+                group
+            );
+            let offset =
+                entry.data_block as usize * region.view().block_size() + entry.data_offset as usize;
+            let record_len = 40 + payload.len();
+            let last = ((offset + record_len - 1) / region.view().block_size()) as u32;
+            assert!(last > entry.data_block);
+            match case {
+                0 => continue,
+                1 => {
+                    let mut meta = region.view().block_meta(last).unwrap();
+                    meta.generation += 1;
+                    region.gc_write_block_meta(last as usize, meta).unwrap();
+                }
+                2 => {
+                    // Alter the final frame while retaining a valid frame codec;
+                    // only the full wrapper CRC can catch this changed ordinal.
+                    let at = offset + 36 + (count - 1) * GcCopyCertificate::ENCODED_LEN + 64;
+                    assert!(at / region.view().block_size() > entry.data_block as usize);
+                    let changed = region.view().read(at, 1).unwrap()[0] ^ 1;
+                    region.write(at, &[changed]).unwrap();
+                }
+                _ => unreachable!(),
+            }
+            assert!(
+                capture_copy_certificates(&region.view(), 0, &streams).is_err(),
+                "case {case}"
+            );
         }
     }
 }

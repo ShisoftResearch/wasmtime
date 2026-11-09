@@ -14,6 +14,7 @@ mod allocation_measurement;
 mod benchmark;
 mod concurrency;
 mod config;
+mod copy_batch;
 pub(crate) mod durable_gc;
 mod durable_ref;
 mod granule;

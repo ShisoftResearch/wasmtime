@@ -128,42 +128,51 @@ impl GcGraph for Graph<'_> {
 }
 
 #[test]
-fn mixed_cleaner_region_one_preserves_alias_retires_source_and_reopens() -> Result<()> {
+fn mixed_cleaner_two_region_groups_drain_before_source_retirement_and_reopen() -> Result<()> {
+    use crate::runtime::transaction::persist::RecoveredGcRecord;
+    use crate::runtime::vm::TxDataRecordHeader;
+    use crate::runtime::vm::block_region::{capture_copy_certificates, discover_streams};
     let directory = tempfile::tempdir()?;
     let paths = vec![directory.path().join("zero"), directory.path().join("one")];
-    drop(TxDurableLog::create_file_backed(&paths[0], 64)?);
-    let mut seed = TxDurableLog::create_file_backed(&paths[1], 64)?;
-    seed.ensure_type_layout(&PersistentTypeLayout::Struct {
-        id: TypeLayoutId::new(101).unwrap(),
-        fingerprint: 101,
-        body_size: 20,
-        fields: vec![StructTraceField {
-            field_index: 0,
-            field_offset: 0,
-            value_size: 20,
-            kind: TraceSlotKind::Scalar,
-        }],
-    })?;
-    let source = publish_node(&mut seed, 1)?;
-    let dead_source = publish_node(&mut seed, 2)?;
-    assert_eq!(
-        source.chunk, dead_source.chunk,
-        "fixture must be genuinely mixed"
-    );
-    drop(seed);
-    // Seal the object-only source tail without placing a root record in it.
-    {
-        let mut region = FileBackedMemoryBlockRegion::open_for_test(&paths[1])?;
+    let mut sources = Vec::new();
+    for (region_index, path) in paths.iter().enumerate() {
+        let mut seed = TxDurableLog::create_file_backed(path, 64)?;
+        seed.ensure_type_layout(&PersistentTypeLayout::Struct {
+            id: TypeLayoutId::new(101).unwrap(),
+            fingerprint: 101,
+            body_size: 20,
+            fields: vec![StructTraceField {
+                field_index: 0,
+                field_offset: 0,
+                value_size: 20,
+                kind: TraceSlotKind::Scalar,
+            }],
+        })?;
+        let mut local = Vec::new();
+        for id in 1 + region_index as u64 * 3..=3 + region_index as u64 * 3 {
+            let mut source = publish_node(&mut seed, id)?;
+            source.region = region_index as u32;
+            local.push(source);
+        }
+        assert!(
+            local.iter().all(|source| source.chunk == local[0].chunk),
+            "fixture must be genuinely mixed"
+        );
+        drop(seed);
+        // Seal each object-only source tail before publishing any roots.
+        let mut region = FileBackedMemoryBlockRegion::open_for_test(path)?;
         let successor = region.alloc_data_chunk(0x4000_0007, 1, 65536)?;
-        assert_ne!(successor, source.chunk);
+        assert_ne!(successor, local[0].chunk);
         region.flush_data_chunk(successor)?;
         region.fence()?;
+        sources.push(local);
     }
     let mut log = open(&paths)?;
-    let root = PendingPublication::persistent_global_root(0, 1, [Some(1)])?;
-    {
+    let root_ids = vec![1, 2, 4, 5];
+    for (global, id) in root_ids.iter().copied().enumerate() {
+        let root = PendingPublication::persistent_global_root(global as u64, 1, [Some(id)])?;
         let mut sink = log.stream_sink(11);
-        let mut publisher = StreamPublisher::new(&mut sink, 11, 1);
+        let mut publisher = StreamPublisher::new(&mut sink, 11, global as u32 + 1);
         let marker = publisher.publish_object_publication_before_commit(&root)?;
         assert_eq!(
             marker.durable_region_index, 0,
@@ -178,9 +187,9 @@ fn mixed_cleaner_region_one_preserves_alias_retires_source_and_reopens() -> Resu
     assert!(
         log.with_recovered_region_snapshot(&mut |recovered, mapped| {
             roots = recovered.root_object_ids.clone();
-            assert_eq!(roots, vec![1]);
+            assert_eq!(roots, root_ids);
             let winners = recovered.materialize_reachable_objects_with_roots(&[])?;
-            assert_eq!(winners.len(), 1);
+            assert_eq!(winners.len(), 4);
             let mapped = mapped.context("multi-region mapped source missing")?;
             runtime.install_recovered_type_layouts(&recovered.type_layouts)?;
             runtime
@@ -194,29 +203,39 @@ fn mixed_cleaner_region_one_preserves_alias_retires_source_and_reopens() -> Resu
         })?
     );
     objects.set_shared_region_runtime(Some(runtime.clone()));
-    let id = ObjectId { object_index: 1 };
-    let alias = objects.transaction_ref_handle_for_object_id(id)?;
-    let version = objects.version(id)?;
-    let before = runtime
-        .persistent_object_directory_entry(id)?
-        .context("live entry missing")?;
-    assert_eq!(
-        objects.payload(id)?,
-        ObjectPayload::Struct(vec![ObjectValue::I32(71)])
-    );
+    let ids = root_ids
+        .iter()
+        .map(|id| ObjectId { object_index: *id })
+        .collect::<Vec<_>>();
+    let aliases = ids
+        .iter()
+        .map(|id| objects.transaction_ref_handle_for_object_id(*id))
+        .collect::<Result<Vec<_>>>()?;
+    let versions = ids
+        .iter()
+        .map(|id| objects.version(*id))
+        .collect::<Result<Vec<_>>>()?;
+    let before = ids
+        .iter()
+        .map(|id| {
+            runtime
+                .persistent_object_directory_entry(*id)?
+                .context("live entry missing")
+        })
+        .collect::<Result<Vec<_>>>()?;
     runtime.set_durable_gc_pending(true)?;
     let admission = runtime.begin_durable_gc_with_policy()?;
     runtime.ensure_quiescent_cleaner_admission()?;
-    // Persist and recover the completed mark, so the callback below cannot
-    // manufacture liveness from a local set or an unacknowledged staged page.
+    // Persist and recover the completed mark; liveness is never fabricated by
+    // the callback passed to the real cleaner.
     let mut gc = PagedDurableGc::new(
         1,
         GcView {
             generation: 1,
             publication_cut: 1,
-            birth_frontier: 3,
+            birth_frontier: 7,
         },
-        3,
+        7,
         b"mixed-region-fixture",
         PagedGcConfig::default(),
     )?;
@@ -259,13 +278,20 @@ fn mixed_cleaner_region_one_preserves_alias_retires_source_and_reopens() -> Resu
         PagedGcConfig::default(),
     )?;
     assert!(gc.complete());
-    assert!(gc.contains_live(&mut reader, 1)?);
-    assert!(!gc.contains_live(&mut reader, 2)?);
+    for id in 1..7 {
+        assert_eq!(gc.contains_live(&mut reader, id)?, root_ids.contains(&id));
+    }
     let mut context = reader.capture_copy_context()?;
     let mut cleaner = MixedChunkCleaner::new(1);
     let mut copied = 0;
     let mut retired = Vec::new();
+    let mut staged = [0; 2];
+    let mut saw_pending = [false; 2];
     for _ in 0..10000 {
+        let staging_region = match &cleaner.phase {
+            Phase::Publish { decision, .. } => Some(decision.expected.region as usize),
+            _ => None,
+        };
         let report = cleaner.step(
             &mut log,
             &mut objects,
@@ -275,61 +301,110 @@ fn mixed_cleaner_region_one_preserves_alias_retires_source_and_reopens() -> Resu
             128,
             &mut |_, object| gc.contains_live(&mut reader, object),
         )?;
+        assert!(report.work <= 1);
+        assert!(report.bytes_processed <= 128);
+        if let Some(region) = staging_region {
+            staged[region] += 1;
+        }
+        if report.copied_objects != 0 {
+            assert_eq!(report.copied_objects, 2);
+        }
         copied += report.copied_objects;
         retired.extend(report.reclaimed_chunks);
+        for region in 0..2 {
+            let committed = !log
+                .log_entries_for_region_for_test(region, GC_RELOCATION_STREAM)
+                .is_empty();
+            if !committed {
+                saw_pending[region] |= staged[region] > 0;
+                // Even after both raw destinations have finished, every old
+                // source remains readable until the group's LP is committed.
+                for source in &sources[region] {
+                    let mut validation = GcObjectValidation::from_reference(*source, false)?;
+                    while !log.validate_gc_object_step(&mut validation, 128, 1)?.done {}
+                    validation.finish()?;
+                }
+            }
+            for index in region * 2..region * 2 + 2 {
+                let current = runtime
+                    .persistent_object_directory_entry(ids[index])?
+                    .unwrap();
+                assert_eq!(same_expected_source(&before[index], &current), !committed);
+                assert_eq!(
+                    objects.object_id_for_transaction_ref_handle(aliases[index])?,
+                    ids[index]
+                );
+                assert_eq!(objects.version(ids[index])?, versions[index]);
+                assert_eq!(
+                    objects.payload(ids[index])?,
+                    ObjectPayload::Struct(vec![ObjectValue::I32(
+                        70 + ids[index].object_index as i32
+                    )])
+                );
+            }
+        }
         if report.done {
             break;
         }
     }
     assert!(cleaner.complete());
-    assert_eq!(copied, 1);
-    assert!(
-        retired.contains(&source.chunk),
-        "source was not physically retired"
-    );
-    let after = runtime
-        .persistent_object_directory_entry(id)?
-        .context("relocated entry missing")?;
-    assert!(!same_expected_source(&before, &after));
-    assert_eq!(after.record_version, before.record_version);
-    assert_eq!(after.directory_version, before.directory_version);
-    assert_eq!(objects.version(id)?, version);
-    assert_eq!(objects.object_id_for_transaction_ref_handle(alias)?, id);
-    assert_eq!(
-        objects.payload(id)?,
-        ObjectPayload::Struct(vec![ObjectValue::I32(71)])
-    );
-    let mut stale = GcObjectValidation::from_reference(source, false)?;
-    assert!(log.validate_gc_object_step(&mut stale, 4096, 1).is_err());
-    assert!(
-        log.log_entries_for_region_for_test(0, GC_RELOCATION_STREAM)
-            .is_empty()
-    );
-    assert_eq!(
-        log.log_entries_for_region_for_test(1, GC_RELOCATION_STREAM)
-            .len(),
-        1
-    );
-    let certificates = reader.with_region_view(1, |view| {
-        crate::runtime::vm::block_region::capture_copy_certificates(
-            view,
+    assert_eq!(copied, 4);
+    assert_eq!(staged, [2, 2]);
+    assert_eq!(saw_pending, [true, true]);
+    for region in 0..2 {
+        assert!(
+            retired.contains(&sources[region][0].chunk),
+            "source was not physically retired"
+        );
+        let entries = log.log_entries_for_region_for_test(region, GC_RELOCATION_STREAM);
+        assert_eq!(
+            entries.len(),
             1,
-            &crate::runtime::vm::block_region::discover_streams(view)?,
-        )
-    })?;
-    assert_eq!(certificates.len(), 1);
-    assert_eq!(certificates[0].expected, source);
-    assert_eq!(certificates[0].replacement.region, 1);
-    assert_ne!(certificates[0].replacement.chunk, source.chunk);
-    let mut dead_stale = GcObjectValidation::from_reference(dead_source, false)?;
-    assert!(
-        log.validate_gc_object_step(&mut dead_stale, 4096, 1)
-            .is_err()
-    );
+            "one actual LP must hold both region-local certificates"
+        );
+        let certificates = reader.with_region_view(region as u32, |view| {
+            let entry = entries[0];
+            let at = entry.data_block as usize * view.block_size() + entry.data_offset as usize;
+            let header = TxDataRecordHeader::from_bytes(view.read(at, 24)?)?;
+            let record = RecoveredGcRecord::decode_record(
+                &view.read(at, 24 + header.payload_len as usize)?,
+                GC_RELOCATION_STREAM,
+                entry,
+            )?;
+            let group = GcCopyCertificate::decode_group(&record.payload)?;
+            assert_eq!(
+                capture_copy_certificates(view, region as u32, &discover_streams(view)?)?,
+                group
+            );
+            Ok(group)
+        })?;
+        assert_eq!(certificates.len(), 2);
+        assert!(certificates[0].serial < certificates[1].serial);
+        for (index, certificate) in certificates.iter().enumerate() {
+            assert_eq!(certificate.expected, sources[region][index]);
+            assert_eq!(certificate.replacement.region, region as u32);
+            assert_ne!(certificate.replacement.chunk, sources[region][index].chunk);
+            let after = runtime
+                .persistent_object_directory_entry(ids[region * 2 + index])?
+                .unwrap();
+            assert_eq!(
+                after.record_version,
+                before[region * 2 + index].record_version
+            );
+            assert_eq!(
+                after.directory_version,
+                before[region * 2 + index].directory_version
+            );
+        }
+        // Both live originals and the dead record must be gone physically.
+        for source in &sources[region] {
+            let mut stale = GcObjectValidation::from_reference(*source, false)?;
+            assert!(log.validate_gc_object_step(&mut stale, 4096, 1).is_err());
+        }
+    }
     drop(reader);
     drop(context);
     drop(before);
-    drop(after);
     drop(objects);
     drop(admission);
     drop(attachment);
@@ -338,20 +413,28 @@ fn mixed_cleaner_region_one_preserves_alias_retires_source_and_reopens() -> Resu
     let reopened = open(&paths)?;
     assert!(
         reopened.with_recovered_region_snapshot(&mut |recovered, mapped| {
-            assert_eq!(recovered.root_object_ids, vec![1]);
+            assert_eq!(recovered.root_object_ids, root_ids);
             let winners = recovered.materialize_reachable_objects_with_roots(&[])?;
-            assert_eq!(winners.len(), 1);
-            assert_eq!((winners[0].object_id, winners[0].version), (1, 1));
+            assert_eq!(winners.len(), 4);
+            assert_eq!(
+                winners
+                    .iter()
+                    .map(|winner| (winner.object_id, winner.version))
+                    .collect::<Vec<_>>(),
+                vec![(1, 1), (2, 1), (4, 1), (5, 1)]
+            );
             let mut table = ObjectTable::default();
             table.rebuild_from_mapped_recovered_object_winners(
                 &recovered.type_layouts,
                 &winners,
                 mapped.context("reopened mapped source missing")?,
             )?;
-            assert_eq!(
-                table.payload(id)?,
-                ObjectPayload::Struct(vec![ObjectValue::I32(71)])
-            );
+            for id in &ids {
+                assert_eq!(
+                    table.payload(*id)?,
+                    ObjectPayload::Struct(vec![ObjectValue::I32(70 + id.object_index as i32)])
+                );
+            }
             Ok(())
         })?
     );

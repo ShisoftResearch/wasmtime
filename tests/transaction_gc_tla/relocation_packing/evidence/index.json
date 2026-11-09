@@ -1,0 +1,1628 @@
+{
+  "schema_version": 1,
+  "archive": {
+    "filename": "evidence.tar.gz",
+    "sha256": "159a66014d1af1d6aa9dce0a36cc79d5d3b1ad3942a435db7dd2ad425191dbd8",
+    "size_bytes": 257734,
+    "file_count": 223,
+    "uncompressed_file_bytes": 6917650,
+    "member_path_base": "tests/transaction_gc_tla/relocation_packing/",
+    "format": "tar+gzip; original relative paths and bytes"
+  },
+  "current_suite": "evidence/focused-v4",
+  "members": [
+    {
+      "path": "evidence/QUALIFICATION.md",
+      "size_bytes": 1835,
+      "sha256": "352ca42b38427ac65e15b23590418e24314257381d4f9e871ea3b2fe70831197",
+      "mode": "0o664",
+      "mtime_ns": 1794244449565876131
+    },
+    {
+      "path": "evidence/failure-budget-v3/CORE_GATE.md",
+      "size_bytes": 866,
+      "sha256": "b0a98d2e95134c03d2b70f1213daf0f76163f9f20bafdaeb8173d73283b89d35",
+      "mode": "0o664",
+      "mtime_ns": 1794244259407201787
+    },
+    {
+      "path": "evidence/failure-budget-v3/NONPASS.md",
+      "size_bytes": 730,
+      "sha256": "08c69c4ab77736aad7249b646e9f6b056e378dddc1a656bc2de696806cfc129d",
+      "mode": "0o664",
+      "mtime_ns": 1794244334575358780
+    },
+    {
+      "path": "evidence/failure-budget-v3/SHA256SUMS",
+      "size_bytes": 688,
+      "sha256": "27b56e9e0e41c7fe9705e182280cd6148d8d5f45fd78668ec89d761cba3b6a26",
+      "mode": "0o664",
+      "mtime_ns": 1794244490681152601
+    },
+    {
+      "path": "evidence/failure-budget-v3/focused-crash1-boundaries.log",
+      "size_bytes": 1999,
+      "sha256": "c206bb2e5f203d74050aca8132223adedcd591dfe436aab07fc9395af0b2a43c",
+      "mode": "0o664",
+      "mtime_ns": 1794244324709901826
+    },
+    {
+      "path": "evidence/failure-budget-v3/inputs/RelocationPacking.tla",
+      "size_bytes": 15112,
+      "sha256": "b59babc2562f48a0148f88ced33a8e6e165c904bf2a337d64838c7d3dca75229",
+      "mode": "0o664",
+      "mtime_ns": 1794244140679942115
+    },
+    {
+      "path": "evidence/failure-budget-v3/inputs/focused-crash1-boundaries.cfg",
+      "size_bytes": 466,
+      "sha256": "3fbf70b85195677abca66ec8a81f5a4ee430111b72cb4d6eb7d6c56fc64a8a43",
+      "mode": "0o664",
+      "mtime_ns": 1794244141431197456
+    },
+    {
+      "path": "evidence/failure-budget-v3/inputs/quick.cfg",
+      "size_bytes": 467,
+      "sha256": "828a88b482dc1b8cb37478a2206589ab3fe9bdd3a3630325e293dc61dc921a50",
+      "mode": "0o664",
+      "mtime_ns": 1794244140716027032
+    },
+    {
+      "path": "evidence/failure-budget-v3/quick.log",
+      "size_bytes": 1852,
+      "sha256": "a5d3e0d4f1e6a11a94dd49d7f9ce3e562a569fc97a026f7a6cffe0c2dea3b664",
+      "mode": "0o664",
+      "mtime_ns": 1794244141072942006
+    },
+    {
+      "path": "evidence/failure-budget-v3/results.json",
+      "size_bytes": 2693,
+      "sha256": "c6810017b8f9437e2040a192b1cfaeec0cc5a7c1ea37a769955707c4bc9423b1",
+      "mode": "0o664",
+      "mtime_ns": 1794244334552617634
+    },
+    {
+      "path": "evidence/failure-budget-v3-controls/SHA256SUMS",
+      "size_bytes": 1048,
+      "sha256": "6a32381e039dadd40f860b7fd21f3800495b323be5344462d6ca6b5c49b6396c",
+      "mode": "0o664",
+      "mtime_ns": 1794244490681850362
+    },
+    {
+      "path": "evidence/failure-budget-v3-controls/bad-accept-dirty-without-stabilization.log",
+      "size_bytes": 47422,
+      "sha256": "e8291b4645817baabc225bf979c4b3687e6d3619bf2a4dcf1fed8dc8a3a33be5",
+      "mode": "0o664",
+      "mtime_ns": 1794244276233911802
+    },
+    {
+      "path": "evidence/failure-budget-v3-controls/inputs/RelocationPacking.tla",
+      "size_bytes": 15112,
+      "sha256": "b59babc2562f48a0148f88ced33a8e6e165c904bf2a337d64838c7d3dca75229",
+      "mode": "0o664",
+      "mtime_ns": 1794244140679942115
+    },
+    {
+      "path": "evidence/failure-budget-v3-controls/inputs/bad-accept-dirty-without-stabilization.cfg",
+      "size_bytes": 206,
+      "sha256": "2f2986c5703b039d84e09aa628255d17c1bba260b6cb7ce0854c40db876eb60f",
+      "mode": "0o664",
+      "mtime_ns": 1794244275884793920
+    },
+    {
+      "path": "evidence/failure-budget-v3-controls/inputs/reach-append-error-crash-recovered.cfg",
+      "size_bytes": 199,
+      "sha256": "e24bdbba41d4b1fea4f405d6cd0adc30052c16ca785621e7db084ebc2301d522",
+      "mode": "0o664",
+      "mtime_ns": 1794244278640546564
+    },
+    {
+      "path": "evidence/failure-budget-v3-controls/inputs/reach-lost-ack-crash-recovered.cfg",
+      "size_bytes": 195,
+      "sha256": "97339f814d434fd6fec386c3ed93ac07e12346fb36c2795c191c9ab835e0e882",
+      "mode": "0o664",
+      "mtime_ns": 1794244276600910886
+    },
+    {
+      "path": "evidence/failure-budget-v3-controls/inputs/reach-partial-install-crash-recovered.cfg",
+      "size_bytes": 195,
+      "sha256": "30ea29ca8a4ef2dcc68607d0c18b9c59d95a39128922f60c1bce966a5523c324",
+      "mode": "0o664",
+      "mtime_ns": 1794244277570180857
+    },
+    {
+      "path": "evidence/failure-budget-v3-controls/reach-append-error-crash-recovered.log",
+      "size_bytes": 232469,
+      "sha256": "ced15cb7d5a1c0ce5db04611e9c3ecafadba2a8bfaec46685cd0a28ffaf11afa",
+      "mode": "0o664",
+      "mtime_ns": 1794244279248301522
+    },
+    {
+      "path": "evidence/failure-budget-v3-controls/reach-lost-ack-crash-recovered.log",
+      "size_bytes": 232740,
+      "sha256": "1c99a317dded9f1a139f9eab614c3d3f11cdb395aeda47793891032f256ed1ca",
+      "mode": "0o664",
+      "mtime_ns": 1794244277229911597
+    },
+    {
+      "path": "evidence/failure-budget-v3-controls/reach-partial-install-crash-recovered.log",
+      "size_bytes": 240904,
+      "sha256": "735e73dd7745192744027fe97a4ffef9b669b27400371e36245a7895dd588362",
+      "mode": "0o664",
+      "mtime_ns": 1794244278263911384
+    },
+    {
+      "path": "evidence/failure-budget-v3-controls/results.json",
+      "size_bytes": 5814,
+      "sha256": "8035b3611a93c190eb6a75eef7812823e706d4d20111df2c54c45e87efd8a6fb",
+      "mode": "0o664",
+      "mtime_ns": 1794244279610430606
+    },
+    {
+      "path": "evidence/final/SHA256SUMS",
+      "size_bytes": 4670,
+      "sha256": "1c42b0192de6c01e2fcdf0482374e60085fd52347311b33ee425885fd702ecf9",
+      "mode": "0o664",
+      "mtime_ns": 1794243209816349067
+    },
+    {
+      "path": "evidence/final/SUMMARY.md",
+      "size_bytes": 2605,
+      "sha256": "24f360ac1990c57f5d9ab405c86da1134c4ce639004aa5e3224f5cbecc90948e",
+      "mode": "0o664",
+      "mtime_ns": 1794243209811607476
+    },
+    {
+      "path": "evidence/final/audit.json",
+      "size_bytes": 551,
+      "sha256": "2190462a79a410fffd6f02fd7c1e156ba576b28d05ed50d2e126d243eaf7e5a3",
+      "mode": "0o664",
+      "mtime_ns": 1794243209815091047
+    },
+    {
+      "path": "evidence/final/bad-continue-after-ack-loss.log",
+      "size_bytes": 30162,
+      "sha256": "246de3c29615e7538190efc1420d38926086cad63209a766eadaf2a2f48ea00c",
+      "mode": "0o664",
+      "mtime_ns": 1794243125244226041
+    },
+    {
+      "path": "evidence/final/bad-premature-alias.log",
+      "size_bytes": 8949,
+      "sha256": "13aa106cf5caac3def2250e37d45a99cdb45a39e768d4b668de86e342e859202",
+      "mode": "0o664",
+      "mtime_ns": 1794243122251227255
+    },
+    {
+      "path": "evidence/final/bad-premature-free.log",
+      "size_bytes": 3210,
+      "sha256": "f53e48589675010e898379265d52508777c07d06925419cee6ac4edca8a28259",
+      "mode": "0o664",
+      "mtime_ns": 1794243122854227011
+    },
+    {
+      "path": "evidence/final/bad-publish-before-data.log",
+      "size_bytes": 24101,
+      "sha256": "974c95489bd31920add0cb805f4e11acb1918521b7bd53eb78a0e205ac53ee7a",
+      "mode": "0o664",
+      "mtime_ns": 1794243124042226529
+    },
+    {
+      "path": "evidence/final/bad-recover-prefix.log",
+      "size_bytes": 27016,
+      "sha256": "0344b9d10ec846d40935e71dad130056a1d4a31c77acb94d9ba8c4231655d06e",
+      "mode": "0o664",
+      "mtime_ns": 1794243124619226295
+    },
+    {
+      "path": "evidence/final/bad-retire-with-pending.log",
+      "size_bytes": 36543,
+      "sha256": "13226eb6bae1a4466dfcafeec29bffcce0941793d6fbcbe0c04843cb702bd51a",
+      "mode": "0o664",
+      "mtime_ns": 1794243123439226773
+    },
+    {
+      "path": "evidence/final/boundaries.log",
+      "size_bytes": 2054,
+      "sha256": "00b48005ee873ce3143320699235881de83f129a7e41fa270a27bcf657094859",
+      "mode": "0o664",
+      "mtime_ns": 1794243121620227512
+    },
+    {
+      "path": "evidence/final/codec.log",
+      "size_bytes": 1835,
+      "sha256": "ba6d4b8cba3a2cffe57be836d9a2d55dc0b9f491bbc9b2b9aed923a7987fe70c",
+      "mode": "0o664",
+      "mtime_ns": 1794243060163241754
+    },
+    {
+      "path": "evidence/final/cost-pair.log",
+      "size_bytes": 96616,
+      "sha256": "32bdcff54cc4ead2fb00150f4082506435728199eaca11192eb5a5025a341509",
+      "mode": "0o664",
+      "mtime_ns": 1794243126552225510
+    },
+    {
+      "path": "evidence/final/cost-single.log",
+      "size_bytes": 145583,
+      "sha256": "b72b86e143e5a5f82206fca55a92cbfcc6b1a2c387c5f88d4d80b99357991f51",
+      "mode": "0o664",
+      "mtime_ns": 1794243125927225764
+    },
+    {
+      "path": "evidence/final/crash1.log",
+      "size_bytes": 1844,
+      "sha256": "1a9e29d1300a2cd03dd8ecf0aef71ae0e220aac940eb460cbc2c30ee3ee53f59",
+      "mode": "0o664",
+      "mtime_ns": 1794243063446251117
+    },
+    {
+      "path": "evidence/final/crash2.log",
+      "size_bytes": 2052,
+      "sha256": "1cd324ee41630fcd414353df5098fabd336456d51b3445542b7a7d690dca50d0",
+      "mode": "0o664",
+      "mtime_ns": 1794243148815216747
+    },
+    {
+      "path": "evidence/final/inputs/README.md",
+      "size_bytes": 9831,
+      "sha256": "af823240432cd7e3858c44194ba090bccef83549d7dfbd95887f1598d086c149",
+      "mode": "0o664",
+      "mtime_ns": 1794243135213221996
+    },
+    {
+      "path": "evidence/final/inputs/RelocationPacking.tla",
+      "size_bytes": 12562,
+      "sha256": "f9f87d73640229b915cc3063d0af9f11b9f74d8e2ddfa2f8781fc43ac588ef1c",
+      "mode": "0o664",
+      "mtime_ns": 1794243059835252582
+    },
+    {
+      "path": "evidence/final/inputs/bad-continue-after-ack-loss.cfg",
+      "size_bytes": 179,
+      "sha256": "6f07d7d89612d34c7ae3fdc975f00f5d25e51303040a559ddacacf62c4a5e42c",
+      "mode": "0o664",
+      "mtime_ns": 1794243124972518339
+    },
+    {
+      "path": "evidence/final/inputs/bad-premature-alias.cfg",
+      "size_bytes": 173,
+      "sha256": "36068cdfa4f565ae331a5d6d3d6fb1e62c2c75e602055ebf84b7d63577356844",
+      "mode": "0o664",
+      "mtime_ns": 1794243121995846173
+    },
+    {
+      "path": "evidence/final/inputs/bad-premature-free.cfg",
+      "size_bytes": 171,
+      "sha256": "4672bd4aa14e0a3f3f3ab916a67b92bcfb17063471cbb775e0afe6ce5529abbe",
+      "mode": "0o664",
+      "mtime_ns": 1794243122611308159
+    },
+    {
+      "path": "evidence/final/inputs/bad-publish-before-data.cfg",
+      "size_bytes": 174,
+      "sha256": "912e51f170760db99182bf81e235e45f8c1ac770539a09abbbaaff83437fb26b",
+      "mode": "0o664",
+      "mtime_ns": 1794243123792014659
+    },
+    {
+      "path": "evidence/final/inputs/bad-recover-prefix.cfg",
+      "size_bytes": 171,
+      "sha256": "04c0ab8e91c07329b6bf9f48647ea80f0cf4bf4ed8c90556d0eaf3f5556da88a",
+      "mode": "0o664",
+      "mtime_ns": 1794243124357221673
+    },
+    {
+      "path": "evidence/final/inputs/bad-retire-with-pending.cfg",
+      "size_bytes": 175,
+      "sha256": "9cb4350840289651112f8eee595631ad0846210552304561bd23c5a386c16b68",
+      "mode": "0o664",
+      "mtime_ns": 1794243123176363403
+    },
+    {
+      "path": "evidence/final/inputs/boundaries.cfg",
+      "size_bytes": 365,
+      "sha256": "517dbab31e414af66befa7f6a22c7d5c67ac61bbaf540c618fb8161175c3d25e",
+      "mode": "0o664",
+      "mtime_ns": 1794243066551001803
+    },
+    {
+      "path": "evidence/final/inputs/codec.cfg",
+      "size_bytes": 203,
+      "sha256": "043c7d1bb27b8de0ee467a9f91e0713e2243652daf87d7d7e92315b07e7e8a48",
+      "mode": "0o664",
+      "mtime_ns": 1794243059868044966
+    },
+    {
+      "path": "evidence/final/inputs/cost-pair.cfg",
+      "size_bytes": 159,
+      "sha256": "be0ff1258d41afac2d4ce083391b4435b2cf964c633ad0ae47fa44df76932c48",
+      "mode": "0o664",
+      "mtime_ns": 1794243126254206295
+    },
+    {
+      "path": "evidence/final/inputs/cost-single.cfg",
+      "size_bytes": 159,
+      "sha256": "268cdb077a2278107854fd88d9ab8b84e8aefa888d00cb617a35415d2aa5ecc3",
+      "mode": "0o664",
+      "mtime_ns": 1794243125587834366
+    },
+    {
+      "path": "evidence/final/inputs/crash1.cfg",
+      "size_bytes": 366,
+      "sha256": "7eddf022c58d076f4da4c5f01cff5596ec7382e031a2786d1e789fe72cdd1964",
+      "mode": "0o664",
+      "mtime_ns": 1794243062114616279
+    },
+    {
+      "path": "evidence/final/inputs/crash2.cfg",
+      "size_bytes": 366,
+      "sha256": "81789e724d4770a2f93b06f98e6663e8f7f750851b7c7a3233e0d5e6799b3100",
+      "mode": "0o664",
+      "mtime_ns": 1794243135339477055
+    },
+    {
+      "path": "evidence/final/inputs/quick.cfg",
+      "size_bytes": 366,
+      "sha256": "c430215b024ccb51549f628f912be0b00263a1a11d9f38b1e1f3b55cd6fe8018",
+      "mode": "0o664",
+      "mtime_ns": 1794243060483319422
+    },
+    {
+      "path": "evidence/final/inputs/reach-all-boundaries.cfg",
+      "size_bytes": 162,
+      "sha256": "cadd3904b97cbeae6538a54262134297e55856e39965cc6e6afb719a46caa5c0",
+      "mode": "0o664",
+      "mtime_ns": 1794243130300738726
+    },
+    {
+      "path": "evidence/final/inputs/reach-append-error-recovered.cfg",
+      "size_bytes": 170,
+      "sha256": "342656b4c1b6c2fae93b54d33f50cb343e1f5e32492e57294a5f3e915508650f",
+      "mode": "0o664",
+      "mtime_ns": 1794243128817971648
+    },
+    {
+      "path": "evidence/final/inputs/reach-lost-ack-recovered.cfg",
+      "size_bytes": 166,
+      "sha256": "40287a1d3d3dc39ae33e375e8af4682aa5da338c157387552ed4959f07e0cd35",
+      "mode": "0o664",
+      "mtime_ns": 1794243127485597129
+    },
+    {
+      "path": "evidence/final/inputs/reach-orphan-recovered.cfg",
+      "size_bytes": 165,
+      "sha256": "628ea95b1a0c88caa8b4b53745ee22e92805de8594a94325e8709923b3afaba7",
+      "mode": "0o664",
+      "mtime_ns": 1794243129484347857
+    },
+    {
+      "path": "evidence/final/inputs/reach-partial-install-recovered.cfg",
+      "size_bytes": 166,
+      "sha256": "35b1543f6914bce1a75e31f4be06ba6e15020ce9b306d128556bb89f49b815e5",
+      "mode": "0o664",
+      "mtime_ns": 1794243128151742908
+    },
+    {
+      "path": "evidence/final/inputs/reach-scope-held.cfg",
+      "size_bytes": 159,
+      "sha256": "4ffe666ecf9b4f66cd3f27a4cd73c0353fa061a8a63a69671b6154e550535fa3",
+      "mode": "0o664",
+      "mtime_ns": 1794243126870160102
+    },
+    {
+      "path": "evidence/final/inputs/reach-two-crashes-recovered.cfg",
+      "size_bytes": 164,
+      "sha256": "830bc73cfd96fb9f56e82c5ce5af4faa1766050fec74e6b19494b96edcc1e306",
+      "mode": "0o664",
+      "mtime_ns": 1794243134423072960
+    },
+    {
+      "path": "evidence/final/inputs/run.py",
+      "size_bytes": 7057,
+      "sha256": "02914032ff60dbab80c02038de19dbde7866024ace190f5acdf51393bd42588f",
+      "mode": "0o664",
+      "mtime_ns": 1794243135212221996
+    },
+    {
+      "path": "evidence/final/inputs/scopehold.cfg",
+      "size_bytes": 366,
+      "sha256": "82248c1fc42aab8e6e8deaffbaf7b5534d7b5bf54431d6efca8f79a6fad650dd",
+      "mode": "0o664",
+      "mtime_ns": 1794243063781785118
+    },
+    {
+      "path": "evidence/final/inputs/single-crash1.cfg",
+      "size_bytes": 366,
+      "sha256": "d92fab9882d620b10cd53bc046fd8b2f2f0cd517d09c5c546ff6bdb6c76b9016",
+      "mode": "0o664",
+      "mtime_ns": 1794243149174905052
+    },
+    {
+      "path": "evidence/final/inputs/single.cfg",
+      "size_bytes": 366,
+      "sha256": "5a5197e8d0189073d6162e3a6788ab42b96647ad41905a4b7540afe601cf28fc",
+      "mode": "0o664",
+      "mtime_ns": 1794243061198772015
+    },
+    {
+      "path": "evidence/final/quick.log",
+      "size_bytes": 1842,
+      "sha256": "56527c68d5d1486acf3481bae8a613d38c3e018fc4f935940bb07f8719e43b77",
+      "mode": "0o664",
+      "mtime_ns": 1794243060866483495
+    },
+    {
+      "path": "evidence/final/reach-all-boundaries.log",
+      "size_bytes": 129327,
+      "sha256": "c8bdd3b8ca30045b90ba5b416327155b49927404ca079ace9cfad47e88886075",
+      "mode": "0o664",
+      "mtime_ns": 1794243134072222459
+    },
+    {
+      "path": "evidence/final/reach-append-error-recovered.log",
+      "size_bytes": 97351,
+      "sha256": "76e83674a36d14eaf863ed42b01fba2946fdd1480401a1c1bdb7c5327035e497",
+      "mode": "0o664",
+      "mtime_ns": 1794243129126224466
+    },
+    {
+      "path": "evidence/final/reach-lost-ack-recovered.log",
+      "size_bytes": 106911,
+      "sha256": "cf26aed70dd292317d9e07bad2a280ca0836fbc0c748e66cde83f636379899ed",
+      "mode": "0o664",
+      "mtime_ns": 1794243127797225005
+    },
+    {
+      "path": "evidence/final/reach-orphan-recovered.log",
+      "size_bytes": 122750,
+      "sha256": "6125d84d397afd9341cd97a5ba36e0b19873353b9cce9da7d4056a77650d7525",
+      "mode": "0o664",
+      "mtime_ns": 1794243129976224121
+    },
+    {
+      "path": "evidence/final/reach-partial-install-recovered.log",
+      "size_bytes": 111576,
+      "sha256": "078375222b7dd70e195bb805734f5da38dc243c65da7c83a7eee2ddf9a83b188",
+      "mode": "0o664",
+      "mtime_ns": 1794243128460224736
+    },
+    {
+      "path": "evidence/final/reach-scope-held.log",
+      "size_bytes": 13425,
+      "sha256": "e8172389047bb545dd4b7f7660f4fd4e03fa364a0df4434ca62d235e38db30a7",
+      "mode": "0o664",
+      "mtime_ns": 1794243127129225276
+    },
+    {
+      "path": "evidence/final/reach-two-crashes-recovered.log",
+      "size_bytes": 98466,
+      "sha256": "023de06252c9a5cdedea12829a08aa4709c43ac19d1a24ac2a193a3aeb5956a3",
+      "mode": "0o664",
+      "mtime_ns": 1794243135014222077
+    },
+    {
+      "path": "evidence/final/results.json",
+      "size_bytes": 30711,
+      "sha256": "ba03042283502396667653bfae4426739f359117845fd9479a0e789f33c29188",
+      "mode": "0o664",
+      "mtime_ns": 1794243152494215728
+    },
+    {
+      "path": "evidence/final/scopehold.log",
+      "size_bytes": 1847,
+      "sha256": "442678e9bf777e055b0a463a8063abe256c1f1f738a260cf8cd4e6fa362414d8",
+      "mode": "0o664",
+      "mtime_ns": 1794243066205249998
+    },
+    {
+      "path": "evidence/final/single-crash1.log",
+      "size_bytes": 1897,
+      "sha256": "802273992fdd90695d86b032bbfe9494079e5b6898fdabb06c843b684612d59e",
+      "mode": "0o664",
+      "mtime_ns": 1794243152156532204
+    },
+    {
+      "path": "evidence/final/single.log",
+      "size_bytes": 1842,
+      "sha256": "fbc59c09f8262567d51c3c4a72da5c05a4f339146e40d8df762d2f655c5b67fe",
+      "mode": "0o664",
+      "mtime_ns": 1794243061769251798
+    },
+    {
+      "path": "evidence/first-safe/RelocationPacking.tla",
+      "size_bytes": 10602,
+      "sha256": "bb2433484df3ba4527576f95db966c0371b247d7f7e7324eeba6019973a1c88a",
+      "mode": "0o664",
+      "mtime_ns": 1794242731163482111
+    },
+    {
+      "path": "evidence/first-safe/SHA256SUMS.json",
+      "size_bytes": 262,
+      "sha256": "d4133a11e9cd437696d1f2ff7cf2d08016df3cef744f5e1423517ea10cee24bc",
+      "mode": "0o664",
+      "mtime_ns": 1794242731176697622
+    },
+    {
+      "path": "evidence/first-safe/quick.cfg",
+      "size_bytes": 333,
+      "sha256": "b2e3869bd99dbfccecaa08397211e7ffbcf3cd4480934f0d3fddfa02e79567b7",
+      "mode": "0o664",
+      "mtime_ns": 1794242731164500131
+    },
+    {
+      "path": "evidence/first-safe/tlc.log",
+      "size_bytes": 1810,
+      "sha256": "840247b8a701192118dfba009f94ee96be40d861a2876ac2b5ab1334a07f2e6e",
+      "mode": "0o664",
+      "mtime_ns": 1794242731165207731
+    },
+    {
+      "path": "evidence/focused-v4/CORE_GATE.md",
+      "size_bytes": 703,
+      "sha256": "aa4302be4cd59974833c9879948e5f3bd45fc29515cdac55c42c1dd9ea3dabfa",
+      "mode": "0o664",
+      "mtime_ns": 1794244490680895971
+    },
+    {
+      "path": "evidence/focused-v4/DIRTY_COUNT_COUNTEREXAMPLE.md",
+      "size_bytes": 1457,
+      "sha256": "14458db01ce942a0933037928c439833212a6e1fbb8882c7e154310a027a5425",
+      "mode": "0o664",
+      "mtime_ns": 1794244591321796689
+    },
+    {
+      "path": "evidence/focused-v4/FOCUSED_GATE.md",
+      "size_bytes": 1186,
+      "sha256": "8d9891ece52081afc3ebb316ba165d86438a7fec12eea560b1e481744344f09a",
+      "mode": "0o664",
+      "mtime_ns": 1794244508397728766
+    },
+    {
+      "path": "evidence/focused-v4/SHA256SUMS",
+      "size_bytes": 6862,
+      "sha256": "bf37d97d17966893c2c91f184fc688e0a0852efbe34df59264a715b49c6be1c8",
+      "mode": "0o664",
+      "mtime_ns": 1794244654029101051
+    },
+    {
+      "path": "evidence/focused-v4/SUMMARY.md",
+      "size_bytes": 5743,
+      "sha256": "c36c369064d4689d12df7ff24dfe372300fa8f6ab5eb3e31a4833da276f44ee2",
+      "mode": "0o664",
+      "mtime_ns": 1794244654023508099
+    },
+    {
+      "path": "evidence/focused-v4/audit.json",
+      "size_bytes": 1005,
+      "sha256": "dba86568673961767389820fc9f794c4d5b64ec9b5c0d73d1f37835abce11ff4",
+      "mode": "0o664",
+      "mtime_ns": 1794244654026017610
+    },
+    {
+      "path": "evidence/focused-v4/bad-accept-dirty-without-stabilization.log",
+      "size_bytes": 47410,
+      "sha256": "2c038c18bae5edbb82f091e09840e0fd449c6ba937c90ba9bd1b54efbf431bd4",
+      "mode": "0o664",
+      "mtime_ns": 1794244562855541658
+    },
+    {
+      "path": "evidence/focused-v4/bad-continue-after-ack-loss.log",
+      "size_bytes": 40793,
+      "sha256": "04d29e71bf40b5ff94c931c78dcdde34a1bc59a578bcd5706253cb078fff6252",
+      "mode": "0o664",
+      "mtime_ns": 1794244579248849443
+    },
+    {
+      "path": "evidence/focused-v4/bad-premature-alias.log",
+      "size_bytes": 13392,
+      "sha256": "82711f8ce0b211dea1c03e46de1543855b67f66c263bcface25224144e351a7a",
+      "mode": "0o664",
+      "mtime_ns": 1794244575902862701
+    },
+    {
+      "path": "evidence/focused-v4/bad-premature-free.log",
+      "size_bytes": 6731,
+      "sha256": "34131f83f574d72b739d3617b9b699ab7e51f0ac732025d188c741b292c8c77a",
+      "mode": "0o664",
+      "mtime_ns": 1794244576553300250
+    },
+    {
+      "path": "evidence/focused-v4/bad-publish-before-data.log",
+      "size_bytes": 28876,
+      "sha256": "2180b408877fedef76c1fd524fdb298f77b286dc6fe36e39fdd3ba1c736e46ba",
+      "mode": "0o664",
+      "mtime_ns": 1794244577849858116
+    },
+    {
+      "path": "evidence/focused-v4/bad-recover-prefix.log",
+      "size_bytes": 36532,
+      "sha256": "b1aa967dcfde43164ac64151dedc749de758a761617de932658a7696f49f6f1e",
+      "mode": "0o664",
+      "mtime_ns": 1794244578518010919
+    },
+    {
+      "path": "evidence/focused-v4/bad-retire-with-pending.log",
+      "size_bytes": 55286,
+      "sha256": "9d40511824b0e52925a932209603026ba1ca757f0591445def4b7e3281213abe",
+      "mode": "0o664",
+      "mtime_ns": 1794244577188819085
+    },
+    {
+      "path": "evidence/focused-v4/boundaries.log",
+      "size_bytes": 2055,
+      "sha256": "26a1febf238661ce958aa03d4255c36d594895fa1c9af0e7657bcd5d3b1558bc",
+      "mode": "0o664",
+      "mtime_ns": 1794244575257850264
+    },
+    {
+      "path": "evidence/focused-v4/codec.log",
+      "size_bytes": 1840,
+      "sha256": "3027ebef2fff903eb0f256ef6b450f2ea8af746726bdac345c8f0c301a35e181",
+      "mode": "0o664",
+      "mtime_ns": 1794244564786427719
+    },
+    {
+      "path": "evidence/focused-v4/cost-pair.log",
+      "size_bytes": 164310,
+      "sha256": "7b7bb47510c25c90d7629284f24f1bc91b6d3ad5c41b327e8275244f64b807a3",
+      "mode": "0o664",
+      "mtime_ns": 1794244580599084259
+    },
+    {
+      "path": "evidence/focused-v4/cost-single.log",
+      "size_bytes": 266737,
+      "sha256": "b8e6c76d5f1f93a8aea6fdfd2ecfb2cc3997af869f2a459e3c5f60e1d8224954",
+      "mode": "0o664",
+      "mtime_ns": 1794244579933391176
+    },
+    {
+      "path": "evidence/focused-v4/crash1.log",
+      "size_bytes": 1847,
+      "sha256": "62b31f973bd748d05d4be053c32baf23ec7cef5f8d492df74db71afb1b18ccdc",
+      "mode": "0o664",
+      "mtime_ns": 1794244566395852088
+    },
+    {
+      "path": "evidence/focused-v4/crash2.log",
+      "size_bytes": 1850,
+      "sha256": "a882d4e8b6c43c372ed477da7651bc6f4549217b17e71012f268f1c10b43e8e8",
+      "mode": "0o664",
+      "mtime_ns": 1794244590990847026
+    },
+    {
+      "path": "evidence/focused-v4/focused-append-crash1-boundaries.log",
+      "size_bytes": 2229,
+      "sha256": "d1769acb2acdbf2ad4ce79b994b6e5c75ce19d8a9d24f9bb11c3973e7f85c754",
+      "mode": "0o664",
+      "mtime_ns": 1794244477938870292
+    },
+    {
+      "path": "evidence/focused-v4/focused-lost-ack-crash1-boundaries.log",
+      "size_bytes": 2059,
+      "sha256": "d99f744b8ea0cf5c99972406c194769d4e8ca0f1ffdf45f4a8e9b3acc8509f89",
+      "mode": "0o664",
+      "mtime_ns": 1794244512271863227
+    },
+    {
+      "path": "evidence/focused-v4/focused-partial-install-crash1-boundaries.log",
+      "size_bytes": 2056,
+      "sha256": "5eec070f44dc5068edeec6542b606f21a27f1dc0bcf4fda674f815df7dbca6e2",
+      "mode": "0o664",
+      "mtime_ns": 1794244524987860610
+    },
+    {
+      "path": "evidence/focused-v4/inputs/README.md",
+      "size_bytes": 16412,
+      "sha256": "85be663b598daed28e1e8c9d88ed022148323e4c947cd4baa70d9b7dfd901728",
+      "mode": "0o664",
+      "mtime_ns": 1794244449565876131
+    },
+    {
+      "path": "evidence/focused-v4/inputs/RelocationPacking.tla",
+      "size_bytes": 15626,
+      "sha256": "72afe571107fe702585717636943aaa3d89eab7ab9239b5266bc6f1804878a16",
+      "mode": "0o664",
+      "mtime_ns": 1794244384326144631
+    },
+    {
+      "path": "evidence/focused-v4/inputs/bad-accept-dirty-without-stabilization.cfg",
+      "size_bytes": 245,
+      "sha256": "f1b2efe5abf83e242ca298e56010e58ef35108131fa73ad349b550660a2342a0",
+      "mode": "0o664",
+      "mtime_ns": 1794244562554609160
+    },
+    {
+      "path": "evidence/focused-v4/inputs/bad-continue-after-ack-loss.cfg",
+      "size_bytes": 242,
+      "sha256": "7f18c27dfcc2e91ac7910e8bf7271a2f9d384d6c71d3439a5109f017818d6cc9",
+      "mode": "0o664",
+      "mtime_ns": 1794244578876620022
+    },
+    {
+      "path": "evidence/focused-v4/inputs/bad-premature-alias.cfg",
+      "size_bytes": 236,
+      "sha256": "9f6524e265b0e9972e3363b60da7833c8491502532d20ad84ae37372ee54c358",
+      "mode": "0o664",
+      "mtime_ns": 1794244575596541802
+    },
+    {
+      "path": "evidence/focused-v4/inputs/bad-premature-free.cfg",
+      "size_bytes": 234,
+      "sha256": "459e2c42404d9cd54f72e7f54377b45713bde64012fd4cfb082968c6df1e63a6",
+      "mode": "0o664",
+      "mtime_ns": 1794244576262216364
+    },
+    {
+      "path": "evidence/focused-v4/inputs/bad-publish-before-data.cfg",
+      "size_bytes": 237,
+      "sha256": "25716c94793b270e8249ce4ae6791b75d970eb2746033fac7d03632a1674cee6",
+      "mode": "0o664",
+      "mtime_ns": 1794244577544327617
+    },
+    {
+      "path": "evidence/focused-v4/inputs/bad-recover-prefix.cfg",
+      "size_bytes": 234,
+      "sha256": "4a9b3b6364361e8d6e4f74c01edc7c93fa9d5538574b8a3c65b6f51cbe4a90de",
+      "mode": "0o664",
+      "mtime_ns": 1794244578210429450
+    },
+    {
+      "path": "evidence/focused-v4/inputs/bad-retire-with-pending.cfg",
+      "size_bytes": 238,
+      "sha256": "5ad0b2470703738cc8a56f2ba7dbfebffe8eb2147ac2f40b5c6c2942f70f9711",
+      "mode": "0o664",
+      "mtime_ns": 1794244576877775614
+    },
+    {
+      "path": "evidence/focused-v4/inputs/boundaries.cfg",
+      "size_bytes": 505,
+      "sha256": "ce104172b52b77b4b49f845a7323fa35a3b28d042fdd84e5c7c31e552c0184b1",
+      "mode": "0o664",
+      "mtime_ns": 1794244567768327752
+    },
+    {
+      "path": "evidence/focused-v4/inputs/codec.cfg",
+      "size_bytes": 266,
+      "sha256": "62315b8f0364e79c6368343a2d48f548f40c43f70c3eca20140a6d367079b2a5",
+      "mode": "0o664",
+      "mtime_ns": 1794244564504096265
+    },
+    {
+      "path": "evidence/focused-v4/inputs/cost-pair.cfg",
+      "size_bytes": 221,
+      "sha256": "b493c0ee9d8773d28d45dd6418a8353b924ff503de1adc0445d46b9ff14f98e9",
+      "mode": "0o664",
+      "mtime_ns": 1794244580267168093
+    },
+    {
+      "path": "evidence/focused-v4/inputs/cost-single.cfg",
+      "size_bytes": 221,
+      "sha256": "44e4a24e79b9e1faf9e180b0983c069a03d137b4e55d6fdba28032033095183f",
+      "mode": "0o664",
+      "mtime_ns": 1794244579597544819
+    },
+    {
+      "path": "evidence/focused-v4/inputs/crash1.cfg",
+      "size_bytes": 506,
+      "sha256": "93f6b5caa330b90c29601f0d0b002bb97e106310907ab32568cb9a0387e25441",
+      "mode": "0o664",
+      "mtime_ns": 1794244565834958900
+    },
+    {
+      "path": "evidence/focused-v4/inputs/crash2.cfg",
+      "size_bytes": 506,
+      "sha256": "22f03b0c150d03630dd43d0c40da400269c48cf92901abc8385acc57a61856dd",
+      "mode": "0o664",
+      "mtime_ns": 1794244589810725998
+    },
+    {
+      "path": "evidence/focused-v4/inputs/focused-append-crash1-boundaries.cfg",
+      "size_bytes": 508,
+      "sha256": "37de8645f79c31d615b190eccf5f843b68e0106f7cd070806ba4db73a06f8041",
+      "mode": "0o664",
+      "mtime_ns": 1794244385020947721
+    },
+    {
+      "path": "evidence/focused-v4/inputs/focused-lost-ack-crash1-boundaries.cfg",
+      "size_bytes": 509,
+      "sha256": "705e15b6f5a617024fa5600f82bb63989132bd6faa6942f32c8266ffb626bb3e",
+      "mode": "0o664",
+      "mtime_ns": 1794244478336584660
+    },
+    {
+      "path": "evidence/focused-v4/inputs/focused-partial-install-crash1-boundaries.cfg",
+      "size_bytes": 509,
+      "sha256": "47af9de5facce1cad0cc21a0347ac2db7bc32e46f3e509f1db635b4554f3d744",
+      "mode": "0o664",
+      "mtime_ns": 1794244512651689009
+    },
+    {
+      "path": "evidence/focused-v4/inputs/quick.cfg",
+      "size_bytes": 506,
+      "sha256": "ed4c2b7418adea55f49a7f21be2799d30222718a7c836f4f9173cd253f991ffa",
+      "mode": "0o664",
+      "mtime_ns": 1794244384355565539
+    },
+    {
+      "path": "evidence/focused-v4/inputs/reach-all-boundaries.cfg",
+      "size_bytes": 225,
+      "sha256": "27b5b0d8c87a28e2642461c1ee8bb607283196212e4621e6e544481c03d23234",
+      "mode": "0o664",
+      "mtime_ns": 1794244586672964334
+    },
+    {
+      "path": "evidence/focused-v4/inputs/reach-append-error-crash-recovered.cfg",
+      "size_bytes": 238,
+      "sha256": "2a56f610602f39284d3c4111505b564765819018576e430711144b565e8d10e1",
+      "mode": "0o664",
+      "mtime_ns": 1794244585138213156
+    },
+    {
+      "path": "evidence/focused-v4/inputs/reach-append-error-recovered.cfg",
+      "size_bytes": 233,
+      "sha256": "9243d4fe23dd7783564fe06c7f00a29225ffa7cfba3d7afab2ecc42b4be62297",
+      "mode": "0o664",
+      "mtime_ns": 1794244582883697941
+    },
+    {
+      "path": "evidence/focused-v4/inputs/reach-dirty-stabilized-recovered.cfg",
+      "size_bytes": 237,
+      "sha256": "31855ca6b929ea83eb61e5af41bd30825ac62f5a65063c6caa7c55a23c7a5c83",
+      "mode": "0o664",
+      "mtime_ns": 1794244563786215929
+    },
+    {
+      "path": "evidence/focused-v4/inputs/reach-dirty-visible.cfg",
+      "size_bytes": 225,
+      "sha256": "56f031bf5dde31b3f6f833bbb3dd84948499c4347bf629354c8ab2463141e1b2",
+      "mode": "0o664",
+      "mtime_ns": 1794244563170360139
+    },
+    {
+      "path": "evidence/focused-v4/inputs/reach-lost-ack-crash-recovered.cfg",
+      "size_bytes": 234,
+      "sha256": "575de2d67caabf323c40a96bb0eb3f561d4350412fffdedfc8c27ab62ddc0ca0",
+      "mode": "0o664",
+      "mtime_ns": 1794244583552596255
+    },
+    {
+      "path": "evidence/focused-v4/inputs/reach-lost-ack-recovered.cfg",
+      "size_bytes": 229,
+      "sha256": "850856a7c438e9e4fa4f22bd5352edb14397c5a9db40c5639a42d9bd1260f2ab",
+      "mode": "0o664",
+      "mtime_ns": 1794244581549427905
+    },
+    {
+      "path": "evidence/focused-v4/inputs/reach-orphan-recovered.cfg",
+      "size_bytes": 228,
+      "sha256": "ff3c4859ccb6dba37ea7da33e3d5bfaacfe2926e89da05034ab856f78ac5aae8",
+      "mode": "0o664",
+      "mtime_ns": 1794244585905634215
+    },
+    {
+      "path": "evidence/focused-v4/inputs/reach-partial-install-crash-recovered.cfg",
+      "size_bytes": 234,
+      "sha256": "ce1caea8a575e5f62050be999d75f24e5ceb9a7a1d1b222520300f8063ae9c34",
+      "mode": "0o664",
+      "mtime_ns": 1794244584320314124
+    },
+    {
+      "path": "evidence/focused-v4/inputs/reach-partial-install-recovered.cfg",
+      "size_bytes": 229,
+      "sha256": "b72efd7d392e917f76cc27874a9251e03e7ab9ce2e1a437fbdf1cc657d52f85f",
+      "mode": "0o664",
+      "mtime_ns": 1794244582216385848
+    },
+    {
+      "path": "evidence/focused-v4/inputs/reach-scope-held.cfg",
+      "size_bytes": 222,
+      "sha256": "272d21ed86e0c37665d7700ece75063bbe8e8954ce62ca19a45f391202f0ce19",
+      "mode": "0o664",
+      "mtime_ns": 1794244580934019476
+    },
+    {
+      "path": "evidence/focused-v4/inputs/reach-two-crashes-recovered.cfg",
+      "size_bytes": 227,
+      "sha256": "ede07ff07d5fce5db029dee55abf8fc1230b94782a88259e43d90ae3e96e3505",
+      "mode": "0o664",
+      "mtime_ns": 1794244588942356882
+    },
+    {
+      "path": "evidence/focused-v4/inputs/run.py",
+      "size_bytes": 8287,
+      "sha256": "7414dd1a5024034e315a500c75b29608fba658555ed97ef2452c692651f44490",
+      "mode": "0o664",
+      "mtime_ns": 1794244384326251371
+    },
+    {
+      "path": "evidence/focused-v4/inputs/scopehold.cfg",
+      "size_bytes": 506,
+      "sha256": "ee8ef44c26074d1adb3f46de26862da98c8811ff6862173a396bccae9e6f62eb",
+      "mode": "0o664",
+      "mtime_ns": 1794244566751979568
+    },
+    {
+      "path": "evidence/focused-v4/inputs/single-crash1.cfg",
+      "size_bytes": 506,
+      "sha256": "d8fbc83c9ca127f545ed0b065081f96df4e4e1f8e5ba7377578ca34459f2609b",
+      "mode": "0o664",
+      "mtime_ns": 1794244591328560311
+    },
+    {
+      "path": "evidence/focused-v4/inputs/single.cfg",
+      "size_bytes": 506,
+      "sha256": "4d393f05fcfeea76da3d145dbdc7084cedf2c24b51523f028fd7000c648b92fb",
+      "mode": "0o664",
+      "mtime_ns": 1794244565119372355
+    },
+    {
+      "path": "evidence/focused-v4/quick.log",
+      "size_bytes": 1845,
+      "sha256": "ce54076ee2ac77f02538f5166ac51084ea29f027dbc407e8bf70bec30de872e8",
+      "mode": "0o664",
+      "mtime_ns": 1794244384666889487
+    },
+    {
+      "path": "evidence/focused-v4/reach-all-boundaries.log",
+      "size_bytes": 212660,
+      "sha256": "88423c5e94bcf8972e75672fc074190b78f2d41516b6974563bcd0f0f01a93f5",
+      "mode": "0o664",
+      "mtime_ns": 1794244588599847518
+    },
+    {
+      "path": "evidence/focused-v4/reach-append-error-crash-recovered.log",
+      "size_bytes": 232462,
+      "sha256": "0bbf49332194601824249ed19a5dd6a247410b5a3f209d6a7c756f7f05d36c32",
+      "mode": "0o664",
+      "mtime_ns": 1794244585551843083
+    },
+    {
+      "path": "evidence/focused-v4/reach-append-error-recovered.log",
+      "size_bytes": 165233,
+      "sha256": "209066b9fa3f9f561e46e199277a90f892fdfd7f0ab84753d18095362f3d39ca",
+      "mode": "0o664",
+      "mtime_ns": 1794244583205848629
+    },
+    {
+      "path": "evidence/focused-v4/reach-dirty-stabilized-recovered.log",
+      "size_bytes": 170631,
+      "sha256": "2459c90012a5f4ac440a40e79f5df16ea3ff4785da7c2d929aef1177c099ab03",
+      "mode": "0o664",
+      "mtime_ns": 1794244564162852547
+    },
+    {
+      "path": "evidence/focused-v4/reach-dirty-visible.log",
+      "size_bytes": 37402,
+      "sha256": "3609297e5639120097c02aa5126fd489e5d3add2725d96ea48fdfaf6a160f715",
+      "mode": "0o664",
+      "mtime_ns": 1794244563434898838
+    },
+    {
+      "path": "evidence/focused-v4/reach-lost-ack-crash-recovered.log",
+      "size_bytes": 232733,
+      "sha256": "4797dff53ee2e8a3d9ee721bb13b9a44637f4558c5d1169b4c94e7867ec3f5aa",
+      "mode": "0o664",
+      "mtime_ns": 1794244583970848471
+    },
+    {
+      "path": "evidence/focused-v4/reach-lost-ack-recovered.log",
+      "size_bytes": 173956,
+      "sha256": "f1230e272e97420b0375c614272b0d0ab7617437aefc5d5c2cc5c6830dc8003e",
+      "mode": "0o664",
+      "mtime_ns": 1794244581865397987
+    },
+    {
+      "path": "evidence/focused-v4/reach-orphan-recovered.log",
+      "size_bytes": 210261,
+      "sha256": "d16424d78acd07f15c22b04ecf311b9eff25599ef39935ee6ff9b18d102b55e5",
+      "mode": "0o664",
+      "mtime_ns": 1794244586316763842
+    },
+    {
+      "path": "evidence/focused-v4/reach-partial-install-crash-recovered.log",
+      "size_bytes": 240897,
+      "sha256": "fe642b55b9412e3bff2946d1b4b3b92eb5d4aa98e0003e78d5d1a1c416e3b545",
+      "mode": "0o664",
+      "mtime_ns": 1794244584768848307
+    },
+    {
+      "path": "evidence/focused-v4/reach-partial-install-recovered.log",
+      "size_bytes": 186979,
+      "sha256": "16dc788a24672e96015324faf520c74beb2500224c45adf8de2b659baade0090",
+      "mode": "0o664",
+      "mtime_ns": 1794244582516541896
+    },
+    {
+      "path": "evidence/focused-v4/reach-scope-held.log",
+      "size_bytes": 18554,
+      "sha256": "f4e3abad49f38fd5089efd7229d8a91da1154e6220eefff43c75319db422ae6d",
+      "mode": "0o664",
+      "mtime_ns": 1794244581207857437
+    },
+    {
+      "path": "evidence/focused-v4/reach-two-crashes-recovered.log",
+      "size_bytes": 167096,
+      "sha256": "80340b58488a6190c94fc48eb94410109c4e61b83f9c25f72aced123cb74dab8",
+      "mode": "0o664",
+      "mtime_ns": 1794244589439847346
+    },
+    {
+      "path": "evidence/focused-v4/results.json",
+      "size_bytes": 43326,
+      "sha256": "785d1680aa8a9abb1e7f6e25e36aa3c1c0217b4001b33ead2b361ebc6e83cc99",
+      "mode": "0o664",
+      "mtime_ns": 1794244592394311788
+    },
+    {
+      "path": "evidence/focused-v4/scopehold.log",
+      "size_bytes": 1847,
+      "sha256": "4e0385cb1974fb350dcebecb8da2e7db71a115bead89c6de21db92af79c30a1f",
+      "mode": "0o664",
+      "mtime_ns": 1794244567422514992
+    },
+    {
+      "path": "evidence/focused-v4/single-crash1.log",
+      "size_bytes": 1849,
+      "sha256": "b36e89598e8a35443ff046b7a2f8e10f2b77621d042c107c1ff560ee6da41957",
+      "mode": "0o664",
+      "mtime_ns": 1794244592054846807
+    },
+    {
+      "path": "evidence/focused-v4/single.log",
+      "size_bytes": 1846,
+      "sha256": "f372a88cd783ef3ebf2a17ef488d9572722abd395125f05c910dcb246c0805cb",
+      "mode": "0o664",
+      "mtime_ns": 1794244565510230976
+    },
+    {
+      "path": "evidence/parent-dirty-zero-historical/HISTORICAL.md",
+      "size_bytes": 260,
+      "sha256": "6e8fe03103f29929b16764748f569211e574a1e9eb751b1c0fd220e845f67c45",
+      "mode": "0o664",
+      "mtime_ns": 1794244449601528619
+    },
+    {
+      "path": "evidence/parent-dirty-zero-historical/RelocationPacking.tla",
+      "size_bytes": 14357,
+      "sha256": "f5ea5b18f858998a32a5239120a429ce80c4b9c53d5db0ad6800edc4b791f922",
+      "mode": "0o664",
+      "mtime_ns": 1794244105939232176
+    },
+    {
+      "path": "evidence/parent-dirty-zero-historical/SHA256SUMS",
+      "size_bytes": 320,
+      "sha256": "4a1e017f9eed3e0b28cb866b02162b690b1dc8e0d7980f6fdd8cfa0ef8ad0202",
+      "mode": "0o664",
+      "mtime_ns": 1794244490681954272
+    },
+    {
+      "path": "evidence/parent-dirty-zero-historical/check.cfg",
+      "size_bytes": 421,
+      "sha256": "676518560fc70daeec203c04b6936aa0a31deb804c898a6c427e37a28af2b8e7",
+      "mode": "0o664",
+      "mtime_ns": 1794244105939273856
+    },
+    {
+      "path": "evidence/parent-dirty-zero-historical/check.log",
+      "size_bytes": 2048,
+      "sha256": "17ff7ba4e99853126d82658dfcea17e0526908a2afdeb24bb94ef250a85a8eaf",
+      "mode": "0o664",
+      "mtime_ns": 1794244180392931525
+    },
+    {
+      "path": "evidence/parent-first-crash/RelocationPacking.tla",
+      "size_bytes": 10602,
+      "sha256": "bb2433484df3ba4527576f95db966c0371b247d7f7e7324eeba6019973a1c88a",
+      "mode": "0o664",
+      "mtime_ns": 1794242997967636113
+    },
+    {
+      "path": "evidence/parent-first-crash/SHA256SUMS",
+      "size_bytes": 318,
+      "sha256": "91d8440143bbbd10cdce1e0e002be1053f7c701ac7ec34ac61beaf4355641ca7",
+      "mode": "0o664",
+      "mtime_ns": 1794243209816475437
+    },
+    {
+      "path": "evidence/parent-first-crash/check.cfg",
+      "size_bytes": 332,
+      "sha256": "fbf4f9c956eb08ec83d38919ecc83cf5326a9243689f1e78cd1a065f59f13fd0",
+      "mode": "0o664",
+      "mtime_ns": 1794242997967685253
+    },
+    {
+      "path": "evidence/parent-first-crash/check.log",
+      "size_bytes": 1875,
+      "sha256": "9ae08a8038a0e5abce2d60b7aef246ec3a227e7a4a11a976989bf1ae2399a02a",
+      "mode": "0o664",
+      "mtime_ns": 1794242997967712783
+    },
+    {
+      "path": "evidence/parent-first-crash/inputs.json",
+      "size_bytes": 176,
+      "sha256": "610e00b56c18fda828c88ff557b22412540bb8558fd05b5d8b31aef311ff6812",
+      "mode": "0o664",
+      "mtime_ns": 1794242997967739973
+    },
+    {
+      "path": "evidence/stabilized-v2/DIRTY_COUNT_COUNTEREXAMPLE.md",
+      "size_bytes": 1581,
+      "sha256": "116af944f028d455557cdea5c72d54821928b3b6e3015a7e5dc2d4e07a175ef2",
+      "mode": "0o664",
+      "mtime_ns": 1794243868862017377
+    },
+    {
+      "path": "evidence/stabilized-v2/SHA256SUMS",
+      "size_bytes": 5391,
+      "sha256": "7ce89b353cf6e47b71c10b9fa231764e0e7a434ba3b8d41f7b3208e6cc0b3142",
+      "mode": "0o664",
+      "mtime_ns": 1794243914626600955
+    },
+    {
+      "path": "evidence/stabilized-v2/SUMMARY.md",
+      "size_bytes": 4124,
+      "sha256": "0492c9ab1f1bbe633efc3200b138049dee5b8dfbc74e8ac3528b748954848c95",
+      "mode": "0o664",
+      "mtime_ns": 1794243914621270684
+    },
+    {
+      "path": "evidence/stabilized-v2/audit.json",
+      "size_bytes": 727,
+      "sha256": "7b69f131957439313268c0cd5bc278d2181e00b5617436ea180cce40371c8cba",
+      "mode": "0o664",
+      "mtime_ns": 1794243914624755024
+    },
+    {
+      "path": "evidence/stabilized-v2/bad-accept-dirty-without-stabilization.log",
+      "size_bytes": 46684,
+      "sha256": "2b04cad658ff54885151fe8f9af6e4e65ffa97741e34dd0893e1910de62ecdc8",
+      "mode": "0o664",
+      "mtime_ns": 1794243732453504344
+    },
+    {
+      "path": "evidence/stabilized-v2/bad-continue-after-ack-loss.log",
+      "size_bytes": 40166,
+      "sha256": "ba6f4b90f7083c022fb522a0991ab105d006e5236e57ae161d068b9414d2ed8b",
+      "mode": "0o664",
+      "mtime_ns": 1794243817076031716
+    },
+    {
+      "path": "evidence/stabilized-v2/bad-premature-alias.log",
+      "size_bytes": 13120,
+      "sha256": "e9a173ab6a61e3edf5f60e74554cb907334c4d9f34269dc8e34de744703e78c1",
+      "mode": "0o664",
+      "mtime_ns": 1794243814003032567
+    },
+    {
+      "path": "evidence/stabilized-v2/bad-premature-free.log",
+      "size_bytes": 6609,
+      "sha256": "33fa0aa841ece78a7c20f583be0204063c1b83011d938793529c31b4827c2a63",
+      "mode": "0o664",
+      "mtime_ns": 1794243814605032400
+    },
+    {
+      "path": "evidence/stabilized-v2/bad-publish-before-data.log",
+      "size_bytes": 28350,
+      "sha256": "e09b843526ba2f595af6712f30ba94709a584c6c671f64f9e995e8082491492b",
+      "mode": "0o664",
+      "mtime_ns": 1794243815852032055
+    },
+    {
+      "path": "evidence/stabilized-v2/bad-recover-prefix.log",
+      "size_bytes": 35931,
+      "sha256": "e9fc82450740ff318f644f501621f6518806cc3ea15557b0767a92a9f0e493dd",
+      "mode": "0o664",
+      "mtime_ns": 1794243816483031880
+    },
+    {
+      "path": "evidence/stabilized-v2/bad-retire-with-pending.log",
+      "size_bytes": 54560,
+      "sha256": "c8f985b90acab273d39bfe14eca67837cf123af988c9df382127bdcd2fa24d8a",
+      "mode": "0o664",
+      "mtime_ns": 1794243815241032224
+    },
+    {
+      "path": "evidence/stabilized-v2/boundaries.log",
+      "size_bytes": 2232,
+      "sha256": "01e40e1afe93c8d30a84ec34aed42a8119210a1f65e6a6ef3df779c2dbcc0a6e",
+      "mode": "0o664",
+      "mtime_ns": 1794243813334032752
+    },
+    {
+      "path": "evidence/stabilized-v2/codec.log",
+      "size_bytes": 1843,
+      "sha256": "59c91f233f7f55d6c7d7adc0e2a75d1f51e1cb0e472ee1d71972536b28120914",
+      "mode": "0o664",
+      "mtime_ns": 1794243734467054589
+    },
+    {
+      "path": "evidence/stabilized-v2/cost-pair.log",
+      "size_bytes": 162978,
+      "sha256": "ae14ed2a7ea7936205f302cb0e9bcc061ca0cb28ad737da387178915b8a8bc30",
+      "mode": "0o664",
+      "mtime_ns": 1794243818456031334
+    },
+    {
+      "path": "evidence/stabilized-v2/cost-single.log",
+      "size_bytes": 264946,
+      "sha256": "43cad1f389b20ab2181ae8df70de7a3ef4860116f6939ced2bc761b6f08361c4",
+      "mode": "0o664",
+      "mtime_ns": 1794243817784031520
+    },
+    {
+      "path": "evidence/stabilized-v2/crash1.log",
+      "size_bytes": 1853,
+      "sha256": "d20f54ec3d5da50337532ef1d7100d40643e2dedeaca800c859403704274be11",
+      "mode": "0o664",
+      "mtime_ns": 1794243738193053557
+    },
+    {
+      "path": "evidence/stabilized-v2/crash2.log",
+      "size_bytes": 2062,
+      "sha256": "2dc99e184d3ba4c26aa031c79179bd035375cd3d130b956b53eacf12529a0f7a",
+      "mode": "0o664",
+      "mtime_ns": 1794243851979022052
+    },
+    {
+      "path": "evidence/stabilized-v2/inputs/README.md",
+      "size_bytes": 12820,
+      "sha256": "3da38fa11b7f730ba0e902c4a7b6f1c62ebc266c03f8d022482156b71e8cfb27",
+      "mode": "0o664",
+      "mtime_ns": 1794243781751041497
+    },
+    {
+      "path": "evidence/stabilized-v2/inputs/RelocationPacking.tla",
+      "size_bytes": 14357,
+      "sha256": "f5ea5b18f858998a32a5239120a429ce80c4b9c53d5db0ad6800edc4b791f922",
+      "mode": "0o664",
+      "mtime_ns": 1794243701375819564
+    },
+    {
+      "path": "evidence/stabilized-v2/inputs/bad-accept-dirty-without-stabilization.cfg",
+      "size_bytes": 182,
+      "sha256": "673e8359a17a004eb493dc835a3d1f9fb5c668347095cfdf49103a76f0c9bd6b",
+      "mode": "0o664",
+      "mtime_ns": 1794243732174723511
+    },
+    {
+      "path": "evidence/stabilized-v2/inputs/bad-continue-after-ack-loss.cfg",
+      "size_bytes": 179,
+      "sha256": "6f07d7d89612d34c7ae3fdc975f00f5d25e51303040a559ddacacf62c4a5e42c",
+      "mode": "0o664",
+      "mtime_ns": 1794243816809904523
+    },
+    {
+      "path": "evidence/stabilized-v2/inputs/bad-premature-alias.cfg",
+      "size_bytes": 173,
+      "sha256": "36068cdfa4f565ae331a5d6d3d6fb1e62c2c75e602055ebf84b7d63577356844",
+      "mode": "0o664",
+      "mtime_ns": 1794243813732964623
+    },
+    {
+      "path": "evidence/stabilized-v2/inputs/bad-premature-free.cfg",
+      "size_bytes": 171,
+      "sha256": "4672bd4aa14e0a3f3f3ab916a67b92bcfb17063471cbb775e0afe6ce5529abbe",
+      "mode": "0o664",
+      "mtime_ns": 1794243814348287139
+    },
+    {
+      "path": "evidence/stabilized-v2/inputs/bad-publish-before-data.cfg",
+      "size_bytes": 174,
+      "sha256": "912e51f170760db99182bf81e235e45f8c1ac770539a09abbbaaff83437fb26b",
+      "mode": "0o664",
+      "mtime_ns": 1794243815579010641
+    },
+    {
+      "path": "evidence/stabilized-v2/inputs/bad-recover-prefix.cfg",
+      "size_bytes": 171,
+      "sha256": "04c0ab8e91c07329b6bf9f48647ea80f0cf4bf4ed8c90556d0eaf3f5556da88a",
+      "mode": "0o664",
+      "mtime_ns": 1794243816194223276
+    },
+    {
+      "path": "evidence/stabilized-v2/inputs/bad-retire-with-pending.cfg",
+      "size_bytes": 175,
+      "sha256": "9cb4350840289651112f8eee595631ad0846210552304561bd23c5a386c16b68",
+      "mode": "0o664",
+      "mtime_ns": 1794243814963370565
+    },
+    {
+      "path": "evidence/stabilized-v2/inputs/boundaries.cfg",
+      "size_bytes": 421,
+      "sha256": "6ce8b8e077a64d4aa84e1f3a98d1d0ddac402f76ea94a6b94fb909eecdf6adb2",
+      "mode": "0o664",
+      "mtime_ns": 1794243742307515669
+    },
+    {
+      "path": "evidence/stabilized-v2/inputs/codec.cfg",
+      "size_bytes": 203,
+      "sha256": "043c7d1bb27b8de0ee467a9f91e0713e2243652daf87d7d7e92315b07e7e8a48",
+      "mode": "0o664",
+      "mtime_ns": 1794243734172864177
+    },
+    {
+      "path": "evidence/stabilized-v2/inputs/cost-pair.cfg",
+      "size_bytes": 159,
+      "sha256": "be0ff1258d41afac2d4ce083391b4435b2cf964c633ad0ae47fa44df76932c48",
+      "mode": "0o664",
+      "mtime_ns": 1794243818144494114
+    },
+    {
+      "path": "evidence/stabilized-v2/inputs/cost-single.cfg",
+      "size_bytes": 159,
+      "sha256": "268cdb077a2278107854fd88d9ab8b84e8aefa888d00cb617a35415d2aa5ecc3",
+      "mode": "0o664",
+      "mtime_ns": 1794243817425667868
+    },
+    {
+      "path": "evidence/stabilized-v2/inputs/crash1.cfg",
+      "size_bytes": 422,
+      "sha256": "cdfb4a0b4012828288e85bb13f9ee8d63827319efab895c518cb7ad658f1284d",
+      "mode": "0o664",
+      "mtime_ns": 1794243736369366541
+    },
+    {
+      "path": "evidence/stabilized-v2/inputs/crash2.cfg",
+      "size_bytes": 422,
+      "sha256": "9f05bc8df863457834d2518805538979ef703f446b435faa984084b1040ffdca",
+      "mode": "0o664",
+      "mtime_ns": 1794243828436715351
+    },
+    {
+      "path": "evidence/stabilized-v2/inputs/quick.cfg",
+      "size_bytes": 422,
+      "sha256": "f4a7234fc1a2f397f022014ccc96b95a31b77a51a5c01d9cae0fc88909b0a087",
+      "mode": "0o664",
+      "mtime_ns": 1794243734788028313
+    },
+    {
+      "path": "evidence/stabilized-v2/inputs/reach-all-boundaries.cfg",
+      "size_bytes": 162,
+      "sha256": "cadd3904b97cbeae6538a54262134297e55856e39965cc6e6afb719a46caa5c0",
+      "mode": "0o664",
+      "mtime_ns": 1794243822396174144
+    },
+    {
+      "path": "evidence/stabilized-v2/inputs/reach-append-error-recovered.cfg",
+      "size_bytes": 170,
+      "sha256": "342656b4c1b6c2fae93b54d33f50cb343e1f5e32492e57294a5f3e915508650f",
+      "mode": "0o664",
+      "mtime_ns": 1794243820761529636
+    },
+    {
+      "path": "evidence/stabilized-v2/inputs/reach-dirty-stabilized-recovered.cfg",
+      "size_bytes": 174,
+      "sha256": "f8eb05cf9aa8750fd485e7bdc96f13feb3bd1654cbc63441bdb006dd929829e9",
+      "mode": "0o664",
+      "mtime_ns": 1794243733405827603
+    },
+    {
+      "path": "evidence/stabilized-v2/inputs/reach-dirty-visible.cfg",
+      "size_bytes": 162,
+      "sha256": "3b839563bc8a681768831417c33b17b6cccc0e2f5bf5b4a9620a4bf56b0be87c",
+      "mode": "0o664",
+      "mtime_ns": 1794243732790360927
+    },
+    {
+      "path": "evidence/stabilized-v2/inputs/reach-lost-ack-recovered.cfg",
+      "size_bytes": 166,
+      "sha256": "40287a1d3d3dc39ae33e375e8af4682aa5da338c157387552ed4959f07e0cd35",
+      "mode": "0o664",
+      "mtime_ns": 1794243819427388915
+    },
+    {
+      "path": "evidence/stabilized-v2/inputs/reach-orphan-recovered.cfg",
+      "size_bytes": 165,
+      "sha256": "628ea95b1a0c88caa8b4b53745ee22e92805de8594a94325e8709923b3afaba7",
+      "mode": "0o664",
+      "mtime_ns": 1794243821427998092
+    },
+    {
+      "path": "evidence/stabilized-v2/inputs/reach-partial-install-recovered.cfg",
+      "size_bytes": 166,
+      "sha256": "35b1543f6914bce1a75e31f4be06ba6e15020ce9b306d128556bb89f49b815e5",
+      "mode": "0o664",
+      "mtime_ns": 1794243820094048181
+    },
+    {
+      "path": "evidence/stabilized-v2/inputs/reach-scope-held.cfg",
+      "size_bytes": 159,
+      "sha256": "4ffe666ecf9b4f66cd3f27a4cd73c0353fa061a8a63a69671b6154e550535fa3",
+      "mode": "0o664",
+      "mtime_ns": 1794243818812187529
+    },
+    {
+      "path": "evidence/stabilized-v2/inputs/reach-two-crashes-recovered.cfg",
+      "size_bytes": 164,
+      "sha256": "830bc73cfd96fb9f56e82c5ce5af4faa1766050fec74e6b19494b96edcc1e306",
+      "mode": "0o664",
+      "mtime_ns": 1794243827319329461
+    },
+    {
+      "path": "evidence/stabilized-v2/inputs/run.py",
+      "size_bytes": 7399,
+      "sha256": "f469ac502ebb00f03af0e11450904a3f9148cd94ff26d90e258055c6d728c7c8",
+      "mode": "0o664",
+      "mtime_ns": 1794243701375907164
+    },
+    {
+      "path": "evidence/stabilized-v2/inputs/scopehold.cfg",
+      "size_bytes": 422,
+      "sha256": "a2b114662538504db48828924b41964199d0d748f8dd189ceabd45796385858e",
+      "mode": "0o664",
+      "mtime_ns": 1794243738537718689
+    },
+    {
+      "path": "evidence/stabilized-v2/inputs/single-crash1.cfg",
+      "size_bytes": 422,
+      "sha256": "6a20ad43d24e7a2c14bf1196127bf8b423d242194c78b465b554bff66c290e2f",
+      "mode": "0o664",
+      "mtime_ns": 1794243852339689650
+    },
+    {
+      "path": "evidence/stabilized-v2/inputs/single.cfg",
+      "size_bytes": 422,
+      "sha256": "6e725909c57112a9a4d10b1b8ac423d5de16154cc97520e7c083680a5902f92b",
+      "mode": "0o664",
+      "mtime_ns": 1794243735503493638
+    },
+    {
+      "path": "evidence/stabilized-v2/quick.log",
+      "size_bytes": 1850,
+      "sha256": "4a0f3c52c7f9601bf5693b886b13f7695ab7795e47ace54f1c2622ba7e915979",
+      "mode": "0o664",
+      "mtime_ns": 1794243735179054392
+    },
+    {
+      "path": "evidence/stabilized-v2/reach-all-boundaries.log",
+      "size_bytes": 211285,
+      "sha256": "3a4c0fea0b7e203b440acfd2d6c2d7bb676a2c3ff39438ac1b7dfd9b97571b50",
+      "mode": "0o664",
+      "mtime_ns": 1794243826948028983
+    },
+    {
+      "path": "evidence/stabilized-v2/reach-append-error-recovered.log",
+      "size_bytes": 163902,
+      "sha256": "62dc5836f47dfbd0d087fb2d25f47a364f75c3d5792b9846b1a6448dcbf63faa",
+      "mode": "0o664",
+      "mtime_ns": 1794243821079030608
+    },
+    {
+      "path": "evidence/stabilized-v2/reach-dirty-stabilized-recovered.log",
+      "size_bytes": 169326,
+      "sha256": "33820e8093c1ed73d103e9edc5ef8b34094c92800e414872d17e57a8de33c247",
+      "mode": "0o664",
+      "mtime_ns": 1794243733850054760
+    },
+    {
+      "path": "evidence/stabilized-v2/reach-dirty-visible.log",
+      "size_bytes": 36776,
+      "sha256": "288ea0db755491b2e9683cfb850eeb5c89fe656d5673fd5587db32f890088727",
+      "mode": "0o664",
+      "mtime_ns": 1794243733075054974
+    },
+    {
+      "path": "evidence/stabilized-v2/reach-lost-ack-recovered.log",
+      "size_bytes": 172599,
+      "sha256": "f66335d15cf144b32f39545223af14375c90e03c89b7e4bf083e9a6e09f8b021",
+      "mode": "0o664",
+      "mtime_ns": 1794243819734030980
+    },
+    {
+      "path": "evidence/stabilized-v2/reach-orphan-recovered.log",
+      "size_bytes": 208707,
+      "sha256": "7ec87701f88285d7bee027870b416fd25abecb00b46c1645d1163b0578e80bfd",
+      "mode": "0o664",
+      "mtime_ns": 1794243822018030347
+    },
+    {
+      "path": "evidence/stabilized-v2/reach-partial-install-recovered.log",
+      "size_bytes": 185573,
+      "sha256": "9bdfc169d4b4732505b76482eb5790c44ad3eb0a0d831b9f9047b410dd9dde1b",
+      "mode": "0o664",
+      "mtime_ns": 1794243820405030794
+    },
+    {
+      "path": "evidence/stabilized-v2/reach-scope-held.log",
+      "size_bytes": 18182,
+      "sha256": "2fc7855f592adbf24e074488a51e3fea056df92ee9398fae1887f6450db8a86b",
+      "mode": "0o664",
+      "mtime_ns": 1794243819069031164
+    },
+    {
+      "path": "evidence/stabilized-v2/reach-two-crashes-recovered.log",
+      "size_bytes": 165818,
+      "sha256": "608784f9e0d7b98360a590aecf1dca3eeb814825eb12cb3d37b10a5b3e1838bd",
+      "mode": "0o664",
+      "mtime_ns": 1794243828102028663
+    },
+    {
+      "path": "evidence/stabilized-v2/results.json",
+      "size_bytes": 35072,
+      "sha256": "ed2f02e2f4ec0e4c09cacedd6efca8c4823d84e07147254460a7bf0c305cd8f6",
+      "mode": "0o664",
+      "mtime_ns": 1794243857110911948
+    },
+    {
+      "path": "evidence/stabilized-v2/scopehold.log",
+      "size_bytes": 2010,
+      "sha256": "8e25b4271ce0dfbb4a436155086c978bdd58cc6ab298b8e0765cc6d9d35ed428",
+      "mode": "0o664",
+      "mtime_ns": 1794243741953052516
+    },
+    {
+      "path": "evidence/stabilized-v2/single-crash1.log",
+      "size_bytes": 2060,
+      "sha256": "029cc252a88d230ccc50072dbadc011f66ed671c885bff595f7afae829a41d2d",
+      "mode": "0o664",
+      "mtime_ns": 1794243856757020729
+    },
+    {
+      "path": "evidence/stabilized-v2/single.log",
+      "size_bytes": 1850,
+      "sha256": "3a6826088aff887476c75b106556ae69f22dbdaa85316c0572b2eeae18e2b4f5",
+      "mode": "0o664",
+      "mtime_ns": 1794243736039054153
+    },
+    {
+      "path": "focused-crash1-boundaries.cfg",
+      "size_bytes": 466,
+      "sha256": "3fbf70b85195677abca66ec8a81f5a4ee430111b72cb4d6eb7d6c56fc64a8a43",
+      "mode": "0o664",
+      "mtime_ns": 1794244141431222076
+    }
+  ],
+  "models": [
+    {
+      "path": "evidence/failure-budget-v3/inputs/RelocationPacking.tla",
+      "sha256": "b59babc2562f48a0148f88ced33a8e6e165c904bf2a337d64838c7d3dca75229"
+    },
+    {
+      "path": "evidence/failure-budget-v3-controls/inputs/RelocationPacking.tla",
+      "sha256": "b59babc2562f48a0148f88ced33a8e6e165c904bf2a337d64838c7d3dca75229"
+    },
+    {
+      "path": "evidence/final/inputs/RelocationPacking.tla",
+      "sha256": "f9f87d73640229b915cc3063d0af9f11b9f74d8e2ddfa2f8781fc43ac588ef1c"
+    },
+    {
+      "path": "evidence/first-safe/RelocationPacking.tla",
+      "sha256": "bb2433484df3ba4527576f95db966c0371b247d7f7e7324eeba6019973a1c88a"
+    },
+    {
+      "path": "evidence/focused-v4/inputs/RelocationPacking.tla",
+      "sha256": "72afe571107fe702585717636943aaa3d89eab7ab9239b5266bc6f1804878a16"
+    },
+    {
+      "path": "evidence/parent-dirty-zero-historical/RelocationPacking.tla",
+      "sha256": "f5ea5b18f858998a32a5239120a429ce80c4b9c53d5db0ad6800edc4b791f922"
+    },
+    {
+      "path": "evidence/parent-first-crash/RelocationPacking.tla",
+      "sha256": "bb2433484df3ba4527576f95db966c0371b247d7f7e7324eeba6019973a1c88a"
+    },
+    {
+      "path": "evidence/stabilized-v2/inputs/RelocationPacking.tla",
+      "sha256": "f5ea5b18f858998a32a5239120a429ce80c4b9c53d5db0ad6800edc4b791f922"
+    }
+  ],
+  "history_classification": {
+    "evidence/first-safe/": "historical preliminary gate; superseded visibility semantics",
+    "evidence/parent-first-crash/": "historical independent check; not current",
+    "evidence/parent-dirty-zero-historical/": "historical completed no-power-crash check; not current",
+    "evidence/final/": "historical visibility-conflating model; insufficient for dirty-count recovery",
+    "evidence/stabilized-v2/": "historical completed visibility/durability extension with broader failure combinations",
+    "evidence/failure-budget-v3/": "historical core pass plus combined search terminated NONPASS",
+    "evidence/failure-budget-v3-controls/": "historical targeted controls/witnesses",
+    "evidence/focused-v4/": "CURRENT: only these 32 configurations count in final totals",
+    "focused-crash1-boundaries.cfg": "obsolete root v3 configuration; not current"
+  },
+  "verification_before_removal": {
+    "member_count_and_bytes": true,
+    "original_sha256_manifests": 8,
+    "current_32_outcomes": true,
+    "actual_exact_cost_trace_counters": true,
+    "dirty_count_negative": true
+  }
+}

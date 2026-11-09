@@ -21,6 +21,7 @@ pub(crate) use context::GcCopyContext;
 mod origin_index;
 pub(crate) use origin_index::{GcCopyOriginIndex, GcCopyProvenance, GcCopyScope};
 mod publisher;
+pub(crate) use publisher::GcCopyGroupEntry;
 
 #[cfg(test)]
 #[path = "gc_copy/measurement.rs"]
@@ -657,6 +658,9 @@ impl TxDurableLog {
     /// has been dropped. No abandoned scratch bytes become commit evidence.
     pub(crate) fn refresh_after_gc_failure(&mut self) -> Result<()> {
         self.storage.refresh_after_gc_failure()
+    }
+    pub(crate) fn stabilize_gc_log_history(&mut self) -> Result<()> {
+        self.storage.stabilize_gc_log_history()
     }
     pub(crate) fn begin_gc_object_copy(
         &mut self,

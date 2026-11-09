@@ -840,6 +840,13 @@ pub(crate) trait TxDurableLogBackend: core::fmt::Debug + Send + Sync {
     fn refresh_after_gc_failure(&mut self) -> Result<()> {
         bail!("durable backend does not support GC failure recovery")
     }
+    fn stabilize_gc_log_history(&mut self) -> Result<()> {
+        ensure!(
+            self.publication_is_volatile(),
+            "durable backend does not support GC history stabilization"
+        );
+        Ok(())
+    }
     fn begin_gc_object_copy(&mut self, _: GcValidatedObject) -> Result<GcObjectCopy> {
         bail!("durable backend does not support object copy allocation")
     }
@@ -1102,6 +1109,7 @@ pub(super) trait DurableRegionStorage: core::fmt::Debug + Send + Sync {
     ) -> Result<u32>;
     fn flush_data_chunk(&self, chunk_start_block: u32) -> Result<()>;
     fn flush_log_block(&self, log_block: u32) -> Result<()>;
+    fn flush_gc_log_header(&self, log_block: u32) -> Result<()>;
     fn fence(&self) -> Result<()>;
     fn retire_linear_undo_chunks<I>(&mut self, chunk_starts: I) -> Result<Vec<u32>>
     where
@@ -2172,6 +2180,14 @@ impl DurableRegionStorage for FileBackedMemoryBlockRegion {
     fn flush_log_block(&self, log_block: u32) -> Result<()> {
         FileBackedMemoryBlockRegion::flush_log_block(self, log_block)
     }
+    fn flush_gc_log_header(&self, log_block: u32) -> Result<()> {
+        self.flush(
+            (log_block as usize)
+                .checked_mul(crate::runtime::vm::block_region::BLOCK_SIZE)
+                .context("GC log header address overflow")?,
+            self.log_block_header(log_block)?.as_bytes().len(),
+        )
+    }
 
     fn fence(&self) -> Result<()> {
         FileBackedMemoryBlockRegion::fence(self)
@@ -2379,6 +2395,14 @@ impl DurableRegionStorage for DaxPmemBlockRegion {
 
     fn flush_log_block(&self, log_block: u32) -> Result<()> {
         DaxPmemBlockRegion::flush_log_block(self, log_block)
+    }
+    fn flush_gc_log_header(&self, log_block: u32) -> Result<()> {
+        self.flush(
+            (log_block as usize)
+                .checked_mul(crate::runtime::vm::block_region::BLOCK_SIZE)
+                .context("GC log header address overflow")?,
+            self.log_block_header(log_block)?.as_bytes().len(),
+        )
     }
 
     fn fence(&self) -> Result<()> {
@@ -2718,7 +2742,35 @@ where
     fn refresh_after_gc_failure(&mut self) -> Result<()> {
         // Rebuild only under the storage lock. An abandoned raw-copy claim is
         // released by successful rebuild; an existing live token stays owned.
-        self.with_shared_storage_lock(|this| this.region.refresh_from_image())
+        self.with_shared_storage_lock(|this| this.region.refresh_from_image())?;
+        self.stabilize_gc_log_history()
+    }
+    fn stabilize_gc_log_history(&mut self) -> Result<()> {
+        self.with_shared_storage_lock(|this| {
+            // A failed final fence may leave a visible count in the mapping.
+            // Data and entry fencing precede that count. Reflush the observed
+            // GC log prefix before any recovered count authorizes a new cut,
+            // alias installation or source retirement. No bytes are rewritten.
+            let blocks = {
+                let mapped = crate::runtime::vm::block_region::MappedGcReadBackend::from_view(
+                    &this.region.view(),
+                )?;
+                crate::runtime::vm::block_region::discover_streams(&BlockRegionBackendView::new(
+                    &mapped,
+                ))?
+                .into_iter()
+                .filter(|stream| matches!(stream.stream_id, PAGED_GC_STREAM | GC_RELOCATION_STREAM))
+                .flat_map(|stream| stream.log_blocks)
+                .collect::<Vec<_>>()
+            };
+            for block in &blocks {
+                this.region.flush_gc_log_header(*block)?;
+            }
+            if !blocks.is_empty() {
+                this.region.fence()?;
+            }
+            Ok(())
+        })
     }
     fn begin_gc_object_copy(&mut self, r: GcValidatedObject) -> Result<GcObjectCopy> {
         ensure!(r.reference().region == 0, "GC raw copy region mismatch");
