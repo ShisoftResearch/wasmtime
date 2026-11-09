@@ -1,0 +1,36 @@
+{
+  "passed": true,
+  "cases": [
+    {
+      "objects": 128,
+      "removed_control_records": 133,
+      "saved_fence_data_calls": 399,
+      "saved_encoded_control_bytes": 5320,
+      "saved_application_write_bytes": 15960,
+      "gc_api_time_reduction_fraction": 0.23191197674694441,
+      "exclusive_time_reduction_fraction": 0.3101197570352924,
+      "final_control_time_reduction_fraction": 0.8305302670534512
+    },
+    {
+      "objects": 1024,
+      "removed_control_records": 1024,
+      "saved_fence_data_calls": 3072,
+      "saved_encoded_control_bytes": 40960,
+      "saved_application_write_bytes": 122880,
+      "gc_api_time_reduction_fraction": 0.2381935444505069,
+      "exclusive_time_reduction_fraction": 0.32752674956948946,
+      "final_control_time_reduction_fraction": 0.9362866713543839
+    },
+    {
+      "objects": 8192,
+      "removed_control_records": 8156,
+      "saved_fence_data_calls": 24468,
+      "saved_encoded_control_bytes": 326240,
+      "saved_application_write_bytes": 978720,
+      "gc_api_time_reduction_fraction": 0.24946925772392692,
+      "exclusive_time_reduction_fraction": 0.3423484024687383,
+      "final_control_time_reduction_fraction": 0.955954321368812
+    }
+  ],
+  "scope": "Exact counter relations for these finite matched logical workloads and actual extent geometries; not device bytes, arbitrary workloads or a latency bound."
+}

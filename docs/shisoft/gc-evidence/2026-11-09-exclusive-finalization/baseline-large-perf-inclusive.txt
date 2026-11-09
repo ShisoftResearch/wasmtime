@@ -1,0 +1,23 @@
+# To display the perf.data header info, please use --header/--header-only options.
+#
+#
+# Total Lost Samples: 0
+#
+# Samples: 4K of event 'cpu-clock:u'
+# Event count (approx.): 99061223202
+#
+# Children      Self  Command          Shared Object              Symbol                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       
+# ........  ........  ...............  .........................  .............................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................
+#
+    11.78%    11.78%  runtime::transa  wasmtime-5ca35f043b5f674a  [.] wasmtime::runtime::transaction::durable_gc::chain
+     8.49%     8.49%  runtime::transa  wasmtime-5ca35f043b5f674a  [.] <core::slice::iter::Iter<u8> as core::iter::traits::iterator::Iterator>::next
+     6.35%     6.35%  runtime::transa  wasmtime-5ca35f043b5f674a  [.] <core::slice::iter::Iter<u8> as core::iter::traits::iterator::Iterator>::all::<<wasmtime::runtime::transaction::durable_gc::paged::Reader>::link::{closure#0}>
+     5.40%     5.40%  runtime::transa  wasmtime-5ca35f043b5f674a  [.] wasmtime_internal_core::error::macros::ensure::not::<bool>
+     3.46%     3.46%  runtime::transa  libc.so.6                  [.] __memmove_avx512_unaligned_erms
+     3.26%     3.26%  runtime::transa  wasmtime-5ca35f043b5f674a  [.] <[u8; 4] as core::convert::TryFrom<&[u8]>>::try_from
+     3.17%     3.17%  runtime::transa  wasmtime-5ca35f043b5f674a  [.] core::core_arch::x86::avx2::_mm256_xor_si256
+
+
+#
+# (Cannot load tips.txt file, please install perf!)
+#

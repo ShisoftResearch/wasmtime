@@ -15,7 +15,7 @@ This plan follows the October 28 meeting and extends the completed quiescent
 prototype. It does not invalidate its earlier tests or claim those tests establish
 the correctness of the proposed interleaving mode.
 
-## Progress as of November 4
+## Progress as of November 9
 
 The [algorithm contract](2026-11-04-gc-interleaving-design.md) defines a retained
 start view, protection for every post-start committed object publication, and a
@@ -48,6 +48,14 @@ errors and idle polling. The [automatic-maintenance report](2026-11-04-automatic
 records 39 additional expected TLA+ outcomes, runtime tests and E memory/storage
 measurements. Broader operating-cost work remains; no hard pause or universal
 space-reserve guarantee is claimed.
+
+The [November 9 control-packing report](2026-11-09-gc-control-packing-results.md)
+adds exclusive-phase/I/O measurements and model-checked grouping of complete
+main-log control proofs. In the finite 8,192-object debug trial, final control
+fell from 22.57 s to 0.99 s and exclusive GC API time from 69.82 s to 45.92 s.
+Copy preparation/mixed cleaning remain the largest measured exclusive costs;
+this is an implementation performance follow-up, not a newly attributed meeting
+requirement. Both full library feature sets pass.
 
 ## Meeting work checklist
 
@@ -93,6 +101,8 @@ composition and the runtime are not machine-checked by this result.
 - [x] Add ext4 E capture/prepare/drop measurements at 128/1,024/8,192 objects and fixed-count large-array comparison, separate allocation profiling from timing, and sample closing inventory/Keep payloads.
 - [ ] Broaden workload/scale and replay measurements; exact obsolete/staged/replay counters and hard latency/resource guarantees remain unavailable.
 - [x] Add opt-in automatic maintenance for returning host calls, pending recovery before instance setup, explicit idle polling, storage-pressure holds and observable retryable failures; qualify repeated process exits and source-pin release.
+- [x] Implementation follow-up: measure exclusive phases and qualify byte-target packing of main-log control proofs with finite TLA+, native fault/retry/cold-reopen tests and matched ext4 measurements (November 9 report).
+- [ ] Implementation follow-up: measure raw-copy finishing, validation and relocation-publication costs before choosing the next copy-path optimization; model any publication/retirement change before implementing it.
 - [ ] Finish the Eliot-facing design and type/log/recovery documentation after the protocol stabilizes.
 
 This is the checklist for the October 28 meeting, rather than a list of tests

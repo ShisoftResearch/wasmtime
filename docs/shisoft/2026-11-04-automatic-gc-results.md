@@ -214,3 +214,11 @@ The [meeting checklist](2026-11-02-persistent-gc-next-phase-plan.md) remains the
 continuing task record. Broader workloads, hard latency/resource guarantees,
 exact obsolete/staged/replayed-work counters and final-copy performance remain
 follow-up work. Original Wasmtime/WasmGC collector algorithms remain untouched.
+
+
+The [November 9 follow-up](2026-11-09-gc-control-packing-results.md) separates
+exclusive phase costs and qualifies packing complete control proofs into main-log
+records. It records newer full-suite counts, unchanged persistence ordering,
+32 finite model outcomes and matched before/after measurements. The measurements
+above remain the original November 4 evidence; copy-path cost and broader replay
+qualification continue in the meeting checklist.

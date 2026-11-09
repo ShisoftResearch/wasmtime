@@ -1,0 +1,379 @@
+diff --git a/crates/wasmtime/src/runtime/transaction/durable_gc_measurement_tests/retained.rs b/crates/wasmtime/src/runtime/transaction/durable_gc_measurement_tests/retained.rs
+index 8eaecfb9c4..01d81c3f8a 100644
+--- a/crates/wasmtime/src/runtime/transaction/durable_gc_measurement_tests/retained.rs
++++ b/crates/wasmtime/src/runtime/transaction/durable_gc_measurement_tests/retained.rs
+@@ -1,7 +1,8 @@
+ //! Retained E metadata and source occupancy measurements, not a memory cap.
+ //!
+ //! The ignored matrix uses SIZES=128,1024,8192 and a same-population large-array
+-//! comparison. Set WASMTIME_GC_MEASURE_STORAGE_DIR to an ext4 directory and
++//! comparison (WASMTIME_GC_MEASURE_RETAINED_LARGE_ARRAY=0 omits that case).
++//! Set WASMTIME_GC_MEASURE_STORAGE_DIR to an ext4 directory and
+ //! WASMTIME_GC_MEASURE_LEDGER to a new JSONL path. PROFILE=1 enables the existing
+ //! process-wide requested-allocation observer; run this exact test alone with
+ //! one test thread. Use a separate PROFILE=0 run for latency observations.
+@@ -174,11 +175,28 @@ fn standalone(store: &Store<()>, objects: usize) -> Result<(Value, RetainedViewU
+     ))
+ }
+ 
++fn report_phases(report: &crate::TransactionPersistentGcReport) -> Value {
++    json!({
++        "retained_close_nanos": report.retained_close_nanos,
++        "resident_cleanup_nanos": report.resident_cleanup_nanos,
++        "whole_dead_nanos": report.whole_dead_nanos,
++        "mixed_clean_nanos": report.mixed_clean_nanos,
++        "control_prepare_nanos": report.control_prepare_nanos,
++        "control_finalize_nanos": report.control_finalize_nanos,
++        "control_retire_nanos": report.control_retire_nanos,
++        "forget_control_nanos": report.forget_control_nanos,
++        "control_prepare_calls": report.control_prepare_calls,
++        "control_finalize_calls": report.control_finalize_calls,
++    })
++}
++
+ fn finish_interleaved(
+     store: &mut Store<()>,
+     instance: &Instance,
+     expected: &mut [Option<i32>],
+     directory: &Path,
++    ledger: &mut File,
++    array_length: usize,
+ ) -> Result<Value> {
+     let config = TransactionPersistentGcConfig {
+         interleave_transactions: true,
+@@ -199,6 +217,9 @@ fn finish_interleaved(
+     let (mut open_ns, mut exclusive_ns, mut max_exclusive_ns) = (0u64, 0u64, 0u64);
+     let (mut initial_closed_calls, mut initial_closed_ns, mut total_ns) = (0u64, 0u64, 0u64);
+     let (mut synchronous_ns, mut preparation_bytes, mut copied_bytes) = (0u64, 0u64, 0u64);
++    let mut phase_totals = report_phases(&Default::default());
++    let mut io_total = serde_json::Map::new();
++    let mut io_counter_overflowed = false;
+     let allocation_before = allocation_profile::snapshot()?;
+     let mut allocation_last_open = Value::Null;
+     let mut physical_last_open = Value::Null;
+@@ -210,12 +231,14 @@ fn finish_interleaved(
+     let mut largest_closing_sample = Value::Null;
+     let mut allocation_at_largest_closing = Value::Null;
+     for _ in 0..100_000 {
++        let io_before = io_measurement::snapshot();
+         let started = Instant::now();
+         let report = {
+             let _phase = allocation_profile::gc_phase()?;
+             store.transaction_persistent_gc(config)?
+         };
+         let elapsed = nanos(started)?;
++        let io_after = io_measurement::snapshot();
+         calls += 1;
+         total_ns += elapsed;
+         // Observe immediately after each GC call, outside its timing/allocation
+@@ -247,19 +270,65 @@ fn finish_interleaved(
+         synchronous_ns += report.control_capture_synchronous_nanos;
+         preparation_bytes += report.source_preparation_bytes;
+         copied_bytes += report.copied_bytes;
++        let phases = report_phases(&report);
++        for (name, total) in phase_totals.as_object_mut().unwrap() {
++            *total = json!(
++                total
++                    .as_u64()
++                    .unwrap()
++                    .checked_add(phases[name].as_u64().unwrap())
++                    .with_context(|| format!("retained phase aggregate overflow: {name}"))?
++            );
++        }
++        io_counter_overflowed |= io_before.counter_overflowed || io_after.counter_overflowed;
++        let io_before = io_snapshot(&io_before);
++        let io_after = io_snapshot(&io_after);
++        let io_change = io_delta(&io_before, &io_after)?;
++        add_io(&mut io_total, &io_change)?;
++        let opened_before_call = opened;
++        let classification;
+         // These are returned-admission classifications, not internal phase
+         // boundaries. Exclusive calls include F, checkpoints and cleanup.
+         if opened && (!report.transactions_allowed || report.complete) {
++            classification = "exclusive_after_open";
+             exclusive_calls += 1;
+             exclusive_ns += elapsed;
+             max_exclusive_ns = max_exclusive_ns.max(elapsed);
+         } else if report.transactions_allowed && !report.complete {
++            classification = "open_return";
+             opened = true;
+             open_ns += elapsed;
+         } else {
++            classification = "initial_closed";
+             initial_closed_calls += 1;
+             initial_closed_ns += elapsed;
+         }
++        // Stream observations after metadata/allocation sampling rather than
++        // retain a growing history in the process whose memory we measure.
++        emit(
++            ledger,
++            json!({
++                "record": "retained_gc_call", "cycle": "interleaved",
++                "objects": before_ids.len(), "array_length": array_length, "call": calls,
++                "epoch": report.epoch, "elapsed_ns": elapsed, "classification": classification,
++                "admission_open_seen_before_call": opened_before_call,
++                "application_commits_before_call": writes,
++                "transactions_allowed": report.transactions_allowed, "complete": report.complete,
++                "phases": phases,
++                "control_capture_synchronous_nanos": report.control_capture_synchronous_nanos,
++                "slices": report.slices, "durable_batches": report.durable_batches,
++                "durable_metadata_bytes": report.durable_metadata_bytes,
++                "source_preparation_bytes": report.source_preparation_bytes,
++                "source_preparation_work": report.source_preparation_work,
++                "copied_bytes": report.copied_bytes, "copied_objects": report.copied_objects,
++                "reclaimed_chunk_events": report.reclaimed_chunks.len(),
++                "control_capture_encoded_bytes": report.control_capture_encoded_bytes,
++                "control_capture_encoded_records": report.control_capture_encoded_records,
++                "control_retired_bytes": report.control_retired_bytes,
++                "control_forget_batches": report.control_forget_batches,
++                "application_io": {"before": io_before, "after": io_after, "delta": io_change},
++            }),
++        )?;
+         if report.complete {
+             completed = true;
+             break;
+@@ -307,22 +376,48 @@ fn finish_interleaved(
+             .iter()
+             .all(|id| after_ids.binary_search(id).is_ok())
+     );
++    let next_io_before = io_measurement::snapshot();
+     let next_started = Instant::now();
+     let next = {
+         let _phase = allocation_profile::gc_phase()?;
+         store.transaction_persistent_gc(TransactionPersistentGcConfig::default())?
+     };
+     let next_ns = nanos(next_started)?;
++    let next_io_after = io_measurement::snapshot();
++    let next_io_before = io_snapshot(&next_io_before);
++    let next_io_after = io_snapshot(&next_io_after);
++    let next_io_change = io_delta(&next_io_before, &next_io_after)?;
++    let next_phases = report_phases(&next);
++    emit(
++        ledger,
++        json!({
++            "record": "retained_gc_call", "cycle": "next_quiescent",
++            "objects": before_ids.len(), "array_length": array_length, "call": 1,
++            "epoch": next.epoch, "elapsed_ns": next_ns, "classification": "next_quiescent",
++            "transactions_allowed": next.transactions_allowed, "complete": next.complete,
++            "phases": next_phases,
++            "control_capture_synchronous_nanos": next.control_capture_synchronous_nanos,
++            "slices": next.slices, "durable_batches": next.durable_batches,
++            "copied_bytes": next.copied_bytes, "copied_objects": next.copied_objects,
++            "application_io": {"before": next_io_before, "after": next_io_after, "delta": next_io_change},
++        }),
++    )?;
+     assert!(next.complete);
+     assert_eq!(inventory_ids(store)?.len(), before_ids.len());
+-    Ok(
+-        json!({"record": "interleaved_cycle", "calls": calls, "application_commits": writes,
++    let mut measurement = json!({"record": "interleaved_cycle", "calls": calls, "application_commits": writes,
+         "gc_call_ns_sum": total_ns, "initial_closed_calls": initial_closed_calls,
+         "initial_closed_call_ns_sum": initial_closed_ns,
+         "open_return_call_ns_sum": open_ns, "exclusive_after_open_calls": exclusive_calls,
+         "exclusive_after_open_ns_sum": exclusive_ns, "exclusive_after_open_ns_max": max_exclusive_ns,
+         "control_capture_and_reconcile_synchronous_ns": synchronous_ns,
+         "source_preparation_bytes": preparation_bytes, "copied_bytes": copied_bytes,
++        "application_io": {"counters": io_total, "counter_overflowed": io_counter_overflowed,
++            "scope": "sum of interleaved public GC API call deltas only; excludes guest commits, verification, standalone capture and observers; locality predecessors may be outside a GC call; application requests, not device traffic; per-call phases do not attribute individual I/O operations to internal phase boundaries",
++            "write_classification": "PrimitiveCallsiteV1", "dax_supported": false,
++            "device_bytes_supported": false, "filesystem_operations_supported": false},
++        "phase_observation_scope": "successful public GC calls; phase counters summed only across this interleaved cycle; per-call records correlate elapsed time, returned admission classification and runtime phase counters; timers may overlap or omit work, so do not sum timers into exclusive time or subtract them as a disjoint partition; ledger serialization and measurement observers excluded from API elapsed time; process allocation snapshots include measurement overhead",
++        "next_quiescent_phases": next_phases,
++        "next_quiescent_application_io": {"before": next_io_before, "after": next_io_after, "delta": next_io_change},
+         "inventory_e": before_ids.len(), "inventory_f": after_ids.len(),
+         "inventory_next_cycle": before_ids.len(), "next_quiescent_cycle_ns": next_ns,
+         "allocation_before": allocation_before, "allocation_last_sampled_open": allocation_last_open,
+@@ -338,8 +433,12 @@ fn finish_interleaved(
+         "physical_complete": physical_complete, "physical_next_cycle": physical::snapshot(store)?,
+         "physical_sampled_peak": peak.json(), "storage_before": storage_before,
+         "storage_next_cycle": storage(directory)?,
+-        "scope": "manual public GC, finite four-commit budget, observed admission flags; exclusive-after-open includes F and physical maintenance, not isolated F latency/workspace; synchronous counter also includes control capture/encoding; E and closing current-inventory/Keep counts and inline lower bounds sampled at every returned GC boundary; closing bound also includes live delta/root/handle iterator and view/frontier payloads, excludes BTree nodes, page builders, spare capacity, mappings and other owners; component maxima need not coexist; largest-closing allocator sample is whole-process requested accounting, not F-exclusive memory; internal transient states can be missed within a call; mapped pages/cache/RSS and requested allocations are distinct; sampled occupancy is not an exhaustive peak"}),
+-    )
++        "scope": "manual public GC, finite four-commit budget, observed admission flags; exclusive-after-open includes F and physical maintenance, not isolated F latency/workspace; synchronous counter also includes control capture/encoding; E and closing current-inventory/Keep counts and inline lower bounds sampled at every returned GC boundary; closing bound also includes live delta/root/handle iterator and view/frontier payloads, excludes BTree nodes, page builders, spare capacity, mappings and other owners; component maxima need not coexist; largest-closing allocator sample is whole-process requested accounting, not F-exclusive memory; internal transient states can be missed within a call; mapped pages/cache/RSS and requested allocations are distinct; sampled occupancy is not an exhaustive peak"});
++    measurement
++        .as_object_mut()
++        .unwrap()
++        .extend(phase_totals.as_object().unwrap().clone());
++    Ok(measurement)
+ }
+ 
+ #[test]
+@@ -402,6 +501,8 @@ fn durable_gc_retained_view_measurements() -> Result<()> {
+             Ok(n)
+         })
+         .collect::<Result<Vec<_>>>()?;
++    let large_array: u8 = setting("RETAINED_LARGE_ARRAY", "1")?;
++    ensure!(large_array <= 1, "RETAINED_LARGE_ARRAY must be 0 or 1");
+     let large_length: usize = setting("RETAINED_LARGE_LENGTH", "131072")?;
+     ensure!(
+         (128..=1_048_576).contains(&large_length),
+@@ -412,7 +513,7 @@ fn durable_gc_retained_view_measurements() -> Result<()> {
+         &mut ledger,
+         json!({"record": "run", "format": "retained-view-usage-v1",
+         "filesystem": filesystem, "storage_root": storage_root, "populations": populations,
+-        "large_array_length": large_length, "log_blocks": blocks, "allocation_profile": profile.configuration(),
++        "large_array_enabled": large_array == 1, "large_array_length": large_length, "log_blocks": blocks, "allocation_profile": profile.configuration(),
+         "pointer_width_bits": usize::BITS,
+         "source_commit": git(&["rev-parse", "HEAD"]), "features": features(),
+         "accounting": "inline size_of lower bounds count live key/value payloads, not estimated BTree nodes; exclude BTree spare/node metadata, Vec spare, layout fingerprint-index heap payload, Arc targets/shared mappings, allocator overhead, cache/RSS, collector/page-builder state and unsampled internal transients; production E and closing inventory/Keep metadata observed at returned GC boundaries; allocator snapshots separately report requested hook lifetimes; physical observations are durable block occupancy and st_blocks, not device traffic; whole-process RSS/HWM are never attributed to E or F"}),
+@@ -425,9 +526,12 @@ fn durable_gc_retained_view_measurements() -> Result<()> {
+     for (objects, length) in populations
+         .iter()
+         .map(|&n| (n, n))
+-        .chain([(128, large_length)])
++        .chain((large_array == 1).then_some((128, large_length)))
+     {
+         let directory = tempfile::tempdir_in(&storage_root)?;
++        // Register mappings before setup; only snapshots immediately around
++        // public GC calls contribute to the reported I/O deltas.
++        let _io_guard = io_measurement::begin();
+         let mut store = Store::new(&engine, ());
+         store.create_transaction_storage(
+             &module,
+@@ -457,7 +561,14 @@ fn durable_gc_retained_view_measurements() -> Result<()> {
+                 );
+             }
+         }
+-        let mut cycle = finish_interleaved(&mut store, &instance, &mut expected, directory.path())?;
++        let mut cycle = finish_interleaved(
++            &mut store,
++            &instance,
++            &mut expected,
++            directory.path(),
++            &mut ledger,
++            length,
++        )?;
+         cycle["objects"] = json!(objects);
+         cycle["array_length"] = json!(length);
+         emit(&mut ledger, cycle)?;
+diff --git a/crates/wasmtime/src/runtime/transaction/state.rs b/crates/wasmtime/src/runtime/transaction/state.rs
+index c2102f7623..ab86384b58 100644
+--- a/crates/wasmtime/src/runtime/transaction/state.rs
++++ b/crates/wasmtime/src/runtime/transaction/state.rs
+@@ -149,6 +149,26 @@ pub struct TransactionPersistentGcReport {
+     pub control_retired_bytes: u64,
+     /// Fact-preserving control successors installed to forget retired names.
+     pub control_forget_batches: u64,
++    /// Wall time spent sealing the retained E/PostE union at F in this call.
++    pub retained_close_nanos: u64,
++    /// Wall time removing dead object slots and resident metadata in this call.
++    pub resident_cleanup_nanos: u64,
++    /// Wall time inspecting/retiring whole dead object chunks in this call.
++    pub whole_dead_nanos: u64,
++    /// Wall time cleaning mixed object chunks in this call.
++    pub mixed_clean_nanos: u64,
++    /// Wall time preparing/copying control survivors, including initial setup.
++    pub control_prepare_nanos: u64,
++    /// Wall time encoding, publishing, verifying and installing final control.
++    pub control_finalize_nanos: u64,
++    /// Wall time retiring history under installed control authority.
++    pub control_retire_nanos: u64,
++    /// Wall time preparing/publishing a fact-preserving forget successor.
++    pub forget_control_nanos: u64,
++    /// Control preparation transitions, including initial setup.
++    pub control_prepare_calls: u64,
++    /// Control finalization transitions.
++    pub control_finalize_calls: u64,
+ }
+ 
+ #[derive(Debug)]
+@@ -6378,7 +6398,13 @@ impl TransactionState {
+             }
+             if cycle.collector.complete() {
+                 if cycle.interleave && !cycle.finalized {
+-                    if self.advance_retained_closing(objects, handles, config, cycle, report)? {
++                    let started = std::time::Instant::now();
++                    let finalized =
++                        self.advance_retained_closing(objects, handles, config, cycle, report)?;
++                    report.retained_close_nanos = report.retained_close_nanos.saturating_add(
++                        u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX),
++                    );
++                    if finalized {
+                         self.shared_region_runtime
+                             .as_ref()
+                             .context("retained GC requires shared runtime")?
+@@ -6389,6 +6415,7 @@ impl TransactionState {
+                     continue;
+                 }
+                 if cycle.cleanup.done && !cycle.resident_done {
++                    let started = std::time::Instant::now();
+                     let runtime = self
+                         .shared_region_runtime
+                         .as_ref()
+@@ -6415,12 +6442,25 @@ impl TransactionState {
+                         }
+                         cycle.resident_cursor = Some(object);
+                     }
++                    report.resident_cleanup_nanos = report.resident_cleanup_nanos.saturating_add(
++                        u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX),
++                    );
+                     report.slices += 1;
+                     continue;
+                 }
+                 if cycle.cleanup.done {
+                     let phase = cycle.postmark;
+-                    if self
++                    let initializing = cycle.control.is_none()
++                        && !matches!(
++                            phase,
++                            PagedPostmark::ControlRetire
++                                | PagedPostmark::ForgetControl
++                                | PagedPostmark::Complete
++                        );
++                    let preparing = cycle.control.is_none()
++                        || cycle.control.as_ref().is_some_and(|c| !c.is_finalizing());
++                    let started = std::time::Instant::now();
++                    let blocked = self
+                         .advance_paged_postmark(
+                             objects,
+                             config,
+@@ -6429,8 +6469,29 @@ impl TransactionState {
+                             report,
+                             permit,
+                         )
+-                        .with_context(|| format!("persistent GC postmark {phase:?}"))?
+-                    {
++                        .with_context(|| format!("persistent GC postmark {phase:?}"))?;
++                    let elapsed = u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX);
++                    let counter = match phase {
++                        _ if initializing => {
++                            report.control_prepare_calls += 1;
++                            &mut report.control_prepare_nanos
++                        }
++                        PagedPostmark::WholeDead => &mut report.whole_dead_nanos,
++                        PagedPostmark::Mixed => &mut report.mixed_clean_nanos,
++                        PagedPostmark::Control if preparing => {
++                            report.control_prepare_calls += 1;
++                            &mut report.control_prepare_nanos
++                        }
++                        PagedPostmark::Control => {
++                            report.control_finalize_calls += 1;
++                            &mut report.control_finalize_nanos
++                        }
++                        PagedPostmark::ControlRetire => &mut report.control_retire_nanos,
++                        PagedPostmark::ForgetControl => &mut report.forget_control_nanos,
++                        _ => &mut report.resident_cleanup_nanos,
++                    };
++                    *counter = counter.saturating_add(elapsed);
++                    if blocked {
+                         // A live source lease/capacity refusal is backpressure,
+                         // not completion or an uncertain backend mutation.
+                         return Ok(());
+@@ -6440,6 +6501,7 @@ impl TransactionState {
+                     }
+                     continue;
+                 }
++                let started = std::time::Instant::now();
+                 let mut store = persist::TxGcPageStore::new(
+                     &mut self.durable_log,
+                     persist::PAGED_GC_STREAM,
+@@ -6468,6 +6530,9 @@ impl TransactionState {
+                         Ok(live)
+                     },
+                 )?;
++                report.resident_cleanup_nanos = report.resident_cleanup_nanos.saturating_add(
++                    u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX),
++                );
+                 report.slices += 1;
+                 debug_assert_eq!(cleanup.done, cycle.cleanup.done);
+                 continue;

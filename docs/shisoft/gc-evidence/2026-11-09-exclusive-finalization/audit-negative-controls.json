@@ -1,0 +1,14 @@
+[
+  {
+    "control": "incomplete",
+    "correctly_rejected": true
+  },
+  {
+    "control": "bad-phase",
+    "correctly_rejected": true
+  },
+  {
+    "control": "bad-inventory",
+    "correctly_rejected": true
+  }
+]
