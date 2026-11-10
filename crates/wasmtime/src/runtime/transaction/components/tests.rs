@@ -195,9 +195,8 @@ mod embedding {
         Ok(())
     }
 
-    #[cfg(not(feature = "transaction-mvcc"))]
     #[test]
-    fn interleaved_gc_is_rejected_before_creation_without_mvcc() -> Result<()> {
+    fn retained_graph_interleaving_is_available_with_either_visibility() -> Result<()> {
         let dir = tempfile::tempdir()?;
         let (engine, module) = app()?;
         let mut store = Store::new(&engine, ());
@@ -208,12 +207,9 @@ mod embedding {
         let mut schedule = TransactionPersistentGcSchedule::default();
         schedule.gc.interleave_transactions = true;
         profile.automatic_gc = Some(schedule);
-        assert!(
-            store
-                .configure_transaction_components(&module, &profile)
-                .is_err()
-        );
-        assert_eq!(std::fs::read_dir(dir.path())?.count(), 0);
+        assert!(profile.persistent_collector.supports_interleaved_marking());
+        store.configure_transaction_components(&module, &profile)?;
+        assert!(store.transaction_persistent_gc_status().enabled);
         Ok(())
     }
 }

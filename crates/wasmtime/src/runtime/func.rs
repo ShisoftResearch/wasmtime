@@ -1505,6 +1505,10 @@ pub(crate) fn invoke_wasm_and_catch_traps<T>(
     store: &mut StoreContextMut<'_, T>,
     closure: impl FnMut(NonNull<VMContext>, Option<InterpreterRef<'_>>) -> bool,
 ) -> Result<()> {
+    ensure!(
+        !store.0.transaction_state().publication_requires_recovery(),
+        "transaction publication requires recovery; discard the Store before entering Wasm"
+    );
     // A structured transaction failure must remain visible while Wasm is
     // nested through direct calls or a reentrant host callback so that the
     // dynamic caller's `ttry` can handle it. Once the outermost host-to-Wasm
@@ -1537,7 +1541,9 @@ pub(crate) fn invoke_wasm_and_catch_traps<T>(
     }
     if result.is_err() {
         let (transaction, object_table) = store.0.transaction_state_and_object_table_mut();
-        if transaction.active_transaction().is_some() {
+        if transaction.active_transaction().is_some()
+            && !transaction.publication_requires_recovery()
+        {
             let _ = transaction.abort_allocated_objects(object_table);
         }
     }

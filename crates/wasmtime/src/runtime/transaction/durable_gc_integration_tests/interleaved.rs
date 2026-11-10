@@ -1,6 +1,8 @@
 use super::*;
 
 mod multi;
+#[cfg(not(feature = "transaction-mvcc"))]
+mod single_version_failure;
 
 const INTERLEAVED: &str = r#"
 (module

@@ -28426,7 +28426,7 @@ fn shared_region_runtime_applies_committed_roots_before_transaction_authority_is
 }
 
 #[test]
-fn shared_root_apply_failure_after_lp_keeps_committed_allocated_object_and_clears_state() {
+fn shared_root_apply_failure_after_lp_quarantines_without_aborting_allocations() {
     clear_current_thread_transaction_for_test();
 
     let runtime = TransactionRegionRuntime::new_for_test();
@@ -28485,24 +28485,17 @@ fn shared_root_apply_failure_after_lp_keeps_committed_allocated_object_and_clear
         "{error:?}"
     );
 
-    state
-        .finish_committed_cleanup_after_durable_commit_error_for_test()
-        .unwrap();
-    state
-        .install_committed_mapped_object_publications(&mut objects, &publications, &markers)
-        .unwrap();
-    assert_eq!(state.active_transaction(), None);
-    assert!(!state.terminal_commit_active);
+    // An accepted commit with missing runtime roots is not an ordinary abort
+    // or a completed installation. Keep ownership until recovery can reconcile.
+    assert!(state.publication_requires_recovery());
+    assert!(!state.can_collect_volatile_objects());
+    assert!(state.finish_committed_cleanup_after_durable_commit_error_for_test().is_err());
+    assert_eq!(state.active_transaction(), Some(transaction));
+    assert!(state.terminal_commit_active);
     assert_eq!(current_thread_transaction_for_test(), None);
-    assert_eq!(state.allocated_object_count_for_test(), 0);
-    assert_eq!(
-        objects.payload(object).unwrap(),
-        ObjectPayload::Struct(vec![ObjectValue::I32(23)])
-    );
-    assert_eq!(
-        runtime.persistent_root_ids_for_test().unwrap(),
-        object_set([])
-    );
+    assert_eq!(state.allocated_object_count_for_test(), 1);
+    assert!(objects.payload(object).is_ok(), "committed allocation was freed");
+    assert_eq!(runtime.persistent_root_ids_for_test().unwrap(), object_set([]));
 
     clear_current_thread_transaction_for_test();
 }

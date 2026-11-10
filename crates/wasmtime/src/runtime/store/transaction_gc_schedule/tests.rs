@@ -36,7 +36,7 @@ fn engine_module() -> Result<(Engine, Module)> {
 fn configured() -> TransactionPersistentGcSchedule {
     TransactionPersistentGcSchedule {
         gc: TransactionPersistentGcConfig {
-            interleave_transactions: cfg!(feature = "transaction-mvcc"),
+            interleave_transactions: true,
             max_slices: Some(8),
             ..Default::default()
         },
@@ -112,7 +112,6 @@ fn exercise_sustained_calls(interval: u64) -> Result<()> {
     }
     let status = store.transaction_persistent_gc_status();
     assert_eq!(status.phase, "idle");
-    #[cfg(feature = "transaction-mvcc")]
     assert!(
         writes_during_mark > 0,
         "no mutator progress during marking: {status:?}"

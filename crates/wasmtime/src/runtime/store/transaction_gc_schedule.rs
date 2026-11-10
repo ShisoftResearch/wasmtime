@@ -28,7 +28,7 @@ impl Default for TransactionPersistentGcSchedule {
     fn default() -> Self {
         Self {
             gc: TransactionPersistentGcConfig {
-                interleave_transactions: cfg!(feature = "transaction-mvcc"),
+                interleave_transactions: true,
                 max_slices: Some(8),
                 ..Default::default()
             },

@@ -43,7 +43,7 @@ fn fresh_gc_epoch(previous: u64, selected_floor: u64) -> Result<u64> {
 /// Work and durability budgets for quiescent persistent collection.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct TransactionPersistentGcConfig {
-    /// Start a one-Store MVCC cycle that admits transactions between marking
+    /// Start a one-Store retained-graph cycle that admits transactions between marking
     /// increments. The selected mode is durable and remains fixed for a cycle.
     /// Copying and reclamation still require exclusive host-boundary calls.
     pub interleave_transactions: bool,
@@ -81,10 +81,6 @@ impl Default for TransactionPersistentGcConfig {
 
 impl TransactionPersistentGcConfig {
     pub(crate) fn validate(self) -> Result<()> {
-        ensure!(
-            !self.interleave_transactions || cfg!(feature = "transaction-mvcc"),
-            "interleaved persistent GC requires transaction-mvcc"
-        );
         ensure!(
             self.slice_bytes >= 56
                 && self.slice_work > 0
@@ -513,6 +509,10 @@ pub(crate) struct TransactionState {
     pub(super) read_granules: BTreeSet<GranuleId>,
     pub(super) write_granules: BTreeSet<GranuleId>,
     pub(super) active_publication: Option<ActivePublication>,
+    /// Process-local fail-closed state, including failures after active cleanup.
+    pub(super) publication_recovery_required: bool,
+    #[cfg(test)]
+    pub(super) single_version_post_lp_fault: u8,
     #[cfg(test)]
     pub(super) publication_runtime_for_test: Option<TransactionRegionRuntime>,
     pub(super) uncommitted_publication_streams: BTreeSet<u32>,
@@ -743,6 +743,9 @@ impl Default for TransactionState {
             read_granules: BTreeSet::new(),
             write_granules: BTreeSet::new(),
             active_publication: None,
+            publication_recovery_required: false,
+            #[cfg(test)]
+            single_version_post_lp_fault: 0,
             #[cfg(test)]
             publication_runtime_for_test: None,
             uncommitted_publication_streams: BTreeSet::new(),
@@ -1764,12 +1767,35 @@ impl TransactionState {
     }
 
     pub(crate) fn publication_requires_recovery(&self) -> bool {
-        self.active_publication.as_ref().is_some_and(|publication| {
-            matches!(
-                publication.phase,
-                PublicationPhase::CommitAttempted | PublicationPhase::RecoveryRequired
-            )
-        })
+        self.publication_recovery_required
+            || self.active_publication.as_ref().is_some_and(|publication| {
+                matches!(
+                    publication.phase,
+                    PublicationPhase::CommitAttempted | PublicationPhase::RecoveryRequired
+                )
+            })
+    }
+
+    pub(crate) fn publication_commit_acknowledged(&self) -> bool {
+        self.active_publication
+            .as_ref()
+            .is_some_and(|publication| publication.phase == PublicationPhase::CommitAcknowledged)
+    }
+
+    /// Retain the active workspace/allocations and close its publication owner
+    /// when current-state installation cannot safely be rolled back or resumed.
+    pub(crate) fn quarantine_active_publication_for_recovery(&mut self) -> Result<()> {
+        self.publication_recovery_required = true;
+        let publication = self
+            .active_publication
+            .as_mut()
+            .context("active publication missing")?;
+        publication.phase = PublicationPhase::RecoveryRequired;
+        let result = publication.binding.mark_recovery_required();
+        if current_thread_transaction() == self.active {
+            replace_current_thread_transaction(None);
+        }
+        result
     }
 
     fn ensure_publication_outcome_known(&self) -> Result<()> {
@@ -2848,6 +2874,60 @@ impl TransactionState {
     }
 
     pub(crate) fn complete_commit_with_persistent_root_delta(
+        &mut self,
+        delta: PersistentRootDelta,
+    ) -> Result<()> {
+        // Cleanup can release the active publication before reporting an error.
+        // Retain its binding until the complete installation outcome is known.
+        let acknowledged = self
+            .active_publication
+            .as_ref()
+            .filter(|p| p.phase == PublicationPhase::CommitAcknowledged)
+            .map(|p| p.binding.clone());
+        #[allow(unused_mut)]
+        let mut result = self.complete_commit_with_persistent_root_delta_impl(delta);
+        #[cfg(test)]
+        if result.is_ok()
+            && acknowledged.is_some()
+            && self.take_single_version_post_lp_fault_for_test(true)
+        {
+            result = Err(crate::format_err!(
+                "injected single-version post-LP cleanup failure"
+            ));
+        }
+        if result.is_err()
+            && let Some(binding) = acknowledged
+        {
+            self.publication_recovery_required = true;
+            replace_current_thread_transaction(None);
+            return Self::combine_results(
+                result,
+                binding.mark_recovery_required(),
+                "failed to quarantine committed cleanup; recovery required",
+            );
+        }
+        result
+    }
+
+    #[cfg(test)]
+    pub(crate) fn fail_single_version_post_lp_for_test(&mut self, after_cleanup: bool) {
+        self.single_version_post_lp_fault = if after_cleanup { 2 } else { 1 };
+    }
+
+    #[cfg(test)]
+    pub(crate) fn take_single_version_post_lp_fault_for_test(
+        &mut self,
+        after_cleanup: bool,
+    ) -> bool {
+        if self.single_version_post_lp_fault == if after_cleanup { 2 } else { 1 } {
+            self.single_version_post_lp_fault = 0;
+            true
+        } else {
+            false
+        }
+    }
+
+    fn complete_commit_with_persistent_root_delta_impl(
         &mut self,
         delta: PersistentRootDelta,
     ) -> Result<()> {
@@ -4565,6 +4645,29 @@ impl TransactionState {
         })
     }
 
+    #[cfg(not(feature = "transaction-mvcc"))]
+    pub(crate) fn staged_volatile_object_predecessors(
+        &self,
+        objects: &mut ObjectTable,
+    ) -> Result<Vec<(ObjectId, ObjectPayload)>> {
+        let pending = self.pending_in_place_promotions();
+        let mut predecessors = Vec::new();
+        for &object in self.staged_objects.keys() {
+            if !self.allocated_objects.contains(&object)
+                && !pending.contains(&object)
+                && !objects.is_persistent(object)?
+            {
+                predecessors.push((
+                    object,
+                    objects
+                        .current_payload_snapshot(object)?
+                        .context("staged volatile object is missing")?,
+                ));
+            }
+        }
+        Ok(predecessors)
+    }
+
     #[cfg(feature = "transaction-mvcc")]
     pub(crate) fn staged_object_payloads_for_commit(
         &self,
@@ -5102,7 +5205,8 @@ impl TransactionState {
     }
 
     pub(crate) fn can_collect_volatile_objects(&self) -> bool {
-        self.active.is_none()
+        !self.publication_requires_recovery()
+            && self.active.is_none()
             && self.suspended.is_empty()
             && current_thread_transaction().is_none()
             && !self.terminal_commit_active
@@ -5233,10 +5337,6 @@ impl TransactionState {
         );
         let complete = collector.complete();
         let interleave = interleaved_runtime_context(collector.context())?;
-        ensure!(
-            !interleave || cfg!(feature = "transaction-mvcc"),
-            "interleaved persistent GC requires transaction-mvcc"
-        );
         let final_view = decode_final_view_ref(collector.context())?;
         ensure!(
             final_view.is_none() || complete,
@@ -5432,7 +5532,7 @@ impl TransactionState {
         Ok(())
     }
 
-    #[cfg(all(test, feature = "transaction-mvcc"))]
+    #[cfg(test)]
     pub(super) fn retained_gc_final_flush_pending_for_test(&self) -> bool {
         self.paged_gc.as_ref().is_some_and(|cycle| {
             cycle.interleave
@@ -5442,7 +5542,7 @@ impl TransactionState {
         })
     }
 
-    #[cfg(all(test, feature = "transaction-mvcc"))]
+    #[cfg(test)]
     pub(super) fn retained_gc_closing_for_test(&self) -> (bool, bool) {
         self.paged_gc.as_ref().map_or((false, false), |cycle| {
             (
@@ -7846,13 +7946,7 @@ impl TransactionState {
 
     pub(super) fn clear_active(&mut self) -> Result<()> {
         ensure!(
-            !self
-                .active_publication
-                .as_ref()
-                .is_some_and(|publication| matches!(
-                    publication.phase,
-                    PublicationPhase::CommitAttempted | PublicationPhase::RecoveryRequired
-                )),
+            !self.publication_requires_recovery(),
             "cannot clear a transaction with an uncertain durable publication; recovery required"
         );
         let visibility = self.selected_visibility.take();

@@ -92,7 +92,7 @@ impl<T> Store<T> {
     /// maintain exclusive control of the checked module storage files.
     ///
     /// By default, persistent mutation stays blocked until the cycle completes.
-    /// With the `transaction-mvcc` feature, setting
+    /// Setting
     /// [`TransactionPersistentGcConfig::interleave_transactions`](crate::TransactionPersistentGcConfig::interleave_transactions)
     /// opts a new cycle into application transactions between marking increments.
     /// The mode is durable and remains fixed when resuming that cycle. GC runs
@@ -140,8 +140,9 @@ impl<T> Store<T> {
     /// # Errors
     ///
     /// Requires checked file-backed module storage, one participating Store,
-    /// quiescent execution and valid budgets. Interleaving requires
-    /// `transaction-mvcc`. Invalid graphs, missing retained sources and storage
+    /// quiescent execution and valid budgets. Interleaving requires a protected,
+    /// reconstructible retained graph, not transaction-level MVCC.
+    /// Invalid graphs, missing retained sources and storage
     /// errors prevent completion and reclamation. Uncertain metadata/control
     /// publications or relocations must be resolved from committed history and
     /// loaded sources reconciled before mutation or reclamation resumes.

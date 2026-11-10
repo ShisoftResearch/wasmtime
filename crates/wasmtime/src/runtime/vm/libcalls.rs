@@ -57,6 +57,8 @@
 #[cfg(all(feature = "gc", feature = "transaction"))]
 use crate::ExternRef;
 use crate::bail_bug;
+#[cfg(not(feature = "transaction-mvcc"))]
+mod single_version_commit;
 use crate::prelude::*;
 use crate::runtime::store::{Asyncness, AutoAssertNoGc, InstanceId, StoreOpaque};
 #[cfg(feature = "gc")]
@@ -1092,6 +1094,7 @@ fn transaction_commit_single_version_impl(
             StoreBackedOrdinaryGcPromotionAdapter::new(engine, gc_store, durable_refs);
         state
             .promote_persistent_references_before_commit_with_adapter(object_table, &mut adapter)?;
+        state.finalize_transaction_local_objects_after_promotion(object_table)?;
     }
 
     store
@@ -1114,7 +1117,9 @@ fn transaction_commit_single_version_impl(
         .transaction_state_mut()
         .acquire_active_optimistic_certification()?;
 
-    let result = transaction_commit_single_version_certified(store, instance);
+    let mut undo = single_version_commit::CommitUndo::capture(store, instance)?;
+    let result = transaction_commit_single_version_certified(store, instance, &mut undo);
+    let result = undo.finish_on_error(store, result);
     let cleanup = abort_active_transaction_on_error(store, &result);
     combine_operation_and_cleanup_results(
         result,
@@ -1127,6 +1132,7 @@ fn transaction_commit_single_version_impl(
 fn transaction_commit_single_version_certified(
     store: &mut dyn VMStore,
     instance: InstanceId,
+    undo: &mut single_version_commit::CommitUndo,
 ) -> Result<()> {
     let (records, read_granules, write_granules) = {
         let state = store.store_opaque_mut().transaction_state_mut();
@@ -1163,6 +1169,7 @@ fn transaction_commit_single_version_certified(
         state.begin_terminal_commit_with_object_cleanup(object_table)?;
     }
 
+    undo.mark_install_started();
     let mut final_marker =
         commit_staged_tmemory_records(store, instance, &records, stream_id, txid)?;
 
@@ -1214,9 +1221,19 @@ fn transaction_commit_single_version_certified(
         lp_published = true;
     }
 
-    let object_install_result = if durable_publication_markers.is_empty() {
-        Ok(())
-    } else {
+    let object_install_result = (|| -> Result<()> {
+        #[cfg(test)]
+        if lp_published
+            && store
+                .store_opaque_mut()
+                .transaction_state_mut()
+                .take_single_version_post_lp_fault_for_test(false)
+        {
+            bail!("injected single-version post-LP object installation failure");
+        }
+        if durable_publication_markers.is_empty() {
+            return Ok(());
+        }
         let store = store.store_opaque_mut();
         let (state, object_table) = store.transaction_state_and_object_table_mut();
         state
@@ -1226,37 +1243,27 @@ fn transaction_commit_single_version_certified(
                 &durable_publication_markers,
             )
             .map(|_| ())
-    };
-    let commit_result = store
-        .store_opaque_mut()
-        .transaction_state_mut()
-        .complete_commit_with_persistent_root_delta(root_delta);
-    if let Err(error) = commit_result {
+    })();
+    if let Err(error) = object_install_result {
         if lp_published {
-            let cleanup_result = store
+            let quarantine = store
                 .store_opaque_mut()
                 .transaction_state_mut()
-                .finish_committed_cleanup_after_durable_commit_error();
-            if let Err(install_error) = object_install_result {
-                return match cleanup_result {
-                    Ok(()) => Err(install_error.context(format!(
-                        "transaction committed durably but object publication install after commit failure failed: {error}"
-                    ))),
-                    Err(cleanup_error) => Err(cleanup_error.context(format!(
-                        "transaction committed durably but object publication install and cleanup after commit failure also failed: {error}; object install error: {install_error}"
-                    ))),
-                };
-            }
-            return match cleanup_result {
-                Ok(()) => Err(error),
-                Err(cleanup_error) => Err(cleanup_error.context(format!(
-                    "transaction committed durably but cleanup after commit failure also failed: {error}"
-                ))),
-            };
+                .quarantine_active_publication_for_recovery();
+            return combine_operation_and_cleanup_results(
+                Err(error.context(
+                    "transaction committed durably; object installation requires recovery",
+                )),
+                quarantine,
+                "failed to quarantine committed object installation",
+            );
         }
         return Err(error);
     }
-    object_install_result?;
+    store
+        .store_opaque_mut()
+        .transaction_state_mut()
+        .complete_commit_with_persistent_root_delta(root_delta)?;
 
     let store = store.store_opaque_mut();
     let (state, object_table) = store.transaction_state_and_object_table_mut();
@@ -6312,6 +6319,15 @@ fn flush_pending_tmemory_store(store: &mut dyn VMStore, _instance: InstanceId) -
 
 fn abort_active_transaction_on_error<T>(store: &mut dyn VMStore, result: &Result<T>) -> Result<()> {
     if result.is_ok() {
+        return Ok(());
+    }
+    // Neither an uncertain/accepted publication nor a failed rollback is an
+    // ordinary abort. Keep its allocations and workspace until cold recovery.
+    if store
+        .store_opaque_mut()
+        .transaction_state_mut()
+        .publication_requires_recovery()
+    {
         return Ok(());
     }
 

@@ -60,6 +60,18 @@ pub enum TransactionPersistentCollector {
     RetainedGraph,
 }
 
+impl TransactionPersistentCollector {
+    /// Whether this collector can admit application calls between marking
+    /// increments. This algorithm capability is independent of application
+    /// MVCC. Storage must still provide protected, reconstructible E records,
+    /// accepted publication history and the runtime's admission guarantees.
+    pub const fn supports_interleaved_marking(self) -> bool {
+        match self {
+            Self::RetainedGraph => true,
+        }
+    }
+}
+
 /// File-store lifecycle operation; this is not a second storage implementation.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TransactionStorageMode {
@@ -141,6 +153,11 @@ impl TransactionComponentConfig {
             TransactionStorageConfig::FileBacked { .. } => {}
         }
         if let Some(schedule) = self.automatic_gc {
+            ensure!(
+                !schedule.gc.interleave_transactions
+                    || self.persistent_collector.supports_interleaved_marking(),
+                "selected persistent collector does not support interleaved marking"
+            );
             schedule.validate()?;
         }
         Ok(())
