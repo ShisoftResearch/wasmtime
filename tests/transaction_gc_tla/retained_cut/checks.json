@@ -82,5 +82,61 @@
     "fault": "raw-admission",
     "expect": "invariant",
     "invariant": "ClosedProtection"
+  },
+  {
+    "name": "SingleVersionSafe",
+    "module": "SingleVersionGc.tla",
+    "fault": "none",
+    "expect": "pass",
+    "invariant": null
+  },
+  {
+    "name": "SingleVersionProgress",
+    "module": "SingleVersionGc.tla",
+    "fault": "none",
+    "expect": "pass",
+    "invariant": null
+  },
+  {
+    "name": "OverwriteE",
+    "module": "SingleVersionGc.tla",
+    "fault": "overwrite-e",
+    "expect": "invariant",
+    "invariant": "RetainedE"
+  },
+  {
+    "name": "GcReadsCurrent",
+    "module": "SingleVersionGc.tla",
+    "fault": "gc-current",
+    "expect": "invariant",
+    "invariant": "GraphReadsE"
+  },
+  {
+    "name": "AppReadsE",
+    "module": "SingleVersionGc.tla",
+    "fault": "app-e",
+    "expect": "invariant",
+    "invariant": "ApplicationReadsCurrent"
+  },
+  {
+    "name": "StaleSingleVersionSeal",
+    "module": "SingleVersionGc.tla",
+    "fault": "stale-final",
+    "expect": "invariant",
+    "invariant": "LatestFinal"
+  },
+  {
+    "name": "SingleVersionWriterWitness",
+    "module": "SingleVersionGc.tla",
+    "fault": "none",
+    "expect": "invariant",
+    "invariant": "NoWriterWitness"
+  },
+  {
+    "name": "LostAbortUndo",
+    "module": "SingleVersionGc.tla",
+    "fault": "lost-abort-undo",
+    "expect": "invariant",
+    "invariant": "IdleCurrentMatchesAccepted"
   }
 ]

@@ -93,3 +93,36 @@ The component results do not constitute a machine-checked composition with
 graph liveness, recovery, repeated cycles, unbounded allocation or finite-device
 capacity. Storage pressure must block further admission or reserve maintenance
 space instead of silently discarding retained dependencies.
+
+## Single-version application and retained GC view
+
+`SingleVersionGc.tla` models one Store with current-value application reads,
+two finite commit opportunities, one prepared abort and one possible crash.
+There are no application snapshot leases. Ordinary calls and maintenance steps
+alternate at host boundaries. The collector retains immutable E bodies while
+application commits select current records. Partial GC work is checkpointed;
+recovery restores accepted application state and the committed GC cursor.
+
+Pre-marker RAM installation is represented explicitly. A definite abort restores
+its predecessor before application admission. Durable commit precedes current
+visibility installation; a crash in between reconstructs from accepted history.
+Closing excludes transactions, selects latest values, and only then authorizes
+retirement. This is a small logical component model: it does not model byte-level
+undo, runtime allocation failures, growth, physical I/O or the full CC algorithms.
+Those are implementation/test obligations, alongside the existing lifecycle,
+reference-origin and admission-progress models.
+
+| Check | Expected outcome |
+| --- | --- |
+| SingleVersionSafe | All type, current-read, fixed-E, retained-body, final-value and exclusion invariants pass. |
+| SingleVersionProgress | The finite protocol completes under its stated weak fairness. |
+| OverwriteE | `RetainedE` fails when a commit overwrites its retained predecessor body. |
+| GcReadsCurrent | `GraphReadsE` fails when marking follows the current version. |
+| AppReadsE | `ApplicationReadsCurrent` fails when ordinary reads use E. |
+| StaleSingleVersionSeal | `LatestFinal` fails when F installs old E values. |
+| LostAbortUndo | `IdleCurrentMatchesAccepted` fails when an aborted pre-marker RAM install survives. |
+| SingleVersionWriterWitness | The negated witness fails only after an abort, crash/recovery, later committed writer and completed collection are reachable. |
+
+No assertion is used as a reclamation guard. As in the other models, capability
+and publication preconditions are assumptions to discharge in the adapter; the
+model is not a refinement proof of the Rust implementation.
