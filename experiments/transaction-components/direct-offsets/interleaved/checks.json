@@ -1,0 +1,63 @@
+[
+  {
+    "name": "Safe",
+    "expect": "pass",
+    "fault": "None"
+  },
+  {
+    "name": "EarlyRoot",
+    "expect": "counterexample",
+    "fault": "EarlyRoot",
+    "invariant": "CurrentClosed",
+    "events": []
+  },
+  {
+    "name": "OldEdge",
+    "expect": "counterexample",
+    "fault": "OldEdge",
+    "invariant": "CurrentClosed",
+    "events": []
+  },
+  {
+    "name": "DropPostE",
+    "expect": "counterexample",
+    "fault": "DropPostE",
+    "invariant": "FinalSound",
+    "events": []
+  },
+  {
+    "name": "EarlyRetire",
+    "expect": "counterexample",
+    "fault": "EarlyRetire",
+    "invariant": "EReadable",
+    "events": []
+  },
+  {
+    "name": "InterleaveWitness",
+    "expect": "counterexample",
+    "fault": "None",
+    "invariant": "NoInterleavedCommit",
+    "events": []
+  },
+  {
+    "name": "GarbageWitness",
+    "expect": "counterexample",
+    "fault": "None",
+    "invariant": "NoRetainedGarbage",
+    "events": []
+  },
+  {
+    "name": "ReadCurrent",
+    "expect": "counterexample",
+    "fault": "ReadCurrent",
+    "invariant": "ProgressSound",
+    "events": []
+  },
+  {
+    "name": "RecoveryWitness",
+    "expect": "counterexample",
+    "fault": "None",
+    "invariant": "NoRecoveredCommit",
+    "events": []
+  }
+]

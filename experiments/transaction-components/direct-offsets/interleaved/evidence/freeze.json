@@ -1,0 +1,19 @@
+{
+  "source": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/direct-offsets/interleaved",
+  "inputs": {
+    "InterleaveWitness.cfg": "e678b8802e3a51f3cbdb55de851dbf3e8f6880f031625a04d20b2613e441f220",
+    "GarbageWitness.cfg": "a1a8a22c3e6312334a373623d5befc7bb263f05cc8b560b1dd44c8e9a4ed4cb8",
+    "EarlyRetire.cfg": "a64d05efea6baf4d841a04eee5ff5e42c90844c0e4225b840cd6aad4f5929fe5",
+    "OffsetInterleave.tla": "ee6c30af4dd095f671918330801631b8dfd214ebc9d53be15216df44c98c6c29",
+    "ReadCurrent.cfg": "f70418c7c68319fd1e1eafb7dfb82230d387b2c670764e371fdae81f174d7d25",
+    "DropPostE.cfg": "9b651a332ac3f04be827df3b8a65b39b3105c5f9777947f2755a311433e5a083",
+    "Safe.cfg": "02458d345680080eef15f8a6797e72f126ea106c20dece816d79f3472dddaad5",
+    "RecoveryWitness.cfg": "8a033db34e0795f64af02557819f300a89bb833a569f524f81aac12b19e00304",
+    "EarlyRoot.cfg": "c4083059bf2e55d2711dd7a858bcb6a5586f27fedf1c99910ff44844897d3791",
+    "OldEdge.cfg": "bb2392a6bb4c3ff06656904f7f7e59c7b26ac618932857883bc2e22d520596b9",
+    "check.py": "26f43e6c7a647073a3d70ca896b406e1c1674d947380346546e08f629cf7ed79",
+    "checks.json": "a229b85ff94c70267c0f7464fc16d08d408515e3a96a2f9cb52e7423ac9173c2"
+  },
+  "jar_source": "/home/shisoft/.cache/wasmtime-moving-epoch-tla-frozen/tla2tools.jar",
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88"
+}

@@ -1,0 +1,428 @@
+{
+  "scope": "Finite offset COW interleaving with retained E, F reachability oracle, two commits and two crashes",
+  "freeze": {
+    "source": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/direct-offsets/interleaved",
+    "inputs": {
+      "InterleaveWitness.cfg": "e678b8802e3a51f3cbdb55de851dbf3e8f6880f031625a04d20b2613e441f220",
+      "GarbageWitness.cfg": "a1a8a22c3e6312334a373623d5befc7bb263f05cc8b560b1dd44c8e9a4ed4cb8",
+      "EarlyRetire.cfg": "a64d05efea6baf4d841a04eee5ff5e42c90844c0e4225b840cd6aad4f5929fe5",
+      "OffsetInterleave.tla": "ee6c30af4dd095f671918330801631b8dfd214ebc9d53be15216df44c98c6c29",
+      "ReadCurrent.cfg": "f70418c7c68319fd1e1eafb7dfb82230d387b2c670764e371fdae81f174d7d25",
+      "DropPostE.cfg": "9b651a332ac3f04be827df3b8a65b39b3105c5f9777947f2755a311433e5a083",
+      "Safe.cfg": "02458d345680080eef15f8a6797e72f126ea106c20dece816d79f3472dddaad5",
+      "RecoveryWitness.cfg": "8a033db34e0795f64af02557819f300a89bb833a569f524f81aac12b19e00304",
+      "EarlyRoot.cfg": "c4083059bf2e55d2711dd7a858bcb6a5586f27fedf1c99910ff44844897d3791",
+      "OldEdge.cfg": "bb2392a6bb4c3ff06656904f7f7e59c7b26ac618932857883bc2e22d520596b9",
+      "check.py": "26f43e6c7a647073a3d70ca896b406e1c1674d947380346546e08f629cf7ed79",
+      "checks.json": "a229b85ff94c70267c0f7464fc16d08d408515e3a96a2f9cb52e7423ac9173c2"
+    },
+    "jar_source": "/home/shisoft/.cache/wasmtime-moving-epoch-tla-frozen/tla2tools.jar",
+    "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88"
+  },
+  "java_version": "openjdk version \"25.0.5.0.3\" 2026-10-24\nOpenJDK Runtime Environment (build 25.0.5.0.3+1-1-26.04.1-Ubuntu)\nOpenJDK 64-Bit Server VM (build 25.0.5.0.3+1-1-26.04.1-Ubuntu, mixed mode, sharing)\n",
+  "checks": [
+    {
+      "name": "Safe",
+      "expect": "pass",
+      "fault": "None",
+      "matched": true,
+      "returncode": 0,
+      "violations": [],
+      "counts": [
+        1457,
+        645,
+        0
+      ],
+      "events": [],
+      "seconds": 0.6148316552862525,
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/tmp/offset-interleave-model-final/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/offset-interleave-model-final/Safe/states",
+        "-config",
+        "/tmp/offset-interleave-model-final/inputs/Safe.cfg",
+        "/tmp/offset-interleave-model-final/inputs/OffsetInterleave.tla"
+      ],
+      "cwd": "/tmp/offset-interleave-model-final/inputs",
+      "log": "/tmp/offset-interleave-model-final/Safe/tlc.log",
+      "log_sha256": "19d5fcb99d5e21c55a55e24aa813c0c22b5a4c49e7c76b88432c478f28689d49"
+    },
+    {
+      "name": "EarlyRoot",
+      "expect": "counterexample",
+      "fault": "EarlyRoot",
+      "invariant": "CurrentClosed",
+      "events": [
+        "captureE",
+        "stage"
+      ],
+      "matched": true,
+      "returncode": 12,
+      "violations": [
+        "CurrentClosed"
+      ],
+      "counts": [
+        2,
+        2,
+        0
+      ],
+      "seconds": 0.5645637204870582,
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/tmp/offset-interleave-model-final/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/offset-interleave-model-final/EarlyRoot/states",
+        "-config",
+        "/tmp/offset-interleave-model-final/inputs/EarlyRoot.cfg",
+        "/tmp/offset-interleave-model-final/inputs/OffsetInterleave.tla"
+      ],
+      "cwd": "/tmp/offset-interleave-model-final/inputs",
+      "log": "/tmp/offset-interleave-model-final/EarlyRoot/tlc.log",
+      "log_sha256": "b0bcc0f55985944a1499f051c9f2474c4fc97b2f7951a50d1d0d636c119da0a0"
+    },
+    {
+      "name": "OldEdge",
+      "expect": "counterexample",
+      "fault": "OldEdge",
+      "invariant": "CurrentClosed",
+      "events": [
+        "captureE",
+        "stage",
+        "commit"
+      ],
+      "matched": true,
+      "returncode": 12,
+      "violations": [
+        "CurrentClosed"
+      ],
+      "counts": [
+        7,
+        7,
+        4
+      ],
+      "seconds": 0.5647553112357855,
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/tmp/offset-interleave-model-final/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/offset-interleave-model-final/OldEdge/states",
+        "-config",
+        "/tmp/offset-interleave-model-final/inputs/OldEdge.cfg",
+        "/tmp/offset-interleave-model-final/inputs/OffsetInterleave.tla"
+      ],
+      "cwd": "/tmp/offset-interleave-model-final/inputs",
+      "log": "/tmp/offset-interleave-model-final/OldEdge/tlc.log",
+      "log_sha256": "db65fd2b366912be883e1fc730526eee572044da61c774d1f1a14a203958e3ef"
+    },
+    {
+      "name": "DropPostE",
+      "expect": "counterexample",
+      "fault": "DropPostE",
+      "invariant": "FinalSound",
+      "events": [
+        "captureE",
+        "stage",
+        "commit",
+        "mark",
+        "mark",
+        "close",
+        "sealF"
+      ],
+      "matched": true,
+      "returncode": 12,
+      "violations": [
+        "FinalSound"
+      ],
+      "counts": [
+        283,
+        144,
+        59
+      ],
+      "seconds": 0.5646600211039186,
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/tmp/offset-interleave-model-final/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/offset-interleave-model-final/DropPostE/states",
+        "-config",
+        "/tmp/offset-interleave-model-final/inputs/DropPostE.cfg",
+        "/tmp/offset-interleave-model-final/inputs/OffsetInterleave.tla"
+      ],
+      "cwd": "/tmp/offset-interleave-model-final/inputs",
+      "log": "/tmp/offset-interleave-model-final/DropPostE/tlc.log",
+      "log_sha256": "b3cfb36233f8691eb4ddaaff8486006b737213a5dce89d6000ec5fff816fb74b"
+    },
+    {
+      "name": "EarlyRetire",
+      "expect": "counterexample",
+      "fault": "EarlyRetire",
+      "invariant": "EReadable",
+      "events": [
+        "captureE",
+        "stage",
+        "commit",
+        "earlyRetire"
+      ],
+      "matched": true,
+      "returncode": 12,
+      "violations": [
+        "EReadable"
+      ],
+      "counts": [
+        25,
+        17,
+        9
+      ],
+      "seconds": 0.5647250320762396,
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/tmp/offset-interleave-model-final/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/offset-interleave-model-final/EarlyRetire/states",
+        "-config",
+        "/tmp/offset-interleave-model-final/inputs/EarlyRetire.cfg",
+        "/tmp/offset-interleave-model-final/inputs/OffsetInterleave.tla"
+      ],
+      "cwd": "/tmp/offset-interleave-model-final/inputs",
+      "log": "/tmp/offset-interleave-model-final/EarlyRetire/tlc.log",
+      "log_sha256": "3b2007d069d8b7393e99ec5b976a0d28b85c9623676da0eed27a9a175f24bdbf"
+    },
+    {
+      "name": "InterleaveWitness",
+      "expect": "counterexample",
+      "fault": "None",
+      "invariant": "NoInterleavedCommit",
+      "events": [
+        "captureE",
+        "mark",
+        "stage",
+        "commit"
+      ],
+      "matched": true,
+      "returncode": 12,
+      "violations": [
+        "NoInterleavedCommit"
+      ],
+      "counts": [
+        31,
+        23,
+        13
+      ],
+      "seconds": 0.5648573907092214,
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/tmp/offset-interleave-model-final/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/offset-interleave-model-final/InterleaveWitness/states",
+        "-config",
+        "/tmp/offset-interleave-model-final/inputs/InterleaveWitness.cfg",
+        "/tmp/offset-interleave-model-final/inputs/OffsetInterleave.tla"
+      ],
+      "cwd": "/tmp/offset-interleave-model-final/inputs",
+      "log": "/tmp/offset-interleave-model-final/InterleaveWitness/tlc.log",
+      "log_sha256": "84ae80ce931ab67c0f1ecd9fc290e70de6d4b4032c6fdf2a2eebcebb04b65af1"
+    },
+    {
+      "name": "GarbageWitness",
+      "expect": "counterexample",
+      "fault": "None",
+      "invariant": "NoRetainedGarbage",
+      "events": [
+        "captureE",
+        "stage",
+        "commit",
+        "mark",
+        "mark",
+        "close",
+        "sealF"
+      ],
+      "matched": true,
+      "returncode": 12,
+      "violations": [
+        "NoRetainedGarbage"
+      ],
+      "counts": [
+        283,
+        144,
+        59
+      ],
+      "seconds": 0.5648023812100291,
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/tmp/offset-interleave-model-final/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/offset-interleave-model-final/GarbageWitness/states",
+        "-config",
+        "/tmp/offset-interleave-model-final/inputs/GarbageWitness.cfg",
+        "/tmp/offset-interleave-model-final/inputs/OffsetInterleave.tla"
+      ],
+      "cwd": "/tmp/offset-interleave-model-final/inputs",
+      "log": "/tmp/offset-interleave-model-final/GarbageWitness/tlc.log",
+      "log_sha256": "f1bd9d4ff8465be9c60cf58a2ad427df1fd1a6a26cd606e7d276cb0781022240"
+    },
+    {
+      "name": "ReadCurrent",
+      "expect": "counterexample",
+      "fault": "ReadCurrent",
+      "invariant": "ProgressSound",
+      "events": [
+        "captureE",
+        "stage",
+        "commit",
+        "mark"
+      ],
+      "matched": true,
+      "returncode": 12,
+      "violations": [
+        "ProgressSound"
+      ],
+      "counts": [
+        24,
+        16,
+        8
+      ],
+      "seconds": 0.5646791011095047,
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/tmp/offset-interleave-model-final/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/offset-interleave-model-final/ReadCurrent/states",
+        "-config",
+        "/tmp/offset-interleave-model-final/inputs/ReadCurrent.cfg",
+        "/tmp/offset-interleave-model-final/inputs/OffsetInterleave.tla"
+      ],
+      "cwd": "/tmp/offset-interleave-model-final/inputs",
+      "log": "/tmp/offset-interleave-model-final/ReadCurrent/tlc.log",
+      "log_sha256": "5470f0de70ef86ab75348f6269cbe492289d3324299551a180036d1104d08007"
+    },
+    {
+      "name": "RecoveryWitness",
+      "expect": "counterexample",
+      "fault": "None",
+      "invariant": "NoRecoveredCommit",
+      "events": [
+        "captureE",
+        "stage",
+        "commit",
+        "crash",
+        "recover"
+      ],
+      "matched": true,
+      "returncode": 12,
+      "violations": [
+        "NoRecoveredCommit"
+      ],
+      "counts": [
+        60,
+        44,
+        26
+      ],
+      "seconds": 0.5648422408849001,
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/tmp/offset-interleave-model-final/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/offset-interleave-model-final/RecoveryWitness/states",
+        "-config",
+        "/tmp/offset-interleave-model-final/inputs/RecoveryWitness.cfg",
+        "/tmp/offset-interleave-model-final/inputs/OffsetInterleave.tla"
+      ],
+      "cwd": "/tmp/offset-interleave-model-final/inputs",
+      "log": "/tmp/offset-interleave-model-final/RecoveryWitness/tlc.log",
+      "log_sha256": "84c5420c4c450e8d13690bb4ed482ea29b99306dc4ff414297afa2a876f62058"
+    }
+  ],
+  "frozen_inputs_unchanged": true,
+  "matched": true
+}
