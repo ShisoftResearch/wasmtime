@@ -145,6 +145,8 @@ impl FinalControlCapture {
                     &self.moving,
                     #[cfg(feature = "transaction-gc-offset-moving")]
                     None,
+                    #[cfg(feature = "transaction-gc-offset-moving")]
+                    None,
                     object_floor,
                     self.epoch,
                     epoch_floor,

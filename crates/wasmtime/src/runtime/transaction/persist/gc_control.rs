@@ -31,21 +31,21 @@ pub(crate) use endpoints::{
 };
 
 const SEAL_MAGIC: &[u8; 8] = if cfg!(feature = "transaction-gc-offset-moving") {
-    b"GCSL0006"
+    b"GCSL0007"
 } else if cfg!(feature = "transaction-address-offset") {
     b"GCSL0005"
 } else {
     b"GCSL0004"
 };
 const CARRIER_MAGIC: &[u8; 8] = if cfg!(feature = "transaction-gc-offset-moving") {
-    b"GCCR0006"
+    b"GCCR0007"
 } else if cfg!(feature = "transaction-address-offset") {
     b"GCCR0005"
 } else {
     b"GCCR0004"
 };
 const DIGEST_DOMAIN: &[u8] = if cfg!(feature = "transaction-gc-offset-moving") {
-    b"wasmtime-transaction-control-closure-v6-moving\0"
+    b"wasmtime-transaction-control-closure-v7-trace-rebind\0"
 } else if cfg!(feature = "transaction-address-offset") {
     b"wasmtime-transaction-control-closure-v5-in-place\0"
 } else {
@@ -54,7 +54,7 @@ const DIGEST_DOMAIN: &[u8] = if cfg!(feature = "transaction-gc-offset-moving") {
 const COMMON_BYTES: usize = 48;
 const CARRIER_BYTES: usize = COMMON_BYTES + 16;
 pub(crate) const CONTROL_CLASS_COUNT: usize = if cfg!(feature = "transaction-gc-offset-moving") {
-    10
+    11
 } else {
     7
 };
@@ -137,6 +137,8 @@ pub(crate) enum ControlClass {
     PhysicalRoot = 8,
     #[cfg(feature = "transaction-gc-offset-moving")]
     MovingEpoch = 9,
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    TraceRebind = 10,
 }
 impl ControlClass {
     fn decode(n: u32) -> Result<Self> {
@@ -154,6 +156,8 @@ impl ControlClass {
             8 => Self::PhysicalRoot,
             #[cfg(feature = "transaction-gc-offset-moving")]
             9 => Self::MovingEpoch,
+            #[cfg(feature = "transaction-gc-offset-moving")]
+            10 => Self::TraceRebind,
             _ => bail!("unknown control carrier class"),
         })
     }
@@ -667,6 +671,8 @@ pub(crate) enum ControlPayload {
     PhysicalRoot(super::direct_move::DirectMoveRoot),
     #[cfg(feature = "transaction-gc-offset-moving")]
     MovingEpoch(super::direct_move::DirectMoveEpoch),
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    TraceRebind(super::direct_trace_rebind::DirectTraceRebind),
     Global {
         instance: Option<u32>,
         index: u32,
@@ -698,6 +704,8 @@ enum PayloadKey {
     Move(u64, u32),
     #[cfg(feature = "transaction-gc-offset-moving")]
     MovingEpoch,
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    TraceRebind,
     Root(u32, u64),
     Size(u64),
     Cut(ControlScope, u32),
@@ -739,6 +747,8 @@ impl ControlPayload {
             Self::PhysicalRoot(_) => ControlClass::PhysicalRoot,
             #[cfg(feature = "transaction-gc-offset-moving")]
             Self::MovingEpoch(_) => ControlClass::MovingEpoch,
+            #[cfg(feature = "transaction-gc-offset-moving")]
+            Self::TraceRebind(_) => ControlClass::TraceRebind,
             Self::Global { .. } => ControlClass::Global,
             Self::Table { .. } => ControlClass::Table,
             Self::Size { .. } => ControlClass::Size,
@@ -766,6 +776,11 @@ impl ControlPayload {
                     },
                     logical & ((1u64 << 60) - 1),
                 )
+            }
+            #[cfg(feature = "transaction-gc-offset-moving")]
+            Self::TraceRebind(trace) => {
+                trace.encode()?;
+                PayloadKey::TraceRebind
             }
             #[cfg(feature = "transaction-gc-offset-moving")]
             Self::MovingEpoch(epoch) => {
@@ -840,6 +855,8 @@ impl ControlPayload {
             Self::PhysicalRoot(root) => root.encode()?.len(),
             #[cfg(feature = "transaction-gc-offset-moving")]
             Self::MovingEpoch(epoch) => epoch.encode()?.len(),
+            #[cfg(feature = "transaction-gc-offset-moving")]
+            Self::TraceRebind(trace) => trace.encode()?.len(),
             Self::Global { roots, .. } | Self::Table { roots, .. } => 16usize
                 .checked_add(
                     roots
@@ -865,6 +882,8 @@ impl ControlPayload {
             Self::PhysicalRoot(root) => out.extend_from_slice(&root.encode()?),
             #[cfg(feature = "transaction-gc-offset-moving")]
             Self::MovingEpoch(epoch) => out.extend_from_slice(&epoch.encode()?),
+            #[cfg(feature = "transaction-gc-offset-moving")]
+            Self::TraceRebind(trace) => out.extend_from_slice(&trace.encode()?),
             Self::Global {
                 instance,
                 index,
@@ -911,6 +930,10 @@ impl ControlPayload {
     fn decode(class: ControlClass, bytes: &[u8]) -> Result<Self> {
         let mut r = Reader::new(bytes);
         let payload = match class {
+            #[cfg(feature = "transaction-gc-offset-moving")]
+            ControlClass::TraceRebind => Self::TraceRebind(
+                super::direct_trace_rebind::DirectTraceRebind::decode(r.take(bytes.len())?)?,
+            ),
             #[cfg(feature = "transaction-gc-offset-moving")]
             ControlClass::Move => Self::Move(super::direct_move::DirectMoveRecord::decode(
                 r.take(bytes.len())?,

@@ -485,6 +485,88 @@ impl PagedDurableGc {
     pub fn manifest_ref(&self) -> Option<GcPageRef> {
         self.manifest_ref
     }
+
+    /// Validate every page in the committed mark tree, including non-pending
+    /// subtrees of an unfinished trace. Dirty/staged working state is ignored.
+    /// This checks storage and component invariants, not native LP commitment
+    /// or opaque runtime-context authority; those remain caller obligations.
+    /// Traversal uses at most LEVELS index frames and a growing address set.
+    pub(crate) fn validate_committed_storage(&self, store: &mut impl GcPageStore) -> Result<()> {
+        use alloc::collections::BTreeSet;
+
+        fn claim(
+            reference: GcPageRef,
+            epoch: u64,
+            seen: &mut BTreeSet<(u64, u64, u32, u32, u32)>,
+        ) -> Result<()> {
+            reference.validate()?;
+            ensure!(
+                reference.epoch == epoch,
+                "foreign epoch in committed GC storage"
+            );
+            // Ignore mutable descriptor fields (including generation/checksum)
+            // in the key: one physical page cannot cover two trie positions.
+            ensure!(
+                seen.insert((
+                    reference.incarnation_high,
+                    reference.incarnation_low,
+                    reference.region,
+                    reference.block,
+                    reference.offset
+                )),
+                "cyclic or reused address in committed GC storage"
+            );
+            Ok(())
+        }
+        fn descend(
+            store: &mut impl GcPageStore,
+            link: Link,
+            level: u8,
+            base: u64,
+            epoch: u64,
+            seen: &mut BTreeSet<(u64, u64, u32, u32, u32)>,
+        ) -> Result<()> {
+            claim(link.reference, epoch, seen)?;
+            let node = read_index(store, link, level, base)?;
+            for (slot, child) in node.children.iter().enumerate() {
+                let Some(child) = child else { continue };
+                let key = base | ((slot as u64) << (4 * u32::from(level)));
+                if level == 0 {
+                    claim(child.reference, epoch, seen)?;
+                    read_leaf(store, *child, key)?;
+                } else {
+                    descend(store, *child, level - 1, key, epoch, seen)?;
+                }
+            }
+            Ok(())
+        }
+
+        self.ready()?;
+        // Reuse the component's manifest decoder for phase/root/count rules.
+        // sequence==0 (a fresh, unpublished collector) is rejected there too.
+        let encoded = self.committed.encode();
+        let manifest = Manifest::decode(&encoded)?;
+        let mut seen = BTreeSet::new();
+        if let Some(reference) = self.manifest_ref {
+            claim(reference, manifest.epoch, &mut seen)?;
+            ensure!(reference.kind == 1, "committed GC handle is not a manifest");
+            ensure!(
+                store.read_page(reference)? == encoded,
+                "committed GC manifest differs from storage"
+            );
+        }
+        if let Some(root) = manifest.root {
+            descend(
+                store,
+                root,
+                (LEVELS - 1) as u8,
+                0,
+                manifest.epoch,
+                &mut seen,
+            )?;
+        }
+        Ok(())
+    }
     /// Relaxing/removing a RAM limit preserves a dirty overlay without flushing.
     /// Shrinking an allocated buffer requires a clean overlay; reducing the
     /// work limit below buffered work also requires a flush.
@@ -1294,3 +1376,7 @@ mod tests;
 #[cfg(test)]
 #[path = "paged/final_keep_tests.rs"]
 mod final_keep_tests;
+
+#[cfg(test)]
+#[path = "paged/validation_tests.rs"]
+mod validation_tests;

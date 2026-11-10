@@ -756,3 +756,5 @@ fn moving_offset_gc_recovery_rejects_corrupted_selected_record_and_edge() -> Res
     }
     Ok(())
 }
+
+mod overlap;

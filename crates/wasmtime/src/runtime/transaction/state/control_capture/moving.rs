@@ -40,12 +40,7 @@ pub(crate) fn prepare_moving_control(
     ready.preparation.validate()?;
     // Rebind exact native batch/source/closure under the same exclusion. The
     // opaque producer proof cannot be replaced by a decoded descriptor vector.
-    let proof = ready.validate_epoch(
-        log,
-        proof.records().to_vec(),
-        proof.roots().to_vec(),
-        proof.epoch(),
-    )?;
+    let proof = ready.revalidate_epoch(log, proof)?;
     let runtime = ready.runtime.clone();
     let barrier = ready.preparation.into_capture(permit)?;
     let mut barrier = Some(barrier);
@@ -81,6 +76,7 @@ pub(crate) fn prepare_moving_control(
         &[],
         proof.records(),
         Some(proof.roots()),
+        proof.trace().map(|t| t.payload()),
         object_floor,
         proof.epoch(),
         epoch_floor,

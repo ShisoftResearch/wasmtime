@@ -155,6 +155,136 @@ impl RetainedGraphView {
         changed_record_versions(self.inventory.versions(), current)
     }
 
+    /// Validate a bijection with the COMPLETE immutable original E inventory,
+    /// including objects that the collector has not marked or prepared. Native
+    /// source bodies must independently be read/authenticated from native
+    /// backing and pass the moving transform proof under continuously held
+    /// exclusive admission. CRC validation of supplied Vec bytes alone does
+    /// not authenticate backing. This compares the proof's
+    /// exact physical sources to E, never to the live directory or ID alone.
+    /// No preparation cache, cursor or retained-cut authority is changed here.
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    pub(crate) fn validate_direct_move_sources(
+        &self,
+        sources: &[super::persist::direct_move_graph::DirectMoveGraphSource],
+    ) -> Result<()> {
+        use super::object_heap::TxObjectHeader;
+        use crate::runtime::vm::block_region::{BLOCK_SIZE, GcBlockKind};
+        use crate::runtime::vm::{TxDataRecordHeader, pack_object_granule_id};
+        use core::mem::size_of;
+
+        ensure!(
+            self.inventory.metadata_usage().region_slots == 1,
+            "retained E moving validation requires exactly one native region"
+        );
+        ensure!(
+            sources.len() == self.inventory.versions().len(),
+            "moving sources do not cover the complete original E inventory"
+        );
+        let mut seen = BTreeSet::new();
+        for source in sources {
+            let reference = source.reference;
+            reference.validate()?;
+            ensure!(
+                reference.region == 0,
+                "retained E moving source must name native region zero"
+            );
+            ensure!(
+                seen.insert(reference.object),
+                "moving sources repeat an original E object"
+            );
+            let version = self
+                .inventory
+                .versions()
+                .get(&reference.object)
+                .context("moving source is absent from original E inventory")?;
+            ensure!(
+                *version == reference.version,
+                "moving source version differs from original E"
+            );
+            let mut selected = self.inventory.source(reference.object)?;
+            let description = selected.describe()?;
+            let winner = &description.winner;
+            ensure!(
+                source.record.len() == usize::try_from(reference.len)?
+                    && source.record.len()
+                        >= size_of::<TxDataRecordHeader>() + size_of::<TxObjectHeader>(),
+                "retained E moving source record is truncated"
+            );
+            let outer =
+                TxDataRecordHeader::from_bytes(&source.record[..size_of::<TxDataRecordHeader>()])?;
+            let header = TxObjectHeader::read_from_prefix(
+                &source.record[size_of::<TxDataRecordHeader>()..],
+            )?;
+            let domain = match winner.kind {
+                kind if kind == ObjectKind::Struct as u16 => PackedGranuleDomain::TStruct,
+                kind if kind == ObjectKind::Array as u16 => PackedGranuleDomain::TArray,
+                _ => bail!("original E source is not a persistent struct or array"),
+            };
+            ensure!(
+                winner.object_id == reference.object
+                    && winner.version == *version
+                    && winner.type_layout_id == reference.layout
+                    && outer.logical_id == pack_object_granule_id(domain, winner.object_id)?
+                    && outer.version == winner.version
+                    && outer.kind == domain as u16
+                    && outer.role == 0
+                    && outer.type_info == winner.type_layout_id
+                    && u64::from(outer.payload_len) == winner.record_len
+                    && header.object_id == winner.object_id
+                    && header.version == winner.version
+                    && header.kind == winner.kind
+                    && header.type_layout_id == winner.type_layout_id
+                    && header.record_len == winner.record_len
+                    && header.flags & super::direct_address::DIRECT_OBJECT_RECORD_FLAG != 0,
+                "moving source header/kind/layout differs from original E"
+            );
+            let absolute = u64::from(reference.block)
+                .checked_mul(BLOCK_SIZE as u64)
+                .and_then(|n| n.checked_add(u64::from(reference.offset)))
+                .context("retained E moving source offset overflow")?;
+            let end = absolute
+                .checked_add(u64::from(reference.len))
+                .context("retained E moving source range overflow")?;
+            ensure!(
+                reference.offset < BLOCK_SIZE as u32
+                    && winner.data_block == reference.block
+                    && winner.data_offset == reference.offset
+                    && u64::try_from(winner.data_record_offset)? == absolute
+                    && winner
+                        .record_len
+                        .checked_add(size_of::<TxDataRecordHeader>() as u64)
+                        == Some(u64::from(reference.len))
+                    && description.first_block == reference.block
+                    && u64::from(description.last_block) == (end - 1) / BLOCK_SIZE as u64,
+                "moving source physical range differs from original E"
+            );
+            selected.with_region_view(|view| {
+                let incarnation = view.storage_incarnation()?;
+                let metadata = view.block_meta(description.first_block)?;
+                ensure!(
+                    view.block_size() == BLOCK_SIZE
+                        && incarnation.high == reference.incarnation_high
+                        && incarnation.low == reference.incarnation_low
+                        && metadata.is_active_or_sealed()?
+                        && metadata.kind()? == GcBlockKind::ObjectData
+                        && metadata.chunk_start == reference.chunk
+                        && metadata.chunk_blocks == description.chunk_blocks
+                        && metadata.generation == reference.generation,
+                    "moving source incarnation/generation differs from original E"
+                );
+                Ok(())
+            })?;
+            if let Some(expected) = description.validation_reference() {
+                ensure!(
+                    expected == reference,
+                    "moving source differs from the selected original E physical reference"
+                );
+            }
+        }
+        Ok(())
+    }
+
     /// Explicit RAM-only source admission, called before core.slice while the
     /// store is quiescent. No GC cursor moves until this returns done. Recovery
     /// can discard this state and repeat validation against the same E index.
@@ -398,5 +528,242 @@ impl RetainedGraphView {
             .keys()
             .map(|&id| Ok(self.inventory.source(id)?.describe()?.winner))
             .collect()
+    }
+}
+
+#[cfg(all(test, feature = "transaction-gc-offset-moving"))]
+mod direct_move_source_tests {
+    use super::*;
+    use crate::runtime::transaction::object_heap::encode_object_record_for_test;
+    use crate::runtime::transaction::persist::direct_move_graph::DirectMoveGraphSource;
+    use crate::runtime::transaction::persist::{PendingPublication, StreamPublisher, TxDurableLog};
+    use crate::runtime::transaction::region_runtime::{
+        RegionStoreAttachment, TransactionRegionRuntime,
+    };
+    use crate::runtime::transaction::{
+        ObjectId, ObjectPayload, ObjectValue, PersistentRecoveredRecordLocation,
+    };
+
+    struct Fixture {
+        _directory: tempfile::TempDir,
+        _log: TxDurableLog,
+        _attachment: RegionStoreAttachment,
+        runtime: TransactionRegionRuntime,
+        view: RetainedGraphView,
+        original: Vec<DirectMoveGraphSource>,
+        copy: DirectMoveGraphSource,
+        changed_version: DirectMoveGraphSource,
+        changed_kind: DirectMoveGraphSource,
+        changed_layout: DirectMoveGraphSource,
+        outside: DirectMoveGraphSource,
+    }
+
+    fn publish(
+        log: &mut TxDurableLog,
+        runtime: &TransactionRegionRuntime,
+        txid: u32,
+        object: u64,
+        version: u32,
+        layout: u32,
+        array: bool,
+    ) -> Result<DirectMoveGraphSource> {
+        let values = vec![ObjectValue::I64(91)];
+        let payload = if array {
+            ObjectPayload::Array(values)
+        } else {
+            ObjectPayload::Struct(values)
+        };
+        let body = encode_object_record_for_test(object, version, layout, &payload)?;
+        let record_len = body.len() as u64;
+        let publication = PendingPublication::persistent_object(
+            if array {
+                PackedGranuleDomain::TArray
+            } else {
+                PackedGranuleDomain::TStruct
+            },
+            object,
+            version,
+            layout,
+            body,
+        )?;
+        let target = log.prepare_publication_target(runtime)?;
+        let segment = runtime.acquire_log_segment()?;
+        let binding = target.bind(runtime, segment, txid)?.1;
+        let marker = {
+            let mut sink = log.bound_stream_sink(&binding)?;
+            let mut publisher = StreamPublisher::new(&mut sink, binding.stream_id(), txid);
+            let marker = publisher.publish_object_publication_before_commit(&publication)?;
+            publisher.publish_commit_lp(marker)?;
+            marker
+        };
+        let reference = log.describe_gc_object_source(PersistentRecoveredRecordLocation {
+            object_id: ObjectId {
+                object_index: object,
+            },
+            version,
+            data_block: marker.data_block,
+            data_offset: marker.data_offset,
+            record_len,
+        })?;
+        let record = log.gc_page_reader()?.with_region_view(0, |view| {
+            crate::runtime::transaction::persist::read_gc_object_ref_in_view(
+                view,
+                view.storage_incarnation()?,
+                reference,
+                false,
+            )
+        })?;
+        Ok(DirectMoveGraphSource { reference, record })
+    }
+
+    fn fixture() -> Result<Fixture> {
+        // Genuine bound publications and a captured native E index. Later
+        // suffix records are negative comparison inputs, not E rebinding or
+        // retirement authority. No collector runs while the view is captured.
+        let directory = tempfile::tempdir()?;
+        let runtime = TransactionRegionRuntime::default();
+        let attachment = runtime.attach_store_for_test();
+        let mut log = TxDurableLog::create_file_backed_for_execution(
+            &directory.path().join("retained-move"),
+            96,
+            None,
+            runtime.storage_execution_owner()?,
+        )?;
+        let original = vec![
+            publish(&mut log, &runtime, 1, 10, 1, 1, false)?,
+            publish(&mut log, &runtime, 2, 20, 7, 2, true)?,
+        ];
+        let reader = log.gc_page_reader()?;
+        let mut view = None;
+        ensure!(
+            log.with_recovered_region_snapshot(&mut |recovered, _| {
+                ensure!(view.is_none(), "repeated retained snapshot callback");
+                let cut = RetainedObjectCut::capture(recovered, &reader)?;
+                view = Some(RetainedGraphView::new(recovered, &cut, &reader)?);
+                Ok(())
+            })?,
+            "native retained snapshot unavailable"
+        );
+        let copy = publish(&mut log, &runtime, 3, 10, 1, 1, false)?;
+        let changed_version = publish(&mut log, &runtime, 4, 10, 2, 1, false)?;
+        let changed_kind = publish(&mut log, &runtime, 5, 10, 1, 1, true)?;
+        let changed_layout = publish(&mut log, &runtime, 6, 10, 1, 101, false)?;
+        let outside = publish(&mut log, &runtime, 7, 30, 1, 1, false)?;
+        Ok(Fixture {
+            _directory: directory,
+            _log: log,
+            _attachment: attachment,
+            runtime,
+            view: view.context("missing retained snapshot")?,
+            original,
+            copy,
+            changed_version,
+            changed_kind,
+            changed_layout,
+            outside,
+        })
+    }
+
+    #[test]
+    fn direct_move_sources_require_all_original_e_objects_including_unprepared() -> Result<()> {
+        let mut f = fixture()?;
+        let _relocation = f.runtime.begin_direct_reference_relocation()?;
+        let _gc = f.runtime.begin_persistent_gc()?;
+        f.runtime.set_durable_gc_pending(true)?;
+        assert_eq!(f.view.inventory.versions().len(), 2);
+        assert!(f.view.prepared.is_empty());
+        // Preparing one object must not turn the other, unrooted/unprepared
+        // E object into an optional source or mutate the preparation cursor.
+        f.view
+            .prepare_object(10, ReadBudget { bytes: 56, work: 1 })?;
+        let usage = f.view.metadata_usage();
+        f.view.validate_direct_move_sources(&f.original)?;
+        let mut reversed = f.original.clone();
+        reversed.reverse();
+        f.view.validate_direct_move_sources(&reversed)?;
+        assert_eq!(f.view.metadata_usage(), usage);
+        assert!(
+            f.view
+                .validate_direct_move_sources(&f.original[..1])
+                .unwrap_err()
+                .to_string()
+                .contains("complete original E inventory")
+        );
+        let duplicate = [f.original[0].clone(), f.original[0].clone()];
+        assert!(
+            f.view
+                .validate_direct_move_sources(&duplicate)
+                .unwrap_err()
+                .to_string()
+                .contains("repeat an original E object")
+        );
+        let unknown = [f.original[0].clone(), f.outside.clone()];
+        assert!(
+            f.view
+                .validate_direct_move_sources(&unknown)
+                .unwrap_err()
+                .to_string()
+                .contains("absent from original E inventory")
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn direct_move_sources_reject_changed_original_e_version_kind_and_layout() -> Result<()> {
+        let f = fixture()?;
+        let _relocation = f.runtime.begin_direct_reference_relocation()?;
+        let _gc = f.runtime.begin_persistent_gc()?;
+        f.runtime.set_durable_gc_pending(true)?;
+        for (changed, expected) in [
+            (&f.changed_version, "version differs from original E"),
+            (
+                &f.changed_kind,
+                "header/kind/layout differs from original E",
+            ),
+            (
+                &f.changed_layout,
+                "header/kind/layout differs from original E",
+            ),
+        ] {
+            let sources = [changed.clone(), f.original[1].clone()];
+            let error = f.view.validate_direct_move_sources(&sources).unwrap_err();
+            assert!(error.to_string().contains(expected), "{error:#}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn direct_move_sources_reject_same_version_other_physical_copy_and_scope() -> Result<()> {
+        let f = fixture()?;
+        let _relocation = f.runtime.begin_direct_reference_relocation()?;
+        let _gc = f.runtime.begin_persistent_gc()?;
+        f.runtime.set_durable_gc_pending(true)?;
+        assert_eq!(f.copy.reference.object, f.original[0].reference.object);
+        assert_eq!(f.copy.reference.version, f.original[0].reference.version);
+        assert_eq!(f.copy.record, f.original[0].record);
+        let copies = [f.copy.clone(), f.original[1].clone()];
+        assert!(
+            f.view
+                .validate_direct_move_sources(&copies)
+                .unwrap_err()
+                .to_string()
+                .contains("physical range differs from original E")
+        );
+        for field in ["region", "incarnation", "generation", "chunk"] {
+            let mut sources = f.original.clone();
+            let reference = &mut sources[0].reference;
+            match field {
+                "region" => reference.region = 1,
+                "incarnation" => reference.incarnation_low ^= 1,
+                "generation" => reference.generation += 1,
+                "chunk" => reference.chunk += 1,
+                _ => unreachable!(),
+            }
+            assert!(
+                f.view.validate_direct_move_sources(&sources).is_err(),
+                "{field}"
+            );
+        }
+        Ok(())
     }
 }

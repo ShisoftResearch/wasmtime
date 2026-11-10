@@ -360,6 +360,9 @@ fn carried_facts(prior: &ValidatedControlBundle) -> Result<Vec<ControlPayload>> 
     }
     #[cfg(feature = "transaction-gc-offset-moving")]
     {
+        if let Some(trace) = prior.trace_rebind() {
+            result.push(ControlPayload::TraceRebind(trace.payload().clone()));
+        }
         for witness in prior.moves() {
             result.push(ControlPayload::Move(*witness.record()));
         }

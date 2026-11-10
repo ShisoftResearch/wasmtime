@@ -59,6 +59,7 @@ OFFSET_FILTERS = [
 MOVING_FILTERS = OFFSET_FILTERS + [
     "direct_move", "preparation_", "gc_control::tests", "moving_offset_gc",
     "direct_publication_",
+    "direct_trace_rebind::tests", "durable_gc::paged::validation_tests",
 ]
 SUMMARY = re.compile(
     r"test result: (?:ok|FAILED)\. (\d+) passed; (\d+) failed; (\d+) ignored;"

@@ -22,7 +22,7 @@ use crate::runtime::transaction::persist::gc_control::*;
 use crate::runtime::transaction::persist::{GcCopyCertificate, GcCopyOriginIndex, GcPageReader};
 use crate::runtime::transaction::{GC_COPY_STREAM, GC_RELOCATION_STREAM, PAGED_GC_STREAM};
 #[cfg(feature = "transaction-gc-offset-moving")]
-pub(crate) use direct_move::CarriedMovingWitness;
+pub(crate) use direct_move::{CarriedMovingWitness, CarriedTraceRebind};
 pub(crate) use forget::StreamForgettingWitness;
 use v4::{origin_before, validate_endpoint_transition};
 
@@ -224,6 +224,8 @@ pub(crate) struct ValidatedControlBundle {
     #[cfg(feature = "transaction-gc-offset-moving")]
     moves: Vec<CarriedMovingWitness>,
     #[cfg(feature = "transaction-gc-offset-moving")]
+    trace_rebind: Option<CarriedTraceRebind>,
+    #[cfg(feature = "transaction-gc-offset-moving")]
     moving_epoch: Option<crate::runtime::transaction::persist::direct_move::DirectMoveEpoch>,
     #[cfg(feature = "transaction-gc-offset-moving")]
     physical_roots: Vec<crate::runtime::transaction::persist::direct_move::DirectMoveRoot>,
@@ -294,11 +296,20 @@ impl ValidatedControlBundle {
         let mut certificates = Vec::new();
         #[cfg(feature = "transaction-gc-offset-moving")]
         let (mut moves, mut physical_roots, mut moving_epoch) = (Vec::new(), Vec::new(), None);
+        #[cfg(feature = "transaction-gc-offset-moving")]
+        let mut trace_rebind = None;
         let mut roots = Vec::new();
         let mut sizes = Vec::new();
         for record in records {
             let root_key = record.payload.root_key()?;
             match record.payload {
+                #[cfg(feature = "transaction-gc-offset-moving")]
+                ControlPayload::TraceRebind(trace) => {
+                    ensure!(
+                        trace_rebind.replace(trace).is_none(),
+                        "duplicate trace rebind"
+                    );
+                }
                 #[cfg(feature = "transaction-gc-offset-moving")]
                 ControlPayload::Move(record) => moves.push(record),
                 #[cfg(feature = "transaction-gc-offset-moving")]
@@ -400,6 +411,8 @@ impl ValidatedControlBundle {
             copies: Vec::new(),
             #[cfg(feature = "transaction-gc-offset-moving")]
             moves: Vec::new(),
+            #[cfg(feature = "transaction-gc-offset-moving")]
+            trace_rebind: None,
             #[cfg(feature = "transaction-gc-offset-moving")]
             moving_epoch,
             #[cfg(feature = "transaction-gc-offset-moving")]
@@ -530,6 +543,8 @@ impl ValidatedControlBundle {
             .collect();
         #[cfg(feature = "transaction-gc-offset-moving")]
         bundle.validate_moving(reader, moves, &ordinary)?;
+        #[cfg(feature = "transaction-gc-offset-moving")]
+        bundle.validate_trace_rebind(reader, trace_rebind)?;
         Ok(Some(bundle))
     }
     /// Selected global birth fence. Its completeness over issued/unused leases

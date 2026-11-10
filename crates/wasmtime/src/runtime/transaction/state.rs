@@ -27,6 +27,8 @@ mod direct_moving_gc;
 #[cfg(feature = "transaction-address-offset")]
 mod direct_refs;
 #[cfg(feature = "transaction-gc-offset-moving")]
+mod direct_trace_rebind;
+#[cfg(feature = "transaction-gc-offset-moving")]
 pub(crate) use direct_moving_gc::{DirectMovingAdmission, moving_test_crash};
 mod frontier;
 #[cfg(feature = "transaction-mvcc")]
@@ -532,6 +534,11 @@ pub(crate) struct TransactionState {
     pub(super) direct_moving_publication: Option<control_capture::moving::MovingControlPublication>,
     #[cfg(feature = "transaction-gc-offset-moving")]
     pub(super) direct_moving_retirement: Option<persist::ControlRetirementCursor>,
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    pub(super) direct_bootstrap: Option<control_capture::ControlCaptureCycle>,
+    /// Scheduling hint only; every actual move still validates selected authority.
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    pub(super) direct_bootstrap_checked: bool,
     #[cfg(test)]
     pub(super) single_version_post_lp_fault: u8,
     #[cfg(test)]
@@ -769,6 +776,10 @@ impl Default for TransactionState {
             direct_moving_publication: None,
             #[cfg(feature = "transaction-gc-offset-moving")]
             direct_moving_retirement: None,
+            #[cfg(feature = "transaction-gc-offset-moving")]
+            direct_bootstrap: None,
+            #[cfg(feature = "transaction-gc-offset-moving")]
+            direct_bootstrap_checked: false,
             #[cfg(test)]
             single_version_post_lp_fault: 0,
             #[cfg(test)]
@@ -5452,6 +5463,14 @@ impl TransactionState {
             reference,
             paged_gc_config(TransactionPersistentGcConfig::default())?,
         )?;
+        #[cfg(feature = "transaction-gc-offset-moving")]
+        if let Some(selected) =
+            crate::runtime::vm::block_region::ValidatedControlBundle::read_selected(&store, 0)?
+        {
+            if let Some(rebound) = selected.trace_rebind() {
+                rebound.payload().validate_collector(&collector)?;
+            }
+        }
         let (roots, root_count, frontier) = decode_paged_runtime_context(collector.context())?;
         ensure!(
             gc_blob_len(&mut store, roots)?
@@ -5742,7 +5761,7 @@ impl TransactionState {
         self.durable_log.gc_page_reader()
     }
     #[cfg(test)]
-    pub(super) fn committed_gc_progress_for_test(&self) -> Option<(durable_gc::GcPhase, u64, u64)> {
+    pub(crate) fn committed_gc_progress_for_test(&self) -> Option<(durable_gc::GcPhase, u64, u64)> {
         self.paged_gc
             .as_ref()
             .map(|cycle| cycle.collector.committed_progress_for_test())

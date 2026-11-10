@@ -160,6 +160,21 @@ impl<T> Store<T> {
     ) -> Result<crate::TransactionPersistentGcReport> {
         self.inner.collect_persistent_transaction_objects(config)
     }
+    /// Relocate the complete backing of an unfinished exclusive E trace.
+    ///
+    /// Start incremental collection with `transaction_persistent_gc` and a slice
+    /// limit first. This synchronous step commits pending progress, relocates
+    /// every E object (including unmarked objects), and resumes the same logical
+    /// frontier on replacement storage. It does not finish tracing or reopen
+    /// application transactions. Continue collection with the usual GC method.
+    /// Requires quiescent checked native storage, one Store and no snapshots.
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    pub fn transaction_persistent_gc_relocate(
+        &mut self,
+    ) -> Result<crate::TransactionPersistentGcReport> {
+        self.inner.relocate_tracing_transaction_objects()
+    }
+
     /// Perform garbage collection.
     ///
     /// Note that it is not required to actively call this function. GC will
@@ -1191,6 +1206,23 @@ impl StoreOpaque {
         } else {
             None
         };
+        #[cfg(feature = "transaction-gc-offset-moving")]
+        if config.max_slices != Some(0)
+            && self
+                .transaction_checked_module
+                .as_ref()
+                .is_some_and(|m| m.ready)
+        {
+            config.validate()?;
+            ensure!(
+                !config.interleave_transactions,
+                "offset GC requires exclusive tracing"
+            );
+            self.ensure_persistent_transaction_gc_ready()?;
+            let storage_config = self.transaction_config.clone();
+            let (state, objects) = self.transaction_state_and_object_table_mut();
+            state.bootstrap_direct_moving_control(objects, &storage_config)?;
+        }
         let mut report = self.collect_persistent_transaction_objects_in_place(config)?;
         #[cfg(feature = "transaction-gc-offset-moving")]
         if report.complete {
@@ -1199,18 +1231,12 @@ impl StoreOpaque {
         Ok(report)
     }
 
-    /// The common retained-E marking/checkpoint phase. The offset moving
-    /// strategy runs only after this phase has completely released tracing.
     #[cfg(feature = "transaction")]
-    pub(crate) fn collect_persistent_transaction_objects_in_place(
-        &mut self,
-        config: crate::TransactionPersistentGcConfig,
-    ) -> Result<crate::TransactionPersistentGcReport> {
+    pub(super) fn ensure_persistent_transaction_gc_ready(&mut self) -> Result<()> {
         ensure!(
             !self.gc_roots().transaction_raw_callbacks_are_borrowed(),
             "persistent collection deferred: unchecked callback borrows its raw buffer"
         );
-        config.validate()?;
         ensure!(
             self.transaction_checked_module
                 .as_ref()
@@ -1238,6 +1264,18 @@ impl StoreOpaque {
                 && self.transaction_state().can_collect_volatile_objects(),
             "persistent collection requires quiescent guest execution"
         );
+        Ok(())
+    }
+
+    /// The common retained-E marking/checkpoint phase. The offset moving
+    /// strategy runs only after this phase has completely released tracing.
+    #[cfg(feature = "transaction")]
+    pub(crate) fn collect_persistent_transaction_objects_in_place(
+        &mut self,
+        config: crate::TransactionPersistentGcConfig,
+    ) -> Result<crate::TransactionPersistentGcReport> {
+        config.validate()?;
+        self.ensure_persistent_transaction_gc_ready()?;
         let mut handles: alloc::vec::Vec<wasmtime_environ::TransactionRefBits> =
             alloc::vec::Vec::new();
         if cfg!(feature = "transaction-address-offset")

@@ -45,6 +45,8 @@ pub(crate) mod direct_graph;
 pub(crate) mod direct_move;
 #[cfg(feature = "transaction-gc-offset-moving")]
 pub(crate) mod direct_move_graph;
+#[cfg(feature = "transaction-gc-offset-moving")]
+pub(crate) mod direct_trace_rebind;
 mod gc_copy;
 pub(crate) use gc_copy::*;
 mod control_forget;

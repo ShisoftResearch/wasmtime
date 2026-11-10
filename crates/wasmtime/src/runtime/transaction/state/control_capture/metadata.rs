@@ -60,6 +60,9 @@ impl MetadataSnapshot {
         #[cfg(feature = "transaction-gc-offset-moving")] physical_roots: Option<
             &[crate::runtime::transaction::persist::direct_move::DirectMoveRoot],
         >,
+        #[cfg(feature = "transaction-gc-offset-moving")] trace: Option<
+            &crate::runtime::transaction::persist::direct_trace_rebind::DirectTraceRebind,
+        >,
         object_floor: u64,
         epoch: u64,
         epoch_floor: u64,
@@ -93,6 +96,9 @@ impl MetadataSnapshot {
             serial: publisher.frontiers.next_control_serial,
             nonce: publisher.frontiers.next_attempt_nonce,
         };
+        let physical_epoch = epoch;
+        #[cfg(feature = "transaction-gc-offset-moving")]
+        let physical_epoch = moving.iter().map(|r| r.epoch).fold(epoch, u64::max);
         let mut streams = Vec::new();
         let mut successors: BTreeMap<u32, Vec<ControlSuccessorRequest>> = BTreeMap::new();
         let mut floors = Vec::new();
@@ -132,6 +138,18 @@ impl MetadataSnapshot {
                     stream,
                     persist::PAGED_GC_STREAM | GC_CONTROL_STREAM | GC_CARRIER_STREAM
                 ) {
+                    #[cfg(feature = "transaction-gc-offset-moving")]
+                    if stream == persist::PAGED_GC_STREAM && trace.is_some() {
+                        streams.push(CapturedStream {
+                            scope,
+                            stream,
+                            state: prior
+                                .context("trace move lacks prior PGC membership")?
+                                .state
+                                .clone(),
+                        });
+                        continue;
+                    }
                     if stream == persist::PAGED_GC_STREAM
                         && end.last_log.is_none()
                         && end.next_log_sequence == 0
@@ -343,7 +361,7 @@ impl MetadataSnapshot {
                 } else {
                     region.frontiers.next_attempt_nonce
                 },
-                next_gc_epoch: epoch
+                next_gc_epoch: physical_epoch
                     .checked_add(1)
                     .context("GC epoch exhausted")?
                     .max(epoch_floor)
@@ -399,7 +417,8 @@ impl MetadataSnapshot {
                 }
                 roots = rewritten.to_vec();
             }
-            if !moving.is_empty()
+            if trace.is_some()
+                || !moving.is_empty()
                 || self
                     .previous
                     .as_ref()
@@ -407,7 +426,7 @@ impl MetadataSnapshot {
             {
                 payloads.push(ControlPayload::MovingEpoch(
                     crate::runtime::transaction::persist::direct_move::DirectMoveEpoch {
-                        epoch,
+                        epoch: moving.iter().map(|r| r.epoch).fold(epoch, u64::max),
                         predecessor: self
                             .selected_batch()
                             .context("moving control lacks predecessor")?,
@@ -417,6 +436,9 @@ impl MetadataSnapshot {
                 ));
             }
             payloads.extend(roots.into_iter().map(ControlPayload::PhysicalRoot));
+            if let Some(trace) = trace {
+                payloads.push(ControlPayload::TraceRebind(trace.clone()));
+            }
         }
         #[cfg(not(feature = "transaction-gc-offset-moving"))]
         payloads.extend(nonobjects.into_payloads());

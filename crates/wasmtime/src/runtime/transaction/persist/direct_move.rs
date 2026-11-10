@@ -365,6 +365,7 @@ pub(crate) struct PreparedMovingEpoch {
     roots: Vec<DirectMoveRoot>,
     predecessor: ControlBatchId,
     epoch: u64,
+    trace: Option<super::direct_trace_rebind::PreparedDirectTraceRebind>,
 }
 impl PreparedMovingEpoch {
     fn validate(
@@ -493,7 +494,11 @@ impl PreparedMovingEpoch {
             roots,
             predecessor: selected.id(),
             epoch,
+            trace: None,
         })
+    }
+    pub(crate) fn trace(&self) -> Option<&super::direct_trace_rebind::PreparedDirectTraceRebind> {
+        self.trace.as_ref()
     }
     pub(crate) fn mapped_source(
         &self,
@@ -514,6 +519,71 @@ impl PreparedMovingEpoch {
     }
 }
 impl MovingDataReady {
+    pub(crate) fn validate_trace_epoch(
+        &self,
+        log: &TxDurableLog,
+        records: Vec<DirectMoveRecord>,
+        roots: Vec<DirectMoveRoot>,
+        epoch: u64,
+        retained: &crate::runtime::transaction::retained_view::RetainedGraphView,
+        request: super::direct_trace_rebind::TraceMoveRequest,
+    ) -> Result<PreparedMovingEpoch> {
+        let mut proof = self.validate_epoch(log, records, roots, epoch)?;
+        let reader = log.gc_page_reader()?;
+        let mut sources = Vec::new();
+        reader.with_region_view(0, |view| {
+            for record in &proof.records {
+                sources.push(direct_move_graph::DirectMoveGraphSource {
+                    reference: record.expected,
+                    record: read_gc_object_ref_in_view(
+                        view,
+                        view.storage_incarnation()?,
+                        record.expected,
+                        false,
+                    )?,
+                });
+            }
+            Ok(())
+        })?;
+        retained.validate_direct_move_sources(&sources)?;
+        let cut = crate::runtime::vm::retained::RetainedObjectCut::decode(&request.original_cut)?;
+        ensure!(
+            log.with_recovered_region_snapshot(
+                &mut |recovered, _| cut.validate(recovered, &reader)
+            )?,
+            "trace original cut has no recovered authority"
+        );
+        let selected = ValidatedControlBundle::read_selected(&reader, 0)?
+            .context("trace source has no selected authority")?;
+        proof.trace = Some(
+            super::direct_trace_rebind::PreparedDirectTraceRebind::prepare(
+                &reader,
+                &selected,
+                request,
+                &proof.records,
+            )?,
+        );
+        self.preparation.validate()?;
+        Ok(proof)
+    }
+    pub(crate) fn revalidate_epoch(
+        &self,
+        log: &TxDurableLog,
+        proof: PreparedMovingEpoch,
+    ) -> Result<PreparedMovingEpoch> {
+        let mut checked =
+            self.validate_epoch(log, proof.records.clone(), proof.roots.clone(), proof.epoch)?;
+        if let Some(trace) = proof.trace {
+            let reader = log.gc_page_reader()?;
+            let selected = ValidatedControlBundle::read_selected(&reader, 0)?
+                .context("trace revalidation lost selected authority")?;
+            trace.payload().validate_checkpoint(&reader, &selected)?;
+            checked.trace = Some(trace);
+        }
+        self.preparation.validate()?;
+        Ok(checked)
+    }
+
     pub(crate) fn validate_epoch(
         &self,
         log: &TxDurableLog,

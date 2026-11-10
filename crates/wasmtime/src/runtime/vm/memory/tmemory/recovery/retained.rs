@@ -46,6 +46,22 @@ impl RetainedObjectCut {
         reader: &GcPageReader,
     ) -> Result<()> {
         self.check_structure()?;
+        #[cfg(feature = "transaction-gc-offset-moving")]
+        if let Some(selected) = ValidatedControlBundle::read_selected(reader, 0)? {
+            if let Some(witness) = selected.trace_rebind() {
+                if witness.payload().matches_cut(self)? {
+                    ensure!(
+                        recovered.selected_control.as_ref().map(|c| c.envelope())
+                            == Some(selected.envelope())
+                            && self.regions == selected.contract().regions,
+                        "retained E rebind differs from actual selected cohort"
+                    );
+                    // read_selected minted this exact epoch/context/inventory witness
+                    // after validating its acknowledged PGC anchor and full closure.
+                    return Ok(());
+                }
+            }
+        }
         let (current, found) = scan_cut(recovered, reader, Some(self))?;
         ensure!(
             self.regions == current.regions,
@@ -624,6 +640,24 @@ pub(crate) fn inventory_at(
 ) -> Result<RetainedObjectInventory> {
     let reader = recovered.object_metadata.retained_reader()?;
     cut.validate(recovered, &reader)?;
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    if let Some(selected) = &recovered.selected_control {
+        if let Some(witness) = selected.trace_rebind() {
+            if witness.payload().matches_cut(cut)? {
+                // Resolve ONLY through opaque carried records in THIS selected
+                // inventory. Ordinary suffixes and arbitrary new baselines do
+                // not become E membership merely because their IDs match.
+                return inventory(recovered, |candidate| {
+                    Ok(candidate
+                        .carried_witness()
+                        .is_some_and(|w| w.batch() == selected.id())
+                        || candidate
+                            .moving_witness()
+                            .is_some_and(|w| w.batch() == selected.id()))
+                });
+            }
+        }
+    }
     inventory(recovered, |candidate| cut.covers(candidate))
 }
 pub(crate) fn current_inventory(recovered: &RecoveredRegion) -> Result<RetainedObjectInventory> {

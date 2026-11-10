@@ -148,3 +148,102 @@ impl ValidatedControlBundle {
         Ok(())
     }
 }
+
+#[derive(Clone, Debug)]
+pub(crate) struct CarriedTraceRebind {
+    payload: crate::runtime::transaction::persist::direct_trace_rebind::DirectTraceRebind,
+    batch: ControlBatchId,
+}
+impl CarriedTraceRebind {
+    pub(crate) fn payload(
+        &self,
+    ) -> &crate::runtime::transaction::persist::direct_trace_rebind::DirectTraceRebind {
+        &self.payload
+    }
+    pub(crate) fn batch(&self) -> ControlBatchId {
+        self.batch
+    }
+}
+impl ValidatedControlBundle {
+    pub(crate) fn trace_rebind(&self) -> Option<&CarriedTraceRebind> {
+        self.trace_rebind.as_ref()
+    }
+    pub(crate) fn trace_checkpoint_manifest(
+        &self,
+        reader: &GcPageReader,
+        required: crate::runtime::transaction::persist::GcPageRef,
+    ) -> Result<Option<crate::runtime::transaction::persist::GcPageRef>> {
+        super::super::super::control_activation::recover_selected_manifest_requiring(
+            reader,
+            self,
+            self.id().scope,
+            Some(required),
+        )
+    }
+    pub(super) fn validate_trace_rebind(
+        &mut self,
+        reader: &GcPageReader,
+        payload: Option<
+            crate::runtime::transaction::persist::direct_trace_rebind::DirectTraceRebind,
+        >,
+    ) -> Result<()> {
+        let Some(payload) = payload else {
+            return Ok(());
+        };
+        ensure!(
+            self.moving_epoch.is_some(),
+            "trace binding lacks complete moving inventory"
+        );
+        payload.validate_checkpoint(reader, self)?;
+        let mut sources = Vec::new();
+        reader.with_region_view(0, |view| {
+            let incarnation = view.storage_incarnation()?;
+            for reference in self
+                .copies()
+                .map(|w| w.certificate().replacement)
+                .chain(self.moves().map(|w| w.record().replacement))
+            {
+                ensure!(
+                    reference.object < payload.tracing_view.birth_frontier,
+                    "trace source exceeds original E frontier"
+                );
+                sources.push(DirectMoveGraphSource {
+                    reference,
+                    record: read_gc_object_ref_in_view(view, incarnation, reference, false)?,
+                });
+            }
+            Ok(())
+        })?;
+        let children = sources.iter().map(|s| s.reference).collect::<Vec<_>>();
+        let region_bytes = reader.with_region_view(0, |view| Ok(view.bytes_len() as u64))?;
+        let scope = GcCopyScope {
+            incarnation_high: self.id().scope.incarnation_high,
+            incarnation_low: self.id().scope.incarnation_low,
+            region: 0,
+        };
+        validate_current_graph(scope, region_bytes, &sources)?;
+        let mut entries = Vec::new();
+        for source in &sources {
+            let r = source.reference;
+            let kind = crate::runtime::vm::TxDataRecordHeader::from_bytes(&source.record[..24])?
+                .kind as u32;
+            entries.push((
+                r.object,
+                r.version,
+                kind,
+                r.layout,
+                semantic_digest(scope, region_bytes, &source.record, &children)?,
+            ));
+        }
+        ensure!(
+            crate::runtime::transaction::persist::direct_trace_rebind::inventory_digest(entries)?
+                == payload.inventory_digest,
+            "trace E inventory/semantic digest mismatch"
+        );
+        self.trace_rebind = Some(CarriedTraceRebind {
+            payload,
+            batch: self.id(),
+        });
+        Ok(())
+    }
+}

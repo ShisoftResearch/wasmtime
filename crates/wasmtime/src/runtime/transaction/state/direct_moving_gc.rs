@@ -24,6 +24,22 @@ impl TransactionState {
         &mut self,
         objects: &mut ObjectTable,
     ) -> Result<DirectMovingAdmission> {
+        self.begin_direct_moving_gc_admission(objects, false)
+    }
+
+    pub(crate) fn begin_direct_trace_moving_gc(
+        &mut self,
+        objects: &mut ObjectTable,
+    ) -> Result<DirectMovingAdmission> {
+        self.validate_unfinished_direct_trace()?;
+        self.begin_direct_moving_gc_admission(objects, true)
+    }
+
+    fn begin_direct_moving_gc_admission(
+        &mut self,
+        objects: &mut ObjectTable,
+        tracing: bool,
+    ) -> Result<DirectMovingAdmission> {
         ensure!(
             self.direct_moving_publication.is_none() && !self.publication_recovery_required,
             "moving GC publication requires storage recovery before further collection"
@@ -33,7 +49,9 @@ impl TransactionState {
             "moving GC requires no active or suspended transactions"
         );
         ensure!(
-            self.paged_gc.is_none() && self.gc_capture.is_none() && !self.gc_maintenance_replay,
+            (tracing || self.paged_gc.is_none())
+                && self.gc_capture.is_none()
+                && !self.gc_maintenance_replay,
             "moving GC requires completed retained E tracing and cleanup"
         );
         let runtime = self
@@ -101,6 +119,12 @@ pub(crate) struct PreparedDirectMovingCollection {
     epoch: u64,
     pub(crate) copied_objects: u64,
     pub(crate) copied_bytes: u64,
+    tracing: bool,
+}
+
+pub(crate) struct DisplacedDirectMoveSources {
+    _metadata: DisplacedDirectMoveMetadata,
+    _retained: Option<RetainedGraphView>,
 }
 impl PreparedDirectMovingCollection {
     pub(crate) fn epoch(&self) -> u64 {
@@ -118,7 +142,7 @@ impl PreparedDirectMovingCollection {
         state: &mut TransactionState,
         objects: &mut ObjectTable,
         runtime: &TransactionRegionRuntime,
-    ) -> Result<DisplacedDirectMoveMetadata> {
+    ) -> Result<DisplacedDirectMoveSources> {
         self.install.as_ref().unwrap().validate(objects, runtime)?;
         let publication = self.publication.as_mut().unwrap();
         let result = (|| {
@@ -131,14 +155,51 @@ impl PreparedDirectMovingCollection {
             publication
                 .verify()
                 .context("moving main seal recovery readback")?;
+            // Resolve the unchanged original E context only through the newly
+            // selected rebind authority. This can fail after the seal; until
+            // it succeeds neither RAM roots nor old storage are changed.
+            let replacement_e = if self.tracing {
+                let reader = state.durable_log.gc_page_reader()?;
+                let context = state.paged_gc.as_ref().unwrap().collector.context();
+                let mut context_reader = reader.clone();
+                let mut bytes = Vec::new();
+                visit_recovery_context(
+                    &mut context_reader,
+                    decode_retained_view_ref(context)?,
+                    ContextTag::View,
+                    |_, part| {
+                        bytes.extend_from_slice(part);
+                        Ok(())
+                    },
+                )?;
+                let cut = RetainedObjectCut::decode(&bytes)?;
+                let mut replacement = None;
+                state
+                    .durable_log
+                    .with_recovered_region_snapshot(&mut |recovered, _| {
+                        replacement = Some(RetainedGraphView::new(recovered, &cut, &reader)?);
+                        Ok(())
+                    })?;
+                replacement
+            } else {
+                None
+            };
             let mut displaced = None;
+            let mut displaced_e = None;
+            let cycle = &mut state.paged_gc;
             publication.install(&mut state.durable_log, runtime, || {
                 // SAFETY: the producer proof and both source plans were
                 // validated before the LP under the same continuous exclusion.
                 // This callback only replaces preallocated existing metadata.
                 displaced = Some(unsafe { self.install.take().unwrap().apply(objects, runtime) });
+                if let Some(replacement) = replacement_e {
+                    displaced_e = cycle.as_mut().unwrap().retained_view.replace(replacement);
+                }
             })?;
-            Ok(displaced.unwrap())
+            Ok(DisplacedDirectMoveSources {
+                _metadata: displaced.unwrap(),
+                _retained: displaced_e,
+            })
         })();
         if result.is_err() {
             state.publication_recovery_required = true;
@@ -154,6 +215,7 @@ impl TransactionState {
         objects: &ObjectTable,
         admission: &DirectMovingAdmission,
         config: &TransactionConfig,
+        trace: Option<persist::direct_trace_rebind::TraceMoveRequest>,
     ) -> Result<Option<PreparedDirectMovingCollection>> {
         let runtime = admission.runtime();
         let permit = admission.permit();
@@ -260,9 +322,24 @@ impl TransactionState {
                 },
             )
             .collect::<Vec<_>>();
-        let proof = ready
-            .validate_epoch(&self.durable_log, records, roots, epoch)
-            .context("moving transform proof validation")?;
+        let tracing = trace.is_some();
+        let proof = match trace {
+            Some(request) => ready.validate_trace_epoch(
+                &self.durable_log,
+                records,
+                roots,
+                epoch,
+                self.paged_gc
+                    .as_ref()
+                    .unwrap()
+                    .retained_view
+                    .as_ref()
+                    .unwrap(),
+                request,
+            ),
+            None => ready.validate_epoch(&self.durable_log, records, roots, epoch),
+        }
+        .context("moving transform proof validation")?;
         let install = PreparedDirectMoveInstall::prepare(objects, runtime, &proof)
             .context("moving RAM mapping preparation")?;
         let copied_objects = u64::try_from(sources.len())?;
@@ -299,6 +376,7 @@ impl TransactionState {
             epoch,
             copied_objects,
             copied_bytes,
+            tracing,
         }))
     }
 

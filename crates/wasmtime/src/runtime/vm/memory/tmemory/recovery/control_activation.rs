@@ -469,6 +469,14 @@ fn recover_selected_manifest(
     bundle: &ValidatedControlBundle,
     scope: crate::runtime::transaction::persist::gc_control::ControlScope,
 ) -> Result<Option<GcPageRef>> {
+    recover_selected_manifest_requiring(reader, bundle, scope, None)
+}
+pub(super) fn recover_selected_manifest_requiring(
+    reader: &GcPageReader,
+    bundle: &ValidatedControlBundle,
+    scope: crate::runtime::transaction::persist::gc_control::ControlScope,
+    required: Option<GcPageRef>,
+) -> Result<Option<GcPageRef>> {
     use crate::runtime::transaction::persist::gc_control::MaintenanceReplacement;
     use crate::runtime::transaction::{
         GcManifestScanCursor, PAGED_GC_STREAM, read_gc_record_in_view, scan_gc_manifests_in_view,
@@ -502,6 +510,7 @@ fn recover_selected_manifest(
             })
             .transpose()?;
         let mut latest = None;
+        let mut required_seen = required.is_none();
         let mut cursor = cursor.require_complete_transactions();
         loop {
             let progress = cursor.step(view, index, 256, &mut |event| {
@@ -542,6 +551,9 @@ fn recover_selected_manifest(
                         scanned.candidates.len() == 1,
                         "selected PGC suffix manifest was not observed"
                     );
+                    if required == Some(scanned.candidates[0].reference) {
+                        required_seen = true;
+                    }
                     manifests::select_latest_ref(&mut latest, scanned.candidates[0].reference)?;
                 }
                 Ok(())
@@ -554,6 +566,10 @@ fn recover_selected_manifest(
                 }
             }
         }
+        ensure!(
+            required_seen,
+            "trace anchor has no actual acknowledged PGC LP in selected suffix"
+        );
         if let Some(reference) = latest {
             let bytes = read_gc_record_in_view(view, view.storage_incarnation()?, reference)?;
             ensure!(
