@@ -213,3 +213,9 @@ fn parallel_gc_latency_comparison() -> Result<()> {
     }
     Ok(())
 }
+
+#[cfg(all(
+    feature = "transaction-gc-parallel",
+    not(feature = "transaction-gc-offset-moving")
+))]
+mod optimization;

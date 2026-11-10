@@ -1,0 +1,48 @@
+# ParallelSnapshot optimization ledger
+
+The starting collector is `55385dd8b2`. Each iteration uses the same Store
+interface, admission rules, addressing and visibility combinations, feature
+flags, and durable formats.
+
+## Measurement protocol
+
+The ignored native test `parallel_gc_optimization_baseline` measures three
+fresh ext4/NVMe stores per workload and addressing mode in the debug test
+profile. The alias workload has 32,768 edges mostly to the same object.
+The distinct workload adds 1,024 children with edges back to a common root.
+Each trial commits eight scalar updates while transactions are admitted.
+The collection budget is one host slice and 128 work units per call.
+
+The initial interval is from the first GC call until the first report that
+admits transactions. The final interval starts at entry to the first
+post-marking GC call that returns with admission closed and ends when
+completion reopens it. The intervals include time between back-to-back
+host calls. They estimate blocking in this harness. An application that
+delays polling may wait longer. Phase counters group calls by the phase at
+entry, with the first transition into closing charged to sealing. Mapped
+read counts are file-mapping requests. Closing and reclamation run after
+workers join, so their counts exclude background marker reads.
+
+Run each addressing profile serially with `TMPDIR` pointing to the
+filesystem being measured.
+
+```sh
+cargo test -p wasmtime --features transaction-gc-parallel --lib -- \
+  parallel_gc_optimization_baseline --ignored --nocapture --test-threads=1
+cargo test -p wasmtime --features transaction-gc-parallel,transaction-address-offset --lib -- \
+  parallel_gc_optimization_baseline --ignored --nocapture --test-threads=1
+```
+
+## Step 0 · Full admission baseline
+
+| Addressing | Workload | Initial pause (ms) | Final pause (ms) | Seal reads | Reclaim reads |
+| --- | --- | ---: | ---: | ---: | ---: |
+| table | alias | 17.3 | 374.9 | 5,749 | 57,058 |
+| table | distinct | 58.9 | 3338.5 | 161,722 | 399,971 |
+| offset | alias | 17.2 | 143.9 | 7,054 | 56,700 |
+| offset | distinct | 58.2 | 1846.1 | 381,083 | 955,590 |
+
+Values are medians of three trials. The distinct workload exposes the cost
+of repeatedly reading the same durable mark leaves during exclusive
+maintenance. The alias workload controls for changes when liveness is small.
+[Raw baseline measurements](optimization-baseline.json)
