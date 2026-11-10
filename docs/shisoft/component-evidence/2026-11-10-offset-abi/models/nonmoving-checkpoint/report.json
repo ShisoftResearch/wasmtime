@@ -1,0 +1,109 @@
+{
+  "scope": "Finite GCIP1/main-seal authority substitution only; no native ABI, CRC-collision, concurrency, sector-atomicity or liveness proof. Two successful seals and two crashes.",
+  "inputs": {
+    "experiments/transaction-components/direct-offsets/NonmovingCheckpoint.tla": "bf95b4001b7520949ebbf870e25b61928600e317ab0a8721741d410125992ec4",
+    "experiments/transaction-components/direct-offsets/NonmovingEarlyRetire.cfg": "47ce2ae92ad82bd9260e95666f0cbb29fda2eaace75c19865abdfd0dec1c7474",
+    "experiments/transaction-components/direct-offsets/NonmovingIncomplete.cfg": "302de66ee3d5d734e88e4f8fa98b279a84a4879c179f79ef282f4bea5591435e",
+    "experiments/transaction-components/direct-offsets/NonmovingMove.cfg": "f186de6325b322fe835a2a698d12d3140227d81edee386a5d0e86fdde1c2e294",
+    "experiments/transaction-components/direct-offsets/NonmovingNone.cfg": "08ff580230675ee459a5ca4e5793c152c3273041564326efdacbedab7d36cf14",
+    "experiments/transaction-components/direct-offsets/NonmovingUnsealedAuthority.cfg": "df7900229a29781bde193d3642a22eccab9e7fd7cb8c7378564b2ec0f738abbd"
+  },
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "cases": [
+    {
+      "fault": "None",
+      "exit": 0,
+      "matched": true,
+      "command": [
+        "java",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/scan-capture-supersession-parent-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/direct-offsets/NonmovingNone.cfg",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-direct-gc-tla/None",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/direct-offsets/NonmovingCheckpoint.tla"
+      ],
+      "log_sha256": "6663fab6081dc393dee182a3aea04cde970edc6ffb3c8e282225428672190f34"
+    },
+    {
+      "fault": "EarlyRetire",
+      "exit": 12,
+      "matched": true,
+      "command": [
+        "java",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/scan-capture-supersession-parent-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/direct-offsets/NonmovingEarlyRetire.cfg",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-direct-gc-tla/EarlyRetire",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/direct-offsets/NonmovingCheckpoint.tla"
+      ],
+      "log_sha256": "7b2768ebeb72ce8a6ee3fa5db83f5f0e461d7c6795ac68aac94f25a96695763b"
+    },
+    {
+      "fault": "UnsealedAuthority",
+      "exit": 12,
+      "matched": true,
+      "command": [
+        "java",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/scan-capture-supersession-parent-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/direct-offsets/NonmovingUnsealedAuthority.cfg",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-direct-gc-tla/UnsealedAuthority",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/direct-offsets/NonmovingCheckpoint.tla"
+      ],
+      "log_sha256": "c37efedcd139721baadaa4459561503dd80d78838c122e1a52ac36e5e97bd0c9"
+    },
+    {
+      "fault": "Incomplete",
+      "exit": 12,
+      "matched": true,
+      "command": [
+        "java",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/scan-capture-supersession-parent-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/direct-offsets/NonmovingIncomplete.cfg",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-direct-gc-tla/Incomplete",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/direct-offsets/NonmovingCheckpoint.tla"
+      ],
+      "log_sha256": "582d8fcd2cc92a5c38e58355166e6e8cf3dd4018a242c34dc6dbed13125a1ed5"
+    },
+    {
+      "fault": "Move",
+      "exit": 12,
+      "matched": true,
+      "command": [
+        "java",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-gc-tlc/scan-capture-supersession-parent-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/direct-offsets/NonmovingMove.cfg",
+        "-metadir",
+        "/home/shisoft/.cache/wasmtime-direct-gc-tla/Move",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/direct-offsets/NonmovingCheckpoint.tla"
+      ],
+      "log_sha256": "05cef011b7e56259886314f83bb0b3b924342652be09a12f453ca3ff049c0bb0"
+    }
+  ]
+}

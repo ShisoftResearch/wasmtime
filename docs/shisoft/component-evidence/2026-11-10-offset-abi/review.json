@@ -1,0 +1,42 @@
+{
+  "scope": "Local Astra reviews of proposal correspondence, composite publication ordering, and host/frame root alias/lifetime handling. Reviews preceded final formatting and frozen verification; not a universal review of every changed line.",
+  "findings": [
+    {
+      "finding": "Deferred MVCC grown table slots can retain old physical locations before mapping install.",
+      "resolution": "Use accepted publication destinations before installing deferred slots.",
+      "test": "mvcc_grown_table_slots_use_committed_destinations_before_mapping_install",
+      "followup": "No remaining blocker within this reviewed fix."
+    },
+    {
+      "finding": "Full-inventory COW interleaved marking may repeatedly retain semantic garbage.",
+      "resolution": "Offset collector qualified as exclusive/nonmoving; capability and configuration validation reject interleaving. Semantic-delta survivor filtering remains backlog.",
+      "test": "direct_gc_rejects_interleaved_config_before_writes",
+      "followup": "Restriction accepted for proposal milestone. Earlier State guard moved to config.validate so scheduling paths reject earlier."
+    },
+    {
+      "finding": "Recovery must not conceal corrupt physical roots using cached logical identity.",
+      "resolution": "Authenticate physical generation/allocation/framing/address/identity before extracting root identities.",
+      "test": "native_recovery_rejects_root_address_or_generation_mismatch_before_rebinding",
+      "followup": "No remaining blocker within this reviewed fix."
+    },
+    {
+      "finding": "A mutable Rust slice can stay borrowed while reentrant root rewriting accesses the same host buffer.",
+      "resolution": "Safe wrappers use raw buffer tokens across callbacks/await; unchecked public slice borrows prohibit transactional root reads and relocation.",
+      "test": "typed_host_callback_reentry_rewrites_unborrowed_buffers_and_rooted_arguments; async_typed_host_callback_reentry_keeps_raw_buffer_unborrowed_across_yield; unchecked_host_callback_defers_relocation_after_early_scalar_result_write",
+      "followup": "Bounded re-review found no remaining concrete Rust alias/lifetime blocker; reviewer inspected passing 4/4 log rather than rerunning tests."
+    },
+    {
+      "finding": "Host pending result buffer registration can expire before ReturningFromHost hook.",
+      "resolution": "Keep registration guard through hook and clear initialized type masks on error/panic before unsafe reads.",
+      "test": "typed_host_callback_return_hook_keeps_result_buffer_registered",
+      "followup": "Bounded host review found no remaining concrete blocker."
+    }
+  ],
+  "other_test_driven_fixes": "Exact native transactional extern table root disclosure, owned durable bindings and semantic MVCC native extern snapshots were fixed by regression tests; native GC algorithms unchanged.",
+  "accepted_limits": [
+    "Native exception TRef carriers and converted extern aggregate fields explicitly reject unsupported composition.",
+    "Single region/sole Store offset publication.",
+    "No production Zero/Redo/Undo runtime cross-product or performance/second-engine claim."
+  ],
+  "final_disposition": "Restricted native file-backed profile is a reasonable proposal milestone. Full offset fixture migration remains separate, visible work."
+}

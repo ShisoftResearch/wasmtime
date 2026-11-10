@@ -1,0 +1,33 @@
+{
+  "main_checkout": "/home/shisoft/Dropbox/Code/Research/wasmtime",
+  "main_pending_tracked_diff_unchanged": true,
+  "main_pending_tracked_diff_sha256": "ddac806f268ff7299929ff8869bdc3afe0179632212dbc5103b68824bb85ca2d",
+  "worktree_Cargo_lock_unchanged": true,
+  "Cargo_lock_sha256": "5d6c80a53a08f63f062efce840896e2d045babb86951f1b4554c6b73b05df1f3",
+  "external_wasm_tools": {
+    "path": "/home/shisoft/Dropbox/Code/Research/wasm-tools-transaction",
+    "commit": "048b5f89b4a1801ce24a7c2b470cc15d48d9ec2c",
+    "tracked_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "note": "Read-only dependency provenance at final verification. No external dependency edits performed by this work; this is not a turn-start full dependency snapshot."
+  },
+  "note": "Host-root infrastructure and exact extern root disclosure changed. Original native collector algorithms were not modified.",
+  "native_gc_related_source_changes": [
+    "crates/wasmtime/src/runtime/gc/enabled/rooting.rs",
+    "crates/wasmtime/src/runtime/store/gc.rs"
+  ],
+  "main_pending_tracked_diff_unchanged_after_commits": true,
+  "native_gc_algorithm_files": {
+    "crates/wasmtime/src/runtime/vm/gc/enabled/copying.rs": {
+      "sha256": "71c7f6b3fb9da33eedebfeb1c520198e680ef06c02249d0b588c2544c40bb258",
+      "unchanged_from_parent_commit": true
+    },
+    "crates/wasmtime/src/runtime/vm/gc/enabled/drc.rs": {
+      "sha256": "c9d24a19a510e3694dda2f4d959fc3f8212ecb81779ef27f7a2e703db929f3a1",
+      "unchanged_from_parent_commit": true
+    },
+    "crates/wasmtime/src/runtime/vm/gc/enabled/null.rs": {
+      "sha256": "74ad3eadd44266a6ade0d1a5e0254776ba43be3492d9907edfa4afe5a8a71c5f",
+      "unchanged_from_parent_commit": true
+    }
+  }
+}

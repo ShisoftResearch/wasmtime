@@ -1,0 +1,6 @@
+{
+  "changed_inputs": [
+    "crates/wasmtime/tests/transaction_offset_refs.rs"
+  ],
+  "reason": "Expanded existing native-file integration test to keep local/operand aliases live through a real persistent commit and check scalar exclusion. Intermediate runner correctly stopped at its frozen-input check; all executed test results were passing. Final verification reruns from a new frozen input set."
+}

@@ -1,0 +1,9 @@
+{
+  "implementation_commit": "4ee24411465ce83e9308c7203cb468126779b919",
+  "qualification_base_commit": "9cb07b9d5de588bd8e2e1a7715fa24ca45cd6807",
+  "input_count": 2674,
+  "all_final_qualification_inputs_match_implementation_commit": true,
+  "model_input_count": 30,
+  "all_recorded_model_inputs_match_implementation_commit": true,
+  "method": "Compare frozen SHA256 to working bytes, then exact Git blob identity to the implementation commit tree."
+}

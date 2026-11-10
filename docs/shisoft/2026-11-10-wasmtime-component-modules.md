@@ -2,7 +2,10 @@
 
 The real Wasmtime runtime now keeps single-version and MVCC visibility in
 separate source files, and selects the matching persistent-GC admission module
-at compilation. Its seven concurrency-control policies already had independent
+at compilation. The subsequent [offset ABI integration](2026-11-10-offset-addressing-integration.md)
+adds compile-selected persistent addressing and reports it through
+`TransactionBuildComponents`; its restricted native profile has separate evidence.
+Its seven concurrency-control policies already had independent
 feature-gated modules. Storage remains a setup-time choice. These runtime
 components are separate from the standalone logging/addressing exploration
 package described in [the policy package guide](2026-11-10-component-policy-feature-modules.md).
@@ -89,7 +92,7 @@ keep the existing typed-read tests.
 `TransactionStorageConfig` chooses volatile or checked file-backed storage during
 setup. The internal memory backends retain their existing setup selection; no
 new compile-time storage selection is introduced here. The experimental Zero,
-Redo, Undo and indexed/scan features still belong to the independent policy
+Redo, Undo and indexed addressing features still belong to the independent policy
 package and are not Wasmtime runtime features.
 
 Wasmtime's original `gc-drc`, `gc-copying` and `gc-null` implementations already
