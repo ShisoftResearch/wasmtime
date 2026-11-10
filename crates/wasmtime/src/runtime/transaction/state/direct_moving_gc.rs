@@ -1,5 +1,6 @@
-//! Admission for the exclusive physical-offset moving epoch. The retained-E
-//! cycle completes first; no application version or MVCC timestamp is created.
+//! Admission for exclusive physical-offset movement. Normal compaction follows
+//! completed E tracing; the explicit checkpoint step rebinds unfinished E.
+//! Neither route creates an application version or MVCC timestamp.
 use super::*;
 
 /// Owned guards, with shared GC admission released before the MVCC barrier.
@@ -52,7 +53,7 @@ impl TransactionState {
             (tracing || self.paged_gc.is_none())
                 && self.gc_capture.is_none()
                 && !self.gc_maintenance_replay,
-            "moving GC requires completed retained E tracing and cleanup"
+            "moving GC requires a completed cycle or a validated paused E trace"
         );
         let runtime = self
             .shared_region_runtime

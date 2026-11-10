@@ -1267,8 +1267,9 @@ impl StoreOpaque {
         Ok(())
     }
 
-    /// The common retained-E marking/checkpoint phase. The offset moving
-    /// strategy runs only after this phase has completely released tracing.
+    /// The common retained-E marking/checkpoint phase. Automatic offset moving
+    /// follows completion; explicit relocation can rebind an unfinished trace
+    /// between calls to this phase.
     #[cfg(feature = "transaction")]
     pub(crate) fn collect_persistent_transaction_objects_in_place(
         &mut self,

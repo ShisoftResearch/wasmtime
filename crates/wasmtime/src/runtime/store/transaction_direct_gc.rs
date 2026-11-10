@@ -1,5 +1,5 @@
-//! Exclusive moving strategy selected at compilation. The common collector
-//! still captures/traces E first; only its completed cycle enters this phase.
+//! Exclusive moving strategy selected at compilation. Automatic compaction
+//! follows completed tracing; the explicit step relocates unfinished logical E.
 use super::*;
 use crate::runtime::transaction::TransactionPersistentGcReport;
 use crate::runtime::transaction::direct_address::DirectRef;
