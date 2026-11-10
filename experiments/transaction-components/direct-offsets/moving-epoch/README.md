@@ -1,5 +1,9 @@
 # Exclusive whole-current-graph moving epochs
 
+The [unfinished-E extension](overlap-e/README.md) adds an explicit relocation
+step during tracing and moving control schema 7. This document records the
+preceding schema-6 implementation and its separate finite model.
+
 The implemented `transaction-gc-offset-moving` feature selects a final exclusive
 moving phase for native transactional direct-offset storage. It implies
 `transaction-address-offset`; the offset configuration without this feature uses

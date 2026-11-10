@@ -1,5 +1,9 @@
 # Moving persistent GC with direct offsets
 
+Follow-up: [relocation during unfinished E tracing](2026-11-10-moving-during-e-tracing.md)
+adds an explicit checkpoint/rebind step and moving control schema 7. The source
+commits and frozen results below describe the preceding schema-6 implementation.
+
 `transaction-gc-offset-moving` now selects an exclusive moving collector for
 native transactional offset references. It implies `transaction-address-offset`.
 Without the moving feature, offset GC retains its nonmoving GCIP1 strategy.

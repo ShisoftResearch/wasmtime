@@ -1,0 +1,107 @@
+{
+  "scope": "Development logs, including compile failures and a zero-test selection attempt. Final frozen-source qualification is separate.",
+  "logs": [
+    {
+      "log": "wasmtime-overlap-e-build-r2.log.gz",
+      "uncompressed_sha256": "6744927d1fc09293d8a8683c91e17b06a8fa61b545a565dfb16b8d67444b1f2d",
+      "summaries": [],
+      "scope": "Mutable development checkpoint, not final qualification"
+    },
+    {
+      "log": "wasmtime-overlap-e-build-r3.log.gz",
+      "uncompressed_sha256": "5a5dadb6c44fdf99b4031c9c0cc0cfa44106a8860d62a68c26c49fbaef766533",
+      "summaries": [],
+      "scope": "Mutable development checkpoint, not final qualification"
+    },
+    {
+      "log": "wasmtime-overlap-e-build-r4.log.gz",
+      "uncompressed_sha256": "3129ddf70d452893cd9846f39bd4692cfaf1f2ef6a85cfac4578825dc53d0355",
+      "summaries": [],
+      "scope": "Mutable development checkpoint, not final qualification"
+    },
+    {
+      "log": "wasmtime-overlap-e-core-and-mvcc-r2.log.gz",
+      "uncompressed_sha256": "067d204df60e9b385103bc6e199c46e2e0d55569d6e2452904dce105242a3d91",
+      "summaries": [
+        [
+          "11",
+          "0",
+          "1"
+        ]
+      ],
+      "scope": "Mutable development checkpoint, not final qualification"
+    },
+    {
+      "log": "wasmtime-overlap-e-default-check-r1.log.gz",
+      "uncompressed_sha256": "119b347f59e3176e16ad86eac45c08dd00cb1a831880395737b1434212ffce41",
+      "summaries": [],
+      "scope": "Mutable development checkpoint, not final qualification"
+    },
+    {
+      "log": "wasmtime-overlap-e-moving-check-r1.log.gz",
+      "uncompressed_sha256": "1c9caf80b4801e331b637b88258acd5a8cbdb31033716f0111c2bbd3d7601f4e",
+      "summaries": [],
+      "scope": "Mutable development checkpoint, not final qualification"
+    },
+    {
+      "log": "wasmtime-overlap-e-mvcc-r1.log.gz",
+      "uncompressed_sha256": "95e1c9763dae3a68b68f1d8eddd298a9e3078e2f5960e459b6d291e6bd737bbc",
+      "summaries": [
+        [
+          "3",
+          "0",
+          "1"
+        ]
+      ],
+      "scope": "Mutable development checkpoint, not final qualification"
+    },
+    {
+      "log": "wasmtime-overlap-e-native-r1.log.gz",
+      "uncompressed_sha256": "e374cd57213bc39092e580f16f70998a63eb7beb0bdf47f6a3c2e01064f1ecc1",
+      "summaries": [
+        [
+          "0",
+          "0",
+          "0"
+        ]
+      ],
+      "scope": "Mutable development checkpoint, not final qualification"
+    },
+    {
+      "log": "wasmtime-overlap-e-native-r2.log.gz",
+      "uncompressed_sha256": "77430d09f5976f0b5df4b528ebd52d2dc8405dd9e3981d27c9b038351f6a2d97",
+      "summaries": [
+        [
+          "1",
+          "0",
+          "0"
+        ]
+      ],
+      "scope": "Mutable development checkpoint, not final qualification"
+    },
+    {
+      "log": "wasmtime-overlap-e-native-r3.log.gz",
+      "uncompressed_sha256": "020bdfa0d05a3f70bd94f7ea8b981e9552211e2539b8f7b00f9f2be6d1462c8f",
+      "summaries": [
+        [
+          "13",
+          "0",
+          "2"
+        ]
+      ],
+      "scope": "Mutable development checkpoint, not final qualification"
+    },
+    {
+      "log": "wasmtime-overlap-e-source-validation-r1.log.gz",
+      "uncompressed_sha256": "6632fd64b5de6c9c69cbfbebfbe6b56bdc29ee3bbcc2d26b1eb16c03dd6d4bc2",
+      "summaries": [
+        [
+          "3",
+          "0",
+          "0"
+        ]
+      ],
+      "scope": "Mutable development checkpoint, not final qualification"
+    }
+  ]
+}
