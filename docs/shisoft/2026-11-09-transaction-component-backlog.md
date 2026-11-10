@@ -26,6 +26,13 @@ parallel multi-Store persistent collection, and backward compatibility.
 
 ## Validation of the interface milestone
 
+The later [single-version interleaving qualification](2026-11-09-single-version-gc-interleaving-results.md)
+removes the former MVCC-only marking restriction. It records 2,059 default and
+2,198 MVCC library passes, plus strict-2PL/optimistic single-version tests,
+terminal-error repairs and new model checks. The current map has 84 compatible
+recipes and 84 rejected selections. The table below remains the earlier
+interface-only qualification at its original source window.
+
 The interface binding is implemented in `c112bd8742`. The
 [validation record](component-evidence/2026-11-09/validation.json) binds commands,
 logs and relevant checkout input hashes; the

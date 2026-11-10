@@ -1,5 +1,11 @@
 # Persistent GC: the graph we trace, the values we keep, and the history we replace
 
+Later implementation update: [interleaved marking without application MVCC](2026-11-09-single-version-gc-interleaving-results.md)
+is qualified in `cf668e7b8d`. Both visibility modes can use the retained-E
+algorithm. The pinned source/evidence description below records the earlier
+MVCC-qualified window; its MVCC-only availability statements are superseded by
+that update. Capture, closing and reclamation remain exclusive.
+
 Review document for Eliot, November 9, 2026. This is the complete algorithm,
 implementation and evidence-scope description for the GC interleaving worktree
 at local source commit `ca66da6b46`, including the iterative transactional

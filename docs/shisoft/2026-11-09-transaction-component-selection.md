@@ -5,6 +5,8 @@ visibility, storage, and our transactional collector. A shared coordinator owns
 the rules that make them compose safely. This is separate from the WebAssembly
 Component Model and from Wasmtime's original WasmGC algorithms.
 
+The [non-MVCC interleaving qualification](2026-11-09-single-version-gc-interleaving-results.md)
+records the implementation and checks for visibility-independent marking.
 The [component contracts](2026-11-09-transaction-component-contracts.md) define
 the reusable boundaries. This guide maps those contracts to the running
 Wasmtime implementation and its public configuration. The
@@ -21,7 +23,7 @@ the [backlog](2026-11-09-transaction-component-backlog.md).
 | Storage | Volatile, file-backed, internal DAX research paths | Setup | TMemory storage and durable-log backend ports sit below common transaction/publication ordering. The checked public configuration exposes volatile and file-backed storage. |
 | Transactional GC | **One** retained-graph persistent collector | Setup fixes the implementation; cycle start fixes its mode | Existing graph/page-store ports and the coordinator implement capture E, tracing, final sealing and authorized reclamation. |
 
-Exclusive versus MVCC-interleaved marking is a mode of the same collector.
+Exclusive versus interleaved marking is a mode of the same collector.
 Manual versus automatic maintenance is scheduling. Neither is an extra GC
 algorithm. `CurrentStatePersistentGc` and its metadata integration are internal
 adapters, not independent collector choices. The small DGC oracle remains test
@@ -70,11 +72,9 @@ claim that every row has identical test coverage or measured performance.
 | Storage | Visibility | Persistent collection mode | Scheduling | Status and conditions |
 | --- | --- | --- | --- | --- |
 | Volatile | Single-version or MVCC | Not applicable | Volatile collection at safe host boundaries | Supported public setup; no restart guarantee. |
-| File-backed | Single-version | Exclusive | Manual or automatic | Supported checked native-object persistence. |
-| File-backed | MVCC | Exclusive | Manual or automatic | Supported; uses the same collector and MVCC admission adapter. |
-| File-backed | MVCC | Interleaved marking | Manual or automatic | Supported for one Store; marking increments alternate with guest calls. Capture, closing, copying and reclamation remain exclusive. |
+| File-backed | Single-version or MVCC | Exclusive | Manual or automatic | Supported checked native-object persistence. |
+| File-backed | Single-version or MVCC | Interleaved marking | Manual or automatic | Supported for one Store with protected, reconstructible E records; marking increments alternate with guest calls. Capture, closing, copying and reclamation remain exclusive. |
 | File-backed | Either | No new cycle requested | Manual | Supported. The collector is available but no new cycle is started by configuration. An unfinished recovered cycle still needs service. |
-| File-backed | Single-version | Interleaved marking | Either | Rejected before setup when requested by an automatic schedule; manual GC validation also rejects it. |
 | Volatile | Either | Persistent collection | Automatic | Rejected; process-local storage is not checked durable storage. |
 | Internal DAX | Either | Dependent on native capabilities | Internal research setup | Not selectable through the checked public facade. Hardware verification and a checked public adapter are backlog work. |
 
@@ -179,10 +179,16 @@ failure, discard the Store, following the existing storage API contract.
 
 Leave `automatic_gc` as `None` for manual maintenance. Use the existing
 `Store::transaction_persistent_gc` with `TransactionPersistentGcConfig`; set
-`interleave_transactions` only in an MVCC build. Respect the report's
+`interleave_transactions` for either visibility implementation. The retained
+collector capability and checked storage/admission contract enable this mode;
+application MVCC is independent. Respect the report's
 `transactions_allowed` flag before executing more application work. Incomplete
 progress alone does not grant admission. Budgets express work, not a wall-clock
 pause guarantee.
+
+Automatic schedules default to interleaved marking in both visibility builds;
+manual `TransactionPersistentGcConfig::default()` remains exclusive. Explicitly
+set the flag to select a different new-cycle mode.
 
 Automatic schedules are process-local and must be configured again on reopen.
 They do not replace the persisted cycle state. Disabling automatic scheduling

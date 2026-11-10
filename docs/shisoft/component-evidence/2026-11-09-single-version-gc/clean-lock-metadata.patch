@@ -1,0 +1,13 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 1de78a8048..d93d3c6288 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -2254,6 +2254,8 @@ dependencies = [
+ [[package]]
+ name = "json-from-wast"
+ version = "0.258.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "c74cef75a485ea9c18b6f7c1928bda2ef3a5727227fe7ebab4260626bc75f98e"
+ dependencies = [
+  "anyhow",
+  "serde",

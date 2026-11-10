@@ -1,7 +1,7 @@
 # Transaction components: contracts, composition and engine adapters
 
-Design and source-fit review, November 9, 2026. Baseline: `transaction` at
-`2488c6bd19`, with the component-selection facade implemented in `c112bd8742`.
+Design and source-fit review, November 9, 2026. Runtime baseline: `transaction`
+at `cf668e7b8d`, extending the component-selection facade in `c112bd8742`.
 This document specifies the boundaries of the system. The operation names in
 the contract tables are conceptual unless a current Rust symbol is explicitly
 named. They are not a new public plugin ABI or a claim that the implementation
@@ -36,6 +36,12 @@ and main-log persistence. Do not export the large internal
 `TransactionPersistentGc` trait as the portable boundary: it accepts
 `TransactionState` and `ObjectTable` and describes Wasmtime integration.
 It can remain an internal adapter while the core ports become clearer.
+
+Application visibility and GC history retention are separate. Single-version
+transactions read current values under their CC policy; the collector reads its
+protected E records. Retaining those records for GC does not enable snapshot
+reads for application transactions. See the
+[non-MVCC qualification](2026-11-09-single-version-gc-interleaving-results.md).
 
 The shared rules retain the whole resident object table in RAM and rebuild it
 by storage scanning. They require neither a persistent address directory nor
@@ -240,7 +246,7 @@ adapting the page codec. Semantic reuse does not imply wire-format compatibility
 | --- | --- | --- |
 | `request_maintenance` | Latch the request before the next outer host-to-guest interval. Let the current guest call and its nested transactions finish. | No scan or rewriting of a live guest frame. A guest that never returns provides no collection boundary. |
 | `capture_E` | Quiescent host boundary, no active transaction/suspended guest execution, one attached Store and exclusive storage control. Close admission; capture typed roots, volatile bridges, exact E cut, inventories and retention context. | Keep admission closed until the protected recoverable context for open marking is established. |
-| `trace_step(E, budget)` | Collector discovers E identities, scans exact E slots and records working cursors. Each maintenance call is exclusive. | Exclusive mode keeps admission closed for the cycle. Supported MVCC interleaving may reopen it **between** marking calls, as reported by the coordinator. |
+| `trace_step(E, budget)` | Collector discovers E identities, scans exact E slots and records working cursors. Each maintenance call is exclusive. | Exclusive mode keeps admission closed for the cycle. Supported retained-graph interleaving may reopen it **between** marking calls, as reported by the coordinator. |
 | `checkpoint_progress` | Append dirty pages and dependency paths; publish a complete manifest. Persist discovery of a child and advancement past its parent edge together. | Progress acknowledgment authorizes resumption, not reclamation. Unpublished work may repeat after crash. |
 | `close_F` | Latch admission closed across returns. Under exclusion, derive current inventory, PostE and final survivor union; reconcile retained identities with their latest F records. | Interleaved marking cannot resume once closing is underway. Partial union manifests grant no reclaim permission. |
 | `seal_F` | Persist the complete survivor union, exact F cut/frontier and dependency context; acknowledge it. | A completed mark alone is insufficient. E retention is discharged only as replacement/recovery/source dependencies permit. |
@@ -320,7 +326,7 @@ failure. Scheduling thresholds cannot override these rules.
 | Visibility | Library build | Single-version or MVCC. Validate the CC/visibility pair's actual supported semantics. |
 | Storage | Fresh Store setup | The checked embedding facade offers volatile or checked file-backed storage. File creation/opening are lifecycle actions for the same backend. Internal DAX machinery is not a checked public option. |
 | Persistent collector | Setup descriptor; fixed implementation today | `RetainedGraph` is the only implemented choice. Its field is dormant for volatile storage; this does not enable durable GC there. |
-| Exclusive/interleaved GC | Start of a new durable cycle | Interleaving requires the supported MVCC and adapter admission/root contract. Durable recovery retains the existing cycle mode. |
+| Exclusive/interleaved GC | Start of a new durable cycle | Interleaving requires protected, reconstructible E sources and the adapter admission/root contract; application MVCC is optional. Durable recovery retains the existing cycle mode. |
 | Automatic scheduling and budgets | Host configuration / supported step boundaries | Manual and automatic calls use the same algorithm. Automatic persistent GC requires checked file storage. Timing/work tuning does not alter recovery authority. |
 
 Necessary compatibility predicates are explicit: an engine must provide closed

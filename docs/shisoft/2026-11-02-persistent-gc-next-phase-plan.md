@@ -37,6 +37,8 @@ replaceability demonstrations, the specialized/flexible evaluation and broader
 qualification. The component contract and source map prepare the N5 walkthrough;
 the researcher's personal review remains open.
 
+- [x] Decouple interleaved marking from application MVCC, verify retained-E/current-read separation with TLA+, qualify certified and strict-2PL single-version paths, and repair terminal failure handling found by the audit. See [single-version interleaving results](2026-11-09-single-version-gc-interleaving-results.md).
+
 This review changes no runtime code or operating mode. It does not turn a
 personal preference for Virgil/Wizard into a mandatory port, require persistent
 storage for every module entity, add backward compatibility, or open fully

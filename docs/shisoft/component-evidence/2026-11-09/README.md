@@ -4,6 +4,12 @@ These are checks of the component contract's Wasmtime binding and configuration
 map. They do not establish the cost of flexibility, an alternative collector,
 cross-engine implementation or full component-matrix qualification.
 
+This directory records the original interface source window at code commit
+`c112bd8742` and documentation commit `4dbc5266cc`. Its 70/98 map check must be
+run against that historical HTML. The
+[later qualification](../2026-11-09-single-version-gc/README.md) freezes its own
+updated HTML and verifier for the now-supported non-MVCC interleaving recipes.
+
 `validation.json` records the exact Cargo argument arrays and results. Each
 successful run's output is preserved as a deterministic gzip log. Run those
 commands from the repository root to reproduce them. The alternate-policy

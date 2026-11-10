@@ -1,0 +1,211 @@
+{
+  "baseline_commit": "4dbc5266cc",
+  "model_commit": "87da9ec66c",
+  "runtime_commit": "cf668e7b8d",
+  "scope": "one Store; checked native object storage; host-boundary interleaving, not simultaneous guest/collector execution",
+  "runs": [
+    {
+      "label": "default",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4"
+      ],
+      "exit_code": 0,
+      "log": "default.log.gz",
+      "passed": 2059,
+      "failed": 0,
+      "ignored": 17,
+      "log_sha256": "754a68496983ad8afc02aa6048fc58189a97efaf700e77cf390da5bd4da2fa95",
+      "decompressed_sha256": "ce6540c27955695445734c72db01104f4908653f075bf61630f2e0159ea3776b"
+    },
+    {
+      "label": "mvcc",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--features",
+        "transaction-mvcc"
+      ],
+      "exit_code": 0,
+      "log": "mvcc.log.gz",
+      "passed": 2198,
+      "failed": 0,
+      "ignored": 18,
+      "log_sha256": "ed80126bb899c87a5ab76190884ce576d7a0a164678aed8e0cb555685aa3293d",
+      "decompressed_sha256": "9dbc5f838a7db11c5cae24e44769ef36a37eedfd0274b4c1ed46a914035317ac"
+    },
+    {
+      "label": "strict-2pl",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--no-default-features",
+        "--features",
+        "anyhow,async,backtrace,cache,gc,gc-copying,gc-drc,gc-null,wat,profiling,parallel-compilation,cranelift,pooling-allocator,demangle,addr2line,coredump,debug-builtins,runtime,component-model,component-model-async,threads,stack-switching,std,debug,compile-time-builtins,wit-parser,transaction-cc-strict-2pl",
+        "interleaved",
+        "--",
+        "--nocapture",
+        "--test-threads=4"
+      ],
+      "exit_code": 0,
+      "log": "strict-2pl.log.gz",
+      "passed": 12,
+      "failed": 0,
+      "ignored": 1,
+      "log_sha256": "3c29ac0dd0eeb26d6511120f1e5a12383d818a2c341d83f854167aadade0bdb4",
+      "decompressed_sha256": "cebfe32b1a75d473bec12a93f32f4932c20880960722c9d881eebeb9e3d94f9b"
+    },
+    {
+      "label": "optimistic",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--offline",
+        "-j4",
+        "--no-default-features",
+        "--features",
+        "anyhow,async,backtrace,cache,gc,gc-copying,gc-drc,gc-null,wat,profiling,parallel-compilation,cranelift,pooling-allocator,demangle,addr2line,coredump,debug-builtins,runtime,component-model,component-model-async,threads,stack-switching,std,debug,compile-time-builtins,wit-parser,transaction-cc-optimistic-validation",
+        "interleaved",
+        "--",
+        "--nocapture",
+        "--test-threads=4"
+      ],
+      "exit_code": 0,
+      "log": "optimistic.log.gz",
+      "passed": 12,
+      "failed": 0,
+      "ignored": 1,
+      "log_sha256": "2b5bd14dca8bcc83aa444b88146f0ec6d36afecf95b080bb2920b85abb89b38b",
+      "decompressed_sha256": "92e1c577908834601339ca1fde9ef1cce1edf2cb7e6e5259da2171c44f2eb072"
+    }
+  ],
+  "isolated_source_check": {
+    "command": [
+      "cargo",
+      "test",
+      "-p",
+      "wasmtime",
+      "--lib",
+      "--offline",
+      "-j4",
+      "single_version_failure",
+      "--",
+      "--nocapture"
+    ],
+    "exit_code": 0,
+    "passed": 5,
+    "failed": 0,
+    "log": "clean-source.log.gz",
+    "rust_source_clean": true,
+    "lockfile_note": "Initial --locked refused dependency metadata. Offline run added only registry source/checksum for the existing json-from-wast package; patch preserved.",
+    "lock_patch": "clean-lock-metadata.patch"
+  },
+  "tla": {
+    "expected_outcomes": 21,
+    "new_single_version_checks": 8,
+    "all_matched": true,
+    "report": "tla-report.json",
+    "freeze": "tla-freeze.json",
+    "command": [
+      "python3",
+      "tests/transaction_gc_tla/retained_cut/check.py",
+      "--output-dir",
+      "/home/shisoft/.cache/wasmtime-gc-tlc/single-version-interleaving-undo-2026-11-09",
+      "--timeout",
+      "120"
+    ]
+  },
+  "map": {
+    "combinations": 168,
+    "compatible": 84,
+    "rejected": 84,
+    "html_sha256": "11d9cbc09151f9b1e5bee3e6a75ebbb3403bcd368b30c66d7aa038c89805b006"
+  },
+  "libcalls_isolation": {
+    "directory": "/tmp/sv-gc-index-bu6jxm1m",
+    "relative_path": "crates/wasmtime/src/runtime/vm/libcalls.rs",
+    "clean_owned_file": "/tmp/sv-gc-index-bu6jxm1m/formatted-libcalls.rs",
+    "original_user_file": "/tmp/sv-gc-index-bu6jxm1m/user/crates/wasmtime/src/runtime/vm/libcalls.rs",
+    "tested_working_sha256": "a58eed675b21d6ac8efaa78eb7afb55458d5f82d804110d428886ae0cea0fefd",
+    "clean_owned_sha256": "34c00c5f0402d3b47e15b0606971f6495a9d891a106d78b944551f5b4487a853",
+    "user_delta_add_remove_lines": 86,
+    "verification": "Three-way merge of HEAD, original dirty baseline and tested working file; the one adjacent insertion conflict retains only the undo marker in the clean file. Clean-to-working added/removed lines exactly equal the original user delta.",
+    "pre_format_tested_working_sha256": "2fd4586bace52162d648755e124fb9337c6ac6fd26dd747aa7b798e6e39cc1a2",
+    "post_test_change": "rustfmt only; merging the original user delta preserves all its added/removed lines exactly."
+  },
+  "main_checkout_note": "Full suites used the preserved dirty checkout. Runtime commit contains only owned changes. Parent libcalls formatting after full runs is recorded by before/after hashes; isolated source regressions validate the committed code.",
+  "input_sha256": {
+    "Cargo.toml": "1e018cf24f8ba042acd5a5ad733776a18814d8122b98aa239d8b73b7ece05203",
+    "Cargo.lock": "1e81f6179ea8efdcb3a55f5d77c0bfd739128d4b2097f8fb557bc087d1ca7698",
+    "crates/wasmtime/src/runtime/transaction/state.rs": "5d9794f6139a0215e6c3deba2bffed8894bec43243f94668cdd56066ed85ded0",
+    "crates/wasmtime/src/runtime/func.rs": "e65c83e8a121580b5f8415c3b963beca68b57c37349c18d61c55fc247e1ea092",
+    "crates/wasmtime/src/runtime/vm/libcalls.rs": "a58eed675b21d6ac8efaa78eb7afb55458d5f82d804110d428886ae0cea0fefd",
+    "crates/wasmtime/src/runtime/vm/libcalls/single_version_commit.rs": "cb05ed36cae9444b9c2b1d22c558767da1b7e1300bc86ba07e3d7f7ba6b33838",
+    "crates/wasmtime/src/runtime/transaction/durable_gc_integration_tests/interleaved/single_version_failure.rs": "946f46cde14184e4e9a72402b72b207faedc1327d91e80f3159f08fd2a915774"
+  },
+  "artifact_sha256": {
+    "tla-RawBody.log.gz": "9b0745d8d2ff5a2ff69396281dd7be5731e37ac410cabd18da1322c1a04449d5",
+    "before-fix.log.gz": "d83aa34bea9668a18d0671c5c32fa1b1840d4f327612c20ed780b48876a846f4",
+    "verify-map.cjs": "8a813ddd90612822acb65c69c0fc8f75cdd5c983d2ce7713446b9ffc3acdea0c",
+    "mvcc.log.gz": "ed80126bb899c87a5ab76190884ce576d7a0a164678aed8e0cb555685aa3293d",
+    "tla-TotalCut.log.gz": "b1f79b8c41c1884731360e439856ce367a9f895fce0dd57937432d14f8894569",
+    "tla-FreshStream.log.gz": "e70ffe3138ed729f4b7aa656439ba61563e1891d3860c609e93701d944958dc5",
+    "tla-NoLatch.log.gz": "fd7b100f272d42e57f82d051c6d27ad2bf70d2777d6df43d183c0eb5cde0a0cd",
+    "strict-2pl.log.gz": "3c29ac0dd0eeb26d6511120f1e5a12383d818a2c341d83f854167aadade0bdb4",
+    "old-completion-expectation-failure.log.gz": "44b8bb20ccef5dc6d4af3b790f5d27508ef8fad761bb1faa05eb685d7fd45dc2",
+    "initial-suite-failure.log.gz": "9dc74604c064ebb98a72e2808e3a216247d8ed65cd37e704cf10c561de2b9cf1",
+    "tla-SingleVersionProgress.log.gz": "7e976088a1f3ecb454dd357671c18533bf681b8c2bc8d5186f6386bf4b138601",
+    "interface-map.html": "11d9cbc09151f9b1e5bee3e6a75ebbb3403bcd368b30c66d7aa038c89805b006",
+    "tla-OverwriteE.log.gz": "24c1ef09d677a899c454a4ee73ce6f59a6372ea6138c5b485fe2f9ddd4ba2c27",
+    "tla-GcReadsCurrent.log.gz": "1549aff4e6d90b9a01be90aa6b1458096c4ccdb857e9dc2ba8ea5a6772bc2dad",
+    "tla-LatestOnly.log.gz": "6d2f277053d7bf0d76023088ff8bd637decbfd1868537158e7651a93d998138b",
+    "tla-Safe.log.gz": "168436072f6c4a980c74ba970366bf48b93d15c097e347354344c6e0c518853a",
+    "tla-SingleVersionWriterWitness.log.gz": "752b46e919a3443e55b3a74d2439018c781edac14c704bfc5ed31c71f968af0a",
+    "tla-CarriedBaseline.log.gz": "663666578235e6ba321653239bb69d93f143ca6519835e0a0d58bec66765ab7a",
+    "clean-locked-refusal.log.gz": "947f6b5765228d51b6f96205aa99e7d75ebb219b62afaf0fe14ced1372e81bfb",
+    "tla-Progress.log.gz": "a79123e5e2ca7f3b99194bbe1b622c4091b41a7c55dafdaed78cdb05ad001c7e",
+    "tla-freeze.json": "7d9a1a33ca5b15008de1c5c30e017709e910974b754172518ab4198c957a31ee",
+    "optimistic.log.gz": "2b5bd14dca8bcc83aa444b88146f0ec6d36afecf95b080bb2920b85abb89b38b",
+    "tla-report.json": "0164daae62ab29c89476228dd62d0f149a457303f19399fb4b359f06f57f1080",
+    "tla-InfiniteArrivals.log.gz": "f3f23f84f07011866a14ec66e8258931fe610c89ea327a4c1c3f1be32bf59bdc",
+    "tla-BodyOnly.log.gz": "cb3b1e30220b066e46ec7b627fbb00cb91dba1554f00aa7d66520787a9fe1bd9",
+    "tla-RestartWriter.log.gz": "3fd66a4637881e9030168b86184ce636e10ee1aa11abd3cf754311d0d740aab0",
+    "tla-LostAbortUndo.log.gz": "31b6ee035d6af6784cb8b2de3126498b87bc68f751ddf147a4e514a650f6e7be",
+    "tla-AppReadsE.log.gz": "3f0b6342928bdc865b333709ed6e2a9c95f557ef9e4619c93d28a550648d1ed1",
+    "tla-AllReferenceMoves.log.gz": "e2c997a3a28948b4579ab52e598bd34c2c6b4be87b52510729998c68f66b095c",
+    "clean-lock-metadata.patch": "a83c838f5ffcacff28259507faa694d44bada00c5bc5a4c799982907936e859e",
+    "clean-source.log.gz": "93ee22d1adddc5209607f08cf057bc10bb6d10c936fc25ecca94fcc63f8eac23",
+    "tla-UnregisteredReference.log.gz": "87d7b5d9fe51187ef85c51eeaa7c5bc2455133eafe881bcff9028aeb7ecdaeac",
+    "tla-StaleSingleVersionSeal.log.gz": "bb180fc7bbc7e9c5151a2574ec7020e90f1e0cf6af2b21adfcc7bd358600ab50",
+    "README.md": "0e02fe9c4ed5cc9f2e809a3de2202c64e7c654abbafe70a1df501678f88374d5",
+    "tla-SingleVersionSafe.log.gz": "723f0a98c78e233ba04238f961b83f81a5b2a6b2c0e5da9579071995f175dd59",
+    "default.log.gz": "754a68496983ad8afc02aa6048fc58189a97efaf700e77cf390da5bd4da2fa95"
+  },
+  "visual_review": {
+    "browser": "Google Chrome 155.0.8059.39",
+    "viewport": [
+      1280,
+      2800
+    ],
+    "screenshot_sha256": "5d4c32a15f06cbc592895a47341bd4f6834bb0ae08abb61dfed89c52fe86ce28",
+    "default_recipe": "optimistic single-version interleaved marking"
+  }
+}
