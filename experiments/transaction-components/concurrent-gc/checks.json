@@ -1,0 +1,139 @@
+[
+  {
+    "name": "SafeSV",
+    "module": "ParallelSnapshot.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeMVCC",
+    "module": "ParallelSnapshot.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeOffsetSV",
+    "module": "ParallelSnapshot.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeOffsetMVCC",
+    "module": "ParallelSnapshot.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeTwoCommits",
+    "module": "ParallelSnapshot.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "MissFlight",
+    "module": "ParallelSnapshot.tla",
+    "expect": "fail",
+    "invariant": "WorkersDrained"
+  },
+  {
+    "name": "MissEdge",
+    "module": "ParallelSnapshot.tla",
+    "expect": "fail",
+    "invariant": "FReachable"
+  },
+  {
+    "name": "MissImport",
+    "module": "ParallelSnapshot.tla",
+    "expect": "fail",
+    "invariant": "FReachable"
+  },
+  {
+    "name": "MissDelta",
+    "module": "ParallelSnapshot.tla",
+    "expect": "fail",
+    "invariant": "FReachable"
+  },
+  {
+    "name": "ForeignOldDescendant",
+    "module": "ParallelSnapshot.tla",
+    "expect": "fail",
+    "invariant": "FReachable"
+  },
+  {
+    "name": "CrashSubset",
+    "module": "ParallelSnapshot.tla",
+    "expect": "fail",
+    "invariant": "FReachable"
+  },
+  {
+    "name": "PinReleased",
+    "module": "ParallelSnapshot.tla",
+    "expect": "fail",
+    "invariant": "SourceProtected"
+  },
+  {
+    "name": "GenerationReused",
+    "module": "ParallelSnapshot.tla",
+    "expect": "fail",
+    "invariant": "SourceProtected"
+  },
+  {
+    "name": "WitnessOverlap",
+    "module": "ParallelSnapshot.tla",
+    "expect": "fail",
+    "invariant": "NoOverlapWitness"
+  },
+  {
+    "name": "WitnessParallel",
+    "module": "ParallelSnapshot.tla",
+    "expect": "fail",
+    "invariant": "NoParallelWitness"
+  },
+  {
+    "name": "WitnessFinish",
+    "module": "ParallelSnapshot.tla",
+    "expect": "fail",
+    "invariant": "NoFinishWitness"
+  },
+  {
+    "name": "WitnessRecovery",
+    "module": "ParallelSnapshot.tla",
+    "expect": "fail",
+    "invariant": "NoRecoveryFinishWitness"
+  },
+  {
+    "name": "WitnessCompleteRecovery",
+    "module": "ParallelSnapshot.tla",
+    "expect": "fail",
+    "invariant": "NoCompletedRecoveryWitness"
+  },
+  {
+    "name": "WitnessSealRecovery",
+    "module": "ParallelSnapshot.tla",
+    "expect": "fail",
+    "invariant": "NoSealedRecoveryWitness"
+  },
+  {
+    "name": "SafeTwoCommitsCrash",
+    "module": "ParallelSnapshot.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeOffsetTwoCommitsCrash",
+    "module": "ParallelSnapshot.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "WitnessSubsetRecovery",
+    "module": "ParallelSnapshot.tla",
+    "expect": "fail",
+    "invariant": "NoSubsetRecoveryWitness"
+  },
+  {
+    "name": "WitnessPreparedRecovery",
+    "module": "ParallelSnapshot.tla",
+    "expect": "fail",
+    "invariant": "NoPreparedRecoveryWitness"
+  },
+  {
+    "name": "WitnessReclaimRecovery",
+    "module": "ParallelSnapshot.tla",
+    "expect": "fail",
+    "invariant": "NoReclaimRecoveryWitness"
+  }
+]
