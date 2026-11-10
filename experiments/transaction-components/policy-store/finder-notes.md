@@ -1,73 +1,45 @@
 # Isolated policy-store finder
 
-`finder.rs` dispatches through cfg-gated policy variants using the shared `types.rs`
-contract. `finder/indexed.rs` owns the retained-map implementation and is compiled
-only with `object-table-indexed`. `finder/scan.rs` owns the stateless scan policy and
-is compiled only with `object-table-scan`. `finder/stream_selection.rs` is a shared
-constant-space source verification primitive, not a retained inventory or a scan
-policy dependency: indexed-only builds use it without compiling `scan.rs`.
-Scan-only builds compile neither the indexed policy type nor its `BTreeMap`.
-No runtime or engine integration is implemented here.
+`finder.rs` owns one indexed finder using the shared `types.rs` contracts.
+`finder/indexed.rs` owns the retained `BTreeMap<u64, Candidate>`.
+`object-table-indexed` is required in every valid package build. There is no
+scan policy, table-mode enum, or mode-switching API. Persistent storage offset
+pointers are not implemented here.
 
-The parent owns Cargo features, TableMode, callers, and build defaults. The default
-profile enables indexed; scan-only uses `--no-default-features --features
-logging-undo,object-table-scan`; comparison enables both and permits actual On/Off
-switches. No naming or resolver flags are needed for the backend.
+`ObjectFinder::default()` constructs an empty index without I/O. The embedding
+must call `refresh` before reading and after every successful commit or source
+change. Lookup does not detect new versions automatically: an unrefreshed index
+can retain a still-readable older descriptor or omit a new ID. The coordinator
+refreshes after each write and blocks reads after any write/refresh failure
+until reopen resolves the operation.
 
-**API change:** `ObjectFinder::new(mode: TableMode) -> Result<Self>` rejects an
-uncompiled mode. Callers must propagate or handle that result. The finder uses
-`TableMode::ensure_compiled()` before construction and before `set_mode` checks
-quiescence or performs source I/O; unsupported changes preserve mode, inventory,
-and counters. Tests use `TableMode::compiled()` and `default_for_build()`.
-Other public finder methods and statistics retain their signatures. The cfg(test)
-one-shot refresh-failure hook remains available.
+`refresh` builds and validates a local map before publishing it. Failures retain
+the old descriptors. Source operations require quiescence; the embedding must
+keep the source stable throughout each operation, including all scan passes.
 
-- On owns a `BTreeMap<u64, Candidate>` containing the highest semantic version per
-  object. Construction and refresh build and validate a local map before publishing
-  it; failures preserve the old mode and descriptors.
-- Off owns no table, cache, directory, or object inventory. Construction performs
-  no I/O. Each lookup streams the source with constant auxiliary storage, independent
-  of object count and maximum ID. Switching Off drops the map; switching On rebuilds
-  it, including when On is requested again.
-- All operations involving a source reject non-quiescent sources. The embedding
-  must keep the source stable throughout each operation, including all scan passes.
-- The finder rejects differing transaction/payload records tied at the final highest
-  version, regardless of scan order. Identical duplicates choose the lowest offset.
-  Off first scans for the requested ID's maximum version, then scans again to
-  validate only that version and select its lowest offset. Missing IDs need only
-  the first pass. Storage is one maximum scalar and one best candidate, O(1);
-  lookup costs at most two full scans, independent of version count. Thus v3A,v4,v3B and
-  v3A,v3B,v4 both select v4; conflicts between v4 candidates fail in any order.
-  **Source validation obligation:** rejecting conflicting duplicates at ANY accepted
-  same-version (including obsolete versions) belongs to ObjectSource. The finder
-  does not collect per-object version history. On builds an inventory then checks
-  each ID using the same two-pass maximum selection before publishing its local map.
-- Both lookup paths call `read_at` for the chosen descriptor and compare the entire
-  record, detecting missing or stale locations and mismatched ID/version/tx/payload.
-  On construction also validates chosen offsets before publishing.
-- **Embedding contract:** initialize On with `refresh` before lookup and refresh On
-  after every successful commit or other source change. There is no automatic
-  source-change detection; an unrefreshed On map may omit new IDs or retain an older
-  still-readable version. Off reads the current quiescent source each time.
-- `pub fn stats(&self) -> FinderStats` returns a copy;
-  `pub fn reset_stats(&mut self)` returns `()`. Public `FinderStats` has
-  `scanned_candidates: u64` and `direct_reads: u64` fields. `stats()` counts candidates delivered by scans and attempted direct reads,
-  including failed operations; counts saturate. `reset_stats()` only resets counters.
+Construction chooses the highest semantic version per object. The shared
+`finder/stream_selection.rs` primitive makes two constant-space passes to select
+and validate the final maximum, independent of input order. Differing transaction
+or payload records tied at that version fail; identical duplicates select the
+lowest offset. Conflicts at obsolete versions belong to source validation.
+Index construction and recovery may scan; live lookups use only the retained
+index followed by `read_at` and never scan.
 
-Validation: a temporary standalone `rustc --edition=2024 -Dwarnings` wrapper
-imports the actual `types.rs` and `finder.rs` by absolute path. Both production
-smoke builds and unit-test builds pass for indexed-only (logging-zero), scan-only
-(logging-undo), and comparison (both finder features). The respective test counts
-are 6, 5, and 7. Only the imported types module receives a dead-code allowance;
-the finder and all policy modules compile with warnings denied.
+Each chosen descriptor is checked against the entire record: ID, version,
+transaction and payload. Missing or inconsistent locations fail both construction
+and lookup. This validation preserves the indexed policy independently of any
+future addressing implementation.
 
-Compiled-policy tests cover sparse IDs, updates, refresh, descriptor validation,
-conflict permutations, deterministic duplicates, counters, quiescence, and the
-one-shot refresh-failure hook. Indexed builds test transactional failed refresh;
-comparison adds real repeated switches and failed transitions. Specialized builds
-reject disabled construction and mode changes, using a source that panics on any
-access (including quiescence checks) to verify early rejection. The fake source's
-test-only HashMap models offset-addressed disk records; the Scan policy contains
-no map or inventory. These are streaming-source unit tests, not file I/O or
-Wasmtime integration tests. Parent-owned engine, log modes, CLI tests, and TLA work
-are outside this change.
+`stats() -> FinderStats` returns saturating counters for candidates delivered by
+scans and attempted direct reads, including failed operations. `reset_stats()`
+resets only those counters. The test-only one-shot refresh failure hook remains.
+
+Six finder unit tests run in both default and comparison builds. They cover sparse
+IDs and aliases, updates and explicit refresh, direct lookups with a failing scan
+source, stale/missing descriptors, conflict permutations, deterministic duplicates,
+counters, quiescence and preservation after failed refresh. The fake source's
+HashMap models disk records; the production index is a BTreeMap. These tests do
+not claim Wasmtime runtime integration or persistent offset-pointer semantics.
+
+See the [current package validation](README.md#current-validation) for full Cargo
+and feature-matrix counts. Historical frozen evidence remains unchanged.

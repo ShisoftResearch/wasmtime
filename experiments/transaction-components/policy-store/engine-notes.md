@@ -177,18 +177,20 @@ write/sync interruption, and repeated recovery interruptions. Specialized tests
 also check explicit disabled-mode rejection and finished/unfinished unavailable
 histories with partial tails, asserting both files remain byte-for-byte unchanged.
 
-Validation for this refactor:
+Current package validation uses indexed finding exclusively. The default
+`cargo test --offline --locked` run passes 18 tests and ignores two subprocess
+helpers. `cargo test --offline --locked --features comparison` passes 39 tests
+across the file-store and three auxiliary probe harnesses, with the same two
+ignored helpers. The crash matrices invoke both helpers explicitly.
 
-* `cargo test --features comparison --bin policy-store engine::tests`:
-  7 passed, 1 ignored helper.
-* `cargo test --bin policy-store engine::tests`: default zero/indexed,
-  6 passed, 1 ignored helper.
-* `cargo test --no-default-features --features logging-redo,object-table-scan
-  --bin policy-store engine::tests`: 6 passed, 1 ignored helper.
-* `cargo test --no-default-features --features logging-undo,object-table-scan
-  --bin policy-store engine::tests`: 7 passed, 1 ignored helper.
-* Temporary rustc wrappers with explicit feature cfgs also passed the focused
-  profiles while parent CLI/Finder integration was changing.
+Focused engine coverage within those runs is 6 passed / 1 ignored in the default
+Zero build and 7 passed / 1 ignored in comparison. Redo and Undo specialized
+profiles use `logging-redo,object-table-indexed` and
+`logging-undo,object-table-indexed` respectively. The active feature matrix tests
+13 supported builds, 10 invalid feature compositions, 9 unavailable-history cases,
+172 total refusals and the nine-row logging comparison. It checks refusal before
+mutation, source isolation and an unchanged Cargo.lock; all checks pass.
 
-No commits, upstream actions, main-checkout source changes, or production changes
-are part of this refactor.
+See [the package guide](README.md#current-validation) for reproduction and the
+outer runner's indexed CLI and existing model checks. Frozen `evidence/` and
+`feature-evidence/` record historical configurations and are unchanged.

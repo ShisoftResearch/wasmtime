@@ -60,54 +60,6 @@ impl LogMode {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum TableMode {
-    On,
-    Off,
-}
-
-impl TableMode {
-    pub fn parse(value: &str) -> Result<Self> {
-        let mode = match value {
-            "on" => Self::On,
-            "off" => Self::Off,
-            _ => return Err(invalid("object-table must be on or off")),
-        };
-        mode.ensure_compiled()?;
-        Ok(mode)
-    }
-
-    pub const fn compiled() -> &'static [Self] {
-        &[
-            #[cfg(feature = "object-table-indexed")]
-            Self::On,
-            #[cfg(feature = "object-table-scan")]
-            Self::Off,
-        ]
-    }
-
-    pub fn default_for_build() -> Self {
-        Self::compiled()[0]
-    }
-
-    pub fn ensure_compiled(self) -> Result<()> {
-        if Self::compiled().contains(&self) {
-            Ok(())
-        } else {
-            Err(invalid(
-                "object-finding policy is not compiled into this build",
-            ))
-        }
-    }
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::On => "on",
-            Self::Off => "off",
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Record {
     pub id: u64,
     pub version: u64,
@@ -122,7 +74,7 @@ pub struct Candidate {
 }
 
 /// Streams only validated accepted candidates. It may include obsolete versions.
-/// This operation must not construct an ObjectId -> location index behind Off.
+/// Recovery and index construction use this stream; live lookup uses the index.
 pub trait ObjectSource {
     fn scan(&mut self, visitor: &mut dyn FnMut(Candidate) -> Result<()>) -> Result<()>;
     fn read_at(&mut self, offset: u64) -> Result<Record>;

@@ -25,11 +25,7 @@ require_policy!(
     "logging-redo",
     "logging-undo"
 );
-require_policy!(
-    "select an object-finding policy",
-    "object-table-indexed",
-    "object-table-scan"
-);
+require_policy!("select an object-finding policy", "object-table-indexed");
 #[cfg(feature = "probe-policies")]
 require_policy!(
     "select a naming policy",
@@ -52,7 +48,6 @@ require_policy!(
 exclusive_pair!("logging-zero", "logging-redo");
 exclusive_pair!("logging-zero", "logging-undo");
 exclusive_pair!("logging-redo", "logging-undo");
-exclusive_pair!("object-table-indexed", "object-table-scan");
 exclusive_pair!("naming-monotonic", "naming-qualified");
 exclusive_pair!("resolver-sparse", "resolver-dense");
 exclusive_pair!("encoding-whole", "encoding-delta");

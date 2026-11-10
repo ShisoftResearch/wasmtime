@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Test specialized policies, source exclusion, and disabled-history refusal."""
 import argparse
+import csv
+import io
 import hashlib
 import itertools
 import json
@@ -63,15 +65,15 @@ def main():
 
     run("cargo-version", ["cargo", "--version"])
     run("rustc-version", ["rustc", "-Vv"])
-    profiles = [("default", None, "zero", "on", None), ("comparison", "comparison", None, None, None)]
-    for logging, table in itertools.product(("zero", "redo", "undo"), ("on", "off")):
-        features = f"logging-{logging},object-table-{'indexed' if table == 'on' else 'scan'}"
-        profiles.append((logging + "-" + table, features, logging, table, None))
+    profiles = [("default", None, "zero", None), ("comparison", "comparison", None, None)]
+    for logging in ("zero", "redo", "undo"):
+        features = f"logging-{logging},object-table-indexed"
+        profiles.append((logging + "-indexed", features, logging, None))
     for naming, resolver, encoding in itertools.product(("monotonic", "qualified"), ("sparse", "dense"), ("whole", "delta")):
         features = f"logging-zero,object-table-indexed,probe-policies,naming-{naming},resolver-{resolver},encoding-{encoding}"
-        profiles.append((f"probes-{naming}-{resolver}-{encoding}", features, "zero", "on", (naming, resolver, encoding)))
+        profiles.append((f"probes-{naming}-{resolver}-{encoding}", features, "zero", (naming, resolver, encoding)))
 
-    for name, features, logging, table, probes in profiles:
+    for name, features, logging, probes in profiles:
         target = out / "targets" / name
         cargo = ["cargo", "test", "--manifest-path", str(manifest), "--offline", "--locked"]
         if features is not None:
@@ -98,14 +100,13 @@ def main():
         deps = "\n".join(p.read_text() for p in target.rglob("*.d"))
         (out / (name + "-depinfo.txt")).write_text(deps)
         expected_logging = ("zero", "redo", "undo") if name == "comparison" else (logging,)
-        expected_finding = ("indexed", "scan") if name == "comparison" else ("indexed" if table == "on" else "scan",)
         isolation = {}
         for policy in ("zero", "redo", "undo"):
             key = f"engine/logging/{policy}.rs"
             isolation[key] = (key in deps) == (policy in expected_logging)
-        for policy in ("indexed", "scan"):
-            key = f"finder/{policy}.rs"
-            isolation[key] = (key in deps) == (policy in expected_finding)
+        isolation["finder/indexed.rs"] = "finder/indexed.rs" in deps
+        isolation["finder/stream_selection.rs"] = "finder/stream_selection.rs" in deps
+        isolation["finder/scan.rs"] = "finder/scan.rs" not in deps
         auxiliary = {"addressing/naming": ("monotonic", "qualified"), "addressing/resolver": ("sparse", "dense"), "logging/encoding": ("whole", "delta")}
         for n, (prefix, choices) in enumerate(auxiliary.items()):
             enabled = choices if name == "comparison" else ((probes[n],) if probes else ())
@@ -115,7 +116,7 @@ def main():
         dep_ok = bool(deps) and all(isolation.values())
         failed = failed or not dep_ok
         listing, listed = run(name + "-policies", [str(binary), "policies"])
-        expected_list = "logging=" + ",".join(expected_logging) + "; object-table=" + ",".join(("on", "off") if name == "comparison" else (table,))
+        expected_list = "logging=" + ",".join(expected_logging) + "; object-table=indexed"
         listed_ok = listed["matched"] and listing.stdout.strip() == expected_list
         failed = failed or not listed_ok
         run(name + "-smoke", [str(binary), "run", str(out / ("store-" + name))])
@@ -129,7 +130,7 @@ def main():
         ("no-finder", "logging-zero", "select an object-finding policy"),
         ("no-logging", "object-table-indexed", "select a logging policy"),
         ("two-logging", "logging-zero,logging-redo,object-table-indexed", "select one policy per component"),
-        ("two-finding", "logging-zero,object-table-indexed,object-table-scan", "select one policy per component"),
+        ("removed-scan-feature", "logging-zero,object-table-scan", "does not contain this feature"),
         ("two-naming", "logging-zero,object-table-indexed,naming-monotonic,naming-qualified", "select one policy per component"),
         ("two-resolver", "logging-zero,object-table-indexed,resolver-sparse,resolver-dense", "select one policy per component"),
         ("two-encoding", "logging-zero,object-table-indexed,encoding-whole,encoding-delta", "select one policy per component"),
@@ -144,10 +145,10 @@ def main():
     if "comparison" in binaries:
         all_binary = binaries["comparison"]
         for logging in ("zero", "redo", "undo"):
-            run("sample-" + logging, [str(all_binary), "run", str(out / ("sample-" + logging)), "--logging", logging, "--object-table", "on"])
+            run("sample-" + logging, [str(all_binary), "run", str(out / ("sample-" + logging)), "--logging", logging])
         run("sample-mixed", [str(all_binary), "demo", str(out / "sample-mixed")])
-        for logging, table in itertools.product(("zero", "redo", "undo"), ("on", "off")):
-            name = logging + "-" + table
+        for logging in ("zero", "redo", "undo"):
+            name = logging + "-indexed"
             if name not in binaries:
                 failed = True
                 continue
@@ -177,11 +178,31 @@ def main():
             unchanged = before == directory_hashes(dest)
             failed = failed or not unchanged
             report["history_checks"].append({"profile": name, "history": "mixed", "matched": entry["matched"] and unchanged, "files_unchanged": unchanged})
-            other_table = "off" if table == "on" else "on"
-            missing = out / ("uncompiled-table-" + name)
-            _, entry = run(name + "-uncompiled-table", [str(binary), "run", str(missing), "--object-table", other_table], expected=1, needle="not compiled")
-            failed = failed or missing.exists()
-            report["refusals"].append({"name": name + "-table-" + other_table, "matched": entry["matched"] and not missing.exists()})
+
+        compared, entry = run("logging-comparison", [str(all_binary), "compare", str(out / "logging-comparison"), "--transactions", "8", "--lookups", "100"])
+        rows = list(csv.DictReader(io.StringIO(compared.stdout)))
+        comparison_ok = (
+            entry["matched"] and len(rows) == 9
+            and {(row["logging"], row["phase"]) for row in rows} == set(itertools.product(("zero", "redo", "undo"), ("commit", "lookup", "abort")))
+            and all(row["object_table"] == "indexed" and row["resident_entries"] == "2" for row in rows)
+            and all(row["finder_candidates"] == "0" and row["scanned_records"] == "0" and row["direct_reads"] == "100" for row in rows if row["phase"] == "lookup")
+            and all(row["value_log_bytes"] == "0" if row["logging"] == "zero" else int(row["value_log_bytes"]) > 0 for row in rows if row["phase"] in ("commit", "abort"))
+        )
+        failed = failed or not comparison_ok
+        report["comparison"] = {"matched": comparison_ok, "rows": rows}
+
+    # Removed selectors must fail before creating or mutating a store in every build.
+    for name, binary in binaries.items():
+        for command in ("run", "demo", "inspect"):
+            for flag in ("--object-table", "--table"):
+                for value in ("off", "on"):
+                    label = f"{name}-removed-{command}-{flag[2:]}-{value}"
+                    dest = out / ("store-" + name) if command == "inspect" else out / label
+                    before = directory_hashes(dest) if dest.exists() else None
+                    _, entry = run(label, [str(binary), command, str(dest), flag, value], expected=1, needle="unknown flag")
+                    unchanged = (directory_hashes(dest) == before) if before is not None else not dest.exists()
+                    failed = failed or not unchanged
+                    report["refusals"].append({"name": label, "matched": entry["matched"] and unchanged})
 
     report["lock_unchanged"] = lock_before == (source / "Cargo.lock").read_bytes()
     report["matched"] = not failed and report["lock_unchanged"] and len(report["profiles"]) == len(profiles)

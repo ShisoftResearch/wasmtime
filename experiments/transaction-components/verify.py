@@ -31,7 +31,8 @@ def main():
     if not args.frozen:
         if out == root or root in out.parents:
             parser.error("use a fresh output directory outside the checkout")
-        names = [rel / "verify.py", Path("crates/wasmtime/src/runtime/transaction/ids.rs"), Path("rustfmt.toml"), rel / "policy-store/Cargo.toml", rel / "policy-store/Cargo.lock", rel / "policy-store/feature_matrix.py"]
+        names = [rel / "verify.py", rel / "README.md", Path("crates/wasmtime/src/runtime/transaction/ids.rs"), Path("rustfmt.toml"), rel / "policy-store/Cargo.toml", rel / "policy-store/Cargo.lock", rel / "policy-store/feature_matrix.py"]
+        names.extend(rel / "policy-store" / name for name in ("README.md", "finder-notes.md", "engine-notes.md"))
         for directory in ("addressing", "logging", "policy-store"):
             names.extend(p.relative_to(root) for p in sorted((root / rel / directory).rglob("*.rs")))
         for pattern in ("*.tla", "*.cfg", "check.py", "checks.json"):
@@ -57,18 +58,19 @@ def main():
     if not unchanged():
         parser.error("frozen input mismatch")
     report = {"scope": "standalone experiments, not runtime qualification", "baseline_commit": freeze["baseline_commit"], "freeze_sha256": digest((out / "freeze.json").read_bytes()), "inputs": freeze["inputs"], "commands": []}
-    def run(name, command):
+    def run(name, command, expected=0, needle=None):
         result = subprocess.run(command, cwd=root, capture_output=True, text=True, check=False)
         data = result.stdout + result.stderr
         (out / (name + ".log")).write_text(data)
-        entry = {"name": name, "command": command, "returncode": result.returncode, "log_sha256": digest(data.encode())}
+        matched = result.returncode == expected and (needle is None or needle in data)
+        entry = {"name": name, "command": command, "returncode": result.returncode, "expected": expected, "matched": matched, "log_sha256": digest(data.encode())}
         counts = re.findall(r"(\d+) passed; (\d+) failed; (\d+) ignored", data)
         if counts:
             entry["tests"] = dict(zip(("passed", "failed", "ignored"), map(int, counts[-1])))
         report["commands"].append(entry)
         save(out / "validation.json", report)
-        print(("PASS " if result.returncode == 0 else "FAIL ") + name, flush=True)
-        return result.returncode == 0
+        print(("PASS " if matched else "FAIL ") + name, flush=True)
+        return matched
 
     ok = run("rustc-version", ["rustc", "-Vv"])
     ok = run("java-version", ["java", "-version"]) and ok
@@ -96,35 +98,50 @@ def main():
     if compiled:
         ok = run("policy-store-tests", [str(out / "policy-store-tests"), "--nocapture", "--test-threads=2"]) and ok
         text = (out / "policy-store-tests.log").read_text()
-        samples = re.findall(r"RECOVERY,(zero|redo|undo),(on|off),(\d+),(true|false),(\d+),(\d+),(\d+),(\d+)", text)
+        samples = re.findall(r"RECOVERY,(zero|redo|undo),(indexed),(\d+),(true|false),(\d+),(\d+),(\d+),(\d+)", text)
         report["recovery_samples"] = [{"logging": s[0], "object_table": s[1], "commit_crash_step": int(s[2]), "accepted": s[3] == "true", "repair_bytes": int(s[4]), "syncs": int(s[5]), "read_bytes": int(s[6]), "repair_steps": int(s[7])} for s in samples]
         counts = re.findall(r"commit process exits=(\d+); recovery process exits=(\d+)", text)
         if counts:
             report["integrated_crash_exits"] = dict(zip(("commit", "recovery"), map(int, counts[-1])))
-        ok = bool(samples) and bool(counts) and ok
+        ok = (
+            bool(counts)
+            and len(samples) == int(counts[-1][0])
+            and {sample[0] for sample in samples} == {"zero", "redo", "undo"}
+            and ok
+        )
     compiled = run("policy-store-cli-compile", ["rustc", "--edition=2024", *feature_flags, "-O", "-D", "warnings", source, "-o", str(out / "policy-store")])
     ok = compiled and ok
     if compiled:
+        ok = run("policy-list", [str(out / "policy-store"), "policies"], needle="logging=zero,redo,undo; object-table=indexed") and ok
         for logging in ("zero", "redo", "undo"):
-            for table in ("on", "off"):
-                fixed = "run-" + logging + "-" + table
-                ran = run(fixed, [str(out / "policy-store"), "run", str(out / fixed), "--logging", logging, "--object-table", table, "--transactions", "8"])
-                fixed_text = (out / (fixed + ".log")).read_text()
-                expected_entries = 0 if table == "off" else 2
-                ok = ran and (f"logging={logging} object-table={table} resident-entries={expected_entries} values=[92, 208]" in fixed_text) and ok
-                name = "demo-" + logging + "-" + table
-                ok = run(name, [str(out / "policy-store"), "demo", str(out / name), "--logging", logging, "--object-table", table]) and ok
+            fixed = "run-" + logging + "-indexed"
+            ran = run(fixed, [str(out / "policy-store"), "run", str(out / fixed), "--logging", logging, "--transactions", "8"], needle=f"logging={logging} object-table=indexed resident-entries=2 values=[92, 208]")
+            ok = ran and ok
+            ok = run("inspect-" + logging + "-indexed", [str(out / "policy-store"), "inspect", str(out / fixed)], needle="object-table=indexed resident-entries=2 values=[92, 208]") and ok
+            name = "demo-" + logging + "-indexed"
+            ok = run(name, [str(out / "policy-store"), "demo", str(out / name), "--logging", logging], needle="compiled-policy recovery values=[92, 208]; retained E unchanged; object-table=indexed") and ok
+        report["removed_selector_checks"] = []
+        for flag in ("--table", "--object-table"):
+            for value in ("off", "on"):
+                name = "reject-" + flag[2:] + "-" + value
+                dest = out / name
+                refused = run(name, [str(out / "policy-store"), "run", str(dest), flag, value], expected=1, needle="unknown flag")
+                matched = refused and not dest.exists()
+                report["removed_selector_checks"].append({"flag": flag, "value": value, "matched": matched, "store_created": dest.exists()})
+                ok = matched and ok
         compared = run("policy-comparison", [str(out / "policy-store"), "compare", str(out / "policy-comparison"), "--transactions", "8", "--lookups", "100"])
         ok = compared and ok
         if compared:
             rows = list(csv.DictReader((out / "policy-comparison.log").read_text().splitlines()))
             report["comparison"] = rows
             matrix = {(r["phase"], r["logging"], r["object_table"]) for r in rows}
-            expected = {(phase, logging, table) for phase in ("commit", "lookup", "abort") for logging in ("zero", "redo", "undo") for table in ("on", "off")}
+            expected = {(phase, logging, "indexed") for phase in ("commit", "lookup", "abort") for logging in ("zero", "redo", "undo")}
             ok = matrix == expected and len(rows) == len(expected) and ok
             for row in rows:
-                ok = int(row["resident_entries"]) == (0 if row["object_table"] == "off" else 2) and ok
-                if row["phase"] == "commit":
+                ok = int(row["resident_entries"]) == 2 and ok
+                if row["phase"] == "lookup":
+                    ok = (int(row["finder_candidates"]) == 0 and int(row["scanned_records"]) == 0 and int(row["direct_reads"]) == 100) and ok
+                if row["phase"] in ("commit", "abort"):
                     ok = (int(row["value_log_bytes"]) == 0 if row["logging"] == "zero" else int(row["value_log_bytes"]) > 0) and ok
     ok = run("feature-matrix", [sys.executable, str(root / rel / "policy-store/feature_matrix.py"), "--output-dir", str(out / "features")]) and ok
     matrix_report = out / "features/report.json"

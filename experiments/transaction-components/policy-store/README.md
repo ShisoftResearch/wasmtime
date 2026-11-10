@@ -1,17 +1,15 @@
-# Switchable logging and object finding
+# Logging policies with indexed object finding
 
-This is an executable, file-backed component experiment, not new Wasmtime runtime
-flags. It implements actual before/after-image journals and real file recovery,
-rather than just changing the encoding of one shared protocol. The production
-Wasmtime runtime remains unchanged. Each logging policy now owns its execution
-and recovery in a cfg-gated module.
+This is an executable, file-backed component experiment. Each logging policy owns
+its execution and recovery in a separate module. The package has no third-party
+dependencies and does not configure the Wasmtime runtime.
 
-Build with Cargo; the package has no third-party dependencies. The default
-compiles Zero logging and indexed finding only. Select Undo without a table:
+The default build compiles Zero logging and indexed finding. To select Undo or
+compare all three logging policies, use fresh store directories:
 
 ```sh
 cargo run --manifest-path experiments/transaction-components/policy-store/Cargo.toml \
-  --no-default-features --features logging-undo,object-table-scan \
+  --no-default-features --features logging-undo,object-table-indexed \
   -- run /tmp/new-undo-store
 
 cargo run --manifest-path experiments/transaction-components/policy-store/Cargo.toml \
@@ -19,94 +17,117 @@ cargo run --manifest-path experiments/transaction-components/policy-store/Cargo.
   -- compare /tmp/new-policy-comparison --transactions 8 --lookups 100
 ```
 
-See [policy modules and feature selection](../../../docs/shisoft/2026-11-10-component-policy-feature-modules.md)
-for the complete inventory. Runtime switches can select only compiled policies;
-`comparison` includes all policies and enables Off/On demonstrations. Specialized
-builds reject unavailable choices before touching storage. Recovery rejects user
-histories requiring excluded policies before any truncation or repair.
+`policies` lists the compiled logging modes and `object-table=indexed`. `run`
+accepts `--logging zero|redo|undo` and `--transactions N` (default 8, maximum 100).
+`demo` accepts `--logging`, performs five transfers, then exercises aborts and
+transfers with each compiled logging mode before reopening. `inspect DIR` opens
+an existing store and checks its linked values. `compare` accepts `--transactions`
+and `--lookups`, and emits commit, lookup and abort CSV rows for every compiled
+logging policy: three recipes and nine rows in a comparison build.
 
-Use fresh store directories. `run` keeps the selected recipe for its whole workload
-and accepts `--transactions N` (default 8). `demo` accepts `--logging zero|redo|undo` and
-`--object-table on|off`. It changes the object-table mode Off/On repeatedly in the
-same process, then runs transactions using each compiled logging mode and reopens
-with scanning if that policy is compiled. `compare` runs the compiled-recipe matrix (all six in `comparison`) and emits CSV
-for commit, lookup and abort phases. Unknown/inapplicable flags are rejected.
+Indexed finding is the sole finder. There is no table selector, mode-switching
+API, or `object-table-scan` feature. Both `--table off` and `--object-table off`
+are rejected before accessing storage; the former `on` selections are rejected
+too. Persistent storage offset pointers remain separate design work and are not
+implemented by this package.
 
-## Actual choices
+## Available features
 
-| Choice | Durable behavior | Recovery |
+| Component | Features | Default |
 | --- | --- | --- |
-| Zero | Append new authoritative object versions, then accept their publication; no additional value-image journal | Ignore unaccepted appended data; keep accepted versions |
-| Redo | Persist after-images in the journal, accept the transaction, then install new authoritative records | Replay accepted unfinished transactions |
-| Undo | Persist before-images before overwriting current records; persist new records before accepting | Restore unaccepted overwritten records; keep accepted new values |
+| Logging | `logging-zero`, `logging-redo`, `logging-undo` | `logging-zero` |
+| Finder | `object-table-indexed` (required) | Enabled |
+| Auxiliary model probes | `probe-policies` plus one feature from each pair below | Disabled |
+| Naming probe | `naming-monotonic`, `naming-qualified` | None |
+| Resolver probe | `resolver-sparse`, `resolver-dense` | None |
+| Encoding probe | `encoding-whole`, `encoding-delta` | None |
+| Comparison | `comparison` enables all logging policies, indexed finding and all auxiliary probes | Disabled |
 
-“Zero” means **zero additional before/after-image logging**, not zero commit
-metadata, zero persistent bytes or an absence of a log file. It models the
-current runtime's authoritative-version/publication style; this tool has a
-different format and is not a byte-for-byte copy of its publication protocol.
-The previous whole-object-versus-delta probe compares encodings; this experiment
-adds genuinely different application/recovery orderings.
+Specialized builds require exactly one logging policy. Multiple policies within
+any component require `comparison`. Auxiliary features require `probe-policies`,
+which in turn requires a naming, resolver and encoding choice. These probes do
+not change the file-store format. Unavailable logging choices fail before
+creating storage; recovery rejects histories requiring excluded logging policies
+before truncation or repair.
+
+## Durable behavior
+
+| Logging | Writes | Recovery |
+| --- | --- | --- |
+| Zero | Append authoritative versions, then accept publication; no additional value-image journal | Ignore unaccepted appended data; keep accepted versions |
+| Redo | Persist journal after-images, accept, then install authoritative records | Replay accepted unfinished transactions |
+| Undo | Persist journal before-images before overwriting current records; persist new records before accepting | Restore unaccepted overwritten records; keep accepted values |
+
+“Zero” means zero additional before/after-image logging. Commit metadata and
+persistent writes remain. Its authoritative-version/publication style models a
+runtime approach using a different experimental format.
 
 All choices use `home.v3` for authoritative data and one combined `journal.v3`
 for transaction decisions, optional value images and retained E snapshots.
-There is no separate GC journal. The framing and DONE records are specific to
-this experiment; there is no backward reader or store migration.
+There is no separate GC journal, backward reader, or store migration. Logging
+mode is recorded per transaction, so caller defaults cannot reinterpret an
+unfinished transaction. Mixed logging histories are supported when their modes
+are compiled.
 
-| Object table | Finding an object | Switching |
-| --- | --- | --- |
-| On | RAM BTreeMap selects a physical descriptor, followed by a checked record read | Rebuild from accepted storage records |
-| Off | Two streaming scans select/validate the highest accepted version, then read it; no retained per-object map/cache | Drop the RAM map |
-
-Switching happens at quiescent boundaries and changes no persistent format.
-Logging mode is recorded per transaction; a new process's default cannot
-reinterpret an unfinished transaction. Mixed logging histories are supported.
-The coordinator refreshes an enabled table before returning from each write.
-An accepted write followed by an installation/index error requires reopening,
-not an ordinary abort.
-
-Off is constant auxiliary memory **for each lookup**, not zero RAM for the
-system. Global accepted-transaction/cut sets, one transaction's write set and
-recovery images still exist. Recovery and snapshot capture do not construct a
-hidden global object-location map. The source is responsible for validating
-accepted history; the finder checks conflicts at the selected highest version.
+The finder owns a RAM `BTreeMap` from logical IDs to physical descriptors. It
+builds and validates that map from accepted storage records, then checks each
+lookup with a direct record read. Recovery, snapshot capture and index
+construction retain their streaming scan primitives. They do not provide a live
+scan lookup policy. The coordinator refreshes the index after every write;
+accepted writes followed by installation/index errors require reopening.
 
 ## Scope and measurement
 
-The workload has two fixed-size records with two u64 fields each. One field is
-treated by the harness as a balance and the other as a logical link, forming a
-cycle. No allocation/deletion, variable layouts, arbitrary Wasm references or
-actual Wasmtime persistent GC is implemented here. Stable IDs survive movement,
-switching, abort and recovery in this domain.
+The fixture has two fixed-size records with two u64 fields each: a balance and a
+logical link forming a cycle. It has no allocation/deletion, variable layouts,
+arbitrary Wasm references or production persistent GC. Stable IDs survive
+updates, abort and recovery within this domain.
 
-Retained E is conservatively copied into the same journal before mutation. Its
-cost is common setup and excluded from transaction measurements by resetting
-counters. This is not the production collector's retained-cut implementation,
-and undo integration must still preserve that collector's old graph sources.
-There is no compaction or log retirement in the experiment.
+Retained E is copied conservatively into the same journal before mutation. Its
+setup cost is excluded from transaction measurements by resetting counters. This
+is not the production collector's retained-cut implementation. There is no
+compaction or log retirement.
 
-The CSV reports framed File-write bytes, sync calls, File-read bytes, scanned
-records, table entries and elapsed time. These are not device traffic or media
-write-amplification measurements. Page cache and the small fixture dominate
-timings; no throughput ranking is claimed. Index construction/refresh costs are
-included in commit measurements and separated from steady-state lookup results.
-The prototype rebuilds an enabled index after every write; it does not implement
-an incremental index update fast path.
+CSV counters report framed File-write bytes, sync calls, File-read bytes, scanned
+records, index entries and elapsed time. They do not measure device traffic or
+media write amplification. The small fixture and page cache dominate timings;
+no throughput ranking is claimed. Commit measurements include full index
+rebuilds. Steady-state lookups perform direct reads without scanning.
 
-An ignored subprocess harness exits after every write/sync/truncation point.
-Integration tests check every commit boundary for all six recipes, repeatedly
-interrupt recovery, compare its result with an uninterrupted recovery of the
-same crashed files, and verify later mixed-policy writes and table switches.
-Engine tests also enumerate abort and E-capture boundaries and recovery steps.
-`sync_data` and checksums are real, but process exits are not power-loss or
-arbitrary torn-sector emulation. The finite TLA+ model separately checks the
-ordering assumptions and deliberate omissions.
+Tests enumerate every commit write/sync/truncation boundary, repeatedly interrupt
+recovery, compare against uninterrupted recovery of the same crashed files, and
+check subsequent mixed-policy writes. Engine tests also enumerate abort and E
+capture interruptions. Process exits test interruption ordering, not power loss
+or arbitrary torn sectors.
 
-Reproduce the frozen probes, CLI matrix and TLA+ gate with:
+## Current validation
+
+Run from a directory outside the enclosing checkout, with an external
+`CARGO_HOME` and `CARGO_TARGET_DIR`, to avoid inherited Cargo patch overrides:
 
 ```sh
-python3 experiments/transaction-components/verify.py \
-  --jar /path/to/tla2tools.jar --output-dir /tmp/new-policy-validation
+cargo test --manifest-path /absolute/path/to/policy-store/Cargo.toml --offline --locked
+cargo test --manifest-path /absolute/path/to/policy-store/Cargo.toml --offline --locked --features comparison
+python3 /absolute/path/to/policy-store/feature_matrix.py --output-dir /tmp/new-policy-feature-matrix
 ```
 
-See [engine details](engine-notes.md), [finder contract](finder-notes.md) and the
-[comparison report](../../../docs/shisoft/2026-11-10-switchable-logging-object-finding.md).
+Default Cargo tests pass 18 tests with two ignored subprocess helpers. Comparison
+passes 39 tests across four harnesses (19 file-store, 9 encoding, 6 naming and 5
+resolver), with the same two ignored helpers. Both helpers run as subprocesses
+inside the crash tests.
+
+`feature_matrix.py` uses isolated external Cargo homes and targets and denies
+Rust warnings. Its 13 profiles cover default, comparison, three specialized
+logging/indexed builds and eight auxiliary probe combinations. It checks source
+exclusion, 10 invalid feature compositions, 9 unavailable-history cases, and 172
+refusals in total, including removed selectors across all profiles. It also
+validates the nine-row logging comparison and verifies that Cargo.lock is
+unchanged.
+
+`evidence/` and `feature-evidence/` are frozen historical results, including
+retired scan recipes. They are not current option guides. The outer
+`../verify.py` runner freezes and verifies the indexed CLI recipes, nine-row
+comparison, feature matrix and all 32 existing TLA+ expected outcomes. Its abstract
+model On/Off controls remain independent of the executable's available options.
+
+See [engine details](engine-notes.md) and [finder contract](finder-notes.md).
