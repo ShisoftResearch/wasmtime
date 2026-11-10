@@ -1,0 +1,5234 @@
+{
+  "scope": "standalone experimental policy package",
+  "commands": [
+    {
+      "name": "cargo-version",
+      "command": [
+        "cargo",
+        "--version"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "ffaa6868afa1ecd521f385e5a52e88f8c76ad2565e9ab432fdf708ecf664409a"
+    },
+    {
+      "name": "rustc-version",
+      "command": [
+        "rustc",
+        "-Vv"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "61663754b5ed916b4d1e642b188f84803e92d6d0a8672b64d0daaa91ac293a5a"
+    },
+    {
+      "name": "default-tests",
+      "command": [
+        "cargo",
+        "test",
+        "--manifest-path",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--",
+        "--nocapture",
+        "--test-threads=2"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "3e4036c65c16370345c6ade3478a9dd5fb2d685c111c95c3fa5a914df7a209f6",
+      "test_harnesses": [
+        {
+          "passed": 18,
+          "failed": 0,
+          "ignored": 2
+        }
+      ]
+    },
+    {
+      "name": "default-build",
+      "command": [
+        "cargo",
+        "build",
+        "--manifest-path",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--release",
+        "--message-format=json"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "2e90bef8865dcb1d65c42961ed71b3cdf7fe6654b03fa2274746cea86ecc1c69"
+    },
+    {
+      "name": "default-policies",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-default",
+        "policies"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "a6491a36bd23ba519f9146dcb1795a5436d225b0ebe9775336b8027b68587c6c"
+    },
+    {
+      "name": "default-smoke",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-default",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-default"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "6bc1ad5a75b2b1c032679a34ad4e7300aa1595b40f48c7ef0b81c8e8b93f9243"
+    },
+    {
+      "name": "comparison-tests",
+      "command": [
+        "cargo",
+        "test",
+        "--manifest-path",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "comparison",
+        "--",
+        "--nocapture",
+        "--test-threads=2"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "66211d017eb7e0bb99b4da0a267268da3ca4a440be49d06cb2e4ac2789f45973",
+      "test_harnesses": [
+        {
+          "passed": 19,
+          "failed": 0,
+          "ignored": 2
+        },
+        {
+          "passed": 9,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 6,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 5,
+          "failed": 0,
+          "ignored": 0
+        }
+      ]
+    },
+    {
+      "name": "comparison-build",
+      "command": [
+        "cargo",
+        "build",
+        "--manifest-path",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "comparison",
+        "--release",
+        "--message-format=json"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "28cf8a6aafb3982c24922ad0d1c0852dcefe2c876c8860098a976680e7775bbd"
+    },
+    {
+      "name": "comparison-policies",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-comparison",
+        "policies"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "9469985d31570f140bdf1ebf39601b5abf8022b6b26265586d82df012fadfe5e"
+    },
+    {
+      "name": "comparison-smoke",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-comparison",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-comparison"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "6bc1ad5a75b2b1c032679a34ad4e7300aa1595b40f48c7ef0b81c8e8b93f9243"
+    },
+    {
+      "name": "zero-indexed-tests",
+      "command": [
+        "cargo",
+        "test",
+        "--manifest-path",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-zero,object-table-indexed",
+        "--",
+        "--nocapture",
+        "--test-threads=2"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "ee5feeb4f7c863c34b4b751d681e1d3919c73c277e3112b9b1cb10925c3c618b",
+      "test_harnesses": [
+        {
+          "passed": 18,
+          "failed": 0,
+          "ignored": 2
+        }
+      ]
+    },
+    {
+      "name": "zero-indexed-build",
+      "command": [
+        "cargo",
+        "build",
+        "--manifest-path",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-zero,object-table-indexed",
+        "--release",
+        "--message-format=json"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "1277d7e1c9f4254437b21de78f32dd10306b828f63f6d069b2be583ef9c57b44"
+    },
+    {
+      "name": "zero-indexed-policies",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-zero-indexed",
+        "policies"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "a6491a36bd23ba519f9146dcb1795a5436d225b0ebe9775336b8027b68587c6c"
+    },
+    {
+      "name": "zero-indexed-smoke",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-zero-indexed",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-zero-indexed"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "6bc1ad5a75b2b1c032679a34ad4e7300aa1595b40f48c7ef0b81c8e8b93f9243"
+    },
+    {
+      "name": "redo-indexed-tests",
+      "command": [
+        "cargo",
+        "test",
+        "--manifest-path",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-redo,object-table-indexed",
+        "--",
+        "--nocapture",
+        "--test-threads=2"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "e0c5ff57124676e685701b03c626a9ab6c7b4f4eb4b787ea64d06ab78218289f",
+      "test_harnesses": [
+        {
+          "passed": 18,
+          "failed": 0,
+          "ignored": 2
+        }
+      ]
+    },
+    {
+      "name": "redo-indexed-build",
+      "command": [
+        "cargo",
+        "build",
+        "--manifest-path",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-redo,object-table-indexed",
+        "--release",
+        "--message-format=json"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "033314559f3d02ebec77f39e0f5c74759dff47efaec724680b5f8cea506a2ce7"
+    },
+    {
+      "name": "redo-indexed-policies",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-redo-indexed",
+        "policies"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "e6750f49fffc77cb65aca3b9ff7cdb14425e561561baaf6e43e0368a31d7bf40"
+    },
+    {
+      "name": "redo-indexed-smoke",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-redo-indexed",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-redo-indexed"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "729225146e375227e499aa51242a29a1f68db99a611359057eb376b04b9c26f8"
+    },
+    {
+      "name": "undo-indexed-tests",
+      "command": [
+        "cargo",
+        "test",
+        "--manifest-path",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-undo,object-table-indexed",
+        "--",
+        "--nocapture",
+        "--test-threads=2"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "76390fadd61a40a8c48d65ca9f8f5686c7a621711ca103e1693a31b4282aa8fb",
+      "test_harnesses": [
+        {
+          "passed": 19,
+          "failed": 0,
+          "ignored": 2
+        }
+      ]
+    },
+    {
+      "name": "undo-indexed-build",
+      "command": [
+        "cargo",
+        "build",
+        "--manifest-path",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-undo,object-table-indexed",
+        "--release",
+        "--message-format=json"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "e0b30989b4304604d9c707a664a6c4a6c3c717dc5af2a787e75bf2e55915edf3"
+    },
+    {
+      "name": "undo-indexed-policies",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-undo-indexed",
+        "policies"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "e5f0c9bed36818f6b7c14d041f79fb14bbcc002dbded69b7a1af81fbfa08113d"
+    },
+    {
+      "name": "undo-indexed-smoke",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-undo-indexed",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-undo-indexed"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "8afbee8f2b296b4d3efaa51d10f25118aafda9e45466fce0ba85268935ab91a5"
+    },
+    {
+      "name": "probes-monotonic-sparse-whole-tests",
+      "command": [
+        "cargo",
+        "test",
+        "--manifest-path",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-zero,object-table-indexed,probe-policies,naming-monotonic,resolver-sparse,encoding-whole",
+        "--",
+        "--nocapture",
+        "--test-threads=2"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "c3f0294e15a8f389d2dcc2c5a78964b3a1ca597d0ab4dbe590cf54ec2bf83729",
+      "test_harnesses": [
+        {
+          "passed": 18,
+          "failed": 0,
+          "ignored": 2
+        },
+        {
+          "passed": 6,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 4,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 3,
+          "failed": 0,
+          "ignored": 0
+        }
+      ]
+    },
+    {
+      "name": "probes-monotonic-sparse-whole-build",
+      "command": [
+        "cargo",
+        "build",
+        "--manifest-path",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-zero,object-table-indexed,probe-policies,naming-monotonic,resolver-sparse,encoding-whole",
+        "--release",
+        "--message-format=json"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "bea715ff639779a5de3a4856a8353cf7a8a480041f17c7e3bce9700fcdf50c0b"
+    },
+    {
+      "name": "probes-monotonic-sparse-whole-policies",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-monotonic-sparse-whole",
+        "policies"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "a6491a36bd23ba519f9146dcb1795a5436d225b0ebe9775336b8027b68587c6c"
+    },
+    {
+      "name": "probes-monotonic-sparse-whole-smoke",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-monotonic-sparse-whole",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-probes-monotonic-sparse-whole"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "6bc1ad5a75b2b1c032679a34ad4e7300aa1595b40f48c7ef0b81c8e8b93f9243"
+    },
+    {
+      "name": "probes-monotonic-sparse-delta-tests",
+      "command": [
+        "cargo",
+        "test",
+        "--manifest-path",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-zero,object-table-indexed,probe-policies,naming-monotonic,resolver-sparse,encoding-delta",
+        "--",
+        "--nocapture",
+        "--test-threads=2"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "b053445f29a00be598a926c3873e709e318fef9e120a03103e6b024ef9bdc236",
+      "test_harnesses": [
+        {
+          "passed": 18,
+          "failed": 0,
+          "ignored": 2
+        },
+        {
+          "passed": 8,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 4,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 3,
+          "failed": 0,
+          "ignored": 0
+        }
+      ]
+    },
+    {
+      "name": "probes-monotonic-sparse-delta-build",
+      "command": [
+        "cargo",
+        "build",
+        "--manifest-path",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-zero,object-table-indexed,probe-policies,naming-monotonic,resolver-sparse,encoding-delta",
+        "--release",
+        "--message-format=json"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "e6a66215331863b8ed2a32e86461b6fbf751defdb5da3a90fbc5864b841f626f"
+    },
+    {
+      "name": "probes-monotonic-sparse-delta-policies",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-monotonic-sparse-delta",
+        "policies"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "a6491a36bd23ba519f9146dcb1795a5436d225b0ebe9775336b8027b68587c6c"
+    },
+    {
+      "name": "probes-monotonic-sparse-delta-smoke",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-monotonic-sparse-delta",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-probes-monotonic-sparse-delta"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "6bc1ad5a75b2b1c032679a34ad4e7300aa1595b40f48c7ef0b81c8e8b93f9243"
+    },
+    {
+      "name": "probes-monotonic-dense-whole-tests",
+      "command": [
+        "cargo",
+        "test",
+        "--manifest-path",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-zero,object-table-indexed,probe-policies,naming-monotonic,resolver-dense,encoding-whole",
+        "--",
+        "--nocapture",
+        "--test-threads=2"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "35d12e290342c09fa3924fd16549904bd22071295812d2d3f764b9a477a5aa53",
+      "test_harnesses": [
+        {
+          "passed": 18,
+          "failed": 0,
+          "ignored": 2
+        },
+        {
+          "passed": 6,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 4,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 3,
+          "failed": 0,
+          "ignored": 0
+        }
+      ]
+    },
+    {
+      "name": "probes-monotonic-dense-whole-build",
+      "command": [
+        "cargo",
+        "build",
+        "--manifest-path",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-zero,object-table-indexed,probe-policies,naming-monotonic,resolver-dense,encoding-whole",
+        "--release",
+        "--message-format=json"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "85c36bbcd366a1b783a20bc0f63ce2e7a1ca574ea43201a4ada2ef98413e2f03"
+    },
+    {
+      "name": "probes-monotonic-dense-whole-policies",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-monotonic-dense-whole",
+        "policies"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "a6491a36bd23ba519f9146dcb1795a5436d225b0ebe9775336b8027b68587c6c"
+    },
+    {
+      "name": "probes-monotonic-dense-whole-smoke",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-monotonic-dense-whole",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-probes-monotonic-dense-whole"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "6bc1ad5a75b2b1c032679a34ad4e7300aa1595b40f48c7ef0b81c8e8b93f9243"
+    },
+    {
+      "name": "probes-monotonic-dense-delta-tests",
+      "command": [
+        "cargo",
+        "test",
+        "--manifest-path",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-zero,object-table-indexed,probe-policies,naming-monotonic,resolver-dense,encoding-delta",
+        "--",
+        "--nocapture",
+        "--test-threads=2"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "5ace6e771bd5c3b3959bec2cb939cf8f904c72d151a95f873f1c3bf50ee4ca86",
+      "test_harnesses": [
+        {
+          "passed": 18,
+          "failed": 0,
+          "ignored": 2
+        },
+        {
+          "passed": 8,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 4,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 3,
+          "failed": 0,
+          "ignored": 0
+        }
+      ]
+    },
+    {
+      "name": "probes-monotonic-dense-delta-build",
+      "command": [
+        "cargo",
+        "build",
+        "--manifest-path",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-zero,object-table-indexed,probe-policies,naming-monotonic,resolver-dense,encoding-delta",
+        "--release",
+        "--message-format=json"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "225dddb976308c968224b751670a21f36d712f0f53b523a570e0dcee0daffdcd"
+    },
+    {
+      "name": "probes-monotonic-dense-delta-policies",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-monotonic-dense-delta",
+        "policies"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "a6491a36bd23ba519f9146dcb1795a5436d225b0ebe9775336b8027b68587c6c"
+    },
+    {
+      "name": "probes-monotonic-dense-delta-smoke",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-monotonic-dense-delta",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-probes-monotonic-dense-delta"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "6bc1ad5a75b2b1c032679a34ad4e7300aa1595b40f48c7ef0b81c8e8b93f9243"
+    },
+    {
+      "name": "probes-qualified-sparse-whole-tests",
+      "command": [
+        "cargo",
+        "test",
+        "--manifest-path",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-zero,object-table-indexed,probe-policies,naming-qualified,resolver-sparse,encoding-whole",
+        "--",
+        "--nocapture",
+        "--test-threads=2"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "a019b4aabbd7a4d780cf8fc46c5d520e4d20dc03bec421c16a741594752c08ac",
+      "test_harnesses": [
+        {
+          "passed": 18,
+          "failed": 0,
+          "ignored": 2
+        },
+        {
+          "passed": 6,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 4,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 3,
+          "failed": 0,
+          "ignored": 0
+        }
+      ]
+    },
+    {
+      "name": "probes-qualified-sparse-whole-build",
+      "command": [
+        "cargo",
+        "build",
+        "--manifest-path",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-zero,object-table-indexed,probe-policies,naming-qualified,resolver-sparse,encoding-whole",
+        "--release",
+        "--message-format=json"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "eea0c77dfaa0c9abd5938fa0d2b11970105cd649c2bde2c69c7e2808ee55f9be"
+    },
+    {
+      "name": "probes-qualified-sparse-whole-policies",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-qualified-sparse-whole",
+        "policies"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "a6491a36bd23ba519f9146dcb1795a5436d225b0ebe9775336b8027b68587c6c"
+    },
+    {
+      "name": "probes-qualified-sparse-whole-smoke",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-qualified-sparse-whole",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-probes-qualified-sparse-whole"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "6bc1ad5a75b2b1c032679a34ad4e7300aa1595b40f48c7ef0b81c8e8b93f9243"
+    },
+    {
+      "name": "probes-qualified-sparse-delta-tests",
+      "command": [
+        "cargo",
+        "test",
+        "--manifest-path",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-zero,object-table-indexed,probe-policies,naming-qualified,resolver-sparse,encoding-delta",
+        "--",
+        "--nocapture",
+        "--test-threads=2"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "081b4dc01bf23025d6c4c625c6e7ca082aacd0ac2d0a26ff76b1f9ad970e14d8",
+      "test_harnesses": [
+        {
+          "passed": 18,
+          "failed": 0,
+          "ignored": 2
+        },
+        {
+          "passed": 8,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 4,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 3,
+          "failed": 0,
+          "ignored": 0
+        }
+      ]
+    },
+    {
+      "name": "probes-qualified-sparse-delta-build",
+      "command": [
+        "cargo",
+        "build",
+        "--manifest-path",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-zero,object-table-indexed,probe-policies,naming-qualified,resolver-sparse,encoding-delta",
+        "--release",
+        "--message-format=json"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "d0c7c26c4017572844a13c0b0fc6531948ac83ac7109841b9084efc3207b8529"
+    },
+    {
+      "name": "probes-qualified-sparse-delta-policies",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-qualified-sparse-delta",
+        "policies"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "a6491a36bd23ba519f9146dcb1795a5436d225b0ebe9775336b8027b68587c6c"
+    },
+    {
+      "name": "probes-qualified-sparse-delta-smoke",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-qualified-sparse-delta",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-probes-qualified-sparse-delta"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "6bc1ad5a75b2b1c032679a34ad4e7300aa1595b40f48c7ef0b81c8e8b93f9243"
+    },
+    {
+      "name": "probes-qualified-dense-whole-tests",
+      "command": [
+        "cargo",
+        "test",
+        "--manifest-path",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-zero,object-table-indexed,probe-policies,naming-qualified,resolver-dense,encoding-whole",
+        "--",
+        "--nocapture",
+        "--test-threads=2"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "f4c58d6923703f28ab39325c5ed10510f01b5529d034fbc6c0a66f6720a58e2e",
+      "test_harnesses": [
+        {
+          "passed": 18,
+          "failed": 0,
+          "ignored": 2
+        },
+        {
+          "passed": 6,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 4,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 3,
+          "failed": 0,
+          "ignored": 0
+        }
+      ]
+    },
+    {
+      "name": "probes-qualified-dense-whole-build",
+      "command": [
+        "cargo",
+        "build",
+        "--manifest-path",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-zero,object-table-indexed,probe-policies,naming-qualified,resolver-dense,encoding-whole",
+        "--release",
+        "--message-format=json"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "10d5c5740ac35437a8572641b601cc8871994ddd83f95130e5669b909c4a245d"
+    },
+    {
+      "name": "probes-qualified-dense-whole-policies",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-qualified-dense-whole",
+        "policies"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "a6491a36bd23ba519f9146dcb1795a5436d225b0ebe9775336b8027b68587c6c"
+    },
+    {
+      "name": "probes-qualified-dense-whole-smoke",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-qualified-dense-whole",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-probes-qualified-dense-whole"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "6bc1ad5a75b2b1c032679a34ad4e7300aa1595b40f48c7ef0b81c8e8b93f9243"
+    },
+    {
+      "name": "probes-qualified-dense-delta-tests",
+      "command": [
+        "cargo",
+        "test",
+        "--manifest-path",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-zero,object-table-indexed,probe-policies,naming-qualified,resolver-dense,encoding-delta",
+        "--",
+        "--nocapture",
+        "--test-threads=2"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "6527bf209cefd9e8665c81a330c0cca82799a49226d124fb0c76e54eef85549f",
+      "test_harnesses": [
+        {
+          "passed": 18,
+          "failed": 0,
+          "ignored": 2
+        },
+        {
+          "passed": 8,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 4,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 3,
+          "failed": 0,
+          "ignored": 0
+        }
+      ]
+    },
+    {
+      "name": "probes-qualified-dense-delta-build",
+      "command": [
+        "cargo",
+        "build",
+        "--manifest-path",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-zero,object-table-indexed,probe-policies,naming-qualified,resolver-dense,encoding-delta",
+        "--release",
+        "--message-format=json"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "5b1f968d93a565a978a29e5fe30d96875cdd123529a38d19ae3f7aa13aae0ce0"
+    },
+    {
+      "name": "probes-qualified-dense-delta-policies",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-qualified-dense-delta",
+        "policies"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "a6491a36bd23ba519f9146dcb1795a5436d225b0ebe9775336b8027b68587c6c"
+    },
+    {
+      "name": "probes-qualified-dense-delta-smoke",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-qualified-dense-delta",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-probes-qualified-dense-delta"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "6bc1ad5a75b2b1c032679a34ad4e7300aa1595b40f48c7ef0b81c8e8b93f9243"
+    },
+    {
+      "name": "reject-none",
+      "command": [
+        "cargo",
+        "check",
+        "--manifest-path",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features"
+      ],
+      "returncode": 101,
+      "expected": 101,
+      "matched": true,
+      "log_sha256": "5a296554b6a64dfec4089eed26eb701ffbb474afc638b0f0cc15169632f19bed"
+    },
+    {
+      "name": "reject-no-finder",
+      "command": [
+        "cargo",
+        "check",
+        "--manifest-path",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-zero"
+      ],
+      "returncode": 101,
+      "expected": 101,
+      "matched": true,
+      "log_sha256": "e76648899d6df0818189dca872763d3bc1d4d67f8e3e6567bd6ffdfdb688f5a9"
+    },
+    {
+      "name": "reject-no-logging",
+      "command": [
+        "cargo",
+        "check",
+        "--manifest-path",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "object-table-indexed"
+      ],
+      "returncode": 101,
+      "expected": 101,
+      "matched": true,
+      "log_sha256": "9517be863763ec8e7785a016ec9f0e6fc013e29f71a0ec2fdfb18691e6511fd4"
+    },
+    {
+      "name": "reject-two-logging",
+      "command": [
+        "cargo",
+        "check",
+        "--manifest-path",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-zero,logging-redo,object-table-indexed"
+      ],
+      "returncode": 101,
+      "expected": 101,
+      "matched": true,
+      "log_sha256": "d9743f6aa4c296c46679c843df13f01ef0c78ba92f82fda0ac6c233e288cef81"
+    },
+    {
+      "name": "reject-removed-scan-feature",
+      "command": [
+        "cargo",
+        "check",
+        "--manifest-path",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-zero,object-table-scan"
+      ],
+      "returncode": 101,
+      "expected": 101,
+      "matched": true,
+      "log_sha256": "451e67f3b47beabf6140b22df9b8f1c038a52fa33a61c97e4548c63bbee43ef2"
+    },
+    {
+      "name": "reject-two-naming",
+      "command": [
+        "cargo",
+        "check",
+        "--manifest-path",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-zero,object-table-indexed,naming-monotonic,naming-qualified"
+      ],
+      "returncode": 101,
+      "expected": 101,
+      "matched": true,
+      "log_sha256": "77a7c9019b64f4baed61534579b3137b38bb6bef3e9bf384cb60bc0f57c48f5c"
+    },
+    {
+      "name": "reject-two-resolver",
+      "command": [
+        "cargo",
+        "check",
+        "--manifest-path",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-zero,object-table-indexed,resolver-sparse,resolver-dense"
+      ],
+      "returncode": 101,
+      "expected": 101,
+      "matched": true,
+      "log_sha256": "23296dfa472f3d6a752b06e8c6d499a82d4758036051a51ad89dcd4a15e19d5c"
+    },
+    {
+      "name": "reject-two-encoding",
+      "command": [
+        "cargo",
+        "check",
+        "--manifest-path",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-zero,object-table-indexed,encoding-whole,encoding-delta"
+      ],
+      "returncode": 101,
+      "expected": 101,
+      "matched": true,
+      "log_sha256": "348e1455195960d1a67776b5b3b5dbe7b50d71b63ed0a19c12ebe1686afe76bb"
+    },
+    {
+      "name": "reject-missing-probes",
+      "command": [
+        "cargo",
+        "check",
+        "--manifest-path",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-zero,object-table-indexed,probe-policies"
+      ],
+      "returncode": 101,
+      "expected": 101,
+      "matched": true,
+      "log_sha256": "4a69a33a887162e24d6b26f8febeb195b4a7cc42a4dfbb017bb7f0b2d22dd590"
+    },
+    {
+      "name": "reject-missing-probe-marker",
+      "command": [
+        "cargo",
+        "check",
+        "--manifest-path",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-zero,object-table-indexed,naming-qualified"
+      ],
+      "returncode": 101,
+      "expected": 101,
+      "matched": true,
+      "log_sha256": "d91abb156ee930cc2befd56bec50b4349bd62ade3897a5f8345ea9a8daf0bb1f"
+    },
+    {
+      "name": "sample-zero",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-comparison",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/sample-zero",
+        "--logging",
+        "zero"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "6bc1ad5a75b2b1c032679a34ad4e7300aa1595b40f48c7ef0b81c8e8b93f9243"
+    },
+    {
+      "name": "sample-redo",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-comparison",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/sample-redo",
+        "--logging",
+        "redo"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "729225146e375227e499aa51242a29a1f68db99a611359057eb376b04b9c26f8"
+    },
+    {
+      "name": "sample-undo",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-comparison",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/sample-undo",
+        "--logging",
+        "undo"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "8afbee8f2b296b4d3efaa51d10f25118aafda9e45466fce0ba85268935ab91a5"
+    },
+    {
+      "name": "sample-mixed",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-comparison",
+        "demo",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/sample-mixed"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "eae62ca39e218e744ec949aa6d323deba583dd46c5b8fdf7e8683d10c3978c0d"
+    },
+    {
+      "name": "zero-indexed-same-history",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-zero-indexed",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/sample-zero"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "49a9126c782435795f286b933eede89f64bda6ea609d22e078a56e93b7a6d183"
+    },
+    {
+      "name": "zero-indexed-foreign-redo",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-zero-indexed",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/disabled-history-zero-indexed-redo"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "37c7f8489c09f4d446c5e0fed40fa36e2d144ed7eadaf878416ace4b68885624"
+    },
+    {
+      "name": "zero-indexed-uncompiled-option-redo",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-zero-indexed",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/uncompiled-option-zero-indexed-redo",
+        "--logging",
+        "redo"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "37c7f8489c09f4d446c5e0fed40fa36e2d144ed7eadaf878416ace4b68885624"
+    },
+    {
+      "name": "zero-indexed-foreign-undo",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-zero-indexed",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/disabled-history-zero-indexed-undo"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "37c7f8489c09f4d446c5e0fed40fa36e2d144ed7eadaf878416ace4b68885624"
+    },
+    {
+      "name": "zero-indexed-uncompiled-option-undo",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-zero-indexed",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/uncompiled-option-zero-indexed-undo",
+        "--logging",
+        "undo"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "37c7f8489c09f4d446c5e0fed40fa36e2d144ed7eadaf878416ace4b68885624"
+    },
+    {
+      "name": "zero-indexed-mixed-history",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-zero-indexed",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/disabled-mixed-zero-indexed"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "37c7f8489c09f4d446c5e0fed40fa36e2d144ed7eadaf878416ace4b68885624"
+    },
+    {
+      "name": "redo-indexed-foreign-zero",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-redo-indexed",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/disabled-history-redo-indexed-zero"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "37c7f8489c09f4d446c5e0fed40fa36e2d144ed7eadaf878416ace4b68885624"
+    },
+    {
+      "name": "redo-indexed-uncompiled-option-zero",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-redo-indexed",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/uncompiled-option-redo-indexed-zero",
+        "--logging",
+        "zero"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "37c7f8489c09f4d446c5e0fed40fa36e2d144ed7eadaf878416ace4b68885624"
+    },
+    {
+      "name": "redo-indexed-same-history",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-redo-indexed",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/sample-redo"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "49a9126c782435795f286b933eede89f64bda6ea609d22e078a56e93b7a6d183"
+    },
+    {
+      "name": "redo-indexed-foreign-undo",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-redo-indexed",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/disabled-history-redo-indexed-undo"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "37c7f8489c09f4d446c5e0fed40fa36e2d144ed7eadaf878416ace4b68885624"
+    },
+    {
+      "name": "redo-indexed-uncompiled-option-undo",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-redo-indexed",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/uncompiled-option-redo-indexed-undo",
+        "--logging",
+        "undo"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "37c7f8489c09f4d446c5e0fed40fa36e2d144ed7eadaf878416ace4b68885624"
+    },
+    {
+      "name": "redo-indexed-mixed-history",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-redo-indexed",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/disabled-mixed-redo-indexed"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "37c7f8489c09f4d446c5e0fed40fa36e2d144ed7eadaf878416ace4b68885624"
+    },
+    {
+      "name": "undo-indexed-foreign-zero",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-undo-indexed",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/disabled-history-undo-indexed-zero"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "37c7f8489c09f4d446c5e0fed40fa36e2d144ed7eadaf878416ace4b68885624"
+    },
+    {
+      "name": "undo-indexed-uncompiled-option-zero",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-undo-indexed",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/uncompiled-option-undo-indexed-zero",
+        "--logging",
+        "zero"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "37c7f8489c09f4d446c5e0fed40fa36e2d144ed7eadaf878416ace4b68885624"
+    },
+    {
+      "name": "undo-indexed-foreign-redo",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-undo-indexed",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/disabled-history-undo-indexed-redo"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "37c7f8489c09f4d446c5e0fed40fa36e2d144ed7eadaf878416ace4b68885624"
+    },
+    {
+      "name": "undo-indexed-uncompiled-option-redo",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-undo-indexed",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/uncompiled-option-undo-indexed-redo",
+        "--logging",
+        "redo"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "37c7f8489c09f4d446c5e0fed40fa36e2d144ed7eadaf878416ace4b68885624"
+    },
+    {
+      "name": "undo-indexed-same-history",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-undo-indexed",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/sample-undo"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "49a9126c782435795f286b933eede89f64bda6ea609d22e078a56e93b7a6d183"
+    },
+    {
+      "name": "undo-indexed-mixed-history",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-undo-indexed",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/disabled-mixed-undo-indexed"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "37c7f8489c09f4d446c5e0fed40fa36e2d144ed7eadaf878416ace4b68885624"
+    },
+    {
+      "name": "logging-comparison",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-comparison",
+        "compare",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/logging-comparison",
+        "--transactions",
+        "8",
+        "--lookups",
+        "100"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "5565d61f2b219d893cecf468ba1b60344bc19017c51d973b66ce6c00544e58e7"
+    },
+    {
+      "name": "default-removed-run-object-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-default",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/default-removed-run-object-table-off",
+        "--object-table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "default-removed-run-object-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-default",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/default-removed-run-object-table-on",
+        "--object-table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "default-removed-run-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-default",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/default-removed-run-table-off",
+        "--table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "default-removed-run-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-default",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/default-removed-run-table-on",
+        "--table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "default-removed-demo-object-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-default",
+        "demo",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/default-removed-demo-object-table-off",
+        "--object-table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "default-removed-demo-object-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-default",
+        "demo",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/default-removed-demo-object-table-on",
+        "--object-table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "default-removed-demo-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-default",
+        "demo",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/default-removed-demo-table-off",
+        "--table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "default-removed-demo-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-default",
+        "demo",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/default-removed-demo-table-on",
+        "--table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "default-removed-inspect-object-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-default",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-default",
+        "--object-table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "default-removed-inspect-object-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-default",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-default",
+        "--object-table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "default-removed-inspect-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-default",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-default",
+        "--table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "default-removed-inspect-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-default",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-default",
+        "--table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "comparison-removed-run-object-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-comparison",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/comparison-removed-run-object-table-off",
+        "--object-table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "comparison-removed-run-object-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-comparison",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/comparison-removed-run-object-table-on",
+        "--object-table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "comparison-removed-run-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-comparison",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/comparison-removed-run-table-off",
+        "--table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "comparison-removed-run-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-comparison",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/comparison-removed-run-table-on",
+        "--table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "comparison-removed-demo-object-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-comparison",
+        "demo",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/comparison-removed-demo-object-table-off",
+        "--object-table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "comparison-removed-demo-object-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-comparison",
+        "demo",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/comparison-removed-demo-object-table-on",
+        "--object-table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "comparison-removed-demo-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-comparison",
+        "demo",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/comparison-removed-demo-table-off",
+        "--table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "comparison-removed-demo-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-comparison",
+        "demo",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/comparison-removed-demo-table-on",
+        "--table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "comparison-removed-inspect-object-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-comparison",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-comparison",
+        "--object-table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "comparison-removed-inspect-object-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-comparison",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-comparison",
+        "--object-table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "comparison-removed-inspect-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-comparison",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-comparison",
+        "--table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "comparison-removed-inspect-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-comparison",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-comparison",
+        "--table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "zero-indexed-removed-run-object-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-zero-indexed",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/zero-indexed-removed-run-object-table-off",
+        "--object-table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "zero-indexed-removed-run-object-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-zero-indexed",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/zero-indexed-removed-run-object-table-on",
+        "--object-table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "zero-indexed-removed-run-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-zero-indexed",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/zero-indexed-removed-run-table-off",
+        "--table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "zero-indexed-removed-run-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-zero-indexed",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/zero-indexed-removed-run-table-on",
+        "--table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "zero-indexed-removed-demo-object-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-zero-indexed",
+        "demo",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/zero-indexed-removed-demo-object-table-off",
+        "--object-table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "zero-indexed-removed-demo-object-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-zero-indexed",
+        "demo",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/zero-indexed-removed-demo-object-table-on",
+        "--object-table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "zero-indexed-removed-demo-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-zero-indexed",
+        "demo",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/zero-indexed-removed-demo-table-off",
+        "--table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "zero-indexed-removed-demo-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-zero-indexed",
+        "demo",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/zero-indexed-removed-demo-table-on",
+        "--table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "zero-indexed-removed-inspect-object-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-zero-indexed",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-zero-indexed",
+        "--object-table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "zero-indexed-removed-inspect-object-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-zero-indexed",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-zero-indexed",
+        "--object-table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "zero-indexed-removed-inspect-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-zero-indexed",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-zero-indexed",
+        "--table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "zero-indexed-removed-inspect-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-zero-indexed",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-zero-indexed",
+        "--table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "redo-indexed-removed-run-object-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-redo-indexed",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/redo-indexed-removed-run-object-table-off",
+        "--object-table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "redo-indexed-removed-run-object-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-redo-indexed",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/redo-indexed-removed-run-object-table-on",
+        "--object-table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "redo-indexed-removed-run-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-redo-indexed",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/redo-indexed-removed-run-table-off",
+        "--table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "redo-indexed-removed-run-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-redo-indexed",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/redo-indexed-removed-run-table-on",
+        "--table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "redo-indexed-removed-demo-object-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-redo-indexed",
+        "demo",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/redo-indexed-removed-demo-object-table-off",
+        "--object-table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "redo-indexed-removed-demo-object-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-redo-indexed",
+        "demo",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/redo-indexed-removed-demo-object-table-on",
+        "--object-table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "redo-indexed-removed-demo-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-redo-indexed",
+        "demo",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/redo-indexed-removed-demo-table-off",
+        "--table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "redo-indexed-removed-demo-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-redo-indexed",
+        "demo",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/redo-indexed-removed-demo-table-on",
+        "--table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "redo-indexed-removed-inspect-object-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-redo-indexed",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-redo-indexed",
+        "--object-table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "redo-indexed-removed-inspect-object-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-redo-indexed",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-redo-indexed",
+        "--object-table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "redo-indexed-removed-inspect-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-redo-indexed",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-redo-indexed",
+        "--table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "redo-indexed-removed-inspect-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-redo-indexed",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-redo-indexed",
+        "--table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "undo-indexed-removed-run-object-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-undo-indexed",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/undo-indexed-removed-run-object-table-off",
+        "--object-table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "undo-indexed-removed-run-object-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-undo-indexed",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/undo-indexed-removed-run-object-table-on",
+        "--object-table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "undo-indexed-removed-run-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-undo-indexed",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/undo-indexed-removed-run-table-off",
+        "--table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "undo-indexed-removed-run-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-undo-indexed",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/undo-indexed-removed-run-table-on",
+        "--table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "undo-indexed-removed-demo-object-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-undo-indexed",
+        "demo",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/undo-indexed-removed-demo-object-table-off",
+        "--object-table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "undo-indexed-removed-demo-object-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-undo-indexed",
+        "demo",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/undo-indexed-removed-demo-object-table-on",
+        "--object-table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "undo-indexed-removed-demo-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-undo-indexed",
+        "demo",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/undo-indexed-removed-demo-table-off",
+        "--table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "undo-indexed-removed-demo-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-undo-indexed",
+        "demo",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/undo-indexed-removed-demo-table-on",
+        "--table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "undo-indexed-removed-inspect-object-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-undo-indexed",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-undo-indexed",
+        "--object-table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "undo-indexed-removed-inspect-object-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-undo-indexed",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-undo-indexed",
+        "--object-table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "undo-indexed-removed-inspect-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-undo-indexed",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-undo-indexed",
+        "--table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "undo-indexed-removed-inspect-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-undo-indexed",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-undo-indexed",
+        "--table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-monotonic-sparse-whole-removed-run-object-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-monotonic-sparse-whole",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-monotonic-sparse-whole-removed-run-object-table-off",
+        "--object-table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-monotonic-sparse-whole-removed-run-object-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-monotonic-sparse-whole",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-monotonic-sparse-whole-removed-run-object-table-on",
+        "--object-table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-monotonic-sparse-whole-removed-run-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-monotonic-sparse-whole",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-monotonic-sparse-whole-removed-run-table-off",
+        "--table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-monotonic-sparse-whole-removed-run-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-monotonic-sparse-whole",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-monotonic-sparse-whole-removed-run-table-on",
+        "--table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-monotonic-sparse-whole-removed-demo-object-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-monotonic-sparse-whole",
+        "demo",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-monotonic-sparse-whole-removed-demo-object-table-off",
+        "--object-table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-monotonic-sparse-whole-removed-demo-object-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-monotonic-sparse-whole",
+        "demo",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-monotonic-sparse-whole-removed-demo-object-table-on",
+        "--object-table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-monotonic-sparse-whole-removed-demo-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-monotonic-sparse-whole",
+        "demo",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-monotonic-sparse-whole-removed-demo-table-off",
+        "--table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-monotonic-sparse-whole-removed-demo-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-monotonic-sparse-whole",
+        "demo",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-monotonic-sparse-whole-removed-demo-table-on",
+        "--table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-monotonic-sparse-whole-removed-inspect-object-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-monotonic-sparse-whole",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-probes-monotonic-sparse-whole",
+        "--object-table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-monotonic-sparse-whole-removed-inspect-object-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-monotonic-sparse-whole",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-probes-monotonic-sparse-whole",
+        "--object-table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-monotonic-sparse-whole-removed-inspect-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-monotonic-sparse-whole",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-probes-monotonic-sparse-whole",
+        "--table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-monotonic-sparse-whole-removed-inspect-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-monotonic-sparse-whole",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-probes-monotonic-sparse-whole",
+        "--table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-monotonic-sparse-delta-removed-run-object-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-monotonic-sparse-delta",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-monotonic-sparse-delta-removed-run-object-table-off",
+        "--object-table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-monotonic-sparse-delta-removed-run-object-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-monotonic-sparse-delta",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-monotonic-sparse-delta-removed-run-object-table-on",
+        "--object-table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-monotonic-sparse-delta-removed-run-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-monotonic-sparse-delta",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-monotonic-sparse-delta-removed-run-table-off",
+        "--table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-monotonic-sparse-delta-removed-run-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-monotonic-sparse-delta",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-monotonic-sparse-delta-removed-run-table-on",
+        "--table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-monotonic-sparse-delta-removed-demo-object-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-monotonic-sparse-delta",
+        "demo",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-monotonic-sparse-delta-removed-demo-object-table-off",
+        "--object-table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-monotonic-sparse-delta-removed-demo-object-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-monotonic-sparse-delta",
+        "demo",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-monotonic-sparse-delta-removed-demo-object-table-on",
+        "--object-table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-monotonic-sparse-delta-removed-demo-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-monotonic-sparse-delta",
+        "demo",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-monotonic-sparse-delta-removed-demo-table-off",
+        "--table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-monotonic-sparse-delta-removed-demo-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-monotonic-sparse-delta",
+        "demo",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-monotonic-sparse-delta-removed-demo-table-on",
+        "--table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-monotonic-sparse-delta-removed-inspect-object-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-monotonic-sparse-delta",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-probes-monotonic-sparse-delta",
+        "--object-table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-monotonic-sparse-delta-removed-inspect-object-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-monotonic-sparse-delta",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-probes-monotonic-sparse-delta",
+        "--object-table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-monotonic-sparse-delta-removed-inspect-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-monotonic-sparse-delta",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-probes-monotonic-sparse-delta",
+        "--table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-monotonic-sparse-delta-removed-inspect-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-monotonic-sparse-delta",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-probes-monotonic-sparse-delta",
+        "--table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-monotonic-dense-whole-removed-run-object-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-monotonic-dense-whole",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-monotonic-dense-whole-removed-run-object-table-off",
+        "--object-table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-monotonic-dense-whole-removed-run-object-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-monotonic-dense-whole",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-monotonic-dense-whole-removed-run-object-table-on",
+        "--object-table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-monotonic-dense-whole-removed-run-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-monotonic-dense-whole",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-monotonic-dense-whole-removed-run-table-off",
+        "--table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-monotonic-dense-whole-removed-run-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-monotonic-dense-whole",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-monotonic-dense-whole-removed-run-table-on",
+        "--table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-monotonic-dense-whole-removed-demo-object-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-monotonic-dense-whole",
+        "demo",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-monotonic-dense-whole-removed-demo-object-table-off",
+        "--object-table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-monotonic-dense-whole-removed-demo-object-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-monotonic-dense-whole",
+        "demo",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-monotonic-dense-whole-removed-demo-object-table-on",
+        "--object-table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-monotonic-dense-whole-removed-demo-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-monotonic-dense-whole",
+        "demo",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-monotonic-dense-whole-removed-demo-table-off",
+        "--table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-monotonic-dense-whole-removed-demo-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-monotonic-dense-whole",
+        "demo",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-monotonic-dense-whole-removed-demo-table-on",
+        "--table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-monotonic-dense-whole-removed-inspect-object-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-monotonic-dense-whole",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-probes-monotonic-dense-whole",
+        "--object-table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-monotonic-dense-whole-removed-inspect-object-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-monotonic-dense-whole",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-probes-monotonic-dense-whole",
+        "--object-table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-monotonic-dense-whole-removed-inspect-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-monotonic-dense-whole",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-probes-monotonic-dense-whole",
+        "--table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-monotonic-dense-whole-removed-inspect-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-monotonic-dense-whole",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-probes-monotonic-dense-whole",
+        "--table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-monotonic-dense-delta-removed-run-object-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-monotonic-dense-delta",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-monotonic-dense-delta-removed-run-object-table-off",
+        "--object-table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-monotonic-dense-delta-removed-run-object-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-monotonic-dense-delta",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-monotonic-dense-delta-removed-run-object-table-on",
+        "--object-table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-monotonic-dense-delta-removed-run-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-monotonic-dense-delta",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-monotonic-dense-delta-removed-run-table-off",
+        "--table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-monotonic-dense-delta-removed-run-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-monotonic-dense-delta",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-monotonic-dense-delta-removed-run-table-on",
+        "--table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-monotonic-dense-delta-removed-demo-object-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-monotonic-dense-delta",
+        "demo",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-monotonic-dense-delta-removed-demo-object-table-off",
+        "--object-table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-monotonic-dense-delta-removed-demo-object-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-monotonic-dense-delta",
+        "demo",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-monotonic-dense-delta-removed-demo-object-table-on",
+        "--object-table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-monotonic-dense-delta-removed-demo-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-monotonic-dense-delta",
+        "demo",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-monotonic-dense-delta-removed-demo-table-off",
+        "--table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-monotonic-dense-delta-removed-demo-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-monotonic-dense-delta",
+        "demo",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-monotonic-dense-delta-removed-demo-table-on",
+        "--table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-monotonic-dense-delta-removed-inspect-object-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-monotonic-dense-delta",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-probes-monotonic-dense-delta",
+        "--object-table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-monotonic-dense-delta-removed-inspect-object-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-monotonic-dense-delta",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-probes-monotonic-dense-delta",
+        "--object-table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-monotonic-dense-delta-removed-inspect-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-monotonic-dense-delta",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-probes-monotonic-dense-delta",
+        "--table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-monotonic-dense-delta-removed-inspect-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-monotonic-dense-delta",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-probes-monotonic-dense-delta",
+        "--table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-qualified-sparse-whole-removed-run-object-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-qualified-sparse-whole",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-qualified-sparse-whole-removed-run-object-table-off",
+        "--object-table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-qualified-sparse-whole-removed-run-object-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-qualified-sparse-whole",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-qualified-sparse-whole-removed-run-object-table-on",
+        "--object-table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-qualified-sparse-whole-removed-run-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-qualified-sparse-whole",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-qualified-sparse-whole-removed-run-table-off",
+        "--table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-qualified-sparse-whole-removed-run-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-qualified-sparse-whole",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-qualified-sparse-whole-removed-run-table-on",
+        "--table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-qualified-sparse-whole-removed-demo-object-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-qualified-sparse-whole",
+        "demo",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-qualified-sparse-whole-removed-demo-object-table-off",
+        "--object-table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-qualified-sparse-whole-removed-demo-object-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-qualified-sparse-whole",
+        "demo",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-qualified-sparse-whole-removed-demo-object-table-on",
+        "--object-table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-qualified-sparse-whole-removed-demo-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-qualified-sparse-whole",
+        "demo",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-qualified-sparse-whole-removed-demo-table-off",
+        "--table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-qualified-sparse-whole-removed-demo-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-qualified-sparse-whole",
+        "demo",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-qualified-sparse-whole-removed-demo-table-on",
+        "--table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-qualified-sparse-whole-removed-inspect-object-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-qualified-sparse-whole",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-probes-qualified-sparse-whole",
+        "--object-table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-qualified-sparse-whole-removed-inspect-object-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-qualified-sparse-whole",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-probes-qualified-sparse-whole",
+        "--object-table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-qualified-sparse-whole-removed-inspect-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-qualified-sparse-whole",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-probes-qualified-sparse-whole",
+        "--table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-qualified-sparse-whole-removed-inspect-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-qualified-sparse-whole",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-probes-qualified-sparse-whole",
+        "--table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-qualified-sparse-delta-removed-run-object-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-qualified-sparse-delta",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-qualified-sparse-delta-removed-run-object-table-off",
+        "--object-table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-qualified-sparse-delta-removed-run-object-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-qualified-sparse-delta",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-qualified-sparse-delta-removed-run-object-table-on",
+        "--object-table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-qualified-sparse-delta-removed-run-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-qualified-sparse-delta",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-qualified-sparse-delta-removed-run-table-off",
+        "--table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-qualified-sparse-delta-removed-run-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-qualified-sparse-delta",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-qualified-sparse-delta-removed-run-table-on",
+        "--table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-qualified-sparse-delta-removed-demo-object-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-qualified-sparse-delta",
+        "demo",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-qualified-sparse-delta-removed-demo-object-table-off",
+        "--object-table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-qualified-sparse-delta-removed-demo-object-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-qualified-sparse-delta",
+        "demo",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-qualified-sparse-delta-removed-demo-object-table-on",
+        "--object-table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-qualified-sparse-delta-removed-demo-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-qualified-sparse-delta",
+        "demo",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-qualified-sparse-delta-removed-demo-table-off",
+        "--table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-qualified-sparse-delta-removed-demo-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-qualified-sparse-delta",
+        "demo",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-qualified-sparse-delta-removed-demo-table-on",
+        "--table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-qualified-sparse-delta-removed-inspect-object-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-qualified-sparse-delta",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-probes-qualified-sparse-delta",
+        "--object-table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-qualified-sparse-delta-removed-inspect-object-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-qualified-sparse-delta",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-probes-qualified-sparse-delta",
+        "--object-table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-qualified-sparse-delta-removed-inspect-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-qualified-sparse-delta",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-probes-qualified-sparse-delta",
+        "--table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-qualified-sparse-delta-removed-inspect-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-qualified-sparse-delta",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-probes-qualified-sparse-delta",
+        "--table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-qualified-dense-whole-removed-run-object-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-qualified-dense-whole",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-qualified-dense-whole-removed-run-object-table-off",
+        "--object-table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-qualified-dense-whole-removed-run-object-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-qualified-dense-whole",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-qualified-dense-whole-removed-run-object-table-on",
+        "--object-table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-qualified-dense-whole-removed-run-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-qualified-dense-whole",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-qualified-dense-whole-removed-run-table-off",
+        "--table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-qualified-dense-whole-removed-run-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-qualified-dense-whole",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-qualified-dense-whole-removed-run-table-on",
+        "--table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-qualified-dense-whole-removed-demo-object-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-qualified-dense-whole",
+        "demo",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-qualified-dense-whole-removed-demo-object-table-off",
+        "--object-table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-qualified-dense-whole-removed-demo-object-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-qualified-dense-whole",
+        "demo",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-qualified-dense-whole-removed-demo-object-table-on",
+        "--object-table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-qualified-dense-whole-removed-demo-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-qualified-dense-whole",
+        "demo",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-qualified-dense-whole-removed-demo-table-off",
+        "--table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-qualified-dense-whole-removed-demo-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-qualified-dense-whole",
+        "demo",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-qualified-dense-whole-removed-demo-table-on",
+        "--table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-qualified-dense-whole-removed-inspect-object-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-qualified-dense-whole",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-probes-qualified-dense-whole",
+        "--object-table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-qualified-dense-whole-removed-inspect-object-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-qualified-dense-whole",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-probes-qualified-dense-whole",
+        "--object-table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-qualified-dense-whole-removed-inspect-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-qualified-dense-whole",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-probes-qualified-dense-whole",
+        "--table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-qualified-dense-whole-removed-inspect-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-qualified-dense-whole",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-probes-qualified-dense-whole",
+        "--table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-qualified-dense-delta-removed-run-object-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-qualified-dense-delta",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-qualified-dense-delta-removed-run-object-table-off",
+        "--object-table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-qualified-dense-delta-removed-run-object-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-qualified-dense-delta",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-qualified-dense-delta-removed-run-object-table-on",
+        "--object-table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-qualified-dense-delta-removed-run-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-qualified-dense-delta",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-qualified-dense-delta-removed-run-table-off",
+        "--table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-qualified-dense-delta-removed-run-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-qualified-dense-delta",
+        "run",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-qualified-dense-delta-removed-run-table-on",
+        "--table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-qualified-dense-delta-removed-demo-object-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-qualified-dense-delta",
+        "demo",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-qualified-dense-delta-removed-demo-object-table-off",
+        "--object-table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-qualified-dense-delta-removed-demo-object-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-qualified-dense-delta",
+        "demo",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-qualified-dense-delta-removed-demo-object-table-on",
+        "--object-table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-qualified-dense-delta-removed-demo-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-qualified-dense-delta",
+        "demo",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-qualified-dense-delta-removed-demo-table-off",
+        "--table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-qualified-dense-delta-removed-demo-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-qualified-dense-delta",
+        "demo",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/probes-qualified-dense-delta-removed-demo-table-on",
+        "--table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-qualified-dense-delta-removed-inspect-object-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-qualified-dense-delta",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-probes-qualified-dense-delta",
+        "--object-table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-qualified-dense-delta-removed-inspect-object-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-qualified-dense-delta",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-probes-qualified-dense-delta",
+        "--object-table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-qualified-dense-delta-removed-inspect-table-off",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-qualified-dense-delta",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-probes-qualified-dense-delta",
+        "--table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    },
+    {
+      "name": "probes-qualified-dense-delta-removed-inspect-table-on",
+      "command": [
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/policy-store-probes-qualified-dense-delta",
+        "inspect",
+        "/tmp/transaction-components-indexed-final.G99aAx/verification/features/store-probes-qualified-dense-delta",
+        "--table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "cc87774b69d64ce9285d7a8fb72215277971f03283e3e56dd56017b6fa5bb833"
+    }
+  ],
+  "profiles": [
+    {
+      "name": "default",
+      "features": null,
+      "test_harnesses": [
+        {
+          "passed": 18,
+          "failed": 0,
+          "ignored": 2
+        }
+      ],
+      "dependency_isolation": {
+        "engine/logging/zero.rs": true,
+        "engine/logging/redo.rs": true,
+        "engine/logging/undo.rs": true,
+        "finder/indexed.rs": true,
+        "finder/stream_selection.rs": true,
+        "finder/scan.rs": true,
+        "addressing/naming/monotonic.rs": true,
+        "addressing/naming/qualified.rs": true,
+        "addressing/resolver/sparse.rs": true,
+        "addressing/resolver/dense.rs": true,
+        "logging/encoding/whole.rs": true,
+        "logging/encoding/delta.rs": true
+      },
+      "compiled_policy_sources": [
+        "engine/logging/zero.rs",
+        "finder/indexed.rs",
+        "finder/stream_selection.rs"
+      ],
+      "depinfo_sha256": "c82cc7cc6b7fef8d34bd26418d0514e9181edd62c6e9c0534dda64b1b5bd04c0",
+      "matched": true,
+      "binary_sha256": "17c55e689b7bbbd8999f15b18695cf9c37a09dce756e922ddfb997fce691058e"
+    },
+    {
+      "name": "comparison",
+      "features": "comparison",
+      "test_harnesses": [
+        {
+          "passed": 19,
+          "failed": 0,
+          "ignored": 2
+        },
+        {
+          "passed": 9,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 6,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 5,
+          "failed": 0,
+          "ignored": 0
+        }
+      ],
+      "dependency_isolation": {
+        "engine/logging/zero.rs": true,
+        "engine/logging/redo.rs": true,
+        "engine/logging/undo.rs": true,
+        "finder/indexed.rs": true,
+        "finder/stream_selection.rs": true,
+        "finder/scan.rs": true,
+        "addressing/naming/monotonic.rs": true,
+        "addressing/naming/qualified.rs": true,
+        "addressing/resolver/sparse.rs": true,
+        "addressing/resolver/dense.rs": true,
+        "logging/encoding/whole.rs": true,
+        "logging/encoding/delta.rs": true
+      },
+      "compiled_policy_sources": [
+        "engine/logging/zero.rs",
+        "engine/logging/redo.rs",
+        "engine/logging/undo.rs",
+        "finder/indexed.rs",
+        "finder/stream_selection.rs",
+        "addressing/naming/monotonic.rs",
+        "addressing/naming/qualified.rs",
+        "addressing/resolver/sparse.rs",
+        "addressing/resolver/dense.rs",
+        "logging/encoding/whole.rs",
+        "logging/encoding/delta.rs"
+      ],
+      "depinfo_sha256": "aa7ab4dacce348bdd0b56bc9aad84e5c6dc608689340c21810d26aeb7b5102cf",
+      "matched": true,
+      "binary_sha256": "d1d0dadd84022295f177f000659dc3580f594e13a2944aa230ee141295d8b0c1"
+    },
+    {
+      "name": "zero-indexed",
+      "features": "logging-zero,object-table-indexed",
+      "test_harnesses": [
+        {
+          "passed": 18,
+          "failed": 0,
+          "ignored": 2
+        }
+      ],
+      "dependency_isolation": {
+        "engine/logging/zero.rs": true,
+        "engine/logging/redo.rs": true,
+        "engine/logging/undo.rs": true,
+        "finder/indexed.rs": true,
+        "finder/stream_selection.rs": true,
+        "finder/scan.rs": true,
+        "addressing/naming/monotonic.rs": true,
+        "addressing/naming/qualified.rs": true,
+        "addressing/resolver/sparse.rs": true,
+        "addressing/resolver/dense.rs": true,
+        "logging/encoding/whole.rs": true,
+        "logging/encoding/delta.rs": true
+      },
+      "compiled_policy_sources": [
+        "engine/logging/zero.rs",
+        "finder/indexed.rs",
+        "finder/stream_selection.rs"
+      ],
+      "depinfo_sha256": "f4ea2701cf6d556b0c1645d3489d173dc30cd7d3d51a3104b5b14e9e7374859f",
+      "matched": true,
+      "binary_sha256": "6776067f68650832dacfa9ae81ce359826a981e18d90aef1a0efc0ed31b4e887"
+    },
+    {
+      "name": "redo-indexed",
+      "features": "logging-redo,object-table-indexed",
+      "test_harnesses": [
+        {
+          "passed": 18,
+          "failed": 0,
+          "ignored": 2
+        }
+      ],
+      "dependency_isolation": {
+        "engine/logging/zero.rs": true,
+        "engine/logging/redo.rs": true,
+        "engine/logging/undo.rs": true,
+        "finder/indexed.rs": true,
+        "finder/stream_selection.rs": true,
+        "finder/scan.rs": true,
+        "addressing/naming/monotonic.rs": true,
+        "addressing/naming/qualified.rs": true,
+        "addressing/resolver/sparse.rs": true,
+        "addressing/resolver/dense.rs": true,
+        "logging/encoding/whole.rs": true,
+        "logging/encoding/delta.rs": true
+      },
+      "compiled_policy_sources": [
+        "engine/logging/redo.rs",
+        "finder/indexed.rs",
+        "finder/stream_selection.rs"
+      ],
+      "depinfo_sha256": "988d39e83272cfb94d037d9ddce5bea56e91de9ecf7ef65142935b3800532e13",
+      "matched": true,
+      "binary_sha256": "e990ff7c11d8387b9bbca1464a11ff0b06b4d4f52cbd35a16c2fed46e7f8d315"
+    },
+    {
+      "name": "undo-indexed",
+      "features": "logging-undo,object-table-indexed",
+      "test_harnesses": [
+        {
+          "passed": 19,
+          "failed": 0,
+          "ignored": 2
+        }
+      ],
+      "dependency_isolation": {
+        "engine/logging/zero.rs": true,
+        "engine/logging/redo.rs": true,
+        "engine/logging/undo.rs": true,
+        "finder/indexed.rs": true,
+        "finder/stream_selection.rs": true,
+        "finder/scan.rs": true,
+        "addressing/naming/monotonic.rs": true,
+        "addressing/naming/qualified.rs": true,
+        "addressing/resolver/sparse.rs": true,
+        "addressing/resolver/dense.rs": true,
+        "logging/encoding/whole.rs": true,
+        "logging/encoding/delta.rs": true
+      },
+      "compiled_policy_sources": [
+        "engine/logging/undo.rs",
+        "finder/indexed.rs",
+        "finder/stream_selection.rs"
+      ],
+      "depinfo_sha256": "0dfccfb9700869f70a66f033524571dc196feef843fec0b4f7954394e682127c",
+      "matched": true,
+      "binary_sha256": "1591fc15591bfc4cab19bfcae845f4c218871eaf078127f7a258c631f4301835"
+    },
+    {
+      "name": "probes-monotonic-sparse-whole",
+      "features": "logging-zero,object-table-indexed,probe-policies,naming-monotonic,resolver-sparse,encoding-whole",
+      "test_harnesses": [
+        {
+          "passed": 18,
+          "failed": 0,
+          "ignored": 2
+        },
+        {
+          "passed": 6,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 4,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 3,
+          "failed": 0,
+          "ignored": 0
+        }
+      ],
+      "dependency_isolation": {
+        "engine/logging/zero.rs": true,
+        "engine/logging/redo.rs": true,
+        "engine/logging/undo.rs": true,
+        "finder/indexed.rs": true,
+        "finder/stream_selection.rs": true,
+        "finder/scan.rs": true,
+        "addressing/naming/monotonic.rs": true,
+        "addressing/naming/qualified.rs": true,
+        "addressing/resolver/sparse.rs": true,
+        "addressing/resolver/dense.rs": true,
+        "logging/encoding/whole.rs": true,
+        "logging/encoding/delta.rs": true
+      },
+      "compiled_policy_sources": [
+        "engine/logging/zero.rs",
+        "finder/indexed.rs",
+        "finder/stream_selection.rs",
+        "addressing/naming/monotonic.rs",
+        "addressing/resolver/sparse.rs",
+        "logging/encoding/whole.rs"
+      ],
+      "depinfo_sha256": "118e49fb9c9f7e082e84d0b6f27afdf182db17307a18b5ed100ee61f1e8220f9",
+      "matched": true,
+      "binary_sha256": "f8ac2506b30a7d3456db74055e18b6024e3636315e3fecd05f66d344250c4b7f"
+    },
+    {
+      "name": "probes-monotonic-sparse-delta",
+      "features": "logging-zero,object-table-indexed,probe-policies,naming-monotonic,resolver-sparse,encoding-delta",
+      "test_harnesses": [
+        {
+          "passed": 18,
+          "failed": 0,
+          "ignored": 2
+        },
+        {
+          "passed": 8,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 4,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 3,
+          "failed": 0,
+          "ignored": 0
+        }
+      ],
+      "dependency_isolation": {
+        "engine/logging/zero.rs": true,
+        "engine/logging/redo.rs": true,
+        "engine/logging/undo.rs": true,
+        "finder/indexed.rs": true,
+        "finder/stream_selection.rs": true,
+        "finder/scan.rs": true,
+        "addressing/naming/monotonic.rs": true,
+        "addressing/naming/qualified.rs": true,
+        "addressing/resolver/sparse.rs": true,
+        "addressing/resolver/dense.rs": true,
+        "logging/encoding/whole.rs": true,
+        "logging/encoding/delta.rs": true
+      },
+      "compiled_policy_sources": [
+        "engine/logging/zero.rs",
+        "finder/indexed.rs",
+        "finder/stream_selection.rs",
+        "addressing/naming/monotonic.rs",
+        "addressing/resolver/sparse.rs",
+        "logging/encoding/delta.rs"
+      ],
+      "depinfo_sha256": "5a8790024d70f2482ad3af50cf0c4d207246c002bdabdb4a7a7327f6145ad1ab",
+      "matched": true,
+      "binary_sha256": "cf219b259afb06d3964ed9d4c8163fa8ff8eaf51f9add0cddd167a120ae04e13"
+    },
+    {
+      "name": "probes-monotonic-dense-whole",
+      "features": "logging-zero,object-table-indexed,probe-policies,naming-monotonic,resolver-dense,encoding-whole",
+      "test_harnesses": [
+        {
+          "passed": 18,
+          "failed": 0,
+          "ignored": 2
+        },
+        {
+          "passed": 6,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 4,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 3,
+          "failed": 0,
+          "ignored": 0
+        }
+      ],
+      "dependency_isolation": {
+        "engine/logging/zero.rs": true,
+        "engine/logging/redo.rs": true,
+        "engine/logging/undo.rs": true,
+        "finder/indexed.rs": true,
+        "finder/stream_selection.rs": true,
+        "finder/scan.rs": true,
+        "addressing/naming/monotonic.rs": true,
+        "addressing/naming/qualified.rs": true,
+        "addressing/resolver/sparse.rs": true,
+        "addressing/resolver/dense.rs": true,
+        "logging/encoding/whole.rs": true,
+        "logging/encoding/delta.rs": true
+      },
+      "compiled_policy_sources": [
+        "engine/logging/zero.rs",
+        "finder/indexed.rs",
+        "finder/stream_selection.rs",
+        "addressing/naming/monotonic.rs",
+        "addressing/resolver/dense.rs",
+        "logging/encoding/whole.rs"
+      ],
+      "depinfo_sha256": "f67ef9dad61e6bb07bad742db31849f8f909219343df462c878da0e9828f707e",
+      "matched": true,
+      "binary_sha256": "2fbe1f209c361c1fc9702aaa3d335f1984f5f52c315559892508305732ef3c27"
+    },
+    {
+      "name": "probes-monotonic-dense-delta",
+      "features": "logging-zero,object-table-indexed,probe-policies,naming-monotonic,resolver-dense,encoding-delta",
+      "test_harnesses": [
+        {
+          "passed": 18,
+          "failed": 0,
+          "ignored": 2
+        },
+        {
+          "passed": 8,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 4,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 3,
+          "failed": 0,
+          "ignored": 0
+        }
+      ],
+      "dependency_isolation": {
+        "engine/logging/zero.rs": true,
+        "engine/logging/redo.rs": true,
+        "engine/logging/undo.rs": true,
+        "finder/indexed.rs": true,
+        "finder/stream_selection.rs": true,
+        "finder/scan.rs": true,
+        "addressing/naming/monotonic.rs": true,
+        "addressing/naming/qualified.rs": true,
+        "addressing/resolver/sparse.rs": true,
+        "addressing/resolver/dense.rs": true,
+        "logging/encoding/whole.rs": true,
+        "logging/encoding/delta.rs": true
+      },
+      "compiled_policy_sources": [
+        "engine/logging/zero.rs",
+        "finder/indexed.rs",
+        "finder/stream_selection.rs",
+        "addressing/naming/monotonic.rs",
+        "addressing/resolver/dense.rs",
+        "logging/encoding/delta.rs"
+      ],
+      "depinfo_sha256": "c6c1174f6f0177728ce57440b310f3e50120ec69d4503142691d0b7fee8ec3ac",
+      "matched": true,
+      "binary_sha256": "37632f10f473050720250864bc4b6bd0a7e92d794632447018dadf57a36b1ada"
+    },
+    {
+      "name": "probes-qualified-sparse-whole",
+      "features": "logging-zero,object-table-indexed,probe-policies,naming-qualified,resolver-sparse,encoding-whole",
+      "test_harnesses": [
+        {
+          "passed": 18,
+          "failed": 0,
+          "ignored": 2
+        },
+        {
+          "passed": 6,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 4,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 3,
+          "failed": 0,
+          "ignored": 0
+        }
+      ],
+      "dependency_isolation": {
+        "engine/logging/zero.rs": true,
+        "engine/logging/redo.rs": true,
+        "engine/logging/undo.rs": true,
+        "finder/indexed.rs": true,
+        "finder/stream_selection.rs": true,
+        "finder/scan.rs": true,
+        "addressing/naming/monotonic.rs": true,
+        "addressing/naming/qualified.rs": true,
+        "addressing/resolver/sparse.rs": true,
+        "addressing/resolver/dense.rs": true,
+        "logging/encoding/whole.rs": true,
+        "logging/encoding/delta.rs": true
+      },
+      "compiled_policy_sources": [
+        "engine/logging/zero.rs",
+        "finder/indexed.rs",
+        "finder/stream_selection.rs",
+        "addressing/naming/qualified.rs",
+        "addressing/resolver/sparse.rs",
+        "logging/encoding/whole.rs"
+      ],
+      "depinfo_sha256": "d180bf704b869b5d2accf9a20d7205be15a31743c1dde999f7677056a79fefdf",
+      "matched": true,
+      "binary_sha256": "3f1936d7c0f55c799753eb3c0f404255cb1c17e21d8d5d7a184b6bdf27e56621"
+    },
+    {
+      "name": "probes-qualified-sparse-delta",
+      "features": "logging-zero,object-table-indexed,probe-policies,naming-qualified,resolver-sparse,encoding-delta",
+      "test_harnesses": [
+        {
+          "passed": 18,
+          "failed": 0,
+          "ignored": 2
+        },
+        {
+          "passed": 8,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 4,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 3,
+          "failed": 0,
+          "ignored": 0
+        }
+      ],
+      "dependency_isolation": {
+        "engine/logging/zero.rs": true,
+        "engine/logging/redo.rs": true,
+        "engine/logging/undo.rs": true,
+        "finder/indexed.rs": true,
+        "finder/stream_selection.rs": true,
+        "finder/scan.rs": true,
+        "addressing/naming/monotonic.rs": true,
+        "addressing/naming/qualified.rs": true,
+        "addressing/resolver/sparse.rs": true,
+        "addressing/resolver/dense.rs": true,
+        "logging/encoding/whole.rs": true,
+        "logging/encoding/delta.rs": true
+      },
+      "compiled_policy_sources": [
+        "engine/logging/zero.rs",
+        "finder/indexed.rs",
+        "finder/stream_selection.rs",
+        "addressing/naming/qualified.rs",
+        "addressing/resolver/sparse.rs",
+        "logging/encoding/delta.rs"
+      ],
+      "depinfo_sha256": "8c62ef9303aadbc6df68219b07b0373f11903449944ec5599167631b2bd66633",
+      "matched": true,
+      "binary_sha256": "42a5210eb08da526b9ad4970cf520f5bf84de2a9419c8c129f0e3a1671b4762b"
+    },
+    {
+      "name": "probes-qualified-dense-whole",
+      "features": "logging-zero,object-table-indexed,probe-policies,naming-qualified,resolver-dense,encoding-whole",
+      "test_harnesses": [
+        {
+          "passed": 18,
+          "failed": 0,
+          "ignored": 2
+        },
+        {
+          "passed": 6,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 4,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 3,
+          "failed": 0,
+          "ignored": 0
+        }
+      ],
+      "dependency_isolation": {
+        "engine/logging/zero.rs": true,
+        "engine/logging/redo.rs": true,
+        "engine/logging/undo.rs": true,
+        "finder/indexed.rs": true,
+        "finder/stream_selection.rs": true,
+        "finder/scan.rs": true,
+        "addressing/naming/monotonic.rs": true,
+        "addressing/naming/qualified.rs": true,
+        "addressing/resolver/sparse.rs": true,
+        "addressing/resolver/dense.rs": true,
+        "logging/encoding/whole.rs": true,
+        "logging/encoding/delta.rs": true
+      },
+      "compiled_policy_sources": [
+        "engine/logging/zero.rs",
+        "finder/indexed.rs",
+        "finder/stream_selection.rs",
+        "addressing/naming/qualified.rs",
+        "addressing/resolver/dense.rs",
+        "logging/encoding/whole.rs"
+      ],
+      "depinfo_sha256": "c0df17b6f03051a9983b9bfd5bb129f23e95c0b8ebafa2ea6ed8bd60e79395d2",
+      "matched": true,
+      "binary_sha256": "a8a0148bdcda9469d8de9ade2c782b3885a709810e09a8b5c65b97ed14fdcdc8"
+    },
+    {
+      "name": "probes-qualified-dense-delta",
+      "features": "logging-zero,object-table-indexed,probe-policies,naming-qualified,resolver-dense,encoding-delta",
+      "test_harnesses": [
+        {
+          "passed": 18,
+          "failed": 0,
+          "ignored": 2
+        },
+        {
+          "passed": 8,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 4,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 3,
+          "failed": 0,
+          "ignored": 0
+        }
+      ],
+      "dependency_isolation": {
+        "engine/logging/zero.rs": true,
+        "engine/logging/redo.rs": true,
+        "engine/logging/undo.rs": true,
+        "finder/indexed.rs": true,
+        "finder/stream_selection.rs": true,
+        "finder/scan.rs": true,
+        "addressing/naming/monotonic.rs": true,
+        "addressing/naming/qualified.rs": true,
+        "addressing/resolver/sparse.rs": true,
+        "addressing/resolver/dense.rs": true,
+        "logging/encoding/whole.rs": true,
+        "logging/encoding/delta.rs": true
+      },
+      "compiled_policy_sources": [
+        "engine/logging/zero.rs",
+        "finder/indexed.rs",
+        "finder/stream_selection.rs",
+        "addressing/naming/qualified.rs",
+        "addressing/resolver/dense.rs",
+        "logging/encoding/delta.rs"
+      ],
+      "depinfo_sha256": "d270cc293453c22fe05fd644bc3eda8c0b8f114a4c6f1046a74ad88e31d3cf91",
+      "matched": true,
+      "binary_sha256": "5be4409c406cfc37dfea26ce78ae4e16e3664e0f48f38d350b6fe36cf7a1c2a9"
+    }
+  ],
+  "refusals": [
+    {
+      "name": "none",
+      "matched": true
+    },
+    {
+      "name": "no-finder",
+      "matched": true
+    },
+    {
+      "name": "no-logging",
+      "matched": true
+    },
+    {
+      "name": "two-logging",
+      "matched": true
+    },
+    {
+      "name": "removed-scan-feature",
+      "matched": true
+    },
+    {
+      "name": "two-naming",
+      "matched": true
+    },
+    {
+      "name": "two-resolver",
+      "matched": true
+    },
+    {
+      "name": "two-encoding",
+      "matched": true
+    },
+    {
+      "name": "missing-probes",
+      "matched": true
+    },
+    {
+      "name": "missing-probe-marker",
+      "matched": true
+    },
+    {
+      "name": "zero-indexed-logging-redo",
+      "matched": true
+    },
+    {
+      "name": "zero-indexed-logging-undo",
+      "matched": true
+    },
+    {
+      "name": "redo-indexed-logging-zero",
+      "matched": true
+    },
+    {
+      "name": "redo-indexed-logging-undo",
+      "matched": true
+    },
+    {
+      "name": "undo-indexed-logging-zero",
+      "matched": true
+    },
+    {
+      "name": "undo-indexed-logging-redo",
+      "matched": true
+    },
+    {
+      "name": "default-removed-run-object-table-off",
+      "matched": true
+    },
+    {
+      "name": "default-removed-run-object-table-on",
+      "matched": true
+    },
+    {
+      "name": "default-removed-run-table-off",
+      "matched": true
+    },
+    {
+      "name": "default-removed-run-table-on",
+      "matched": true
+    },
+    {
+      "name": "default-removed-demo-object-table-off",
+      "matched": true
+    },
+    {
+      "name": "default-removed-demo-object-table-on",
+      "matched": true
+    },
+    {
+      "name": "default-removed-demo-table-off",
+      "matched": true
+    },
+    {
+      "name": "default-removed-demo-table-on",
+      "matched": true
+    },
+    {
+      "name": "default-removed-inspect-object-table-off",
+      "matched": true
+    },
+    {
+      "name": "default-removed-inspect-object-table-on",
+      "matched": true
+    },
+    {
+      "name": "default-removed-inspect-table-off",
+      "matched": true
+    },
+    {
+      "name": "default-removed-inspect-table-on",
+      "matched": true
+    },
+    {
+      "name": "comparison-removed-run-object-table-off",
+      "matched": true
+    },
+    {
+      "name": "comparison-removed-run-object-table-on",
+      "matched": true
+    },
+    {
+      "name": "comparison-removed-run-table-off",
+      "matched": true
+    },
+    {
+      "name": "comparison-removed-run-table-on",
+      "matched": true
+    },
+    {
+      "name": "comparison-removed-demo-object-table-off",
+      "matched": true
+    },
+    {
+      "name": "comparison-removed-demo-object-table-on",
+      "matched": true
+    },
+    {
+      "name": "comparison-removed-demo-table-off",
+      "matched": true
+    },
+    {
+      "name": "comparison-removed-demo-table-on",
+      "matched": true
+    },
+    {
+      "name": "comparison-removed-inspect-object-table-off",
+      "matched": true
+    },
+    {
+      "name": "comparison-removed-inspect-object-table-on",
+      "matched": true
+    },
+    {
+      "name": "comparison-removed-inspect-table-off",
+      "matched": true
+    },
+    {
+      "name": "comparison-removed-inspect-table-on",
+      "matched": true
+    },
+    {
+      "name": "zero-indexed-removed-run-object-table-off",
+      "matched": true
+    },
+    {
+      "name": "zero-indexed-removed-run-object-table-on",
+      "matched": true
+    },
+    {
+      "name": "zero-indexed-removed-run-table-off",
+      "matched": true
+    },
+    {
+      "name": "zero-indexed-removed-run-table-on",
+      "matched": true
+    },
+    {
+      "name": "zero-indexed-removed-demo-object-table-off",
+      "matched": true
+    },
+    {
+      "name": "zero-indexed-removed-demo-object-table-on",
+      "matched": true
+    },
+    {
+      "name": "zero-indexed-removed-demo-table-off",
+      "matched": true
+    },
+    {
+      "name": "zero-indexed-removed-demo-table-on",
+      "matched": true
+    },
+    {
+      "name": "zero-indexed-removed-inspect-object-table-off",
+      "matched": true
+    },
+    {
+      "name": "zero-indexed-removed-inspect-object-table-on",
+      "matched": true
+    },
+    {
+      "name": "zero-indexed-removed-inspect-table-off",
+      "matched": true
+    },
+    {
+      "name": "zero-indexed-removed-inspect-table-on",
+      "matched": true
+    },
+    {
+      "name": "redo-indexed-removed-run-object-table-off",
+      "matched": true
+    },
+    {
+      "name": "redo-indexed-removed-run-object-table-on",
+      "matched": true
+    },
+    {
+      "name": "redo-indexed-removed-run-table-off",
+      "matched": true
+    },
+    {
+      "name": "redo-indexed-removed-run-table-on",
+      "matched": true
+    },
+    {
+      "name": "redo-indexed-removed-demo-object-table-off",
+      "matched": true
+    },
+    {
+      "name": "redo-indexed-removed-demo-object-table-on",
+      "matched": true
+    },
+    {
+      "name": "redo-indexed-removed-demo-table-off",
+      "matched": true
+    },
+    {
+      "name": "redo-indexed-removed-demo-table-on",
+      "matched": true
+    },
+    {
+      "name": "redo-indexed-removed-inspect-object-table-off",
+      "matched": true
+    },
+    {
+      "name": "redo-indexed-removed-inspect-object-table-on",
+      "matched": true
+    },
+    {
+      "name": "redo-indexed-removed-inspect-table-off",
+      "matched": true
+    },
+    {
+      "name": "redo-indexed-removed-inspect-table-on",
+      "matched": true
+    },
+    {
+      "name": "undo-indexed-removed-run-object-table-off",
+      "matched": true
+    },
+    {
+      "name": "undo-indexed-removed-run-object-table-on",
+      "matched": true
+    },
+    {
+      "name": "undo-indexed-removed-run-table-off",
+      "matched": true
+    },
+    {
+      "name": "undo-indexed-removed-run-table-on",
+      "matched": true
+    },
+    {
+      "name": "undo-indexed-removed-demo-object-table-off",
+      "matched": true
+    },
+    {
+      "name": "undo-indexed-removed-demo-object-table-on",
+      "matched": true
+    },
+    {
+      "name": "undo-indexed-removed-demo-table-off",
+      "matched": true
+    },
+    {
+      "name": "undo-indexed-removed-demo-table-on",
+      "matched": true
+    },
+    {
+      "name": "undo-indexed-removed-inspect-object-table-off",
+      "matched": true
+    },
+    {
+      "name": "undo-indexed-removed-inspect-object-table-on",
+      "matched": true
+    },
+    {
+      "name": "undo-indexed-removed-inspect-table-off",
+      "matched": true
+    },
+    {
+      "name": "undo-indexed-removed-inspect-table-on",
+      "matched": true
+    },
+    {
+      "name": "probes-monotonic-sparse-whole-removed-run-object-table-off",
+      "matched": true
+    },
+    {
+      "name": "probes-monotonic-sparse-whole-removed-run-object-table-on",
+      "matched": true
+    },
+    {
+      "name": "probes-monotonic-sparse-whole-removed-run-table-off",
+      "matched": true
+    },
+    {
+      "name": "probes-monotonic-sparse-whole-removed-run-table-on",
+      "matched": true
+    },
+    {
+      "name": "probes-monotonic-sparse-whole-removed-demo-object-table-off",
+      "matched": true
+    },
+    {
+      "name": "probes-monotonic-sparse-whole-removed-demo-object-table-on",
+      "matched": true
+    },
+    {
+      "name": "probes-monotonic-sparse-whole-removed-demo-table-off",
+      "matched": true
+    },
+    {
+      "name": "probes-monotonic-sparse-whole-removed-demo-table-on",
+      "matched": true
+    },
+    {
+      "name": "probes-monotonic-sparse-whole-removed-inspect-object-table-off",
+      "matched": true
+    },
+    {
+      "name": "probes-monotonic-sparse-whole-removed-inspect-object-table-on",
+      "matched": true
+    },
+    {
+      "name": "probes-monotonic-sparse-whole-removed-inspect-table-off",
+      "matched": true
+    },
+    {
+      "name": "probes-monotonic-sparse-whole-removed-inspect-table-on",
+      "matched": true
+    },
+    {
+      "name": "probes-monotonic-sparse-delta-removed-run-object-table-off",
+      "matched": true
+    },
+    {
+      "name": "probes-monotonic-sparse-delta-removed-run-object-table-on",
+      "matched": true
+    },
+    {
+      "name": "probes-monotonic-sparse-delta-removed-run-table-off",
+      "matched": true
+    },
+    {
+      "name": "probes-monotonic-sparse-delta-removed-run-table-on",
+      "matched": true
+    },
+    {
+      "name": "probes-monotonic-sparse-delta-removed-demo-object-table-off",
+      "matched": true
+    },
+    {
+      "name": "probes-monotonic-sparse-delta-removed-demo-object-table-on",
+      "matched": true
+    },
+    {
+      "name": "probes-monotonic-sparse-delta-removed-demo-table-off",
+      "matched": true
+    },
+    {
+      "name": "probes-monotonic-sparse-delta-removed-demo-table-on",
+      "matched": true
+    },
+    {
+      "name": "probes-monotonic-sparse-delta-removed-inspect-object-table-off",
+      "matched": true
+    },
+    {
+      "name": "probes-monotonic-sparse-delta-removed-inspect-object-table-on",
+      "matched": true
+    },
+    {
+      "name": "probes-monotonic-sparse-delta-removed-inspect-table-off",
+      "matched": true
+    },
+    {
+      "name": "probes-monotonic-sparse-delta-removed-inspect-table-on",
+      "matched": true
+    },
+    {
+      "name": "probes-monotonic-dense-whole-removed-run-object-table-off",
+      "matched": true
+    },
+    {
+      "name": "probes-monotonic-dense-whole-removed-run-object-table-on",
+      "matched": true
+    },
+    {
+      "name": "probes-monotonic-dense-whole-removed-run-table-off",
+      "matched": true
+    },
+    {
+      "name": "probes-monotonic-dense-whole-removed-run-table-on",
+      "matched": true
+    },
+    {
+      "name": "probes-monotonic-dense-whole-removed-demo-object-table-off",
+      "matched": true
+    },
+    {
+      "name": "probes-monotonic-dense-whole-removed-demo-object-table-on",
+      "matched": true
+    },
+    {
+      "name": "probes-monotonic-dense-whole-removed-demo-table-off",
+      "matched": true
+    },
+    {
+      "name": "probes-monotonic-dense-whole-removed-demo-table-on",
+      "matched": true
+    },
+    {
+      "name": "probes-monotonic-dense-whole-removed-inspect-object-table-off",
+      "matched": true
+    },
+    {
+      "name": "probes-monotonic-dense-whole-removed-inspect-object-table-on",
+      "matched": true
+    },
+    {
+      "name": "probes-monotonic-dense-whole-removed-inspect-table-off",
+      "matched": true
+    },
+    {
+      "name": "probes-monotonic-dense-whole-removed-inspect-table-on",
+      "matched": true
+    },
+    {
+      "name": "probes-monotonic-dense-delta-removed-run-object-table-off",
+      "matched": true
+    },
+    {
+      "name": "probes-monotonic-dense-delta-removed-run-object-table-on",
+      "matched": true
+    },
+    {
+      "name": "probes-monotonic-dense-delta-removed-run-table-off",
+      "matched": true
+    },
+    {
+      "name": "probes-monotonic-dense-delta-removed-run-table-on",
+      "matched": true
+    },
+    {
+      "name": "probes-monotonic-dense-delta-removed-demo-object-table-off",
+      "matched": true
+    },
+    {
+      "name": "probes-monotonic-dense-delta-removed-demo-object-table-on",
+      "matched": true
+    },
+    {
+      "name": "probes-monotonic-dense-delta-removed-demo-table-off",
+      "matched": true
+    },
+    {
+      "name": "probes-monotonic-dense-delta-removed-demo-table-on",
+      "matched": true
+    },
+    {
+      "name": "probes-monotonic-dense-delta-removed-inspect-object-table-off",
+      "matched": true
+    },
+    {
+      "name": "probes-monotonic-dense-delta-removed-inspect-object-table-on",
+      "matched": true
+    },
+    {
+      "name": "probes-monotonic-dense-delta-removed-inspect-table-off",
+      "matched": true
+    },
+    {
+      "name": "probes-monotonic-dense-delta-removed-inspect-table-on",
+      "matched": true
+    },
+    {
+      "name": "probes-qualified-sparse-whole-removed-run-object-table-off",
+      "matched": true
+    },
+    {
+      "name": "probes-qualified-sparse-whole-removed-run-object-table-on",
+      "matched": true
+    },
+    {
+      "name": "probes-qualified-sparse-whole-removed-run-table-off",
+      "matched": true
+    },
+    {
+      "name": "probes-qualified-sparse-whole-removed-run-table-on",
+      "matched": true
+    },
+    {
+      "name": "probes-qualified-sparse-whole-removed-demo-object-table-off",
+      "matched": true
+    },
+    {
+      "name": "probes-qualified-sparse-whole-removed-demo-object-table-on",
+      "matched": true
+    },
+    {
+      "name": "probes-qualified-sparse-whole-removed-demo-table-off",
+      "matched": true
+    },
+    {
+      "name": "probes-qualified-sparse-whole-removed-demo-table-on",
+      "matched": true
+    },
+    {
+      "name": "probes-qualified-sparse-whole-removed-inspect-object-table-off",
+      "matched": true
+    },
+    {
+      "name": "probes-qualified-sparse-whole-removed-inspect-object-table-on",
+      "matched": true
+    },
+    {
+      "name": "probes-qualified-sparse-whole-removed-inspect-table-off",
+      "matched": true
+    },
+    {
+      "name": "probes-qualified-sparse-whole-removed-inspect-table-on",
+      "matched": true
+    },
+    {
+      "name": "probes-qualified-sparse-delta-removed-run-object-table-off",
+      "matched": true
+    },
+    {
+      "name": "probes-qualified-sparse-delta-removed-run-object-table-on",
+      "matched": true
+    },
+    {
+      "name": "probes-qualified-sparse-delta-removed-run-table-off",
+      "matched": true
+    },
+    {
+      "name": "probes-qualified-sparse-delta-removed-run-table-on",
+      "matched": true
+    },
+    {
+      "name": "probes-qualified-sparse-delta-removed-demo-object-table-off",
+      "matched": true
+    },
+    {
+      "name": "probes-qualified-sparse-delta-removed-demo-object-table-on",
+      "matched": true
+    },
+    {
+      "name": "probes-qualified-sparse-delta-removed-demo-table-off",
+      "matched": true
+    },
+    {
+      "name": "probes-qualified-sparse-delta-removed-demo-table-on",
+      "matched": true
+    },
+    {
+      "name": "probes-qualified-sparse-delta-removed-inspect-object-table-off",
+      "matched": true
+    },
+    {
+      "name": "probes-qualified-sparse-delta-removed-inspect-object-table-on",
+      "matched": true
+    },
+    {
+      "name": "probes-qualified-sparse-delta-removed-inspect-table-off",
+      "matched": true
+    },
+    {
+      "name": "probes-qualified-sparse-delta-removed-inspect-table-on",
+      "matched": true
+    },
+    {
+      "name": "probes-qualified-dense-whole-removed-run-object-table-off",
+      "matched": true
+    },
+    {
+      "name": "probes-qualified-dense-whole-removed-run-object-table-on",
+      "matched": true
+    },
+    {
+      "name": "probes-qualified-dense-whole-removed-run-table-off",
+      "matched": true
+    },
+    {
+      "name": "probes-qualified-dense-whole-removed-run-table-on",
+      "matched": true
+    },
+    {
+      "name": "probes-qualified-dense-whole-removed-demo-object-table-off",
+      "matched": true
+    },
+    {
+      "name": "probes-qualified-dense-whole-removed-demo-object-table-on",
+      "matched": true
+    },
+    {
+      "name": "probes-qualified-dense-whole-removed-demo-table-off",
+      "matched": true
+    },
+    {
+      "name": "probes-qualified-dense-whole-removed-demo-table-on",
+      "matched": true
+    },
+    {
+      "name": "probes-qualified-dense-whole-removed-inspect-object-table-off",
+      "matched": true
+    },
+    {
+      "name": "probes-qualified-dense-whole-removed-inspect-object-table-on",
+      "matched": true
+    },
+    {
+      "name": "probes-qualified-dense-whole-removed-inspect-table-off",
+      "matched": true
+    },
+    {
+      "name": "probes-qualified-dense-whole-removed-inspect-table-on",
+      "matched": true
+    },
+    {
+      "name": "probes-qualified-dense-delta-removed-run-object-table-off",
+      "matched": true
+    },
+    {
+      "name": "probes-qualified-dense-delta-removed-run-object-table-on",
+      "matched": true
+    },
+    {
+      "name": "probes-qualified-dense-delta-removed-run-table-off",
+      "matched": true
+    },
+    {
+      "name": "probes-qualified-dense-delta-removed-run-table-on",
+      "matched": true
+    },
+    {
+      "name": "probes-qualified-dense-delta-removed-demo-object-table-off",
+      "matched": true
+    },
+    {
+      "name": "probes-qualified-dense-delta-removed-demo-object-table-on",
+      "matched": true
+    },
+    {
+      "name": "probes-qualified-dense-delta-removed-demo-table-off",
+      "matched": true
+    },
+    {
+      "name": "probes-qualified-dense-delta-removed-demo-table-on",
+      "matched": true
+    },
+    {
+      "name": "probes-qualified-dense-delta-removed-inspect-object-table-off",
+      "matched": true
+    },
+    {
+      "name": "probes-qualified-dense-delta-removed-inspect-object-table-on",
+      "matched": true
+    },
+    {
+      "name": "probes-qualified-dense-delta-removed-inspect-table-off",
+      "matched": true
+    },
+    {
+      "name": "probes-qualified-dense-delta-removed-inspect-table-on",
+      "matched": true
+    }
+  ],
+  "history_checks": [
+    {
+      "profile": "zero-indexed",
+      "history": "redo",
+      "matched": true,
+      "files_unchanged": true
+    },
+    {
+      "profile": "zero-indexed",
+      "history": "undo",
+      "matched": true,
+      "files_unchanged": true
+    },
+    {
+      "profile": "zero-indexed",
+      "history": "mixed",
+      "matched": true,
+      "files_unchanged": true
+    },
+    {
+      "profile": "redo-indexed",
+      "history": "zero",
+      "matched": true,
+      "files_unchanged": true
+    },
+    {
+      "profile": "redo-indexed",
+      "history": "undo",
+      "matched": true,
+      "files_unchanged": true
+    },
+    {
+      "profile": "redo-indexed",
+      "history": "mixed",
+      "matched": true,
+      "files_unchanged": true
+    },
+    {
+      "profile": "undo-indexed",
+      "history": "zero",
+      "matched": true,
+      "files_unchanged": true
+    },
+    {
+      "profile": "undo-indexed",
+      "history": "redo",
+      "matched": true,
+      "files_unchanged": true
+    },
+    {
+      "profile": "undo-indexed",
+      "history": "mixed",
+      "matched": true,
+      "files_unchanged": true
+    }
+  ],
+  "comparison": {
+    "matched": true,
+    "rows": [
+      {
+        "phase": "commit",
+        "logging": "zero",
+        "object_table": "indexed",
+        "operations": "8",
+        "elapsed_ns": "204670",
+        "data_bytes": "1280",
+        "value_log_bytes": "0",
+        "metadata_log_bytes": "3200",
+        "syncs": "32",
+        "read_bytes": "49280",
+        "scanned_records": "584",
+        "finder_candidates": "440",
+        "direct_reads": "32",
+        "resident_entries": "2"
+      },
+      {
+        "phase": "lookup",
+        "logging": "zero",
+        "object_table": "indexed",
+        "operations": "100",
+        "elapsed_ns": "25510",
+        "data_bytes": "0",
+        "value_log_bytes": "0",
+        "metadata_log_bytes": "0",
+        "syncs": "0",
+        "read_bytes": "8000",
+        "scanned_records": "0",
+        "finder_candidates": "0",
+        "direct_reads": "100",
+        "resident_entries": "2"
+      },
+      {
+        "phase": "abort",
+        "logging": "zero",
+        "object_table": "indexed",
+        "operations": "1",
+        "elapsed_ns": "42430",
+        "data_bytes": "160",
+        "value_log_bytes": "0",
+        "metadata_log_bytes": "320",
+        "syncs": "3",
+        "read_bytes": "11040",
+        "scanned_records": "136",
+        "finder_candidates": "90",
+        "direct_reads": "2",
+        "resident_entries": "2"
+      },
+      {
+        "phase": "commit",
+        "logging": "redo",
+        "object_table": "indexed",
+        "operations": "8",
+        "elapsed_ns": "188709",
+        "data_bytes": "1280",
+        "value_log_bytes": "1280",
+        "metadata_log_bytes": "3200",
+        "syncs": "32",
+        "read_bytes": "49280",
+        "scanned_records": "584",
+        "finder_candidates": "440",
+        "direct_reads": "32",
+        "resident_entries": "2"
+      },
+      {
+        "phase": "lookup",
+        "logging": "redo",
+        "object_table": "indexed",
+        "operations": "100",
+        "elapsed_ns": "25560",
+        "data_bytes": "0",
+        "value_log_bytes": "0",
+        "metadata_log_bytes": "0",
+        "syncs": "0",
+        "read_bytes": "8000",
+        "scanned_records": "0",
+        "finder_candidates": "0",
+        "direct_reads": "100",
+        "resident_entries": "2"
+      },
+      {
+        "phase": "abort",
+        "logging": "redo",
+        "object_table": "indexed",
+        "operations": "1",
+        "elapsed_ns": "35430",
+        "data_bytes": "0",
+        "value_log_bytes": "160",
+        "metadata_log_bytes": "320",
+        "syncs": "2",
+        "read_bytes": "10240",
+        "scanned_records": "126",
+        "finder_candidates": "90",
+        "direct_reads": "2",
+        "resident_entries": "2"
+      },
+      {
+        "phase": "commit",
+        "logging": "undo",
+        "object_table": "indexed",
+        "operations": "8",
+        "elapsed_ns": "67030",
+        "data_bytes": "1280",
+        "value_log_bytes": "1280",
+        "metadata_log_bytes": "3200",
+        "syncs": "32",
+        "read_bytes": "11520",
+        "scanned_records": "112",
+        "finder_candidates": "80",
+        "direct_reads": "32",
+        "resident_entries": "2"
+      },
+      {
+        "phase": "lookup",
+        "logging": "undo",
+        "object_table": "indexed",
+        "operations": "100",
+        "elapsed_ns": "26470",
+        "data_bytes": "0",
+        "value_log_bytes": "0",
+        "metadata_log_bytes": "0",
+        "syncs": "0",
+        "read_bytes": "8000",
+        "scanned_records": "0",
+        "finder_candidates": "0",
+        "direct_reads": "100",
+        "resident_entries": "2"
+      },
+      {
+        "phase": "abort",
+        "logging": "undo",
+        "object_table": "indexed",
+        "operations": "1",
+        "elapsed_ns": "8440",
+        "data_bytes": "320",
+        "value_log_bytes": "160",
+        "metadata_log_bytes": "320",
+        "syncs": "4",
+        "read_bytes": "1280",
+        "scanned_records": "14",
+        "finder_candidates": "10",
+        "direct_reads": "2",
+        "resident_entries": "2"
+      }
+    ]
+  },
+  "lock_unchanged": true,
+  "matched": true
+}

@@ -1,0 +1,66 @@
+{
+  "inputs": {
+    "crates/wasmtime/src/runtime/module.rs": "64d6b964836f425ddcafb219c738992466410ab0d84e38ef300d9a897c492ecb",
+    "crates/wasmtime/src/runtime/transaction/state.rs": "9dee892ee85402d476ff70fd0065c4073bdb06d35359159bd258a503d9cd5ef7",
+    "crates/wasmtime/src/runtime/transaction/region_runtime.rs": "7a2d3993b0bddcad4074ef1eea53a631dd38acbc50a0c6ac083a06f138bb0645",
+    "Cargo.lock": "5d6c80a53a08f63f062efce840896e2d045babb86951f1b4554c6b73b05df1f3"
+  },
+  "commands": [
+    {
+      "name": "minimal-mvcc",
+      "command": [
+        "cargo",
+        "build",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--no-default-features",
+        "--features",
+        "std,runtime,cranelift,gc,gc-null,wat,transaction-cc-strict-2pl,transaction-mvcc",
+        "--offline",
+        "--locked",
+        "-j4"
+      ],
+      "returncode": 0,
+      "log_sha256": "d8b566b96ddbe58fc6e48d0fe15594b30fb0b79ee7477c191f266ec92f36dde2"
+    },
+    {
+      "name": "minimal-single",
+      "command": [
+        "cargo",
+        "build",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--no-default-features",
+        "--features",
+        "std,runtime,cranelift,gc,gc-null,wat,transaction-cc-strict-2pl",
+        "--offline",
+        "--locked",
+        "-j4"
+      ],
+      "returncode": 0,
+      "log_sha256": "6dc232854fd852445f83a09f2735acd22c065d2b3a0073366e2d151aff663715"
+    },
+    {
+      "name": "transaction-off",
+      "command": [
+        "cargo",
+        "build",
+        "-p",
+        "wasmtime",
+        "--lib",
+        "--no-default-features",
+        "--features",
+        "std,runtime,cranelift,gc,gc-null,wat",
+        "--offline",
+        "--locked",
+        "-j4"
+      ],
+      "returncode": 0,
+      "log_sha256": "620efae6df247a9c0fc5a0e49c84c5755fca0ec6898b8b6a8e2c54513543eb57"
+    }
+  ],
+  "inputs_unchanged": true,
+  "matched": true
+}

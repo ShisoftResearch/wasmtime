@@ -1,0 +1,16 @@
+{
+  "source_commit": "938010b33957118ddcbc72b457ece44f276586ab",
+  "inputs_match_commit": true,
+  "verified_inputs": {
+    "experiments/transaction-components/offset-store/Cargo.toml": "5badad58c3950d18e7710b1237c4f279a1c9c80e59e368c814e0a7fff7551e83",
+    "experiments/transaction-components/offset-store/Cargo.lock": "d062e811787d8db6c607725268346465ee78aa726e26d55ee0b1ae8f56bf0cba",
+    "experiments/transaction-components/offset-store/verify.py": "2222b94a2985c2cc224dcca18cb9fbbac2b40b513390d5aa0f76b518d39e1b3c",
+    "experiments/transaction-components/offset-store/examples/relocate.rs": "02aedee991ca9a01880d140ebb2e68114f4d0da031ef57b9c589780f36a5c5a9",
+    "experiments/transaction-components/offset-store/src/addressing/mod.rs": "2fe389816e9fb2cecf7093fb7e16db0cc794843191b9159de0fd8f82f9b304d1",
+    "experiments/transaction-components/offset-store/src/addressing/object_table.rs": "69f16d1f66b74b0ee94f987353ef6bab938c864f84699df38259190b230e6607",
+    "experiments/transaction-components/offset-store/src/addressing/offset.rs": "26a05ffba9ec67de5bdc13d5d0197e4ac56a6999345b32696ee1c20ebced7d58",
+    "experiments/transaction-components/offset-store/src/lib.rs": "e5b4b321d79e70634e730153bbd089b8792811c1bac06ab64af9b5c62028b125",
+    "experiments/transaction-components/offset-store/src/storage.rs": "bdd18dedce79aa02b3feb422d704b2943d68ec43880cf504d7f224c75fc76fd9",
+    "experiments/transaction-components/offset-store/tests/collector.rs": "551c47c1614738103ee4c764332ffb57f0d3a68d8e9ad9e8dc88608627a75ddd"
+  }
+}

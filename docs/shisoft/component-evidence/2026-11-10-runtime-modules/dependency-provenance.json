@@ -1,0 +1,14 @@
+{
+  "worktree": {
+    "head": "55e3986c29930e61d8306194df7acc8cbc558dff",
+    "tracked_diff_sha256": "2668679c36ce6f82ad6af91d7d8da2fa31396a948a156d966c1ffc6ce968e326"
+  },
+  "wasm-tools": {
+    "head": "048b5f89b4a1801ce24a7c2b470cc15d48d9ec2c",
+    "tracked_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "inherited_cargo_config": {
+    "path": "/home/shisoft/Dropbox/Code/Research/wasmtime/.cargo/config.toml",
+    "sha256": "5ced2530103aed9f419b5bf9a6e55f6215dcf9ba8cdd57afad290a44ed75482d"
+  }
+}

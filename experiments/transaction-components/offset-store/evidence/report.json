@@ -1,0 +1,591 @@
+{
+  "inputs": {
+    "Cargo.toml": "5badad58c3950d18e7710b1237c4f279a1c9c80e59e368c814e0a7fff7551e83",
+    "Cargo.lock": "d062e811787d8db6c607725268346465ee78aa726e26d55ee0b1ae8f56bf0cba",
+    "verify.py": "2222b94a2985c2cc224dcca18cb9fbbac2b40b513390d5aa0f76b518d39e1b3c",
+    "examples/relocate.rs": "02aedee991ca9a01880d140ebb2e68114f4d0da031ef57b9c589780f36a5c5a9",
+    "src/addressing/mod.rs": "2fe389816e9fb2cecf7093fb7e16db0cc794843191b9159de0fd8f82f9b304d1",
+    "src/addressing/object_table.rs": "69f16d1f66b74b0ee94f987353ef6bab938c864f84699df38259190b230e6607",
+    "src/addressing/offset.rs": "26a05ffba9ec67de5bdc13d5d0197e4ac56a6999345b32696ee1c20ebced7d58",
+    "src/lib.rs": "e5b4b321d79e70634e730153bbd089b8792811c1bac06ab64af9b5c62028b125",
+    "src/storage.rs": "bdd18dedce79aa02b3feb422d704b2943d68ec43880cf504d7f224c75fc76fd9",
+    "tests/collector.rs": "551c47c1614738103ee4c764332ffb57f0d3a68d8e9ad9e8dc88608627a75ddd"
+  },
+  "commands": [
+    {
+      "name": "cargo-version",
+      "command": [
+        "cargo",
+        "--version"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "ffaa6868afa1ecd521f385e5a52e88f8c76ad2565e9ab432fdf708ecf664409a"
+    },
+    {
+      "name": "rustc-version",
+      "command": [
+        "rustc",
+        "-Vv"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "61663754b5ed916b4d1e642b188f84803e92d6d0a8672b64d0daaa91ac293a5a"
+    },
+    {
+      "name": "default-tests",
+      "command": [
+        "cargo",
+        "test",
+        "--manifest-path",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/offset-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--",
+        "--test-threads=4",
+        "--nocapture"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "5a22c30e6612559572a224cd20faa3f3d664ba4999813026b3237ba8a9be1628",
+      "tests": {
+        "passed": 13,
+        "failed": 0,
+        "ignored": 1
+      }
+    },
+    {
+      "name": "default-build",
+      "command": [
+        "cargo",
+        "build",
+        "--manifest-path",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/offset-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--lib",
+        "--message-format=json"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "1749b0d7bac0c13f97e62cb67d32d448b3fb50d8e42b83bf4c3fa4784dc7176c"
+    },
+    {
+      "name": "offset-tests",
+      "command": [
+        "cargo",
+        "test",
+        "--manifest-path",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/offset-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "address-offset",
+        "--",
+        "--test-threads=4",
+        "--nocapture"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "423c854ba6965a3f8b44f8341cfc5dc9498bbb94f822673dd46c7a7e20a4067b",
+      "tests": {
+        "passed": 13,
+        "failed": 0,
+        "ignored": 1
+      }
+    },
+    {
+      "name": "offset-build",
+      "command": [
+        "cargo",
+        "build",
+        "--manifest-path",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/offset-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "address-offset",
+        "--lib",
+        "--message-format=json"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "912eeda6781c34ba934ebda395a07f4c08b0518b79640a60b43adb825f9377a4"
+    },
+    {
+      "name": "offset-example",
+      "command": [
+        "cargo",
+        "run",
+        "--manifest-path",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/offset-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "address-offset",
+        "--example",
+        "relocate",
+        "--",
+        "/home/shisoft/.cache/transaction-offset-store/2026-11-10-reviewed/offset-store"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "6501636cf4cb5dda95435d8bc8d3c1add7228be821eac2d9ae91624428cbf787"
+    },
+    {
+      "name": "table-tests",
+      "command": [
+        "cargo",
+        "test",
+        "--manifest-path",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/offset-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "address-object-table",
+        "--",
+        "--test-threads=4",
+        "--nocapture"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "0306d1c55a564fd57cf43c3cfe2747efaa1e0d851380e6cff9506f472fed7ec6",
+      "tests": {
+        "passed": 13,
+        "failed": 0,
+        "ignored": 1
+      }
+    },
+    {
+      "name": "table-build",
+      "command": [
+        "cargo",
+        "build",
+        "--manifest-path",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/offset-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "address-object-table",
+        "--lib",
+        "--message-format=json"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "dc29e3ec5a4bb8ed765493302790e5839dfe3a452bd6782208c962a3cefc36c7"
+    },
+    {
+      "name": "table-example",
+      "command": [
+        "cargo",
+        "run",
+        "--manifest-path",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/offset-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "address-object-table",
+        "--example",
+        "relocate",
+        "--",
+        "/home/shisoft/.cache/transaction-offset-store/2026-11-10-reviewed/table-store"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "f53647ef2f72653ea570c18e470434f00b0c8b9f21738ee20fe7749e7505ef52"
+    },
+    {
+      "name": "comparison-tests",
+      "command": [
+        "cargo",
+        "test",
+        "--manifest-path",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/offset-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "comparison",
+        "--",
+        "--test-threads=4",
+        "--nocapture"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "28e0c629a48840726ef2ad16f5eadbfbf37725bd2f46e2e6afc59b92ff4c9dd3",
+      "tests": {
+        "passed": 26,
+        "failed": 0,
+        "ignored": 1
+      }
+    },
+    {
+      "name": "comparison-build",
+      "command": [
+        "cargo",
+        "build",
+        "--manifest-path",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/offset-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "comparison",
+        "--lib",
+        "--message-format=json"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "d46017262f774784e6dfece4148ae202a88f5e3fe8851f11838ea2babfc0de18"
+    },
+    {
+      "name": "offset-small-tests",
+      "command": [
+        "cargo",
+        "test",
+        "--manifest-path",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/offset-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "address-offset,small-test-extents",
+        "--",
+        "--test-threads=4",
+        "--nocapture"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "19cabb56c32836e0da1e275722fbddea0bd3c974fc83b69b4c0ee98dbc5baa73",
+      "tests": {
+        "passed": 13,
+        "failed": 0,
+        "ignored": 1
+      }
+    },
+    {
+      "name": "offset-small-build",
+      "command": [
+        "cargo",
+        "build",
+        "--manifest-path",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/offset-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "address-offset,small-test-extents",
+        "--lib",
+        "--message-format=json"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "3c0fb21f62927ec1526e199f01fee9b5f0f2cc98450f123f9246db7cebb9b4ce"
+    },
+    {
+      "name": "table-small-tests",
+      "command": [
+        "cargo",
+        "test",
+        "--manifest-path",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/offset-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "address-object-table,small-test-extents",
+        "--",
+        "--test-threads=4",
+        "--nocapture"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "19d78dd88704067942af5a971a5fe35fb69b40ab3856918ae007aefe7c52e69e",
+      "tests": {
+        "passed": 13,
+        "failed": 0,
+        "ignored": 1
+      }
+    },
+    {
+      "name": "table-small-build",
+      "command": [
+        "cargo",
+        "build",
+        "--manifest-path",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/offset-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "address-object-table,small-test-extents",
+        "--lib",
+        "--message-format=json"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "bdcba3164345fdc3f27c399c42960dd26df2f5a40f02bb12c5b9c16f4413e700"
+    },
+    {
+      "name": "comparison-small-tests",
+      "command": [
+        "cargo",
+        "test",
+        "--manifest-path",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/offset-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "comparison,small-test-extents",
+        "--",
+        "--test-threads=4",
+        "--nocapture"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "63309a35602594c418b00ecdac9b9f06ddc09740693a55c8a2c91a54377a9922",
+      "tests": {
+        "passed": 26,
+        "failed": 0,
+        "ignored": 1
+      }
+    },
+    {
+      "name": "comparison-small-build",
+      "command": [
+        "cargo",
+        "build",
+        "--manifest-path",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/offset-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "comparison,small-test-extents",
+        "--lib",
+        "--message-format=json"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "433d6ba99b2d079796d33031f90ac2bce7423591ab573d9d9b06897b605f489b"
+    },
+    {
+      "name": "reject-missing",
+      "command": [
+        "cargo",
+        "check",
+        "--manifest-path",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/offset-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features"
+      ],
+      "returncode": 101,
+      "expected": 101,
+      "matched": true,
+      "log_sha256": "8698ede39cb529241ec7f9b4e0ea7ae430e6de86f0919ce267d32b8192f51cc1"
+    },
+    {
+      "name": "reject-conflicting",
+      "command": [
+        "cargo",
+        "check",
+        "--manifest-path",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/offset-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "address-offset,address-object-table"
+      ],
+      "returncode": 101,
+      "expected": 101,
+      "matched": true,
+      "log_sha256": "858f3d619d2657e83070aec69e4fb803082faac6c754da956cd06c82d6fe0c18"
+    },
+    {
+      "name": "table-has-no-rewrite-export",
+      "command": [
+        "rustc",
+        "--edition=2024",
+        "--emit=metadata",
+        "/home/shisoft/.cache/transaction-offset-store/2026-11-10-reviewed/rewrite_contract.rs",
+        "--extern",
+        "transaction_offset_store=/home/shisoft/.cache/transaction-offset-store/2026-11-10-reviewed/target/debug/build/transaction-offset-store/2ea482c5ceb11007/out/libtransaction_offset_store-2ea482c5ceb11007.rmeta",
+        "-L",
+        "dependency=/home/shisoft/.cache/transaction-offset-store/2026-11-10-reviewed/target/debug/build/transaction-offset-store/2ea482c5ceb11007/out",
+        "-o",
+        "/home/shisoft/.cache/transaction-offset-store/2026-11-10-reviewed/no-export.rmeta"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "ae01be0b0836f7c128c0460a998529a4f84ccef53d9e8528266ac3d6324cfbf8"
+    },
+    {
+      "name": "table-does-not-implement-rewriter",
+      "command": [
+        "rustc",
+        "--edition=2024",
+        "--emit=metadata",
+        "/home/shisoft/.cache/transaction-offset-store/2026-11-10-reviewed/rewrite_contract.rs",
+        "--extern",
+        "transaction_offset_store=/home/shisoft/.cache/transaction-offset-store/2026-11-10-reviewed/target/debug/build/transaction-offset-store/2049dffe0d6689d5/out/libtransaction_offset_store-2049dffe0d6689d5.rmeta",
+        "-L",
+        "dependency=/home/shisoft/.cache/transaction-offset-store/2026-11-10-reviewed/target/debug/build/transaction-offset-store/2049dffe0d6689d5/out",
+        "-o",
+        "/home/shisoft/.cache/transaction-offset-store/2026-11-10-reviewed/no-impl.rmeta"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "15be1da23b4445bff9c3d8008b6d5710bd7eaefeef624c49406d98c750866bb2"
+    },
+    {
+      "name": "offset-plan-implements-rewriter",
+      "command": [
+        "rustc",
+        "--edition=2024",
+        "--emit=metadata",
+        "/home/shisoft/.cache/transaction-offset-store/2026-11-10-reviewed/rewrite_contract.rs",
+        "--extern",
+        "transaction_offset_store=/home/shisoft/.cache/transaction-offset-store/2026-11-10-reviewed/target/debug/build/transaction-offset-store/2049dffe0d6689d5/out/libtransaction_offset_store-2049dffe0d6689d5.rmeta",
+        "-L",
+        "dependency=/home/shisoft/.cache/transaction-offset-store/2026-11-10-reviewed/target/debug/build/transaction-offset-store/2049dffe0d6689d5/out",
+        "-o",
+        "/home/shisoft/.cache/transaction-offset-store/2026-11-10-reviewed/offset-impl.rmeta"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "profiles": [
+    {
+      "name": "default",
+      "module_checks": {
+        "offset": true,
+        "object_table": true
+      },
+      "depinfo_sha256": "b27e3865e37ca789c4e06fdacd4c08ee944cd37ec6d4989640912090a8c7d760",
+      "tests": {
+        "passed": 13,
+        "failed": 0,
+        "ignored": 1
+      },
+      "matched": true
+    },
+    {
+      "name": "offset",
+      "module_checks": {
+        "offset": true,
+        "object_table": true
+      },
+      "depinfo_sha256": "3ea9976b5863e49f5511a063f24aa78e04c04121298edd501ad68861408c04b1",
+      "tests": {
+        "passed": 13,
+        "failed": 0,
+        "ignored": 1
+      },
+      "matched": true
+    },
+    {
+      "name": "table",
+      "module_checks": {
+        "offset": true,
+        "object_table": true
+      },
+      "depinfo_sha256": "333fe7aca09fa56a6cf9acced9a6b784c7ab717ae71063807fd34ed66d2747c5",
+      "tests": {
+        "passed": 13,
+        "failed": 0,
+        "ignored": 1
+      },
+      "matched": true
+    },
+    {
+      "name": "comparison",
+      "module_checks": {
+        "offset": true,
+        "object_table": true
+      },
+      "depinfo_sha256": "34d8b92132e80f5b5cf2d527bbec4e7fb25fdeac9bd56ba2940ef8ced4290108",
+      "tests": {
+        "passed": 26,
+        "failed": 0,
+        "ignored": 1
+      },
+      "matched": true
+    },
+    {
+      "name": "offset-small",
+      "module_checks": {
+        "offset": true,
+        "object_table": true
+      },
+      "depinfo_sha256": "c44704c488b941deb747c1a813cd5d0dc5001c12c2b547114278cf2e92975501",
+      "tests": {
+        "passed": 13,
+        "failed": 0,
+        "ignored": 1
+      },
+      "matched": true
+    },
+    {
+      "name": "table-small",
+      "module_checks": {
+        "offset": true,
+        "object_table": true
+      },
+      "depinfo_sha256": "9d78aaa27088e3fb5fbbe578e712da1d4ce7f836ea27ecd9c744b3956278bb93",
+      "tests": {
+        "passed": 13,
+        "failed": 0,
+        "ignored": 1
+      },
+      "matched": true
+    },
+    {
+      "name": "comparison-small",
+      "module_checks": {
+        "offset": true,
+        "object_table": true
+      },
+      "depinfo_sha256": "1ff21320fddccc238b0e7a27e05f69ac8bc76b98b90bd181409cd3200098e815",
+      "tests": {
+        "passed": 26,
+        "failed": 0,
+        "ignored": 1
+      },
+      "matched": true
+    }
+  ],
+  "inputs_unchanged": true,
+  "matched": true
+}

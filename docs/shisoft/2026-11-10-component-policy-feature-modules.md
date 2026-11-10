@@ -1,5 +1,10 @@
 # Policy modules and compile-time selection
 
+Historical report for `69faf64c43`. Live scan lookup has since been removed;
+see the [current policy package](../../experiments/transaction-components/policy-store/README.md)
+and [direct offset collector harness](../../experiments/transaction-components/offset-store/README.md).
+The frozen results below describe the earlier implementation.
+
 Implementation committed as `69faf64c43` in
 `explore/logging-addressing-2026-11-09`, on top of `b1823af6ed`.
 The exploration backend is now an independent, dependency-free Cargo package.
