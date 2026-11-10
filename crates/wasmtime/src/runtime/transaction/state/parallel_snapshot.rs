@@ -1,0 +1,327 @@
+//! Concurrent immutable E tracing with a volatile worker frontier.
+//!
+//! Only the Store thread publishes. The coordinator protects the captured E
+//! sources until all workers join and the shared F seal commits.
+
+use super::*;
+use crate::runtime::transaction::durable_gc::{ReadBudget, ScanRead};
+use core::sync::atomic::{AtomicBool, Ordering};
+use std::collections::VecDeque;
+use std::sync::{Condvar, Mutex};
+use std::thread::{self, JoinHandle};
+
+const WORKER_READ_BUDGET: ReadBudget = ReadBudget {
+    bytes: 64 * 1024,
+    work: 256,
+};
+
+#[derive(Debug)]
+pub(super) struct ParallelTrace {
+    queue: Arc<MarkQueue>,
+    job: Option<JoinHandle<Result<BTreeSet<u64>>>>,
+    marks: Option<alloc::collections::btree_set::IntoIter<u64>>,
+    mark_count: u64,
+}
+
+impl ParallelTrace {
+    fn start(
+        view: &RetainedGraphView,
+        reader: persist::GcPageReader,
+        roots: GcPageRef,
+        count: u64,
+    ) -> Result<Self> {
+        let queue = Arc::new(MarkQueue {
+            #[cfg(all(test, feature = "cranelift", feature = "wat", unix))]
+            probe: tests::take_probe(),
+            ..Default::default()
+        });
+        let work = queue.clone();
+        let view = view.for_parallel_worker();
+        let job = thread::Builder::new()
+            .name("wasmtime-persistent-gc".into())
+            .spawn(move || mark_snapshot(&work, &view, reader, roots, count))?;
+        Ok(Self {
+            queue,
+            job: Some(job),
+            marks: None,
+            mark_count: 0,
+        })
+    }
+
+    fn is_running(&self) -> bool {
+        self.job.as_ref().is_some_and(|job| !job.is_finished())
+    }
+
+    fn collect_result(&mut self, wait: bool) -> Result<bool> {
+        if !wait && self.is_running() {
+            return Ok(false);
+        }
+        if let Some(job) = self.job.take() {
+            let marks = job
+                .join()
+                .map_err(|_| crate::format_err!("parallel GC coordinator panicked"))??;
+            self.mark_count = marks.len() as u64;
+            self.marks = Some(marks.into_iter());
+        }
+        Ok(true)
+    }
+}
+
+impl Drop for ParallelTrace {
+    fn drop(&mut self) {
+        // Workers only borrow their own read views, but the Store owns source
+        // admission and storage attachment. Join before either can be dropped.
+        if let Some(job) = self.job.take() {
+            self.queue.cancel();
+            let _ = job.join();
+        }
+    }
+}
+
+#[derive(Debug, Default)]
+struct MarkQueue {
+    state: Mutex<QueueState>,
+    wake: Condvar,
+    cancelled: AtomicBool,
+    #[cfg(all(test, feature = "cranelift", feature = "wat", unix))]
+    probe: Option<Arc<tests::WorkerProbe>>,
+}
+
+#[derive(Debug, Default)]
+struct QueueState {
+    pending: VecDeque<u64>,
+    seen: BTreeSet<u64>,
+    active: usize,
+}
+
+impl MarkQueue {
+    fn cancelled(&self) -> bool {
+        self.cancelled.load(Ordering::Acquire)
+    }
+
+    fn cancel(&self) {
+        // Synchronize with the condition variable wait to avoid a lost wakeup.
+        let _state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        self.cancelled.store(true, Ordering::Release);
+        self.wake.notify_all();
+    }
+
+    fn discover(&self, object: u64) {
+        let mut state = self.state.lock().unwrap();
+        if state.seen.insert(object) {
+            state.pending.push_back(object);
+            self.wake.notify_one();
+        }
+    }
+
+    fn claim(&self) -> Option<u64> {
+        let mut state = self.state.lock().unwrap();
+        loop {
+            if self.cancelled() {
+                return None;
+            }
+            if let Some(object) = state.pending.pop_front() {
+                state.active += 1;
+                return Some(object);
+            }
+            if state.active == 0 {
+                return None;
+            }
+            state = self.wake.wait(state).unwrap();
+        }
+    }
+
+    fn finish(&self) {
+        let mut state = self.state.lock().unwrap();
+        state.active -= 1;
+        if state.active == 0 {
+            self.wake.notify_all();
+        }
+    }
+}
+
+fn mark_snapshot(
+    queue: &MarkQueue,
+    source: &RetainedGraphView,
+    mut reader: persist::GcPageReader,
+    roots: GcPageRef,
+    count: u64,
+) -> Result<BTreeSet<u64>> {
+    let mut cursor = 0;
+    while cursor < count && !queue.cancelled() {
+        let (page, at) = read_gc_blob_leaf(&mut reader, roots, cursor * 8)?;
+        let bytes = &page[at..];
+        ensure!(
+            !bytes.is_empty() && bytes.len() % 8 == 0,
+            "invalid parallel GC root page"
+        );
+        for root in bytes.chunks_exact(8) {
+            ensure!(cursor < count, "parallel GC root count mismatch");
+            queue.discover(u64::from_le_bytes(root.try_into().unwrap()));
+            cursor += 1;
+        }
+    }
+    let workers = thread::available_parallelism().map_or(2, |n| n.get().clamp(2, 4));
+    thread::scope(|scope| {
+        let mut jobs = Vec::with_capacity(workers);
+        for _ in 0..workers {
+            let view = source.for_parallel_worker();
+            let job = thread::Builder::new()
+                .name("wasmtime-persistent-marker".into())
+                .spawn_scoped(scope, move || {
+                    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        mark_worker(queue, view)
+                    }))
+                    .unwrap_or_else(|_| Err(crate::format_err!("parallel GC marker panicked")));
+                    if result.is_err() {
+                        queue.cancel();
+                    }
+                    result
+                });
+            match job {
+                Ok(job) => jobs.push(job),
+                Err(error) => {
+                    queue.cancel();
+                    return Err(error.into());
+                }
+            }
+        }
+        for job in jobs {
+            job.join()
+                .map_err(|_| crate::format_err!("parallel GC marker panicked"))??;
+        }
+        Ok::<(), crate::Error>(())
+    })?;
+    ensure!(!queue.cancelled(), "parallel GC tracing cancelled");
+    let mut state = queue.state.lock().unwrap();
+    ensure!(
+        state.pending.is_empty() && state.active == 0,
+        "parallel GC finished with outstanding work"
+    );
+    Ok(core::mem::take(&mut state.seen))
+}
+
+fn mark_worker(queue: &MarkQueue, mut view: RetainedGraphView) -> Result<()> {
+    while let Some(object) = queue.claim() {
+        #[cfg(all(test, feature = "cranelift", feature = "wat", unix))]
+        if let Some(probe) = &queue.probe {
+            probe.claimed(queue, object);
+        }
+        let mut cursor = 0;
+        loop {
+            if queue.cancelled() {
+                return Ok(());
+            }
+            let prepared = view.prepare_object(object, WORKER_READ_BUDGET)?;
+            if prepared.done {
+                break;
+            }
+            ensure!(
+                prepared.bytes > 0 || prepared.work > 0,
+                "parallel GC source preparation stalled"
+            );
+        }
+        let mut previous_target = None;
+        while !queue.cancelled() {
+            match view.edge_at(object, cursor, WORKER_READ_BUDGET)? {
+                ScanRead::Item {
+                    target,
+                    next_cursor,
+                    ..
+                } => {
+                    ensure!(next_cursor > cursor, "parallel GC edge cursor stalled");
+                    if let Some(child) = target
+                        && previous_target != Some(child)
+                    {
+                        queue.discover(child);
+                        previous_target = Some(child);
+                    }
+                    cursor = next_cursor;
+                }
+                ScanRead::End { .. } => break,
+                ScanRead::Yield => bail!("parallel GC edge exceeded its read budget"),
+            }
+        }
+        view.finish_worker_object(object);
+        // A worker remains active until every child has been published.
+        queue.finish();
+    }
+    Ok(())
+}
+
+impl TransactionState {
+    pub(crate) fn parallel_trace_waiting_report(
+        &self,
+        config: TransactionPersistentGcConfig,
+    ) -> Option<TransactionPersistentGcReport> {
+        config.max_slices?;
+        let cycle = self.paged_gc.as_ref()?;
+        if !cycle.parallel_trace.as_ref()?.is_running() {
+            return None;
+        }
+        // The prior call left E pinned and admission in its requested mode.
+        // A pending poll skips root collection, exclusive admission and MVCC rebase.
+        Some(TransactionPersistentGcReport {
+            transactions_allowed: cycle.interleave,
+            epoch: cycle.collector.epoch(),
+            marked_objects: cycle.collector.report().discovered,
+            ..Default::default()
+        })
+    }
+
+    pub(super) fn advance_parallel_trace(
+        &mut self,
+        cycle: &mut RuntimePagedGc,
+        config: TransactionPersistentGcConfig,
+        report: &mut TransactionPersistentGcReport,
+    ) -> Result<TraceStep> {
+        let (roots, count, _) = decode_paged_runtime_context(cycle.collector.context())?;
+        if cycle.parallel_trace.is_none() {
+            let source = cycle
+                .retained_view
+                .as_ref()
+                .context("parallel GC has no retained E")?;
+            cycle.parallel_trace = Some(ParallelTrace::start(
+                source,
+                self.durable_log.gc_page_reader()?,
+                roots,
+                count,
+            )?);
+            // A bounded caller gets an open admission boundary immediately.
+            if config.max_slices.is_some() {
+                report.slices += 1;
+                return Ok(TraceStep::Waiting);
+            }
+        }
+        let trace = cycle.parallel_trace.as_mut().unwrap();
+        if !trace.collect_result(config.max_slices.is_none())? {
+            return Ok(TraceStep::Waiting);
+        }
+        let marks = trace.marks.as_mut().context("parallel GC result missing")?;
+        let mut store = persist::TxGcPageStore::new(
+            &mut self.durable_log,
+            persist::PAGED_GC_STREAM,
+            cycle.collector.epoch(),
+            cycle.next_sequence,
+            cycle.next_txid,
+        )?;
+        for _ in 0..config.slice_work {
+            if cycle.collector.needs_flush() {
+                break;
+            }
+            let Some(id) = marks.next() else {
+                cycle
+                    .collector
+                    .finish_parallel_import(count, trace.mark_count)?;
+                cycle.parallel_trace = None;
+                break;
+            };
+            cycle.collector.import_parallel_mark(&mut store, id)?;
+        }
+        report.slices += 1;
+        Ok(TraceStep::Marked)
+    }
+}
+
+#[cfg(all(test, feature = "cranelift", feature = "wat", unix))]
+mod tests;

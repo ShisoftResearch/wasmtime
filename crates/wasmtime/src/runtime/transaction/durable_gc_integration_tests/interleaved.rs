@@ -1,5 +1,8 @@
 use super::*;
-use crate::{TransactionComponentConfig, TransactionStorageConfig, TransactionStorageMode};
+use crate::{
+    TransactionComponentConfig, TransactionPersistentCollector, TransactionStorageConfig,
+    TransactionStorageMode,
+};
 
 mod baseline;
 
@@ -294,7 +297,12 @@ fn interleaved_gc_commits_abort_promotion_identity_and_eventual_reclamation() ->
     Ok(())
 }
 
-fn crash_round(directory: &std::path::Path, round: u32, phase: &str) -> Result<()> {
+fn crash_round(
+    directory: &std::path::Path,
+    round: u32,
+    phase: &str,
+    collector: TransactionPersistentCollector,
+) -> Result<()> {
     let output = std::process::Command::new(std::env::current_exe()?)
         .args([
             "--exact",
@@ -305,6 +313,10 @@ fn crash_round(directory: &std::path::Path, round: u32, phase: &str) -> Result<(
         .env("WASMTIME_INTERLEAVED_GC_DIR", directory)
         .env("WASMTIME_INTERLEAVED_GC_ROUND", round.to_string())
         .env("WASMTIME_INTERLEAVED_GC_PHASE", phase)
+        .env(
+            "WASMTIME_INTERLEAVED_GC_PARALLEL",
+            if collector == TransactionPersistentCollector::ParallelSnapshot { "1" } else { "0" },
+        )
         .output()?;
     assert_eq!(
         output.status.code(),
@@ -431,6 +443,36 @@ fn reject_incompatible_gc_format(
     Ok(())
 }
 
+fn reject_swapped_collector_sidecar(
+    module: &Module,
+    directory: &std::path::Path,
+    open: &TransactionComponentConfig,
+) -> Result<()> {
+    let other = match open.persistent_collector {
+        TransactionPersistentCollector::RetainedGraph => {
+            TransactionPersistentCollector::ParallelSnapshot
+        }
+        TransactionPersistentCollector::ParallelSnapshot => {
+            TransactionPersistentCollector::RetainedGraph
+        }
+    };
+    if !other.is_available() {
+        return Ok(());
+    }
+    let path = directory.join("log.module");
+    let original = std::fs::read(&path)?;
+    let mut swapped = original.clone();
+    let tag = swapped.len() - module.wasm_bytecode().unwrap().len() - 1;
+    swapped[tag] = other.recovery_format();
+    std::fs::write(&path, swapped)?;
+    let mut wrong = open.clone();
+    wrong.persistent_collector = other;
+    let result = Store::new(module.engine(), ()).configure_transaction_components(module, &wrong);
+    std::fs::write(&path, original)?;
+    assert!(format!("{:#}", result.unwrap_err()).contains("durable GC mark format differs"));
+    Ok(())
+}
+
 #[test]
 #[ignore]
 fn interleaved_gc_crash_child() -> Result<()> {
@@ -439,12 +481,17 @@ fn interleaved_gc_crash_child() -> Result<()> {
     );
     let round: u32 = std::env::var("WASMTIME_INTERLEAVED_GC_ROUND")?.parse()?;
     let phase = std::env::var("WASMTIME_INTERLEAVED_GC_PHASE")?;
+    let parallel = std::env::var("WASMTIME_INTERLEAVED_GC_PARALLEL")? == "1";
+    let collector = if parallel {
+        TransactionPersistentCollector::ParallelSnapshot
+    } else {
+        TransactionPersistentCollector::RetainedGraph
+    };
     let (engine, module) = engine()?;
     let mut store = Store::new(&engine, ());
-    store.configure_transaction_components(
-        &module,
-        &file_profile(&directory, TransactionStorageMode::Open),
-    )?;
+    let mut open = file_profile(&directory, TransactionStorageMode::Open);
+    open.persistent_collector = collector;
+    store.configure_transaction_components(&module, &open)?;
     drive_open(&mut store)?;
     let instance = Instance::new(&mut store, &module, &[])?;
     instance
@@ -454,13 +501,34 @@ fn interleaved_gc_crash_child() -> Result<()> {
         .get_typed_func::<i32, ()>(&mut store, "set")?
         .call(&mut store, 500 + round as i32)?;
     let mut batches = 0;
+    let mut gc = increments();
+    if parallel && phase == "mark" {
+        // Interrupt a durable subset before the complete E certificate.
+        gc.slice_work = 1;
+        gc.metadata_work = 1;
+    }
     for _ in 0..100_000 {
-        let report = store.transaction_persistent_gc(increments())?;
+        let report = store.transaction_persistent_gc(gc)?;
         ensure!(!report.complete, "crash target missed before completion");
         batches += report.durable_batches;
         let (closing, sealed) = store.transaction_state().retained_gc_closing_for_test();
         let reached = match phase.as_str() {
+            "mark" if parallel => {
+                report.durable_batches > 0
+                    && report.transactions_allowed
+                    && (1..4).contains(&report.marked_objects)
+            }
             "mark" => batches > 0 && report.transactions_allowed,
+            "completed" => {
+                !closing
+                    && !sealed
+                    && store
+                        .transaction_state()
+                        .committed_gc_progress_for_test()
+                        .is_some_and(|(phase, _, _)| {
+                            phase == crate::runtime::transaction::durable_gc::GcPhase::Complete
+                        })
+            }
             "closing" => closing,
             "sealed" => sealed,
             _ => bail!("unknown child phase"),
@@ -468,6 +536,9 @@ fn interleaved_gc_crash_child() -> Result<()> {
         if reached {
             // No Store destructor or orderly storage teardown.
             std::process::exit(73);
+        }
+        if parallel {
+            std::thread::yield_now();
         }
     }
     bail!("crash target never reached")
@@ -488,19 +559,43 @@ fn interleaved_gc_crash_after_final_seal_preserves_latest_values() -> Result<()>
     crash_recovery("sealed", 1)
 }
 
+#[test]
+#[cfg(all(
+    feature = "transaction-gc-parallel",
+    not(feature = "transaction-gc-offset-moving")
+))]
+fn parallel_gc_recovers_partial_import_and_both_sides_of_final_seal() -> Result<()> {
+    for (phase, rounds) in [("mark", 2), ("completed", 1), ("closing", 1), ("sealed", 1)] {
+        crash_recovery_for(
+            phase,
+            rounds,
+            TransactionPersistentCollector::ParallelSnapshot,
+        )?;
+    }
+    Ok(())
+}
+
 fn crash_recovery(phase: &str, rounds: u32) -> Result<()> {
+    crash_recovery_for(phase, rounds, TransactionPersistentCollector::default())
+}
+
+fn crash_recovery_for(
+    phase: &str,
+    rounds: u32,
+    collector: TransactionPersistentCollector,
+) -> Result<()> {
     let directory = tempfile::tempdir()?;
-    let open = file_profile(directory.path(), TransactionStorageMode::Open);
+    let mut open = file_profile(directory.path(), TransactionStorageMode::Open);
+    open.persistent_collector = collector;
     let (engine, module) = engine()?;
     {
         let mut store = Store::new(&engine, ());
-        store.configure_transaction_components(
-            &module,
-            &file_profile(
-                directory.path(),
-                TransactionStorageMode::Create { log_blocks: 256 },
-            ),
-        )?;
+        let mut create = file_profile(
+            directory.path(),
+            TransactionStorageMode::Create { log_blocks: 256 },
+        );
+        create.persistent_collector = collector;
+        store.configure_transaction_components(&module, &create)?;
         let instance = Instance::new(&mut store, &module, &[])?;
         instance
             .get_typed_func::<i32, ()>(&mut store, "seed")?
@@ -508,7 +603,12 @@ fn crash_recovery(phase: &str, rounds: u32) -> Result<()> {
         assert_eq!(all_versions(&store)?.len(), 4);
     }
     for round in 0..rounds {
-        crash_round(directory.path(), round, phase)?;
+        crash_round(directory.path(), round, phase, collector)?;
+    }
+    if phase == "mark" {
+        // The selected PGC manifest has a durable subset. A same-Wasm
+        // sidecar from the other policy must never reinterpret those marks.
+        reject_swapped_collector_sidecar(&module, directory.path(), &open)?;
     }
     let mut store = Store::new(&engine, ());
     reject_incompatible_gc_format(&mut store, &module, directory.path(), &open)?;

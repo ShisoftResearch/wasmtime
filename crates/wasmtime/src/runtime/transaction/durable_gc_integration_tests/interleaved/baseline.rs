@@ -116,3 +116,100 @@ fn percentiles(samples: &mut [u128]) -> [u128; 3] {
     samples.sort_unstable();
     [50, 95, 100].map(|p| samples[(p * samples.len()).div_ceil(100) - 1])
 }
+
+#[cfg(all(
+    feature = "transaction-gc-retained",
+    feature = "transaction-gc-parallel",
+    not(feature = "transaction-address-offset")
+))]
+#[test]
+#[ignore = "manual object-table parallel versus retained latency comparison"]
+fn parallel_gc_latency_comparison() -> Result<()> {
+    let (engine, module) = engine()?;
+    for collector in [
+        TransactionPersistentCollector::RetainedGraph,
+        TransactionPersistentCollector::ParallelSnapshot,
+    ] {
+        for trial in 1..=3 {
+            let directory = tempfile::tempdir()?;
+            let mut profile = file_profile(
+                directory.path(),
+                TransactionStorageMode::Create { log_blocks: 256 },
+            );
+            profile.persistent_collector = collector;
+            let mut store = Store::new(&engine, ());
+            store.configure_transaction_components(&module, &profile)?;
+            let instance = Instance::new(&mut store, &module, &[])?;
+            instance
+                .get_typed_func::<i32, ()>(&mut store, "seed")?
+                .call(&mut store, 65_536)?;
+            let write = instance.get_typed_func::<i32, ()>(&mut store, "set")?;
+            let config = TransactionPersistentGcConfig {
+                interleave_transactions: true,
+                slice_bytes: 4096,
+                slice_work: 256,
+                slices_per_batch: 4,
+                max_slices: Some(1),
+                ..Default::default()
+            };
+            let mut exclusive_max = 0;
+            loop {
+                let start = Instant::now();
+                let report = store.transaction_persistent_gc(config)?;
+                let ns = start.elapsed().as_nanos();
+                if report.transactions_allowed {
+                    break;
+                }
+                exclusive_max = exclusive_max.max(ns);
+            }
+            // Give both policies one poll at the start of the same admitted
+            // window. Only the parallel worker can trace during guest calls.
+            let start = Instant::now();
+            assert!(
+                store
+                    .transaction_persistent_gc(config)?
+                    .transactions_allowed
+            );
+            let mut open_steps = vec![start.elapsed().as_nanos()];
+            let mut guest = Vec::new();
+            for value in 100..116 {
+                let start = Instant::now();
+                write.call(&mut store, value)?;
+                guest.push(start.elapsed().as_nanos());
+            }
+            let start = Instant::now();
+            let mut calls = 0;
+            loop {
+                let step = Instant::now();
+                let report = store.transaction_persistent_gc(config)?;
+                let ns = step.elapsed().as_nanos();
+                calls += 1;
+                if report.complete || !report.transactions_allowed {
+                    exclusive_max = exclusive_max.max(ns);
+                } else {
+                    open_steps.push(ns);
+                }
+                if report.complete {
+                    break;
+                }
+                ensure!(calls < 100_000, "comparison cycle stalled");
+                std::thread::yield_now();
+            }
+            let tail_ns = start.elapsed().as_nanos();
+            assert_eq!(result(&mut store, &instance, "value")?, 115);
+            println!(
+                "parallel_gc_latency {}",
+                serde_json::json!({
+                    "collector": format!("{collector:?}"),
+                    "trial": trial,
+                    "guest_ns": percentiles(&mut guest),
+                    "open_gc_step_ns": percentiles(&mut open_steps),
+                    "max_exclusive_step_ns": exclusive_max,
+                    "drain_ns": tail_ns,
+                    "drain_calls": calls,
+                })
+            );
+        }
+    }
+    Ok(())
+}

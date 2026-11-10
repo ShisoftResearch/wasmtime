@@ -48,6 +48,7 @@ impl CheckedModule {
         module: &Module,
         collector: TransactionPersistentCollector,
     ) -> Result<Self> {
+        collector.validate()?;
         ensure!(
             Engine::same(engine, module.engine()),
             "cross-engine persistent module"

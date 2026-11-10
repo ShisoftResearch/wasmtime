@@ -66,8 +66,8 @@ struct PreparingRecord {
 /// No live ObjectTable or MVCC lookup participates in any read.
 #[derive(Debug)]
 pub(crate) struct RetainedGraphView {
-    inventory: RetainedObjectInventory,
-    layouts: TypeLayoutRegistry,
+    inventory: Arc<RetainedObjectInventory>,
+    layouts: Arc<TypeLayoutRegistry>,
     source: Option<Arc<dyn MappedRegionSource>>,
     // Frames are metadata only. Keeping them avoids restarting a large CRC
     // when a partial array schedules a lower-ID child before its next slot.
@@ -96,8 +96,8 @@ impl RetainedGraphView {
             layout_entries,
             struct_trace_fields,
             inline_bytes_lower_bound: core::mem::size_of::<Self>()
-                - core::mem::size_of::<RetainedObjectInventory>()
                 + inventory.inline_bytes_lower_bound
+                + core::mem::size_of::<TypeLayoutRegistry>()
                 + self.prepared.len()
                     * (core::mem::size_of::<u64>() + core::mem::size_of::<PreparedRecord>())
                 + layout_entries
@@ -131,12 +131,28 @@ impl RetainedGraphView {
             "retained inventory has no mapped backing"
         );
         Ok(Self {
-            inventory,
-            layouts,
+            inventory: Arc::new(inventory),
+            layouts: Arc::new(layouts),
             source,
             prepared: BTreeMap::new(),
             preparing: None,
         })
+    }
+
+    #[cfg(feature = "transaction-gc-parallel")]
+    pub(crate) fn for_parallel_worker(&self) -> Self {
+        Self {
+            inventory: self.inventory.clone(),
+            layouts: self.layouts.clone(),
+            source: self.source.clone(),
+            prepared: BTreeMap::new(),
+            preparing: None,
+        }
+    }
+
+    #[cfg(feature = "transaction-gc-parallel")]
+    pub(crate) fn finish_worker_object(&mut self, object: u64) {
+        self.prepared.remove(&object);
     }
 
     pub(crate) fn contains(&self, object: u64) -> bool {

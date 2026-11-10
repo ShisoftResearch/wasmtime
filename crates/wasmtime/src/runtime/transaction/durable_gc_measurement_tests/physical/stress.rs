@@ -103,9 +103,10 @@ pub(in crate::runtime::transaction) fn multi_store(
                     .max()
                     .unwrap_or(0)
             });
-        store
-            .transaction_state_mut()
-            .prepare_durable_gc_recovery(&recovered)?;
+        store.transaction_state_mut().prepare_durable_gc_recovery(
+            &recovered,
+            checked.collector == crate::TransactionPersistentCollector::ParallelSnapshot,
+        )?;
         let required = store
             .transaction_state_mut()
             .durable_gc_recovery_required_roots()?;

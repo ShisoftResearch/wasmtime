@@ -176,6 +176,9 @@ impl<T> Store<T> {
             crate::TransactionPersistentCollector::RetainedGraph => {
                 self.inner.relocate_tracing_transaction_objects()
             }
+            crate::TransactionPersistentCollector::ParallelSnapshot => {
+                bail!("selected persistent collector does not support offset relocation")
+            }
         }
     }
 
@@ -1201,6 +1204,9 @@ impl StoreOpaque {
             crate::TransactionPersistentCollector::RetainedGraph => {
                 self.collect_retained_graph(config)
             }
+            crate::TransactionPersistentCollector::ParallelSnapshot => {
+                self.collect_persistent_transaction_objects_in_place(config)
+            }
         }
     }
 
@@ -1290,6 +1296,13 @@ impl StoreOpaque {
     ) -> Result<crate::TransactionPersistentGcReport> {
         config.validate()?;
         self.ensure_persistent_transaction_gc_ready()?;
+        #[cfg(feature = "transaction-gc-parallel")]
+        if let Some(report) = self
+            .transaction_state()
+            .parallel_trace_waiting_report(config)
+        {
+            return Ok(report);
+        }
         let mut handles: alloc::vec::Vec<wasmtime_environ::TransactionRefBits> =
             alloc::vec::Vec::new();
         if cfg!(feature = "transaction-address-offset")
@@ -1310,8 +1323,15 @@ impl StoreOpaque {
             }
         }
         let storage_config = self.transaction_config.clone();
+        let collector = self.selected_persistent_collector();
         let (state, objects) = self.transaction_state_and_object_table_mut();
-        state.durable_persistent_gc(objects, handles, config, &storage_config)
+        state.durable_persistent_gc_with_collector(
+            objects,
+            handles,
+            config,
+            &storage_config,
+            collector,
+        )
     }
 
     #[inline]

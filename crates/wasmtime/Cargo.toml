@@ -159,6 +159,7 @@ default = [
   'debug',
   'compile-time-builtins',
   'wit-parser',
+  'transaction-gc-retained',
   'transaction-cc-lockbased',
 ]
 
@@ -182,8 +183,11 @@ transaction-address-offset = [
   "wasmtime-environ/transaction-address-offset",
   "wasmtime-cranelift?/transaction-address-offset",
 ]
+# Durable incremental tracing and concurrent snapshot tracing are independently selectable.
+transaction-gc-retained = ["transaction"]
+transaction-gc-parallel = ["transaction"]
 # Exclusive moving compaction after the retained-graph marking cycle.
-transaction-gc-offset-moving = ["transaction-address-offset"]
+transaction-gc-offset-moving = ["transaction-address-offset", "transaction-gc-retained"]
 transaction-cc-lockbased = ["transaction"]
 transaction-cc-nowait-abort = ["transaction"]
 transaction-cc-optimistic-validation = ["transaction"]

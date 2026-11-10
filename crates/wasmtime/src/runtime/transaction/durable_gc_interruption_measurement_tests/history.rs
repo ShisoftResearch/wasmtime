@@ -365,7 +365,8 @@ pub(super) fn dependencies(bytes: &[u8]) -> Result<Vec<GcPageRef>> {
                         && c.starts_with(b"RGC6")
                         && c[252] <= 1
                         && c[253] <= 1
-                        && c[254..260] == [0; 6]
+                        && c[254] <= 1
+                        && c[255..260] == [0; 5]
                         && (c[253] == 1 || c[260..] == [0; 80])
                         && (c[253] == 0 || c[252] == 1),
                     "unsupported runtime context; exact closure unavailable"

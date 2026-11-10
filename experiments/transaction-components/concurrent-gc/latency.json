@@ -1,0 +1,104 @@
+[
+  {
+    "collector": "RetainedGraph",
+    "drain_calls": 1704,
+    "drain_ns": 25450229939,
+    "guest_ns": [
+      22014472,
+      29865473,
+      29865473
+    ],
+    "max_exclusive_step_ns": 34458403,
+    "open_gc_step_ns": [
+      79937887,
+      118212531,
+      137021383
+    ],
+    "trial": 1
+  },
+  {
+    "collector": "RetainedGraph",
+    "drain_calls": 1704,
+    "drain_ns": 18181633016,
+    "guest_ns": [
+      12505051,
+      13327961,
+      13327961
+    ],
+    "max_exclusive_step_ns": 34803254,
+    "open_gc_step_ns": [
+      72489366,
+      74600777,
+      83944108
+    ],
+    "trial": 2
+  },
+  {
+    "collector": "RetainedGraph",
+    "drain_calls": 1704,
+    "drain_ns": 18173335025,
+    "guest_ns": [
+      12613171,
+      15952312,
+      15952312
+    ],
+    "max_exclusive_step_ns": 35507263,
+    "open_gc_step_ns": [
+      72335667,
+      74609827,
+      85848368
+    ],
+    "trial": 3
+  },
+  {
+    "collector": "ParallelSnapshot",
+    "drain_calls": 1359,
+    "drain_ns": 490507666,
+    "guest_ns": [
+      12266881,
+      12926691,
+      12926691
+    ],
+    "max_exclusive_step_ns": 34308154,
+    "open_gc_step_ns": [
+      78670,
+      86580,
+      86580
+    ],
+    "trial": 1
+  },
+  {
+    "collector": "ParallelSnapshot",
+    "drain_calls": 1359,
+    "drain_ns": 495016416,
+    "guest_ns": [
+      12307171,
+      13575482,
+      13575482
+    ],
+    "max_exclusive_step_ns": 33983523,
+    "open_gc_step_ns": [
+      85280,
+      105180,
+      105180
+    ],
+    "trial": 2
+  },
+  {
+    "collector": "ParallelSnapshot",
+    "drain_calls": 1359,
+    "drain_ns": 497299686,
+    "guest_ns": [
+      12564091,
+      15840422,
+      15840422
+    ],
+    "max_exclusive_step_ns": 33106993,
+    "open_gc_step_ns": [
+      89890,
+      95680,
+      95680
+    ],
+    "trial": 3
+  }
+]

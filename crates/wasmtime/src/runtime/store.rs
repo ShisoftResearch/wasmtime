@@ -2168,7 +2168,8 @@ impl StoreOpaque {
         let config =
             TransactionConfig::with_file_backed_tmemory_existing_path(tmemory_path.clone())?;
         let checked_reopen = self.transaction_checked_module.is_some();
-        let collector = self.selected_persistent_collector();
+        let parallel = self.selected_persistent_collector()
+            == crate::TransactionPersistentCollector::ParallelSnapshot;
         let tx_log_blocks = u32::try_from(
             std::fs::metadata(&tx_log_path)
                 .with_context(|| {
@@ -2287,15 +2288,9 @@ impl StoreOpaque {
                             // Validate persisted GC context before loading any objects.
                             // An unfinished collector may still need host/bridge snapshot
                             // roots that are absent from the current durable root bindings.
-                            let (required_gc_roots, gc_allocation_frontier) = match collector {
-                                crate::TransactionPersistentCollector::RetainedGraph => {
-                                    state.prepare_durable_gc_recovery(recovered)?;
-                                    (
-                                        state.durable_gc_recovery_required_roots()?,
-                                        state.durable_gc_allocation_frontier(),
-                                    )
-                                }
-                            };
+                            state.prepare_durable_gc_recovery(recovered, parallel)?;
+                            let required_gc_roots = state.durable_gc_recovery_required_roots()?;
+                            let gc_allocation_frontier = state.durable_gc_allocation_frontier();
                             let object_winners = recovered
                                 .materialize_reachable_objects_with_roots(&required_gc_roots)?;
                             // Both durable and required resume roots are strict, including

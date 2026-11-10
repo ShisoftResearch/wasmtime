@@ -33,6 +33,30 @@ fn requirements_reject_other_builds_without_silent_substitution() {
 }
 
 #[test]
+fn file_storage_requires_a_compiled_compatible_collector() {
+    for collector in [
+        TransactionPersistentCollector::RetainedGraph,
+        TransactionPersistentCollector::ParallelSnapshot,
+    ] {
+        let mut profile = TransactionComponentConfig::new(TransactionStorageConfig::FileBacked {
+            memory_path: "memory".into(),
+            log_path: "log".into(),
+            mode: TransactionStorageMode::Create { log_blocks: 1 },
+        });
+        profile.persistent_collector = collector;
+        assert_eq!(profile.validate().is_ok(), collector.is_available());
+    }
+    let default = TransactionPersistentCollector::default();
+    assert_eq!(
+        default.is_available(),
+        cfg!(any(
+            feature = "transaction-gc-retained",
+            feature = "transaction-gc-parallel"
+        ))
+    );
+}
+
+#[test]
 fn volatile_storage_does_not_claim_durable_maintenance() {
     let mut config = TransactionComponentConfig::new(TransactionStorageConfig::Volatile);
     config.validate().unwrap();

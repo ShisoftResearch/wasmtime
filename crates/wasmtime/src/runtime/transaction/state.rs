@@ -19,6 +19,13 @@ use super::visibility::{
     VisibilityReadContext,
 };
 use super::*;
+#[cfg(feature = "transaction")]
+use crate::TransactionPersistentCollector;
+
+#[cfg(feature = "transaction-gc-parallel")]
+mod parallel_snapshot;
+#[cfg(feature = "transaction-gc-retained")]
+mod retained_graph;
 use crate::runtime::vm::retained::RetainedObjectCut;
 
 mod control_capture;
@@ -185,6 +192,8 @@ pub struct TransactionPersistentGcReport {
 #[derive(Debug)]
 pub(super) struct RuntimePagedGc {
     collector: PagedDurableGc,
+    #[cfg(feature = "transaction-gc-parallel")]
+    parallel_trace: Option<parallel_snapshot::ParallelTrace>,
     retained_view: Option<RetainedGraphView>,
     interleave: bool,
     finalized: bool,
@@ -230,6 +239,18 @@ enum PagedPostmark {
     Complete,
 }
 
+#[cfg(any(
+    feature = "transaction-gc-retained",
+    feature = "transaction-gc-parallel"
+))]
+enum TraceStep {
+    #[cfg(feature = "transaction-gc-parallel")]
+    Waiting,
+    #[cfg(feature = "transaction-gc-retained")]
+    PreparedSource,
+    Marked,
+}
+
 fn paged_gc_config(config: TransactionPersistentGcConfig) -> Result<PagedGcConfig> {
     match config.metadata_cache_bytes {
         Some(bytes) => {
@@ -251,7 +272,7 @@ fn paged_runtime_context(
     frontier: GcPageRef,
     view: GcPageRef,
 ) -> Vec<u8> {
-    paged_runtime_context_for_mode(roots, count, frontier, view, false, None)
+    paged_runtime_context_for_mode(roots, count, frontier, view, false, false, None)
 }
 
 fn paged_runtime_context_for_mode(
@@ -260,6 +281,7 @@ fn paged_runtime_context_for_mode(
     frontier: GcPageRef,
     view: GcPageRef,
     interleave: bool,
+    parallel: bool,
     final_view: Option<GcPageRef>,
 ) -> Vec<u8> {
     let mut bytes = b"RGC6".to_vec();
@@ -269,7 +291,8 @@ fn paged_runtime_context_for_mode(
     bytes.extend_from_slice(&view.encode());
     bytes.push(u8::from(interleave));
     bytes.push(u8::from(final_view.is_some()));
-    bytes.extend_from_slice(&[0; 6]);
+    bytes.push(u8::from(parallel));
+    bytes.extend_from_slice(&[0; 5]);
     bytes.extend_from_slice(&final_view.map_or([0; 80], |reference| reference.encode()));
     bytes
 }
@@ -280,7 +303,8 @@ fn decode_paged_runtime_context(bytes: &[u8]) -> Result<(GcPageRef, u64, GcPageR
             && bytes.starts_with(b"RGC6")
             && bytes[252] <= 1
             && bytes[253] <= 1
-            && bytes[254..260] == [0; 6]
+            && bytes[254] <= 1
+            && bytes[255..260] == [0; 5]
             && (bytes[253] == 1 || bytes[260..340] == [0; 80])
             && (bytes[253] == 0 || bytes[252] == 1),
         "invalid paged runtime context"
@@ -307,6 +331,11 @@ fn decode_final_view_ref(bytes: &[u8]) -> Result<Option<GcPageRef>> {
 fn interleaved_runtime_context(bytes: &[u8]) -> Result<bool> {
     decode_paged_runtime_context(bytes)?;
     Ok(bytes[252] == 1)
+}
+
+fn parallel_runtime_context(bytes: &[u8]) -> Result<bool> {
+    decode_paged_runtime_context(bytes)?;
+    Ok(bytes[254] == 1)
 }
 
 /// Recovery-only full traversal of a context blob. Unlike per-step lookups,
@@ -342,14 +371,6 @@ fn visit_recovery_context(
         offset = end;
     }
     Ok(len)
-}
-
-struct PagedRuntimeGraph<'a> {
-    retained: &'a mut RetainedGraphView,
-    view: durable_gc::GcView,
-    roots: Vec<u64>,
-    start: u64,
-    count: u64,
 }
 
 #[derive(Debug)]
@@ -398,54 +419,6 @@ impl core::fmt::Debug for RuntimeGcCapture {
             .field("epoch", &self.epoch)
             .field("phase", &self.phase)
             .finish()
-    }
-}
-
-impl durable_gc::GcGraph for PagedRuntimeGraph<'_> {
-    type Error = crate::Error;
-    fn root_at(
-        &mut self,
-        view: durable_gc::GcView,
-        cursor: u64,
-        budget: durable_gc::ReadBudget,
-    ) -> Result<durable_gc::ScanRead> {
-        ensure!(view == self.view, "GC root read changed its retained view");
-        ensure!(cursor <= self.count, "GC root cursor exceeds captured cut");
-        if budget.work == 0 || budget.bytes < 8 {
-            return Ok(durable_gc::ScanRead::Yield);
-        }
-        if cursor == self.count {
-            return Ok(durable_gc::ScanRead::End { bytes: 0, work: 1 });
-        }
-        let Some(index) = cursor
-            .checked_sub(self.start)
-            .and_then(|i| usize::try_from(i).ok())
-        else {
-            return Ok(durable_gc::ScanRead::Yield);
-        };
-        let Some(&target) = self.roots.get(index) else {
-            return Ok(durable_gc::ScanRead::Yield);
-        };
-        ensure!(
-            self.retained.contains(target),
-            "GC root is absent from retained view"
-        );
-        Ok(durable_gc::ScanRead::Item {
-            target: Some(target),
-            next_cursor: cursor + 1,
-            bytes: 8,
-            work: 1,
-        })
-    }
-    fn edge_at(
-        &mut self,
-        view: durable_gc::GcView,
-        object: u64,
-        cursor: u64,
-        budget: durable_gc::ReadBudget,
-    ) -> Result<durable_gc::ScanRead> {
-        ensure!(view == self.view, "GC edge read changed its retained view");
-        self.retained.edge_at(object, cursor, budget)
     }
 }
 
@@ -5411,6 +5384,7 @@ impl TransactionState {
     pub(crate) fn prepare_durable_gc_recovery(
         &mut self,
         recovered: &crate::runtime::vm::RecoveredRegion,
+        parallel: bool,
     ) -> Result<bool> {
         ensure!(
             !recovered
@@ -5425,6 +5399,7 @@ impl TransactionState {
                 &recovered.application_frontier,
                 recovered.forgotten_application_commits,
                 Some(recovered),
+                parallel,
             );
         }
         self.durable_gc_recovery_retraced = true;
@@ -5434,13 +5409,14 @@ impl TransactionState {
         Ok(false)
     }
 
+    #[cfg(test)]
     fn recover_paged_gc(
         &mut self,
         reference: GcPageRef,
         application_frontier: &BTreeMap<u32, u64>,
         anonymous: u64,
     ) -> Result<bool> {
-        self.recover_paged_gc_from(reference, application_frontier, anonymous, None)
+        self.recover_paged_gc_from(reference, application_frontier, anonymous, None, false)
     }
 
     fn recover_paged_gc_from(
@@ -5449,6 +5425,7 @@ impl TransactionState {
         application_frontier: &BTreeMap<u32, u64>,
         anonymous: u64,
         recovered: Option<&crate::runtime::vm::RecoveredRegion>,
+        parallel: bool,
     ) -> Result<bool> {
         let mut store = match &self.recovery_gc_reader {
             Some(reader) => reader.clone(),
@@ -5459,6 +5436,19 @@ impl TransactionState {
             reference,
             paged_gc_config(TransactionPersistentGcConfig::default())?,
         )?;
+        ensure!(
+            parallel_runtime_context(collector.context())? == parallel,
+            "durable GC mark format differs from the selected collector"
+        );
+        if parallel && !collector.complete() {
+            let report = collector.report();
+            ensure!(
+                report.phase == durable_gc::GcPhase::Roots
+                    && report.root_cursor == 0
+                    && report.pending == 0,
+                "unfinished parallel GC manifest contains a retained scan cursor"
+            );
+        }
         #[cfg(feature = "transaction-gc-offset-moving")]
         if let Some(selected) =
             crate::runtime::vm::block_region::ValidatedControlBundle::read_selected(&store, 0)?
@@ -5604,6 +5594,8 @@ impl TransactionState {
         }
         self.paged_gc = Some(RuntimePagedGc {
             collector,
+            #[cfg(feature = "transaction-gc-parallel")]
+            parallel_trace: None,
             retained_view,
             interleave,
             finalized,
@@ -5831,6 +5823,7 @@ impl TransactionState {
                 .is_none_or(|cycle| cycle.cleanup_done)
     }
 
+    #[cfg(all(test, feature = "transaction"))]
     pub(crate) fn durable_persistent_gc(
         &mut self,
         objects: &mut ObjectTable,
@@ -5838,7 +5831,26 @@ impl TransactionState {
         config: TransactionPersistentGcConfig,
         storage_config: &TransactionConfig,
     ) -> Result<TransactionPersistentGcReport> {
+        self.durable_persistent_gc_with_collector(
+            objects,
+            handles,
+            config,
+            storage_config,
+            TransactionPersistentCollector::default(),
+        )
+    }
+
+    #[cfg(feature = "transaction")]
+    pub(crate) fn durable_persistent_gc_with_collector(
+        &mut self,
+        objects: &mut ObjectTable,
+        handles: Vec<TransactionRefBits>,
+        config: TransactionPersistentGcConfig,
+        storage_config: &TransactionConfig,
+        algorithm: TransactionPersistentCollector,
+    ) -> Result<TransactionPersistentGcReport> {
         config.validate()?;
+        let parallel = algorithm == TransactionPersistentCollector::ParallelSnapshot;
         ensure!(
             self.can_collect_volatile_objects(),
             "persistent collection requires quiescent transaction state"
@@ -5882,7 +5894,7 @@ impl TransactionState {
                         Ok(())
                     })?;
                 if let Some(reference) = reference {
-                    state.recover_paged_gc(reference, &frontier, anonymous)?;
+                    state.recover_paged_gc_from(reference, &frontier, anonymous, None, parallel)?;
                 } else {
                     ensure!(
                         !state.gc_maintenance_replay,
@@ -5910,7 +5922,7 @@ impl TransactionState {
                 )?;
             }
             if state.gc_capture.is_some() {
-                state.advance_gc_capture(objects, config, &mut report)?;
+                state.advance_gc_capture(objects, config, &mut report, parallel)?;
                 if state.paged_gc.is_none() {
                     return Ok(report);
                 }
@@ -5955,6 +5967,7 @@ impl TransactionState {
                 &mut report,
                 permit,
                 &handles,
+                algorithm,
             );
             // Any uncertain operation must rediscover the durable publication.
             if result.is_err() && cycle.collector.complete() && cycle.finalized {
@@ -6133,6 +6146,7 @@ impl TransactionState {
         objects: &mut ObjectTable,
         config: TransactionPersistentGcConfig,
         report: &mut TransactionPersistentGcReport,
+        parallel: bool,
     ) -> Result<()> {
         let mut capture = self.gc_capture.take().context("GC capture missing")?;
         report.epoch = capture.epoch;
@@ -6147,6 +6161,7 @@ impl TransactionState {
                     capture.frontier_ref.context("GC frontier not sealed")?,
                     capture.view_ref.context("GC retained view not sealed")?,
                     capture.interleave,
+                    parallel,
                     None,
                 );
                 let collector = PagedDurableGc::begin(
@@ -6162,6 +6177,8 @@ impl TransactionState {
                 )?;
                 let mut cycle = RuntimePagedGc {
                     collector,
+                    #[cfg(feature = "transaction-gc-parallel")]
+                    parallel_trace: None,
                     retained_view: capture.retained_view.take(),
                     interleave: capture.interleave,
                     finalized: !capture.interleave,
@@ -6694,6 +6711,7 @@ impl TransactionState {
         Ok(blocked)
     }
 
+    #[cfg(feature = "transaction")]
     fn advance_paged_gc_cycle(
         &mut self,
         objects: &mut ObjectTable,
@@ -6703,6 +6721,7 @@ impl TransactionState {
         report: &mut TransactionPersistentGcReport,
         permit: Option<&region_runtime::PersistentGcRegionPermit>,
         handles: &[u32],
+        algorithm: TransactionPersistentCollector,
     ) -> Result<()> {
         report.epoch = cycle.collector.epoch();
         let mut batch_slices = 0;
@@ -6859,74 +6878,45 @@ impl TransactionState {
                 batch_slices = 0;
                 continue;
             }
-            let cursor = cycle.collector.report().root_cursor;
-            let (roots_ref, count, _) = decode_paged_runtime_context(cycle.collector.context())?;
-            let mut store = persist::TxGcPageStore::new(
-                &mut self.durable_log,
-                persist::PAGED_GC_STREAM,
-                cycle.collector.epoch(),
-                cycle.next_sequence,
-                cycle.next_txid,
-            )?;
-            let (bytes, at) = if cursor < count {
-                read_gc_blob_leaf(&mut store, roots_ref, cursor * 8)?
-            } else {
-                (Vec::new(), 0)
-            };
-            if cursor >= count {
-                if let Some(object) = cycle.collector.next_pending(&mut store)? {
-                    let prepared = cycle
-                        .retained_view
-                        .as_mut()
-                        .context("GC retained view missing")?
-                        .prepare_object(
-                            object,
-                            durable_gc::ReadBudget {
-                                bytes: config.slice_bytes,
-                                work: config.slice_work,
-                            },
-                        )?;
-                    if prepared.work > 0 || prepared.bytes > 0 {
-                        report.source_preparation_bytes += prepared.bytes;
-                        report.source_preparation_work += prepared.work;
-                        report.slices += 1;
-                        continue;
+            #[cfg(any(
+                feature = "transaction-gc-retained",
+                feature = "transaction-gc-parallel"
+            ))]
+            {
+                let progress = match algorithm {
+                    TransactionPersistentCollector::RetainedGraph => {
+                        #[cfg(feature = "transaction-gc-retained")]
+                        {
+                            self.advance_retained_trace(cycle, config, report)?
+                        }
+                        #[cfg(not(feature = "transaction-gc-retained"))]
+                        bail!("retained graph collector is unavailable")
                     }
-                    ensure!(
-                        prepared.done,
-                        "retained source preparation made no progress"
-                    );
+                    TransactionPersistentCollector::ParallelSnapshot => {
+                        #[cfg(feature = "transaction-gc-parallel")]
+                        {
+                            self.advance_parallel_trace(cycle, config, report)?
+                        }
+                        #[cfg(not(feature = "transaction-gc-parallel"))]
+                        bail!("parallel snapshot collector is unavailable")
+                    }
+                };
+                match progress {
+                    #[cfg(feature = "transaction-gc-parallel")]
+                    TraceStep::Waiting => break,
+                    #[cfg(feature = "transaction-gc-retained")]
+                    TraceStep::PreparedSource => {}
+                    TraceStep::Marked => batch_slices += 1,
                 }
             }
-            let roots = bytes
-                .chunks_exact(8)
-                .map(|bytes| u64::from_le_bytes(bytes.try_into().unwrap()))
-                .collect();
-            let view = cycle.collector.view();
-            let slice = cycle.collector.slice(
-                &mut PagedRuntimeGraph {
-                    retained: cycle
-                        .retained_view
-                        .as_mut()
-                        .context("GC retained view missing")?,
-                    view,
-                    roots,
-                    start: cursor - at as u64 / 8,
-                    count,
-                },
-                &mut store,
-                durable_gc::SliceBudget {
-                    edges: config.slice_work,
-                    bytes: config.slice_bytes,
-                    work: config.slice_work,
-                },
-            )?;
-            ensure!(
-                slice.edges > 0 || cycle.collector.needs_flush(),
-                "paged GC slice made no progress"
-            );
-            report.slices += 1;
-            batch_slices += 1;
+            #[cfg(not(any(
+                feature = "transaction-gc-retained",
+                feature = "transaction-gc-parallel"
+            )))]
+            {
+                let _ = algorithm;
+                bail!("no persistent collector is compiled into this build");
+            }
         }
         report.marked_objects = cycle.collector.report().discovered;
         Ok(())

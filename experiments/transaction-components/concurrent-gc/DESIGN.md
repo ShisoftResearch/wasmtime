@@ -51,7 +51,9 @@ when either collector is compiled alone.
    imported can publish complete E. Until that publication the bounded path
    can still admit transactions between calls.
 6. Close admission for F. Seal the current survivor set before permitting
-   reclamation. The existing coordinator owns control publication and reuse.
+   reclamation. With exclusive collection, E remains the current cut and its
+   completed checkpoint supplies liveness. The existing coordinator owns
+   control publication and reuse.
 
 ## Transactions during tracing
 
