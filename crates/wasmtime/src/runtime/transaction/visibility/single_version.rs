@@ -1,0 +1,116 @@
+use super::{
+    BASELINE_TIMESTAMP, CommitTimestamp, GlobalSnapshot, GranuleId, ObjectId, ObjectPayload,
+    ObjectRead, ObjectReadResult, TableGranuleSnapshot, TransactionVisibility,
+};
+use crate::prelude::*;
+
+/// Single-version visibility passes through to the current transaction state.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct SingleVersionVisibility;
+
+impl SingleVersionVisibility {
+    pub(crate) const fn is_multiversion(&self) -> bool {
+        false
+    }
+}
+
+impl TransactionVisibility for SingleVersionVisibility {
+    type Snapshot = ();
+
+    fn begin_snapshot(&self) -> Result<Self::Snapshot> {
+        Ok(())
+    }
+
+    fn snapshot_timestamp(_snapshot: &Self::Snapshot) -> CommitTimestamp {
+        BASELINE_TIMESTAMP
+    }
+
+    fn finish_snapshot(&self, _snapshot: Self::Snapshot) -> Result<()> {
+        Ok(())
+    }
+
+    fn read_memory<F>(
+        &self,
+        _snapshot: CommitTimestamp,
+        _granule: GranuleId,
+        current: F,
+    ) -> Result<Vec<u8>>
+    where
+        F: FnOnce() -> Result<Vec<u8>>,
+    {
+        current()
+    }
+
+    fn read_memory_size<F>(
+        &self,
+        _snapshot: CommitTimestamp,
+        _granule: GranuleId,
+        current: F,
+    ) -> Result<u64>
+    where
+        F: FnOnce() -> Result<u64>,
+    {
+        current()
+    }
+
+    fn read_global<F>(
+        &self,
+        _snapshot: CommitTimestamp,
+        _granule: GranuleId,
+        current: F,
+    ) -> Result<GlobalSnapshot>
+    where
+        F: FnOnce() -> Result<GlobalSnapshot>,
+    {
+        current()
+    }
+
+    fn read_table<F>(
+        &self,
+        _snapshot: CommitTimestamp,
+        _granule: GranuleId,
+        current: F,
+    ) -> Result<TableGranuleSnapshot>
+    where
+        F: FnOnce() -> Result<TableGranuleSnapshot>,
+    {
+        current()
+    }
+
+    fn read_table_size<F>(
+        &self,
+        _snapshot: CommitTimestamp,
+        _granule: GranuleId,
+        current: F,
+    ) -> Result<u64>
+    where
+        F: FnOnce() -> Result<u64>,
+    {
+        current()
+    }
+
+    fn read_object<F>(
+        &self,
+        _snapshot: CommitTimestamp,
+        _object: ObjectId,
+        current: F,
+    ) -> Result<Option<ObjectPayload>>
+    where
+        F: FnOnce() -> Result<Option<ObjectPayload>>,
+    {
+        current()
+    }
+
+    fn read_object_request<F>(
+        &self,
+        _snapshot: CommitTimestamp,
+        _object: ObjectId,
+        _request: ObjectRead,
+        current: F,
+    ) -> Result<Option<ObjectReadResult>>
+    where
+        F: FnOnce() -> Result<Option<ObjectReadResult>>,
+    {
+        current()
+    }
+}

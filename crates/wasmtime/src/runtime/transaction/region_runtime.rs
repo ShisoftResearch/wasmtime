@@ -1003,10 +1003,7 @@ impl TransactionRegionRuntime {
         I: IntoIterator<Item = PersistentObjectDirectoryEntry>,
     {
         let mut bumped_epoch = false;
-        #[cfg(all(
-            not(feature = "transaction-mvcc"),
-            not(feature = "transaction-cc-strict-2pl")
-        ))]
+        #[cfg(not(feature = "transaction-mvcc"))]
         let mut changed_granules = BTreeSet::new();
         let installed = {
             let mut metadata = self.lock_persistent_metadata()?;
@@ -1080,20 +1077,14 @@ impl TransactionRegionRuntime {
                 }
                 installed.push(entry);
                 bumped_epoch = true;
-                #[cfg(all(
-                    not(feature = "transaction-mvcc"),
-                    not(feature = "transaction-cc-strict-2pl")
-                ))]
+                #[cfg(not(feature = "transaction-mvcc"))]
                 if _bump_object_granule_versions {
                     changed_granules.insert(GranuleId::Object { object_id });
                 }
             }
             installed
         };
-        #[cfg(all(
-            not(feature = "transaction-mvcc"),
-            not(feature = "transaction-cc-strict-2pl")
-        ))]
+        #[cfg(not(feature = "transaction-mvcc"))]
         self.bump_versioned_granules(changed_granules)?;
         if bumped_epoch {
             self.bump_persistent_gc_epoch()?;
@@ -2725,11 +2716,10 @@ impl TransactionRegionRuntime {
                 )))]
                 {
                     granule_uses_transaction_state_version(*granule)
-                        || cfg!(feature = "transaction-mvcc")
-                            && matches!(
-                                granule,
-                                GranuleId::Object { .. } | GranuleId::VolatileObject { .. }
-                            )
+                        || matches!(
+                            granule,
+                            GranuleId::Object { .. } | GranuleId::VolatileObject { .. }
+                        )
                 }
             })
             .map(|granule| {

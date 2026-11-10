@@ -23,6 +23,10 @@ use crate::runtime::vm::retained::RetainedObjectCut;
 
 mod control_capture;
 mod frontier;
+#[cfg(feature = "transaction-mvcc")]
+mod gc_admission_mvcc;
+#[cfg(not(feature = "transaction-mvcc"))]
+mod gc_admission_single_version;
 mod recovered_install;
 mod retained_closing;
 pub(crate) use recovered_install::PreparedRecoveredState;
@@ -2520,11 +2524,18 @@ impl TransactionState {
             return Ok(0);
         };
         if let Some(runtime) = &self.shared_region_runtime {
+            // Directory revisions also advance on first-time promotion and do
+            // not identify payload mutations. All single-version policies,
+            // including strict 2PL, validate the shared semantic write version.
+            #[cfg(not(feature = "transaction-mvcc"))]
+            return runtime.versioned_granule_version(granule);
             #[cfg(feature = "transaction-mvcc")]
-            if !object_table.is_persistent(object_id)? {
-                return runtime.versioned_granule_version(granule);
+            {
+                if !object_table.is_persistent(object_id)? {
+                    return runtime.versioned_granule_version(granule);
+                }
+                return runtime.persistent_object_directory_version(object_id);
             }
-            return runtime.persistent_object_directory_version(object_id);
         }
         object_table.version(object_id)
     }
@@ -6755,114 +6766,6 @@ impl TransactionState {
         self.with_persistent_gc_admission(objects, false, |policy, mvcc, _, state, objects| {
             operation(policy, mvcc, state, objects)
         })
-    }
-
-    #[cfg(feature = "transaction-mvcc")]
-    fn with_persistent_gc_admission<T>(
-        &mut self,
-        objects: &mut ObjectTable,
-        durable: bool,
-        operation: impl FnOnce(
-            &dyn TransactionPersistentGc,
-            Option<&dyn TransactionMvccGcView>,
-            Option<&region_runtime::PersistentGcRegionPermit>,
-            &mut Self,
-            &mut ObjectTable,
-        ) -> Result<T>,
-    ) -> Result<T> {
-        let shared_runtime = self.shared_region_runtime.clone();
-        let visibility = if let Some(runtime) = &shared_runtime {
-            runtime.visibility()
-        } else {
-            self.visibility.clone()
-        };
-
-        // Shared admission and policy selection happen together only after the
-        // MVCC barrier. Declaration order ensures the shared admission leaves
-        // before the MVCC permit on every path.
-        let mvcc_permit = visibility.begin_gc_barrier()?;
-        let shared_admission = shared_runtime
-            .as_ref()
-            .map(|runtime| {
-                if durable {
-                    runtime.begin_durable_gc_with_policy()
-                } else {
-                    runtime.begin_persistent_gc_with_policy()
-                }
-            })
-            .transpose()?;
-        // The GC barrier is also a safe maintenance point for post-commit
-        // durable undo cleanup. Retirement is best-effort because the
-        // transaction's commit linearization point is already durable.
-        self.retry_post_commit_linear_undo_retirement();
-        let local_policy = shared_runtime
-            .is_none()
-            .then(|| self.persistent_gc_policy.clone());
-        let policy = match (&shared_admission, &local_policy) {
-            (Some(admission), None) => admission.policy(),
-            (None, Some(policy)) => policy.as_ref(),
-            _ => unreachable!("persistent GC policy authority must be selected exactly once"),
-        };
-        let rebase = visibility.runtime().prepare_full_rebase(&mvcc_permit)?;
-        let validated = rebase.validate_current_objects(objects)?;
-        let metadata = visibility
-            .runtime()
-            .complete_full_rebase(&mvcc_permit, validated)?;
-        let mvcc: Option<&dyn TransactionMvccGcView> = match policy.mvcc_mode() {
-            GcMvccMode::CurrentStateOnly => None,
-            GcMvccMode::MvccCompliant => Some(&metadata),
-        };
-        operation(
-            policy,
-            mvcc,
-            shared_admission.as_ref().map(|a| a.permit()),
-            self,
-            objects,
-        )
-    }
-
-    #[cfg(not(feature = "transaction-mvcc"))]
-    fn with_persistent_gc_admission<T>(
-        &mut self,
-        objects: &mut ObjectTable,
-        durable: bool,
-        operation: impl FnOnce(
-            &dyn TransactionPersistentGc,
-            Option<&dyn TransactionMvccGcView>,
-            Option<&region_runtime::PersistentGcRegionPermit>,
-            &mut Self,
-            &mut ObjectTable,
-        ) -> Result<T>,
-    ) -> Result<T> {
-        let shared_runtime = self.shared_region_runtime.clone();
-        let shared_admission = shared_runtime
-            .as_ref()
-            .map(|runtime| {
-                if durable {
-                    runtime.begin_durable_gc_with_policy()
-                } else {
-                    runtime.begin_persistent_gc_with_policy()
-                }
-            })
-            .transpose()?;
-        // Keep this maintenance hook feature-neutral: non-MVCC collectors use
-        // the same barrier to drain generation-qualified durable undo cleanup.
-        self.retry_post_commit_linear_undo_retirement();
-        let local_policy = shared_runtime
-            .is_none()
-            .then(|| self.persistent_gc_policy.clone());
-        let policy = match (&shared_admission, &local_policy) {
-            (Some(admission), None) => admission.policy(),
-            (None, Some(policy)) => policy.as_ref(),
-            _ => unreachable!("persistent GC policy authority must be selected exactly once"),
-        };
-        operation(
-            policy,
-            None,
-            shared_admission.as_ref().map(|a| a.permit()),
-            self,
-            objects,
-        )
     }
 
     pub(crate) fn persistent_mark_sweep_collect(

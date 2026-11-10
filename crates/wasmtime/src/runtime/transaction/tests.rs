@@ -1349,7 +1349,7 @@ fn mvcc_backend_assert_snapshot_history(
         r#"
             (module
               (tmemory $m (export "m") 1)
-              (func (export "read-open-snapshot") (result i32)
+              (tfunc (export "read-open-snapshot") (result i32)
                 (i32.tload $m (i32.const 0)))
               (tfunc (export "write") (param i32)
                 (i32.tstore $m (i32.const 0) (local.get 0)))
@@ -4746,6 +4746,19 @@ fn single_version_tblock_commit_conflicts_route_all_exits_to_handler() {
         )
         .unwrap();
         let engine = crate::Engine::default();
+        // Timestamp ordering must acquire both writes before the newer reader
+        // runs. Otherwise it correctly rejects the older writer at tstore,
+        // never exercising the selected exit's commit-conflict handler.
+        let sync_before_write = if cfg!(feature = "transaction-cc-timestamp-ordering") {
+            ""
+        } else {
+            "(tcall $sync)"
+        };
+        let sync_after_write = if cfg!(feature = "transaction-cc-timestamp-ordering") {
+            "(tcall $sync)"
+        } else {
+            ""
+        };
         let module = transaction_test_module(
             &engine,
             &format!(
@@ -4757,20 +4770,22 @@ fn single_version_tblock_commit_conflicts_route_all_exits_to_handler() {
                         (local $seen i64)
                         (tblock $done (result i32)
                           ((local.set $seen (i64.tload (i32.const 64)))
-                           (tcall $sync)
+                           {sync_before_write}
                            (i64.tstore
                              (i32.const 0)
                              (i64.add (local.get $seen) (i64.const 1)))
+                           {sync_after_write}
                            {exit})
                           (else)))
                       (func (export "conflict-b") (result i32)
                         (local $seen i64)
                         (tblock $done (result i32)
                           ((local.set $seen (i64.tload (i32.const 0)))
-                           (tcall $sync)
+                           {sync_before_write}
                            (i64.tstore
                              (i32.const 64)
                              (i64.add (local.get $seen) (i64.const 1)))
+                           {sync_after_write}
                            {exit})
                           (else))))
                 "#,
@@ -4792,11 +4807,13 @@ fn single_version_tblock_commit_conflicts_route_all_exits_to_handler() {
             .get_typed_func::<(), i32>(&mut first_store, "conflict-a")
             .unwrap();
 
+        let (second_started_tx, second_started_rx) = mpsc::sync_channel(1);
         let mut second_linker = crate::Linker::new(&engine);
         let second_read_gate = read_gate.clone();
         let second_worker_exit_gate = second_exit_gate.clone();
         second_linker
             .func_wrap("host", "sync", move || {
+                second_started_tx.send(()).unwrap();
                 second_read_gate.wait()?;
                 second_worker_exit_gate.wait()
             })
@@ -4812,22 +4829,28 @@ fn single_version_tblock_commit_conflicts_route_all_exits_to_handler() {
 
         let (outcome_tx, outcome_rx) = mpsc::sync_channel(2);
         let first_outcome_tx = outcome_tx.clone();
-        let first_worker = std::thread::spawn(move || {
-            let _cleanup = clear_current_thread_transaction_on_drop_for_test();
-            first_outcome_tx
-                .send(
-                    first
-                        .call(&mut first_store, ())
-                        .map_err(|error| format!("{error:#}")),
-                )
-                .unwrap();
-        });
         let second_worker = std::thread::spawn(move || {
             let _cleanup = clear_current_thread_transaction_on_drop_for_test();
             outcome_tx
                 .send(
                     second
                         .call(&mut second_store, ())
+                        .map_err(|error| format!("{error:#}")),
+                )
+                .unwrap();
+        });
+
+        // Start the second transaction first so the committing first worker is
+        // newer. This makes timestamp ordering deterministic across all exits.
+        second_started_rx
+            .recv_timeout(Duration::from_secs(5))
+            .unwrap();
+        let first_worker = std::thread::spawn(move || {
+            let _cleanup = clear_current_thread_transaction_on_drop_for_test();
+            first_outcome_tx
+                .send(
+                    first
+                        .call(&mut first_store, ())
                         .map_err(|error| format!("{error:#}")),
                 )
                 .unwrap();
@@ -6436,6 +6459,11 @@ fn mvcc_object_mapped_directory_entry(
         TypeLayoutId::DEFAULT_STRUCT.get(),
         &[u8::try_from(value)?],
     )?;
+    crate::runtime::vm::block_region::publish_committed_global_object_root(
+        path,
+        8,
+        object_id.object_index,
+    )?;
     region.refresh_from_image()?;
     let recovered =
         crate::runtime::vm::block_region::reopen_and_recover_file_backed_region_for_runtime(path)?;
@@ -6976,6 +7004,11 @@ fn mvcc_object_current_snapshot_refreshes_shared_directory() -> Result<()> {
         1,
         TypeLayoutId::DEFAULT_STRUCT.get(),
         &[7],
+    )?;
+    crate::runtime::vm::block_region::publish_committed_global_object_root(
+        &path,
+        8,
+        object_id.object_index,
     )?;
     region.refresh_from_image()?;
     let recovered =
@@ -24125,6 +24158,9 @@ fn unchanged_materialized_publication_preserves_suspended_reader_version() -> Re
         state.transaction_ref_handle_for_object_id_avoiding(&mut objects, local, |_| false)?;
     state.materialize_transaction_local_objects_for_workspace_switch(&mut objects)?;
     let shared = objects.object_id_for_transaction_ref_handle(handle)?;
+    let granule = objects.granule_id(shared)?;
+    let payload_version = state.current_object_version_for_granule(granule, &objects)?;
+    assert_eq!(runtime.persistent_object_directory_version(shared)?, 0);
     state.restore_transaction(None)?;
 
     state.enter_transaction(observer)?;
@@ -24139,10 +24175,28 @@ fn unchanged_materialized_publication_preserves_suspended_reader_version() -> Re
     state.stage_global_owned(None, 0, GlobalSnapshot::GcRef(handle))?;
     commit_active_file_backed_publications_for_test(51, &mut objects, &mut state)?;
     assert!(objects.is_persistent(shared)?);
+    assert!(runtime.persistent_object_directory_version(shared)? > 0);
+    assert_eq!(
+        state.current_object_version_for_granule(granule, &objects)?,
+        payload_version,
+        "unchanged promotion advances directory metadata, not the payload version"
+    );
 
     state.restore_transaction(Some(observer))?;
     state.validate_active_object_reads(&objects)?;
     state.complete_commit()?;
+
+    // Once the reader releases its authority, a real payload write must advance
+    // the same version, including under strict 2PL.
+    state.enter_transaction(TransactionId::from_raw(59))?;
+    state.acquire_tref_write_for_transaction_ref_handle(&mut objects, handle)?;
+    state.stage_struct_field(&mut objects, shared, 0, ObjectValue::I32(17))?;
+    commit_active_file_backed_publications_for_test(59, &mut objects, &mut state)?;
+    assert!(state.current_object_version_for_granule(granule, &objects)? > payload_version);
+    assert_eq!(
+        objects.payload(shared)?,
+        ObjectPayload::Struct(vec![ObjectValue::I32(17)])
+    );
     clear_current_thread_transaction_for_test();
     Ok(())
 }
@@ -24158,7 +24212,9 @@ fn changed_materialized_publication_invalidates_suspended_reader_version() -> Re
     let tx_log_path = dir.path().join("changed-materialized-publication.bin");
     let durable_log = TxDurableLog::create_file_backed(&tx_log_path, 64)?;
     let runtime = TransactionRegionRuntime::default();
-    let owner = TransactionId::from_raw(55);
+    // A writer newer than the observer may acquire under timestamp ordering;
+    // the suspended observer must then fail version validation after commit.
+    let owner = TransactionId::from_raw(57);
     let observer = TransactionId::from_raw(56);
     let mut objects = ObjectTable::default();
     objects.set_shared_region_runtime(Some(runtime.clone()));
@@ -24180,7 +24236,7 @@ fn changed_materialized_publication_invalidates_suspended_reader_version() -> Re
     state.acquire_tref_write_for_transaction_ref_handle(&mut objects, handle)?;
     state.stage_struct_field(&mut objects, shared, 0, ObjectValue::I32(17))?;
     state.stage_global_owned(None, 0, GlobalSnapshot::GcRef(handle))?;
-    commit_active_file_backed_publications_for_test(55, &mut objects, &mut state)?;
+    commit_active_file_backed_publications_for_test(57, &mut objects, &mut state)?;
 
     state.restore_transaction(Some(observer))?;
     let error = state.validate_active_object_reads(&objects).unwrap_err();
@@ -28489,13 +28545,23 @@ fn shared_root_apply_failure_after_lp_quarantines_without_aborting_allocations()
     // or a completed installation. Keep ownership until recovery can reconcile.
     assert!(state.publication_requires_recovery());
     assert!(!state.can_collect_volatile_objects());
-    assert!(state.finish_committed_cleanup_after_durable_commit_error_for_test().is_err());
+    assert!(
+        state
+            .finish_committed_cleanup_after_durable_commit_error_for_test()
+            .is_err()
+    );
     assert_eq!(state.active_transaction(), Some(transaction));
     assert!(state.terminal_commit_active);
     assert_eq!(current_thread_transaction_for_test(), None);
     assert_eq!(state.allocated_object_count_for_test(), 1);
-    assert!(objects.payload(object).is_ok(), "committed allocation was freed");
-    assert_eq!(runtime.persistent_root_ids_for_test().unwrap(), object_set([]));
+    assert!(
+        objects.payload(object).is_ok(),
+        "committed allocation was freed"
+    );
+    assert_eq!(
+        runtime.persistent_root_ids_for_test().unwrap(),
+        object_set([])
+    );
 
     clear_current_thread_transaction_for_test();
 }
@@ -33300,7 +33366,12 @@ fn transaction_new_owning_tblock_handles_write_conflicts_and_snapshot_reads() {
             .get_typed_func::<(), i32>(&mut store, "run")
             .unwrap();
 
-        let expected = if persistent && cfg!(feature = "transaction-mvcc") && permission == "read" {
+        // Ownerless policies record versions instead of excluding another
+        // transaction on permission acquisition. The suspended writer has not
+        // changed or committed the value, so either permission can still read 42.
+        let expected = if transaction_cc_is_ownerless_multiwriter()
+            || (persistent && cfg!(feature = "transaction-mvcc") && permission == "read")
+        {
             42
         } else {
             0
