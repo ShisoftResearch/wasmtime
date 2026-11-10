@@ -1214,10 +1214,6 @@ impl StoreOpaque {
                 .is_some_and(|m| m.ready)
         {
             config.validate()?;
-            ensure!(
-                !config.interleave_transactions,
-                "offset GC requires exclusive tracing"
-            );
             self.ensure_persistent_transaction_gc_ready()?;
             let storage_config = self.transaction_config.clone();
             let (state, objects) = self.transaction_state_and_object_table_mut();

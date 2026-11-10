@@ -61,12 +61,18 @@ pub(super) fn validate_in_place(certificate: &GcCopyCertificate) -> Result<()> {
 #[cfg(all(test, feature = "cranelift", feature = "wat", unix))]
 mod tests {
     use super::*;
-    use crate::runtime::transaction::{ObjectKind, persist::gc_control::ControlPayload};
+    use crate::runtime::transaction::{
+        ObjectId, ObjectKind,
+        durable_gc::{ReadBudget, ScanRead},
+        persist::gc_control::ControlPayload,
+        retained_view::RetainedGraphView,
+    };
     use crate::runtime::vm::block_region::{BLOCK_SIZE, ValidatedControlBundle};
+    use crate::runtime::vm::retained::RetainedObjectCut;
     use crate::{
         AsContextMut, Config, Engine, Instance, Module, Store, TransactionPersistentGcConfig,
     };
-    use std::collections::BTreeMap;
+    use std::collections::{BTreeMap, BTreeSet};
 
     const GRAPH: &str = r#"(module
       (rec (type $N (tstruct (field $v (mut i32)) (field $next (mut (tref null $N))))))
@@ -133,43 +139,186 @@ mod tests {
         bail!("direct GC did not complete")
     }
 
-    #[test]
-    fn direct_gc_rejects_interleaved_config_before_writes() -> Result<()> {
-        use crate::runtime::vm::block_region::io_measurement;
+    // Use a fresh graph at the closing boundary and walk it independently of
+    // the incremental marks and version-difference survivor rule.
+    fn reachable_at_f(store: &Store<()>) -> Result<BTreeSet<u64>> {
+        let state = store.transaction_state();
+        let log = &state.durable_log;
+        let reader = log.gc_page_reader()?;
+        let mut view = None;
+        log.with_recovered_region_snapshot(&mut |recovered, _| {
+            let cut = RetainedObjectCut::capture(recovered, &reader)?;
+            view = Some(RetainedGraphView::new(recovered, &cut, &reader)?);
+            Ok(())
+        })?;
+        let mut view = view.context("missing current F graph")?;
+        let mut pending: Vec<_> = state
+            .persistent_root_ids()?
+            .into_iter()
+            .map(|id| id.object_index)
+            .collect();
+        let mut live = BTreeSet::new();
+        let budget = ReadBudget {
+            bytes: 64 * 1024,
+            work: 1024,
+        };
+        while let Some(id) = pending.pop() {
+            if !live.insert(id) {
+                continue;
+            }
+            loop {
+                let prepared = view.prepare_object(id, budget)?;
+                if prepared.done {
+                    break;
+                }
+                ensure!(
+                    prepared.bytes > 0 || prepared.work > 0,
+                    "F source preparation stalled"
+                );
+            }
+            let mut cursor = 0;
+            loop {
+                match view.edge_at(id, cursor, budget)? {
+                    ScanRead::Item {
+                        target,
+                        next_cursor,
+                        ..
+                    } => {
+                        pending.extend(target);
+                        cursor = next_cursor;
+                    }
+                    ScanRead::End { .. } => break,
+                    ScanRead::Yield => bail!("F reachability walk exhausted its read budget"),
+                }
+            }
+        }
+        Ok(live)
+    }
 
+    #[test]
+    fn direct_gc_interleaving_preserves_e_and_retires_old_physical_copies() -> Result<()> {
         let dir = tempfile::tempdir()?;
         let (engine, module) = engine_module()?;
         let memory = dir.path().join("memory");
         let path = dir.path().join("log");
         let mut store = Store::new(&engine, ());
-        store.create_transaction_storage(&module, &memory, &path, 32)?;
+        store.create_transaction_storage(&module, &memory, &path, 128)?;
         let instance = Instance::new(&mut store, &module, &[])?;
-        instance
-            .get_typed_func::<(), ()>(&mut store, "seed")?
-            .call(&mut store, ())?;
-        let before = std::fs::read(&path)?;
-        {
-            let _measurement = io_measurement::begin();
-            let error = store
-                .transaction_persistent_gc(TransactionPersistentGcConfig {
-                    interleave_transactions: true,
-                    ..Default::default()
-                })
-                .unwrap_err();
-            assert!(
-                format!("{error:#}").contains("requires exclusive collection"),
-                "{error:#}"
-            );
-            let io = io_measurement::snapshot();
-            assert_eq!(io.write_attempted_calls, 0);
-            assert_eq!(io.flush_attempted_calls, 0);
-            assert_eq!(io.fence_data_attempted_calls, 0);
-            assert_eq!(io.fence_all_attempted_calls, 0);
+        for name in ["seed", "clear"] {
+            instance
+                .get_typed_func::<(), ()>(&mut store, name)?
+                .call(&mut store, ())?;
         }
-        assert_eq!(std::fs::read(&path)?, before);
-        assert!(certificates(&store)?.is_empty());
-        check(&mut store, &instance)?;
-        Ok(())
+        let runtime = store
+            .transaction_state()
+            .shared_region_runtime_for_publication()
+            .context("missing shared runtime")?
+            .clone();
+        let log = &store.transaction_state().durable_log;
+        let reader = log.gc_page_reader()?;
+        let mut after = None;
+        let old_array = loop {
+            let (id, entry) = runtime
+                .next_persistent_directory_candidate(after)?
+                .context("unrooted array missing from E inventory")?;
+            let entry = entry.context("missing resident record")?;
+            if entry.kind == ObjectKind::Array {
+                break log.describe_gc_resident_object_extent(&entry)?.address();
+            }
+            after = Some(id);
+        };
+        let mut config = TransactionPersistentGcConfig {
+            interleave_transactions: true,
+            max_slices: Some(1),
+            ..Default::default()
+        };
+        let mut opened = false;
+        for _ in 0..2000 {
+            let report = store.transaction_persistent_gc(config)?;
+            assert!(!report.complete);
+            if report.transactions_allowed {
+                opened = true;
+                break;
+            }
+        }
+        assert!(opened, "offset tracing never admitted an application call");
+        #[cfg(feature = "transaction-gc-offset-moving")]
+        {
+            let error = store.transaction_persistent_gc_relocate().unwrap_err();
+            assert!(error.to_string().contains("unfinished exclusive E trace"));
+        }
+        instance
+            .get_typed_func::<i32, ()>(&mut store, "set")?
+            .call(&mut store, 25)?;
+        check_value(&mut store, &instance, 25)?;
+        reader.with_region_view(0, |view| {
+            let meta = view.block_meta(old_array.chunk)?;
+            assert!(meta.is_active_or_sealed()?);
+            assert_eq!(meta.generation, old_array.generation);
+            Ok(())
+        })?;
+
+        let reachable = reachable_at_f(&store)?;
+        assert_eq!(reachable.len(), 2);
+        assert!(!reachable.contains(&old_array.object));
+        config.max_slices = None;
+        assert!(store.transaction_persistent_gc(config)?.complete);
+        for &object_index in &reachable {
+            assert!(
+                runtime
+                    .persistent_object_directory_entry(ObjectId { object_index })?
+                    .is_some()
+            );
+        }
+        // The F root reaches the two cyclic nodes. The conservative union
+        // also keeps the array because the commit republished its record.
+        check_value(&mut store, &instance, 25)?;
+        assert!(
+            runtime
+                .persistent_object_directory_entry(ObjectId {
+                    object_index: old_array.object,
+                })?
+                .is_some()
+        );
+        reader.with_region_view(0, |view| {
+            let meta = view.block_meta(old_array.chunk)?;
+            assert!(!meta.is_active_or_sealed()? || meta.generation != old_array.generation);
+            Ok(())
+        })?;
+        let mut expected = 25;
+        let mut reused = false;
+        for value in 26..=41 {
+            if reader.with_region_view(0, |view| {
+                Ok(view.block_meta(old_array.chunk)?.generation > old_array.generation)
+            })? {
+                reused = true;
+                break;
+            }
+            instance
+                .get_typed_func::<i32, ()>(&mut store, "set")?
+                .call(&mut store, value)?;
+            expected = value;
+        }
+        assert!(
+            reused,
+            "subsequent allocation did not reuse the old E chunk"
+        );
+
+        collect(&mut store)?;
+        assert!(
+            runtime
+                .persistent_object_directory_entry(ObjectId {
+                    object_index: old_array.object,
+                })?
+                .is_none()
+        );
+        drop(reader);
+        drop(runtime);
+        drop(store);
+        let mut reopened = Store::new(&engine, ());
+        reopened.open_transaction_storage(&module, &memory, &path)?;
+        let instance = Instance::new(&mut reopened, &module, &[])?;
+        check_value(&mut reopened, &instance, expected)
     }
 
     #[test]

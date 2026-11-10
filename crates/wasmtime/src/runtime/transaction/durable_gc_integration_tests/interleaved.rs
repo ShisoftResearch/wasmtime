@@ -1,5 +1,7 @@
 use super::*;
 
+// Direct-offset reservations support a single native region.
+#[cfg(not(feature = "transaction-address-offset"))]
 mod multi;
 #[cfg(not(feature = "transaction-mvcc"))]
 mod single_version_failure;
@@ -77,6 +79,16 @@ fn increments() -> TransactionPersistentGcConfig {
         metadata_work: 64,
         max_slices: Some(1),
         ..Default::default()
+    }
+}
+
+fn check_completion_epoch(report: &super::super::TransactionPersistentGcReport, trace_epoch: u64) {
+    assert!(report.complete);
+    if cfg!(feature = "transaction-gc-offset-moving") {
+        assert!(report.epoch > trace_epoch);
+        assert!(report.copied_objects > 0);
+    } else {
+        assert_eq!(report.epoch, trace_epoch);
     }
 }
 
@@ -216,12 +228,13 @@ fn interleaved_gc_commits_abort_promotion_identity_and_eventual_reclamation() ->
         metadata_bytes += report.durable_metadata_bytes;
         retired_bytes += report.control_retired_bytes;
         occupied_peak = occupied_peak.max(occupied_payload_blocks(&store)?);
-        assert_eq!(report.epoch, opened.epoch);
         if report.complete {
+            check_completion_epoch(&report, opened.epoch);
             assert!(report.transactions_allowed);
             completed = true;
             break;
         }
+        assert_eq!(report.epoch, opened.epoch);
         if report.transactions_allowed {
             expected = 100 + writes;
             instance

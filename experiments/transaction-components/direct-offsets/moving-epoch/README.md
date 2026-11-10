@@ -2,7 +2,9 @@
 
 The [unfinished-E extension](overlap-e/README.md) adds an explicit relocation
 step during tracing and moving control schema 7. This document records the
-preceding schema-6 implementation and its separate finite model.
+preceding schema-6 implementation and its separate finite model. The
+[interleaved tracing extension](../interleaved/README.md) allows application
+transactions between tracing calls and keeps the final moving phase exclusive.
 
 The implemented `transaction-gc-offset-moving` feature selects a final exclusive
 moving phase for native transactional direct-offset storage. It implies
@@ -31,9 +33,8 @@ Store, quiescent guest execution, and no active or suspended transactions or
 active MVCC snapshots. Store attachment is frozen across the marking-to-moving
 handoff. With MVCC, the GC barrier and full rebase validation precede movement;
 relocation does not create an application commit or change object versions.
-`interleave_transactions = true` is rejected for offset GC. An incomplete root
-inventory or unsupported execution state is an error, not permission to omit
-roots.
+This schema-6 implementation used exclusive offset tracing. An incomplete
+root inventory or unsupported execution state is an error.
 
 The model also exercises a protocol that preserves pinned historical graphs.
 That broader case does **not** enable movement with active snapshots in this

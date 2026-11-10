@@ -28,10 +28,8 @@ impl Default for TransactionPersistentGcSchedule {
     fn default() -> Self {
         Self {
             gc: TransactionPersistentGcConfig {
-                // A default schedule must be usable with the selected
-                // collector, including the exclusive direct-offset policy.
-                interleave_transactions: crate::TransactionPersistentCollector::RetainedGraph
-                    .supports_interleaved_marking(),
+                // Preserve the default scheduling policy for each addressing mode.
+                interleave_transactions: !cfg!(feature = "transaction-address-offset"),
                 max_slices: Some(8),
                 ..Default::default()
             },

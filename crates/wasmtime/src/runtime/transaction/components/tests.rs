@@ -213,23 +213,7 @@ mod embedding {
         let mut schedule = TransactionPersistentGcSchedule::default();
         schedule.gc.interleave_transactions = true;
         profile.automatic_gc = Some(schedule);
-        let supported = !cfg!(feature = "transaction-address-offset");
-        assert_eq!(
-            profile.persistent_collector.supports_interleaved_marking(),
-            supported
-        );
-        assert_eq!(profile.validate().is_ok(), supported);
-        if !supported {
-            let error = store
-                .configure_transaction_components(&module, &profile)
-                .unwrap_err();
-            assert!(
-                format!("{error:#}").contains("does not support interleaved marking"),
-                "{error:#}"
-            );
-            assert_eq!(std::fs::read_dir(dir.path())?.count(), 0);
-            return Ok(());
-        }
+        assert!(profile.persistent_collector.supports_interleaved_marking());
         store.configure_transaction_components(&module, &profile)?;
         assert!(store.transaction_persistent_gc_status().enabled);
         Ok(())

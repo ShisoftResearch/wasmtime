@@ -58,7 +58,7 @@ pub struct TransactionPersistentGcConfig {
     /// Start a one-Store retained-graph cycle that admits transactions between marking
     /// increments. The selected mode is durable and remains fixed for a cycle.
     /// Copying and reclamation still require exclusive host-boundary calls.
-    /// Direct-offset builds currently reject interleaved collection.
+    /// Direct-offset closing conservatively keeps all republished records.
     pub interleave_transactions: bool,
     /// Maximum object payload bytes inspected by one scan slice.
     pub slice_bytes: u64,
@@ -96,10 +96,6 @@ impl Default for TransactionPersistentGcConfig {
 
 impl TransactionPersistentGcConfig {
     pub(crate) fn validate(self) -> Result<()> {
-        ensure!(
-            !cfg!(feature = "transaction-address-offset") || !self.interleave_transactions,
-            "direct-offset persistent GC currently requires exclusive collection; interleaved COW survivor filtering is not qualified"
-        );
         ensure!(
             self.slice_bytes >= 56
                 && self.slice_work > 0

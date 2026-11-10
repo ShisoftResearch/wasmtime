@@ -75,8 +75,7 @@ fn single_version_pre_lp_failure_restores_roots_and_volatile_payloads_during_gc(
             interleave_transactions: true,
             ..Default::default()
         })?;
-        assert_eq!(report.epoch, e.epoch);
-        assert!(report.complete);
+        check_completion_epoch(&report, e.epoch);
         assert_eq!(result(&mut store, &instance, "value")?, 57);
         assert_eq!(result(&mut store, &instance, "alias")?, 1);
         drop(store);

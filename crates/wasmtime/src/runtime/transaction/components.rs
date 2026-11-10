@@ -78,8 +78,7 @@ impl TransactionBuildComponents {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TransactionPersistentCollector {
     /// Durable retained-graph tracing, checkpointing and authorized reclamation.
-    /// Interleaved marking is available with table addressing; direct-offset
-    /// builds currently require exclusive collection.
+    /// Interleaved marking retains the captured graph with either addressing policy.
     RetainedGraph,
 }
 
@@ -90,7 +89,7 @@ impl TransactionPersistentCollector {
     /// accepted publication history and the runtime's admission guarantees.
     pub const fn supports_interleaved_marking(self) -> bool {
         match self {
-            Self::RetainedGraph => !cfg!(feature = "transaction-address-offset"),
+            Self::RetainedGraph => true,
         }
     }
 
