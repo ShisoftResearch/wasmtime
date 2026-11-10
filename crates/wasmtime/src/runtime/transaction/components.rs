@@ -74,15 +74,35 @@ impl TransactionBuildComponents {
     }
 }
 
-/// Implemented persistent collector. There is currently one algorithm.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// Persistent collector selected when creating or opening checked storage.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum TransactionPersistentCollector {
     /// Durable retained-graph tracing, checkpointing and authorized reclamation.
     /// Interleaved marking retains the captured graph with either addressing policy.
+    #[default]
     RetainedGraph,
 }
 
 impl TransactionPersistentCollector {
+    // Checked storage binds this tag for its lifetime. Completed GC can leave
+    // reclamation authority in the log, so the tag is also required when idle.
+    pub(crate) const fn recovery_format(self) -> u8 {
+        match self {
+            Self::RetainedGraph if cfg!(feature = "transaction-gc-offset-moving") => 3,
+            Self::RetainedGraph if cfg!(feature = "transaction-address-offset") => 2,
+            Self::RetainedGraph => 1,
+        }
+    }
+
+    pub(crate) fn validate_gc(self, config: crate::TransactionPersistentGcConfig) -> Result<()> {
+        config.validate()?;
+        ensure!(
+            !config.interleave_transactions || self.supports_interleaved_marking(),
+            "selected persistent collector does not support interleaved marking"
+        );
+        Ok(())
+    }
+
     /// Whether this collector can admit application calls between marking
     /// increments in this build. This capability is independent of application
     /// MVCC. Storage must still provide protected, reconstructible E records,
@@ -141,9 +161,9 @@ pub enum TransactionStorageConfig {
 ///
 /// Pass this to [`crate::Store::configure_transaction_components`] before
 /// instantiation. Build choices must match the linked library. Storage is
-/// selected during setup. The sole persistent collector uses the existing
-/// publication/recovery protocol; this is not a dynamically loaded plugin ABI.
-/// Its selection is dormant for volatile storage, whose object reclamation
+/// selected during setup. Checked file storage binds its collector and recovery
+/// format when created and verifies that binding before reopening.
+/// Collector selection is dormant for volatile storage, whose object reclamation
 /// remains available through [`crate::Store::transaction_gc`].
 #[derive(Clone, Debug)]
 pub struct TransactionComponentConfig {
@@ -165,7 +185,7 @@ impl TransactionComponentConfig {
         Self {
             build: TransactionBuildComponents::compiled(),
             storage,
-            persistent_collector: TransactionPersistentCollector::RetainedGraph,
+            persistent_collector: TransactionPersistentCollector::default(),
             automatic_gc: None,
         }
     }
@@ -186,12 +206,7 @@ impl TransactionComponentConfig {
             TransactionStorageConfig::FileBacked { .. } => {}
         }
         if let Some(schedule) = self.automatic_gc {
-            ensure!(
-                !schedule.gc.interleave_transactions
-                    || self.persistent_collector.supports_interleaved_marking(),
-                "selected persistent collector does not support interleaved marking"
-            );
-            schedule.validate()?;
+            schedule.validate(self.persistent_collector)?;
         }
         Ok(())
     }

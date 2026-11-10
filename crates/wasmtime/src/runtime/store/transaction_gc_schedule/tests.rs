@@ -242,6 +242,16 @@ fn automatic_gc_postcall_error_preserves_result_and_is_observable_retryable() ->
     let directory = tempfile::tempdir()?;
     let (engine, module) = engine_module()?;
     let (mut store, instance) = seed(&engine, &module, directory.path())?;
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    {
+        // Establish moving control authority before injecting a retryable
+        // tracing write fault. Bootstrap failures can require cold recovery.
+        assert!(
+            store
+                .transaction_persistent_gc(Default::default())?
+                .complete
+        );
+    }
     let mut config = configured();
     config.interval_calls = 1;
     config.gc.max_slices = Some(100_000);
@@ -436,6 +446,28 @@ fn automatic_gc_pinned_source_defers_reclamation_then_completes() -> Result<()> 
     let user = runtime.begin_user_transaction_region()?;
     let lease = runtime.acquire_source_lease(key, &user)?;
     drop(user);
+    let expected = if cfg!(feature = "transaction-address-offset") {
+        // In-place offset GC keeps current records where they are. Publish a
+        // fresh cohort so the pinned chunk is a physical retirement candidate.
+        instance
+            .get_typed_func::<i32, ()>(&mut store, "write")?
+            .call(&mut store, 57)?;
+        let current = runtime
+            .persistent_object_directory_entry(root)?
+            .context("replacement source missing")?;
+        let current = store
+            .transaction_state()
+            .durable_gc_log_for_test()
+            .describe_gc_resident_object_extent(&current)?
+            .address();
+        assert_ne!(
+            (current.chunk, current.generation),
+            (key.chunk, key.generation)
+        );
+        57
+    } else {
+        10
+    };
     let mut config = configured();
     config.interval_calls = 0;
     config.gc.max_slices = Some(64);
@@ -470,7 +502,17 @@ fn automatic_gc_pinned_source_defers_reclamation_then_completes() -> Result<()> 
     for _ in 0..1000 {
         if store.poll_transaction_persistent_gc()?.completed_cycles == 1 {
             let value = instance.get_typed_func::<(), i32>(&mut store, "value")?;
-            assert_eq!(value.call(&mut store, ())?, 10);
+            assert_eq!(value.call(&mut store, ())?, expected);
+            if cfg!(feature = "transaction-address-offset") {
+                reader.with_region_view(key.region, |view| {
+                    let meta = view.block_meta(key.chunk)?;
+                    assert!(
+                        !meta.is_active_or_sealed()? || meta.generation != key.generation,
+                        "released source was never reclaimed"
+                    );
+                    Ok(())
+                })?;
+            }
             return Ok(());
         }
     }

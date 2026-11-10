@@ -71,7 +71,11 @@ pub(in crate::runtime::transaction) fn multi_store(
     // region storage. Only backend construction/recovery below is private: the
     // real checked namespace binds roots during Instance::new and public GC
     // gathers host/guest roots and obtains its normal Runtime admission.
-    let mut checked = crate::runtime::transaction::reopen::CheckedModule::new(engine, module)?;
+    let mut checked = crate::runtime::transaction::reopen::CheckedModule::new(
+        engine,
+        module,
+        Default::default(),
+    )?;
     if create {
         checked.create_manifest(&paths[0])?;
     } else {

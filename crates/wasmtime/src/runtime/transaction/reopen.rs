@@ -1,6 +1,6 @@
 use crate::prelude::*;
 use crate::runtime::store::InstanceId;
-use crate::{Engine, Module, TransactionModuleNamespace};
+use crate::{Engine, Module, TransactionModuleNamespace, TransactionPersistentCollector};
 use alloc::collections::BTreeMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -16,9 +16,9 @@ use super::wasmtime_layout::{
 use super::{ObjectTable, PERSISTENT_OBJECT_ABI_SLOT_SIZE, WasmtimePersistentFieldLayout};
 
 #[cfg(feature = "transaction-address-offset")]
-const MANIFEST_MAGIC: &[u8] = b"wasmtime-transaction-module-v3-offset64\0";
+const MANIFEST_MAGIC: &[u8] = b"wasmtime-transaction-module-v4-offset64\0";
 #[cfg(not(feature = "transaction-address-offset"))]
-const MANIFEST_MAGIC: &[u8] = b"wasmtime-transaction-module-v3-object-table\0";
+const MANIFEST_MAGIC: &[u8] = b"wasmtime-transaction-module-v4-object-table\0";
 const MODULE_LAYOUT_ID_BASE: u32 = 0x4000_0000;
 
 pub(crate) fn module_fingerprint_bytes(bytecode: &[u8]) -> u64 {
@@ -37,12 +37,17 @@ pub(crate) fn module_fingerprint_bytes(bytecode: &[u8]) -> u64 {
 #[derive(Debug)]
 pub(crate) struct CheckedModule {
     wasm: Vec<u8>,
+    pub(crate) collector: TransactionPersistentCollector,
     pub(crate) instance: Option<InstanceId>,
     pub(crate) ready: bool,
 }
 
 impl CheckedModule {
-    pub(crate) fn new(engine: &Engine, module: &Module) -> Result<Self> {
+    pub(crate) fn new(
+        engine: &Engine,
+        module: &Module,
+        collector: TransactionPersistentCollector,
+    ) -> Result<Self> {
         ensure!(
             Engine::same(engine, module.engine()),
             "cross-engine persistent module"
@@ -74,6 +79,7 @@ impl CheckedModule {
             .to_vec();
         Ok(Self {
             wasm,
+            collector,
             instance: None,
             ready: false,
         })
@@ -148,6 +154,7 @@ impl CheckedModule {
             .open(&path)
             .with_context(|| format!("failed to create module manifest {}", path.display()))?;
         manifest.write_all(MANIFEST_MAGIC)?;
+        manifest.write_all(&[self.collector.recovery_format()])?;
         manifest.write_all(&self.wasm)?;
         manifest.sync_all()?;
         let parent = path
@@ -162,9 +169,16 @@ impl CheckedModule {
         let path = Self::manifest_path(log_path);
         let manifest = std::fs::read(&path)
             .with_context(|| format!("failed to read module manifest {}", path.display()))?;
-        let wasm = manifest
+        let (&format, wasm) = manifest
             .strip_prefix(MANIFEST_MAGIC)
+            .and_then(<[u8]>::split_first)
             .context("invalid persistent module manifest")?;
+        let expected = self.collector.recovery_format();
+        ensure!(
+            format == expected,
+            "persistent GC recovery format mismatch: storage uses {format}, selected collector {:?} requires {expected}",
+            self.collector
+        );
         ensure!(wasm == self.wasm, "persistent module fingerprint mismatch");
         Ok(())
     }

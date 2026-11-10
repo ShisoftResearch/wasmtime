@@ -172,7 +172,11 @@ impl<T> Store<T> {
     pub fn transaction_persistent_gc_relocate(
         &mut self,
     ) -> Result<crate::TransactionPersistentGcReport> {
-        self.inner.relocate_tracing_transaction_objects()
+        match self.inner.selected_persistent_collector() {
+            crate::TransactionPersistentCollector::RetainedGraph => {
+                self.inner.relocate_tracing_transaction_objects()
+            }
+        }
     }
 
     /// Perform garbage collection.
@@ -1191,6 +1195,20 @@ impl StoreOpaque {
         &mut self,
         config: crate::TransactionPersistentGcConfig,
     ) -> Result<crate::TransactionPersistentGcReport> {
+        let collector = self.selected_persistent_collector();
+        collector.validate_gc(config)?;
+        match collector {
+            crate::TransactionPersistentCollector::RetainedGraph => {
+                self.collect_retained_graph(config)
+            }
+        }
+    }
+
+    #[cfg(feature = "transaction")]
+    fn collect_retained_graph(
+        &mut self,
+        config: crate::TransactionPersistentGcConfig,
+    ) -> Result<crate::TransactionPersistentGcReport> {
         #[cfg(feature = "transaction-gc-offset-moving")]
         let _moving_attachment = if self
             .transaction_checked_module
@@ -1213,7 +1231,6 @@ impl StoreOpaque {
                 .as_ref()
                 .is_some_and(|m| m.ready)
         {
-            config.validate()?;
             self.ensure_persistent_transaction_gc_ready()?;
             let storage_config = self.transaction_config.clone();
             let (state, objects) = self.transaction_state_and_object_table_mut();

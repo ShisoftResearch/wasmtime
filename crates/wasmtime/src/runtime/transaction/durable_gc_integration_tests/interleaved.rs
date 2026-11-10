@@ -1,4 +1,7 @@
 use super::*;
+use crate::{TransactionComponentConfig, TransactionStorageConfig, TransactionStorageMode};
+
+mod baseline;
 
 // Direct-offset reservations support a single native region.
 #[cfg(not(feature = "transaction-address-offset"))]
@@ -382,6 +385,52 @@ fn interleaved_gc_host_handoff_and_durable_mode_survive_root_removal() -> Result
     Ok(())
 }
 
+fn file_profile(
+    directory: &std::path::Path,
+    mode: TransactionStorageMode,
+) -> TransactionComponentConfig {
+    TransactionComponentConfig::new(TransactionStorageConfig::FileBacked {
+        memory_path: directory.join("memory"),
+        log_path: directory.join("log"),
+        mode,
+    })
+}
+
+fn reject_incompatible_gc_format(
+    store: &mut Store<()>,
+    module: &Module,
+    directory: &std::path::Path,
+    profile: &TransactionComponentConfig,
+) -> Result<()> {
+    use crate::runtime::vm::block_region::io_measurement;
+
+    let path = directory.join("log.module");
+    let original = std::fs::read(&path)?;
+    let mut incompatible = original.clone();
+    let tag = incompatible.len() - module.wasm_bytecode().unwrap().len() - 1;
+    assert_eq!(
+        incompatible[tag],
+        profile.persistent_collector.recovery_format()
+    );
+    incompatible[tag] = if incompatible[tag] == 3 { 2 } else { 3 };
+    std::fs::write(&path, &incompatible)?;
+    let _measure = io_measurement::begin();
+    let error = store.configure_transaction_components(module, profile);
+    let io = io_measurement::snapshot();
+    std::fs::write(&path, original)?;
+    assert!(
+        error
+            .unwrap_err()
+            .to_string()
+            .contains("persistent GC recovery format mismatch")
+    );
+    assert_eq!(io.read_attempted_calls, 0);
+    assert_eq!(io.write_attempted_calls, 0);
+    assert_eq!(io.fence_data_attempted_calls, 0);
+    assert_eq!(io.fence_all_attempted_calls, 0);
+    Ok(())
+}
+
 #[test]
 #[ignore]
 fn interleaved_gc_crash_child() -> Result<()> {
@@ -392,7 +441,10 @@ fn interleaved_gc_crash_child() -> Result<()> {
     let phase = std::env::var("WASMTIME_INTERLEAVED_GC_PHASE")?;
     let (engine, module) = engine()?;
     let mut store = Store::new(&engine, ());
-    store.open_transaction_storage(&module, directory.join("memory"), directory.join("log"))?;
+    store.configure_transaction_components(
+        &module,
+        &file_profile(&directory, TransactionStorageMode::Open),
+    )?;
     drive_open(&mut store)?;
     let instance = Instance::new(&mut store, &module, &[])?;
     instance
@@ -438,12 +490,17 @@ fn interleaved_gc_crash_after_final_seal_preserves_latest_values() -> Result<()>
 
 fn crash_recovery(phase: &str, rounds: u32) -> Result<()> {
     let directory = tempfile::tempdir()?;
-    let memory = directory.path().join("memory");
-    let log = directory.path().join("log");
+    let open = file_profile(directory.path(), TransactionStorageMode::Open);
     let (engine, module) = engine()?;
     {
         let mut store = Store::new(&engine, ());
-        store.create_transaction_storage(&module, &memory, &log, 256)?;
+        store.configure_transaction_components(
+            &module,
+            &file_profile(
+                directory.path(),
+                TransactionStorageMode::Create { log_blocks: 256 },
+            ),
+        )?;
         let instance = Instance::new(&mut store, &module, &[])?;
         instance
             .get_typed_func::<i32, ()>(&mut store, "seed")?
@@ -454,7 +511,8 @@ fn crash_recovery(phase: &str, rounds: u32) -> Result<()> {
         crash_round(directory.path(), round, phase)?;
     }
     let mut store = Store::new(&engine, ());
-    store.open_transaction_storage(&module, &memory, &log)?;
+    reject_incompatible_gc_format(&mut store, &module, directory.path(), &open)?;
+    store.configure_transaction_components(&module, &open)?;
     if phase != "sealed" {
         // Current roots no longer reach X, while E still contains it. It must
         // be loaded from the retained inventory before final control capture.
@@ -476,7 +534,7 @@ fn crash_recovery(phase: &str, rounds: u32) -> Result<()> {
     assert_eq!(result(&mut store, &instance, "alias")?, 1);
     drop(store);
     let mut store = Store::new(&engine, ());
-    store.open_transaction_storage(&module, &memory, &log)?;
+    store.configure_transaction_components(&module, &open)?;
     let instance = Instance::new(&mut store, &module, &[])?;
     assert_eq!(result(&mut store, &instance, "value")?, 499 + rounds as i32);
     assert_eq!(result(&mut store, &instance, "alias")?, 1);

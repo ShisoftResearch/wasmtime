@@ -41,8 +41,8 @@ impl Default for TransactionPersistentGcSchedule {
 }
 
 impl TransactionPersistentGcSchedule {
-    pub(crate) fn validate(self) -> Result<()> {
-        self.gc.validate()?;
+    pub(crate) fn validate(self, collector: crate::TransactionPersistentCollector) -> Result<()> {
+        collector.validate_gc(self.gc)?;
         ensure!(
             self.gc.max_slices.is_some_and(|n| n > 0),
             "automatic persistent GC requires a positive max_slices limit"
@@ -165,7 +165,7 @@ impl<T> Store<T> {
         config: Option<TransactionPersistentGcSchedule>,
     ) -> Result<()> {
         if let Some(config) = config {
-            config.validate()?;
+            config.validate(self.inner.selected_persistent_collector())?;
             ensure!(
                 self.inner
                     .transaction_checked_module

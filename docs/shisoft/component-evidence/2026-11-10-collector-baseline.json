@@ -1,0 +1,312 @@
+{
+  "filesystem": "ext4 on NVMe",
+  "cpu": "AMD Ryzen 9 9950X3D2",
+  "rustc": "1.100.0-nightly (5db7f4be8 2026-09-01)",
+  "cargo_profile": "test (unoptimized + debuginfo)",
+  "profiles": {
+    "table": [
+      {
+        "exclusive_max_ns": 34463124,
+        "final_objects": 4,
+        "final_occupied_bytes": 4718592,
+        "gc_calls": 492,
+        "gc_control_retired_bytes": 19922944,
+        "gc_reclaimed_chunk_entries": 19,
+        "gc_step_ns": [
+          12210,
+          2776411,
+          34463124
+        ],
+        "gc_write_bytes": 121490,
+        "initial_objects": 12,
+        "initial_occupied_bytes": 17825792,
+        "sampled_peak_occupied_bytes": 24641536,
+        "transaction_ns": [
+          600590,
+          1043581,
+          1043581
+        ],
+        "transaction_write_bytes": 0,
+        "trial": 1,
+        "workload": "quiet"
+      },
+      {
+        "exclusive_max_ns": 33738724,
+        "final_objects": 4,
+        "final_occupied_bytes": 4718592,
+        "gc_calls": 492,
+        "gc_control_retired_bytes": 19922944,
+        "gc_reclaimed_chunk_entries": 19,
+        "gc_step_ns": [
+          12240,
+          2758821,
+          33738724
+        ],
+        "gc_write_bytes": 121490,
+        "initial_objects": 12,
+        "initial_occupied_bytes": 17825792,
+        "sampled_peak_occupied_bytes": 24641536,
+        "transaction_ns": [
+          593490,
+          989650,
+          989650
+        ],
+        "transaction_write_bytes": 0,
+        "trial": 2,
+        "workload": "quiet"
+      },
+      {
+        "exclusive_max_ns": 33880984,
+        "final_objects": 4,
+        "final_occupied_bytes": 4718592,
+        "gc_calls": 492,
+        "gc_control_retired_bytes": 19922944,
+        "gc_reclaimed_chunk_entries": 19,
+        "gc_step_ns": [
+          13330,
+          2740330,
+          33880984
+        ],
+        "gc_write_bytes": 121490,
+        "initial_objects": 12,
+        "initial_occupied_bytes": 17825792,
+        "sampled_peak_occupied_bytes": 24641536,
+        "transaction_ns": [
+          649420,
+          1115600,
+          1115600
+        ],
+        "transaction_write_bytes": 0,
+        "trial": 3,
+        "workload": "quiet"
+      },
+      {
+        "exclusive_max_ns": 55729606,
+        "final_objects": 4,
+        "final_occupied_bytes": 4718592,
+        "gc_calls": 493,
+        "gc_control_retired_bytes": 36700160,
+        "gc_reclaimed_chunk_entries": 35,
+        "gc_step_ns": [
+          12740,
+          2786490,
+          55729606
+        ],
+        "gc_write_bytes": 125522,
+        "initial_objects": 12,
+        "initial_occupied_bytes": 17825792,
+        "sampled_peak_occupied_bytes": 41418752,
+        "transaction_ns": [
+          13348362,
+          14350181,
+          14350181
+        ],
+        "transaction_write_bytes": 5120,
+        "trial": 1,
+        "workload": "writes"
+      },
+      {
+        "exclusive_max_ns": 56937917,
+        "final_objects": 4,
+        "final_occupied_bytes": 4718592,
+        "gc_calls": 493,
+        "gc_control_retired_bytes": 36700160,
+        "gc_reclaimed_chunk_entries": 35,
+        "gc_step_ns": [
+          14710,
+          2786350,
+          56937917
+        ],
+        "gc_write_bytes": 125522,
+        "initial_objects": 12,
+        "initial_occupied_bytes": 17825792,
+        "sampled_peak_occupied_bytes": 41418752,
+        "transaction_ns": [
+          13018412,
+          13181812,
+          13181812
+        ],
+        "transaction_write_bytes": 5120,
+        "trial": 2,
+        "workload": "writes"
+      },
+      {
+        "exclusive_max_ns": 56153557,
+        "final_objects": 4,
+        "final_occupied_bytes": 4718592,
+        "gc_calls": 493,
+        "gc_control_retired_bytes": 36700160,
+        "gc_reclaimed_chunk_entries": 35,
+        "gc_step_ns": [
+          17240,
+          2803520,
+          56153557
+        ],
+        "gc_write_bytes": 125522,
+        "initial_objects": 12,
+        "initial_occupied_bytes": 17825792,
+        "sampled_peak_occupied_bytes": 41418752,
+        "transaction_ns": [
+          13229962,
+          16977842,
+          16977842
+        ],
+        "transaction_write_bytes": 5120,
+        "trial": 3,
+        "workload": "writes"
+      }
+    ],
+    "offset": [
+      {
+        "exclusive_max_ns": 31781884,
+        "final_objects": 4,
+        "final_occupied_bytes": 3670016,
+        "gc_calls": 175,
+        "gc_control_retired_bytes": 18350080,
+        "gc_reclaimed_chunk_entries": 17,
+        "gc_step_ns": [
+          134800,
+          4962251,
+          31781884
+        ],
+        "gc_write_bytes": 37318,
+        "initial_objects": 12,
+        "initial_occupied_bytes": 17825792,
+        "sampled_peak_occupied_bytes": 22020096,
+        "transaction_ns": [
+          723171,
+          5084040,
+          5084040
+        ],
+        "transaction_write_bytes": 0,
+        "trial": 1,
+        "workload": "quiet"
+      },
+      {
+        "exclusive_max_ns": 31548614,
+        "final_objects": 4,
+        "final_occupied_bytes": 3670016,
+        "gc_calls": 175,
+        "gc_control_retired_bytes": 18350080,
+        "gc_reclaimed_chunk_entries": 17,
+        "gc_step_ns": [
+          134040,
+          4876870,
+          31548614
+        ],
+        "gc_write_bytes": 37318,
+        "initial_objects": 12,
+        "initial_occupied_bytes": 17825792,
+        "sampled_peak_occupied_bytes": 22020096,
+        "transaction_ns": [
+          716810,
+          5150561,
+          5150561
+        ],
+        "transaction_write_bytes": 0,
+        "trial": 2,
+        "workload": "quiet"
+      },
+      {
+        "exclusive_max_ns": 32202843,
+        "final_objects": 4,
+        "final_occupied_bytes": 3670016,
+        "gc_calls": 175,
+        "gc_control_retired_bytes": 18350080,
+        "gc_reclaimed_chunk_entries": 17,
+        "gc_step_ns": [
+          134190,
+          4913950,
+          32202843
+        ],
+        "gc_write_bytes": 37318,
+        "initial_objects": 12,
+        "initial_occupied_bytes": 17825792,
+        "sampled_peak_occupied_bytes": 22020096,
+        "transaction_ns": [
+          745240,
+          5139721,
+          5139721
+        ],
+        "transaction_write_bytes": 0,
+        "trial": 3,
+        "workload": "quiet"
+      },
+      {
+        "exclusive_max_ns": 62641007,
+        "final_objects": 12,
+        "final_occupied_bytes": 3670016,
+        "gc_calls": 229,
+        "gc_control_retired_bytes": 35127296,
+        "gc_reclaimed_chunk_entries": 33,
+        "gc_step_ns": [
+          49380,
+          4402880,
+          62641007
+        ],
+        "gc_write_bytes": 70284,
+        "initial_objects": 12,
+        "initial_occupied_bytes": 17825792,
+        "sampled_peak_occupied_bytes": 38797312,
+        "transaction_ns": [
+          33184374,
+          37487615,
+          37487615
+        ],
+        "transaction_write_bytes": 1347136,
+        "trial": 1,
+        "workload": "writes"
+      },
+      {
+        "exclusive_max_ns": 57634116,
+        "final_objects": 12,
+        "final_occupied_bytes": 3670016,
+        "gc_calls": 229,
+        "gc_control_retired_bytes": 35127296,
+        "gc_reclaimed_chunk_entries": 33,
+        "gc_step_ns": [
+          55780,
+          4387450,
+          57634116
+        ],
+        "gc_write_bytes": 70284,
+        "initial_objects": 12,
+        "initial_occupied_bytes": 17825792,
+        "sampled_peak_occupied_bytes": 38797312,
+        "transaction_ns": [
+          33047683,
+          37130934,
+          37130934
+        ],
+        "transaction_write_bytes": 1347136,
+        "trial": 2,
+        "workload": "writes"
+      },
+      {
+        "exclusive_max_ns": 58197306,
+        "final_objects": 12,
+        "final_occupied_bytes": 3670016,
+        "gc_calls": 229,
+        "gc_control_retired_bytes": 35127296,
+        "gc_reclaimed_chunk_entries": 33,
+        "gc_step_ns": [
+          60270,
+          4483311,
+          58197306
+        ],
+        "gc_write_bytes": 70284,
+        "initial_objects": 12,
+        "initial_occupied_bytes": 17825792,
+        "sampled_peak_occupied_bytes": 38797312,
+        "transaction_ns": [
+          32460694,
+          36886234,
+          36886234
+        ],
+        "transaction_write_bytes": 1347136,
+        "trial": 3,
+        "workload": "writes"
+      }
+    ]
+  }
+}

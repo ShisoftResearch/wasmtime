@@ -972,9 +972,7 @@ impl<T> Store<T> {
         module: &Module,
         config: &crate::TransactionComponentConfig,
     ) -> Result<()> {
-        use crate::{
-            TransactionPersistentCollector, TransactionStorageConfig, TransactionStorageMode,
-        };
+        use crate::{TransactionStorageConfig, TransactionStorageMode};
 
         config.validate()?;
         ensure!(
@@ -982,9 +980,6 @@ impl<T> Store<T> {
             "cross-engine transaction module"
         );
         self.ensure_transaction_storage_unconfigured()?;
-        // The sole supported collector is already installed by the coordinator.
-        // A new variant must acquire an actual installation path here.
-        let TransactionPersistentCollector::RetainedGraph = config.persistent_collector;
         match &config.storage {
             TransactionStorageConfig::Volatile => ensure!(
                 self.inner.transaction_config.is_vmemory_only(),
@@ -994,12 +989,23 @@ impl<T> Store<T> {
                 memory_path,
                 log_path,
                 mode: TransactionStorageMode::Create { log_blocks },
-            } => self.create_transaction_storage(module, memory_path, log_path, *log_blocks)?,
+            } => self.create_transaction_storage_with_collector(
+                module,
+                memory_path,
+                log_path,
+                *log_blocks,
+                config.persistent_collector,
+            )?,
             TransactionStorageConfig::FileBacked {
                 memory_path,
                 log_path,
                 mode: TransactionStorageMode::Open,
-            } => self.open_transaction_storage(module, memory_path, log_path)?,
+            } => self.open_transaction_storage_with_collector(
+                module,
+                memory_path,
+                log_path,
+                config.persistent_collector,
+            )?,
         }
         if let Some(schedule) = config.automatic_gc {
             self.set_transaction_persistent_gc_schedule(Some(schedule))?;
@@ -1048,11 +1054,29 @@ impl<T> Store<T> {
         log_path: impl AsRef<Path>,
         tx_log_blocks: u32,
     ) -> Result<()> {
+        self.create_transaction_storage_with_collector(
+            module,
+            memory_path.as_ref(),
+            log_path.as_ref(),
+            tx_log_blocks,
+            crate::TransactionPersistentCollector::default(),
+        )
+    }
+
+    #[cfg(feature = "transaction")]
+    fn create_transaction_storage_with_collector(
+        &mut self,
+        module: &Module,
+        memory_path: &Path,
+        log_path: &Path,
+        tx_log_blocks: u32,
+        collector: crate::TransactionPersistentCollector,
+    ) -> Result<()> {
         self.ensure_transaction_storage_unconfigured()?;
         let (tmemory_path, tx_log_path) =
             crate::runtime::transaction::reopen::CheckedModule::validated_storage_paths(
-                memory_path.as_ref(),
-                log_path.as_ref(),
+                memory_path,
+                log_path,
             )?;
         ensure!(
             tx_log_blocks > 0,
@@ -1062,8 +1086,11 @@ impl<T> Store<T> {
             !tmemory_path.exists() && !tx_log_path.exists(),
             "fresh checked module storage must not overwrite existing files"
         );
-        let checked =
-            crate::runtime::transaction::reopen::CheckedModule::new(self.engine(), module)?;
+        let checked = crate::runtime::transaction::reopen::CheckedModule::new(
+            self.engine(),
+            module,
+            collector,
+        )?;
         self.inner.transaction_checked_module = Some(checked);
         self.inner
             .transaction_checked_module
@@ -1088,8 +1115,9 @@ impl<T> Store<T> {
     /// Use the same paths passed to [`Store::create_transaction_storage`], a new
     /// store, and a module compiled with
     /// [`Config::retain_wasm_bytecode(true)`](crate::Config::retain_wasm_bytecode).
-    /// The manifest is compared before recovery. Standard instantiation installs
-    /// recovered roots before startup and rebinds module-defined function refs.
+    /// The manifest binds the module and collector recovery format before any
+    /// backend recovery. Standard instantiation installs recovered roots before
+    /// startup and rebinds module-defined function refs.
     ///
     /// # Errors
     ///
@@ -1108,14 +1136,33 @@ impl<T> Store<T> {
         memory_path: impl AsRef<Path>,
         log_path: impl AsRef<Path>,
     ) -> Result<()> {
+        self.open_transaction_storage_with_collector(
+            module,
+            memory_path.as_ref(),
+            log_path.as_ref(),
+            crate::TransactionPersistentCollector::default(),
+        )
+    }
+
+    #[cfg(feature = "transaction")]
+    fn open_transaction_storage_with_collector(
+        &mut self,
+        module: &Module,
+        memory_path: &Path,
+        log_path: &Path,
+        collector: crate::TransactionPersistentCollector,
+    ) -> Result<()> {
         self.ensure_transaction_storage_unconfigured()?;
         let (tmemory_path, tx_log_path) =
             crate::runtime::transaction::reopen::CheckedModule::validated_storage_paths(
-                memory_path.as_ref(),
-                log_path.as_ref(),
+                memory_path,
+                log_path,
             )?;
-        let checked =
-            crate::runtime::transaction::reopen::CheckedModule::new(self.engine(), module)?;
+        let checked = crate::runtime::transaction::reopen::CheckedModule::new(
+            self.engine(),
+            module,
+            collector,
+        )?;
         checked.verify_manifest(&tx_log_path)?;
         self.inner.transaction_checked_module = Some(checked);
         self.transaction_open_file_backed_storage_for_test(tmemory_path, tx_log_path)?;
@@ -2106,6 +2153,13 @@ impl StoreOpaque {
     }
 
     #[cfg(feature = "transaction")]
+    fn selected_persistent_collector(&self) -> crate::TransactionPersistentCollector {
+        self.transaction_checked_module
+            .as_ref()
+            .map_or_else(Default::default, |checked| checked.collector)
+    }
+
+    #[cfg(feature = "transaction")]
     pub(crate) fn transaction_open_file_backed_storage_for_test(
         &mut self,
         tmemory_path: PathBuf,
@@ -2114,6 +2168,7 @@ impl StoreOpaque {
         let config =
             TransactionConfig::with_file_backed_tmemory_existing_path(tmemory_path.clone())?;
         let checked_reopen = self.transaction_checked_module.is_some();
+        let collector = self.selected_persistent_collector();
         let tx_log_blocks = u32::try_from(
             std::fs::metadata(&tx_log_path)
                 .with_context(|| {
@@ -2232,8 +2287,15 @@ impl StoreOpaque {
                             // Validate persisted GC context before loading any objects.
                             // An unfinished collector may still need host/bridge snapshot
                             // roots that are absent from the current durable root bindings.
-                            state.prepare_durable_gc_recovery(recovered)?;
-                            let required_gc_roots = state.durable_gc_recovery_required_roots()?;
+                            let (required_gc_roots, gc_allocation_frontier) = match collector {
+                                crate::TransactionPersistentCollector::RetainedGraph => {
+                                    state.prepare_durable_gc_recovery(recovered)?;
+                                    (
+                                        state.durable_gc_recovery_required_roots()?,
+                                        state.durable_gc_allocation_frontier(),
+                                    )
+                                }
+                            };
                             let object_winners = recovered
                                 .materialize_reachable_objects_with_roots(&required_gc_roots)?;
                             // Both durable and required resume roots are strict, including
@@ -2263,7 +2325,7 @@ impl StoreOpaque {
                                     (ObjectId { object_index }, version)
                                 }),
                             )?;
-                            if let Some(frontier) = state.durable_gc_allocation_frontier() {
+                            if let Some(frontier) = gc_allocation_frontier {
                                 recovered_object_table
                                     .observe_object_allocation_frontier(frontier)?;
                             }
