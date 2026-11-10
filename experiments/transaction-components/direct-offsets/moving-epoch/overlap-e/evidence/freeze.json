@@ -1,0 +1,27 @@
+{
+  "source": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/direct-offsets/moving-epoch/overlap-e",
+  "inputs": {
+    "MarkedOnly.cfg": "f80c55d5e01596677c2a285936c15da74f5015541ea4612110a128434900419d",
+    "LostProgress.cfg": "4c97fb3dc20a56f3c1256996080b4f68f5e8deef2fa4b4334a80e0dca085e586",
+    "DropCarry.cfg": "030a1ba9ff68985772a40de3e2e03a69d92834eb035e7748a383e2601e13db5b",
+    "ParentOmitted.cfg": "18acd390249da46840c5f1c80fe1436fb0eb6e84fed027c075df822b0cbc5ae4",
+    "EarlySeal.cfg": "45740dee81145a8745e6bd267263f10e79e0fca448048110d34dbfb233859ecd",
+    "EarlyRetire.cfg": "6478918a4ecc976760714d8ffa14f258d8ff00baa83d1a1b0d27e5e3eb28bc61",
+    "ETracingMove.tla": "09c419b1ab68cc581013d38c0199b6ce57ac76a206671171c29e183cda058446",
+    "ScalarRewrite.cfg": "863ee00c61f2dec469c95cc14e063b8ef553dad095ad0d80e71cab4855a8ed90",
+    "StaleCache.cfg": "b7bab5d8d5e70a95815ca4d663264f36dc9cc9b32c37b9413f3c3cae74f3a8f7",
+    "WrongCursor.cfg": "f57569222609192b31e84f205dd3be935d78a1eb64f0a9e9411504611866b227",
+    "WrongEpoch.cfg": "d53a3f6969395e45b450511f1cb2e519a76fc8cf08cf77e9a75e4e90b4f2eb84",
+    "ChangedVersion.cfg": "5a3ae7b82d3ce81bf8596306f4ee6d1a78f61b7895defd985f0775c525596dac",
+    "StaleManifest.cfg": "23a3f9f2c34b9d96e45022a8d3dfcdde2c11e8de11cac33de26b2f3130b4315f",
+    "MissingBinding.cfg": "5138abe08070f6ae7fb4d87ba9b19979b5a63ac17ea4e06715fb6cb9bd6def0e",
+    "SafeNoCrashes.cfg": "b440a39f568164226a0475f9a715b054a89e3285e864b529ea027b3ce267e873",
+    "SafeCrashes2.cfg": "3cd7805d66c51fd0347f9136e3efd803b083674c6aff48e643d90eb8861a82f8",
+    "check.py": "7b6dfd129d996d41963171b015e9ca63c75cf7f36b21394df0cce70778ae13ab",
+    "CoverageOverlap.cfg": "bd09ebc4fa96a262404950692b0dfccd4bd305acbc0b1adf9ade7f4f4a15c3aa",
+    "checks.json": "e06ff4789223324b91c160b9af9f442e057636b7eee48409dd5e7ccb4b5c4e16",
+    "EarlyResume.cfg": "6ca1bee76daa64ae6cc19f10262f8144df47096849a97544c085a005b505a419"
+  },
+  "jar_source": "/home/shisoft/.cache/wasmtime-moving-epoch-tla-frozen/tla2tools.jar",
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88"
+}

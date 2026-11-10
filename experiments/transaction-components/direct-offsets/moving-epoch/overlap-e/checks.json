@@ -1,0 +1,174 @@
+[
+  {
+    "name": "SafeNoCrashes",
+    "expect": "pass",
+    "fault": "None",
+    "max_crashes": 0,
+    "max_moves": 2,
+    "invariants": [
+      "TypeOK",
+      "EReadable",
+      "GraphClosed",
+      "SemanticE",
+      "DurableBinding",
+      "ResumeInstalled",
+      "ScalarPreserved",
+      "ProgressRetained",
+      "PrefixSound"
+    ]
+  },
+  {
+    "name": "SafeCrashes2",
+    "expect": "pass",
+    "fault": "None",
+    "max_crashes": 2,
+    "max_moves": 2,
+    "invariants": [
+      "TypeOK",
+      "EReadable",
+      "GraphClosed",
+      "SemanticE",
+      "DurableBinding",
+      "ResumeInstalled",
+      "ScalarPreserved",
+      "ProgressRetained",
+      "PrefixSound"
+    ]
+  },
+  {
+    "name": "MarkedOnly",
+    "expect": "counterexample",
+    "fault": "MarkedOnly",
+    "max_crashes": 1,
+    "max_moves": 2,
+    "invariant": "EReadable",
+    "events": []
+  },
+  {
+    "name": "ParentOmitted",
+    "expect": "counterexample",
+    "fault": "ParentOmitted",
+    "max_crashes": 1,
+    "max_moves": 2,
+    "invariant": "GraphClosed",
+    "events": []
+  },
+  {
+    "name": "MissingBinding",
+    "expect": "counterexample",
+    "fault": "MissingBinding",
+    "max_crashes": 1,
+    "max_moves": 2,
+    "invariant": "DurableBinding",
+    "events": []
+  },
+  {
+    "name": "WrongEpoch",
+    "expect": "counterexample",
+    "fault": "WrongEpoch",
+    "max_crashes": 1,
+    "max_moves": 2,
+    "invariant": "DurableBinding",
+    "events": []
+  },
+  {
+    "name": "DropCarry",
+    "expect": "counterexample",
+    "fault": "DropCarry",
+    "max_crashes": 1,
+    "max_moves": 2,
+    "invariant": "DurableBinding",
+    "events": []
+  },
+  {
+    "name": "StaleCache",
+    "expect": "counterexample",
+    "fault": "StaleCache",
+    "max_crashes": 1,
+    "max_moves": 2,
+    "invariant": "EReadable",
+    "events": []
+  },
+  {
+    "name": "EarlyRetire",
+    "expect": "counterexample",
+    "fault": "EarlyRetire",
+    "max_crashes": 1,
+    "max_moves": 2,
+    "invariant": "EReadable",
+    "events": []
+  },
+  {
+    "name": "EarlyResume",
+    "expect": "counterexample",
+    "fault": "EarlyResume",
+    "max_crashes": 1,
+    "max_moves": 2,
+    "invariant": "ResumeInstalled",
+    "events": []
+  },
+  {
+    "name": "ChangedVersion",
+    "expect": "counterexample",
+    "fault": "ChangedVersion",
+    "max_crashes": 1,
+    "max_moves": 2,
+    "invariant": "SemanticE",
+    "events": []
+  },
+  {
+    "name": "LostProgress",
+    "expect": "counterexample",
+    "fault": "LostProgress",
+    "max_crashes": 1,
+    "max_moves": 2,
+    "invariant": "ProgressRetained",
+    "events": []
+  },
+  {
+    "name": "StaleManifest",
+    "expect": "counterexample",
+    "fault": "StaleManifest",
+    "max_crashes": 2,
+    "max_moves": 2,
+    "invariant": "ProgressRetained",
+    "events": []
+  },
+  {
+    "name": "WrongCursor",
+    "expect": "counterexample",
+    "fault": "WrongCursor",
+    "max_crashes": 1,
+    "max_moves": 2,
+    "invariant": "PrefixSound",
+    "events": []
+  },
+  {
+    "name": "ScalarRewrite",
+    "expect": "counterexample",
+    "fault": "ScalarRewrite",
+    "max_crashes": 1,
+    "max_moves": 2,
+    "invariant": "ScalarPreserved",
+    "events": []
+  },
+  {
+    "name": "EarlySeal",
+    "expect": "counterexample",
+    "fault": "EarlySeal",
+    "max_crashes": 1,
+    "max_moves": 2,
+    "invariant": "EReadable",
+    "events": []
+  },
+  {
+    "name": "CoverageOverlap",
+    "expect": "counterexample",
+    "fault": "None",
+    "max_crashes": 0,
+    "max_moves": 2,
+    "invariant": "NoOverlap",
+    "events": [],
+    "purpose": "Witness movement while retained E tracing is unfinished; this expected invariant violation is coverage, not a safety failure."
+  }
+]
