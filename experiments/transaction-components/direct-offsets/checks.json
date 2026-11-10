@@ -1,0 +1,265 @@
+[
+  {
+    "name": "Safe",
+    "fault": "None",
+    "identifiable": true,
+    "rewriteable": true,
+    "expect": "pass"
+  },
+  {
+    "name": "NoStackMaps",
+    "fault": "None",
+    "identifiable": false,
+    "rewriteable": true,
+    "expect": "pass"
+  },
+  {
+    "name": "UnrewriteableRoots",
+    "fault": "None",
+    "identifiable": true,
+    "rewriteable": false,
+    "expect": "pass"
+  },
+  {
+    "name": "SkipEdge",
+    "fault": "SkipEdge",
+    "identifiable": true,
+    "rewriteable": true,
+    "expect": "counterexample",
+    "invariant": "RewrittenEdgesClosed",
+    "events": [
+      "Safepoint",
+      "Enumerate",
+      "PublishCompleteRootSet"
+    ]
+  },
+  {
+    "name": "SkipDurable",
+    "fault": "SkipDurable",
+    "identifiable": true,
+    "rewriteable": true,
+    "expect": "counterexample",
+    "invariant": "PublicationComplete",
+    "events": [
+      "Safepoint",
+      "Enumerate",
+      "PublishCompleteRootSet"
+    ]
+  },
+  {
+    "name": "SkipE",
+    "fault": "SkipE",
+    "identifiable": true,
+    "rewriteable": true,
+    "expect": "counterexample",
+    "invariant": "PublicationComplete",
+    "events": [
+      "Safepoint",
+      "Enumerate",
+      "PublishCompleteRootSet"
+    ]
+  },
+  {
+    "name": "SkipTx",
+    "fault": "SkipTx",
+    "identifiable": true,
+    "rewriteable": true,
+    "expect": "counterexample",
+    "invariant": "RamRewritten",
+    "events": [
+      "Safepoint",
+      "Enumerate",
+      "RewriteAllRamSlots"
+    ]
+  },
+  {
+    "name": "SkipWasm",
+    "fault": "SkipWasm",
+    "identifiable": true,
+    "rewriteable": true,
+    "expect": "counterexample",
+    "invariant": "RamRewritten",
+    "events": [
+      "Safepoint",
+      "Enumerate",
+      "RewriteAllRamSlots"
+    ]
+  },
+  {
+    "name": "SkipHost",
+    "fault": "SkipHost",
+    "identifiable": true,
+    "rewriteable": true,
+    "expect": "counterexample",
+    "invariant": "RamRewritten",
+    "events": [
+      "Safepoint",
+      "Enumerate",
+      "RewriteAllRamSlots"
+    ]
+  },
+  {
+    "name": "MissE",
+    "fault": "MissE",
+    "identifiable": true,
+    "rewriteable": true,
+    "expect": "counterexample",
+    "invariant": "PublicationComplete",
+    "events": [
+      "Safepoint",
+      "Enumerate",
+      "PublishCompleteRootSet"
+    ]
+  },
+  {
+    "name": "MissWasm",
+    "fault": "MissWasm",
+    "identifiable": true,
+    "rewriteable": true,
+    "expect": "counterexample",
+    "invariant": "PublicationComplete",
+    "events": [
+      "Safepoint",
+      "Enumerate",
+      "PublishCompleteRootSet"
+    ]
+  },
+  {
+    "name": "MissHost",
+    "fault": "MissHost",
+    "identifiable": true,
+    "rewriteable": true,
+    "expect": "counterexample",
+    "invariant": "PublicationComplete",
+    "events": [
+      "Safepoint",
+      "Enumerate",
+      "PublishCompleteRootSet"
+    ]
+  },
+  {
+    "name": "EarlyReclaim",
+    "fault": "EarlyReclaim",
+    "identifiable": true,
+    "rewriteable": true,
+    "expect": "counterexample",
+    "invariant": "ReclaimAfterPublication",
+    "events": [
+      "Safepoint",
+      "Enumerate",
+      "ReclaimOldSegment"
+    ]
+  },
+  {
+    "name": "EarlyResume",
+    "fault": "EarlyResume",
+    "identifiable": true,
+    "rewriteable": true,
+    "expect": "counterexample",
+    "invariant": "RamRewritten",
+    "events": [
+      "Safepoint",
+      "Enumerate",
+      "PublishCompleteRootSet",
+      "DiscardMapAndResume"
+    ]
+  },
+  {
+    "name": "TornPublish",
+    "fault": "TornPublish",
+    "identifiable": true,
+    "rewriteable": true,
+    "expect": "counterexample",
+    "invariant": "OldSelectionBeforePublication",
+    "events": [
+      "Safepoint",
+      "Enumerate",
+      "AppendRootDescriptorEntry"
+    ]
+  },
+  {
+    "name": "IgnoreCapability",
+    "fault": "IgnoreCapability",
+    "identifiable": false,
+    "rewriteable": true,
+    "expect": "counterexample",
+    "invariant": "MovingRequiresCapability",
+    "events": [
+      "Safepoint",
+      "Enumerate"
+    ]
+  },
+  {
+    "name": "CompletedMove",
+    "fault": "None",
+    "identifiable": true,
+    "rewriteable": true,
+    "expect": "counterexample",
+    "invariant": "NoCompletedMove",
+    "events": [
+      "Safepoint",
+      "Enumerate",
+      "PublishCompleteRootSet",
+      "RewriteAllRamSlots",
+      "ReclaimOldSegment",
+      "DiscardMapAndResume"
+    ]
+  },
+  {
+    "name": "UnpublishedRecovery",
+    "fault": "None",
+    "identifiable": true,
+    "rewriteable": true,
+    "expect": "counterexample",
+    "invariant": "NoUnpublishedRecovery",
+    "events": [
+      "Safepoint",
+      "Enumerate",
+      "AppendRootDescriptorEntry",
+      "CrashLoseRam",
+      "RecoverSelectedRoots"
+    ]
+  },
+  {
+    "name": "PublishedRecovery",
+    "fault": "None",
+    "identifiable": true,
+    "rewriteable": true,
+    "expect": "counterexample",
+    "invariant": "NoPublishedRecovery",
+    "events": [
+      "Safepoint",
+      "Enumerate",
+      "PublishCompleteRootSet",
+      "CrashLoseRam",
+      "RecoverSelectedRoots"
+    ]
+  },
+  {
+    "name": "RetiredRecovery",
+    "fault": "None",
+    "identifiable": true,
+    "rewriteable": true,
+    "expect": "counterexample",
+    "invariant": "NoRetiredRecovery",
+    "events": [
+      "Safepoint",
+      "Enumerate",
+      "ReclaimOldSegment",
+      "CrashLoseRam",
+      "RecoverSelectedRoots"
+    ]
+  },
+  {
+    "name": "PinnedFallback",
+    "fault": "None",
+    "identifiable": false,
+    "rewriteable": true,
+    "expect": "counterexample",
+    "invariant": "NoFallback",
+    "events": [
+      "Safepoint",
+      "PinNonmoving"
+    ]
+  }
+]

@@ -1,0 +1,31 @@
+{
+  "source": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/direct-offsets",
+  "inputs": {
+    "SkipE.cfg": "66a3efd7d47c3dfb3f0bb7361d3548a697fb538cf396299f799e5d48a911c274",
+    "PublishedRecovery.cfg": "02ab2cd10f26cc519cc2bfcf6075d34255ac45b0d7d9d18381dfb31a357345cc",
+    "EarlyReclaim.cfg": "a40c556e5958a9493d1ed3273b48619189f6ed6bf46ca7fb74e0e697917bab1a",
+    "SkipDurable.cfg": "66b774205ebd8d0561bdadc415b879e3185fd7da4fa02bbd2590c46f4e8247c8",
+    "UnpublishedRecovery.cfg": "0cb3483f6316af4a63fcd772e63449ec885152a1ecb4663d7fb681c380394f3f",
+    "MissHost.cfg": "8bf1aec5c1fdd077573421c6681a05ffe7f3b37d62c0c52202a34bb9f84dfe00",
+    "DirectOffsets.tla": "35e42cb19769f97d91cb5c4efc69dc53d27a25d36dbad70f7b34489ad9acba20",
+    "SkipEdge.cfg": "660340de962ea2e5603bc281d8bfb6ef4aa24ba60ea5223497cca7a871d91d7b",
+    "PinnedFallback.cfg": "a5c740d6c13fbbef81d929b3e5e2d77cf6d8b4981f6928ebd3270995975fd682",
+    "NoStackMaps.cfg": "61617c430cf398811bd4d629523bfebe9088f395d5078c8a606b6ccd55d8b178",
+    "UnrewriteableRoots.cfg": "809ed3d0e2b7d5baea7fb2f43db949928bc37c5c3ed5f13061ff3ea43ff24619",
+    "Safe.cfg": "9928dff1659bbfd887b9e789f905b83f3bd60ecd01e75aaee3627eee14e49150",
+    "IgnoreCapability.cfg": "05c8bb786e788444f1221bd8d21c6fba7a4a28e0cc612c250491828f29340837",
+    "SkipTx.cfg": "a170cc7f043e27aed3ed10c746223b7c039929b06326b6672e627884c824546c",
+    "RetiredRecovery.cfg": "b2bd3b154a32281256c4fb316dacc053f03d41260d2acdf28a9129c5498f132d",
+    "MissWasm.cfg": "4161a43f7d04929a8180332bdab1930b2f6bc090bc8680da50b1fd85fb704f5b",
+    "SkipHost.cfg": "5ebfb015cd8aa04a1e1572beafe9586341ee86902464d58a1ac75a50d76f45ea",
+    "CompletedMove.cfg": "268eff8d9c457209189dadeb679b480d9e9571431d584a921e4e595de6472354",
+    "check.py": "b4138dee596bb4f6736071fd4bdcfe6417a2f0c36225a0cacc4c583e388ce186",
+    "TornPublish.cfg": "68d510176d9f9c45f300990f152404998bd18f8d60ab94b2d221bbb3f4312288",
+    "MissE.cfg": "adc54d839a2893fe6a9b38db3fcf3fa6d2d44244d69ddbca540c390e8959be47",
+    "SkipWasm.cfg": "c58e49ee3cd275ec1344bd9b145c8abeac863fe62ef4fb91fba80cf171124a9a",
+    "checks.json": "3e7bd9b93b41c0a01c51ed885de885c39c781ac42959ca72ef416499eef9e185",
+    "EarlyResume.cfg": "3ab6059a67a81d4f6356a17e2c5dea6cd181f072687e98c8aea677d2ccca7eca"
+  },
+  "jar_source": "/home/shisoft/.cache/wasmtime-gc-tlc/scan-capture-supersession-parent-final/tools/tla2tools.jar",
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88"
+}

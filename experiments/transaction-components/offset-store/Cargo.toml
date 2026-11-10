@@ -1,0 +1,18 @@
+[package]
+name = "transaction-offset-store"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[features]
+default = ["address-offset"]
+address-offset = []
+address-object-table = []
+comparison = ["address-offset", "address-object-table"]
+# Exercise the same multi-extent algorithm with small files in regression tests.
+small-test-extents = []
+
+[lib]
+path = "src/lib.rs"
