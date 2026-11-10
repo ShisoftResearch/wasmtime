@@ -62,6 +62,14 @@ pub(crate) struct ObjectTableSlot {
     gc_scanned_epoch: u64,
 }
 
+#[cfg(feature = "transaction-gc-offset-moving")]
+#[derive(Debug)]
+pub(crate) struct PreparedDirectMoveObjects {
+    owner: u64,
+    moved: Vec<(ObjectId, Option<ObjectTableSlot>)>,
+    current: BTreeSet<object_heap::TxRecordHandle>,
+}
+
 /// Sparse materialization with a separate logical allocation high-water mark.
 /// Missing and cleared IDs consume no entries. The allocation frontier includes
 /// those IDs and never regresses when resident metadata is removed.
@@ -2465,6 +2473,121 @@ impl ObjectTable {
                 .live_count
                 .checked_add(1)
                 .context("object table live count overflow")?;
+        }
+        Ok(())
+    }
+
+    /// Stage current mapped-cell replacements without materializing missing
+    /// slots. Application/directory versions and record handles do not change.
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    pub(super) fn prepare_direct_move_objects(
+        &self,
+        mappings: &[super::direct_move_install::DirectMoveMapping],
+    ) -> Result<(
+        PreparedDirectMoveObjects,
+        object_heap::PreparedDirectMoveHeap,
+    )> {
+        let current = self
+            .slots
+            .indexed()
+            .filter_map(|(_, slot)| slot.as_ref().map(|slot| slot.current_record))
+            .collect::<BTreeSet<_>>();
+        let mut grouped = BTreeMap::<ObjectId, Vec<_>>::new();
+        for mapping in mappings {
+            grouped
+                .entry(ObjectId {
+                    object_index: mapping.expected.object,
+                })
+                .or_default()
+                .push(mapping);
+        }
+        let mut moved = Vec::new();
+        moved.try_reserve_exact(grouped.len())?;
+        let mut resident = BTreeMap::new();
+        for (id, group) in grouped {
+            let slot = self
+                .slots
+                .get(object_slot_index(id)?)
+                .and_then(Option::as_ref);
+            if let Some(slot) = slot {
+                let mut matched = false;
+                if slot.persistent && !slot.workspace_shared {
+                    let header = self.heap.header(slot.current_record)?;
+                    if let Some(source) = self.heap.mapped_record_source(slot.current_record)? {
+                        for mapping in group {
+                            // Several historical versions/copies can share an
+                            // ObjectId. Only the exact physical current source
+                            // is an installation target; the others stay distinct.
+                            if !super::direct_move_install::same_physical_source(
+                                &source,
+                                &mapping.expected_source,
+                            )? {
+                                continue;
+                            }
+                            ensure!(
+                                header.object_id == id.object_index
+                                    && header.version == mapping.expected.version
+                                    && slot.kind == mapping.kind
+                                    && slot.type_layout_id == mapping.expected.layout
+                                    && header.type_layout_id == mapping.expected.layout,
+                                "moving RAM current source has different logical metadata"
+                            );
+                            ensure!(
+                                resident
+                                    .insert(mapping.expected, slot.current_record)
+                                    .is_none(),
+                                "moving RAM plan repeats an exact current source"
+                            );
+                            matched = true;
+                        }
+                    }
+                }
+                ensure!(
+                    matched,
+                    "moving RAM plan omits the exact resident current source"
+                );
+            }
+            moved.push((id, slot.cloned()));
+        }
+        let heap = self
+            .heap
+            .prepare_direct_move_heap(mappings, &resident, &current)?;
+        Ok((
+            PreparedDirectMoveObjects {
+                owner: self.volatile_granule_domain,
+                moved,
+                current,
+            },
+            heap,
+        ))
+    }
+
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    pub(super) fn validate_direct_move_objects(
+        &self,
+        plan: &PreparedDirectMoveObjects,
+    ) -> Result<()> {
+        ensure!(
+            self.volatile_granule_domain == plan.owner,
+            "moving RAM plan belongs to another ObjectTable"
+        );
+        for (id, expected) in &plan.moved {
+            let current = self
+                .slots
+                .get(object_slot_index(*id)?)
+                .and_then(Option::as_ref);
+            ensure!(
+                current == expected.as_ref(),
+                "moving RAM object slot changed after preparation"
+            );
+        }
+        for (_, slot) in self.slots.indexed() {
+            if let Some(slot) = slot {
+                ensure!(
+                    plan.current.contains(&slot.current_record),
+                    "moving RAM current record set changed after preparation"
+                );
+            }
         }
         Ok(())
     }

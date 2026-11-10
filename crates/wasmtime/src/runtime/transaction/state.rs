@@ -22,8 +22,12 @@ use super::*;
 use crate::runtime::vm::retained::RetainedObjectCut;
 
 mod control_capture;
+#[cfg(feature = "transaction-gc-offset-moving")]
+mod direct_moving_gc;
 #[cfg(feature = "transaction-address-offset")]
 mod direct_refs;
+#[cfg(feature = "transaction-gc-offset-moving")]
+pub(crate) use direct_moving_gc::{DirectMovingAdmission, moving_test_crash};
 mod frontier;
 #[cfg(feature = "transaction-mvcc")]
 mod gc_admission_mvcc;
@@ -69,6 +73,8 @@ pub struct TransactionPersistentGcConfig {
     pub metadata_work: u64,
     /// Optional limit on preparation, scan, checkpoint, and cleanup slices.
     /// Store handle enumeration, storage recovery, and MVCC rebasing are outside it.
+    /// With `transaction-gc-offset-moving`, the final full-graph moving epoch
+    /// is synchronous and outside this marking/maintenance slice limit.
     pub max_slices: Option<u64>,
 }
 
@@ -522,6 +528,10 @@ pub(crate) struct TransactionState {
     pub(super) active_publication: Option<ActivePublication>,
     /// Process-local fail-closed state, including failures after active cleanup.
     pub(super) publication_recovery_required: bool,
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    pub(super) direct_moving_publication: Option<control_capture::moving::MovingControlPublication>,
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    pub(super) direct_moving_retirement: Option<persist::ControlRetirementCursor>,
     #[cfg(test)]
     pub(super) single_version_post_lp_fault: u8,
     #[cfg(test)]
@@ -755,6 +765,10 @@ impl Default for TransactionState {
             write_granules: BTreeSet::new(),
             active_publication: None,
             publication_recovery_required: false,
+            #[cfg(feature = "transaction-gc-offset-moving")]
+            direct_moving_publication: None,
+            #[cfg(feature = "transaction-gc-offset-moving")]
+            direct_moving_retirement: None,
             #[cfg(test)]
             single_version_post_lp_fault: 0,
             #[cfg(test)]

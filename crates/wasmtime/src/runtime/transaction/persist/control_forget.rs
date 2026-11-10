@@ -358,7 +358,31 @@ fn carried_facts(prior: &ValidatedControlBundle) -> Result<Vec<ControlPayload>> 
     for copy in prior.copies() {
         result.push(ControlPayload::Copy(copy.certificate().encode()?));
     }
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    {
+        for witness in prior.moves() {
+            result.push(ControlPayload::Move(*witness.record()));
+        }
+        if let Some(epoch) = prior.moving_epoch() {
+            result.push(ControlPayload::MovingEpoch(*epoch));
+        }
+        result.extend(
+            prior
+                .physical_roots()
+                .iter()
+                .cloned()
+                .map(ControlPayload::PhysicalRoot),
+        );
+    }
     for root in prior.roots() {
+        #[cfg(feature = "transaction-gc-offset-moving")]
+        if prior
+            .physical_roots()
+            .iter()
+            .any(|r| r.key == root.key() && r.version == root.version())
+        {
+            continue;
+        }
         result.push(match root.key() {
             PersistentRootKey::Global {
                 instance,

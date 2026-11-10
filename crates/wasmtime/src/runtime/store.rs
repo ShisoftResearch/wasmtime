@@ -145,6 +145,8 @@ mod direct_extern_roots;
 mod gc;
 #[cfg(not(feature = "gc"))]
 mod gc_disabled;
+#[cfg(feature = "transaction-gc-offset-moving")]
+mod transaction_direct_gc;
 #[cfg(all(feature = "transaction", feature = "gc"))]
 mod transaction_gc_schedule;
 #[cfg(feature = "transaction-address-offset")]

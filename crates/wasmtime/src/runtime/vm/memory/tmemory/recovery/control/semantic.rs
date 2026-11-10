@@ -12,6 +12,8 @@ use super::carriers::CarrierScanCursor;
 pub(crate) use super::certified_start::CertifiedPrefixStart;
 use super::inventory::{PhysicalInventory, PhysicalStream};
 use super::*;
+#[cfg(feature = "transaction-gc-offset-moving")]
+mod direct_move;
 mod empty_pgc;
 mod forget;
 mod v4;
@@ -19,6 +21,8 @@ use crate::runtime::transaction::PersistentRootKey;
 use crate::runtime::transaction::persist::gc_control::*;
 use crate::runtime::transaction::persist::{GcCopyCertificate, GcCopyOriginIndex, GcPageReader};
 use crate::runtime::transaction::{GC_COPY_STREAM, GC_RELOCATION_STREAM, PAGED_GC_STREAM};
+#[cfg(feature = "transaction-gc-offset-moving")]
+pub(crate) use direct_move::CarriedMovingWitness;
 pub(crate) use forget::StreamForgettingWitness;
 use v4::{origin_before, validate_endpoint_transition};
 
@@ -217,6 +221,12 @@ pub(crate) struct ValidatedControlBundle {
     inventories: BTreeMap<ControlScope, PhysicalInventory>,
     replay_streams: BTreeMap<(ControlScope, u32), SelectedStreamReplay>,
     copies: Vec<CarriedCopyWitness>,
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    moves: Vec<CarriedMovingWitness>,
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    moving_epoch: Option<crate::runtime::transaction::persist::direct_move::DirectMoveEpoch>,
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    physical_roots: Vec<crate::runtime::transaction::persist::direct_move::DirectMoveRoot>,
     roots: Vec<CarriedRootFact>,
     sizes: Vec<CarriedSizeFact>,
     selected_seal: ControlSeal,
@@ -282,11 +292,31 @@ impl ValidatedControlBundle {
         let mut contract = None;
         let mut floors = BTreeMap::new();
         let mut certificates = Vec::new();
+        #[cfg(feature = "transaction-gc-offset-moving")]
+        let (mut moves, mut physical_roots, mut moving_epoch) = (Vec::new(), Vec::new(), None);
         let mut roots = Vec::new();
         let mut sizes = Vec::new();
         for record in records {
             let root_key = record.payload.root_key()?;
             match record.payload {
+                #[cfg(feature = "transaction-gc-offset-moving")]
+                ControlPayload::Move(record) => moves.push(record),
+                #[cfg(feature = "transaction-gc-offset-moving")]
+                ControlPayload::PhysicalRoot(root) => {
+                    roots.push(CarriedRootFact {
+                        key: root.key,
+                        version: root.version,
+                        roots: root.object_ids()?,
+                    });
+                    physical_roots.push(root);
+                }
+                #[cfg(feature = "transaction-gc-offset-moving")]
+                ControlPayload::MovingEpoch(epoch) => {
+                    ensure!(
+                        moving_epoch.replace(epoch).is_none(),
+                        "duplicate moving epoch"
+                    );
+                }
                 ControlPayload::CaptureContract(c) => {
                     ensure!(contract.replace(c).is_none(), "duplicate capture contract");
                 }
@@ -368,6 +398,12 @@ impl ValidatedControlBundle {
             inventories,
             replay_streams: BTreeMap::new(),
             copies: Vec::new(),
+            #[cfg(feature = "transaction-gc-offset-moving")]
+            moves: Vec::new(),
+            #[cfg(feature = "transaction-gc-offset-moving")]
+            moving_epoch,
+            #[cfg(feature = "transaction-gc-offset-moving")]
+            physical_roots,
             roots,
             sizes,
         };
@@ -492,6 +528,8 @@ impl ValidatedControlBundle {
                 batch: bundle.envelope.id,
             })
             .collect();
+        #[cfg(feature = "transaction-gc-offset-moving")]
+        bundle.validate_moving(reader, moves, &ordinary)?;
         Ok(Some(bundle))
     }
     /// Selected global birth fence. Its completeness over issued/unused leases
@@ -734,7 +772,12 @@ impl ValidatedControlBundle {
         Ok(())
     }
     fn covers_origin(&self, certificate: &GcCopyCertificate) -> Result<bool> {
-        let origin = certificate.origin;
+        self.covers_publication(certificate.origin)
+    }
+    fn covers_publication(
+        &self,
+        origin: crate::runtime::transaction::persist::GcPublicationOrigin,
+    ) -> Result<bool> {
         if let Some(CapturedStream {
             state: CapturedStreamState::Abandoned(a),
             ..

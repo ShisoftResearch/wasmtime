@@ -106,6 +106,13 @@ impl<T> Store<T> {
     /// recovery, final sealing, and physical cleanup keep admission closed.
     /// Call again to resume work when a slice limit returns incomplete progress.
     ///
+    /// With the `transaction-gc-offset-moving` feature, completion also performs
+    /// one exclusive, synchronous copy of the live persistent graph. It rewrites
+    /// physical roots under a single durable control seal, installs live roots,
+    /// then retires old chunks. This final phase is outside `max_slices`; it
+    /// requires discharged retained views and MVCC snapshots. An uncertain
+    /// publication or cleanup error requires reopening storage before reuse.
+    ///
     /// The collector retains an immutable committed graph at its initial cut E,
     /// including registered runtime/host roots and persistent targets reached
     /// through volatile bridges. Process-local handles and volatile identities
@@ -1166,6 +1173,36 @@ impl StoreOpaque {
 
     #[cfg(feature = "transaction")]
     pub(super) fn collect_persistent_transaction_objects(
+        &mut self,
+        config: crate::TransactionPersistentGcConfig,
+    ) -> Result<crate::TransactionPersistentGcReport> {
+        #[cfg(feature = "transaction-gc-offset-moving")]
+        let _moving_attachment = if self
+            .transaction_checked_module
+            .as_ref()
+            .is_some_and(|m| m.ready)
+        {
+            // Keep attachment frozen across marking and moving, including the
+            // handoff between their separate GC permits.
+            Some(
+                self.transaction_region_runtime()
+                    .begin_direct_reference_relocation()?,
+            )
+        } else {
+            None
+        };
+        let mut report = self.collect_persistent_transaction_objects_in_place(config)?;
+        #[cfg(feature = "transaction-gc-offset-moving")]
+        if report.complete {
+            self.compact_direct_persistent_graph(&mut report)?;
+        }
+        Ok(report)
+    }
+
+    /// The common retained-E marking/checkpoint phase. The offset moving
+    /// strategy runs only after this phase has completely released tracing.
+    #[cfg(feature = "transaction")]
+    pub(crate) fn collect_persistent_transaction_objects_in_place(
         &mut self,
         config: crate::TransactionPersistentGcConfig,
     ) -> Result<crate::TransactionPersistentGcReport> {

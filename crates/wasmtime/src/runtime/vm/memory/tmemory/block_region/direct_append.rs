@@ -29,9 +29,23 @@ pub(crate) struct DirectRecordBatch {
     generations: Vec<u32>,
     lengths: Vec<usize>,
     // Exclude capture/GC and retain execution ownership throughout serialization.
-    _mutation: NativeMutationGuard,
+    _mutation: Option<NativeMutationGuard>,
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    _preparation: Option<append_policy::capture::PreparationLiveGuard>,
 }
 impl DirectRecordBatch {
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    pub(crate) fn retain_gc_preparation(
+        &mut self,
+        preparation: &PreparationExclusion,
+    ) -> Result<()> {
+        ensure!(
+            self._preparation.is_none(),
+            "direct batch already uses GC preparation"
+        );
+        self._preparation = Some(preparation.release_batch_mutation(&mut self._mutation)?);
+        Ok(())
+    }
     pub(crate) fn locations(&self) -> &[DataRecordLocation] {
         &self.locations
     }
@@ -66,7 +80,9 @@ macro_rules! direct_methods {
                     incarnation: self.storage_incarnation()?, backing: self.storage_coordination_key()?, stream: stream.stream_id, state,
                     chunks: Vec::new(), locations: Vec::with_capacity(lengths.len()),
                     generations: Vec::with_capacity(lengths.len()), lengths: lengths.to_vec(),
-                    _mutation: mutation,
+                    _mutation: Some(mutation),
+                    #[cfg(feature="transaction-gc-offset-moving")]
+                    _preparation:None,
                 };
                 let mut first = 0;
                 while first < lengths.len() {

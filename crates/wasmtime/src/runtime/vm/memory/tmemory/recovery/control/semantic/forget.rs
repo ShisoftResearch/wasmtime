@@ -73,6 +73,18 @@ impl<'capture, 'gc> StreamForgettingWitness<'capture, 'gc> {
                 || prior
                     .copies()
                     .any(|copy| copy.certificate().origin.stream == captured.stream)
+                || {
+                    #[cfg(feature = "transaction-gc-offset-moving")]
+                    {
+                        prior
+                            .moves()
+                            .any(|w| w.record().origin.stream == captured.stream)
+                    }
+                    #[cfg(not(feature = "transaction-gc-offset-moving"))]
+                    {
+                        false
+                    }
+                }
             {
                 continue;
             }
@@ -200,6 +212,11 @@ impl<'capture, 'gc> StreamForgettingWitness<'capture, 'gc> {
                     .copies()
                     .any(|c| c.certificate().origin.stream == stream),
                 "forgotten stream remains a canonical copy origin"
+            );
+            #[cfg(feature = "transaction-gc-offset-moving")]
+            ensure!(
+                !fresh.moves().any(|w| w.record().origin.stream == stream),
+                "forgotten stream remains a canonical moving origin"
             );
             let old = fresh
                 .stream(scope, stream)

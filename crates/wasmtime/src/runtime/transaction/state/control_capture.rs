@@ -27,6 +27,8 @@ use crate::runtime::vm::block_region::{CaptureBarrier, PreparationExclusion};
 
 mod finalization;
 mod metadata;
+#[cfg(feature = "transaction-gc-offset-moving")]
+pub(crate) mod moving;
 pub(super) use finalization::FinalControlCapture;
 
 #[derive(Debug)]
@@ -97,6 +99,13 @@ pub(super) struct PreparedControlCapture {
     phase: CopyPhase,
     context: GcCopyContext,
     certificates: Vec<GcCopyCertificate>,
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    moving_sources:
+        BTreeMap<(u64, u32), crate::runtime::transaction::persist::direct_move::DirectMoveRecord>,
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    moving: Vec<crate::runtime::transaction::persist::direct_move::DirectMoveRecord>,
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    survivor_refs: BTreeMap<u64, GcObjectRecordRef>,
     #[cfg(feature = "transaction-address-offset")]
     in_place_serials: BTreeMap<GcCopyScope, u64>,
     pending: GcCopyBatch,
@@ -132,10 +141,36 @@ impl PreparedControlCapture {
         // or global ordinary-origin conflict fails before copying any bytes.
         let context = log.gc_page_reader()?.capture_copy_context()?;
         preparation.validate()?;
+        #[cfg(feature = "transaction-gc-offset-moving")]
+        let moving_sources =
+            crate::runtime::vm::block_region::ValidatedControlBundle::read_selected(
+                &log.gc_page_reader()?,
+                0,
+            )?
+            .map(|b| {
+                b.moves()
+                    .map(|w| {
+                        (
+                            (
+                                w.record().replacement.object,
+                                w.record().replacement.version,
+                            ),
+                            *w.record(),
+                        )
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
         Ok(Self {
             phase: CopyPhase::Select,
             context,
             certificates: Vec::new(),
+            #[cfg(feature = "transaction-gc-offset-moving")]
+            moving_sources,
+            #[cfg(feature = "transaction-gc-offset-moving")]
+            moving: Vec::new(),
+            #[cfg(feature = "transaction-gc-offset-moving")]
+            survivor_refs: BTreeMap::new(),
             #[cfg(feature = "transaction-address-offset")]
             in_place_serials: BTreeMap::new(),
             pending: GcCopyBatch::default(),
@@ -217,6 +252,42 @@ impl PreparedControlCapture {
                         source.kind() == object_kind(expected.kind)?,
                         "control source kind mismatch"
                     );
+                    #[cfg(feature = "transaction-gc-offset-moving")]
+                    {
+                        self.survivor_refs
+                            .insert(source.reference().object, source.reference());
+                        if let Some(record) = self
+                            .moving_sources
+                            .get(&(source.reference().object, source.reference().version))
+                            .copied()
+                        {
+                            ensure!(
+                                record.replacement == source.reference()
+                                    && record.kind == source.kind(),
+                                "moving survivor differs from selected authority"
+                            );
+                            check_resident_source(
+                                &log.gc_page_reader()?,
+                                &expected,
+                                record.replacement,
+                            )?;
+                            let current = runtime
+                                .persistent_object_directory_entry(expected.object_id)?
+                                .context("moving survivor disappeared")?;
+                            ensure!(
+                                same_source(&current, &expected),
+                                "moving survivor changed before reuse"
+                            );
+                            objects.install_persistent_object_directory_entry(current)?;
+                            self.moving.push(record);
+                            self.after = Some(expected.object_id);
+                            progress.reused_certificates = 1;
+                            progress.metadata_entries = 1;
+                            self.phase = CopyPhase::Select;
+                            self.preparation.validate()?;
+                            return Ok(progress);
+                        }
+                    }
                     self.context
                         .prepare_source(source.reference(), source.kind())?;
                     if let Some(certificate) = self
@@ -370,18 +441,26 @@ impl PreparedControlCapture {
             }
             CopyPhase::Check { after, ordinal } => {
                 if let Some((id, entry)) = runtime.next_persistent_directory_candidate(after)? {
+                    #[cfg(feature = "transaction-gc-offset-moving")]
+                    let reference = *self
+                        .survivor_refs
+                        .get(&id.object_index)
+                        .context("control inventory has an unproved survivor")?;
+                    #[cfg(not(feature = "transaction-gc-offset-moving"))]
                     let certificate = self
                         .certificates
                         .get(ordinal)
                         .context("control final inventory has an uncopied survivor")?;
+                    #[cfg(not(feature = "transaction-gc-offset-moving"))]
+                    let reference = certificate.replacement;
                     ensure!(
-                        id.object_index == certificate.replacement.object,
+                        id.object_index == reference.object,
                         "control survivor inventory changed"
                     );
                     check_resident_source(
                         &log.gc_page_reader()?,
                         &entry.context("control survivor disappeared")?,
-                        certificate.replacement,
+                        reference,
                     )?;
                     progress.metadata_entries = 1;
                     CopyPhase::Check {
@@ -392,7 +471,17 @@ impl PreparedControlCapture {
                     }
                 } else {
                     ensure!(
-                        ordinal == self.certificates.len(),
+                        ordinal
+                            == self.certificates.len() + {
+                                #[cfg(feature = "transaction-gc-offset-moving")]
+                                {
+                                    self.moving.len()
+                                }
+                                #[cfg(not(feature = "transaction-gc-offset-moving"))]
+                                {
+                                    0
+                                }
+                            },
                         "control copied survivor disappeared"
                     );
                     progress.ready = true;

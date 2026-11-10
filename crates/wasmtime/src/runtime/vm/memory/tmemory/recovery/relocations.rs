@@ -18,6 +18,10 @@ use core::sync::atomic::{AtomicBool, Ordering};
 /// that an ordinary application transaction committed.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum CandidateEvidence {
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    Moving {
+        witness: control::semantic::CarriedMovingWitness,
+    },
     Ordinary {
         origin: copy_origins::OrdinaryCopyOrigin,
         certificate: Option<GcCopyCertificate>,
@@ -36,6 +40,31 @@ pub(crate) struct ObjectCandidate {
 }
 
 impl ObjectCandidate {
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    pub(crate) fn from_moving(witness: control::semantic::CarriedMovingWitness) -> Result<Self> {
+        let value = Self {
+            evidence: CandidateEvidence::Moving { witness },
+        };
+        value.selected_entry()?;
+        Ok(value)
+    }
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    pub(crate) fn moving_witness(&self) -> Option<&control::semantic::CarriedMovingWitness> {
+        match &self.evidence {
+            CandidateEvidence::Moving { witness } => Some(witness),
+            _ => None,
+        }
+    }
+    pub(crate) fn validation_reference(
+        &self,
+    ) -> Option<crate::runtime::transaction::persist::GcObjectRecordRef> {
+        #[cfg(feature = "transaction-gc-offset-moving")]
+        if let Some(w) = self.moving_witness() {
+            return Some(w.record().replacement);
+        }
+        self.certificate().map(|c| c.replacement)
+    }
+
     pub(crate) fn from_ordinary(
         origin: copy_origins::OrdinaryCopyOrigin,
         certificate: Option<GcCopyCertificate>,
@@ -82,6 +111,10 @@ impl ObjectCandidate {
             "GC copy successor differs from selected authenticated anchor"
         );
         let evidence = match self.evidence {
+            #[cfg(feature = "transaction-gc-offset-moving")]
+            CandidateEvidence::Moving { .. } => {
+                bail!("copy successor cannot replace moving authority")
+            }
             CandidateEvidence::Ordinary { origin, .. } => CandidateEvidence::Ordinary {
                 origin,
                 certificate: Some(certificate),
@@ -98,6 +131,8 @@ impl ObjectCandidate {
 
     pub(crate) fn ordinary_origin(&self) -> Option<&copy_origins::OrdinaryCopyOrigin> {
         match &self.evidence {
+            #[cfg(feature = "transaction-gc-offset-moving")]
+            CandidateEvidence::Moving { .. } => None,
             CandidateEvidence::Ordinary { origin, .. } => Some(origin),
             CandidateEvidence::Carried { .. } => None,
         }
@@ -105,6 +140,8 @@ impl ObjectCandidate {
 
     pub(crate) fn carried_witness(&self) -> Option<&control::semantic::CarriedCopyWitness> {
         match &self.evidence {
+            #[cfg(feature = "transaction-gc-offset-moving")]
+            CandidateEvidence::Moving { .. } => None,
             CandidateEvidence::Carried { witness, .. } => Some(witness),
             CandidateEvidence::Ordinary { .. } => None,
         }
@@ -112,6 +149,8 @@ impl ObjectCandidate {
 
     pub(crate) fn certificate(&self) -> Option<&GcCopyCertificate> {
         match &self.evidence {
+            #[cfg(feature = "transaction-gc-offset-moving")]
+            CandidateEvidence::Moving { .. } => None,
             CandidateEvidence::Ordinary { certificate, .. } => certificate.as_ref(),
             CandidateEvidence::Carried { latest, .. } => Some(latest),
         }
@@ -119,6 +158,8 @@ impl ObjectCandidate {
 
     pub(crate) fn region(&self) -> u32 {
         match &self.evidence {
+            #[cfg(feature = "transaction-gc-offset-moving")]
+            CandidateEvidence::Moving { witness } => witness.record().replacement.region,
             CandidateEvidence::Ordinary { origin, .. } => origin.region,
             CandidateEvidence::Carried { latest, .. } => latest.origin.initial.region,
         }
@@ -140,6 +181,45 @@ impl ObjectCandidate {
             (object, version) == other.key()?,
             "object candidate key mismatch"
         );
+        #[cfg(feature = "transaction-gc-offset-moving")]
+        if let Some(witness) = self.moving_witness().or_else(|| other.moving_witness()) {
+            let record = witness.record();
+            for candidate in [self, other] {
+                if let Some(raw) = candidate.ordinary_origin() {
+                    ensure!(
+                        raw.bind(record.origin.initial, record.kind)? == record.origin,
+                        "moving candidate conflicts with ordinary origin"
+                    );
+                }
+                if let Some(copy) = candidate.certificate() {
+                    ensure!(
+                        copy.origin == record.origin && copy.kind == record.kind,
+                        "moving candidate conflicts with carried origin"
+                    );
+                }
+                if let Some(moving) = candidate.moving_witness() {
+                    ensure!(
+                        moving.record().origin == record.origin
+                            && moving.record().kind == record.kind,
+                        "moving candidate canonical origin conflict"
+                    );
+                }
+            }
+            return match (self.moving_witness(), other.moving_witness()) {
+                (Some(a), Some(b)) => {
+                    if a.record().epoch == b.record().epoch {
+                        ensure!(a.record() == b.record(), "conflicting moving epoch record");
+                    }
+                    Ok(if b.record().epoch > a.record().epoch {
+                        other
+                    } else {
+                        self
+                    })
+                }
+                (Some(_), None) => Ok(self),
+                _ => Ok(other),
+            };
+        }
         match (self.ordinary_origin(), other.ordinary_origin()) {
             (Some(a), Some(b)) => ensure!(
                 a == b,
@@ -181,6 +261,27 @@ impl ObjectCandidate {
     /// entry is deliberately non-final (tx_meta=0): it cannot stand in for an
     /// application LP or be used to capture an OrdinaryCopyOrigin.
     fn selected_entry(&self) -> Result<TxLogEntry> {
+        #[cfg(feature = "transaction-gc-offset-moving")]
+        if let Some(w) = self.moving_witness() {
+            let r = w.record();
+            r.validate()?;
+            let domain = if r.kind == 6 {
+                PackedGranuleDomain::TStruct
+            } else {
+                PackedGranuleDomain::TArray
+            };
+            let mut entry = TxLogEntry::new(
+                pack_object_granule_id(domain, r.replacement.object)?,
+                r.replacement.version,
+                0,
+                r.replacement.block,
+                r.replacement.offset,
+            );
+            entry.set_data_block_generation(r.replacement.generation)?;
+            entry.seal_crc32();
+            return Ok(entry);
+        }
+
         let mut entry = if let Some(origin) = self.ordinary_origin() {
             let entry = origin.entry;
             ensure!(
@@ -257,10 +358,8 @@ impl ObjectCandidate {
             )
         } else {
             let reference = self
-                .certificate()
-                .context("retained carried source missing certificate")?
-                .origin
-                .initial;
+                .validation_reference()
+                .context("retained carried source missing authority")?;
             (reference.incarnation_high, reference.incarnation_low)
         };
         ensure!(
@@ -330,8 +429,7 @@ impl ObjectCandidate {
             end <= view.bytes_len() && end <= extent_end,
             "retained body exceeds mapped extent"
         );
-        if let Some(certificate) = self.certificate() {
-            let reference = certificate.replacement;
+        if let Some(reference) = self.validation_reference() {
             ensure!(
                 reference.region == self.region()
                     && reference.incarnation_high == inc.high
@@ -382,10 +480,8 @@ impl ObjectCandidate {
                 None => {
                     let inc = view.replay_incarnation()?;
                     let initial = self
-                        .certificate()
-                        .expect("carried certificate")
-                        .origin
-                        .initial;
+                        .validation_reference()
+                        .expect("carried source authority");
                     inc.high == initial.incarnation_high && inc.low == initial.incarnation_low
                 }
             },
@@ -394,20 +490,18 @@ impl ObjectCandidate {
         let selected = self.selected_entry()?;
         let winner = self.winner()?;
         let (kind, object) = unpack_object_granule_id(winner.logical_id)?;
-        if let Some(certificate) = self.certificate() {
+        if let Some(reference) = self.validation_reference() {
             // Validate the complete checksum with fixed-size range reads. The
             // proof binds both headers and every source block without retaining
             // an object-sized temporary during reachable-object admission.
-            let mut validation =
-                GcObjectValidation::from_reference(certificate.replacement, false)?;
+            let mut validation = GcObjectValidation::from_reference(reference, false)?;
             while !validation.step(view, MAX_GC_COPY_INCREMENT, 1)?.done {}
             let proof = validation.finish()?;
             let reference = proof.reference();
             ensure!(
                 reference.object == object
                     && reference.version == winner.version
-                    && proof.kind() == kind as u32
-                    && proof.kind() == certificate.kind,
+                    && proof.kind() == kind as u32,
                 "GC relocation changed publication kind or logical version"
             );
             let payload_len = usize::try_from(reference.len)?

@@ -202,10 +202,8 @@ impl RetainedGraphView {
             );
             pending.next_block = u64::from(description.first_block);
             pending.validation = description
-                .certificate
-                .map(|certificate| {
-                    GcObjectValidation::from_reference(certificate.replacement, false)
-                })
+                .validation_reference()
+                .map(|reference| GcObjectValidation::from_reference(reference, false))
                 .transpose()?;
             pending.description = Some(description);
             return Ok(SourcePreparation {

@@ -30,24 +30,34 @@ pub(crate) use endpoints::{
     MaintenanceReplacement, MaintenanceResume,
 };
 
-const SEAL_MAGIC: &[u8; 8] = if cfg!(feature = "transaction-address-offset") {
+const SEAL_MAGIC: &[u8; 8] = if cfg!(feature = "transaction-gc-offset-moving") {
+    b"GCSL0006"
+} else if cfg!(feature = "transaction-address-offset") {
     b"GCSL0005"
 } else {
     b"GCSL0004"
 };
-const CARRIER_MAGIC: &[u8; 8] = if cfg!(feature = "transaction-address-offset") {
+const CARRIER_MAGIC: &[u8; 8] = if cfg!(feature = "transaction-gc-offset-moving") {
+    b"GCCR0006"
+} else if cfg!(feature = "transaction-address-offset") {
     b"GCCR0005"
 } else {
     b"GCCR0004"
 };
-const DIGEST_DOMAIN: &[u8] = if cfg!(feature = "transaction-address-offset") {
+const DIGEST_DOMAIN: &[u8] = if cfg!(feature = "transaction-gc-offset-moving") {
+    b"wasmtime-transaction-control-closure-v6-moving\0"
+} else if cfg!(feature = "transaction-address-offset") {
     b"wasmtime-transaction-control-closure-v5-in-place\0"
 } else {
     b"wasmtime-transaction-control-closure-v4\0"
 };
 const COMMON_BYTES: usize = 48;
 const CARRIER_BYTES: usize = COMMON_BYTES + 16;
-pub(crate) const CONTROL_CLASS_COUNT: usize = 7;
+pub(crate) const CONTROL_CLASS_COUNT: usize = if cfg!(feature = "transaction-gc-offset-moving") {
+    10
+} else {
+    7
+};
 const ENVELOPE_BYTES: usize = COMMON_BYTES + 8 + CONTROL_CLASS_COUNT * 8 + 32;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
@@ -121,6 +131,12 @@ pub(crate) enum ControlClass {
     Cut = 4,
     Floors = 5,
     CaptureContract = 6,
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    Move = 7,
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    PhysicalRoot = 8,
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    MovingEpoch = 9,
 }
 impl ControlClass {
     fn decode(n: u32) -> Result<Self> {
@@ -132,6 +148,12 @@ impl ControlClass {
             4 => Self::Cut,
             5 => Self::Floors,
             6 => Self::CaptureContract,
+            #[cfg(feature = "transaction-gc-offset-moving")]
+            7 => Self::Move,
+            #[cfg(feature = "transaction-gc-offset-moving")]
+            8 => Self::PhysicalRoot,
+            #[cfg(feature = "transaction-gc-offset-moving")]
+            9 => Self::MovingEpoch,
             _ => bail!("unknown control carrier class"),
         })
     }
@@ -639,6 +661,12 @@ pub(crate) enum ControlPayload {
     /// Compile-selected survivor bytes: GCRL2 copy or GCIP1 in-place witness.
     /// Framing alone grants neither commitment nor physical body validation.
     Copy([u8; GcCopyCertificate::ENCODED_LEN]),
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    Move(super::direct_move::DirectMoveRecord),
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    PhysicalRoot(super::direct_move::DirectMoveRoot),
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    MovingEpoch(super::direct_move::DirectMoveEpoch),
     Global {
         instance: Option<u32>,
         index: u32,
@@ -666,6 +694,10 @@ pub(crate) enum ControlPayload {
 #[derive(Debug, Eq, PartialEq, Ord, PartialOrd)]
 enum PayloadKey {
     CopySerial(ControlScope, u64),
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    Move(u64, u32),
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    MovingEpoch,
     Root(u32, u64),
     Size(u64),
     Cut(ControlScope, u32),
@@ -676,6 +708,8 @@ impl ControlPayload {
     /// Typed ABI key for semantic consumers outside the transaction module.
     pub(crate) fn root_key(&self) -> Result<Option<PersistentRootKey>> {
         Ok(match self {
+            #[cfg(feature = "transaction-gc-offset-moving")]
+            Self::PhysicalRoot(root) => Some(root.key),
             Self::Global {
                 instance, index, ..
             } => Some(unpack_persistent_global_root_index(
@@ -699,6 +733,12 @@ impl ControlPayload {
     pub(crate) fn class(&self) -> ControlClass {
         match self {
             Self::Copy(_) => ControlClass::Copy,
+            #[cfg(feature = "transaction-gc-offset-moving")]
+            Self::Move(_) => ControlClass::Move,
+            #[cfg(feature = "transaction-gc-offset-moving")]
+            Self::PhysicalRoot(_) => ControlClass::PhysicalRoot,
+            #[cfg(feature = "transaction-gc-offset-moving")]
+            Self::MovingEpoch(_) => ControlClass::MovingEpoch,
             Self::Global { .. } => ControlClass::Global,
             Self::Table { .. } => ControlClass::Table,
             Self::Size { .. } => ControlClass::Size,
@@ -709,6 +749,29 @@ impl ControlPayload {
     }
     fn key(&self) -> Result<PayloadKey> {
         Ok(match self {
+            #[cfg(feature = "transaction-gc-offset-moving")]
+            Self::Move(record) => {
+                record.validate()?;
+                PayloadKey::Move(record.replacement.object, record.replacement.version)
+            }
+            #[cfg(feature = "transaction-gc-offset-moving")]
+            Self::PhysicalRoot(root) => {
+                root.validate()?;
+                let logical = crate::runtime::transaction::persistent_root_logical_id(root.key)?;
+                PayloadKey::Root(
+                    if matches!(root.key, PersistentRootKey::Global { .. }) {
+                        ControlClass::Global as u32
+                    } else {
+                        ControlClass::Table as u32
+                    },
+                    logical & ((1u64 << 60) - 1),
+                )
+            }
+            #[cfg(feature = "transaction-gc-offset-moving")]
+            Self::MovingEpoch(epoch) => {
+                epoch.encode()?;
+                PayloadKey::MovingEpoch
+            }
             Self::Copy(bytes) => {
                 let c = GcCopyCertificate::decode(bytes)?;
                 PayloadKey::CopySerial(
@@ -771,6 +834,12 @@ impl ControlPayload {
         self.validate()?;
         let n = match self {
             Self::Copy(_) => GcCopyCertificate::ENCODED_LEN,
+            #[cfg(feature = "transaction-gc-offset-moving")]
+            Self::Move(record) => record.encode()?.len(),
+            #[cfg(feature = "transaction-gc-offset-moving")]
+            Self::PhysicalRoot(root) => root.encode()?.len(),
+            #[cfg(feature = "transaction-gc-offset-moving")]
+            Self::MovingEpoch(epoch) => epoch.encode()?.len(),
             Self::Global { roots, .. } | Self::Table { roots, .. } => 16usize
                 .checked_add(
                     roots
@@ -790,6 +859,12 @@ impl ControlPayload {
     fn encode_into(&self, out: &mut Vec<u8>) -> Result<()> {
         match self {
             Self::Copy(b) => out.extend_from_slice(b),
+            #[cfg(feature = "transaction-gc-offset-moving")]
+            Self::Move(record) => out.extend_from_slice(&record.encode()?),
+            #[cfg(feature = "transaction-gc-offset-moving")]
+            Self::PhysicalRoot(root) => out.extend_from_slice(&root.encode()?),
+            #[cfg(feature = "transaction-gc-offset-moving")]
+            Self::MovingEpoch(epoch) => out.extend_from_slice(&epoch.encode()?),
             Self::Global {
                 instance,
                 index,
@@ -836,6 +911,18 @@ impl ControlPayload {
     fn decode(class: ControlClass, bytes: &[u8]) -> Result<Self> {
         let mut r = Reader::new(bytes);
         let payload = match class {
+            #[cfg(feature = "transaction-gc-offset-moving")]
+            ControlClass::Move => Self::Move(super::direct_move::DirectMoveRecord::decode(
+                r.take(bytes.len())?,
+            )?),
+            #[cfg(feature = "transaction-gc-offset-moving")]
+            ControlClass::PhysicalRoot => Self::PhysicalRoot(
+                super::direct_move::DirectMoveRoot::decode(r.take(bytes.len())?)?,
+            ),
+            #[cfg(feature = "transaction-gc-offset-moving")]
+            ControlClass::MovingEpoch => Self::MovingEpoch(
+                super::direct_move::DirectMoveEpoch::decode(r.take(bytes.len())?)?,
+            ),
             ControlClass::Copy => {
                 ensure!(
                     bytes.len() == GcCopyCertificate::ENCODED_LEN,

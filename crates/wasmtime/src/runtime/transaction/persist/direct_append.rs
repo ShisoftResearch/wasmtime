@@ -11,7 +11,7 @@ pub(crate) struct DirectRecordBatch {
     pointers: Vec<DurableDataRecordPointer>,
     stream: u32,
     binding: Option<Arc<BoundPublication>>,
-    _lease: OwnedAppendLease,
+    _lease: Option<OwnedAppendLease>,
 }
 impl DirectRecordBatch {
     /// All physical destinations are available before serializing any edges.
@@ -41,10 +41,34 @@ impl<R: DurableRegionStorage> DurableRegionLog<R> {
         stream: u32,
         lengths: &[usize],
     ) -> Result<DirectRecordBatch> {
-        let physical_stream = DurableDataStream::ObjectPublication.file_backed_stream_id(stream)?;
         let lease = self.acquire_publication_lease(0)?;
+        self.prepare_direct_records_with_lease(stream, lengths, Some(lease))
+    }
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    pub(super) fn prepare_native_gc_direct_records(
+        &mut self,
+        preparation: &PreparationExclusion,
+        lengths: &[usize],
+    ) -> Result<DirectRecordBatch> {
+        preparation.validate()?;
+        // The primary mapping is bound to this authenticated preparation. Its
+        // native mutation guard independently checks the capture writer grant.
+        let mut batch = self.prepare_direct_records_with_lease(GC_COPY_STREAM, lengths, None)?;
+        batch.native.retain_gc_preparation(preparation)?;
+        preparation.validate()?;
+        Ok(batch)
+    }
+    fn prepare_direct_records_with_lease(
+        &mut self,
+        stream: u32,
+        lengths: &[usize],
+        lease: Option<OwnedAppendLease>,
+    ) -> Result<DirectRecordBatch> {
+        let physical_stream = DurableDataStream::ObjectPublication.file_backed_stream_id(stream)?;
         self.with_shared_allocator_lock(|this| {
-            lease.validate()?;
+            if let Some(lease) = &lease {
+                lease.validate()?;
+            }
             let cursor = this.stream_cursor(physical_stream)?;
             let native = this.region.prepare_direct_records(cursor, lengths)?;
             let pointers = native_pointers(&native);
@@ -63,7 +87,9 @@ impl<R: DurableRegionStorage> DurableRegionLog<R> {
         records: &[Vec<u8>],
     ) -> Result<Vec<DurableDataRecordPointer>> {
         self.with_shared_storage_lock(|this| {
-            batch._lease.validate()?;
+            if let Some(lease) = &batch._lease {
+                lease.validate()?;
+            }
             let pointers = this.region.write_direct_records(batch.native, records)?;
             for at in &pointers {
                 this.pending_data_chunks.insert(at.chunk_start_block);

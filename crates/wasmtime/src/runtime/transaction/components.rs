@@ -93,6 +93,17 @@ impl TransactionPersistentCollector {
             Self::RetainedGraph => !cfg!(feature = "transaction-address-offset"),
         }
     }
+
+    /// Whether the selected build includes moving persistent compaction.
+    /// Offset movement is a separately selected exclusive strategy.
+    pub const fn supports_moving_objects(self) -> bool {
+        match self {
+            Self::RetainedGraph => {
+                !cfg!(feature = "transaction-address-offset")
+                    || cfg!(feature = "transaction-gc-offset-moving")
+            }
+        }
+    }
 }
 
 /// File-store lifecycle operation; this is not a second storage implementation.

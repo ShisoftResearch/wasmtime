@@ -216,6 +216,17 @@ impl RetainedObjectCut {
     }
 
     fn covers(&self, candidate: &ObjectCandidate) -> Result<bool> {
+        #[cfg(feature = "transaction-gc-offset-moving")]
+        if let Some(witness) = candidate.moving_witness() {
+            ensure!(
+                self.baseline
+                    .as_ref()
+                    .is_some_and(|b| b.id == witness.batch()),
+                "moving retained candidate has another baseline"
+            );
+            return Ok(true);
+        }
+
         if let Some(witness) = candidate.carried_witness() {
             ensure!(
                 self.baseline
@@ -514,11 +525,24 @@ pub(crate) struct RetainedObjectSource {
 pub(crate) struct RetainedSourceDescriptor {
     pub(crate) winner: RecoveredObjectWinner,
     pub(crate) certificate: Option<crate::runtime::transaction::persist::GcCopyCertificate>,
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    moving_reference: Option<crate::runtime::transaction::persist::GcObjectRecordRef>,
     pub(crate) first_block: u32,
     pub(crate) last_block: u32,
     pub(crate) chunk_blocks: u32,
     chunk_start: u32,
     generation: u32,
+}
+impl RetainedSourceDescriptor {
+    pub(crate) fn validation_reference(
+        &self,
+    ) -> Option<crate::runtime::transaction::persist::GcObjectRecordRef> {
+        #[cfg(feature = "transaction-gc-offset-moving")]
+        if let Some(reference) = self.moving_reference {
+            return Some(reference);
+        }
+        self.certificate.map(|c| c.replacement)
+    }
 }
 impl RetainedObjectSource {
     pub(crate) fn with_region_view<T>(
@@ -553,6 +577,11 @@ impl RetainedObjectSource {
             Ok(RetainedSourceDescriptor {
                 winner,
                 certificate: self.candidate.certificate().copied(),
+                #[cfg(feature = "transaction-gc-offset-moving")]
+                moving_reference: self
+                    .candidate
+                    .moving_witness()
+                    .map(|w| w.record().replacement),
                 first_block,
                 last_block,
                 chunk_blocks,
@@ -599,6 +628,16 @@ pub(crate) fn inventory_at(
 }
 pub(crate) fn current_inventory(recovered: &RecoveredRegion) -> Result<RetainedObjectInventory> {
     inventory(recovered, |candidate| {
+        #[cfg(feature = "transaction-gc-offset-moving")]
+        if let Some(w) = candidate.moving_witness() {
+            ensure!(
+                recovered
+                    .selected_control
+                    .as_ref()
+                    .is_some_and(|c| c.id() == w.batch()),
+                "moving current candidate has another baseline"
+            );
+        }
         if let Some(witness) = candidate.carried_witness() {
             ensure!(
                 recovered

@@ -30,6 +30,8 @@ mod mvcc;
 mod object_directory;
 mod object_gc;
 pub use object_gc::TransactionGcReport;
+#[cfg(feature = "transaction-gc-offset-moving")]
+mod direct_move_install;
 #[cfg(all(test, feature = "cranelift", feature = "gc", feature = "wat", unix))]
 mod durable_gc_integration_tests;
 #[cfg(all(
@@ -200,6 +202,8 @@ use type_layout::TypeLayoutId;
 use type_layout::{PersistentTypeKind, PersistentTypeLayout, TraceSlotKind, TypeLayoutRegistry};
 
 pub(crate) use state::PersistentRootKey;
+#[cfg(feature = "transaction-gc-offset-moving")]
+pub(crate) use state::{DirectMovingAdmission, moving_test_crash};
 pub(crate) use state::{
     GlobalSnapshot, StagedObjectRecord, StagedRecord, TableElementSnapshot, TransactionState,
 };

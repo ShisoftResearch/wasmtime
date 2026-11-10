@@ -55,6 +55,11 @@ impl MetadataSnapshot {
         reconciled: &ReconciledLinearCapture,
         copy_floors: &BTreeMap<GcCopyScope, u64>,
         copies: &[GcCopyCertificate],
+        #[cfg(feature = "transaction-gc-offset-moving")]
+        moving: &[crate::runtime::transaction::persist::direct_move::DirectMoveRecord],
+        #[cfg(feature = "transaction-gc-offset-moving")] physical_roots: Option<
+            &[crate::runtime::transaction::persist::direct_move::DirectMoveRoot],
+        >,
         object_floor: u64,
         epoch: u64,
         epoch_floor: u64,
@@ -363,6 +368,57 @@ impl MetadataSnapshot {
         for copy in copies {
             payloads.push(ControlPayload::Copy(copy.encode()?));
         }
+        #[cfg(feature = "transaction-gc-offset-moving")]
+        {
+            for record in moving {
+                ensure!(
+                    object_floor > record.replacement.object,
+                    "moving capture object floor omits survivor"
+                );
+                payloads.push(ControlPayload::Move(*record));
+            }
+            let nonobjects = nonobjects.into_payloads();
+            let mut roots = Vec::new();
+            for payload in nonobjects {
+                match payload {
+                    ControlPayload::PhysicalRoot(root) => roots.push(root),
+                    other => payloads.push(other),
+                }
+            }
+            if let Some(rewritten) = physical_roots {
+                ensure!(
+                    roots.len() == rewritten.len(),
+                    "moving control root omission"
+                );
+                for root in rewritten {
+                    let old = roots
+                        .iter()
+                        .find(|r| r.key == root.key)
+                        .context("moving root key absent")?;
+                    ensure!(root.version == old.version, "moving root version changed");
+                }
+                roots = rewritten.to_vec();
+            }
+            if !moving.is_empty()
+                || self
+                    .previous
+                    .as_ref()
+                    .is_some_and(|p| p.moving_epoch().is_some())
+            {
+                payloads.push(ControlPayload::MovingEpoch(
+                    crate::runtime::transaction::persist::direct_move::DirectMoveEpoch {
+                        epoch,
+                        predecessor: self
+                            .selected_batch()
+                            .context("moving control lacks predecessor")?,
+                        records: moving.len() as u64,
+                        roots: roots.len() as u64,
+                    },
+                ));
+            }
+            payloads.extend(roots.into_iter().map(ControlPayload::PhysicalRoot));
+        }
+        #[cfg(not(feature = "transaction-gc-offset-moving"))]
         payloads.extend(nonobjects.into_payloads());
         for stream in &contract.streams {
             if let CapturedStreamState::Closed(cut) = &stream.state {

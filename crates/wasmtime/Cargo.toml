@@ -182,6 +182,8 @@ transaction-address-offset = [
   "wasmtime-environ/transaction-address-offset",
   "wasmtime-cranelift?/transaction-address-offset",
 ]
+# Exclusive moving compaction after the retained-graph marking cycle.
+transaction-gc-offset-moving = ["transaction-address-offset"]
 transaction-cc-lockbased = ["transaction"]
 transaction-cc-nowait-abort = ["transaction"]
 transaction-cc-optimistic-validation = ["transaction"]

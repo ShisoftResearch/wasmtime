@@ -63,7 +63,9 @@ mod tests {
     use super::*;
     use crate::runtime::transaction::{ObjectKind, persist::gc_control::ControlPayload};
     use crate::runtime::vm::block_region::{BLOCK_SIZE, ValidatedControlBundle};
-    use crate::{Config, Engine, Instance, Module, Store, TransactionPersistentGcConfig};
+    use crate::{
+        AsContextMut, Config, Engine, Instance, Module, Store, TransactionPersistentGcConfig,
+    };
     use std::collections::BTreeMap;
 
     const GRAPH: &str = r#"(module
@@ -114,10 +116,15 @@ mod tests {
     }
     fn collect(store: &mut Store<()>) -> Result<()> {
         for _ in 0..2000 {
-            let r = store.transaction_persistent_gc(TransactionPersistentGcConfig {
-                max_slices: Some(8),
-                ..Default::default()
-            })?;
+            // Qualify the common in-place witness phase independently of
+            // whether the outer Store API selects subsequent moving compaction.
+            let r = store
+                .as_context_mut()
+                .0
+                .collect_persistent_transaction_objects_in_place(TransactionPersistentGcConfig {
+                    max_slices: Some(8),
+                    ..Default::default()
+                })?;
             assert_eq!((r.copied_objects, r.copied_bytes), (0, 0));
             if r.complete {
                 return Ok(());

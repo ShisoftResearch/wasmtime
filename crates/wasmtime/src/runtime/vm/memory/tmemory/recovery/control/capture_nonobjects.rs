@@ -148,10 +148,25 @@ fn read_projection_with_reconciliation(
     }
     // Every region/all version has participated in canonical conflict checks
     // before reading ANY selected root or size body. Obsolete bodies stay unread.
-    let facts = metadata.finish()?.materialize(reader)?;
+    let selected_facts = metadata.finish()?;
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    let physical_roots = selected_facts.physical_roots(reader)?;
+    let facts = selected_facts.materialize(reader)?;
+    let payloads = project_facts(facts)?;
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    let payloads = payloads
+        .into_iter()
+        .filter(|p| {
+            !matches!(
+                p,
+                ControlPayload::Global { .. } | ControlPayload::Table { .. }
+            )
+        })
+        .chain(physical_roots.into_iter().map(ControlPayload::PhysicalRoot))
+        .collect();
     Ok(CapturedNonobjects {
         selected_batch: selected.as_ref().map(ValidatedControlBundle::id),
-        payloads: project_facts(facts)?,
+        payloads,
     })
 }
 fn require_complete(

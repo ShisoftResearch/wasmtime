@@ -101,6 +101,11 @@ impl TxDurableLog {
             let copy = witness.certificate().replacement;
             protected.insert((copy.region, copy.chunk, copy.generation));
         }
+        #[cfg(feature = "transaction-gc-offset-moving")]
+        for witness in selected.moves() {
+            let r = witness.record().replacement;
+            protected.insert((r.region, r.chunk, r.generation));
+        }
         // Protect the entire current online directory, including host-only
         // survivors. A durable root walk alone is insufficient for this phase.
         let mut after = None;

@@ -30,6 +30,11 @@ struct OrdinaryPublication {
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum Evidence {
     Ordinary(OrdinaryPublication),
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    PhysicalRoot {
+        batch: ControlBatchId,
+        root: crate::runtime::transaction::persist::direct_move::DirectMoveRoot,
+    },
     CarriedRoot {
         batch: ControlBatchId,
         roots: Vec<u64>,
@@ -218,7 +223,26 @@ impl NonobjectMetadata {
     pub(crate) fn include_carried(&mut self, bundle: &ValidatedControlBundle) -> Result<()> {
         ensure!(!self.poisoned, "nonobject metadata requires restart");
         let result = (|| {
+            #[cfg(feature = "transaction-gc-offset-moving")]
+            for root in bundle.physical_roots() {
+                self.insert(
+                    Key::Root(root.key),
+                    root.version,
+                    Evidence::PhysicalRoot {
+                        batch: bundle.id(),
+                        root: root.clone(),
+                    },
+                )?;
+            }
             for root in bundle.roots() {
+                #[cfg(feature = "transaction-gc-offset-moving")]
+                if bundle
+                    .physical_roots()
+                    .iter()
+                    .any(|r| r.key == root.key() && r.version == root.version())
+                {
+                    continue;
+                }
                 self.insert(
                     Key::Root(root.key()),
                     root.version(),
@@ -312,6 +336,51 @@ impl NonobjectMetadata {
     }
 }
 impl SelectedNonobjectMetadata {
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    pub(crate) fn physical_roots(
+        &self,
+        reader: &GcPageReader,
+    ) -> Result<Vec<crate::runtime::transaction::persist::direct_move::DirectMoveRoot>> {
+        use crate::runtime::transaction::persist::direct_move::DirectMoveRoot;
+        let mut roots = Vec::new();
+        for (key, version, evidence) in &self.selected {
+            let Key::Root(key) = key else {
+                continue;
+            };
+            match evidence {
+                Evidence::PhysicalRoot { root, .. } => roots.push(root.clone()),
+                Evidence::Ordinary(origin) => reader.with_region_view(origin.region, |view| {
+                    let mut facts = NonobjectFacts::default();
+                    decode_selected(view, origin, Key::Root(*key), *version, &mut facts)?;
+                    let entry = origin.entry;
+                    with_publication_payload(
+                        view,
+                        &DataChunkIndex,
+                        entry.data_block,
+                        entry.data_offset,
+                        &mut |_, _, payload| {
+                            ensure!(payload.len() % 16 == 0, "invalid physical root framing");
+                            let root = DirectMoveRoot {
+                                key: *key,
+                                version: *version,
+                                slots: payload
+                                    .chunks_exact(16)
+                                    .map(|s| s.try_into().unwrap())
+                                    .collect(),
+                            };
+                            root.validate()?;
+                            roots.push(root);
+                            Ok(())
+                        },
+                    )
+                })?,
+                _ => bail!("moving control requires exact physical root evidence"),
+            }
+        }
+        roots.sort_by_key(|r| r.key);
+        Ok(roots)
+    }
+
     pub(crate) fn materialize(self, reader: &GcPageReader) -> Result<NonobjectFacts> {
         self.materialize_with(|origin, key, version, facts| {
             reader.with_region_view(origin.region, |view| {
@@ -370,6 +439,15 @@ impl SelectedNonobjectMetadata {
                 )
             });
             match evidence {
+                #[cfg(feature = "transaction-gc-offset-moving")]
+                Evidence::PhysicalRoot { root, .. } => {
+                    facts.roots.push(RecoveredNonobjectRoot {
+                        logical_id: persistent_root_logical_id(root.key)?,
+                        key: root.key,
+                        version: root.version,
+                        roots: root.object_ids()?,
+                    });
+                }
                 Evidence::CarriedRoot { roots, .. } => {
                     let Key::Root(key) = key else {
                         bail!("carried root key mismatch");

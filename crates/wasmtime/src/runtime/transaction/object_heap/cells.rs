@@ -157,7 +157,7 @@ impl<T> RecordCells<T> {
             .flatten()
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "transaction-gc-offset-moving"))]
     pub fn get_mut(&mut self, record: TxRecordHandle) -> Option<&mut T> {
         let (index, generation) = parts(record)?;
         let cell = self.cells.get_mut(index)?;

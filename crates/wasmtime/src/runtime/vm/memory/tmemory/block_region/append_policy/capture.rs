@@ -782,6 +782,56 @@ impl PreparationExclusion {
             .context("preparation consumed")?
             .validate()
     }
+    /// Replace this exact primary writer's active-operation count with an
+    /// owned reservation pin. The capture stays continuously installed; only
+    /// this guard may be released, and foreign/overlapping mutations refuse.
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    pub(in super::super) fn release_batch_mutation(
+        &self,
+        mutation: &mut Option<NativeMutationGuard>,
+    ) -> Result<PreparationLiveGuard> {
+        let barrier = self.barrier.as_ref().context("preparation consumed")?;
+        let guard = mutation
+            .as_ref()
+            .context("direct batch mutation already released")?;
+        let grant = guard
+            .preparation
+            .as_ref()
+            .context("direct batch is not a preparation writer")?;
+        ensure!(
+            Arc::ptr_eq(grant, &barrier.identity)
+                && barrier
+                    .participants
+                    .iter()
+                    .any(|p| Arc::ptr_eq(&p.slot.native, &guard.native)),
+            "direct batch belongs to another preparation"
+        );
+        grant
+            .session
+            .get()
+            .context("preparation lacks runtime session")?
+            .validate()?;
+        {
+            let native = guard.native.lock()?;
+            ensure!(
+                native.active == 1
+                    && native
+                        .capture
+                        .as_ref()
+                        .is_some_and(|id| Arc::ptr_eq(id, grant))
+                    && grant.writer_enabled.load(Ordering::Acquire)
+                    && !grant.releasing.load(Ordering::Acquire),
+                "direct batch does not own the sole preparation mutation"
+            );
+            grant.retain_live()?;
+        }
+        let pin = PreparationLiveGuard(grant.clone());
+        drop(mutation.take());
+        // Keep the general zero-active invariant. The owned pin prevents both
+        // native-alias admission and premature transfer while the batch lives.
+        barrier.validate()?;
+        Ok(pin)
+    }
     fn bind_mapping(&self, mapping: &FileBackedMapping) -> Result<()> {
         let barrier = self.barrier.as_ref().context("preparation consumed")?;
         barrier.validate()?;

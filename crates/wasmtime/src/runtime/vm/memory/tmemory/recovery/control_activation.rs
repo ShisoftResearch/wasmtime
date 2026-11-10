@@ -96,6 +96,8 @@ fn select_bundle(
 pub(crate) struct SelectedCopyMetadata {
     ordinary: Vec<BTreeMap<(u64, u32), copy_origins::OrdinaryCopyOrigin>>,
     carried: Vec<control::semantic::CarriedCopyWitness>,
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    moving: Vec<control::semantic::CarriedMovingWitness>,
     certificates: Vec<crate::runtime::transaction::persist::GcCopyCertificate>,
 }
 
@@ -106,6 +108,8 @@ impl SelectedCopyMetadata {
         let mut result = Self {
             ordinary: Vec::with_capacity(reader.region_count()? as usize),
             carried: bundle.copies().copied().collect(),
+            #[cfg(feature = "transaction-gc-offset-moving")]
+            moving: bundle.moves().copied().collect(),
             certificates: Vec::new(),
         };
         let mut global = BTreeMap::new();
@@ -211,6 +215,17 @@ impl SelectedCopyMetadata {
             } else {
                 current.insert(key, candidate);
             }
+        }
+        #[cfg(feature = "transaction-gc-offset-moving")]
+        for witness in &self.moving {
+            let candidate = ObjectCandidate::from_moving(*witness)?;
+            let key = candidate.key()?;
+            let candidate = if let Some(old) = current.get(&key) {
+                *old.join(&candidate)?
+            } else {
+                candidate
+            };
+            current.insert(key, candidate);
         }
         let mut certificates = self.certificates.clone();
         certificates.sort_by_key(|c| {

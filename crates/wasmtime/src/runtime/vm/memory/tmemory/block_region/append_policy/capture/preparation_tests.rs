@@ -155,3 +155,90 @@ fn preparation_duplicate_primary_binding_same_backing_rejected_without_effects()
     alias.refresh_from_image()?;
     Ok(())
 }
+
+#[cfg(feature = "transaction-gc-offset-moving")]
+#[test]
+fn preparation_direct_batch_replaces_own_active_guard_with_continuous_pin() -> Result<()> {
+    use crate::runtime::transaction::{
+        ObjectKind, ObjectPayload, encode_object_record_for_recovery,
+    };
+    let (dir, mut primary, runtime) = fixture()?;
+    let _store = runtime.attach_store_for_test();
+    let mut alias = FileBackedMemoryBlockRegion::open_with_execution_owner(
+        &dir.path().join("primary"),
+        Some(runtime.storage_execution_owner()?),
+    )?;
+    let permit = runtime.begin_persistent_gc_for_test()?;
+    let mut prep = prepare(&runtime, &permit, &mut primary)?;
+    let payload = encode_object_record_for_recovery(
+        1,
+        1,
+        ObjectKind::Struct as u16,
+        1,
+        &ObjectPayload::Struct(vec![]),
+    )?;
+    let record = crate::runtime::vm::TMemory::encode_publication_data_record(
+        (6u64 << 60) | 1,
+        1,
+        6,
+        1,
+        &payload,
+    )?;
+    let cursor = primary.stream_cursor(0x4000_0000 | crate::runtime::transaction::GC_COPY_STREAM);
+    let mut batch = primary.prepare_direct_records(cursor, &[record.len()])?;
+    // General validation still refuses a live mutation, even its own writer.
+    assert!(prep.validate().is_err());
+    batch.retain_gc_preparation(&prep)?;
+    prep.validate()?;
+    no_native_io(|| {
+        assert!(prep.into_capture(&permit).is_err());
+        assert!(alias.refresh_from_image().is_err());
+        assert!(alias.alloc_log_block(7, 0).is_err());
+    });
+    let planned = batch.locations().to_vec();
+    let actual = primary.write_direct_records(batch, &[record.clone()])?;
+    assert_eq!(actual, planned);
+    assert_eq!(
+        primary.read(
+            actual[0].data_block as usize * BLOCK_SIZE + actual[0].data_offset as usize,
+            record.len()
+        )?,
+        record
+    );
+    prep.validate()?;
+    let barrier = prep.into_capture(&permit)?;
+    assert!(alias.refresh_from_image().is_err());
+    drop(barrier);
+    alias.refresh_from_image()?;
+    Ok(())
+}
+
+#[cfg(feature = "transaction-gc-offset-moving")]
+#[test]
+fn preparation_batch_release_rejects_foreign_and_overlapping_mutations() -> Result<()> {
+    let (_dir, mut primary, runtime) = fixture()?;
+    let _store = runtime.attach_store_for_test();
+    let permit = runtime.begin_persistent_gc_for_test()?;
+    let prep = prepare(&runtime, &permit, &mut primary)?;
+    let (_other_dir, mut other, other_runtime) = fixture()?;
+    let _other_store = other_runtime.attach_store_for_test();
+    let other_permit = other_runtime.begin_persistent_gc_for_test()?;
+    let other_prep = prepare(&other_runtime, &other_permit, &mut other)?;
+    let mut foreign = Some(other.native_mutation_guard()?);
+    no_native_io(|| assert!(prep.release_batch_mutation(&mut foreign).is_err()));
+    assert!(foreign.is_some());
+    assert!(other_prep.validate().is_err());
+    drop(foreign);
+    other_prep.validate()?;
+    let mut own = Some(primary.native_mutation_guard()?);
+    let overlapping = primary.native_mutation_guard()?;
+    no_native_io(|| assert!(prep.release_batch_mutation(&mut own).is_err()));
+    assert!(own.is_some());
+    assert!(prep.validate().is_err());
+    drop(overlapping);
+    let pin = prep.release_batch_mutation(&mut own)?;
+    assert!(own.is_none());
+    prep.validate()?;
+    drop(pin);
+    Ok(())
+}

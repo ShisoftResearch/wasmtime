@@ -120,6 +120,41 @@ impl StoreOpaque {
         })
     }
 
+    /// Publishes a physical-word transformation under caller-owned sole-Store
+    /// admission, retaining the stopped mutator through every root write.
+    ///
+    /// Unlike the identity-based commit helper, this passes full raw words to
+    /// one resolver for all workspace, host/instance, and stack roots. Distinct
+    /// physical versions of the same ObjectId are never merged by this adapter.
+    /// The caller's graph proof must bind its temporary mapping to the source
+    /// generations and storage incarnation, reject unrecognized persistent
+    /// words, and leave null, i31, volatile, and extern-bridge words unchanged.
+    /// This adapter does not resolve payloads or infer that graph authority.
+    ///
+    /// All resolution and validation precede `publish`. On success, only
+    /// infallible owned-plan application follows it. The publisher may install
+    /// its separately prepared ObjectTable mapping plan, but must not change
+    /// root storage or remove/complete workspaces. Cleanup and resumption follow
+    /// this method; the caller retains its admission permit throughout.
+    pub(crate) fn publish_direct_reference_transform_admitted<R>(
+        &mut self,
+        mut relocate: impl FnMut(u64) -> Result<u64>,
+        publish: impl FnOnce(&mut TransactionState, &mut ObjectTable) -> Result<R>,
+    ) -> Result<R> {
+        self.transaction_region_runtime()
+            .ensure_direct_reference_relocation_admitted()?;
+        let mut roots = self.transaction_stack_roots()?;
+        let workspaces = roots
+            .with_gc_state(|state, _objects| state.prepare_direct_workspace_roots(&mut relocate))?;
+        let plan = roots.prepare_fixups(|_state, _objects, raw| relocate(raw))?;
+        plan.publish_and_apply(move |state, objects| {
+            workspaces.validate(state)?;
+            let result = publish(state, objects)?;
+            workspaces.apply(state);
+            Ok(result)
+        })
+    }
+
     /// Discovers the actual 64-bit spill slots in this Store's live Wasm frames.
     ///
     /// Call at a synchronous Wasm-to-host safepoint, or at a quiescent host
@@ -1000,6 +1035,232 @@ mod tests {
         }
     }
 
+    mod raw_transforms {
+        use super::*;
+        use crate::ValRaw;
+        use crate::runtime::transaction::{
+            GlobalSnapshot, TransactionConfig, TransactionRegionRuntime,
+            direct_address::{DirectRef, PersistentDirectRef},
+        };
+
+        fn attached_store() -> Result<(Store<()>, TransactionRegionRuntime)> {
+            let engine = Engine::default();
+            let mut store = Store::new(&engine, ());
+            let runtime = TransactionRegionRuntime::default();
+            store
+                .as_store_opaque()
+                .transaction_attach_region_runtime_for_test(
+                    runtime.clone(),
+                    TransactionConfig::default(),
+                )?;
+            Ok((store, runtime))
+        }
+
+        #[test]
+        fn raw_transform_requires_admission_before_callbacks() -> Result<()> {
+            let (mut store, _runtime) = attached_store()?;
+            let resolved = Cell::new(false);
+            let published = Cell::new(false);
+            assert!(
+                store
+                    .as_store_opaque()
+                    .publish_direct_reference_transform_admitted(
+                        |raw| {
+                            resolved.set(true);
+                            Ok(raw)
+                        },
+                        |_, _| {
+                            published.set(true);
+                            Ok(())
+                        },
+                    )
+                    .is_err()
+            );
+            assert!(!resolved.get());
+            assert!(!published.get());
+            Ok(())
+        }
+
+        #[test]
+        fn raw_transform_keeps_physical_versions_distinct_across_workspace_and_host_roots()
+        -> Result<()> {
+            let (mut store, runtime) = attached_store()?;
+            let _admission = runtime.begin_direct_reference_relocation()?;
+            let opaque = store.as_store_opaque();
+            // Synthetic physical words: the external graph proof may assign
+            // both records the same identity, but its raw keys remain distinct.
+            // This test does not claim to authenticate real mapped records.
+            let first = PersistentDirectRef::new(0x1000, 3)?.as_raw();
+            let second = PersistentDirectRef::new(0x1800, 4)?.as_raw();
+            let first_target = PersistentDirectRef::new(0x2000, 7)?.as_raw();
+            let second_target = PersistentDirectRef::new(0x2800, 8)?.as_raw();
+            let identity = ObjectId { object_index: 7 };
+            let identities = [(first, identity), (second, identity)];
+            assert_eq!(identities[0].1, identities[1].1);
+            let targets = BTreeMap::from([(first, first_target), (second, second_target)]);
+            opaque
+                .transaction_state_mut()
+                .begin_with_region_runtime(&runtime)?;
+            opaque
+                .transaction_state_mut()
+                .stage_global(0, GlobalSnapshot::TxnRef(first))?;
+            opaque
+                .transaction_state_mut()
+                .stage_global(1, GlobalSnapshot::TxnRef(second))?;
+            opaque
+                .transaction_state_mut()
+                .stage_global(2, GlobalSnapshot::I64(first as i64))?;
+            let (first_cell, _first_alive) =
+                opaque.gc_roots_mut().push_owned_transaction_root(first);
+            let (second_cell, _second_alive) =
+                opaque.gc_roots_mut().push_owned_transaction_root(second);
+            let leaves = [
+                0,
+                DirectRef::I31(-7).as_raw()?,
+                DirectRef::Volatile(16).as_raw()?,
+                DirectRef::Extern(24).as_raw()?,
+            ];
+            let mut raw = [
+                ValRaw::transactionref(first),
+                ValRaw::transactionref(second),
+                ValRaw::transactionref(leaves[0]),
+                ValRaw::transactionref(leaves[1]),
+                ValRaw::transactionref(leaves[2]),
+                ValRaw::transactionref(leaves[3]),
+                ValRaw::i64(first as i64),
+            ];
+            let base = NonNull::new(raw.as_mut_ptr()).unwrap();
+            let slots = (0..6)
+                .map(|i| {
+                    // SAFETY: each index names an initialized reference slot;
+                    // the identical-bit i64 scalar at index 6 is deliberately absent.
+                    unsafe { NonNull::new_unchecked(base.as_ptr().add(i)) }.into()
+                })
+                .collect();
+            // SAFETY: raw remains live and stable until unregister, with no
+            // Rust slice argument retained across the publication callback.
+            let registration = unsafe {
+                opaque.gc_roots_mut().register_transaction_raw_roots(
+                    NonNull::slice_from_raw_parts(base, 7).into(),
+                    slots,
+                )
+            };
+            let mut seen = Vec::new();
+            let result = opaque.publish_direct_reference_transform_admitted(
+                |word| {
+                    seen.push(word);
+                    match DirectRef::decode(word)? {
+                        DirectRef::Persistent(_) => targets
+                            .get(&word)
+                            .copied()
+                            .context("unrecognized persistent root"),
+                        _ => Ok(word),
+                    }
+                },
+                |state, _| {
+                    assert_eq!(
+                        state.staged_global_owned(None, 0),
+                        Some(GlobalSnapshot::TxnRef(first))
+                    );
+                    assert_eq!(
+                        state.staged_global_owned(None, 1),
+                        Some(GlobalSnapshot::TxnRef(second))
+                    );
+                    Ok(42)
+                },
+            )?;
+            assert_eq!(result, 42);
+            assert!(seen.contains(&first) && seen.contains(&second));
+            assert_eq!(
+                opaque.transaction_state().staged_global_owned(None, 0),
+                Some(GlobalSnapshot::TxnRef(first_target))
+            );
+            assert_eq!(
+                opaque.transaction_state().staged_global_owned(None, 1),
+                Some(GlobalSnapshot::TxnRef(second_target))
+            );
+            assert_eq!(
+                opaque.transaction_state().staged_global_owned(None, 2),
+                Some(GlobalSnapshot::I64(first as i64))
+            );
+            assert_eq!(
+                opaque.gc_roots().transaction_root_handle(first_cell),
+                Some(first_target)
+            );
+            assert_eq!(
+                opaque.gc_roots().transaction_root_handle(second_cell),
+                Some(second_target)
+            );
+            assert_eq!(raw[0].get_transactionref(), first_target);
+            assert_eq!(raw[1].get_transactionref(), second_target);
+            for (slot, expected) in raw[2..6].iter().zip(leaves) {
+                assert_eq!(slot.get_transactionref(), expected);
+            }
+            assert_eq!(raw[6].get_i64(), first as i64);
+            opaque
+                .gc_roots_mut()
+                .unregister_transaction_raw_roots(registration);
+            opaque.transaction_state_mut().abort()?;
+            Ok(())
+        }
+
+        #[test]
+        fn raw_transform_unknown_persistent_root_fails_before_publication() -> Result<()> {
+            let (mut store, runtime) = attached_store()?;
+            let _admission = runtime.begin_direct_reference_relocation()?;
+            let opaque = store.as_store_opaque();
+            let known = PersistentDirectRef::new(0x1000, 3)?.as_raw();
+            let missing = PersistentDirectRef::new(0x1800, 4)?.as_raw();
+            let target = PersistentDirectRef::new(0x2000, 7)?.as_raw();
+            opaque
+                .transaction_state_mut()
+                .begin_with_region_runtime(&runtime)?;
+            opaque
+                .transaction_state_mut()
+                .stage_global(0, GlobalSnapshot::TxnRef(known))?;
+            let (known_cell, _known_alive) =
+                opaque.gc_roots_mut().push_owned_transaction_root(known);
+            let (missing_cell, _missing_alive) =
+                opaque.gc_roots_mut().push_owned_transaction_root(missing);
+            let published = Cell::new(false);
+            let mut resolved = 0;
+            let result = opaque.publish_direct_reference_transform_admitted(
+                |raw| {
+                    resolved += 1;
+                    if raw == known {
+                        return Ok(target);
+                    }
+                    match DirectRef::decode(raw)? {
+                        DirectRef::Persistent(_) => bail!("unrecognized persistent root"),
+                        _ => Ok(raw),
+                    }
+                },
+                |_, _| {
+                    published.set(true);
+                    Ok(())
+                },
+            );
+            assert!(result.is_err());
+            // A workspace and an earlier host cell were already prepared.
+            assert!(resolved >= 3);
+            assert!(!published.get());
+            assert_eq!(
+                opaque.transaction_state().staged_global_owned(None, 0),
+                Some(GlobalSnapshot::TxnRef(known))
+            );
+            assert_eq!(
+                opaque.gc_roots().transaction_root_handle(known_cell),
+                Some(known)
+            );
+            assert_eq!(
+                opaque.gc_roots().transaction_root_handle(missing_cell),
+                Some(missing)
+            );
+            opaque.transaction_state_mut().abort()?;
+            Ok(())
+        }
+    }
+
     #[cfg(feature = "cranelift")]
     mod compiled_wasm {
         use super::*;
@@ -1015,13 +1276,29 @@ mod tests {
             published: bool,
         }
 
-        fn nested_frame_fixups(opt_level: OptLevel, apply: bool) -> Result<()> {
+        #[derive(Clone, Copy)]
+        enum FixupPath {
+            StackPlan,
+            RawTransform,
+            RejectRawTransform,
+        }
+
+        fn nested_frame_fixups(opt_level: OptLevel, apply: bool, path: FixupPath) -> Result<()> {
             let mut config = Config::new();
             config.wasm_gc(true);
             config.compiler_inlining(Inlining::No);
             config.cranelift_opt_level(opt_level);
             let engine = Engine::new(&config)?;
             let mut store = Store::new(&engine, Probe::default());
+            if !matches!(path, FixupPath::StackPlan) {
+                use crate::runtime::transaction::{TransactionConfig, TransactionRegionRuntime};
+                store
+                    .as_store_opaque()
+                    .transaction_attach_region_runtime_for_test(
+                        TransactionRegionRuntime::default(),
+                        TransactionConfig::default(),
+                    )?;
+            }
 
             // Use real Store-owned volatile objects, without requiring a
             // persistent heap or a collector. Each replacement differs ONLY
@@ -1083,6 +1360,12 @@ mod tests {
                 &mut store,
                 move |mut caller: Caller<'_, Probe>| -> Result<()> {
                     let context = caller.as_context_mut();
+                    let runtime = context.0.transaction_region_runtime().clone();
+                    let _admission = if matches!(path, FixupPath::StackPlan) {
+                        None
+                    } else {
+                        Some(runtime.begin_direct_reference_relocation()?)
+                    };
                     let roots = context.0.transaction_stack_roots()?;
                     let inventory = roots.inventory();
                     ensure!(
@@ -1102,29 +1385,62 @@ mod tests {
                         before.contains(&refs[0]) && before.contains(&refs[1]),
                         "local and operand roots must both retain all 64 bits"
                     );
-                    let plan = roots.prepare_fixups(|state, objects, old| {
-                        let replacement = if old == refs[0] {
-                            refs[2]
-                        } else if old == refs[1] {
-                            refs[3]
-                        } else {
-                            old
-                        };
-                        // Both source and target are genuine, still-live teqrefs.
-                        state.object_id_for_transaction_ref_handle(objects, old)?;
-                        state.object_id_for_transaction_ref_handle(objects, replacement)?;
-                        Ok(replacement)
-                    })?;
                     let mut published = false;
-                    if apply {
-                        plan.publish_and_apply(|_, _| {
-                            // No persistent graph changes in this adapter test:
-                            // all replacement objects are already live in memory.
-                            published = true;
-                            Ok(())
+                    if matches!(path, FixupPath::StackPlan) {
+                        let plan = roots.prepare_fixups(|state, objects, old| {
+                            let replacement = if old == refs[0] {
+                                refs[2]
+                            } else if old == refs[1] {
+                                refs[3]
+                            } else {
+                                old
+                            };
+                            // Both source and target are genuine, still-live teqrefs.
+                            state.object_id_for_transaction_ref_handle(objects, old)?;
+                            state.object_id_for_transaction_ref_handle(objects, replacement)?;
+                            Ok(replacement)
                         })?;
+                        if apply {
+                            plan.publish_and_apply(|_, _| {
+                                // No persistent graph changes in this adapter test:
+                                // all replacement objects are already live in memory.
+                                published = true;
+                                Ok(())
+                            })?;
+                        } else {
+                            drop(plan);
+                        }
                     } else {
-                        drop(plan);
+                        // Drop this inventory borrow, then let the new entry
+                        // point rediscover and own the actual stopped frames.
+                        drop(roots);
+                        let result = context.0.publish_direct_reference_transform_admitted(
+                            |old| {
+                                // These are valid volatile test references:
+                                // exercise an arbitrary unary callback without
+                                // claiming a persistent graph relocation proof.
+                                if matches!(path, FixupPath::RejectRawTransform) && old == refs[1] {
+                                    bail!("raw transform resolver fault");
+                                }
+                                Ok(if old == refs[0] {
+                                    refs[2]
+                                } else if old == refs[1] {
+                                    refs[3]
+                                } else {
+                                    old
+                                })
+                            },
+                            |_, _| {
+                                published = true;
+                                Ok(())
+                            },
+                        );
+                        if matches!(path, FixupPath::RejectRawTransform) {
+                            assert!(result.is_err());
+                            assert!(!published);
+                        } else {
+                            result?;
+                        }
                     }
                     caller.data_mut().calls += 1;
                     caller.data_mut().inventory = inventory;
@@ -1165,17 +1481,27 @@ mod tests {
 
         #[test]
         fn host_safepoint_reloads_nested_locals_and_operands() -> Result<()> {
-            nested_frame_fixups(OptLevel::None, true)
+            nested_frame_fixups(OptLevel::None, true, FixupPath::StackPlan)
         }
 
         #[test]
         fn optimized_host_safepoint_reloads_full_width_roots() -> Result<()> {
-            nested_frame_fixups(OptLevel::Speed, true)
+            nested_frame_fixups(OptLevel::Speed, true, FixupPath::StackPlan)
+        }
+
+        #[test]
+        fn admitted_raw_transform_reloads_compiled_roots_without_identity_lookup() -> Result<()> {
+            nested_frame_fixups(OptLevel::Speed, true, FixupPath::RawTransform)
+        }
+
+        #[test]
+        fn rejected_raw_transform_preserves_compiled_roots_and_scalar() -> Result<()> {
+            nested_frame_fixups(OptLevel::Speed, false, FixupPath::RejectRawTransform)
         }
 
         #[test]
         fn discarded_host_safepoint_plan_leaves_wasm_values_unchanged() -> Result<()> {
-            nested_frame_fixups(OptLevel::Speed, false)
+            nested_frame_fixups(OptLevel::Speed, false, FixupPath::StackPlan)
         }
     }
 }

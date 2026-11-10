@@ -41,6 +41,10 @@ pub(crate) mod direct_address;
 pub(crate) mod direct_append;
 #[cfg(feature = "transaction-address-offset")]
 pub(crate) mod direct_graph;
+#[cfg(feature = "transaction-gc-offset-moving")]
+pub(crate) mod direct_move;
+#[cfg(feature = "transaction-gc-offset-moving")]
+pub(crate) mod direct_move_graph;
 mod gc_copy;
 pub(crate) use gc_copy::*;
 mod control_forget;
@@ -750,6 +754,15 @@ pub(crate) struct TxDurableLog {
 /// fence primitives for log entries and role-specific data records. File-backed
 /// storage is one implementation of this trait, not a separate commit path.
 pub(crate) trait TxDurableLogBackend: core::fmt::Debug + Send + Sync {
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    fn prepare_gc_direct_records(
+        &mut self,
+        _preparation: &PreparationExclusion,
+        _lengths: &[usize],
+    ) -> Result<direct_append::DirectRecordBatch> {
+        bail!("backend does not support moving GC reservations")
+    }
+
     #[cfg(feature = "transaction-address-offset")]
     fn prepare_direct_records(
         &mut self,
@@ -2695,6 +2708,15 @@ impl<R> TxDurableLogBackend for DurableRegionLog<R>
 where
     R: DurableRegionStorage,
 {
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    fn prepare_gc_direct_records(
+        &mut self,
+        preparation: &PreparationExclusion,
+        lengths: &[usize],
+    ) -> Result<direct_append::DirectRecordBatch> {
+        self.prepare_native_gc_direct_records(preparation, lengths)
+    }
+
     #[cfg(feature = "transaction-address-offset")]
     fn prepare_direct_records(
         &mut self,

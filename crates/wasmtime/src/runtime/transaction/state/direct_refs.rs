@@ -128,7 +128,14 @@ impl TransactionState {
             copy.bumps_object_granule_version = false;
             publications.push(copy);
         }
-        let mut complete = self.persistent_roots.clone();
+        // Shared commits install root authority in the runtime, not this
+        // State's local fallback map. Close the object/root draft against one
+        // coherent committed snapshot, then let staged replacements (including
+        // empty tombstones) override it. Never resurrect a stale local alias.
+        let mut complete = match &self.shared_region_runtime {
+            Some(runtime) => runtime.persistent_root_publication_snapshot()?,
+            None => self.persistent_roots.clone(),
+        };
         complete.extend(roots.roots.clone());
         roots.roots = complete;
         Ok(())
@@ -450,5 +457,127 @@ impl TransactionState {
             })?
             .context("direct array is not visible at transaction snapshot")?;
         Ok(Some(result.into_len()?))
+    }
+}
+
+#[cfg(test)]
+mod publication_root_tests {
+    use super::*;
+
+    fn key(index: u32) -> PersistentRootKey {
+        PersistentRootKey::Global {
+            instance: None,
+            global_index: index,
+        }
+    }
+    fn commit_roots(
+        runtime: &TransactionRegionRuntime,
+        roots: BTreeMap<PersistentRootKey, BTreeSet<ObjectId>>,
+    ) -> Result<()> {
+        let versions = runtime.reserve_persistent_root_versions(roots.keys().copied())?;
+        runtime.apply_committed_persistent_root_delta(PersistentRootDelta { roots }, versions)
+    }
+    fn object_draft() -> Result<(ObjectTable, Vec<persist::PendingPublication>, ObjectId)> {
+        let mut objects = ObjectTable::default();
+        let root =
+            objects.allocate_persistent_struct_for_gc_ref(0x710, vec![ObjectValue::I32(69)])?;
+        let payload = objects.payload(root)?;
+        let publication =
+            objects.persistent_object_pending_publication_from_payload(root, &payload)?;
+        Ok((objects, vec![publication], root))
+    }
+
+    #[test]
+    fn direct_publication_closes_shared_roots_after_field_only_cow() -> Result<()> {
+        let runtime = TransactionRegionRuntime::new_for_test();
+        let (mut objects, mut publications, root) = object_draft()?;
+        commit_roots(&runtime, BTreeMap::from([(key(0), BTreeSet::from([root]))]))?;
+        let mut state = TransactionState {
+            shared_region_runtime: Some(runtime.clone()),
+            ..Default::default()
+        };
+        assert!(state.persistent_roots.is_empty());
+        let mut delta = PersistentRootDelta::default();
+        state.close_direct_publication_graph(&mut objects, &mut publications, &mut delta)?;
+        assert_eq!(
+            delta.roots,
+            BTreeMap::from([(key(0), BTreeSet::from([root]))])
+        );
+        // A second physical publication must include the same shared root even
+        // though this State never staged a semantic global assignment.
+        let mut again = PersistentRootDelta::default();
+        state.close_direct_publication_graph(&mut objects, &mut publications, &mut again)?;
+        assert_eq!(again, delta);
+        Ok(())
+    }
+
+    #[test]
+    fn direct_publication_shared_authority_preserves_staged_tombstones_and_ignores_local_mirror()
+    -> Result<()> {
+        let runtime = TransactionRegionRuntime::new_for_test();
+        let (mut objects, mut publications, root) = object_draft()?;
+        commit_roots(
+            &runtime,
+            BTreeMap::from([
+                (key(0), BTreeSet::from([root])),
+                (key(1), BTreeSet::from([root])),
+            ]),
+        )?;
+        // A committed erase removes its GC root. A stale State mirror must not
+        // revive it; its prior durable tombstone remains authoritative.
+        commit_roots(&runtime, BTreeMap::from([(key(1), BTreeSet::new())]))?;
+        let mut state = TransactionState {
+            shared_region_runtime: Some(runtime.clone()),
+            ..Default::default()
+        };
+        state
+            .persistent_roots
+            .insert(key(1), BTreeSet::from([root]));
+        state
+            .persistent_roots
+            .insert(key(9), BTreeSet::from([root]));
+        let mut delta = PersistentRootDelta {
+            roots: BTreeMap::from([(key(0), BTreeSet::new()), (key(2), BTreeSet::from([root]))]),
+        };
+        state.close_direct_publication_graph(&mut objects, &mut publications, &mut delta)?;
+        assert_eq!(
+            delta.roots,
+            BTreeMap::from([(key(0), BTreeSet::new()), (key(2), BTreeSet::from([root]))])
+        );
+        assert_eq!(
+            runtime.persistent_root_set(key(0))?,
+            Some(BTreeSet::from([root])),
+            "draft changed committed root authority"
+        );
+        assert_eq!(runtime.persistent_root_set(key(1))?, None);
+        // A reserved, uncommitted name is not a null root publication.
+        runtime.reserve_persistent_root_versions([key(8)])?;
+        assert!(
+            !runtime
+                .persistent_root_publication_snapshot()?
+                .contains_key(&key(8))
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn direct_publication_local_root_fallback_and_staged_replacement_stay_intact() -> Result<()> {
+        let (mut objects, mut publications, root) = object_draft()?;
+        let mut state = TransactionState::default();
+        state
+            .persistent_roots
+            .insert(key(0), BTreeSet::from([root]));
+        state
+            .persistent_roots
+            .insert(key(1), BTreeSet::from([root]));
+        let mut delta = PersistentRootDelta {
+            roots: BTreeMap::from([(key(0), BTreeSet::new())]),
+        };
+        state.close_direct_publication_graph(&mut objects, &mut publications, &mut delta)?;
+        assert_eq!(
+            delta.roots,
+            BTreeMap::from([(key(0), BTreeSet::new()), (key(1), BTreeSet::from([root]))])
+        );
+        Ok(())
     }
 }

@@ -559,6 +559,79 @@ struct PersistentObjectDirectoryState {
     type_layouts: TypeLayoutRegistry,
 }
 
+#[cfg(feature = "transaction-gc-offset-moving")]
+#[derive(Debug)]
+struct DirectMoveDirectoryEdit {
+    object: ObjectId,
+    expected: Option<PersistentObjectDirectoryEntry>,
+    replacement: Option<PersistentObjectRecordSource>,
+}
+
+#[cfg(feature = "transaction-gc-offset-moving")]
+#[derive(Debug)]
+pub(crate) struct PreparedDirectMoveDirectory {
+    runtime: TransactionRegionRuntime,
+    edits: Vec<DirectMoveDirectoryEdit>,
+}
+
+#[cfg(feature = "transaction-gc-offset-moving")]
+impl PreparedDirectMoveDirectory {
+    pub(super) fn validate(&self, runtime: &TransactionRegionRuntime) -> Result<()> {
+        ensure!(
+            self.runtime.is_shared_with(runtime),
+            "moving RAM plan belongs to another runtime"
+        );
+        let directory = runtime.lock_object_directory()?;
+        for edit in &self.edits {
+            let current = directory.entries.get(&edit.object);
+            let matches = match (current, &edit.expected) {
+                (None, None) => true,
+                (Some(current), Some(expected)) => {
+                    current.object_id == expected.object_id
+                        && current.kind == expected.kind
+                        && current.directory_version == expected.directory_version
+                        && current.record_version == expected.record_version
+                        && current.type_layout_id == expected.type_layout_id
+                        && current.runtime_type_index == expected.runtime_type_index
+                        && match (&current.record_source, &expected.record_source) {
+                            (None, None) => true,
+                            (Some(a), Some(b)) => super::direct_move_install::same_source(a, b),
+                            _ => false,
+                        }
+                }
+                _ => false,
+            };
+            ensure!(
+                matches,
+                "moving RAM directory source changed after preparation"
+            );
+        }
+        Ok(())
+    }
+
+    /// Called only after control/runtime metadata locks, under the caller's
+    /// continuously held exclusion. Poison cannot turn an accepted seal into
+    /// a returned error. Missing prepared keys are fail-stop invariant bugs.
+    /// Displaced sources stay in `self`; dropping them is the caller's job.
+    pub(super) fn apply(&mut self, _runtime: &TransactionRegionRuntime) {
+        let mut directory = self
+            .runtime
+            .0
+            .object_directory
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        for edit in &mut self.edits {
+            if edit.replacement.is_some() {
+                let entry = directory
+                    .entries
+                    .get_mut(&edit.object)
+                    .expect("prepared moving RAM directory key");
+                core::mem::swap(&mut entry.record_source, &mut edit.replacement);
+            }
+        }
+    }
+}
+
 impl PersistentObjectDirectoryState {
     fn get(&self, object: ObjectId) -> Result<Option<PersistentObjectDirectoryEntry>> {
         Ok(self.entries.get(&object).cloned())
@@ -1293,6 +1366,81 @@ impl TransactionRegionRuntime {
             .entries
             .insert(installed.object_id, installed.clone());
         Ok(Some(installed))
+    }
+
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    pub(super) fn validate_direct_move_install_admission(&self) -> Result<()> {
+        let admission = self.lock_gc_state()?;
+        ensure!(
+            admission.direct_reference_relocation_active
+                && admission.gc_active
+                && admission.durable_gc_pending
+                && admission.attached_stores == 1
+                && admission.active_user_commits == 0,
+            "moving RAM installation requires exclusive pending direct GC"
+        );
+        Ok(())
+    }
+
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    pub(super) fn prepare_direct_move_directory(
+        &self,
+        mappings: &[super::direct_move_install::DirectMoveMapping],
+    ) -> Result<PreparedDirectMoveDirectory> {
+        let directory = self.lock_object_directory()?;
+        let mut grouped = BTreeMap::<ObjectId, Vec<_>>::new();
+        for mapping in mappings {
+            grouped
+                .entry(ObjectId {
+                    object_index: mapping.expected.object,
+                })
+                .or_default()
+                .push(mapping);
+        }
+        let mut edits = Vec::new();
+        edits.try_reserve_exact(grouped.len())?;
+        for (object, group) in grouped {
+            let expected = directory.entries.get(&object).cloned();
+            let mut replacement = None;
+            if let Some(entry) = &expected {
+                for mapping in group {
+                    let matches = match &entry.record_source {
+                        Some(source) => super::direct_move_install::same_physical_source(
+                            source,
+                            &mapping.expected_source,
+                        )?,
+                        None => false,
+                    };
+                    if !matches {
+                        continue;
+                    }
+                    ensure!(
+                        entry.kind == mapping.kind
+                            && entry.record_version == mapping.expected.version
+                            && entry.type_layout_id == mapping.expected.layout,
+                        "moving RAM exact directory source has different logical metadata"
+                    );
+                    ensure!(
+                        replacement.is_none(),
+                        "moving RAM plan repeats an exact directory source"
+                    );
+                    replacement = Some(mapping.replacement_source.clone());
+                }
+                ensure!(
+                    replacement.is_some(),
+                    "moving RAM plan omits the exact current directory source"
+                );
+            }
+            edits.push(DirectMoveDirectoryEdit {
+                object,
+                expected,
+                replacement,
+            });
+        }
+        Ok(PreparedDirectMoveDirectory {
+            runtime: self.clone(),
+            edits,
+        })
     }
 
     /// Reconcile a winner already validated by recovery's committed-relocation
@@ -3029,6 +3177,17 @@ impl TransactionRegionRuntime {
             .granule_versions
             .remove(&GranuleId::Object { object_id: object });
         Ok(())
+    }
+
+    /// One coherent view of committed root authority for the direct publication
+    /// draft. Reserved version keys are not roots: a failed reservation must
+    /// never manufacture an empty/null publication. Explicit empty entries and
+    /// incoming transaction tombstones are preserved by the caller's overlay.
+    #[cfg(feature = "transaction-address-offset")]
+    pub(super) fn persistent_root_publication_snapshot(
+        &self,
+    ) -> Result<BTreeMap<PersistentRootKey, BTreeSet<ObjectId>>> {
+        Ok(self.lock_persistent_metadata()?.persistent_roots.clone())
     }
 
     pub(super) fn persistent_root_set(
