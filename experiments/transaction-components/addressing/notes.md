@@ -1,5 +1,9 @@
 # Object naming/addressing exploration
 
+Current module layout and commands are in the [feature guide](../../../docs/shisoft/2026-11-10-component-policy-feature-modules.md).
+The qualification below records the earlier pre-feature probe; raw rustc commands
+now need explicit policy cfg flags, supplied by the frozen verification runner.
+
 Scope: `explore/logging-addressing-2026-11-09`, inspected HEAD
 `7e2af92ac655e72d34adedd131c4252bd7a1d5d5`. Exploration only; no runtime switch,
 logging changes, parent TLA work, commits, pushes, PRs, or upstream comments.

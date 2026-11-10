@@ -1,0 +1,2962 @@
+{
+  "scope": "standalone experimental policy package",
+  "commands": [
+    {
+      "name": "cargo-version",
+      "command": [
+        "cargo",
+        "--version"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "ffaa6868afa1ecd521f385e5a52e88f8c76ad2565e9ab432fdf708ecf664409a"
+    },
+    {
+      "name": "rustc-version",
+      "command": [
+        "rustc",
+        "-Vv"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "61663754b5ed916b4d1e642b188f84803e92d6d0a8672b64d0daaa91ac293a5a"
+    },
+    {
+      "name": "default-tests",
+      "command": [
+        "cargo",
+        "test",
+        "--manifest-path",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--",
+        "--nocapture",
+        "--test-threads=2"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "f3dd1aad1702333e75cf160fa216f6298ad92278d27a288607498826bb362189",
+      "test_harnesses": [
+        {
+          "passed": 17,
+          "failed": 0,
+          "ignored": 2
+        }
+      ]
+    },
+    {
+      "name": "default-build",
+      "command": [
+        "cargo",
+        "build",
+        "--manifest-path",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--release",
+        "--message-format=json"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "7fd5c5d1dc31d0e860295565b7e1aa7470d594a1d597096ee3b49978ceb15c4d"
+    },
+    {
+      "name": "default-policies",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-default",
+        "policies"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "748fef31d793e005e79ab94a13f006f92d9aac89a2ff2953b02b3d2c9a6e9f75"
+    },
+    {
+      "name": "default-smoke",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-default",
+        "run",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/store-default"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "44f1e284cab6eb29c38a33edc195d902f8271a6a93311780e8c3c1cbeec1a293"
+    },
+    {
+      "name": "comparison-tests",
+      "command": [
+        "cargo",
+        "test",
+        "--manifest-path",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "comparison",
+        "--",
+        "--nocapture",
+        "--test-threads=2"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "53645d467b5645e2183b1b9bb089c33698b09c41714bde2cfe863180b41d77c3",
+      "test_harnesses": [
+        {
+          "passed": 20,
+          "failed": 0,
+          "ignored": 2
+        },
+        {
+          "passed": 9,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 6,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 5,
+          "failed": 0,
+          "ignored": 0
+        }
+      ]
+    },
+    {
+      "name": "comparison-build",
+      "command": [
+        "cargo",
+        "build",
+        "--manifest-path",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "comparison",
+        "--release",
+        "--message-format=json"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "44aaab6cdea7736ca70fa7bb805e652153a468a33d0deb14b9f049208d7effad"
+    },
+    {
+      "name": "comparison-policies",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-comparison",
+        "policies"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "a554d186b97d5347e55b70ba7b3370226a1da2473dd7f1c0ccbe091018a81e4c"
+    },
+    {
+      "name": "comparison-smoke",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-comparison",
+        "run",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/store-comparison"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "44f1e284cab6eb29c38a33edc195d902f8271a6a93311780e8c3c1cbeec1a293"
+    },
+    {
+      "name": "zero-on-tests",
+      "command": [
+        "cargo",
+        "test",
+        "--manifest-path",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-zero,object-table-indexed",
+        "--",
+        "--nocapture",
+        "--test-threads=2"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "802b134e9355aad3da277a9f258887708aadac6632e93a35d3d3a188fcb812b0",
+      "test_harnesses": [
+        {
+          "passed": 17,
+          "failed": 0,
+          "ignored": 2
+        }
+      ]
+    },
+    {
+      "name": "zero-on-build",
+      "command": [
+        "cargo",
+        "build",
+        "--manifest-path",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-zero,object-table-indexed",
+        "--release",
+        "--message-format=json"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "2d2fd62190a625350a50471e48e199db706a05141f050917a428c569f15d4a78"
+    },
+    {
+      "name": "zero-on-policies",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-zero-on",
+        "policies"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "748fef31d793e005e79ab94a13f006f92d9aac89a2ff2953b02b3d2c9a6e9f75"
+    },
+    {
+      "name": "zero-on-smoke",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-zero-on",
+        "run",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/store-zero-on"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "44f1e284cab6eb29c38a33edc195d902f8271a6a93311780e8c3c1cbeec1a293"
+    },
+    {
+      "name": "zero-off-tests",
+      "command": [
+        "cargo",
+        "test",
+        "--manifest-path",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-zero,object-table-scan",
+        "--",
+        "--nocapture",
+        "--test-threads=2"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "bc2822fd4fee2e46718151d7a841726529642e68a9d3f78453c3df0bca2504a6",
+      "test_harnesses": [
+        {
+          "passed": 15,
+          "failed": 0,
+          "ignored": 2
+        }
+      ]
+    },
+    {
+      "name": "zero-off-build",
+      "command": [
+        "cargo",
+        "build",
+        "--manifest-path",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-zero,object-table-scan",
+        "--release",
+        "--message-format=json"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "3a1b49e6ebc070ade26aa1acdf553203f65aa7b1b3127b964d788c64895d6ab0"
+    },
+    {
+      "name": "zero-off-policies",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-zero-off",
+        "policies"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "cdaa792061b20d98e49d5c708d9e3b0919e1e272816cd57c2745ecbc61bfc438"
+    },
+    {
+      "name": "zero-off-smoke",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-zero-off",
+        "run",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/store-zero-off"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "3e9ecf10d169ab7de48ce4757c280c869bb91a24956227482d9b9f967c489ce4"
+    },
+    {
+      "name": "redo-on-tests",
+      "command": [
+        "cargo",
+        "test",
+        "--manifest-path",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-redo,object-table-indexed",
+        "--",
+        "--nocapture",
+        "--test-threads=2"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "7896e93e037cf76965ca63a02932c99cc10b922732997cc8f15b85e1832c0a76",
+      "test_harnesses": [
+        {
+          "passed": 17,
+          "failed": 0,
+          "ignored": 2
+        }
+      ]
+    },
+    {
+      "name": "redo-on-build",
+      "command": [
+        "cargo",
+        "build",
+        "--manifest-path",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-redo,object-table-indexed",
+        "--release",
+        "--message-format=json"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "23aaad5499e901a02f038d8edb59457ec37e87a5732adeaff9e57a106d6fc1e7"
+    },
+    {
+      "name": "redo-on-policies",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-redo-on",
+        "policies"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "71ecb489486ac0e9a8ab9c807c92cf76a7a39fb82f7ea1e511ab677974fc83c4"
+    },
+    {
+      "name": "redo-on-smoke",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-redo-on",
+        "run",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/store-redo-on"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "2271f2cbe3e0bd88f993004a377f9d0ae47f592be0b39d3f18a335d07c3cb029"
+    },
+    {
+      "name": "redo-off-tests",
+      "command": [
+        "cargo",
+        "test",
+        "--manifest-path",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-redo,object-table-scan",
+        "--",
+        "--nocapture",
+        "--test-threads=2"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "b0f20f9ade20c0f62971068b71e36ffc6ebf20316812476cbcd4a9a30d570835",
+      "test_harnesses": [
+        {
+          "passed": 15,
+          "failed": 0,
+          "ignored": 2
+        }
+      ]
+    },
+    {
+      "name": "redo-off-build",
+      "command": [
+        "cargo",
+        "build",
+        "--manifest-path",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-redo,object-table-scan",
+        "--release",
+        "--message-format=json"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "f7617c42db645b55bd85b8d8b813bd435ff5785830cf15fd73969dbd5ee02f77"
+    },
+    {
+      "name": "redo-off-policies",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-redo-off",
+        "policies"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "f7623216c218611ae23aeb218b31e1fe33a43aeb4cd4da16bdc014d448ba5149"
+    },
+    {
+      "name": "redo-off-smoke",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-redo-off",
+        "run",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/store-redo-off"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "a7e416c1f27e718d4d4243c4f105223174a23b85818c5bf4b41cdd0e06ded012"
+    },
+    {
+      "name": "undo-on-tests",
+      "command": [
+        "cargo",
+        "test",
+        "--manifest-path",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-undo,object-table-indexed",
+        "--",
+        "--nocapture",
+        "--test-threads=2"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "e55cf98344f8a40243b157c6b3b7cd24f554ab5501b474f2dfe123cca563417c",
+      "test_harnesses": [
+        {
+          "passed": 18,
+          "failed": 0,
+          "ignored": 2
+        }
+      ]
+    },
+    {
+      "name": "undo-on-build",
+      "command": [
+        "cargo",
+        "build",
+        "--manifest-path",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-undo,object-table-indexed",
+        "--release",
+        "--message-format=json"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "30b301a38fc3946198ed3c5ffe861f61a161a429975939a25091656c560b036a"
+    },
+    {
+      "name": "undo-on-policies",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-undo-on",
+        "policies"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "7b229fe26d4f40bba74dbf621dfd088e078621b92f8519bd68ebc327031fc705"
+    },
+    {
+      "name": "undo-on-smoke",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-undo-on",
+        "run",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/store-undo-on"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "e71a277b999a0e0b04b471f14c4f109ea9bc709e47e64f2695d53806b805677f"
+    },
+    {
+      "name": "undo-off-tests",
+      "command": [
+        "cargo",
+        "test",
+        "--manifest-path",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-undo,object-table-scan",
+        "--",
+        "--nocapture",
+        "--test-threads=2"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "88a269a5becfd480682f18cc5d674842e9ddfbff000d78fc00b14e4179e5acc6",
+      "test_harnesses": [
+        {
+          "passed": 16,
+          "failed": 0,
+          "ignored": 2
+        }
+      ]
+    },
+    {
+      "name": "undo-off-build",
+      "command": [
+        "cargo",
+        "build",
+        "--manifest-path",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-undo,object-table-scan",
+        "--release",
+        "--message-format=json"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "730d4cd3895db6edafc2a6f6647c15fc6d119ffee3a175631175db0295ccf625"
+    },
+    {
+      "name": "undo-off-policies",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-undo-off",
+        "policies"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "d96cbd7af817b501029ff381775a6863c57e461bfd31a7f803571058ec492f85"
+    },
+    {
+      "name": "undo-off-smoke",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-undo-off",
+        "run",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/store-undo-off"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "452e15bfffe94ddd2784d0d41b174ae5de3c2b4712fd6dd2d49ab8ad914724a5"
+    },
+    {
+      "name": "probes-monotonic-sparse-whole-tests",
+      "command": [
+        "cargo",
+        "test",
+        "--manifest-path",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-zero,object-table-indexed,probe-policies,naming-monotonic,resolver-sparse,encoding-whole",
+        "--",
+        "--nocapture",
+        "--test-threads=2"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "873cdd355fef20999773feed3b8fce38cdf271bc47b91b3d347ca297c69eac1f",
+      "test_harnesses": [
+        {
+          "passed": 17,
+          "failed": 0,
+          "ignored": 2
+        },
+        {
+          "passed": 6,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 4,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 3,
+          "failed": 0,
+          "ignored": 0
+        }
+      ]
+    },
+    {
+      "name": "probes-monotonic-sparse-whole-build",
+      "command": [
+        "cargo",
+        "build",
+        "--manifest-path",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-zero,object-table-indexed,probe-policies,naming-monotonic,resolver-sparse,encoding-whole",
+        "--release",
+        "--message-format=json"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "23f6822cf917f175f2786ed2bf8a6b75bebddc6ab96128eae47863539e678fe0"
+    },
+    {
+      "name": "probes-monotonic-sparse-whole-policies",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-probes-monotonic-sparse-whole",
+        "policies"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "748fef31d793e005e79ab94a13f006f92d9aac89a2ff2953b02b3d2c9a6e9f75"
+    },
+    {
+      "name": "probes-monotonic-sparse-whole-smoke",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-probes-monotonic-sparse-whole",
+        "run",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/store-probes-monotonic-sparse-whole"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "44f1e284cab6eb29c38a33edc195d902f8271a6a93311780e8c3c1cbeec1a293"
+    },
+    {
+      "name": "probes-monotonic-sparse-delta-tests",
+      "command": [
+        "cargo",
+        "test",
+        "--manifest-path",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-zero,object-table-indexed,probe-policies,naming-monotonic,resolver-sparse,encoding-delta",
+        "--",
+        "--nocapture",
+        "--test-threads=2"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "72864b7451112414870b2836c49133b4a6575fed72ddec57a096d86be5ccf565",
+      "test_harnesses": [
+        {
+          "passed": 17,
+          "failed": 0,
+          "ignored": 2
+        },
+        {
+          "passed": 8,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 4,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 3,
+          "failed": 0,
+          "ignored": 0
+        }
+      ]
+    },
+    {
+      "name": "probes-monotonic-sparse-delta-build",
+      "command": [
+        "cargo",
+        "build",
+        "--manifest-path",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-zero,object-table-indexed,probe-policies,naming-monotonic,resolver-sparse,encoding-delta",
+        "--release",
+        "--message-format=json"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "707bab45104e89b887ef195f0044f3d2a934a7f3a0ff4360e53f1d49ca67134b"
+    },
+    {
+      "name": "probes-monotonic-sparse-delta-policies",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-probes-monotonic-sparse-delta",
+        "policies"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "748fef31d793e005e79ab94a13f006f92d9aac89a2ff2953b02b3d2c9a6e9f75"
+    },
+    {
+      "name": "probes-monotonic-sparse-delta-smoke",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-probes-monotonic-sparse-delta",
+        "run",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/store-probes-monotonic-sparse-delta"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "44f1e284cab6eb29c38a33edc195d902f8271a6a93311780e8c3c1cbeec1a293"
+    },
+    {
+      "name": "probes-monotonic-dense-whole-tests",
+      "command": [
+        "cargo",
+        "test",
+        "--manifest-path",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-zero,object-table-indexed,probe-policies,naming-monotonic,resolver-dense,encoding-whole",
+        "--",
+        "--nocapture",
+        "--test-threads=2"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "6d2f7558b7d44c458059eb1ab64df050eb04d08038d1d4f7df3f39088079cf50",
+      "test_harnesses": [
+        {
+          "passed": 17,
+          "failed": 0,
+          "ignored": 2
+        },
+        {
+          "passed": 6,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 4,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 3,
+          "failed": 0,
+          "ignored": 0
+        }
+      ]
+    },
+    {
+      "name": "probes-monotonic-dense-whole-build",
+      "command": [
+        "cargo",
+        "build",
+        "--manifest-path",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-zero,object-table-indexed,probe-policies,naming-monotonic,resolver-dense,encoding-whole",
+        "--release",
+        "--message-format=json"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "01d0f092112078bdb6736386a4d305c8006f10002c41338e4d0bf9790a05541c"
+    },
+    {
+      "name": "probes-monotonic-dense-whole-policies",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-probes-monotonic-dense-whole",
+        "policies"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "748fef31d793e005e79ab94a13f006f92d9aac89a2ff2953b02b3d2c9a6e9f75"
+    },
+    {
+      "name": "probes-monotonic-dense-whole-smoke",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-probes-monotonic-dense-whole",
+        "run",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/store-probes-monotonic-dense-whole"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "44f1e284cab6eb29c38a33edc195d902f8271a6a93311780e8c3c1cbeec1a293"
+    },
+    {
+      "name": "probes-monotonic-dense-delta-tests",
+      "command": [
+        "cargo",
+        "test",
+        "--manifest-path",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-zero,object-table-indexed,probe-policies,naming-monotonic,resolver-dense,encoding-delta",
+        "--",
+        "--nocapture",
+        "--test-threads=2"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "cc5c3830d3b7a315b0b5d6ed8b242fcdfd9fc9280973c88afa5dc24960bf99a0",
+      "test_harnesses": [
+        {
+          "passed": 17,
+          "failed": 0,
+          "ignored": 2
+        },
+        {
+          "passed": 8,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 4,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 3,
+          "failed": 0,
+          "ignored": 0
+        }
+      ]
+    },
+    {
+      "name": "probes-monotonic-dense-delta-build",
+      "command": [
+        "cargo",
+        "build",
+        "--manifest-path",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-zero,object-table-indexed,probe-policies,naming-monotonic,resolver-dense,encoding-delta",
+        "--release",
+        "--message-format=json"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "2c966809a0ae1cad24f4874bfa126ae748d7756839a3baed78a9cbc8b1e221b4"
+    },
+    {
+      "name": "probes-monotonic-dense-delta-policies",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-probes-monotonic-dense-delta",
+        "policies"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "748fef31d793e005e79ab94a13f006f92d9aac89a2ff2953b02b3d2c9a6e9f75"
+    },
+    {
+      "name": "probes-monotonic-dense-delta-smoke",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-probes-monotonic-dense-delta",
+        "run",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/store-probes-monotonic-dense-delta"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "44f1e284cab6eb29c38a33edc195d902f8271a6a93311780e8c3c1cbeec1a293"
+    },
+    {
+      "name": "probes-qualified-sparse-whole-tests",
+      "command": [
+        "cargo",
+        "test",
+        "--manifest-path",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-zero,object-table-indexed,probe-policies,naming-qualified,resolver-sparse,encoding-whole",
+        "--",
+        "--nocapture",
+        "--test-threads=2"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "6e9f3d428252c3a400604fe1fd66da3c55cfacc12159f643649402f0acb49295",
+      "test_harnesses": [
+        {
+          "passed": 17,
+          "failed": 0,
+          "ignored": 2
+        },
+        {
+          "passed": 6,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 4,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 3,
+          "failed": 0,
+          "ignored": 0
+        }
+      ]
+    },
+    {
+      "name": "probes-qualified-sparse-whole-build",
+      "command": [
+        "cargo",
+        "build",
+        "--manifest-path",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-zero,object-table-indexed,probe-policies,naming-qualified,resolver-sparse,encoding-whole",
+        "--release",
+        "--message-format=json"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "02b8ce34f0dd8aee4ff468023665ade3c8288d6e4fbd035ecbebc80c15dd50c0"
+    },
+    {
+      "name": "probes-qualified-sparse-whole-policies",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-probes-qualified-sparse-whole",
+        "policies"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "748fef31d793e005e79ab94a13f006f92d9aac89a2ff2953b02b3d2c9a6e9f75"
+    },
+    {
+      "name": "probes-qualified-sparse-whole-smoke",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-probes-qualified-sparse-whole",
+        "run",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/store-probes-qualified-sparse-whole"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "44f1e284cab6eb29c38a33edc195d902f8271a6a93311780e8c3c1cbeec1a293"
+    },
+    {
+      "name": "probes-qualified-sparse-delta-tests",
+      "command": [
+        "cargo",
+        "test",
+        "--manifest-path",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-zero,object-table-indexed,probe-policies,naming-qualified,resolver-sparse,encoding-delta",
+        "--",
+        "--nocapture",
+        "--test-threads=2"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "1464c7891fb789e63e8698265618efb1b2af8781f3da5bba13a65fe3e36038e3",
+      "test_harnesses": [
+        {
+          "passed": 17,
+          "failed": 0,
+          "ignored": 2
+        },
+        {
+          "passed": 8,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 4,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 3,
+          "failed": 0,
+          "ignored": 0
+        }
+      ]
+    },
+    {
+      "name": "probes-qualified-sparse-delta-build",
+      "command": [
+        "cargo",
+        "build",
+        "--manifest-path",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-zero,object-table-indexed,probe-policies,naming-qualified,resolver-sparse,encoding-delta",
+        "--release",
+        "--message-format=json"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "0410de0001cb7e2d2a632053599fd96f29dfb17f3887ea42d65f9dec088feb22"
+    },
+    {
+      "name": "probes-qualified-sparse-delta-policies",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-probes-qualified-sparse-delta",
+        "policies"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "748fef31d793e005e79ab94a13f006f92d9aac89a2ff2953b02b3d2c9a6e9f75"
+    },
+    {
+      "name": "probes-qualified-sparse-delta-smoke",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-probes-qualified-sparse-delta",
+        "run",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/store-probes-qualified-sparse-delta"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "44f1e284cab6eb29c38a33edc195d902f8271a6a93311780e8c3c1cbeec1a293"
+    },
+    {
+      "name": "probes-qualified-dense-whole-tests",
+      "command": [
+        "cargo",
+        "test",
+        "--manifest-path",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-zero,object-table-indexed,probe-policies,naming-qualified,resolver-dense,encoding-whole",
+        "--",
+        "--nocapture",
+        "--test-threads=2"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "cbd0b6eaaea57bce18f7a51841988fa839918242f8a0d475525b5a7b4b178bc5",
+      "test_harnesses": [
+        {
+          "passed": 17,
+          "failed": 0,
+          "ignored": 2
+        },
+        {
+          "passed": 6,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 4,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 3,
+          "failed": 0,
+          "ignored": 0
+        }
+      ]
+    },
+    {
+      "name": "probes-qualified-dense-whole-build",
+      "command": [
+        "cargo",
+        "build",
+        "--manifest-path",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-zero,object-table-indexed,probe-policies,naming-qualified,resolver-dense,encoding-whole",
+        "--release",
+        "--message-format=json"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "17a13187e6392f0525516ca8caa8f0476330c3c4a397e342ab5058a61ae46d12"
+    },
+    {
+      "name": "probes-qualified-dense-whole-policies",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-probes-qualified-dense-whole",
+        "policies"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "748fef31d793e005e79ab94a13f006f92d9aac89a2ff2953b02b3d2c9a6e9f75"
+    },
+    {
+      "name": "probes-qualified-dense-whole-smoke",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-probes-qualified-dense-whole",
+        "run",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/store-probes-qualified-dense-whole"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "44f1e284cab6eb29c38a33edc195d902f8271a6a93311780e8c3c1cbeec1a293"
+    },
+    {
+      "name": "probes-qualified-dense-delta-tests",
+      "command": [
+        "cargo",
+        "test",
+        "--manifest-path",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-zero,object-table-indexed,probe-policies,naming-qualified,resolver-dense,encoding-delta",
+        "--",
+        "--nocapture",
+        "--test-threads=2"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "a3eb1249056e223bf5b0ebf48d304f49355474059fa087099040dc4a74516a80",
+      "test_harnesses": [
+        {
+          "passed": 17,
+          "failed": 0,
+          "ignored": 2
+        },
+        {
+          "passed": 8,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 4,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 3,
+          "failed": 0,
+          "ignored": 0
+        }
+      ]
+    },
+    {
+      "name": "probes-qualified-dense-delta-build",
+      "command": [
+        "cargo",
+        "build",
+        "--manifest-path",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-zero,object-table-indexed,probe-policies,naming-qualified,resolver-dense,encoding-delta",
+        "--release",
+        "--message-format=json"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "f87ab33e261164a26cfae92b7f52b970995ef240c7e8a706bbd74bb7c01bbc75"
+    },
+    {
+      "name": "probes-qualified-dense-delta-policies",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-probes-qualified-dense-delta",
+        "policies"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "748fef31d793e005e79ab94a13f006f92d9aac89a2ff2953b02b3d2c9a6e9f75"
+    },
+    {
+      "name": "probes-qualified-dense-delta-smoke",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-probes-qualified-dense-delta",
+        "run",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/store-probes-qualified-dense-delta"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "44f1e284cab6eb29c38a33edc195d902f8271a6a93311780e8c3c1cbeec1a293"
+    },
+    {
+      "name": "reject-none",
+      "command": [
+        "cargo",
+        "check",
+        "--manifest-path",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features"
+      ],
+      "returncode": 101,
+      "expected": 101,
+      "matched": true,
+      "log_sha256": "866cbb15416a60370c88d672555692f944f5275d45eb64b8f280e8b7273da567"
+    },
+    {
+      "name": "reject-no-finder",
+      "command": [
+        "cargo",
+        "check",
+        "--manifest-path",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-zero"
+      ],
+      "returncode": 101,
+      "expected": 101,
+      "matched": true,
+      "log_sha256": "1d6477ea1e16ec5228aaba2035400d64bfb2500e9dd99fae96973ac12ba0c312"
+    },
+    {
+      "name": "reject-no-logging",
+      "command": [
+        "cargo",
+        "check",
+        "--manifest-path",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "object-table-indexed"
+      ],
+      "returncode": 101,
+      "expected": 101,
+      "matched": true,
+      "log_sha256": "b5f5081f2326472d764c19eb439d0102c3831cce58e8fd02864ff612249e4bea"
+    },
+    {
+      "name": "reject-two-logging",
+      "command": [
+        "cargo",
+        "check",
+        "--manifest-path",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-zero,logging-redo,object-table-indexed"
+      ],
+      "returncode": 101,
+      "expected": 101,
+      "matched": true,
+      "log_sha256": "ac16087241b4f4dc0c231aeddedf1519bae6c40fdaf38e18132ae056278ac67a"
+    },
+    {
+      "name": "reject-two-finding",
+      "command": [
+        "cargo",
+        "check",
+        "--manifest-path",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-zero,object-table-indexed,object-table-scan"
+      ],
+      "returncode": 101,
+      "expected": 101,
+      "matched": true,
+      "log_sha256": "a46a0b4e06b7238168c77f92f623d6034ee236a1e08e537b0606887270ca3968"
+    },
+    {
+      "name": "reject-two-naming",
+      "command": [
+        "cargo",
+        "check",
+        "--manifest-path",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-zero,object-table-indexed,naming-monotonic,naming-qualified"
+      ],
+      "returncode": 101,
+      "expected": 101,
+      "matched": true,
+      "log_sha256": "6d9270943451459c1cacc52f39b233521a6cd00bc20580bf6b65a9c905465d54"
+    },
+    {
+      "name": "reject-two-resolver",
+      "command": [
+        "cargo",
+        "check",
+        "--manifest-path",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-zero,object-table-indexed,resolver-sparse,resolver-dense"
+      ],
+      "returncode": 101,
+      "expected": 101,
+      "matched": true,
+      "log_sha256": "453b4452bf25af33bb84c38795949e8ad7a096dce503fb8872f57cead234b48d"
+    },
+    {
+      "name": "reject-two-encoding",
+      "command": [
+        "cargo",
+        "check",
+        "--manifest-path",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-zero,object-table-indexed,encoding-whole,encoding-delta"
+      ],
+      "returncode": 101,
+      "expected": 101,
+      "matched": true,
+      "log_sha256": "fe81626711d275abb9ff8b1c1120b080e2f5bf756bdf62d2b441eecce5b7e513"
+    },
+    {
+      "name": "reject-missing-probes",
+      "command": [
+        "cargo",
+        "check",
+        "--manifest-path",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-zero,object-table-indexed,probe-policies"
+      ],
+      "returncode": 101,
+      "expected": 101,
+      "matched": true,
+      "log_sha256": "01fbf38b04105615b38ba1977d56b7cc10166f1ce156b666cb1f9013959144de"
+    },
+    {
+      "name": "reject-missing-probe-marker",
+      "command": [
+        "cargo",
+        "check",
+        "--manifest-path",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/inputs/experiments/transaction-components/policy-store/Cargo.toml",
+        "--offline",
+        "--locked",
+        "--no-default-features",
+        "--features",
+        "logging-zero,object-table-indexed,naming-qualified"
+      ],
+      "returncode": 101,
+      "expected": 101,
+      "matched": true,
+      "log_sha256": "28806cb92e901df9caa85cc33771ae4ddaa0b82fc9c18f9a6d771619731cbd5d"
+    },
+    {
+      "name": "sample-zero",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-comparison",
+        "run",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/sample-zero",
+        "--logging",
+        "zero",
+        "--object-table",
+        "on"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "44f1e284cab6eb29c38a33edc195d902f8271a6a93311780e8c3c1cbeec1a293"
+    },
+    {
+      "name": "sample-redo",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-comparison",
+        "run",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/sample-redo",
+        "--logging",
+        "redo",
+        "--object-table",
+        "on"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "2271f2cbe3e0bd88f993004a377f9d0ae47f592be0b39d3f18a335d07c3cb029"
+    },
+    {
+      "name": "sample-undo",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-comparison",
+        "run",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/sample-undo",
+        "--logging",
+        "undo",
+        "--object-table",
+        "on"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "e71a277b999a0e0b04b471f14c4f109ea9bc709e47e64f2695d53806b805677f"
+    },
+    {
+      "name": "sample-mixed",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-comparison",
+        "demo",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/sample-mixed"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "90818e9ba9099a4f705ddf1b89ad4e7ace478344f0dae9e0c43f7c2bd8981e52"
+    },
+    {
+      "name": "zero-on-same-history",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-zero-on",
+        "inspect",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/sample-zero"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "7a840c4cfc666d87bce42b75a1ec942a914704c16fe1734401bc75b05d0df5b9"
+    },
+    {
+      "name": "zero-on-foreign-redo",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-zero-on",
+        "inspect",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/disabled-history-zero-on-redo"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "37c7f8489c09f4d446c5e0fed40fa36e2d144ed7eadaf878416ace4b68885624"
+    },
+    {
+      "name": "zero-on-uncompiled-option-redo",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-zero-on",
+        "run",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/uncompiled-option-zero-on-redo",
+        "--logging",
+        "redo"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "37c7f8489c09f4d446c5e0fed40fa36e2d144ed7eadaf878416ace4b68885624"
+    },
+    {
+      "name": "zero-on-foreign-undo",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-zero-on",
+        "inspect",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/disabled-history-zero-on-undo"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "37c7f8489c09f4d446c5e0fed40fa36e2d144ed7eadaf878416ace4b68885624"
+    },
+    {
+      "name": "zero-on-uncompiled-option-undo",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-zero-on",
+        "run",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/uncompiled-option-zero-on-undo",
+        "--logging",
+        "undo"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "37c7f8489c09f4d446c5e0fed40fa36e2d144ed7eadaf878416ace4b68885624"
+    },
+    {
+      "name": "zero-on-mixed-history",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-zero-on",
+        "inspect",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/disabled-mixed-zero-on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "37c7f8489c09f4d446c5e0fed40fa36e2d144ed7eadaf878416ace4b68885624"
+    },
+    {
+      "name": "zero-on-uncompiled-table",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-zero-on",
+        "run",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/uncompiled-table-zero-on",
+        "--object-table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "6959c0bd7d8e9e0cbd9e3b6976ff74d997732c304af075d53a3818f1f59a6e3c"
+    },
+    {
+      "name": "zero-off-same-history",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-zero-off",
+        "inspect",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/sample-zero"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "e23413797f624ddc8e36638806fbe7d6178e7ca8da9a4cf64f7c6a3c0949462a"
+    },
+    {
+      "name": "zero-off-foreign-redo",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-zero-off",
+        "inspect",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/disabled-history-zero-off-redo"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "37c7f8489c09f4d446c5e0fed40fa36e2d144ed7eadaf878416ace4b68885624"
+    },
+    {
+      "name": "zero-off-uncompiled-option-redo",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-zero-off",
+        "run",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/uncompiled-option-zero-off-redo",
+        "--logging",
+        "redo"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "37c7f8489c09f4d446c5e0fed40fa36e2d144ed7eadaf878416ace4b68885624"
+    },
+    {
+      "name": "zero-off-foreign-undo",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-zero-off",
+        "inspect",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/disabled-history-zero-off-undo"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "37c7f8489c09f4d446c5e0fed40fa36e2d144ed7eadaf878416ace4b68885624"
+    },
+    {
+      "name": "zero-off-uncompiled-option-undo",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-zero-off",
+        "run",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/uncompiled-option-zero-off-undo",
+        "--logging",
+        "undo"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "37c7f8489c09f4d446c5e0fed40fa36e2d144ed7eadaf878416ace4b68885624"
+    },
+    {
+      "name": "zero-off-mixed-history",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-zero-off",
+        "inspect",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/disabled-mixed-zero-off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "37c7f8489c09f4d446c5e0fed40fa36e2d144ed7eadaf878416ace4b68885624"
+    },
+    {
+      "name": "zero-off-uncompiled-table",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-zero-off",
+        "run",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/uncompiled-table-zero-off",
+        "--object-table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "6959c0bd7d8e9e0cbd9e3b6976ff74d997732c304af075d53a3818f1f59a6e3c"
+    },
+    {
+      "name": "redo-on-foreign-zero",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-redo-on",
+        "inspect",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/disabled-history-redo-on-zero"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "37c7f8489c09f4d446c5e0fed40fa36e2d144ed7eadaf878416ace4b68885624"
+    },
+    {
+      "name": "redo-on-uncompiled-option-zero",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-redo-on",
+        "run",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/uncompiled-option-redo-on-zero",
+        "--logging",
+        "zero"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "37c7f8489c09f4d446c5e0fed40fa36e2d144ed7eadaf878416ace4b68885624"
+    },
+    {
+      "name": "redo-on-same-history",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-redo-on",
+        "inspect",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/sample-redo"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "7a840c4cfc666d87bce42b75a1ec942a914704c16fe1734401bc75b05d0df5b9"
+    },
+    {
+      "name": "redo-on-foreign-undo",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-redo-on",
+        "inspect",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/disabled-history-redo-on-undo"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "37c7f8489c09f4d446c5e0fed40fa36e2d144ed7eadaf878416ace4b68885624"
+    },
+    {
+      "name": "redo-on-uncompiled-option-undo",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-redo-on",
+        "run",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/uncompiled-option-redo-on-undo",
+        "--logging",
+        "undo"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "37c7f8489c09f4d446c5e0fed40fa36e2d144ed7eadaf878416ace4b68885624"
+    },
+    {
+      "name": "redo-on-mixed-history",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-redo-on",
+        "inspect",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/disabled-mixed-redo-on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "37c7f8489c09f4d446c5e0fed40fa36e2d144ed7eadaf878416ace4b68885624"
+    },
+    {
+      "name": "redo-on-uncompiled-table",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-redo-on",
+        "run",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/uncompiled-table-redo-on",
+        "--object-table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "6959c0bd7d8e9e0cbd9e3b6976ff74d997732c304af075d53a3818f1f59a6e3c"
+    },
+    {
+      "name": "redo-off-foreign-zero",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-redo-off",
+        "inspect",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/disabled-history-redo-off-zero"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "37c7f8489c09f4d446c5e0fed40fa36e2d144ed7eadaf878416ace4b68885624"
+    },
+    {
+      "name": "redo-off-uncompiled-option-zero",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-redo-off",
+        "run",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/uncompiled-option-redo-off-zero",
+        "--logging",
+        "zero"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "37c7f8489c09f4d446c5e0fed40fa36e2d144ed7eadaf878416ace4b68885624"
+    },
+    {
+      "name": "redo-off-same-history",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-redo-off",
+        "inspect",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/sample-redo"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "e23413797f624ddc8e36638806fbe7d6178e7ca8da9a4cf64f7c6a3c0949462a"
+    },
+    {
+      "name": "redo-off-foreign-undo",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-redo-off",
+        "inspect",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/disabled-history-redo-off-undo"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "37c7f8489c09f4d446c5e0fed40fa36e2d144ed7eadaf878416ace4b68885624"
+    },
+    {
+      "name": "redo-off-uncompiled-option-undo",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-redo-off",
+        "run",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/uncompiled-option-redo-off-undo",
+        "--logging",
+        "undo"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "37c7f8489c09f4d446c5e0fed40fa36e2d144ed7eadaf878416ace4b68885624"
+    },
+    {
+      "name": "redo-off-mixed-history",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-redo-off",
+        "inspect",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/disabled-mixed-redo-off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "37c7f8489c09f4d446c5e0fed40fa36e2d144ed7eadaf878416ace4b68885624"
+    },
+    {
+      "name": "redo-off-uncompiled-table",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-redo-off",
+        "run",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/uncompiled-table-redo-off",
+        "--object-table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "6959c0bd7d8e9e0cbd9e3b6976ff74d997732c304af075d53a3818f1f59a6e3c"
+    },
+    {
+      "name": "undo-on-foreign-zero",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-undo-on",
+        "inspect",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/disabled-history-undo-on-zero"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "37c7f8489c09f4d446c5e0fed40fa36e2d144ed7eadaf878416ace4b68885624"
+    },
+    {
+      "name": "undo-on-uncompiled-option-zero",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-undo-on",
+        "run",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/uncompiled-option-undo-on-zero",
+        "--logging",
+        "zero"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "37c7f8489c09f4d446c5e0fed40fa36e2d144ed7eadaf878416ace4b68885624"
+    },
+    {
+      "name": "undo-on-foreign-redo",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-undo-on",
+        "inspect",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/disabled-history-undo-on-redo"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "37c7f8489c09f4d446c5e0fed40fa36e2d144ed7eadaf878416ace4b68885624"
+    },
+    {
+      "name": "undo-on-uncompiled-option-redo",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-undo-on",
+        "run",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/uncompiled-option-undo-on-redo",
+        "--logging",
+        "redo"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "37c7f8489c09f4d446c5e0fed40fa36e2d144ed7eadaf878416ace4b68885624"
+    },
+    {
+      "name": "undo-on-same-history",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-undo-on",
+        "inspect",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/sample-undo"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "7a840c4cfc666d87bce42b75a1ec942a914704c16fe1734401bc75b05d0df5b9"
+    },
+    {
+      "name": "undo-on-mixed-history",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-undo-on",
+        "inspect",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/disabled-mixed-undo-on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "37c7f8489c09f4d446c5e0fed40fa36e2d144ed7eadaf878416ace4b68885624"
+    },
+    {
+      "name": "undo-on-uncompiled-table",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-undo-on",
+        "run",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/uncompiled-table-undo-on",
+        "--object-table",
+        "off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "6959c0bd7d8e9e0cbd9e3b6976ff74d997732c304af075d53a3818f1f59a6e3c"
+    },
+    {
+      "name": "undo-off-foreign-zero",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-undo-off",
+        "inspect",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/disabled-history-undo-off-zero"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "37c7f8489c09f4d446c5e0fed40fa36e2d144ed7eadaf878416ace4b68885624"
+    },
+    {
+      "name": "undo-off-uncompiled-option-zero",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-undo-off",
+        "run",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/uncompiled-option-undo-off-zero",
+        "--logging",
+        "zero"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "37c7f8489c09f4d446c5e0fed40fa36e2d144ed7eadaf878416ace4b68885624"
+    },
+    {
+      "name": "undo-off-foreign-redo",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-undo-off",
+        "inspect",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/disabled-history-undo-off-redo"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "37c7f8489c09f4d446c5e0fed40fa36e2d144ed7eadaf878416ace4b68885624"
+    },
+    {
+      "name": "undo-off-uncompiled-option-redo",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-undo-off",
+        "run",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/uncompiled-option-undo-off-redo",
+        "--logging",
+        "redo"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "37c7f8489c09f4d446c5e0fed40fa36e2d144ed7eadaf878416ace4b68885624"
+    },
+    {
+      "name": "undo-off-same-history",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-undo-off",
+        "inspect",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/sample-undo"
+      ],
+      "returncode": 0,
+      "expected": 0,
+      "matched": true,
+      "log_sha256": "e23413797f624ddc8e36638806fbe7d6178e7ca8da9a4cf64f7c6a3c0949462a"
+    },
+    {
+      "name": "undo-off-mixed-history",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-undo-off",
+        "inspect",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/disabled-mixed-undo-off"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "37c7f8489c09f4d446c5e0fed40fa36e2d144ed7eadaf878416ace4b68885624"
+    },
+    {
+      "name": "undo-off-uncompiled-table",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/policy-store-undo-off",
+        "run",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features/uncompiled-table-undo-off",
+        "--object-table",
+        "on"
+      ],
+      "returncode": 1,
+      "expected": 1,
+      "matched": true,
+      "log_sha256": "6959c0bd7d8e9e0cbd9e3b6976ff74d997732c304af075d53a3818f1f59a6e3c"
+    }
+  ],
+  "profiles": [
+    {
+      "name": "default",
+      "features": null,
+      "test_harnesses": [
+        {
+          "passed": 17,
+          "failed": 0,
+          "ignored": 2
+        }
+      ],
+      "dependency_isolation": {
+        "engine/logging/zero.rs": true,
+        "engine/logging/redo.rs": true,
+        "engine/logging/undo.rs": true,
+        "finder/indexed.rs": true,
+        "finder/scan.rs": true,
+        "addressing/naming/monotonic.rs": true,
+        "addressing/naming/qualified.rs": true,
+        "addressing/resolver/sparse.rs": true,
+        "addressing/resolver/dense.rs": true,
+        "logging/encoding/whole.rs": true,
+        "logging/encoding/delta.rs": true
+      },
+      "compiled_policy_sources": [
+        "engine/logging/zero.rs",
+        "finder/indexed.rs"
+      ],
+      "depinfo_sha256": "e85c7aedbfa5c287557b6e004340cec4e025badda91545b6b87891bae503895d",
+      "matched": true,
+      "binary_sha256": "d59a3301ac5318c2ea8069b7853244d45b841dac2d29f74a860ac420f0ba72b4"
+    },
+    {
+      "name": "comparison",
+      "features": "comparison",
+      "test_harnesses": [
+        {
+          "passed": 20,
+          "failed": 0,
+          "ignored": 2
+        },
+        {
+          "passed": 9,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 6,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 5,
+          "failed": 0,
+          "ignored": 0
+        }
+      ],
+      "dependency_isolation": {
+        "engine/logging/zero.rs": true,
+        "engine/logging/redo.rs": true,
+        "engine/logging/undo.rs": true,
+        "finder/indexed.rs": true,
+        "finder/scan.rs": true,
+        "addressing/naming/monotonic.rs": true,
+        "addressing/naming/qualified.rs": true,
+        "addressing/resolver/sparse.rs": true,
+        "addressing/resolver/dense.rs": true,
+        "logging/encoding/whole.rs": true,
+        "logging/encoding/delta.rs": true
+      },
+      "compiled_policy_sources": [
+        "engine/logging/zero.rs",
+        "engine/logging/redo.rs",
+        "engine/logging/undo.rs",
+        "finder/indexed.rs",
+        "finder/scan.rs",
+        "addressing/naming/monotonic.rs",
+        "addressing/naming/qualified.rs",
+        "addressing/resolver/sparse.rs",
+        "addressing/resolver/dense.rs",
+        "logging/encoding/whole.rs",
+        "logging/encoding/delta.rs"
+      ],
+      "depinfo_sha256": "c9c3435e9fe5eaf94a07793528b49f0537ec85484612eb95e07cec7f046e15d5",
+      "matched": true,
+      "binary_sha256": "3b755fde91c707a7f27a20841e24305586ddb687bd86ab082234568dbae3e6a4"
+    },
+    {
+      "name": "zero-on",
+      "features": "logging-zero,object-table-indexed",
+      "test_harnesses": [
+        {
+          "passed": 17,
+          "failed": 0,
+          "ignored": 2
+        }
+      ],
+      "dependency_isolation": {
+        "engine/logging/zero.rs": true,
+        "engine/logging/redo.rs": true,
+        "engine/logging/undo.rs": true,
+        "finder/indexed.rs": true,
+        "finder/scan.rs": true,
+        "addressing/naming/monotonic.rs": true,
+        "addressing/naming/qualified.rs": true,
+        "addressing/resolver/sparse.rs": true,
+        "addressing/resolver/dense.rs": true,
+        "logging/encoding/whole.rs": true,
+        "logging/encoding/delta.rs": true
+      },
+      "compiled_policy_sources": [
+        "engine/logging/zero.rs",
+        "finder/indexed.rs"
+      ],
+      "depinfo_sha256": "a2fdc7cb2db800bbab6652f658e3a74ed5a02c64b197444c7a9fbe460f653573",
+      "matched": true,
+      "binary_sha256": "8d152fa36ad47da8801b051db31e45c0e5c8259239b36118b9eb893fdcab8a0f"
+    },
+    {
+      "name": "zero-off",
+      "features": "logging-zero,object-table-scan",
+      "test_harnesses": [
+        {
+          "passed": 15,
+          "failed": 0,
+          "ignored": 2
+        }
+      ],
+      "dependency_isolation": {
+        "engine/logging/zero.rs": true,
+        "engine/logging/redo.rs": true,
+        "engine/logging/undo.rs": true,
+        "finder/indexed.rs": true,
+        "finder/scan.rs": true,
+        "addressing/naming/monotonic.rs": true,
+        "addressing/naming/qualified.rs": true,
+        "addressing/resolver/sparse.rs": true,
+        "addressing/resolver/dense.rs": true,
+        "logging/encoding/whole.rs": true,
+        "logging/encoding/delta.rs": true
+      },
+      "compiled_policy_sources": [
+        "engine/logging/zero.rs",
+        "finder/scan.rs"
+      ],
+      "depinfo_sha256": "12332f2e8f15b6aece16982838bbf7bbe4f90be9b4cbafe85fdea4aff11c8ab7",
+      "matched": true,
+      "binary_sha256": "21587b39269f2ec6239c3603d7d61c92082d6214be070eff1bfa5ba415f271e7"
+    },
+    {
+      "name": "redo-on",
+      "features": "logging-redo,object-table-indexed",
+      "test_harnesses": [
+        {
+          "passed": 17,
+          "failed": 0,
+          "ignored": 2
+        }
+      ],
+      "dependency_isolation": {
+        "engine/logging/zero.rs": true,
+        "engine/logging/redo.rs": true,
+        "engine/logging/undo.rs": true,
+        "finder/indexed.rs": true,
+        "finder/scan.rs": true,
+        "addressing/naming/monotonic.rs": true,
+        "addressing/naming/qualified.rs": true,
+        "addressing/resolver/sparse.rs": true,
+        "addressing/resolver/dense.rs": true,
+        "logging/encoding/whole.rs": true,
+        "logging/encoding/delta.rs": true
+      },
+      "compiled_policy_sources": [
+        "engine/logging/redo.rs",
+        "finder/indexed.rs"
+      ],
+      "depinfo_sha256": "b01cf053ac71aee1e6a0640b4c50b488b775ecdb4b693da5bb61ceb8f272527b",
+      "matched": true,
+      "binary_sha256": "d2a2cdc9f177eaf65bef0c7a8cda71bb3b3718abc15f9b34199263d333c8f32d"
+    },
+    {
+      "name": "redo-off",
+      "features": "logging-redo,object-table-scan",
+      "test_harnesses": [
+        {
+          "passed": 15,
+          "failed": 0,
+          "ignored": 2
+        }
+      ],
+      "dependency_isolation": {
+        "engine/logging/zero.rs": true,
+        "engine/logging/redo.rs": true,
+        "engine/logging/undo.rs": true,
+        "finder/indexed.rs": true,
+        "finder/scan.rs": true,
+        "addressing/naming/monotonic.rs": true,
+        "addressing/naming/qualified.rs": true,
+        "addressing/resolver/sparse.rs": true,
+        "addressing/resolver/dense.rs": true,
+        "logging/encoding/whole.rs": true,
+        "logging/encoding/delta.rs": true
+      },
+      "compiled_policy_sources": [
+        "engine/logging/redo.rs",
+        "finder/scan.rs"
+      ],
+      "depinfo_sha256": "a628fe9cbef66320c02ccb49664b9536ae0a8c46af14354fd283c327619c9020",
+      "matched": true,
+      "binary_sha256": "0e28791ce603c752d71994692f71c8e1d255973296728eadd5e1db0693652ef3"
+    },
+    {
+      "name": "undo-on",
+      "features": "logging-undo,object-table-indexed",
+      "test_harnesses": [
+        {
+          "passed": 18,
+          "failed": 0,
+          "ignored": 2
+        }
+      ],
+      "dependency_isolation": {
+        "engine/logging/zero.rs": true,
+        "engine/logging/redo.rs": true,
+        "engine/logging/undo.rs": true,
+        "finder/indexed.rs": true,
+        "finder/scan.rs": true,
+        "addressing/naming/monotonic.rs": true,
+        "addressing/naming/qualified.rs": true,
+        "addressing/resolver/sparse.rs": true,
+        "addressing/resolver/dense.rs": true,
+        "logging/encoding/whole.rs": true,
+        "logging/encoding/delta.rs": true
+      },
+      "compiled_policy_sources": [
+        "engine/logging/undo.rs",
+        "finder/indexed.rs"
+      ],
+      "depinfo_sha256": "20804c30f51a963860c6c03ff7b7bd560391278043f26cc7646f1f2c45546347",
+      "matched": true,
+      "binary_sha256": "a3a20b173540e6d279e5d22b1e2adfd7fa3e79d967b9dcd5e3e095d589f87fda"
+    },
+    {
+      "name": "undo-off",
+      "features": "logging-undo,object-table-scan",
+      "test_harnesses": [
+        {
+          "passed": 16,
+          "failed": 0,
+          "ignored": 2
+        }
+      ],
+      "dependency_isolation": {
+        "engine/logging/zero.rs": true,
+        "engine/logging/redo.rs": true,
+        "engine/logging/undo.rs": true,
+        "finder/indexed.rs": true,
+        "finder/scan.rs": true,
+        "addressing/naming/monotonic.rs": true,
+        "addressing/naming/qualified.rs": true,
+        "addressing/resolver/sparse.rs": true,
+        "addressing/resolver/dense.rs": true,
+        "logging/encoding/whole.rs": true,
+        "logging/encoding/delta.rs": true
+      },
+      "compiled_policy_sources": [
+        "engine/logging/undo.rs",
+        "finder/scan.rs"
+      ],
+      "depinfo_sha256": "7b53a363b9681295556a852fc3466d164e537419eaf14a48ee769ca014152102",
+      "matched": true,
+      "binary_sha256": "08960df8686ac6ad7cf6478b6f99967b8c0fe2c231f1d7f8d42fa20c89e22aac"
+    },
+    {
+      "name": "probes-monotonic-sparse-whole",
+      "features": "logging-zero,object-table-indexed,probe-policies,naming-monotonic,resolver-sparse,encoding-whole",
+      "test_harnesses": [
+        {
+          "passed": 17,
+          "failed": 0,
+          "ignored": 2
+        },
+        {
+          "passed": 6,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 4,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 3,
+          "failed": 0,
+          "ignored": 0
+        }
+      ],
+      "dependency_isolation": {
+        "engine/logging/zero.rs": true,
+        "engine/logging/redo.rs": true,
+        "engine/logging/undo.rs": true,
+        "finder/indexed.rs": true,
+        "finder/scan.rs": true,
+        "addressing/naming/monotonic.rs": true,
+        "addressing/naming/qualified.rs": true,
+        "addressing/resolver/sparse.rs": true,
+        "addressing/resolver/dense.rs": true,
+        "logging/encoding/whole.rs": true,
+        "logging/encoding/delta.rs": true
+      },
+      "compiled_policy_sources": [
+        "engine/logging/zero.rs",
+        "finder/indexed.rs",
+        "addressing/naming/monotonic.rs",
+        "addressing/resolver/sparse.rs",
+        "logging/encoding/whole.rs"
+      ],
+      "depinfo_sha256": "d67facd3d3dc47aa40a5e5a2d472c902b0bde06631d8b713d96ba26331fb5a08",
+      "matched": true,
+      "binary_sha256": "57f5872e787ac66ed2f4b0daee3d2ea1cb40ff027c597edc3d75ba32af85bf71"
+    },
+    {
+      "name": "probes-monotonic-sparse-delta",
+      "features": "logging-zero,object-table-indexed,probe-policies,naming-monotonic,resolver-sparse,encoding-delta",
+      "test_harnesses": [
+        {
+          "passed": 17,
+          "failed": 0,
+          "ignored": 2
+        },
+        {
+          "passed": 8,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 4,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 3,
+          "failed": 0,
+          "ignored": 0
+        }
+      ],
+      "dependency_isolation": {
+        "engine/logging/zero.rs": true,
+        "engine/logging/redo.rs": true,
+        "engine/logging/undo.rs": true,
+        "finder/indexed.rs": true,
+        "finder/scan.rs": true,
+        "addressing/naming/monotonic.rs": true,
+        "addressing/naming/qualified.rs": true,
+        "addressing/resolver/sparse.rs": true,
+        "addressing/resolver/dense.rs": true,
+        "logging/encoding/whole.rs": true,
+        "logging/encoding/delta.rs": true
+      },
+      "compiled_policy_sources": [
+        "engine/logging/zero.rs",
+        "finder/indexed.rs",
+        "addressing/naming/monotonic.rs",
+        "addressing/resolver/sparse.rs",
+        "logging/encoding/delta.rs"
+      ],
+      "depinfo_sha256": "4656b027e364a46957cebd39450d385e5fab1008c41cb4e6dee732ce5a9ab9ef",
+      "matched": true,
+      "binary_sha256": "b8795f25bd93c47ed9d9ef6f2fda96d78b849ff4bb39a7fa5a58e1731c2b1050"
+    },
+    {
+      "name": "probes-monotonic-dense-whole",
+      "features": "logging-zero,object-table-indexed,probe-policies,naming-monotonic,resolver-dense,encoding-whole",
+      "test_harnesses": [
+        {
+          "passed": 17,
+          "failed": 0,
+          "ignored": 2
+        },
+        {
+          "passed": 6,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 4,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 3,
+          "failed": 0,
+          "ignored": 0
+        }
+      ],
+      "dependency_isolation": {
+        "engine/logging/zero.rs": true,
+        "engine/logging/redo.rs": true,
+        "engine/logging/undo.rs": true,
+        "finder/indexed.rs": true,
+        "finder/scan.rs": true,
+        "addressing/naming/monotonic.rs": true,
+        "addressing/naming/qualified.rs": true,
+        "addressing/resolver/sparse.rs": true,
+        "addressing/resolver/dense.rs": true,
+        "logging/encoding/whole.rs": true,
+        "logging/encoding/delta.rs": true
+      },
+      "compiled_policy_sources": [
+        "engine/logging/zero.rs",
+        "finder/indexed.rs",
+        "addressing/naming/monotonic.rs",
+        "addressing/resolver/dense.rs",
+        "logging/encoding/whole.rs"
+      ],
+      "depinfo_sha256": "ac28b81f6564dafc87d7b04a08f8cd0672f6d25a22ec70a2203553810d310ffb",
+      "matched": true,
+      "binary_sha256": "c78de9e03f3e948ea2b52f0ff7888554857841a2c6cc33669e6fad815ffff9e0"
+    },
+    {
+      "name": "probes-monotonic-dense-delta",
+      "features": "logging-zero,object-table-indexed,probe-policies,naming-monotonic,resolver-dense,encoding-delta",
+      "test_harnesses": [
+        {
+          "passed": 17,
+          "failed": 0,
+          "ignored": 2
+        },
+        {
+          "passed": 8,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 4,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 3,
+          "failed": 0,
+          "ignored": 0
+        }
+      ],
+      "dependency_isolation": {
+        "engine/logging/zero.rs": true,
+        "engine/logging/redo.rs": true,
+        "engine/logging/undo.rs": true,
+        "finder/indexed.rs": true,
+        "finder/scan.rs": true,
+        "addressing/naming/monotonic.rs": true,
+        "addressing/naming/qualified.rs": true,
+        "addressing/resolver/sparse.rs": true,
+        "addressing/resolver/dense.rs": true,
+        "logging/encoding/whole.rs": true,
+        "logging/encoding/delta.rs": true
+      },
+      "compiled_policy_sources": [
+        "engine/logging/zero.rs",
+        "finder/indexed.rs",
+        "addressing/naming/monotonic.rs",
+        "addressing/resolver/dense.rs",
+        "logging/encoding/delta.rs"
+      ],
+      "depinfo_sha256": "ee7f47af44b8a8eb28748a2b7eb8ccca1c7722dfd59dfb82bb0d846fdf28a0af",
+      "matched": true,
+      "binary_sha256": "e5ee0bd565c717b7bf51bb5d458ec8a5db461739879b074a95d9efde4a468f28"
+    },
+    {
+      "name": "probes-qualified-sparse-whole",
+      "features": "logging-zero,object-table-indexed,probe-policies,naming-qualified,resolver-sparse,encoding-whole",
+      "test_harnesses": [
+        {
+          "passed": 17,
+          "failed": 0,
+          "ignored": 2
+        },
+        {
+          "passed": 6,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 4,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 3,
+          "failed": 0,
+          "ignored": 0
+        }
+      ],
+      "dependency_isolation": {
+        "engine/logging/zero.rs": true,
+        "engine/logging/redo.rs": true,
+        "engine/logging/undo.rs": true,
+        "finder/indexed.rs": true,
+        "finder/scan.rs": true,
+        "addressing/naming/monotonic.rs": true,
+        "addressing/naming/qualified.rs": true,
+        "addressing/resolver/sparse.rs": true,
+        "addressing/resolver/dense.rs": true,
+        "logging/encoding/whole.rs": true,
+        "logging/encoding/delta.rs": true
+      },
+      "compiled_policy_sources": [
+        "engine/logging/zero.rs",
+        "finder/indexed.rs",
+        "addressing/naming/qualified.rs",
+        "addressing/resolver/sparse.rs",
+        "logging/encoding/whole.rs"
+      ],
+      "depinfo_sha256": "d50d7fe322ff1457194a7e6a86526413d2e3c4ae09f5e90dd11e27ec56832525",
+      "matched": true,
+      "binary_sha256": "15e68c860caafdadbb628a399058139d8236711ccfdf8c434a41a77b47270645"
+    },
+    {
+      "name": "probes-qualified-sparse-delta",
+      "features": "logging-zero,object-table-indexed,probe-policies,naming-qualified,resolver-sparse,encoding-delta",
+      "test_harnesses": [
+        {
+          "passed": 17,
+          "failed": 0,
+          "ignored": 2
+        },
+        {
+          "passed": 8,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 4,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 3,
+          "failed": 0,
+          "ignored": 0
+        }
+      ],
+      "dependency_isolation": {
+        "engine/logging/zero.rs": true,
+        "engine/logging/redo.rs": true,
+        "engine/logging/undo.rs": true,
+        "finder/indexed.rs": true,
+        "finder/scan.rs": true,
+        "addressing/naming/monotonic.rs": true,
+        "addressing/naming/qualified.rs": true,
+        "addressing/resolver/sparse.rs": true,
+        "addressing/resolver/dense.rs": true,
+        "logging/encoding/whole.rs": true,
+        "logging/encoding/delta.rs": true
+      },
+      "compiled_policy_sources": [
+        "engine/logging/zero.rs",
+        "finder/indexed.rs",
+        "addressing/naming/qualified.rs",
+        "addressing/resolver/sparse.rs",
+        "logging/encoding/delta.rs"
+      ],
+      "depinfo_sha256": "9960ff080fafea86c39ad0bf7d6f3ef2354fd896e9b02faa5d591f49b1a4ba27",
+      "matched": true,
+      "binary_sha256": "4fa69a9d8908c6e44870ef98419ef5011c4a364bbd17777a28dd55eaaaa11408"
+    },
+    {
+      "name": "probes-qualified-dense-whole",
+      "features": "logging-zero,object-table-indexed,probe-policies,naming-qualified,resolver-dense,encoding-whole",
+      "test_harnesses": [
+        {
+          "passed": 17,
+          "failed": 0,
+          "ignored": 2
+        },
+        {
+          "passed": 6,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 4,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 3,
+          "failed": 0,
+          "ignored": 0
+        }
+      ],
+      "dependency_isolation": {
+        "engine/logging/zero.rs": true,
+        "engine/logging/redo.rs": true,
+        "engine/logging/undo.rs": true,
+        "finder/indexed.rs": true,
+        "finder/scan.rs": true,
+        "addressing/naming/monotonic.rs": true,
+        "addressing/naming/qualified.rs": true,
+        "addressing/resolver/sparse.rs": true,
+        "addressing/resolver/dense.rs": true,
+        "logging/encoding/whole.rs": true,
+        "logging/encoding/delta.rs": true
+      },
+      "compiled_policy_sources": [
+        "engine/logging/zero.rs",
+        "finder/indexed.rs",
+        "addressing/naming/qualified.rs",
+        "addressing/resolver/dense.rs",
+        "logging/encoding/whole.rs"
+      ],
+      "depinfo_sha256": "9bc483017c47f680977fd84c4e8c83e1f64f1fb1d2e8db8a4f1958614a370040",
+      "matched": true,
+      "binary_sha256": "7116b0fdb30d4edcd968888cf138ad93d5076d03478a63fb23a00137e7910650"
+    },
+    {
+      "name": "probes-qualified-dense-delta",
+      "features": "logging-zero,object-table-indexed,probe-policies,naming-qualified,resolver-dense,encoding-delta",
+      "test_harnesses": [
+        {
+          "passed": 17,
+          "failed": 0,
+          "ignored": 2
+        },
+        {
+          "passed": 8,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 4,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "passed": 3,
+          "failed": 0,
+          "ignored": 0
+        }
+      ],
+      "dependency_isolation": {
+        "engine/logging/zero.rs": true,
+        "engine/logging/redo.rs": true,
+        "engine/logging/undo.rs": true,
+        "finder/indexed.rs": true,
+        "finder/scan.rs": true,
+        "addressing/naming/monotonic.rs": true,
+        "addressing/naming/qualified.rs": true,
+        "addressing/resolver/sparse.rs": true,
+        "addressing/resolver/dense.rs": true,
+        "logging/encoding/whole.rs": true,
+        "logging/encoding/delta.rs": true
+      },
+      "compiled_policy_sources": [
+        "engine/logging/zero.rs",
+        "finder/indexed.rs",
+        "addressing/naming/qualified.rs",
+        "addressing/resolver/dense.rs",
+        "logging/encoding/delta.rs"
+      ],
+      "depinfo_sha256": "ae9ae30af91cb834e9cd481e982f144e010473f12269223265921ec3a5012dbf",
+      "matched": true,
+      "binary_sha256": "81064f4612c7dca817f61dcaa6221cecbdafb19fe3b382b170d08cc31565caae"
+    }
+  ],
+  "refusals": [
+    {
+      "name": "none",
+      "matched": true
+    },
+    {
+      "name": "no-finder",
+      "matched": true
+    },
+    {
+      "name": "no-logging",
+      "matched": true
+    },
+    {
+      "name": "two-logging",
+      "matched": true
+    },
+    {
+      "name": "two-finding",
+      "matched": true
+    },
+    {
+      "name": "two-naming",
+      "matched": true
+    },
+    {
+      "name": "two-resolver",
+      "matched": true
+    },
+    {
+      "name": "two-encoding",
+      "matched": true
+    },
+    {
+      "name": "missing-probes",
+      "matched": true
+    },
+    {
+      "name": "missing-probe-marker",
+      "matched": true
+    },
+    {
+      "name": "zero-on-logging-redo",
+      "matched": true
+    },
+    {
+      "name": "zero-on-logging-undo",
+      "matched": true
+    },
+    {
+      "name": "zero-on-table-off",
+      "matched": true
+    },
+    {
+      "name": "zero-off-logging-redo",
+      "matched": true
+    },
+    {
+      "name": "zero-off-logging-undo",
+      "matched": true
+    },
+    {
+      "name": "zero-off-table-on",
+      "matched": true
+    },
+    {
+      "name": "redo-on-logging-zero",
+      "matched": true
+    },
+    {
+      "name": "redo-on-logging-undo",
+      "matched": true
+    },
+    {
+      "name": "redo-on-table-off",
+      "matched": true
+    },
+    {
+      "name": "redo-off-logging-zero",
+      "matched": true
+    },
+    {
+      "name": "redo-off-logging-undo",
+      "matched": true
+    },
+    {
+      "name": "redo-off-table-on",
+      "matched": true
+    },
+    {
+      "name": "undo-on-logging-zero",
+      "matched": true
+    },
+    {
+      "name": "undo-on-logging-redo",
+      "matched": true
+    },
+    {
+      "name": "undo-on-table-off",
+      "matched": true
+    },
+    {
+      "name": "undo-off-logging-zero",
+      "matched": true
+    },
+    {
+      "name": "undo-off-logging-redo",
+      "matched": true
+    },
+    {
+      "name": "undo-off-table-on",
+      "matched": true
+    }
+  ],
+  "history_checks": [
+    {
+      "profile": "zero-on",
+      "history": "redo",
+      "matched": true,
+      "files_unchanged": true
+    },
+    {
+      "profile": "zero-on",
+      "history": "undo",
+      "matched": true,
+      "files_unchanged": true
+    },
+    {
+      "profile": "zero-on",
+      "history": "mixed",
+      "matched": true,
+      "files_unchanged": true
+    },
+    {
+      "profile": "zero-off",
+      "history": "redo",
+      "matched": true,
+      "files_unchanged": true
+    },
+    {
+      "profile": "zero-off",
+      "history": "undo",
+      "matched": true,
+      "files_unchanged": true
+    },
+    {
+      "profile": "zero-off",
+      "history": "mixed",
+      "matched": true,
+      "files_unchanged": true
+    },
+    {
+      "profile": "redo-on",
+      "history": "zero",
+      "matched": true,
+      "files_unchanged": true
+    },
+    {
+      "profile": "redo-on",
+      "history": "undo",
+      "matched": true,
+      "files_unchanged": true
+    },
+    {
+      "profile": "redo-on",
+      "history": "mixed",
+      "matched": true,
+      "files_unchanged": true
+    },
+    {
+      "profile": "redo-off",
+      "history": "zero",
+      "matched": true,
+      "files_unchanged": true
+    },
+    {
+      "profile": "redo-off",
+      "history": "undo",
+      "matched": true,
+      "files_unchanged": true
+    },
+    {
+      "profile": "redo-off",
+      "history": "mixed",
+      "matched": true,
+      "files_unchanged": true
+    },
+    {
+      "profile": "undo-on",
+      "history": "zero",
+      "matched": true,
+      "files_unchanged": true
+    },
+    {
+      "profile": "undo-on",
+      "history": "redo",
+      "matched": true,
+      "files_unchanged": true
+    },
+    {
+      "profile": "undo-on",
+      "history": "mixed",
+      "matched": true,
+      "files_unchanged": true
+    },
+    {
+      "profile": "undo-off",
+      "history": "zero",
+      "matched": true,
+      "files_unchanged": true
+    },
+    {
+      "profile": "undo-off",
+      "history": "redo",
+      "matched": true,
+      "files_unchanged": true
+    },
+    {
+      "profile": "undo-off",
+      "history": "mixed",
+      "matched": true,
+      "files_unchanged": true
+    }
+  ],
+  "lock_unchanged": true,
+  "matched": true
+}

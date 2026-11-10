@@ -32,6 +32,32 @@ with no capture-wide ID set. Winner order is `(version, tx, physical offset)`.
 The parent must refresh its Finder after commit, especially after Undo overwrites.
 A physical offset is not an enduring version identity.
 
+## Feature and module contract
+
+`engine/logging/{zero,redo,undo}.rs` are independently gated by `logging-zero`,
+`logging-redo`, and `logging-undo`. Each implements the internal `LoggingPolicy`
+contract: `transact` owns the complete physical write/sync order, `repair` owns
+unfinished transaction recovery, and `images_complete` / `valid_image` own image
+requirements and validation. `CompiledPolicy` uses enum dispatch with direct
+concrete calls; disabled modules and their algorithms do not compile. The engine
+retains framing, scanning, quarantine, crash hooks, acceptance authority, snapshot
+handling, and common transaction lifecycle validation. No public signature or
+shared type changes are needed.
+
+Explicit commit/abort selection calls `ensure_compiled` before target reads,
+transaction ID allocation, quarantine, or writes. Recovery first reads every
+complete journal frame and checks every user BEGIN mode, including finished
+transactions, before any truncation or recovery mutation. Unavailable histories
+are rejected without changing either file. Mixed user modes require all those
+implementations to be enabled (normally `comparison`). There is no fallback
+recovery implementation for disabled modes.
+
+Transaction zero is strict common initialization: its first BEGIN uses wire mode
+zero, its targets describe consecutive initial slots, and it has no value images.
+Its creation and accepted-home validation do not invoke the zero module. Thus
+redo-only and undo-only builds can create/reopen stores without `logging-zero`.
+The v3 wire identifiers and valid existing histories remain unchanged.
+
 ## Files and format
 
 `home.v3` contains authoritative fixed 80-byte home frames. `journal.v3` is the
@@ -58,8 +84,8 @@ creation syncs the store directory entries, not every newly created ancestor.
 A valid commit frame found after an interruption is accepted even
 if the caller never received success (including interruption before decision sync).
 
-* Zero writes target metadata and new authoritative home versions by append,
-  syncs home, writes/syncs COMMIT, then writes/syncs DONE. There is **no extra value
+* Zero writes target metadata, syncs the journal, appends new authoritative
+  home versions, syncs home, writes/syncs COMMIT, then writes/syncs DONE. There is **no extra value
   image journal**, but there is transaction metadata logging and authoritative COW.
 * Redo appends target metadata and AFTER images, syncs journal, writes/syncs COMMIT,
   then appends and syncs home installations, then writes/syncs DONE. An accepted
@@ -69,7 +95,7 @@ if the caller never received success (including interruption before decision syn
   writes/syncs DONE. Unaccepted transactions restore before images and sync home.
   Accepted unfinished Undo requires its complete durable new home records.
 
-Modes can mix per transaction, including after reopen. Redo uses append home
+Compiled modes can mix per transaction, including after reopen. Redo uses append home
 installation; Undo alone overwrites slots. Old COW versions may therefore be
 obsolete scan candidates. Scans emit only accepted transaction IDs; they may emit
 several accepted versions of a logical object, as the shared contract permits.
@@ -96,7 +122,7 @@ repeat safely. Accepted Redo replays all images and syncs before DONE; accepted
 Zero/Undo validate their target homes before DONE. Repeated recovery interruption
 is supported.
 
-An incomplete final journal frame is truncated to the preceding frame and synced.
+After the read-only availability preflight, an incomplete final journal frame is truncated to the preceding frame and synced.
 A complete frame with bad magic/checksum or invalid semantics fails closed, even
 at EOF. Recovery never treats a corrupt complete record as a harmless tail.
 It validates remaining home frames and re-scans all accepted target metadata to
@@ -142,11 +168,27 @@ sector tears, or dishonest filesystem sync acknowledgements.
 
 ## Local validation
 
-Unit tests in `engine.rs` cover mixed modes/reopen, stable E snapshots, unknown and
-duplicate IDs, value/data byte accounting, truncated journal tails, complete-frame
-corruption, missing committed authoritative data, torn Undo home repair, read-error
-quarantine, and subprocess interruption at
-every commit/abort write/sync step for all three modes. Each resulting recovery is
-also interrupted at every repair step and reopened again, including an additional
-first-step interruption while repair remains pending. Tests compile against the
-unchanged shared types using a temporary rustc test wrapper outside the repository.
+Unit tests in `engine.rs` iterate `LogMode::compiled()`; Undo-specific torn-home
+repair is cfg gated. The ignored subprocess helper remains
+`engine::tests::crash_worker`. Coverage includes compiled-mode histories/reopen,
+stable E snapshots, unknown/duplicate IDs, byte accounting, journal tails and
+corruption, missing accepted homes, quarantine, every transaction/capture
+write/sync interruption, and repeated recovery interruptions. Specialized tests
+also check explicit disabled-mode rejection and finished/unfinished unavailable
+histories with partial tails, asserting both files remain byte-for-byte unchanged.
+
+Validation for this refactor:
+
+* `cargo test --features comparison --bin policy-store engine::tests`:
+  7 passed, 1 ignored helper.
+* `cargo test --bin policy-store engine::tests`: default zero/indexed,
+  6 passed, 1 ignored helper.
+* `cargo test --no-default-features --features logging-redo,object-table-scan
+  --bin policy-store engine::tests`: 6 passed, 1 ignored helper.
+* `cargo test --no-default-features --features logging-undo,object-table-scan
+  --bin policy-store engine::tests`: 7 passed, 1 ignored helper.
+* Temporary rustc wrappers with explicit feature cfgs also passed the focused
+  profiles while parent CLI/Finder integration was changing.
+
+No commits, upstream actions, main-checkout source changes, or production changes
+are part of this refactor.

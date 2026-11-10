@@ -1,7 +1,26 @@
 # Isolated policy-store finder
 
-`finder.rs` uses the existing `types.rs` contract. No runtime or engine integration
-is implemented here.
+`finder.rs` dispatches through cfg-gated policy variants using the shared `types.rs`
+contract. `finder/indexed.rs` owns the retained-map implementation and is compiled
+only with `object-table-indexed`. `finder/scan.rs` owns the stateless scan policy and
+is compiled only with `object-table-scan`. `finder/stream_selection.rs` is a shared
+constant-space source verification primitive, not a retained inventory or a scan
+policy dependency: indexed-only builds use it without compiling `scan.rs`.
+Scan-only builds compile neither the indexed policy type nor its `BTreeMap`.
+No runtime or engine integration is implemented here.
+
+The parent owns Cargo features, TableMode, callers, and build defaults. The default
+profile enables indexed; scan-only uses `--no-default-features --features
+logging-undo,object-table-scan`; comparison enables both and permits actual On/Off
+switches. No naming or resolver flags are needed for the backend.
+
+**API change:** `ObjectFinder::new(mode: TableMode) -> Result<Self>` rejects an
+uncompiled mode. Callers must propagate or handle that result. The finder uses
+`TableMode::ensure_compiled()` before construction and before `set_mode` checks
+quiescence or performs source I/O; unsupported changes preserve mode, inventory,
+and counters. Tests use `TableMode::compiled()` and `default_for_build()`.
+Other public finder methods and statistics retain their signatures. The cfg(test)
+one-shot refresh-failure hook remains available.
 
 - On owns a `BTreeMap<u64, Candidate>` containing the highest semantic version per
   object. Construction and refresh build and validate a local map before publishing
@@ -35,12 +54,20 @@ is implemented here.
   `scanned_candidates: u64` and `direct_reads: u64` fields. `stats()` counts candidates delivered by scans and attempted direct reads,
   including failed operations; counts saturate. `reset_stats()` only resets counters.
 
-Validation: a temporary standalone `rustc --edition=2024 --test` harness imports
-`types.rs` and `finder.rs` by absolute path. Five unit tests exercise repeated mode
-switches, alias-style repeated lookups after updates, explicit refresh, sparse
-`u64::MAX` IDs, zero resident entries Off, scan/direct-read counters, stale and
-missing descriptors, all six conflict scan permutations for transaction and payload
-conflicts at the maximum and superseded older conflicts, deterministic identical duplicates, quiescence,
-and scan-failure rollback. All five tests pass. These are fake streaming-source
-unit tests, not actual file I/O or Wasmtime integration tests. Parent-owned engine,
-log modes, CLI tests, and TLA work are outside this change.
+Validation: a temporary standalone `rustc --edition=2024 -Dwarnings` wrapper
+imports the actual `types.rs` and `finder.rs` by absolute path. Both production
+smoke builds and unit-test builds pass for indexed-only (logging-zero), scan-only
+(logging-undo), and comparison (both finder features). The respective test counts
+are 6, 5, and 7. Only the imported types module receives a dead-code allowance;
+the finder and all policy modules compile with warnings denied.
+
+Compiled-policy tests cover sparse IDs, updates, refresh, descriptor validation,
+conflict permutations, deterministic duplicates, counters, quiescence, and the
+one-shot refresh-failure hook. Indexed builds test transactional failed refresh;
+comparison adds real repeated switches and failed transitions. Specialized builds
+reject disabled construction and mode changes, using a source that panics on any
+access (including quiescence checks) to verify early rejection. The fake source's
+test-only HashMap models offset-addressed disk records; the Scan policy contains
+no map or inventory. These are streaming-source unit tests, not file I/O or
+Wasmtime integration tests. Parent-owned engine, log modes, CLI tests, and TLA work
+are outside this change.

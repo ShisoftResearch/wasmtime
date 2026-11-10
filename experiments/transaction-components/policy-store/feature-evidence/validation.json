@@ -1,0 +1,2079 @@
+{
+  "scope": "standalone experiments, not runtime qualification",
+  "baseline_commit": "b1823af6ed8c08c463c7f8c2e793764238381a7e",
+  "freeze_sha256": "3df941ff0579f4511d962e9c587beb4abab5fb0ace9f957856fdb000ac7da4d7",
+  "inputs": {
+    "experiments/transaction-components/verify.py": "a51c3a1c7a616fd91dd6d99dc48ed1f64bf41386681295515b63062475e62af0",
+    "crates/wasmtime/src/runtime/transaction/ids.rs": "f80f47536a6702d0d989b0ce676d2e6ec715fcdfcd1cfadc34c836ce00827aa2",
+    "rustfmt.toml": "a2538728f61824b4adab4a970c812fe7bba765b70ccc007303e9d894895f9ad8",
+    "experiments/transaction-components/policy-store/Cargo.toml": "87ea99772b3b3c5cb18c65c1602ebcc5616b1dfa5eb37e377780d2c76a7e9d54",
+    "experiments/transaction-components/policy-store/Cargo.lock": "183c0d1df78dfee05e498174508466d7e3823fe59ab517ba8a3e12e7cdf42707",
+    "experiments/transaction-components/policy-store/feature_matrix.py": "6c7ce7cd32f7defc2229bb10780fcf2b0b643e1fc68709a4570027310816f801",
+    "experiments/transaction-components/addressing/naming/monotonic.rs": "914499e6e494bf026cd184845240f94538e548097abb473dc0d6c79e1afca75a",
+    "experiments/transaction-components/addressing/naming/qualified.rs": "4f0c69127d1a6d663d0eddf8a62769cf1ae7b46ee3d3d2bf941df2d6ca0ecf2d",
+    "experiments/transaction-components/addressing/naming.rs": "75f4954addd6b09613b3881e09e415db12ffb0df694232f9635bd6f6b105fdf8",
+    "experiments/transaction-components/addressing/probe.rs": "25b4565497de35d0f181e791d151f65ed92335818dbab0857e99464ebab4e8b5",
+    "experiments/transaction-components/addressing/resolver/dense.rs": "1de51ff7bfdcd167e2fff42322bdb9bfd44fcb7f24f6966629aef175cc0e920e",
+    "experiments/transaction-components/addressing/resolver/sparse.rs": "9bcb4c82581eca529f94e2463358929152476200ebd67e6b946219fba765f475",
+    "experiments/transaction-components/logging/encoding/delta.rs": "5c5f4c1d3b3c4760016a7d156562bea42f0631d1689fce520639bfb031c69614",
+    "experiments/transaction-components/logging/encoding/whole.rs": "cc46252bdaa9059b5626af58b0621d11aa53bba16892e7df66269d1fe61b6cd5",
+    "experiments/transaction-components/logging/probe.rs": "3d489303bfa17ee6a30104d68675e819c30ccb8926d2bac2644f92897cc6fa24",
+    "experiments/transaction-components/policy-store/engine/logging/mod.rs": "b34bddda265778fb14b9249fa162b94fceb18b03bf9d98b82c4e5eaea7990ba5",
+    "experiments/transaction-components/policy-store/engine/logging/redo.rs": "5533ee7c88b73176ea06a721cc224be03d5182c1b57a1f30531e483b766f4817",
+    "experiments/transaction-components/policy-store/engine/logging/undo.rs": "8a3a470fcabf3065f7a46bb041e0a07e4434c358d34410aeb03c272bef2d000f",
+    "experiments/transaction-components/policy-store/engine/logging/zero.rs": "79a0fd2307a5192405521344dd0c1047512b7ad65acea5269c449d2b2cb0eabc",
+    "experiments/transaction-components/policy-store/engine.rs": "142b18a091cc9cb12b8f08bf45b1618c244f0ff832c63bb0bedd8f86859548b6",
+    "experiments/transaction-components/policy-store/features.rs": "9aa74408f837792c21f5108c1e5f30af2e3e6acb71cfbaf2bb1232af0a3fbb85",
+    "experiments/transaction-components/policy-store/finder/indexed.rs": "0a1eaf003861e59238ca9bab626582356c641b64ebcb85df6f5df115f4782579",
+    "experiments/transaction-components/policy-store/finder/scan.rs": "b8833fd0cd7bc1f3f183aa1833501e1ebddeb72d13a42de7ae606088d5b00b12",
+    "experiments/transaction-components/policy-store/finder/stream_selection.rs": "b803861a50ef081bed32c1ac15ff79d4e66872cebf1f2711442ceacdb3074274",
+    "experiments/transaction-components/policy-store/finder.rs": "179d248b2b7eb488c11bf070609580d65eb7f2957b6b2606c759c1ca2fe9bac7",
+    "experiments/transaction-components/policy-store/main.rs": "a22478a7ad2c169b147cbaefc1273a03d22ce678327571b2ceb0c21975dd8d94",
+    "experiments/transaction-components/policy-store/tests.rs": "1d883ef323177dbf1fd9ce31eb2c067c8fd4e45154a4f04b40143824a618aa26",
+    "experiments/transaction-components/policy-store/types.rs": "64f1b7a18a64345d1cb1aa54b2967d37f55e62172852bfd47b5b0d64954ce12f",
+    "experiments/transaction-components/models/AddressPublication.tla": "5bea7cfe7b5cb26aab2cc5163769eb1b9086efe90a9fe34ce3c39f5a59610f89",
+    "experiments/transaction-components/models/LoggingProtocol.tla": "268d82b851f6bff002d3374661aeecf63c1633c61250c4d7f75d1fb2df72586c",
+    "experiments/transaction-components/models/NameReuse.tla": "72d000bc010169b663535577d143ae6a0d1b24d6aeadc6ae340384989282dedd",
+    "experiments/transaction-components/models/SwitchablePolicies.tla": "dc0f168434e6a846f37aac90e9f30743b433206660d8555969ec94d1f7110b72",
+    "experiments/transaction-components/models/AddressSafe.cfg": "4e5619dfa96fdd85409dbe8abcb23f8aea7de9dd0128beaced8bf4ab94bb88af",
+    "experiments/transaction-components/models/DeltaSafe.cfg": "ccf2d3720ffb7c48441a52190c47aa29136670c3ef3f06c1f602d89652158465",
+    "experiments/transaction-components/models/DropDeltaBase.cfg": "fbce21ca59cf0f6ac27998228c518f1b47cd02e63168428fe8f73484335bb3d2",
+    "experiments/transaction-components/models/EarlyDecision.cfg": "26ac0b25533a6ab91daa884a46171445ba8175ac801dd736adeef7810b6d49a3",
+    "experiments/transaction-components/models/EarlyFree.cfg": "8c95b5d0addce17b937e1bb8f726e227fca216c0065ea8e9370b5f7478d9c42e",
+    "experiments/transaction-components/models/GenerationNames.cfg": "4512cea3d23c29f6d7ebb677a1caa8e5e5631e214fca28472e02de23c07384cd",
+    "experiments/transaction-components/models/MonotonicNames.cfg": "0cd4d396ba83a28bcabcb6f52a79853afb774a21a855b38cfbe24b922824915d",
+    "experiments/transaction-components/models/OverwriteE.cfg": "a5deadd10a5efc3145b98e333437724a2b43ea83a28274d752bd29d3ca7822d9",
+    "experiments/transaction-components/models/PolicyClobberedE.cfg": "f86adcc628eb98f7a51265f737619fd0d2a0a4b875cdf93d05c990ce6f0131a1",
+    "experiments/transaction-components/models/PolicyRedoEarly.cfg": "773714b20ea44b2f13f58a1beffbc301c7ee6c8a2c95300b1a629274a1c4abe9",
+    "experiments/transaction-components/models/PolicyRedoNoReplay.cfg": "a912b190974a4777345b1f999f0b487c978939db0b4b91482c040febf782172c",
+    "experiments/transaction-components/models/PolicyRedoOff.cfg": "03abd03024b84e4a8729587adc74757911b3f4a326477c9be7d585fc8192b78c",
+    "experiments/transaction-components/models/PolicyRedoOn.cfg": "13e4fca0b541ea5d222a10c83d7958031936cf0133d855889677c64c7eb1e548",
+    "experiments/transaction-components/models/PolicyRedoRecovery.cfg": "f7bd8b1c1b3ca6a95b647feb7e9047691656d4525ed0686c893986380430ae27",
+    "experiments/transaction-components/models/PolicyStaleIndex.cfg": "d2a805d218374a619bd9089afff127cd40aa3f9ccc812a36f913f4b9a4739b87",
+    "experiments/transaction-components/models/PolicyUndoEarly.cfg": "ddc8485cc59877af6631500b13c9d1c81487af5d54d9aac69cb91023119dde2c",
+    "experiments/transaction-components/models/PolicyUndoOff.cfg": "1a5ca50ca2dedd1a24dd753310b57b30ed9c88295cd271fbe30cb92a9d5c62c8",
+    "experiments/transaction-components/models/PolicyUndoOn.cfg": "6ddd31103f121a6f808fd1bbbe0640b2494b29507ce490ff66d08486cff33fec",
+    "experiments/transaction-components/models/PolicyUndoRecovery.cfg": "422036afa92161c6e7b3e45c9e3f05d5609cebcdd26c5a51bd530677843d1818",
+    "experiments/transaction-components/models/PolicyUndoUnprotected.cfg": "a57d839947977ae7e1e73e2d689373e02c85b7fb40d077b7f2b97cbb4ae44132",
+    "experiments/transaction-components/models/PolicyZeroEarly.cfg": "8789707f5aaa0734a0ae0b5f972f60ee58334919ba92284610aafe9101f8d192",
+    "experiments/transaction-components/models/PolicyZeroOff.cfg": "4f65d6b7dd295c58fac9b18caeda920df5b3bd0c98500e2136a0131a14c5a232",
+    "experiments/transaction-components/models/PolicyZeroOn.cfg": "32e77303a09656499f70e414bb8a915c9a9ddd8a576452a6ca3605d63bd976aa",
+    "experiments/transaction-components/models/QualifiedSlotReuse.cfg": "7f4bd6039ec9090e9f379a08076d6eca425c32c0e34f503b4ed8b76eb4e7b3e0",
+    "experiments/transaction-components/models/RawAlias.cfg": "f6c640b8985f122eced02a7dd8257f30f3ef736ffd1564335264c7e5a872d165",
+    "experiments/transaction-components/models/RecoveredRelocation.cfg": "9baa7d46ac9480952095d2b87831e04fdd6f4fff4ea11b1e3dee25d8b973bb59",
+    "experiments/transaction-components/models/RestartedDeltaWriter.cfg": "349000d4c4529cf5cf159d78d461dbe40092bf765cea0597521176c1817489c2",
+    "experiments/transaction-components/models/ReusedIndex.cfg": "94ed69c17d68aad541cfd311a2074381242f58e7cb77cd213ee9515674f81df2",
+    "experiments/transaction-components/models/StaleCopy.cfg": "f58da89f97c2cc0382e2a80b3cf1f528604d4c310771ecdbbf05be5d875c9fb4",
+    "experiments/transaction-components/models/UnpublishedCopy.cfg": "509f22c0b1e02c04b2c88c4556423388b105378a0adcb6fbea0cc9c0e87d84a7",
+    "experiments/transaction-components/models/WholeSafe.cfg": "bdcd5084c8de61aee549e248ad95147167ba1fdeb2f57f2f2862d55f494d0a31",
+    "experiments/transaction-components/models/WrappedGeneration.cfg": "3864dbd4bfcd6e07f03ba1ef9d9b9fb233c81e1ef40de2f5899d26c359b984d3",
+    "experiments/transaction-components/models/check.py": "6bb8ca6da411ff8873e40fc40a27218d97717bcf89adb88ded470885fa71d540",
+    "experiments/transaction-components/models/checks.json": "bbea0833660cfbccde20cc1f9ed831417d20a4c805d125f61e9e0d64caa47854"
+  },
+  "commands": [
+    {
+      "name": "rustc-version",
+      "command": [
+        "rustc",
+        "-Vv"
+      ],
+      "returncode": 0,
+      "log_sha256": "61663754b5ed916b4d1e642b188f84803e92d6d0a8672b64d0daaa91ac293a5a"
+    },
+    {
+      "name": "java-version",
+      "command": [
+        "java",
+        "-version"
+      ],
+      "returncode": 0,
+      "log_sha256": "b8656f4afb66367614199886688652dc18193995395b8feefe3bd7dc3b32ffb6"
+    },
+    {
+      "name": "addressing-format",
+      "command": [
+        "rustfmt",
+        "--edition",
+        "2024",
+        "--check",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/inputs/experiments/transaction-components/addressing/probe.rs"
+      ],
+      "returncode": 0,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "addressing-compile",
+      "command": [
+        "rustc",
+        "--edition=2024",
+        "--check-cfg",
+        "cfg(test)",
+        "--check-cfg",
+        "cfg(feature, values(\"default\",\"probe-policies\",\"logging-zero\",\"logging-redo\",\"logging-undo\",\"object-table-indexed\",\"object-table-scan\",\"naming-monotonic\",\"naming-qualified\",\"resolver-sparse\",\"resolver-dense\",\"encoding-whole\",\"encoding-delta\",\"comparison\"))",
+        "--cfg",
+        "feature=\"default\"",
+        "--cfg",
+        "feature=\"probe-policies\"",
+        "--cfg",
+        "feature=\"logging-zero\"",
+        "--cfg",
+        "feature=\"logging-redo\"",
+        "--cfg",
+        "feature=\"logging-undo\"",
+        "--cfg",
+        "feature=\"object-table-indexed\"",
+        "--cfg",
+        "feature=\"object-table-scan\"",
+        "--cfg",
+        "feature=\"naming-monotonic\"",
+        "--cfg",
+        "feature=\"naming-qualified\"",
+        "--cfg",
+        "feature=\"resolver-sparse\"",
+        "--cfg",
+        "feature=\"resolver-dense\"",
+        "--cfg",
+        "feature=\"encoding-whole\"",
+        "--cfg",
+        "feature=\"encoding-delta\"",
+        "--cfg",
+        "feature=\"comparison\"",
+        "-D",
+        "warnings",
+        "--test",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/inputs/experiments/transaction-components/addressing/probe.rs",
+        "-o",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/addressing-tests"
+      ],
+      "returncode": 0,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "addressing-tests",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/addressing-tests",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "returncode": 0,
+      "log_sha256": "b9fdcc165b185e7c64e56df7074e81907f3d16219e99aa4d5bba7b42e14a498c",
+      "tests": {
+        "passed": 5,
+        "failed": 0,
+        "ignored": 0
+      }
+    },
+    {
+      "name": "naming-format",
+      "command": [
+        "rustfmt",
+        "--edition",
+        "2024",
+        "--check",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/inputs/experiments/transaction-components/addressing/naming.rs"
+      ],
+      "returncode": 0,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "naming-compile",
+      "command": [
+        "rustc",
+        "--edition=2024",
+        "--check-cfg",
+        "cfg(test)",
+        "--check-cfg",
+        "cfg(feature, values(\"default\",\"probe-policies\",\"logging-zero\",\"logging-redo\",\"logging-undo\",\"object-table-indexed\",\"object-table-scan\",\"naming-monotonic\",\"naming-qualified\",\"resolver-sparse\",\"resolver-dense\",\"encoding-whole\",\"encoding-delta\",\"comparison\"))",
+        "--cfg",
+        "feature=\"default\"",
+        "--cfg",
+        "feature=\"probe-policies\"",
+        "--cfg",
+        "feature=\"logging-zero\"",
+        "--cfg",
+        "feature=\"logging-redo\"",
+        "--cfg",
+        "feature=\"logging-undo\"",
+        "--cfg",
+        "feature=\"object-table-indexed\"",
+        "--cfg",
+        "feature=\"object-table-scan\"",
+        "--cfg",
+        "feature=\"naming-monotonic\"",
+        "--cfg",
+        "feature=\"naming-qualified\"",
+        "--cfg",
+        "feature=\"resolver-sparse\"",
+        "--cfg",
+        "feature=\"resolver-dense\"",
+        "--cfg",
+        "feature=\"encoding-whole\"",
+        "--cfg",
+        "feature=\"encoding-delta\"",
+        "--cfg",
+        "feature=\"comparison\"",
+        "-D",
+        "warnings",
+        "--test",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/inputs/experiments/transaction-components/addressing/naming.rs",
+        "-o",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/naming-tests"
+      ],
+      "returncode": 0,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "naming-tests",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/naming-tests",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "returncode": 0,
+      "log_sha256": "4339d40ae5024918b5057529cb86d90dc098dc314e45abd034b26c9446f669a0",
+      "tests": {
+        "passed": 6,
+        "failed": 0,
+        "ignored": 0
+      }
+    },
+    {
+      "name": "logging-format",
+      "command": [
+        "rustfmt",
+        "--edition",
+        "2024",
+        "--check",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/inputs/experiments/transaction-components/logging/probe.rs"
+      ],
+      "returncode": 0,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "logging-compile",
+      "command": [
+        "rustc",
+        "--edition=2024",
+        "--check-cfg",
+        "cfg(test)",
+        "--check-cfg",
+        "cfg(feature, values(\"default\",\"probe-policies\",\"logging-zero\",\"logging-redo\",\"logging-undo\",\"object-table-indexed\",\"object-table-scan\",\"naming-monotonic\",\"naming-qualified\",\"resolver-sparse\",\"resolver-dense\",\"encoding-whole\",\"encoding-delta\",\"comparison\"))",
+        "--cfg",
+        "feature=\"default\"",
+        "--cfg",
+        "feature=\"probe-policies\"",
+        "--cfg",
+        "feature=\"logging-zero\"",
+        "--cfg",
+        "feature=\"logging-redo\"",
+        "--cfg",
+        "feature=\"logging-undo\"",
+        "--cfg",
+        "feature=\"object-table-indexed\"",
+        "--cfg",
+        "feature=\"object-table-scan\"",
+        "--cfg",
+        "feature=\"naming-monotonic\"",
+        "--cfg",
+        "feature=\"naming-qualified\"",
+        "--cfg",
+        "feature=\"resolver-sparse\"",
+        "--cfg",
+        "feature=\"resolver-dense\"",
+        "--cfg",
+        "feature=\"encoding-whole\"",
+        "--cfg",
+        "feature=\"encoding-delta\"",
+        "--cfg",
+        "feature=\"comparison\"",
+        "-D",
+        "warnings",
+        "--test",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/inputs/experiments/transaction-components/logging/probe.rs",
+        "-o",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/logging-tests"
+      ],
+      "returncode": 0,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "logging-tests",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/logging-tests",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "returncode": 0,
+      "log_sha256": "ef36f6ec8a8bafd89d22073614995f07bfce398f2aea20ca30e42d295a024be5",
+      "tests": {
+        "passed": 9,
+        "failed": 0,
+        "ignored": 0
+      }
+    },
+    {
+      "name": "logging-metrics-compile",
+      "command": [
+        "rustc",
+        "--edition=2024",
+        "--check-cfg",
+        "cfg(test)",
+        "--check-cfg",
+        "cfg(feature, values(\"default\",\"probe-policies\",\"logging-zero\",\"logging-redo\",\"logging-undo\",\"object-table-indexed\",\"object-table-scan\",\"naming-monotonic\",\"naming-qualified\",\"resolver-sparse\",\"resolver-dense\",\"encoding-whole\",\"encoding-delta\",\"comparison\"))",
+        "--cfg",
+        "feature=\"default\"",
+        "--cfg",
+        "feature=\"probe-policies\"",
+        "--cfg",
+        "feature=\"logging-zero\"",
+        "--cfg",
+        "feature=\"logging-redo\"",
+        "--cfg",
+        "feature=\"logging-undo\"",
+        "--cfg",
+        "feature=\"object-table-indexed\"",
+        "--cfg",
+        "feature=\"object-table-scan\"",
+        "--cfg",
+        "feature=\"naming-monotonic\"",
+        "--cfg",
+        "feature=\"naming-qualified\"",
+        "--cfg",
+        "feature=\"resolver-sparse\"",
+        "--cfg",
+        "feature=\"resolver-dense\"",
+        "--cfg",
+        "feature=\"encoding-whole\"",
+        "--cfg",
+        "feature=\"encoding-delta\"",
+        "--cfg",
+        "feature=\"comparison\"",
+        "-A",
+        "dead_code",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/inputs/experiments/transaction-components/logging/probe.rs",
+        "-o",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/logging-metrics"
+      ],
+      "returncode": 0,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "logging-metrics",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/logging-metrics"
+      ],
+      "returncode": 0,
+      "log_sha256": "933cb1df14a91e1b66a02ec48d948ac3ff921020edf1ac9d9e6ac28deb158304"
+    },
+    {
+      "name": "policy-store-format",
+      "command": [
+        "rustfmt",
+        "--edition",
+        "2024",
+        "--check",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/inputs/experiments/transaction-components/policy-store/main.rs"
+      ],
+      "returncode": 0,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "policy-store-test-compile",
+      "command": [
+        "rustc",
+        "--edition=2024",
+        "--check-cfg",
+        "cfg(test)",
+        "--check-cfg",
+        "cfg(feature, values(\"default\",\"probe-policies\",\"logging-zero\",\"logging-redo\",\"logging-undo\",\"object-table-indexed\",\"object-table-scan\",\"naming-monotonic\",\"naming-qualified\",\"resolver-sparse\",\"resolver-dense\",\"encoding-whole\",\"encoding-delta\",\"comparison\"))",
+        "--cfg",
+        "feature=\"default\"",
+        "--cfg",
+        "feature=\"probe-policies\"",
+        "--cfg",
+        "feature=\"logging-zero\"",
+        "--cfg",
+        "feature=\"logging-redo\"",
+        "--cfg",
+        "feature=\"logging-undo\"",
+        "--cfg",
+        "feature=\"object-table-indexed\"",
+        "--cfg",
+        "feature=\"object-table-scan\"",
+        "--cfg",
+        "feature=\"naming-monotonic\"",
+        "--cfg",
+        "feature=\"naming-qualified\"",
+        "--cfg",
+        "feature=\"resolver-sparse\"",
+        "--cfg",
+        "feature=\"resolver-dense\"",
+        "--cfg",
+        "feature=\"encoding-whole\"",
+        "--cfg",
+        "feature=\"encoding-delta\"",
+        "--cfg",
+        "feature=\"comparison\"",
+        "-D",
+        "warnings",
+        "--test",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/inputs/experiments/transaction-components/policy-store/main.rs",
+        "-o",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/policy-store-tests"
+      ],
+      "returncode": 0,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "policy-store-tests",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/policy-store-tests",
+        "--nocapture",
+        "--test-threads=2"
+      ],
+      "returncode": 0,
+      "log_sha256": "0bc3785e2c5b813f805a2e78565173892af3922ca1fe0dd522232a3616c7ef08",
+      "tests": {
+        "passed": 20,
+        "failed": 0,
+        "ignored": 2
+      }
+    },
+    {
+      "name": "policy-store-cli-compile",
+      "command": [
+        "rustc",
+        "--edition=2024",
+        "--check-cfg",
+        "cfg(test)",
+        "--check-cfg",
+        "cfg(feature, values(\"default\",\"probe-policies\",\"logging-zero\",\"logging-redo\",\"logging-undo\",\"object-table-indexed\",\"object-table-scan\",\"naming-monotonic\",\"naming-qualified\",\"resolver-sparse\",\"resolver-dense\",\"encoding-whole\",\"encoding-delta\",\"comparison\"))",
+        "--cfg",
+        "feature=\"default\"",
+        "--cfg",
+        "feature=\"probe-policies\"",
+        "--cfg",
+        "feature=\"logging-zero\"",
+        "--cfg",
+        "feature=\"logging-redo\"",
+        "--cfg",
+        "feature=\"logging-undo\"",
+        "--cfg",
+        "feature=\"object-table-indexed\"",
+        "--cfg",
+        "feature=\"object-table-scan\"",
+        "--cfg",
+        "feature=\"naming-monotonic\"",
+        "--cfg",
+        "feature=\"naming-qualified\"",
+        "--cfg",
+        "feature=\"resolver-sparse\"",
+        "--cfg",
+        "feature=\"resolver-dense\"",
+        "--cfg",
+        "feature=\"encoding-whole\"",
+        "--cfg",
+        "feature=\"encoding-delta\"",
+        "--cfg",
+        "feature=\"comparison\"",
+        "-O",
+        "-D",
+        "warnings",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/inputs/experiments/transaction-components/policy-store/main.rs",
+        "-o",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/policy-store"
+      ],
+      "returncode": 0,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "run-zero-on",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/policy-store",
+        "run",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/run-zero-on",
+        "--logging",
+        "zero",
+        "--object-table",
+        "on",
+        "--transactions",
+        "8"
+      ],
+      "returncode": 0,
+      "log_sha256": "44f1e284cab6eb29c38a33edc195d902f8271a6a93311780e8c3c1cbeec1a293"
+    },
+    {
+      "name": "demo-zero-on",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/policy-store",
+        "demo",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/demo-zero-on",
+        "--logging",
+        "zero",
+        "--object-table",
+        "on"
+      ],
+      "returncode": 0,
+      "log_sha256": "90818e9ba9099a4f705ddf1b89ad4e7ace478344f0dae9e0c43f7c2bd8981e52"
+    },
+    {
+      "name": "run-zero-off",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/policy-store",
+        "run",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/run-zero-off",
+        "--logging",
+        "zero",
+        "--object-table",
+        "off",
+        "--transactions",
+        "8"
+      ],
+      "returncode": 0,
+      "log_sha256": "3e9ecf10d169ab7de48ce4757c280c869bb91a24956227482d9b9f967c489ce4"
+    },
+    {
+      "name": "demo-zero-off",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/policy-store",
+        "demo",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/demo-zero-off",
+        "--logging",
+        "zero",
+        "--object-table",
+        "off"
+      ],
+      "returncode": 0,
+      "log_sha256": "f4ecbd8d9a1dc18a8e327e5cbb72c668403496e164309c220af8843bf90f15ba"
+    },
+    {
+      "name": "run-redo-on",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/policy-store",
+        "run",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/run-redo-on",
+        "--logging",
+        "redo",
+        "--object-table",
+        "on",
+        "--transactions",
+        "8"
+      ],
+      "returncode": 0,
+      "log_sha256": "2271f2cbe3e0bd88f993004a377f9d0ae47f592be0b39d3f18a335d07c3cb029"
+    },
+    {
+      "name": "demo-redo-on",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/policy-store",
+        "demo",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/demo-redo-on",
+        "--logging",
+        "redo",
+        "--object-table",
+        "on"
+      ],
+      "returncode": 0,
+      "log_sha256": "cbf7b031568b54377dd0dadf39b7a63237bf5c630f95201a832b914e3ebea3b3"
+    },
+    {
+      "name": "run-redo-off",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/policy-store",
+        "run",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/run-redo-off",
+        "--logging",
+        "redo",
+        "--object-table",
+        "off",
+        "--transactions",
+        "8"
+      ],
+      "returncode": 0,
+      "log_sha256": "a7e416c1f27e718d4d4243c4f105223174a23b85818c5bf4b41cdd0e06ded012"
+    },
+    {
+      "name": "demo-redo-off",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/policy-store",
+        "demo",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/demo-redo-off",
+        "--logging",
+        "redo",
+        "--object-table",
+        "off"
+      ],
+      "returncode": 0,
+      "log_sha256": "0353d1cfb820c8c73efe38b34fa49da15c4e8b9b49aed38d87bf201147528c92"
+    },
+    {
+      "name": "run-undo-on",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/policy-store",
+        "run",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/run-undo-on",
+        "--logging",
+        "undo",
+        "--object-table",
+        "on",
+        "--transactions",
+        "8"
+      ],
+      "returncode": 0,
+      "log_sha256": "e71a277b999a0e0b04b471f14c4f109ea9bc709e47e64f2695d53806b805677f"
+    },
+    {
+      "name": "demo-undo-on",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/policy-store",
+        "demo",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/demo-undo-on",
+        "--logging",
+        "undo",
+        "--object-table",
+        "on"
+      ],
+      "returncode": 0,
+      "log_sha256": "febdd30ef359246f578f5678eac3959c1519542483573e5bd1fc0e486e03ebe0"
+    },
+    {
+      "name": "run-undo-off",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/policy-store",
+        "run",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/run-undo-off",
+        "--logging",
+        "undo",
+        "--object-table",
+        "off",
+        "--transactions",
+        "8"
+      ],
+      "returncode": 0,
+      "log_sha256": "452e15bfffe94ddd2784d0d41b174ae5de3c2b4712fd6dd2d49ab8ad914724a5"
+    },
+    {
+      "name": "demo-undo-off",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/policy-store",
+        "demo",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/demo-undo-off",
+        "--logging",
+        "undo",
+        "--object-table",
+        "off"
+      ],
+      "returncode": 0,
+      "log_sha256": "4863acc0daad4be46eb64c6cb4686ebac2aecc4f4809a2925241c9ab2dd0ba50"
+    },
+    {
+      "name": "policy-comparison",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/policy-store",
+        "compare",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/policy-comparison",
+        "--transactions",
+        "8",
+        "--lookups",
+        "100"
+      ],
+      "returncode": 0,
+      "log_sha256": "d4f3ce95662fb50cdfaf0410767807693cb15dee1aac89f7cfadfd21a9e4168d"
+    },
+    {
+      "name": "feature-matrix",
+      "command": [
+        "/usr/bin/python3",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/inputs/experiments/transaction-components/policy-store/feature_matrix.py",
+        "--output-dir",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/features"
+      ],
+      "returncode": 0,
+      "log_sha256": "f56d16d974bfdb7255a5a0bfb56124be33f0caa5720971505ba538576c0ebc7b"
+    },
+    {
+      "name": "tla",
+      "command": [
+        "/usr/bin/python3",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/inputs/experiments/transaction-components/models/check.py",
+        "--output-dir",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/tla",
+        "--jar",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-feature-modules-sealed/tla2tools.jar"
+      ],
+      "returncode": 0,
+      "log_sha256": "54269203339821703a1afbaabe35992f0c108857b563c6165251ed12d9908f42"
+    }
+  ],
+  "recovery_samples": [
+    {
+      "logging": "zero",
+      "object_table": "on",
+      "commit_crash_step": 1,
+      "accepted": false,
+      "repair_bytes": 0,
+      "syncs": 1,
+      "read_bytes": 2640,
+      "repair_steps": 2
+    },
+    {
+      "logging": "zero",
+      "object_table": "on",
+      "commit_crash_step": 2,
+      "accepted": false,
+      "repair_bytes": 0,
+      "syncs": 1,
+      "read_bytes": 2720,
+      "repair_steps": 2
+    },
+    {
+      "logging": "zero",
+      "object_table": "on",
+      "commit_crash_step": 3,
+      "accepted": false,
+      "repair_bytes": 0,
+      "syncs": 1,
+      "read_bytes": 2800,
+      "repair_steps": 2
+    },
+    {
+      "logging": "zero",
+      "object_table": "on",
+      "commit_crash_step": 4,
+      "accepted": false,
+      "repair_bytes": 0,
+      "syncs": 1,
+      "read_bytes": 2800,
+      "repair_steps": 2
+    },
+    {
+      "logging": "zero",
+      "object_table": "on",
+      "commit_crash_step": 5,
+      "accepted": false,
+      "repair_bytes": 0,
+      "syncs": 2,
+      "read_bytes": 2800,
+      "repair_steps": 4
+    },
+    {
+      "logging": "zero",
+      "object_table": "on",
+      "commit_crash_step": 6,
+      "accepted": false,
+      "repair_bytes": 0,
+      "syncs": 2,
+      "read_bytes": 2800,
+      "repair_steps": 4
+    },
+    {
+      "logging": "zero",
+      "object_table": "on",
+      "commit_crash_step": 7,
+      "accepted": false,
+      "repair_bytes": 0,
+      "syncs": 2,
+      "read_bytes": 2800,
+      "repair_steps": 4
+    },
+    {
+      "logging": "zero",
+      "object_table": "on",
+      "commit_crash_step": 8,
+      "accepted": true,
+      "repair_bytes": 80,
+      "syncs": 1,
+      "read_bytes": 2960,
+      "repair_steps": 2
+    },
+    {
+      "logging": "zero",
+      "object_table": "on",
+      "commit_crash_step": 9,
+      "accepted": true,
+      "repair_bytes": 80,
+      "syncs": 1,
+      "read_bytes": 2960,
+      "repair_steps": 2
+    },
+    {
+      "logging": "zero",
+      "object_table": "on",
+      "commit_crash_step": 10,
+      "accepted": true,
+      "repair_bytes": 0,
+      "syncs": 0,
+      "read_bytes": 2880,
+      "repair_steps": 0
+    },
+    {
+      "logging": "zero",
+      "object_table": "on",
+      "commit_crash_step": 11,
+      "accepted": true,
+      "repair_bytes": 0,
+      "syncs": 0,
+      "read_bytes": 2880,
+      "repair_steps": 0
+    },
+    {
+      "logging": "zero",
+      "object_table": "off",
+      "commit_crash_step": 1,
+      "accepted": false,
+      "repair_bytes": 0,
+      "syncs": 1,
+      "read_bytes": 2640,
+      "repair_steps": 2
+    },
+    {
+      "logging": "zero",
+      "object_table": "off",
+      "commit_crash_step": 2,
+      "accepted": false,
+      "repair_bytes": 0,
+      "syncs": 1,
+      "read_bytes": 2720,
+      "repair_steps": 2
+    },
+    {
+      "logging": "zero",
+      "object_table": "off",
+      "commit_crash_step": 3,
+      "accepted": false,
+      "repair_bytes": 0,
+      "syncs": 1,
+      "read_bytes": 2800,
+      "repair_steps": 2
+    },
+    {
+      "logging": "zero",
+      "object_table": "off",
+      "commit_crash_step": 4,
+      "accepted": false,
+      "repair_bytes": 0,
+      "syncs": 1,
+      "read_bytes": 2800,
+      "repair_steps": 2
+    },
+    {
+      "logging": "zero",
+      "object_table": "off",
+      "commit_crash_step": 5,
+      "accepted": false,
+      "repair_bytes": 0,
+      "syncs": 2,
+      "read_bytes": 2800,
+      "repair_steps": 4
+    },
+    {
+      "logging": "zero",
+      "object_table": "off",
+      "commit_crash_step": 6,
+      "accepted": false,
+      "repair_bytes": 0,
+      "syncs": 2,
+      "read_bytes": 2800,
+      "repair_steps": 4
+    },
+    {
+      "logging": "zero",
+      "object_table": "off",
+      "commit_crash_step": 7,
+      "accepted": false,
+      "repair_bytes": 0,
+      "syncs": 2,
+      "read_bytes": 2800,
+      "repair_steps": 4
+    },
+    {
+      "logging": "zero",
+      "object_table": "off",
+      "commit_crash_step": 8,
+      "accepted": true,
+      "repair_bytes": 80,
+      "syncs": 1,
+      "read_bytes": 2960,
+      "repair_steps": 2
+    },
+    {
+      "logging": "zero",
+      "object_table": "off",
+      "commit_crash_step": 9,
+      "accepted": true,
+      "repair_bytes": 80,
+      "syncs": 1,
+      "read_bytes": 2960,
+      "repair_steps": 2
+    },
+    {
+      "logging": "zero",
+      "object_table": "off",
+      "commit_crash_step": 10,
+      "accepted": true,
+      "repair_bytes": 0,
+      "syncs": 0,
+      "read_bytes": 2880,
+      "repair_steps": 0
+    },
+    {
+      "logging": "zero",
+      "object_table": "off",
+      "commit_crash_step": 11,
+      "accepted": true,
+      "repair_bytes": 0,
+      "syncs": 0,
+      "read_bytes": 2880,
+      "repair_steps": 0
+    },
+    {
+      "logging": "redo",
+      "object_table": "on",
+      "commit_crash_step": 1,
+      "accepted": false,
+      "repair_bytes": 0,
+      "syncs": 1,
+      "read_bytes": 2640,
+      "repair_steps": 2
+    },
+    {
+      "logging": "redo",
+      "object_table": "on",
+      "commit_crash_step": 2,
+      "accepted": false,
+      "repair_bytes": 0,
+      "syncs": 1,
+      "read_bytes": 2720,
+      "repair_steps": 2
+    },
+    {
+      "logging": "redo",
+      "object_table": "on",
+      "commit_crash_step": 3,
+      "accepted": false,
+      "repair_bytes": 0,
+      "syncs": 1,
+      "read_bytes": 2800,
+      "repair_steps": 2
+    },
+    {
+      "logging": "redo",
+      "object_table": "on",
+      "commit_crash_step": 4,
+      "accepted": false,
+      "repair_bytes": 0,
+      "syncs": 1,
+      "read_bytes": 2880,
+      "repair_steps": 2
+    },
+    {
+      "logging": "redo",
+      "object_table": "on",
+      "commit_crash_step": 5,
+      "accepted": false,
+      "repair_bytes": 0,
+      "syncs": 1,
+      "read_bytes": 2960,
+      "repair_steps": 2
+    },
+    {
+      "logging": "redo",
+      "object_table": "on",
+      "commit_crash_step": 6,
+      "accepted": false,
+      "repair_bytes": 0,
+      "syncs": 1,
+      "read_bytes": 2960,
+      "repair_steps": 2
+    },
+    {
+      "logging": "redo",
+      "object_table": "on",
+      "commit_crash_step": 7,
+      "accepted": true,
+      "repair_bytes": 240,
+      "syncs": 2,
+      "read_bytes": 3120,
+      "repair_steps": 5
+    },
+    {
+      "logging": "redo",
+      "object_table": "on",
+      "commit_crash_step": 8,
+      "accepted": true,
+      "repair_bytes": 240,
+      "syncs": 2,
+      "read_bytes": 3120,
+      "repair_steps": 5
+    },
+    {
+      "logging": "redo",
+      "object_table": "on",
+      "commit_crash_step": 9,
+      "accepted": true,
+      "repair_bytes": 240,
+      "syncs": 2,
+      "read_bytes": 3120,
+      "repair_steps": 5
+    },
+    {
+      "logging": "redo",
+      "object_table": "on",
+      "commit_crash_step": 10,
+      "accepted": true,
+      "repair_bytes": 240,
+      "syncs": 2,
+      "read_bytes": 3120,
+      "repair_steps": 5
+    },
+    {
+      "logging": "redo",
+      "object_table": "on",
+      "commit_crash_step": 11,
+      "accepted": true,
+      "repair_bytes": 240,
+      "syncs": 2,
+      "read_bytes": 3120,
+      "repair_steps": 5
+    },
+    {
+      "logging": "redo",
+      "object_table": "on",
+      "commit_crash_step": 12,
+      "accepted": true,
+      "repair_bytes": 0,
+      "syncs": 0,
+      "read_bytes": 3200,
+      "repair_steps": 0
+    },
+    {
+      "logging": "redo",
+      "object_table": "on",
+      "commit_crash_step": 13,
+      "accepted": true,
+      "repair_bytes": 0,
+      "syncs": 0,
+      "read_bytes": 3200,
+      "repair_steps": 0
+    },
+    {
+      "logging": "redo",
+      "object_table": "off",
+      "commit_crash_step": 1,
+      "accepted": false,
+      "repair_bytes": 0,
+      "syncs": 1,
+      "read_bytes": 2640,
+      "repair_steps": 2
+    },
+    {
+      "logging": "redo",
+      "object_table": "off",
+      "commit_crash_step": 2,
+      "accepted": false,
+      "repair_bytes": 0,
+      "syncs": 1,
+      "read_bytes": 2720,
+      "repair_steps": 2
+    },
+    {
+      "logging": "redo",
+      "object_table": "off",
+      "commit_crash_step": 3,
+      "accepted": false,
+      "repair_bytes": 0,
+      "syncs": 1,
+      "read_bytes": 2800,
+      "repair_steps": 2
+    },
+    {
+      "logging": "redo",
+      "object_table": "off",
+      "commit_crash_step": 4,
+      "accepted": false,
+      "repair_bytes": 0,
+      "syncs": 1,
+      "read_bytes": 2880,
+      "repair_steps": 2
+    },
+    {
+      "logging": "redo",
+      "object_table": "off",
+      "commit_crash_step": 5,
+      "accepted": false,
+      "repair_bytes": 0,
+      "syncs": 1,
+      "read_bytes": 2960,
+      "repair_steps": 2
+    },
+    {
+      "logging": "redo",
+      "object_table": "off",
+      "commit_crash_step": 6,
+      "accepted": false,
+      "repair_bytes": 0,
+      "syncs": 1,
+      "read_bytes": 2960,
+      "repair_steps": 2
+    },
+    {
+      "logging": "redo",
+      "object_table": "off",
+      "commit_crash_step": 7,
+      "accepted": true,
+      "repair_bytes": 240,
+      "syncs": 2,
+      "read_bytes": 3120,
+      "repair_steps": 5
+    },
+    {
+      "logging": "redo",
+      "object_table": "off",
+      "commit_crash_step": 8,
+      "accepted": true,
+      "repair_bytes": 240,
+      "syncs": 2,
+      "read_bytes": 3120,
+      "repair_steps": 5
+    },
+    {
+      "logging": "redo",
+      "object_table": "off",
+      "commit_crash_step": 9,
+      "accepted": true,
+      "repair_bytes": 240,
+      "syncs": 2,
+      "read_bytes": 3120,
+      "repair_steps": 5
+    },
+    {
+      "logging": "redo",
+      "object_table": "off",
+      "commit_crash_step": 10,
+      "accepted": true,
+      "repair_bytes": 240,
+      "syncs": 2,
+      "read_bytes": 3120,
+      "repair_steps": 5
+    },
+    {
+      "logging": "redo",
+      "object_table": "off",
+      "commit_crash_step": 11,
+      "accepted": true,
+      "repair_bytes": 240,
+      "syncs": 2,
+      "read_bytes": 3120,
+      "repair_steps": 5
+    },
+    {
+      "logging": "redo",
+      "object_table": "off",
+      "commit_crash_step": 12,
+      "accepted": true,
+      "repair_bytes": 0,
+      "syncs": 0,
+      "read_bytes": 3200,
+      "repair_steps": 0
+    },
+    {
+      "logging": "redo",
+      "object_table": "off",
+      "commit_crash_step": 13,
+      "accepted": true,
+      "repair_bytes": 0,
+      "syncs": 0,
+      "read_bytes": 3200,
+      "repair_steps": 0
+    },
+    {
+      "logging": "undo",
+      "object_table": "on",
+      "commit_crash_step": 1,
+      "accepted": false,
+      "repair_bytes": 0,
+      "syncs": 2,
+      "read_bytes": 2640,
+      "repair_steps": 3
+    },
+    {
+      "logging": "undo",
+      "object_table": "on",
+      "commit_crash_step": 2,
+      "accepted": false,
+      "repair_bytes": 0,
+      "syncs": 2,
+      "read_bytes": 2720,
+      "repair_steps": 3
+    },
+    {
+      "logging": "undo",
+      "object_table": "on",
+      "commit_crash_step": 3,
+      "accepted": false,
+      "repair_bytes": 80,
+      "syncs": 2,
+      "read_bytes": 2800,
+      "repair_steps": 4
+    },
+    {
+      "logging": "undo",
+      "object_table": "on",
+      "commit_crash_step": 4,
+      "accepted": false,
+      "repair_bytes": 80,
+      "syncs": 2,
+      "read_bytes": 2880,
+      "repair_steps": 4
+    },
+    {
+      "logging": "undo",
+      "object_table": "on",
+      "commit_crash_step": 5,
+      "accepted": false,
+      "repair_bytes": 160,
+      "syncs": 2,
+      "read_bytes": 2960,
+      "repair_steps": 5
+    },
+    {
+      "logging": "undo",
+      "object_table": "on",
+      "commit_crash_step": 6,
+      "accepted": false,
+      "repair_bytes": 160,
+      "syncs": 2,
+      "read_bytes": 2960,
+      "repair_steps": 5
+    },
+    {
+      "logging": "undo",
+      "object_table": "on",
+      "commit_crash_step": 7,
+      "accepted": false,
+      "repair_bytes": 160,
+      "syncs": 2,
+      "read_bytes": 2960,
+      "repair_steps": 5
+    },
+    {
+      "logging": "undo",
+      "object_table": "on",
+      "commit_crash_step": 8,
+      "accepted": false,
+      "repair_bytes": 160,
+      "syncs": 2,
+      "read_bytes": 2960,
+      "repair_steps": 5
+    },
+    {
+      "logging": "undo",
+      "object_table": "on",
+      "commit_crash_step": 9,
+      "accepted": false,
+      "repair_bytes": 160,
+      "syncs": 2,
+      "read_bytes": 2960,
+      "repair_steps": 5
+    },
+    {
+      "logging": "undo",
+      "object_table": "on",
+      "commit_crash_step": 10,
+      "accepted": true,
+      "repair_bytes": 80,
+      "syncs": 1,
+      "read_bytes": 3120,
+      "repair_steps": 2
+    },
+    {
+      "logging": "undo",
+      "object_table": "on",
+      "commit_crash_step": 11,
+      "accepted": true,
+      "repair_bytes": 80,
+      "syncs": 1,
+      "read_bytes": 3120,
+      "repair_steps": 2
+    },
+    {
+      "logging": "undo",
+      "object_table": "on",
+      "commit_crash_step": 12,
+      "accepted": true,
+      "repair_bytes": 0,
+      "syncs": 0,
+      "read_bytes": 3040,
+      "repair_steps": 0
+    },
+    {
+      "logging": "undo",
+      "object_table": "on",
+      "commit_crash_step": 13,
+      "accepted": true,
+      "repair_bytes": 0,
+      "syncs": 0,
+      "read_bytes": 3040,
+      "repair_steps": 0
+    },
+    {
+      "logging": "undo",
+      "object_table": "off",
+      "commit_crash_step": 1,
+      "accepted": false,
+      "repair_bytes": 0,
+      "syncs": 2,
+      "read_bytes": 2640,
+      "repair_steps": 3
+    },
+    {
+      "logging": "undo",
+      "object_table": "off",
+      "commit_crash_step": 2,
+      "accepted": false,
+      "repair_bytes": 0,
+      "syncs": 2,
+      "read_bytes": 2720,
+      "repair_steps": 3
+    },
+    {
+      "logging": "undo",
+      "object_table": "off",
+      "commit_crash_step": 3,
+      "accepted": false,
+      "repair_bytes": 80,
+      "syncs": 2,
+      "read_bytes": 2800,
+      "repair_steps": 4
+    },
+    {
+      "logging": "undo",
+      "object_table": "off",
+      "commit_crash_step": 4,
+      "accepted": false,
+      "repair_bytes": 80,
+      "syncs": 2,
+      "read_bytes": 2880,
+      "repair_steps": 4
+    },
+    {
+      "logging": "undo",
+      "object_table": "off",
+      "commit_crash_step": 5,
+      "accepted": false,
+      "repair_bytes": 160,
+      "syncs": 2,
+      "read_bytes": 2960,
+      "repair_steps": 5
+    },
+    {
+      "logging": "undo",
+      "object_table": "off",
+      "commit_crash_step": 6,
+      "accepted": false,
+      "repair_bytes": 160,
+      "syncs": 2,
+      "read_bytes": 2960,
+      "repair_steps": 5
+    },
+    {
+      "logging": "undo",
+      "object_table": "off",
+      "commit_crash_step": 7,
+      "accepted": false,
+      "repair_bytes": 160,
+      "syncs": 2,
+      "read_bytes": 2960,
+      "repair_steps": 5
+    },
+    {
+      "logging": "undo",
+      "object_table": "off",
+      "commit_crash_step": 8,
+      "accepted": false,
+      "repair_bytes": 160,
+      "syncs": 2,
+      "read_bytes": 2960,
+      "repair_steps": 5
+    },
+    {
+      "logging": "undo",
+      "object_table": "off",
+      "commit_crash_step": 9,
+      "accepted": false,
+      "repair_bytes": 160,
+      "syncs": 2,
+      "read_bytes": 2960,
+      "repair_steps": 5
+    },
+    {
+      "logging": "undo",
+      "object_table": "off",
+      "commit_crash_step": 10,
+      "accepted": true,
+      "repair_bytes": 80,
+      "syncs": 1,
+      "read_bytes": 3120,
+      "repair_steps": 2
+    },
+    {
+      "logging": "undo",
+      "object_table": "off",
+      "commit_crash_step": 11,
+      "accepted": true,
+      "repair_bytes": 80,
+      "syncs": 1,
+      "read_bytes": 3120,
+      "repair_steps": 2
+    },
+    {
+      "logging": "undo",
+      "object_table": "off",
+      "commit_crash_step": 12,
+      "accepted": true,
+      "repair_bytes": 0,
+      "syncs": 0,
+      "read_bytes": 3040,
+      "repair_steps": 0
+    },
+    {
+      "logging": "undo",
+      "object_table": "off",
+      "commit_crash_step": 13,
+      "accepted": true,
+      "repair_bytes": 0,
+      "syncs": 0,
+      "read_bytes": 3040,
+      "repair_steps": 0
+    }
+  ],
+  "integrated_crash_exits": {
+    "commit": 74,
+    "recovery": 124
+  },
+  "comparison": [
+    {
+      "phase": "commit",
+      "logging": "zero",
+      "object_table": "on",
+      "operations": "8",
+      "elapsed_ns": "78360814",
+      "data_bytes": "1280",
+      "value_log_bytes": "0",
+      "metadata_log_bytes": "3200",
+      "syncs": "32",
+      "read_bytes": "49280",
+      "scanned_records": "584",
+      "finder_candidates": "440",
+      "direct_reads": "32",
+      "resident_entries": "2"
+    },
+    {
+      "phase": "lookup",
+      "logging": "zero",
+      "object_table": "on",
+      "operations": "100",
+      "elapsed_ns": "20560",
+      "data_bytes": "0",
+      "value_log_bytes": "0",
+      "metadata_log_bytes": "0",
+      "syncs": "0",
+      "read_bytes": "8000",
+      "scanned_records": "0",
+      "finder_candidates": "0",
+      "direct_reads": "100",
+      "resident_entries": "2"
+    },
+    {
+      "phase": "abort",
+      "logging": "zero",
+      "object_table": "on",
+      "operations": "1",
+      "elapsed_ns": "6881736",
+      "data_bytes": "160",
+      "value_log_bytes": "0",
+      "metadata_log_bytes": "320",
+      "syncs": "3",
+      "read_bytes": "11040",
+      "scanned_records": "136",
+      "finder_candidates": "90",
+      "direct_reads": "2",
+      "resident_entries": "2"
+    },
+    {
+      "phase": "commit",
+      "logging": "zero",
+      "object_table": "off",
+      "operations": "8",
+      "elapsed_ns": "72927598",
+      "data_bytes": "1280",
+      "value_log_bytes": "0",
+      "metadata_log_bytes": "3200",
+      "syncs": "32",
+      "read_bytes": "35840",
+      "scanned_records": "432",
+      "finder_candidates": "288",
+      "direct_reads": "16",
+      "resident_entries": "0"
+    },
+    {
+      "phase": "lookup",
+      "logging": "zero",
+      "object_table": "off",
+      "operations": "100",
+      "elapsed_ns": "1192309",
+      "data_bytes": "0",
+      "value_log_bytes": "0",
+      "metadata_log_bytes": "0",
+      "syncs": "0",
+      "read_bytes": "296000",
+      "scanned_records": "3600",
+      "finder_candidates": "3600",
+      "direct_reads": "100",
+      "resident_entries": "0"
+    },
+    {
+      "phase": "abort",
+      "logging": "zero",
+      "object_table": "off",
+      "operations": "1",
+      "elapsed_ns": "6868926",
+      "data_bytes": "160",
+      "value_log_bytes": "0",
+      "metadata_log_bytes": "320",
+      "syncs": "3",
+      "read_bytes": "2880",
+      "scanned_records": "36",
+      "finder_candidates": "0",
+      "direct_reads": "0",
+      "resident_entries": "0"
+    },
+    {
+      "phase": "commit",
+      "logging": "redo",
+      "object_table": "on",
+      "operations": "8",
+      "elapsed_ns": "73014488",
+      "data_bytes": "1280",
+      "value_log_bytes": "1280",
+      "metadata_log_bytes": "3200",
+      "syncs": "32",
+      "read_bytes": "49280",
+      "scanned_records": "584",
+      "finder_candidates": "440",
+      "direct_reads": "32",
+      "resident_entries": "2"
+    },
+    {
+      "phase": "lookup",
+      "logging": "redo",
+      "object_table": "on",
+      "operations": "100",
+      "elapsed_ns": "29920",
+      "data_bytes": "0",
+      "value_log_bytes": "0",
+      "metadata_log_bytes": "0",
+      "syncs": "0",
+      "read_bytes": "8000",
+      "scanned_records": "0",
+      "finder_candidates": "0",
+      "direct_reads": "100",
+      "resident_entries": "2"
+    },
+    {
+      "phase": "abort",
+      "logging": "redo",
+      "object_table": "on",
+      "operations": "1",
+      "elapsed_ns": "4571437",
+      "data_bytes": "0",
+      "value_log_bytes": "160",
+      "metadata_log_bytes": "320",
+      "syncs": "2",
+      "read_bytes": "10240",
+      "scanned_records": "126",
+      "finder_candidates": "90",
+      "direct_reads": "2",
+      "resident_entries": "2"
+    },
+    {
+      "phase": "commit",
+      "logging": "redo",
+      "object_table": "off",
+      "operations": "8",
+      "elapsed_ns": "73338657",
+      "data_bytes": "1280",
+      "value_log_bytes": "1280",
+      "metadata_log_bytes": "3200",
+      "syncs": "32",
+      "read_bytes": "35840",
+      "scanned_records": "432",
+      "finder_candidates": "288",
+      "direct_reads": "16",
+      "resident_entries": "0"
+    },
+    {
+      "phase": "lookup",
+      "logging": "redo",
+      "object_table": "off",
+      "operations": "100",
+      "elapsed_ns": "1394510",
+      "data_bytes": "0",
+      "value_log_bytes": "0",
+      "metadata_log_bytes": "0",
+      "syncs": "0",
+      "read_bytes": "296000",
+      "scanned_records": "3600",
+      "finder_candidates": "3600",
+      "direct_reads": "100",
+      "resident_entries": "0"
+    },
+    {
+      "phase": "abort",
+      "logging": "redo",
+      "object_table": "off",
+      "operations": "1",
+      "elapsed_ns": "4615657",
+      "data_bytes": "0",
+      "value_log_bytes": "160",
+      "metadata_log_bytes": "320",
+      "syncs": "2",
+      "read_bytes": "2880",
+      "scanned_records": "36",
+      "finder_candidates": "0",
+      "direct_reads": "0",
+      "resident_entries": "0"
+    },
+    {
+      "phase": "commit",
+      "logging": "undo",
+      "object_table": "on",
+      "operations": "8",
+      "elapsed_ns": "60958115",
+      "data_bytes": "1280",
+      "value_log_bytes": "1280",
+      "metadata_log_bytes": "3200",
+      "syncs": "32",
+      "read_bytes": "11520",
+      "scanned_records": "112",
+      "finder_candidates": "80",
+      "direct_reads": "32",
+      "resident_entries": "2"
+    },
+    {
+      "phase": "lookup",
+      "logging": "undo",
+      "object_table": "on",
+      "operations": "100",
+      "elapsed_ns": "40310",
+      "data_bytes": "0",
+      "value_log_bytes": "0",
+      "metadata_log_bytes": "0",
+      "syncs": "0",
+      "read_bytes": "8000",
+      "scanned_records": "0",
+      "finder_candidates": "0",
+      "direct_reads": "100",
+      "resident_entries": "2"
+    },
+    {
+      "phase": "abort",
+      "logging": "undo",
+      "object_table": "on",
+      "operations": "1",
+      "elapsed_ns": "6073656",
+      "data_bytes": "320",
+      "value_log_bytes": "160",
+      "metadata_log_bytes": "320",
+      "syncs": "4",
+      "read_bytes": "1280",
+      "scanned_records": "14",
+      "finder_candidates": "10",
+      "direct_reads": "2",
+      "resident_entries": "2"
+    },
+    {
+      "phase": "commit",
+      "logging": "undo",
+      "object_table": "off",
+      "operations": "8",
+      "elapsed_ns": "60924645",
+      "data_bytes": "1280",
+      "value_log_bytes": "1280",
+      "metadata_log_bytes": "3200",
+      "syncs": "32",
+      "read_bytes": "8960",
+      "scanned_records": "96",
+      "finder_candidates": "64",
+      "direct_reads": "16",
+      "resident_entries": "0"
+    },
+    {
+      "phase": "lookup",
+      "logging": "undo",
+      "object_table": "off",
+      "operations": "100",
+      "elapsed_ns": "132810",
+      "data_bytes": "0",
+      "value_log_bytes": "0",
+      "metadata_log_bytes": "0",
+      "syncs": "0",
+      "read_bytes": "40000",
+      "scanned_records": "400",
+      "finder_candidates": "400",
+      "direct_reads": "100",
+      "resident_entries": "0"
+    },
+    {
+      "phase": "abort",
+      "logging": "undo",
+      "object_table": "off",
+      "operations": "1",
+      "elapsed_ns": "6029307",
+      "data_bytes": "320",
+      "value_log_bytes": "160",
+      "metadata_log_bytes": "320",
+      "syncs": "4",
+      "read_bytes": "320",
+      "scanned_records": "4",
+      "finder_candidates": "0",
+      "direct_reads": "0",
+      "resident_entries": "0"
+    }
+  ],
+  "feature_matrix": {
+    "report_sha256": "7fac3f05332763fb779fee218e4aca5cb3de02b176ba413181295891287003f2",
+    "matched": true,
+    "profiles": 16,
+    "refusals": 28,
+    "history_checks": 18
+  },
+  "models": {
+    "report_sha256": "2e21dbaf256cb9d95f9b86932948ab66c904f05bce9a0acbaa72ae759ec2ec70",
+    "matched": true,
+    "checks": [
+      {
+        "name": "WholeSafe",
+        "expect": "pass",
+        "matched": true,
+        "counts": [
+          "91",
+          "54",
+          "0"
+        ]
+      },
+      {
+        "name": "DeltaSafe",
+        "expect": "pass",
+        "matched": true,
+        "counts": [
+          "86",
+          "49",
+          "0"
+        ]
+      },
+      {
+        "name": "EarlyDecision",
+        "expect": "invariant",
+        "matched": true,
+        "counts": [
+          "18",
+          "17",
+          "6"
+        ]
+      },
+      {
+        "name": "DropDeltaBase",
+        "expect": "invariant",
+        "matched": true,
+        "counts": [
+          "76",
+          "49",
+          "6"
+        ]
+      },
+      {
+        "name": "OverwriteE",
+        "expect": "invariant",
+        "matched": true,
+        "counts": [
+          "7",
+          "7",
+          "0"
+        ]
+      },
+      {
+        "name": "RestartedDeltaWriter",
+        "expect": "invariant",
+        "matched": true,
+        "counts": [
+          "56",
+          "37",
+          "6"
+        ]
+      },
+      {
+        "name": "AddressSafe",
+        "expect": "pass",
+        "matched": true,
+        "counts": [
+          "81",
+          "63",
+          "0"
+        ]
+      },
+      {
+        "name": "StaleCopy",
+        "expect": "invariant",
+        "matched": true,
+        "counts": [
+          "62",
+          "53",
+          "11"
+        ]
+      },
+      {
+        "name": "EarlyFree",
+        "expect": "invariant",
+        "matched": true,
+        "counts": [
+          "26",
+          "26",
+          "12"
+        ]
+      },
+      {
+        "name": "RawAlias",
+        "expect": "invariant",
+        "matched": true,
+        "counts": [
+          "17",
+          "15",
+          "0"
+        ]
+      },
+      {
+        "name": "UnpublishedCopy",
+        "expect": "invariant",
+        "matched": true,
+        "counts": [
+          "37",
+          "35",
+          "13"
+        ]
+      },
+      {
+        "name": "RecoveredRelocation",
+        "expect": "invariant",
+        "matched": true,
+        "counts": [
+          "59",
+          "51",
+          "12"
+        ]
+      },
+      {
+        "name": "MonotonicNames",
+        "expect": "pass",
+        "matched": true,
+        "counts": [
+          "18",
+          "13",
+          "0"
+        ]
+      },
+      {
+        "name": "GenerationNames",
+        "expect": "pass",
+        "matched": true,
+        "counts": [
+          "10",
+          "9",
+          "0"
+        ]
+      },
+      {
+        "name": "ReusedIndex",
+        "expect": "invariant",
+        "matched": true,
+        "counts": [
+          "9",
+          "6",
+          "0"
+        ]
+      },
+      {
+        "name": "WrappedGeneration",
+        "expect": "invariant",
+        "matched": true,
+        "counts": [
+          "15",
+          "10",
+          "0"
+        ]
+      },
+      {
+        "name": "QualifiedSlotReuse",
+        "expect": "invariant",
+        "matched": true,
+        "counts": [
+          "7",
+          "6",
+          "0"
+        ]
+      },
+      {
+        "name": "PolicyZeroOn",
+        "expect": "pass",
+        "matched": true,
+        "counts": [
+          "72",
+          "49",
+          "0"
+        ]
+      },
+      {
+        "name": "PolicyZeroOff",
+        "expect": "pass",
+        "matched": true,
+        "counts": [
+          "72",
+          "49",
+          "0"
+        ]
+      },
+      {
+        "name": "PolicyRedoOn",
+        "expect": "pass",
+        "matched": true,
+        "counts": [
+          "116",
+          "83",
+          "0"
+        ]
+      },
+      {
+        "name": "PolicyRedoOff",
+        "expect": "pass",
+        "matched": true,
+        "counts": [
+          "116",
+          "83",
+          "0"
+        ]
+      },
+      {
+        "name": "PolicyUndoOn",
+        "expect": "pass",
+        "matched": true,
+        "counts": [
+          "152",
+          "107",
+          "0"
+        ]
+      },
+      {
+        "name": "PolicyUndoOff",
+        "expect": "pass",
+        "matched": true,
+        "counts": [
+          "152",
+          "107",
+          "0"
+        ]
+      },
+      {
+        "name": "PolicyZeroEarly",
+        "expect": "invariant",
+        "matched": true,
+        "counts": [
+          "13",
+          "13",
+          "6"
+        ]
+      },
+      {
+        "name": "PolicyRedoEarly",
+        "expect": "invariant",
+        "matched": true,
+        "counts": [
+          "13",
+          "13",
+          "6"
+        ]
+      },
+      {
+        "name": "PolicyUndoEarly",
+        "expect": "invariant",
+        "matched": true,
+        "counts": [
+          "14",
+          "14",
+          "7"
+        ]
+      },
+      {
+        "name": "PolicyUndoUnprotected",
+        "expect": "invariant",
+        "matched": true,
+        "counts": [
+          "12",
+          "11",
+          "5"
+        ]
+      },
+      {
+        "name": "PolicyRedoNoReplay",
+        "expect": "invariant",
+        "matched": true,
+        "counts": [
+          "71",
+          "50",
+          "9"
+        ]
+      },
+      {
+        "name": "PolicyStaleIndex",
+        "expect": "invariant",
+        "matched": true,
+        "counts": [
+          "68",
+          "48",
+          "0"
+        ]
+      },
+      {
+        "name": "PolicyClobberedE",
+        "expect": "invariant",
+        "matched": true,
+        "counts": [
+          "15",
+          "13",
+          "5"
+        ]
+      },
+      {
+        "name": "PolicyRedoRecovery",
+        "expect": "invariant",
+        "matched": true,
+        "counts": [
+          "81",
+          "63",
+          "9"
+        ]
+      },
+      {
+        "name": "PolicyUndoRecovery",
+        "expect": "invariant",
+        "matched": true,
+        "counts": [
+          "64",
+          "50",
+          "12"
+        ]
+      }
+    ]
+  },
+  "frozen_inputs_unchanged": true,
+  "matched": true
+}

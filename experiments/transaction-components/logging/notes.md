@@ -1,5 +1,9 @@
 # Logging/persistence exploration: bounded thesis experiment
 
+Current module layout and commands are in the [feature guide](../../../docs/shisoft/2026-11-10-component-policy-feature-modules.md).
+The qualification below records the earlier pre-feature probe; raw rustc commands
+now need explicit policy cfg flags, supplied by the frozen verification runner.
+
 Recommendation: retain the production algorithm. The cheapest viable **second
 publication/log encoding under the same commit protocol** is immutable field-delta
 redo, alongside whole-object redo. This is an experimental encoding dimension,

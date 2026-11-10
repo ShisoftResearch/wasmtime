@@ -3,23 +3,33 @@
 This is an executable, file-backed component experiment, not new Wasmtime runtime
 flags. It implements actual before/after-image journals and real file recovery,
 rather than just changing the encoding of one shared protocol. The production
-Wasmtime runtime remains unchanged.
+Wasmtime runtime remains unchanged. Each logging policy now owns its execution
+and recovery in a cfg-gated module.
 
-Build with the installed Rust compiler; no Cargo dependencies are needed:
+Build with Cargo; the package has no third-party dependencies. The default
+compiles Zero logging and indexed finding only. Select Undo without a table:
 
 ```sh
-rustc --edition=2024 -O -D warnings \
-  experiments/transaction-components/policy-store/main.rs -o /tmp/policy-store
+cargo run --manifest-path experiments/transaction-components/policy-store/Cargo.toml \
+  --no-default-features --features logging-undo,object-table-scan \
+  -- run /tmp/new-undo-store
 
-/tmp/policy-store run /tmp/new-undo-store --logging undo --object-table off
-/tmp/policy-store compare /tmp/new-policy-comparison --transactions 8 --lookups 100
+cargo run --manifest-path experiments/transaction-components/policy-store/Cargo.toml \
+  --no-default-features --features comparison \
+  -- compare /tmp/new-policy-comparison --transactions 8 --lookups 100
 ```
+
+See [policy modules and feature selection](../../../docs/shisoft/2026-11-10-component-policy-feature-modules.md)
+for the complete inventory. Runtime switches can select only compiled policies;
+`comparison` includes all policies and enables Off/On demonstrations. Specialized
+builds reject unavailable choices before touching storage. Recovery rejects user
+histories requiring excluded policies before any truncation or repair.
 
 Use fresh store directories. `run` keeps the selected recipe for its whole workload
 and accepts `--transactions N` (default 8). `demo` accepts `--logging zero|redo|undo` and
 `--object-table on|off`. It changes the object-table mode Off/On repeatedly in the
-same process, then runs transactions using all three logging modes and reopens
-without an object table. `compare` runs the full six-recipe matrix and emits CSV
+same process, then runs transactions using each compiled logging mode and reopens
+with scanning if that policy is compiled. `compare` runs the compiled-recipe matrix (all six in `comparison`) and emits CSV
 for commit, lookup and abort phases. Unknown/inapplicable flags are rejected.
 
 ## Actual choices

@@ -2,6 +2,9 @@
 
 Isolated exploration based on `transaction` at `7e2af92ac6`. No production
 runtime changes, configuration switches or durable-format changes are included.
+The [Cargo policy modules and feature guide](../../docs/shisoft/2026-11-10-component-policy-feature-modules.md)
+now define compile-time choices and comparison builds.
+
 The new [file-backed policy tool](policy-store/README.md) does provide its own
 experimental Zero/Redo/Undo and object-table On/Off switches. They are not
 Wasmtime configuration options. Its
@@ -33,7 +36,8 @@ Generated executables stay outside the repository.
 
 The [original evidence](evidence/README.md) records the historical 17-model gate
 at `d60fc6b9c4`; current model inputs have since grown. The
-[policy evidence](policy-store/evidence/README.md) records the combined current
-run. These probes are neither alternate Wasmtime implementations nor
+[policy evidence](policy-store/evidence/README.md) records the pre-module run at
+`b1823af6ed`. The [feature evidence](policy-store/feature-evidence/README.md) records
+the current module/feature matrix. These probes are neither alternate Wasmtime implementations nor
 runtime/hardware benchmarks.
 The small byte formats and name bit splits are experimental fixtures.
