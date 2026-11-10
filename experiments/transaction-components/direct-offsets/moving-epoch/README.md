@@ -11,7 +11,7 @@ This directory contains the expanded [finite model](MovingEpoch.tla), its
 [case manifest](checks.json), and [frozen-input runner](check.py). Runtime code
 implements the protocol described below; the model is separate evidence about
 its ordering requirements, not a proof of the Rust implementation. Native test
-qualification is reported separately.
+qualification is reported in the [runtime report](../../../../docs/shisoft/2026-11-10-moving-offset-gc.md).
 
 ## Admission and retained E
 
@@ -153,7 +153,8 @@ pins, lost authority, pre-seal root publication, premature sealing or missing
 carriers, generation-blind address reuse, and dropped cumulative provenance.
 The exact expected invariant for each fault is recorded in [checks.json](checks.json).
 
-The frozen evidence is in
+The [checked-in evidence](evidence/report.json) contains the report and compressed
+logs. The original frozen evidence is in
 `~/.cache/wasmtime-moving-epoch-tla-frozen/`: `freeze.json` hashes the captured
 model/configurations/runner and TLC jar; `report.json` records outcomes and log
 hashes. The checked-in model inputs match that freeze. The runner creates a

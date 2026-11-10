@@ -1,0 +1,50 @@
+{
+  "scope": "Development diagnostics from mutable, unpinned source checkpoints; not final source qualification. Failed attempts are preserved alongside later passing regressions.",
+  "logs": [
+    {
+      "log": "wasmtime-moving-integration-tests-build-r1.log.gz",
+      "original_log": "/tmp/wasmtime-moving-integration-tests-build-r1.log",
+      "sha256": "ac11c450cfca4156f3c5fe4c638af6595f12e3b0fb940edeb3e08ee1ec63e401"
+    },
+    {
+      "log": "wasmtime-moving-native-positive-r1.log.gz",
+      "original_log": "/tmp/wasmtime-moving-native-positive-r1.log",
+      "sha256": "cccf3dfeca44b1f822d78affdd33c09a6bcba878d00c9540982e75439c1d0a06"
+    },
+    {
+      "log": "wasmtime-moving-native-positive-r2.log.gz",
+      "original_log": "/tmp/wasmtime-moving-native-positive-r2.log",
+      "sha256": "96ea0afea8237a1d6d0c241ad37ef56dfb0175be72afe64ac63cdb6452756767"
+    },
+    {
+      "log": "wasmtime-moving-native-positive-r3.log.gz",
+      "original_log": "/tmp/wasmtime-moving-native-positive-r3.log",
+      "sha256": "74a86a734320b7446af0cba90ffc12a0bdacf114ea101916ba949f01ec3a91b5"
+    },
+    {
+      "log": "wasmtime-moving-native-positive-r4.log.gz",
+      "original_log": "/tmp/wasmtime-moving-native-positive-r4.log",
+      "sha256": "5a2f71ab0b504d56299ff387cf25ae9952f7a0fc07fe50834c6a1af33aa7f922"
+    },
+    {
+      "log": "wasmtime-moving-native-positive-r5.log.gz",
+      "original_log": "/tmp/wasmtime-moving-native-positive-r5.log",
+      "sha256": "947e3d5577d16f0be77b3dae9172e3fb2705e978be189572fd36d3a5060f370b"
+    },
+    {
+      "log": "wasmtime-moving-native-r6.log.gz",
+      "original_log": "/tmp/wasmtime-moving-native-r6.log",
+      "sha256": "d7c4d87400a25f688679f6a9804ae325b7a5db54281c7dbfb1890b884f5c4277"
+    },
+    {
+      "log": "wasmtime-moving-native-r7.log.gz",
+      "original_log": "/tmp/wasmtime-moving-native-r7.log",
+      "sha256": "dc1da6f026838c72a17b705f01a886f6d7bb3d9609cd87546b6b8b19ae5aff21"
+    },
+    {
+      "log": "wasmtime-moving-unit-tests-r1.log.gz",
+      "original_log": "/tmp/wasmtime-moving-unit-tests-r1.log",
+      "sha256": "4632f03dffec4673dd21a1295c561a07aba6a13000041eb29eb6bec0291e3925"
+    }
+  ]
+}

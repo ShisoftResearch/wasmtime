@@ -1,5 +1,9 @@
 # Offset addressing integration status
 
+Follow-up: the optional [moving offset collector](2026-11-10-moving-offset-gc.md)
+adds an exclusive compaction phase. The implementation and frozen results below
+describe the preceding ABI/nonmoving integration.
+
 As of 2026-11-10, `transaction-address-offset` selects a real native 64-bit
 Cranelift transactional reference ABI in Wasmtime. This is an integrated
 research implementation, beyond the earlier standalone offset-store prototype.
