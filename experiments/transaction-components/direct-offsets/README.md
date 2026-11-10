@@ -9,8 +9,10 @@ runtime code, native WasmGC changes, or scan policy changes are included here.
 
 The subsequent [native Wasmtime integration](../../../docs/shisoft/2026-11-10-offset-addressing-integration.md)
 implements the selected ABI and actual frame/host root adapters separately.
-Its offset GC currently uses exclusive nonmoving GCIP1 authority, rather than
-claiming this sidecar's moving protocol as production qualification.
+Its default offset GC uses exclusive nonmoving GCIP1 authority. The optional
+`transaction-gc-offset-moving` strategy adds a final exclusive moving epoch;
+see the [expanded model and implementation](moving-epoch/README.md). The original
+sidecar below remains separate evidence rather than a proof of the Rust runtime.
 
 ## Safe first protocol
 

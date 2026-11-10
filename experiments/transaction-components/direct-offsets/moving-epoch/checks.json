@@ -1,0 +1,142 @@
+[
+  {
+    "name": "SafeQuiescent",
+    "expect": "pass",
+    "fault": "None",
+    "require_no_pins": true
+  },
+  {
+    "name": "SafePinnedHistory",
+    "expect": "pass",
+    "fault": "None",
+    "require_no_pins": false
+  },
+  {
+    "name": "IdCollapse",
+    "expect": "counterexample",
+    "fault": "ObjectIdMap",
+    "require_no_pins": false,
+    "invariant": "HistoryPreserved",
+    "events": []
+  },
+  {
+    "name": "OmittedParent",
+    "expect": "counterexample",
+    "fault": "MissingParent",
+    "require_no_pins": true,
+    "invariant": "GraphPreserved",
+    "events": []
+  },
+  {
+    "name": "OmittedRam",
+    "expect": "counterexample",
+    "fault": "MissingRam",
+    "require_no_pins": true,
+    "invariant": "RootBeforeResume",
+    "events": []
+  },
+  {
+    "name": "OmittedVolatile",
+    "expect": "counterexample",
+    "fault": "MissingVolatile",
+    "require_no_pins": true,
+    "invariant": "RootBeforeResume",
+    "events": []
+  },
+  {
+    "name": "ScalarRewrite",
+    "expect": "counterexample",
+    "fault": "Scalar",
+    "require_no_pins": true,
+    "invariant": "ScalarPreserved",
+    "events": []
+  },
+  {
+    "name": "PartialSeal",
+    "expect": "counterexample",
+    "fault": "PartialSeal",
+    "require_no_pins": true,
+    "invariant": "DurableCohort",
+    "events": []
+  },
+  {
+    "name": "EarlyRetire",
+    "expect": "counterexample",
+    "fault": "EarlyRetire",
+    "require_no_pins": true,
+    "invariant": "DurablePointers",
+    "events": []
+  },
+  {
+    "name": "IgnorePins",
+    "expect": "counterexample",
+    "fault": "IgnorePins",
+    "require_no_pins": false,
+    "invariant": "HistoryPreserved",
+    "events": []
+  },
+  {
+    "name": "EarlyResume",
+    "expect": "counterexample",
+    "fault": "EarlyResume",
+    "require_no_pins": true,
+    "invariant": "RootBeforeResume",
+    "events": []
+  },
+  {
+    "name": "LostAuthority",
+    "expect": "counterexample",
+    "fault": "NoAuthority",
+    "require_no_pins": true,
+    "invariant": "AuthoritySurvives",
+    "events": []
+  },
+  {
+    "name": "PresealRootLP",
+    "expect": "counterexample",
+    "fault": "PresealRootLP",
+    "require_no_pins": true,
+    "invariant": "SuffixAuthorized",
+    "events": []
+  },
+  {
+    "name": "EarlySeal",
+    "expect": "counterexample",
+    "fault": "EarlySeal",
+    "require_no_pins": true,
+    "invariant": "PublicationDurable",
+    "events": []
+  },
+  {
+    "name": "MissingCarrier",
+    "expect": "counterexample",
+    "fault": "MissingCarrier",
+    "require_no_pins": true,
+    "invariant": "PublicationDurable",
+    "events": []
+  },
+  {
+    "name": "AddressReuse",
+    "expect": "counterexample",
+    "fault": "AddressOnly",
+    "require_no_pins": true,
+    "invariant": "GenerationQualified",
+    "events": []
+  },
+  {
+    "name": "RootOnlyPins",
+    "expect": "counterexample",
+    "fault": "RootOnlyPins",
+    "require_no_pins": false,
+    "invariant": "HistoryPreserved",
+    "events": []
+  },
+  {
+    "name": "DroppedCarry",
+    "expect": "counterexample",
+    "fault": "DropCarry",
+    "require_no_pins": true,
+    "invariant": "CumulativeAuthority",
+    "events": []
+  }
+]
