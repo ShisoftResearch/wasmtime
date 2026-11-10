@@ -179,5 +179,168 @@
       "Retire",
       "Allocate"
     ]
+  },
+  {
+    "name": "PolicyZeroOn",
+    "module": "SwitchablePolicies.tla",
+    "mode": "Zero",
+    "table": "On",
+    "fault": "None",
+    "expect": "pass"
+  },
+  {
+    "name": "PolicyZeroOff",
+    "module": "SwitchablePolicies.tla",
+    "mode": "Zero",
+    "table": "Off",
+    "fault": "None",
+    "expect": "pass"
+  },
+  {
+    "name": "PolicyRedoOn",
+    "module": "SwitchablePolicies.tla",
+    "mode": "Redo",
+    "table": "On",
+    "fault": "None",
+    "expect": "pass"
+  },
+  {
+    "name": "PolicyRedoOff",
+    "module": "SwitchablePolicies.tla",
+    "mode": "Redo",
+    "table": "Off",
+    "fault": "None",
+    "expect": "pass"
+  },
+  {
+    "name": "PolicyUndoOn",
+    "module": "SwitchablePolicies.tla",
+    "mode": "Undo",
+    "table": "On",
+    "fault": "None",
+    "expect": "pass"
+  },
+  {
+    "name": "PolicyUndoOff",
+    "module": "SwitchablePolicies.tla",
+    "mode": "Undo",
+    "table": "Off",
+    "fault": "None",
+    "expect": "pass"
+  },
+  {
+    "name": "PolicyZeroEarly",
+    "module": "SwitchablePolicies.tla",
+    "mode": "Zero",
+    "table": "Off",
+    "fault": "EarlyDecision",
+    "expect": "invariant",
+    "invariant": "AcceptedRecoverable",
+    "events": [
+      "Publish"
+    ]
+  },
+  {
+    "name": "PolicyRedoEarly",
+    "module": "SwitchablePolicies.tla",
+    "mode": "Redo",
+    "table": "Off",
+    "fault": "EarlyDecision",
+    "expect": "invariant",
+    "invariant": "AcceptedRecoverable",
+    "events": [
+      "Publish"
+    ]
+  },
+  {
+    "name": "PolicyUndoEarly",
+    "module": "SwitchablePolicies.tla",
+    "mode": "Undo",
+    "table": "Off",
+    "fault": "EarlyDecision",
+    "expect": "invariant",
+    "invariant": "AcceptedRecoverable",
+    "events": [
+      "Publish"
+    ]
+  },
+  {
+    "name": "PolicyUndoUnprotected",
+    "module": "SwitchablePolicies.tla",
+    "mode": "Undo",
+    "table": "Off",
+    "fault": "NoUndo",
+    "expect": "invariant",
+    "invariant": "UndoProtected",
+    "events": [
+      "UndoWrite"
+    ]
+  },
+  {
+    "name": "PolicyRedoNoReplay",
+    "module": "SwitchablePolicies.tla",
+    "mode": "Redo",
+    "table": "Off",
+    "fault": "NoRedoReplay",
+    "expect": "invariant",
+    "invariant": "QuiescentReadsAccepted",
+    "events": [
+      "Publish",
+      "Crash",
+      "Recover"
+    ]
+  },
+  {
+    "name": "PolicyStaleIndex",
+    "module": "SwitchablePolicies.tla",
+    "mode": "Zero",
+    "table": "On",
+    "fault": "StaleIndex",
+    "expect": "invariant",
+    "invariant": "IndexCorrect",
+    "events": [
+      "Publish",
+      "Finish"
+    ]
+  },
+  {
+    "name": "PolicyClobberedE",
+    "module": "SwitchablePolicies.tla",
+    "mode": "Undo",
+    "table": "Off",
+    "fault": "ClobberE",
+    "expect": "invariant",
+    "invariant": "RetainedE",
+    "events": [
+      "UndoWrite"
+    ]
+  },
+  {
+    "name": "PolicyRedoRecovery",
+    "module": "SwitchablePolicies.tla",
+    "mode": "Redo",
+    "table": "On",
+    "fault": "RedoWitness",
+    "expect": "invariant",
+    "invariant": "NoRecoveredRedo",
+    "events": [
+      "Publish",
+      "Crash",
+      "Recover"
+    ]
+  },
+  {
+    "name": "PolicyUndoRecovery",
+    "module": "SwitchablePolicies.tla",
+    "mode": "Undo",
+    "table": "Off",
+    "fault": "UndoWitness",
+    "expect": "invariant",
+    "invariant": "NoRecoveredUndo",
+    "events": [
+      "Prepare",
+      "Crash",
+      "Recover"
+    ]
   }
 ]

@@ -2,6 +2,11 @@
 
 Isolated exploration based on `transaction` at `7e2af92ac6`. No production
 runtime changes, configuration switches or durable-format changes are included.
+The new [file-backed policy tool](policy-store/README.md) does provide its own
+experimental Zero/Redo/Undo and object-table On/Off switches. They are not
+Wasmtime configuration options. Its
+[comparison report](../../docs/shisoft/2026-11-10-switchable-logging-object-finding.md)
+records the implementation and remaining integration work.
 Visibility is treated as a transaction subcomponent in the accompanying
 [findings and follow-up plan](../../docs/shisoft/2026-11-09-logging-addressing-exploration.md).
 
@@ -11,6 +16,7 @@ Visibility is treated as a transaction subcomponent in the accompanying
 | [Resolution](addressing/notes.md) | Sparse tree / dense vector | Container substitution with the same logical names; high-ID limitations |
 | [Naming](addressing/naming.rs) | Monotonic / generation-qualified slots | Distinct name policies, stale-name rejection and exhaustion without wrap |
 | [TLA+](models/README.md) | Safe variants, fault controls and witnesses | Finite publication, relocation and name-reuse checks |
+| [File-backed policies](policy-store/README.md) | Zero / Redo / Undo × object table On / Off | Actual file recovery, switching, process exits and read/write counters |
 
 Reproduce with Python, Rust, Java and an existing TLC jar:
 
@@ -25,6 +31,9 @@ TLC jar. It compiles/tests the frozen probes and checks the frozen models.
 Commands, tool versions, counts and hashes are saved to `validation.json`.
 Generated executables stay outside the repository.
 
-The [saved evidence](evidence/README.md) records the qualified run. These probes
-are neither alternate Wasmtime implementations nor runtime/hardware benchmarks.
+The [original evidence](evidence/README.md) records the historical 17-model gate
+at `d60fc6b9c4`; current model inputs have since grown. The
+[policy evidence](policy-store/evidence/README.md) records the combined current
+run. These probes are neither alternate Wasmtime implementations nor
+runtime/hardware benchmarks.
 The small byte formats and name bit splits are experimental fixtures.

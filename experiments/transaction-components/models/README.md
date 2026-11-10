@@ -1,6 +1,6 @@
 # Logging and addressing component models
 
-These are three finite TLA+ feasibility experiments, not implementations, performance
+These are four finite TLA+ feasibility experiments, not implementations, performance
 results or a refinement proof of Wasmtime. They complement the executable Rust
 probes in the sibling directories. No runtime or durable format changes.
 
@@ -96,7 +96,36 @@ It cannot justify recovering generation counters from incomplete storage or
 reclaiming a live referenced object. The executable naming probe separately
 tests codec and API behavior, also without a durability implementation.
 
-Five complete safety searches, nine fault controls and three reachability
-witnesses are seventeen expected outcomes, not seventeen successful safety proofs.
+The first three models contain five complete safety searches, nine fault controls
+and three reachability witnesses. Their original seventeen-case gate was saved
+at commit `d60fc6b9c4`.
 No total-memory bound, throughput claim or arbitrary combination qualification
 follows from these models.
+
+## SwitchablePolicies
+
+This fourth model has two objects, one transaction and at most one crash. It
+compares Zero (authoritative COW without additional value logging), Redo
+(after-images before decision, home installation after), and Undo (before-images
+before home mutation, durable new home before decision). Table-On/Off can switch
+at quiescent boundaries. A rebuilt enabled index must name the accepted version;
+Off has an empty index. This representation checks index validity, not asymptotic
+RAM consumption or actual scan implementation.
+
+Six configurations check all logging modes and initial table choices. Each also
+explores further On/Off switching. Their graph overlap is intentional: a table
+mode does not change the transaction's durable outcome. Seven fault controls
+remove required value ordering, undo protection, redo replay, retained E, or index
+refresh. Two negated witnesses require actual Repair transitions before recovery
+finishes, establishing redo installation and undo rollback are reachable.
+
+The model assumes atomic durable bodies/images/decisions and a pre-existing
+immutable E copy. It omits byte tears, physical source proofs, repeated crashes,
+multiple writers, GC reclamation and variable layouts. It permits stuttering and
+makes no liveness claim. Actual file-backed process tests cover more histories
+and repeated recovery, also without proving hardware persistence semantics.
+
+The combined manifest now has **32 expected outcomes**: 11 complete safety-search
+configurations, 16 injected fault controls and five reachability witnesses.
+Counterexamples from deliberate faults/witnesses are distinguished from real
+parser, timeout or invariant failures.

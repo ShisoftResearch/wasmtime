@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Freeze and run the standalone component probes and finite TLA+ checks."""
 import argparse
+import csv
 import hashlib
 import json
 from pathlib import Path
@@ -30,6 +31,7 @@ def main():
         if out == root or root in out.parents:
             parser.error("use a fresh output directory outside the checkout")
         names = [rel / "verify.py", rel / "addressing/probe.rs", rel / "addressing/naming.rs", rel / "logging/probe.rs", Path("crates/wasmtime/src/runtime/transaction/ids.rs"), Path("rustfmt.toml")]
+        names.extend(p.relative_to(root) for p in sorted((root / rel / "policy-store").glob("*.rs")))
         for pattern in ("*.tla", "*.cfg", "check.py", "checks.json"):
             names.extend(p.relative_to(root) for p in sorted((root / rel / "models").glob(pattern)))
         captured = {str(n): (root / n).read_bytes() for n in names}
@@ -80,6 +82,43 @@ def main():
     ok = compiled and ok
     if compiled:
         ok = run("logging-metrics", [str(out / "logging-metrics")]) and ok
+    source = str(root / rel / "policy-store/main.rs")
+    ok = run("policy-store-format", ["rustfmt", "--edition", "2024", "--check", source]) and ok
+    compiled = run("policy-store-test-compile", ["rustc", "--edition=2024", "-D", "warnings", "--test", source, "-o", str(out / "policy-store-tests")])
+    ok = compiled and ok
+    if compiled:
+        ok = run("policy-store-tests", [str(out / "policy-store-tests"), "--nocapture", "--test-threads=2"]) and ok
+        text = (out / "policy-store-tests.log").read_text()
+        samples = re.findall(r"RECOVERY,(zero|redo|undo),(on|off),(\d+),(true|false),(\d+),(\d+),(\d+),(\d+)", text)
+        report["recovery_samples"] = [{"logging": s[0], "object_table": s[1], "commit_crash_step": int(s[2]), "accepted": s[3] == "true", "repair_bytes": int(s[4]), "syncs": int(s[5]), "read_bytes": int(s[6]), "repair_steps": int(s[7])} for s in samples]
+        counts = re.findall(r"commit process exits=(\d+); recovery process exits=(\d+)", text)
+        if counts:
+            report["integrated_crash_exits"] = dict(zip(("commit", "recovery"), map(int, counts[-1])))
+        ok = bool(samples) and bool(counts) and ok
+    compiled = run("policy-store-cli-compile", ["rustc", "--edition=2024", "-O", "-D", "warnings", source, "-o", str(out / "policy-store")])
+    ok = compiled and ok
+    if compiled:
+        for logging in ("zero", "redo", "undo"):
+            for table in ("on", "off"):
+                fixed = "run-" + logging + "-" + table
+                ran = run(fixed, [str(out / "policy-store"), "run", str(out / fixed), "--logging", logging, "--object-table", table, "--transactions", "8"])
+                fixed_text = (out / (fixed + ".log")).read_text()
+                expected_entries = 0 if table == "off" else 2
+                ok = ran and (f"logging={logging} object-table={table} resident-entries={expected_entries} values=[92, 208]" in fixed_text) and ok
+                name = "demo-" + logging + "-" + table
+                ok = run(name, [str(out / "policy-store"), "demo", str(out / name), "--logging", logging, "--object-table", table]) and ok
+        compared = run("policy-comparison", [str(out / "policy-store"), "compare", str(out / "policy-comparison"), "--transactions", "8", "--lookups", "100"])
+        ok = compared and ok
+        if compared:
+            rows = list(csv.DictReader((out / "policy-comparison.log").read_text().splitlines()))
+            report["comparison"] = rows
+            matrix = {(r["phase"], r["logging"], r["object_table"]) for r in rows}
+            expected = {(phase, logging, table) for phase in ("commit", "lookup", "abort") for logging in ("zero", "redo", "undo") for table in ("on", "off")}
+            ok = matrix == expected and len(rows) == len(expected) and ok
+            for row in rows:
+                ok = int(row["resident_entries"]) == (0 if row["object_table"] == "off" else 2) and ok
+                if row["phase"] == "commit":
+                    ok = (int(row["value_log_bytes"]) == 0 if row["logging"] == "zero" else int(row["value_log_bytes"]) > 0) and ok
     ok = run("tla", [sys.executable, str(root / rel / "models/check.py"), "--output-dir", str(out / "tla"), "--jar", str(out / "tla2tools.jar")]) and ok
     model_report = out / "tla/report.json"
     if model_report.exists():
