@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tomllib
 
 
 def digest(data):
@@ -30,8 +31,9 @@ def main():
     if not args.frozen:
         if out == root or root in out.parents:
             parser.error("use a fresh output directory outside the checkout")
-        names = [rel / "verify.py", rel / "addressing/probe.rs", rel / "addressing/naming.rs", rel / "logging/probe.rs", Path("crates/wasmtime/src/runtime/transaction/ids.rs"), Path("rustfmt.toml")]
-        names.extend(p.relative_to(root) for p in sorted((root / rel / "policy-store").glob("*.rs")))
+        names = [rel / "verify.py", Path("crates/wasmtime/src/runtime/transaction/ids.rs"), Path("rustfmt.toml"), rel / "policy-store/Cargo.toml", rel / "policy-store/Cargo.lock", rel / "policy-store/feature_matrix.py"]
+        for directory in ("addressing", "logging", "policy-store"):
+            names.extend(p.relative_to(root) for p in sorted((root / rel / directory).rglob("*.rs")))
         for pattern in ("*.tla", "*.cfg", "check.py", "checks.json"):
             names.extend(p.relative_to(root) for p in sorted((root / rel / "models").glob(pattern)))
         captured = {str(n): (root / n).read_bytes() for n in names}
@@ -70,21 +72,26 @@ def main():
 
     ok = run("rustc-version", ["rustc", "-Vv"])
     ok = run("java-version", ["java", "-version"]) and ok
+    manifest = tomllib.loads((root / rel / "policy-store/Cargo.toml").read_text())
+    feature_names = list(manifest["features"])
+    feature_flags = ["--check-cfg", "cfg(test)", "--check-cfg", "cfg(feature, values(" + ",".join(json.dumps(n) for n in feature_names) + "))"]
+    for name in feature_names:
+        feature_flags += ["--cfg", 'feature="' + name + '"']
     for name, relative_source in (("addressing", "addressing/probe.rs"), ("naming", "addressing/naming.rs"), ("logging", "logging/probe.rs")):
         source = str(root / rel / relative_source)
         ok = run(name + "-format", ["rustfmt", "--edition", "2024", "--check", source]) and ok
-        compiled = run(name + "-compile", ["rustc", "--edition=2024", "-D", "warnings", "--test", source, "-o", str(out / (name + "-tests"))])
+        compiled = run(name + "-compile", ["rustc", "--edition=2024", *feature_flags, "-D", "warnings", "--test", source, "-o", str(out / (name + "-tests"))])
         ok = compiled and ok
         if compiled:
             ok = run(name + "-tests", [str(out / (name + "-tests")), "--nocapture", "--test-threads=1"]) and ok
     source = str(root / rel / "logging/probe.rs")
-    compiled = run("logging-metrics-compile", ["rustc", "--edition=2024", "-A", "dead_code", source, "-o", str(out / "logging-metrics")])
+    compiled = run("logging-metrics-compile", ["rustc", "--edition=2024", *feature_flags, "-A", "dead_code", source, "-o", str(out / "logging-metrics")])
     ok = compiled and ok
     if compiled:
         ok = run("logging-metrics", [str(out / "logging-metrics")]) and ok
     source = str(root / rel / "policy-store/main.rs")
     ok = run("policy-store-format", ["rustfmt", "--edition", "2024", "--check", source]) and ok
-    compiled = run("policy-store-test-compile", ["rustc", "--edition=2024", "-D", "warnings", "--test", source, "-o", str(out / "policy-store-tests")])
+    compiled = run("policy-store-test-compile", ["rustc", "--edition=2024", *feature_flags, "-D", "warnings", "--test", source, "-o", str(out / "policy-store-tests")])
     ok = compiled and ok
     if compiled:
         ok = run("policy-store-tests", [str(out / "policy-store-tests"), "--nocapture", "--test-threads=2"]) and ok
@@ -95,7 +102,7 @@ def main():
         if counts:
             report["integrated_crash_exits"] = dict(zip(("commit", "recovery"), map(int, counts[-1])))
         ok = bool(samples) and bool(counts) and ok
-    compiled = run("policy-store-cli-compile", ["rustc", "--edition=2024", "-O", "-D", "warnings", source, "-o", str(out / "policy-store")])
+    compiled = run("policy-store-cli-compile", ["rustc", "--edition=2024", *feature_flags, "-O", "-D", "warnings", source, "-o", str(out / "policy-store")])
     ok = compiled and ok
     if compiled:
         for logging in ("zero", "redo", "undo"):
@@ -119,6 +126,12 @@ def main():
                 ok = int(row["resident_entries"]) == (0 if row["object_table"] == "off" else 2) and ok
                 if row["phase"] == "commit":
                     ok = (int(row["value_log_bytes"]) == 0 if row["logging"] == "zero" else int(row["value_log_bytes"]) > 0) and ok
+    ok = run("feature-matrix", [sys.executable, str(root / rel / "policy-store/feature_matrix.py"), "--output-dir", str(out / "features")]) and ok
+    matrix_report = out / "features/report.json"
+    if matrix_report.exists():
+        matrix = json.loads(matrix_report.read_text())
+        report["feature_matrix"] = {"report_sha256": digest(matrix_report.read_bytes()), "matched": matrix["matched"], "profiles": len(matrix["profiles"]), "refusals": len(matrix["refusals"]), "history_checks": len(matrix["history_checks"])}
+        ok = matrix["matched"] and ok
     ok = run("tla", [sys.executable, str(root / rel / "models/check.py"), "--output-dir", str(out / "tla"), "--jar", str(out / "tla2tools.jar")]) and ok
     model_report = out / "tla/report.json"
     if model_report.exists():

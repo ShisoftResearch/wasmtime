@@ -1,5 +1,6 @@
 //! File-backed research harness. This is not a Wasmtime configuration API.
 mod engine;
+mod features;
 mod finder;
 mod types;
 
@@ -35,9 +36,11 @@ struct PolicyStore {
 
 impl PolicyStore {
     fn attach(disk: DiskStore, logging: LogMode, table: TableMode) -> Result<Self> {
+        logging.ensure_compiled()?;
+        table.ensure_compiled()?;
         let mut result = Self {
             disk,
-            finder: ObjectFinder::new(table),
+            finder: ObjectFinder::new(table)?,
             logging,
             ready: false,
         };
@@ -47,10 +50,14 @@ impl PolicyStore {
     }
 
     fn create(path: &Path, logging: LogMode, table: TableMode) -> Result<Self> {
+        logging.ensure_compiled()?;
+        table.ensure_compiled()?;
         Self::attach(DiskStore::create(path, &INITIAL)?, logging, table)
     }
 
     fn open(path: &Path, logging: LogMode, table: TableMode) -> Result<Self> {
+        logging.ensure_compiled()?;
+        table.ensure_compiled()?;
         Self::attach(DiskStore::open(path)?, logging, table)
     }
 
@@ -93,6 +100,7 @@ impl PolicyStore {
 
     fn set_logging(&mut self, mode: LogMode) -> Result<()> {
         self.check_ready()?;
+        mode.ensure_compiled()?;
         self.logging = mode;
         Ok(())
     }
@@ -150,8 +158,8 @@ fn compare(path: &Path, transactions: usize, lookups: usize) -> Result<()> {
     println!(
         "phase,logging,object_table,operations,elapsed_ns,data_bytes,value_log_bytes,metadata_log_bytes,syncs,read_bytes,scanned_records,finder_candidates,direct_reads,resident_entries"
     );
-    for logging in [LogMode::Zero, LogMode::Redo, LogMode::Undo] {
-        for table in [TableMode::On, TableMode::Off] {
+    for &logging in LogMode::compiled() {
+        for &table in TableMode::compiled() {
             let path = path.join(format!("{}-{}", logging.name(), table.name()));
             let mut store = PolicyStore::create(&path, logging, table)?;
             let cut = store.disk.capture_e()?;
@@ -224,16 +232,30 @@ fn compare(path: &Path, transactions: usize, lookups: usize) -> Result<()> {
     Ok(())
 }
 
+fn preferred_scan_table() -> TableMode {
+    *TableMode::compiled()
+        .last()
+        .expect("compiled finding policy")
+}
+
+fn table_schedule(initial: TableMode) -> Vec<TableMode> {
+    if TableMode::compiled().len() == 2 {
+        vec![
+            initial,
+            TableMode::Off,
+            TableMode::On,
+            TableMode::Off,
+            TableMode::On,
+        ]
+    } else {
+        vec![initial; 5]
+    }
+}
+
 fn demo(path: &Path, logging: LogMode, table: TableMode) -> Result<()> {
     let mut store = PolicyStore::create(path, logging, table)?;
     let cut = store.disk.capture_e()?;
-    for mode in [
-        table,
-        TableMode::Off,
-        TableMode::On,
-        TableMode::Off,
-        TableMode::On,
-    ] {
+    for mode in table_schedule(table) {
         store.set_table(mode)?;
         store.transfer(1)?;
         let values = store.values()?;
@@ -244,7 +266,7 @@ fn demo(path: &Path, logging: LogMode, table: TableMode) -> Result<()> {
             store.finder.resident_entries()
         );
     }
-    for mode in [LogMode::Zero, LogMode::Redo, LogMode::Undo] {
+    for &mode in LogMode::compiled() {
         store.set_logging(mode)?;
         let before = store.values()?;
         store.abort(&[(1, [999, 2]), (2, [999, 1])])?;
@@ -255,11 +277,15 @@ fn demo(path: &Path, logging: LogMode, table: TableMode) -> Result<()> {
     }
     let expected = store.values()?;
     drop(store);
-    let mut reopened = PolicyStore::open(path, LogMode::Zero, TableMode::Off)?;
+    let mut reopened =
+        PolicyStore::open(path, LogMode::default_for_build(), preferred_scan_table())?;
     if reopened.values()? != expected || reopened.disk.read_e(cut, 1)? != Some(INITIAL[0]) {
         return Err(invalid("reopen mismatch"));
     }
-    println!("mixed-policy recovery values={expected:?}; retained E unchanged; object-table=off");
+    println!(
+        "compiled-policy recovery values={expected:?}; retained E unchanged; object-table={}",
+        preferred_scan_table().name()
+    );
     Ok(())
 }
 
@@ -296,13 +322,29 @@ fn fixed_run(path: &Path, logging: LogMode, table: TableMode, transactions: usiz
 
 fn run() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    if args.as_slice() == ["policies"] {
+        println!(
+            "logging={}; object-table={}",
+            LogMode::compiled()
+                .iter()
+                .map(|m| m.name())
+                .collect::<Vec<_>>()
+                .join(","),
+            TableMode::compiled()
+                .iter()
+                .map(|m| m.name())
+                .collect::<Vec<_>>()
+                .join(",")
+        );
+        return Ok(());
+    }
     if args.len() < 2 {
         return Err(invalid(
             "usage: policy-store run|demo NEW_DIR [--logging zero|redo|undo] [--object-table on|off]; run also accepts --transactions N; compare NEW_DIR [--transactions N] [--lookups N]",
         ));
     }
-    let mut logging = LogMode::Zero;
-    let mut table = TableMode::On;
+    let mut logging = LogMode::default_for_build();
+    let mut table = TableMode::default_for_build();
     let mut transactions = 8usize;
     let mut lookups = 100usize;
     for pair in args[2..].chunks(2) {
@@ -311,7 +353,7 @@ fn run() -> Result<()> {
         }
         match (args[0].as_str(), pair[0].as_str()) {
             ("demo" | "run", "--logging") => logging = LogMode::parse(&pair[1])?,
-            ("demo" | "run", "--object-table") => table = TableMode::parse(&pair[1])?,
+            ("demo" | "run" | "inspect", "--object-table") => table = TableMode::parse(&pair[1])?,
             ("compare" | "run", "--transactions") => {
                 transactions = pair[1]
                     .parse()
@@ -331,6 +373,16 @@ fn run() -> Result<()> {
         ));
     }
     match args[0].as_str() {
+        "inspect" => {
+            let mut store = PolicyStore::open(Path::new(&args[1]), logging, table)?;
+            let values = store.values()?;
+            println!(
+                "object-table={} resident-entries={} values={values:?}",
+                table.name(),
+                store.finder.resident_entries()
+            );
+            Ok(())
+        }
         "demo" => demo(Path::new(&args[1]), logging, table),
         "run" => fixed_run(Path::new(&args[1]), logging, table, transactions),
         "compare" => compare(Path::new(&args[1]), transactions, lookups),

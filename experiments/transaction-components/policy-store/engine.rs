@@ -5,6 +5,23 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::Path;
 
+#[path = "engine/logging/mod.rs"]
+mod logging;
+use logging::LoggingPolicy;
+
+fn images_complete(t: &Transaction) -> Result<bool> {
+    if t.id == 0 {
+        return Ok(t.targets.iter().all(|x| x.image.is_none()));
+    }
+    Ok(logging::select(t.mode)?.images_complete(&t.targets))
+}
+fn valid_image(s: &DiskStore, tx: u64, mode: LogMode, x: &Target, r: Record) -> Result<bool> {
+    if tx == 0 {
+        return Ok(false);
+    }
+    Ok(logging::select(mode)?.valid_image(s, tx, x, r))
+}
+
 const SIZE: u64 = 80;
 const HOME: [u8; 8] = *b"PSTOREH3";
 const JOURNAL: [u8; 8] = *b"PSTOREJ3";
@@ -304,82 +321,19 @@ impl DiskStore {
         self.transact(m, updates, false)
     }
     fn transact(&mut self, m: LogMode, updates: &[(u64, [u64; 2])], accept: bool) -> Result<()> {
+        m.ensure_compiled()?;
+        let policy = logging::select(m)?;
         let old = self.targets(updates)?;
         let tx = self.next_tx;
         self.next_tx = tx
             .checked_add(1)
             .ok_or_else(|| invalid("transaction IDs exhausted"))?;
         self.quarantined = true;
-        let result = (|| {
-            self.append(
-                [BEGIN, tx, mode_word(m), old.len() as u64, 0, 0, 0, 0],
-                false,
-            )?;
-            let mut targets = Vec::new();
-            let base = self.data.metadata()?.len();
-            for (i, c) in old.iter().enumerate() {
-                let off = if m == LogMode::Undo {
-                    c.offset
-                } else {
-                    base + (i as u64) * SIZE
-                };
-                let new = Record {
-                    id: c.record.id,
-                    version: c.record.version + 1,
-                    tx,
-                    fields: updates[i].1,
-                };
-                self.append([TARGET, tx, off, new.id, new.version, 0, 0, 0], false)?;
-                if m != LogMode::Zero {
-                    let r = if m == LogMode::Undo { c.record } else { new };
-                    self.append(
-                        [
-                            IMAGE,
-                            tx,
-                            off,
-                            r.id,
-                            r.version,
-                            r.tx,
-                            r.fields[0],
-                            r.fields[1],
-                        ],
-                        true,
-                    )?;
-                }
-                targets.push((off, new));
-            }
-            // Undo images must all be durable before the first overwrite.
-            // Redo images must be durable before the accepted decision.
-            self.sync(true)?;
-            if m != LogMode::Redo {
-                for (off, r) in &targets {
-                    self.write_home(*off, *r)?;
-                }
-                self.sync(false)?;
-            }
-            if accept {
-                self.append([COMMIT, tx, 0, 0, 0, 0, 0, 0], false)?;
-                self.sync(true)?;
-                if m == LogMode::Redo {
-                    for (off, r) in &targets {
-                        self.write_home(*off, *r)?;
-                    }
-                    self.sync(false)?;
-                }
-            } else if m == LogMode::Undo {
-                for c in &old {
-                    self.write_home(c.offset, c.record)?;
-                }
-                self.sync(false)?;
-            }
-            self.append([DONE, tx, 0, 0, 0, 0, 0, 0], false)?;
-            self.sync(true)?;
+        let result = policy.transact(self, tx, &old, updates, accept);
+        if result.is_ok() {
             if accept {
                 self.accepted.insert(tx);
             }
-            Ok(())
-        })();
-        if result.is_ok() {
             self.quarantined = false;
         }
         result
@@ -387,13 +341,8 @@ impl DiskStore {
     fn recover(&mut self) -> Result<()> {
         let len = self.journal.metadata()?.len();
         let complete = len / SIZE * SIZE;
-        // Only an incomplete frame is a discardable tail. A complete bad checksum
-        // or semantic inconsistency fails closed, even at EOF.
-        if len != complete {
-            self.journal.set_len(complete)?;
-            self.step();
-            self.sync(true)?;
-        }
+        // Validate the complete prefix before changing files. Availability uses
+        // this existing pass; it does not require a second journal scan.
         let mut active: Option<Transaction> = None;
         let mut snapshot: Option<(u64, u64, u64)> = None; // cut, start, rows
         let mut off = 0;
@@ -401,6 +350,14 @@ impl DiskStore {
             let w = self.read_frame(true, off)?;
             match w[0] {
                 BEGIN => {
+                    let selected_mode = mode(w[2])?;
+                    if w[1] == 0 {
+                        if off != 0 || selected_mode != LogMode::Zero {
+                            return Err(invalid("invalid initialization begin"));
+                        }
+                    } else {
+                        selected_mode.ensure_compiled()?;
+                    }
                     if active.is_some()
                         || snapshot.is_some()
                         || w[1] != self.next_tx
@@ -413,7 +370,7 @@ impl DiskStore {
                         .ok_or_else(|| invalid("transaction overflow"))?;
                     active = Some(Transaction {
                         id: w[1],
-                        mode: mode(w[2])?,
+                        mode: selected_mode,
                         count: w[3],
                         targets: Vec::new(),
                         committed: false,
@@ -427,10 +384,10 @@ impl DiskStore {
                         || t.committed
                         || t.targets.len() as u64 >= t.count
                         || w[2] % SIZE != 0
+                        || (t.id == 0 && w[2] != t.targets.len() as u64 * SIZE)
                         || w[5..].iter().any(|x| *x != 0)
                         || t.targets.iter().any(|x| x.id == w[3] || x.offset == w[2])
-                        || (t.mode != LogMode::Zero
-                            && t.targets.last().is_some_and(|x| x.image.is_none()))
+                        || !images_complete(t)?
                     {
                         return Err(invalid("invalid target"));
                     }
@@ -452,14 +409,10 @@ impl DiskStore {
                     let r = record(&w[3..]);
                     if t.id != w[1]
                         || t.committed
-                        || t.mode == LogMode::Zero
                         || x.offset != w[2]
                         || x.id != r.id
                         || x.image.is_some()
-                        || (t.mode == LogMode::Redo && (r.tx != t.id || r.version != x.version))
-                        || (t.mode == LogMode::Undo
-                            && (r.version.checked_add(1) != Some(x.version)
-                                || !self.accepted.contains(&r.tx)))
+                        || !valid_image(self, t.id, t.mode, x, r)?
                     {
                         return Err(invalid("invalid value image"));
                     }
@@ -473,19 +426,13 @@ impl DiskStore {
                         return Err(invalid("invalid decision"));
                     }
                     if w[0] == COMMIT {
-                        if t.committed
-                            || t.targets.len() as u64 != t.count
-                            || (t.mode != LogMode::Zero
-                                && t.targets.iter().any(|x| x.image.is_none()))
+                        if t.committed || t.targets.len() as u64 != t.count || !images_complete(t)?
                         {
                             return Err(invalid("incomplete committed transaction"));
                         }
                         t.committed = true;
                     } else {
-                        if t.targets.len() as u64 != t.count
-                            || (t.mode != LogMode::Zero
-                                && t.targets.iter().any(|x| x.image.is_none()))
-                        {
+                        if t.targets.len() as u64 != t.count || !images_complete(t)? {
                             return Err(invalid("incomplete finished transaction"));
                         }
                         let t = active.take().unwrap();
@@ -528,6 +475,14 @@ impl DiskStore {
                 _ => return Err(invalid("unknown journal record")),
             }
             off += SIZE;
+        }
+        // Only an incomplete frame is a discardable tail. Validation above has
+        // checked all recorded user policies, including finished transactions,
+        // before any truncation or repair. Complete malformed records fail.
+        if len != complete {
+            self.journal.set_len(complete)?;
+            self.step();
+            self.sync(true)?;
         }
         if let Some((cut, start, _)) = snapshot {
             self.journal.set_len(start)?;
@@ -587,37 +542,20 @@ impl DiskStore {
         Ok(())
     }
     fn repair(&mut self, t: &Transaction) -> Result<()> {
-        if t.committed {
-            for x in &t.targets {
-                if t.mode == LogMode::Redo {
-                    self.write_home(
-                        x.offset,
-                        x.image.ok_or_else(|| invalid("missing redo image"))?,
-                    )?;
-                } else {
-                    let r = record(&self.read_frame(false, x.offset)?);
-                    if r.id != x.id || r.version != x.version || r.tx != t.id {
-                        return Err(invalid("accepted transaction missing home data"));
-                    }
-                }
-            }
-            if t.mode == LogMode::Redo {
-                self.sync(false)?;
-            }
-        } else if t.mode == LogMode::Undo {
-            for x in &t.targets {
-                if let Some(r) = x.image {
-                    self.write_home(x.offset, r)?;
-                }
-            }
-            self.sync(false)?;
-        } else if let Some(x) = t.targets.first() {
-            // Zero/redo allocations are a contiguous append suffix. Undo alone
-            // modifies existing slots; an unaccepted suffix is disposable.
-            if x.offset < self.data.metadata()?.len() {
-                self.data.set_len(x.offset)?;
-                self.step();
-                self.sync(false)?;
+        if t.id == 0 {
+            return self.repair_initialization(t);
+        }
+        logging::select(t.mode)?.repair(self, t)
+    }
+    // Bootstrap is common initialization, never a call into the zero policy.
+    fn repair_initialization(&mut self, t: &Transaction) -> Result<()> {
+        if !t.committed {
+            return Err(invalid("initialization was not accepted"));
+        }
+        for x in &t.targets {
+            let r = record(&self.read_frame(false, x.offset)?);
+            if r.id != x.id || r.version != x.version || r.tx != 0 {
+                return Err(invalid("accepted initialization missing home data"));
             }
         }
         Ok(())
@@ -819,11 +757,95 @@ mod tests {
         assert_eq!(s.read_e(1, 2).unwrap().unwrap().fields, [200, 1]);
     }
     #[test]
+    fn unavailable_modes_reject_api_and_complete_history_before_mutation() {
+        for m in [LogMode::Zero, LogMode::Redo, LogMode::Undo] {
+            if LogMode::compiled().contains(&m) {
+                continue;
+            }
+            let dir = Temp::new();
+            let mut s = DiskStore::create(&dir.0, &initial()).unwrap();
+            let before_home = fs::read(dir.0.join("home.v3")).unwrap();
+            let before_journal = fs::read(dir.0.join("journal.v3")).unwrap();
+            let next_tx = s.next_tx;
+            for accept in [false, true] {
+                let err = s.transact(m, &[(1, [101, 3])], accept).unwrap_err();
+                assert!(err.to_string().contains("not compiled"));
+                assert_eq!(s.next_tx, next_tx);
+                assert!(s.quiescent());
+                assert_eq!(fs::read(dir.0.join("home.v3")).unwrap(), before_home);
+                assert_eq!(fs::read(dir.0.join("journal.v3")).unwrap(), before_journal);
+            }
+            drop(s);
+            // Empty user transactions exercise mode availability independently
+            // of value-image rules, for both finished and unfinished histories.
+            for finished in [false, true] {
+                for committed in [false, true] {
+                    let history = dir.copy();
+                    let mut j = OpenOptions::new()
+                        .append(true)
+                        .open(history.0.join("journal.v3"))
+                        .unwrap();
+                    j.write_all(&frame(JOURNAL, [BEGIN, 1, mode_word(m), 0, 0, 0, 0, 0]))
+                        .unwrap();
+                    if committed {
+                        j.write_all(&frame(JOURNAL, [COMMIT, 1, 0, 0, 0, 0, 0, 0]))
+                            .unwrap();
+                    }
+                    if finished {
+                        j.write_all(&frame(JOURNAL, [DONE, 1, 0, 0, 0, 0, 0, 0]))
+                            .unwrap();
+                        // A subsequent available unfinished transaction must not
+                        // hide the disabled mode in the finished prefix.
+                        j.write_all(&frame(
+                            JOURNAL,
+                            [
+                                BEGIN,
+                                2,
+                                mode_word(LogMode::default_for_build()),
+                                0,
+                                0,
+                                0,
+                                0,
+                                0,
+                            ],
+                        ))
+                        .unwrap();
+                    }
+                    j.write_all(b"partial tail must survive rejection").unwrap();
+                    drop(j);
+                    let before = fs::read(history.0.join("journal.v3")).unwrap();
+                    let err = DiskStore::open(&history.0).err().unwrap();
+                    assert!(err.to_string().contains("not compiled"));
+                    assert_eq!(fs::read(history.0.join("journal.v3")).unwrap(), before);
+                    assert_eq!(fs::read(history.0.join("home.v3")).unwrap(), before_home);
+                }
+            }
+        }
+    }
+    #[test]
+    fn initialization_cannot_masquerade_as_an_uncompiled_user_policy() {
+        let dir = Temp::new();
+        drop(DiskStore::create(&dir.0, &initial()).unwrap());
+        for m in [LogMode::Redo, LogMode::Undo] {
+            let copy = dir.copy();
+            let mut j = OpenOptions::new()
+                .write(true)
+                .open(copy.0.join("journal.v3"))
+                .unwrap();
+            j.write_all(&frame(JOURNAL, [BEGIN, 0, mode_word(m), 2, 0, 0, 0, 0]))
+                .unwrap();
+            drop(j);
+            let before = fs::read(copy.0.join("journal.v3")).unwrap();
+            assert!(DiskStore::open(&copy.0).is_err());
+            assert_eq!(fs::read(copy.0.join("journal.v3")).unwrap(), before);
+        }
+    }
+    #[test]
     fn mixed_modes_snapshots_and_accounting() {
         let dir = Temp::new();
         let mut s = DiskStore::create(&dir.0, &initial()).unwrap();
         assert_eq!(s.capture_e().unwrap(), 1);
-        for m in [LogMode::Zero, LogMode::Redo, LogMode::Undo] {
+        for &m in LogMode::compiled() {
             s.reset_stats();
             s.commit(m, &[(1, [101, 3]), (2, [201, 4])]).unwrap();
             assert_eq!(
@@ -841,9 +863,12 @@ mod tests {
         let cut = s.capture_e().unwrap();
         assert_eq!(s.read_e(cut, 1).unwrap().unwrap().fields, [101, 3]);
         assert!(s.read_e(cut, 999).unwrap().is_none());
-        assert!(s.commit(LogMode::Zero, &[(9, [0, 0])]).is_err());
         assert!(
-            s.commit(LogMode::Undo, &[(1, [0, 0]), (1, [0, 0])])
+            s.commit(LogMode::default_for_build(), &[(9, [0, 0])])
+                .is_err()
+        );
+        assert!(
+            s.commit(LogMode::default_for_build(), &[(1, [0, 0]), (1, [0, 0])])
                 .is_err()
         );
         assert!(s.quiescent());
@@ -852,7 +877,8 @@ mod tests {
     fn partial_tail_and_missing_committed_data() {
         let dir = Temp::new();
         let mut s = DiskStore::create(&dir.0, &initial()).unwrap();
-        s.commit(LogMode::Zero, &[(1, [101, 3])]).unwrap();
+        s.commit(LogMode::default_for_build(), &[(1, [101, 3])])
+            .unwrap();
         drop(s);
         OpenOptions::new()
             .append(true)
@@ -880,6 +906,7 @@ mod tests {
         assert!(DiskStore::open(&dir.0).is_err());
     }
     #[test]
+    #[cfg(feature = "logging-undo")]
     fn torn_undo_home_is_restored_and_read_failure_quarantines() {
         let dir = Temp::new();
         let mut s = DiskStore::create(&dir.0, &initial()).unwrap();
@@ -911,7 +938,7 @@ mod tests {
         s.data.write_all(b"corruption").unwrap();
         assert!(s.read_at(0).is_err());
         assert!(!s.quiescent());
-        assert!(s.abort(LogMode::Zero, &[]).is_err());
+        assert!(s.abort(LogMode::default_for_build(), &[]).is_err());
         assert!(s.capture_e().is_err());
     }
     // Dedicated subprocess entry: exit(86) must never terminate the test runner.
@@ -959,8 +986,11 @@ mod tests {
         let baseline = Temp::new();
         let mut s = DiskStore::create(&baseline.0, &initial()).unwrap();
         assert_eq!(s.capture_e().unwrap(), 1);
-        s.commit(LogMode::Undo, &[(1, [101, 3]), (2, [201, 4])])
-            .unwrap();
+        s.commit(
+            LogMode::default_for_build(),
+            &[(1, [101, 3]), (2, [201, 4])],
+        )
+        .unwrap();
         let expected = [
             s.winner(1).unwrap().unwrap().record,
             s.winner(2).unwrap().unwrap().record,
@@ -974,7 +1004,7 @@ mod tests {
         drop(s);
         for n in 1..=steps {
             let crashed = baseline.copy();
-            child(&crashed, LogMode::Undo, "capture", n);
+            child(&crashed, LogMode::default_for_build(), "capture", n);
             let probe = crashed.copy();
             let mut s = DiskStore::open(&probe.0).unwrap();
             let repair_steps = s.stats().steps;
@@ -984,7 +1014,7 @@ mod tests {
             for r in 0..=repair_steps {
                 let interrupted = crashed.copy();
                 if r > 0 {
-                    child(&interrupted, LogMode::Undo, "recover", r);
+                    child(&interrupted, LogMode::default_for_build(), "recover", r);
                 }
                 let mut s = DiskStore::open(&interrupted.0).unwrap();
                 check(&mut s, true); // Existing E and live values survive.
@@ -997,8 +1027,11 @@ mod tests {
                 }
                 let next = s.capture_e().unwrap();
                 assert_eq!(next, if published { 3 } else { 2 });
-                s.commit(LogMode::Undo, &[(1, [999, 9]), (2, [888, 8])])
-                    .unwrap();
+                s.commit(
+                    LogMode::default_for_build(),
+                    &[(1, [999, 9]), (2, [888, 8])],
+                )
+                .unwrap();
                 drop(s);
                 let mut s = DiskStore::open(&interrupted.0).unwrap();
                 for record in expected {
@@ -1012,7 +1045,7 @@ mod tests {
     }
     #[test]
     fn every_write_sync_crash_and_repeated_recovery() {
-        for m in [LogMode::Zero, LogMode::Redo, LogMode::Undo] {
+        for &m in LogMode::compiled() {
             for phase in ["commit", "abort"] {
                 let baseline = Temp::new();
                 let mut s = DiskStore::create(&baseline.0, &initial()).unwrap();

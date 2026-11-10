@@ -17,11 +17,36 @@ pub enum LogMode {
 
 impl LogMode {
     pub fn parse(value: &str) -> Result<Self> {
-        match value {
-            "zero" => Ok(Self::Zero),
-            "redo" => Ok(Self::Redo),
-            "undo" => Ok(Self::Undo),
-            _ => Err(invalid("logging must be zero, redo or undo")),
+        let mode = match value {
+            "zero" => Self::Zero,
+            "redo" => Self::Redo,
+            "undo" => Self::Undo,
+            _ => return Err(invalid("logging must be zero, redo or undo")),
+        };
+        mode.ensure_compiled()?;
+        Ok(mode)
+    }
+
+    pub const fn compiled() -> &'static [Self] {
+        &[
+            #[cfg(feature = "logging-zero")]
+            Self::Zero,
+            #[cfg(feature = "logging-redo")]
+            Self::Redo,
+            #[cfg(feature = "logging-undo")]
+            Self::Undo,
+        ]
+    }
+
+    pub fn default_for_build() -> Self {
+        Self::compiled()[0]
+    }
+
+    pub fn ensure_compiled(self) -> Result<()> {
+        if Self::compiled().contains(&self) {
+            Ok(())
+        } else {
+            Err(invalid("logging policy is not compiled into this build"))
         }
     }
 
@@ -42,10 +67,35 @@ pub enum TableMode {
 
 impl TableMode {
     pub fn parse(value: &str) -> Result<Self> {
-        match value {
-            "on" => Ok(Self::On),
-            "off" => Ok(Self::Off),
-            _ => Err(invalid("object-table must be on or off")),
+        let mode = match value {
+            "on" => Self::On,
+            "off" => Self::Off,
+            _ => return Err(invalid("object-table must be on or off")),
+        };
+        mode.ensure_compiled()?;
+        Ok(mode)
+    }
+
+    pub const fn compiled() -> &'static [Self] {
+        &[
+            #[cfg(feature = "object-table-indexed")]
+            Self::On,
+            #[cfg(feature = "object-table-scan")]
+            Self::Off,
+        ]
+    }
+
+    pub fn default_for_build() -> Self {
+        Self::compiled()[0]
+    }
+
+    pub fn ensure_compiled(self) -> Result<()> {
+        if Self::compiled().contains(&self) {
+            Ok(())
+        } else {
+            Err(invalid(
+                "object-finding policy is not compiled into this build",
+            ))
         }
     }
 

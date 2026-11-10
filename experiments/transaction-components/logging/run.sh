@@ -5,7 +5,11 @@ trap 'rm -f ./probe-tests ./probe-bin' EXIT
 set -x
 rustc --version
 rustfmt --check probe.rs
-rustc --edition=2021 -D warnings --test probe.rs -o probe-tests
+compile() {
+    rustc --edition=2024 --cfg 'feature="comparison"' \
+      --cfg 'feature="encoding-whole"' --cfg 'feature="encoding-delta"' "$@"
+}
+compile -D warnings --test probe.rs -o probe-tests
 ./probe-tests --nocapture --test-threads=1
-rustc --edition=2021 -A dead_code probe.rs -o probe-bin
+compile -A dead_code probe.rs -o probe-bin
 ./probe-bin

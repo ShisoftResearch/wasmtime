@@ -1,7 +1,14 @@
-//! Switchable RAM finder for the isolated policy-store experiment.
-use std::collections::BTreeMap;
-
+//! Compile-time selectable RAM finder for the isolated policy-store experiment.
 use super::types::{Candidate, ObjectSource, Record, Result, TableMode, invalid};
+
+#[cfg(feature = "object-table-indexed")]
+#[path = "finder/indexed.rs"]
+mod indexed;
+#[cfg(feature = "object-table-scan")]
+#[path = "finder/scan.rs"]
+mod scan;
+#[path = "finder/stream_selection.rs"]
+mod stream_selection;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct FinderStats {
@@ -9,9 +16,15 @@ pub struct FinderStats {
     pub direct_reads: u64,
 }
 
+enum Policy {
+    #[cfg(feature = "object-table-indexed")]
+    Indexed(indexed::Indexed),
+    #[cfg(feature = "object-table-scan")]
+    Scan(scan::Scan),
+}
+
 pub struct ObjectFinder {
-    // None is the entire Off state: no retained object inventory.
-    table: Option<BTreeMap<u64, Candidate>>,
+    policy: Policy,
     stats: FinderStats,
     #[cfg(test)]
     fail_refresh_once: bool,
@@ -24,29 +37,54 @@ fn require_quiescent(source: &impl ObjectSource) -> Result<()> {
     Ok(())
 }
 
+fn validate(
+    source: &mut impl ObjectSource,
+    stats: &mut FinderStats,
+    candidate: Candidate,
+) -> Result<Record> {
+    stats.direct_reads = stats.direct_reads.saturating_add(1);
+    let record = source.read_at(candidate.offset)?;
+    if record != candidate.record {
+        return Err(invalid("stale or inconsistent object descriptor"));
+    }
+    Ok(record)
+}
+
 impl ObjectFinder {
-    pub fn new(mode: TableMode) -> Self {
-        Self {
-            table: match mode {
-                TableMode::On => Some(BTreeMap::new()),
-                TableMode::Off => None,
-            },
+    pub fn new(mode: TableMode) -> Result<Self> {
+        mode.ensure_compiled()?;
+        let policy = match mode {
+            #[cfg(feature = "object-table-indexed")]
+            TableMode::On => Policy::Indexed(indexed::Indexed::default()),
+            #[cfg(feature = "object-table-scan")]
+            TableMode::Off => Policy::Scan(scan::Scan),
+            #[allow(unreachable_patterns)]
+            _ => return Err(invalid("object finder policy is not compiled")),
+        };
+        Ok(Self {
+            policy,
             stats: FinderStats::default(),
             #[cfg(test)]
             fail_refresh_once: false,
-        }
+        })
     }
 
     pub fn mode(&self) -> TableMode {
-        if self.table.is_some() {
-            TableMode::On
-        } else {
-            TableMode::Off
+        match &self.policy {
+            #[cfg(feature = "object-table-indexed")]
+            Policy::Indexed(_) => TableMode::On,
+            #[cfg(feature = "object-table-scan")]
+            Policy::Scan(_) => TableMode::Off,
         }
     }
 
     pub fn resident_entries(&self) -> usize {
-        self.table.as_ref().map_or(0, BTreeMap::len)
+        match &self.policy {
+            #[cfg(feature = "object-table-indexed")]
+            Policy::Indexed(policy) => policy.resident_entries(),
+            #[cfg(feature = "object-table-scan")]
+            Policy::Scan(_) => 0,
+        }
     }
 
     pub fn stats(&self) -> FinderStats {
@@ -57,14 +95,17 @@ impl ObjectFinder {
     }
 
     pub fn set_mode(&mut self, source: &mut impl ObjectSource, mode: TableMode) -> Result<()> {
+        mode.ensure_compiled()?;
         require_quiescent(source)?;
-        match mode {
-            TableMode::Off => self.table = None,
-            TableMode::On => {
-                let table = self.build(source)?;
-                self.table = Some(table);
-            }
-        }
+        let policy = match mode {
+            #[cfg(feature = "object-table-indexed")]
+            TableMode::On => Policy::Indexed(indexed::Indexed::build(source, &mut self.stats)?),
+            #[cfg(feature = "object-table-scan")]
+            TableMode::Off => Policy::Scan(scan::Scan),
+            #[allow(unreachable_patterns)]
+            _ => return Err(invalid("object finder policy is not compiled")),
+        };
+        self.policy = policy;
         Ok(())
     }
 
@@ -83,94 +124,26 @@ impl ObjectFinder {
 
     pub fn lookup(&mut self, source: &mut impl ObjectSource, id: u64) -> Result<Option<Record>> {
         require_quiescent(source)?;
-        let candidate = match &self.table {
-            Some(table) => table.get(&id).copied(),
-            None => self.streaming_best(source, id)?,
+        let candidate = match &self.policy {
+            #[cfg(feature = "object-table-indexed")]
+            Policy::Indexed(policy) => policy.lookup(id),
+            #[cfg(feature = "object-table-scan")]
+            Policy::Scan(policy) => policy.lookup(source, &mut self.stats, id)?,
         };
         candidate
-            .map(|candidate| self.validate(source, candidate))
+            .map(|candidate| validate(source, &mut self.stats, candidate))
             .transpose()
-    }
-
-    fn validate(&mut self, source: &mut impl ObjectSource, candidate: Candidate) -> Result<Record> {
-        self.stats.direct_reads = self.stats.direct_reads.saturating_add(1);
-        let record = source.read_at(candidate.offset)?;
-        if record != candidate.record {
-            return Err(invalid("stale or inconsistent object descriptor"));
-        }
-        Ok(record)
-    }
-
-    fn build(&mut self, source: &mut impl ObjectSource) -> Result<BTreeMap<u64, Candidate>> {
-        let mut table = BTreeMap::<u64, Candidate>::new();
-        source.scan(&mut |candidate| {
-            self.stats.scanned_candidates = self.stats.scanned_candidates.saturating_add(1);
-            let slot = table.entry(candidate.record.id).or_insert(candidate);
-            if candidate.record.version > slot.record.version {
-                *slot = candidate;
-            }
-            Ok(())
-        })?;
-        for (&id, slot) in &mut table {
-            // Validate ties at the final maximum, independent of scan order.
-            *slot = self
-                .streaming_best(source, id)?
-                .ok_or_else(|| invalid("object disappeared during table construction"))?;
-            self.validate(source, *slot)?;
-        }
-        Ok(table)
-    }
-
-    fn streaming_best(
-        &mut self,
-        source: &mut impl ObjectSource,
-        id: u64,
-    ) -> Result<Option<Candidate>> {
-        let mut maximum: Option<u64> = None;
-        source.scan(&mut |candidate| {
-            self.stats.scanned_candidates = self.stats.scanned_candidates.saturating_add(1);
-            if candidate.record.id == id {
-                maximum = Some(maximum.map_or(candidate.record.version, |v| {
-                    v.max(candidate.record.version)
-                }));
-            }
-            Ok(())
-        })?;
-        let Some(version) = maximum else {
-            return Ok(None);
-        };
-        let mut best: Option<Candidate> = None;
-        source.scan(&mut |candidate| {
-            self.stats.scanned_candidates = self.stats.scanned_candidates.saturating_add(1);
-            if candidate.record.id != id || candidate.record.version != version {
-                return Ok(());
-            }
-            if let Some(previous) = best {
-                if candidate.record != previous.record {
-                    return Err(invalid("conflicting highest object versions"));
-                }
-                if candidate.offset < previous.offset {
-                    best = Some(candidate);
-                }
-            } else {
-                best = Some(candidate);
-            }
-            Ok(())
-        })?;
-        if best.is_none() {
-            return Err(invalid("selected version disappeared during scan"));
-        }
-        Ok(best)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::HashMap;
 
     struct Source {
         candidates: Vec<Candidate>,
-        disk: BTreeMap<u64, Record>,
+        disk: HashMap<u64, Record>,
         quiet: bool,
         fail_scan: bool,
     }
@@ -178,7 +151,7 @@ mod tests {
         fn new() -> Self {
             Self {
                 candidates: vec![],
-                disk: BTreeMap::new(),
+                disk: HashMap::new(),
                 quiet: true,
                 fail_scan: false,
             }
@@ -220,11 +193,11 @@ mod tests {
         let mut source = Source::new();
         source.add(u64::MAX, 1, 100);
         source.add(7, 1, 200);
-        let mut finder = ObjectFinder::new(TableMode::Off);
+        let mut finder = ObjectFinder::new(TableMode::default_for_build()).unwrap();
         assert_eq!(finder.stats(), FinderStats::default());
         for version in 2..8 {
             source.add(u64::MAX, version, version * 1000);
-            for mode in [TableMode::On, TableMode::Off, TableMode::On, TableMode::Off] {
+            for &mode in TableMode::compiled().iter().cycle().take(4) {
                 finder.set_mode(&mut source, mode).unwrap();
                 assert_eq!(
                     finder.resident_entries(),
@@ -241,11 +214,12 @@ mod tests {
         assert_eq!(finder.stats(), FinderStats::default());
     }
 
+    #[cfg(all(feature = "object-table-indexed", feature = "object-table-scan"))]
     #[test]
     fn counters_distinguish_direct_reads_from_streaming() {
         let mut source = Source::new();
         source.add(u64::MAX, 0, 10);
-        let mut finder = ObjectFinder::new(TableMode::On);
+        let mut finder = ObjectFinder::new(TableMode::On).unwrap();
         finder.refresh(&mut source).unwrap();
         finder.reset_stats();
         finder.lookup(&mut source, u64::MAX).unwrap();
@@ -276,13 +250,19 @@ mod tests {
     fn explicit_refresh_and_direct_validation() {
         let mut source = Source::new();
         source.add(1, 1, 10);
-        let mut finder = ObjectFinder::new(TableMode::On);
-        finder.refresh(&mut source).unwrap();
+        #[cfg(feature = "object-table-indexed")]
+        {
+            let mut finder = ObjectFinder::new(TableMode::On).unwrap();
+            finder.refresh(&mut source).unwrap();
+            source.add(1, 2, 20);
+            assert_eq!(finder.lookup(&mut source, 1).unwrap().unwrap().version, 1);
+            finder.refresh(&mut source).unwrap();
+            assert_eq!(finder.lookup(&mut source, 1).unwrap().unwrap().version, 2);
+        }
+        #[cfg(not(feature = "object-table-indexed"))]
         source.add(1, 2, 20);
-        assert_eq!(finder.lookup(&mut source, 1).unwrap().unwrap().version, 1);
-        finder.refresh(&mut source).unwrap();
-        assert_eq!(finder.lookup(&mut source, 1).unwrap().unwrap().version, 2);
-        for mode in [TableMode::On, TableMode::Off] {
+        for &mode in TableMode::compiled() {
+            let mut finder = ObjectFinder::new(mode).unwrap();
             finder.set_mode(&mut source, mode).unwrap();
             for field in 0..4 {
                 let original = source.disk[&20];
@@ -326,34 +306,37 @@ mod tests {
                 }
                 let originals = source.candidates.clone();
                 source.candidates = order.map(|i| originals[i]).to_vec();
-                let mut finder = ObjectFinder::new(TableMode::Off);
-                if obsolete {
-                    assert_eq!(finder.lookup(&mut source, 1).unwrap().unwrap().version, 2);
-                    finder.set_mode(&mut source, TableMode::On).unwrap();
-                    assert_eq!(finder.lookup(&mut source, 1).unwrap().unwrap().version, 2);
-                } else {
-                    assert!(finder.lookup(&mut source, 1).is_err());
-                    assert!(finder.set_mode(&mut source, TableMode::On).is_err());
-                    assert_eq!(finder.mode(), TableMode::Off);
+                for &mode in TableMode::compiled() {
+                    let mut finder = ObjectFinder::new(mode).unwrap();
+                    if obsolete {
+                        finder.refresh(&mut source).unwrap();
+                        assert_eq!(finder.lookup(&mut source, 1).unwrap().unwrap().version, 2);
+                    } else if mode == TableMode::On {
+                        assert!(finder.refresh(&mut source).is_err());
+                        assert_eq!(finder.resident_entries(), 0);
+                    } else {
+                        assert!(finder.lookup(&mut source, 1).is_err());
+                    }
                 }
             }
         }
         let mut source = Source::new();
         source.add(1, 1, 30);
         source.add(1, 1, 10);
-        for mode in [TableMode::Off, TableMode::On] {
-            let mut finder = ObjectFinder::new(mode);
+        for &mode in TableMode::compiled() {
+            let mut finder = ObjectFinder::new(mode).unwrap();
             finder.refresh(&mut source).unwrap();
             source.disk.remove(&30);
             assert!(finder.lookup(&mut source, 1).unwrap().is_some());
         }
     }
 
+    #[cfg(all(feature = "object-table-indexed", feature = "object-table-scan"))]
     #[test]
     fn failures_preserve_table_and_quiescence_is_required() {
         let mut source = Source::new();
         source.add(1, 1, 10);
-        let mut finder = ObjectFinder::new(TableMode::On);
+        let mut finder = ObjectFinder::new(TableMode::On).unwrap();
         finder.refresh(&mut source).unwrap();
         source.add(2, 1, 20);
         source.fail_scan = true;
@@ -375,5 +358,87 @@ mod tests {
             assert_eq!(finder.mode(), mode);
             source.quiet = true;
         }
+    }
+    #[test]
+    fn compiled_policies_counters_quiescence_and_refresh_hook() {
+        for &mode in TableMode::compiled() {
+            let mut source = Source::new();
+            source.add(1, 1, 10);
+            let mut finder = ObjectFinder::new(mode).unwrap();
+            finder.refresh(&mut source).unwrap();
+            finder.reset_stats();
+            assert!(finder.lookup(&mut source, 1).unwrap().is_some());
+            assert_eq!(finder.stats().direct_reads, 1);
+            assert_eq!(
+                finder.stats().scanned_candidates,
+                if mode == TableMode::On { 0 } else { 2 }
+            );
+            finder.fail_next_refresh_for_test();
+            let entries = finder.resident_entries();
+            assert!(finder.refresh(&mut source).is_err());
+            assert_eq!(finder.mode(), mode);
+            assert_eq!(finder.resident_entries(), entries);
+            finder.refresh(&mut source).unwrap();
+            source.quiet = false;
+            let before = finder.stats();
+            assert!(finder.lookup(&mut source, 1).is_err());
+            assert!(finder.refresh(&mut source).is_err());
+            for &target in TableMode::compiled() {
+                assert!(finder.set_mode(&mut source, target).is_err());
+                assert_eq!(finder.mode(), mode);
+            }
+            assert_eq!(finder.stats(), before);
+        }
+    }
+
+    #[cfg(feature = "object-table-indexed")]
+    #[test]
+    fn indexed_failed_refresh_preserves_descriptors() {
+        let mut source = Source::new();
+        source.add(1, 1, 10);
+        let mut finder = ObjectFinder::new(TableMode::On).unwrap();
+        finder.refresh(&mut source).unwrap();
+        source.add(2, 1, 20);
+        source.fail_scan = true;
+        assert!(finder.refresh(&mut source).is_err());
+        assert_eq!(finder.mode(), TableMode::On);
+        assert_eq!(finder.resident_entries(), 1);
+        assert!(finder.lookup(&mut source, 1).unwrap().is_some());
+        assert!(finder.lookup(&mut source, 2).unwrap().is_none());
+    }
+
+    #[cfg(not(all(feature = "object-table-indexed", feature = "object-table-scan")))]
+    #[test]
+    fn disabled_policy_rejected_without_touching_source_or_state() {
+        struct Untouchable;
+        impl ObjectSource for Untouchable {
+            fn scan(&mut self, _: &mut dyn FnMut(Candidate) -> Result<()>) -> Result<()> {
+                panic!("scan")
+            }
+            fn read_at(&mut self, _: u64) -> Result<Record> {
+                panic!("read")
+            }
+            fn quiescent(&self) -> bool {
+                panic!("quiescence")
+            }
+        }
+        let mode = TableMode::default_for_build();
+        let disabled = if mode == TableMode::On {
+            TableMode::Off
+        } else {
+            TableMode::On
+        };
+        assert!(ObjectFinder::new(disabled).is_err());
+        let mut source = Source::new();
+        source.add(1, 1, 10);
+        let mut finder = ObjectFinder::new(mode).unwrap();
+        finder.refresh(&mut source).unwrap();
+        let entries = finder.resident_entries();
+        let stats = finder.stats();
+        assert!(finder.set_mode(&mut Untouchable, disabled).is_err());
+        assert_eq!(finder.mode(), mode);
+        assert_eq!(finder.resident_entries(), entries);
+        assert_eq!(finder.stats(), stats);
+        assert!(finder.lookup(&mut source, 1).unwrap().is_some());
     }
 }

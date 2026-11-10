@@ -1,8 +1,28 @@
 //! Model only: atomic persistence cells, one writer, two objects, fixed E.
 //! No runtime imports: actual types require Wasmtime's crate/dependency graph.
+#[cfg(not(any(feature = "encoding-whole", feature = "encoding-delta")))]
+compile_error!("select encoding-whole or encoding-delta");
+#[cfg(all(
+    not(feature = "comparison"),
+    feature = "encoding-whole",
+    feature = "encoding-delta"
+))]
+compile_error!("select one policy, or enable comparison: encoding-whole + encoding-delta");
+#[cfg(feature = "encoding-whole")]
+#[path = "encoding/whole.rs"]
+mod whole;
+#[cfg(feature = "encoding-whole")]
+use whole::WholeEncoding;
+#[cfg(feature = "encoding-delta")]
+#[path = "encoding/delta.rs"]
+mod delta;
+#[cfg(feature = "encoding-delta")]
+use delta::DeltaEncoding;
 #[derive(Clone, Copy, Debug)]
 enum Policy {
+    #[cfg(feature = "encoding-whole")]
     Whole,
+    #[cfg(feature = "encoding-delta")]
     Delta,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -24,48 +44,6 @@ trait PublicationEncoding {
         bases: &[(u64, Object)],
     ) -> Result<(usize, u64, Object), &'static str>;
 }
-struct WholeEncoding;
-struct DeltaEncoding;
-impl PublicationEncoding for WholeEncoding {
-    fn encode(id: usize, base: u64, version: u64, old: Object, new: Object) -> Vec<u8> {
-        encode(Policy::Whole, id, base, version, old, new)
-    }
-    fn dependencies(bytes: &[u8]) -> Result<Vec<u64>, &'static str> {
-        if bytes.first() != Some(&0) {
-            return Err("bad whole tag");
-        }
-        decode(bytes, &[])?;
-        Ok(vec![])
-    }
-    fn materialize(
-        bytes: &[u8],
-        bases: &[(u64, Object)],
-    ) -> Result<(usize, u64, Object), &'static str> {
-        Self::dependencies(bytes)?;
-        decode(bytes, bases)
-    }
-}
-impl PublicationEncoding for DeltaEncoding {
-    fn encode(id: usize, base: u64, version: u64, old: Object, new: Object) -> Vec<u8> {
-        encode(Policy::Delta, id, base, version, old, new)
-    }
-    fn dependencies(bytes: &[u8]) -> Result<Vec<u64>, &'static str> {
-        if bytes.first() != Some(&1) {
-            return Err("bad delta tag");
-        }
-        let base = word(bytes, 10)?;
-        // Dummy base validates framing only; dependency identity remains explicit.
-        decode(bytes, &[(base, [0; 4])])?;
-        Ok(vec![base])
-    }
-    fn materialize(
-        bytes: &[u8],
-        bases: &[(u64, Object)],
-    ) -> Result<(usize, u64, Object), &'static str> {
-        Self::dependencies(bytes)?;
-        decode(bytes, bases)
-    }
-}
 fn generic_roundtrip<P: PublicationEncoding>(id: usize) -> (usize, Vec<u64>, Object) {
     let b = P::encode(id, 0, 1, E[id], NEXT[id]);
     (
@@ -75,33 +53,28 @@ fn generic_roundtrip<P: PublicationEncoding>(id: usize) -> (usize, Vec<u64>, Obj
     )
 }
 
-// Distinct byte encodings: full independent image vs base-dependent patch.
+const POLICIES: &[Policy] = &[
+    #[cfg(feature = "encoding-whole")]
+    Policy::Whole,
+    #[cfg(feature = "encoding-delta")]
+    Policy::Delta,
+];
 fn encode(p: Policy, id: usize, base: u64, version: u64, old: Object, new: Object) -> Vec<u8> {
-    let mut b = vec![
-        match p {
-            Policy::Whole => 0,
-            Policy::Delta => 1,
-        },
-        id as u8,
-    ];
-    b.extend(version.to_le_bytes());
     match p {
-        Policy::Whole => {
-            for v in new {
-                b.extend(v.to_le_bytes());
-            }
-        }
-        Policy::Delta => {
-            b.extend(base.to_le_bytes());
-            let changes: Vec<_> = (0..4).filter(|&i| old[i] != new[i]).collect();
-            b.push(changes.len() as u8);
-            for i in changes {
-                b.push(i as u8);
-                b.extend(new[i].to_le_bytes());
-            }
-        }
+        #[cfg(feature = "encoding-whole")]
+        Policy::Whole => WholeEncoding::encode(id, base, version, old, new),
+        #[cfg(feature = "encoding-delta")]
+        Policy::Delta => DeltaEncoding::encode(id, base, version, old, new),
     }
-    b
+}
+fn decode(b: &[u8], versions: &[(u64, Object)]) -> Result<(usize, u64, Object), &'static str> {
+    match b.first() {
+        #[cfg(feature = "encoding-whole")]
+        Some(0) => WholeEncoding::materialize(b, versions),
+        #[cfg(feature = "encoding-delta")]
+        Some(1) => DeltaEncoding::materialize(b, versions),
+        _ => Err("unknown or disabled encoding policy"),
+    }
 }
 fn word(b: &[u8], offset: usize) -> Result<u64, &'static str> {
     Ok(u64::from_le_bytes(
@@ -110,48 +83,6 @@ fn word(b: &[u8], offset: usize) -> Result<u64, &'static str> {
             .try_into()
             .unwrap(),
     ))
-}
-fn decode(b: &[u8], versions: &[(u64, Object)]) -> Result<(usize, u64, Object), &'static str> {
-    let id = *b.get(1).ok_or("truncated")? as usize;
-    if id >= 2 {
-        return Err("bad object");
-    }
-    let v = word(b, 2)?;
-    let object = match b[0] {
-        0 => {
-            if b.len() != 42 {
-                return Err("bad image length");
-            }
-            [word(b, 10)?, word(b, 18)?, word(b, 26)?, word(b, 34)?]
-        }
-        1 => {
-            let base = word(b, 10)?;
-            if v <= base {
-                return Err("bad version");
-            }
-            let mut object = versions
-                .iter()
-                .find(|(n, _)| *n == base)
-                .ok_or("missing delta base")?
-                .1;
-            let n = *b.get(18).ok_or("truncated")? as usize;
-            if n > 4 || b.len() != 19 + n * 9 {
-                return Err("bad delta length");
-            }
-            let mut seen = [false; 4];
-            for i in 0..n {
-                let at = b[19 + i * 9] as usize;
-                if at >= 4 || seen[at] {
-                    return Err("bad field");
-                }
-                seen[at] = true;
-                object[at] = word(b, 20 + i * 9)?;
-            }
-            object
-        }
-        _ => return Err("bad tag"),
-    };
-    Ok((id, v, object))
 }
 #[derive(Clone, Debug)]
 enum Op {
@@ -196,8 +127,8 @@ struct Media {
     dirty: Vec<Option<Vec<u8>>>,
     flushed: Vec<bool>,
     ack: Ack,
-    // Immutable baseline bodies also serve E reads; never overwritten.
-    retained: [Vec<u8>; 2],
+    // Shared immutable E fixture, independent of the selected publication codec.
+    retained: [Object; 2],
 }
 impl Media {
     fn new() -> Self {
@@ -206,11 +137,11 @@ impl Media {
             dirty: vec![None; 15],
             flushed: vec![false; 15],
             ack: Ack::NotCommitted,
-            retained: std::array::from_fn(|i| encode(Policy::Whole, i, 0, 0, E[i], E[i])),
+            retained: E,
         }
     }
     fn read_e(&self) -> [Object; 2] {
-        std::array::from_fn(|i| decode(&self.retained[i], &[]).unwrap().2)
+        self.retained
     }
     fn step(&mut self, op: &Op) {
         match op {
@@ -288,12 +219,14 @@ fn recover(
     ])
 }
 fn main() {
+    #[cfg(feature = "encoding-whole")]
     assert_eq!(generic_roundtrip::<WholeEncoding>(0), (42, vec![], NEXT[0]));
+    #[cfg(feature = "encoding-delta")]
     assert_eq!(
         generic_roundtrip::<DeltaEncoding>(0),
         (28, vec![0], NEXT[0])
     );
-    for p in [Policy::Whole, Policy::Delta] {
+    for &p in POLICIES {
         let bytes: usize = (0..2)
             .map(|i| encode(p, i, 0, 1, E[i], NEXT[i]).len())
             .sum();
@@ -308,7 +241,7 @@ mod tests {
     #[test]
     fn every_boundary_and_unfenced_persistence_subset() {
         let mut cases = 0;
-        for p in [Policy::Whole, Policy::Delta] {
+        for &p in POLICIES {
             let ops = operations(p, 0, E, NEXT, false);
             for cut in 0..=ops.len() {
                 let mut m = Media::new();
@@ -332,11 +265,11 @@ mod tests {
                 }
             }
         }
-        println!("exhausted {cases} crash images across both encodings");
+        println!("exhausted {cases} crash images across enabled encodings");
     }
     #[test]
     fn unknown_ack_can_recover_either_outcome() {
-        for p in [Policy::Whole, Policy::Delta] {
+        for &p in POLICIES {
             let mut m = Media::new();
             for op in operations(p, 0, E, NEXT, false) {
                 m.step(&op);
@@ -352,7 +285,7 @@ mod tests {
     }
     #[test]
     fn aborted_transaction_cannot_leak_into_later_commit_or_e() {
-        for p in [Policy::Whole, Policy::Delta] {
+        for &p in POLICIES {
             let mut m = Media::new();
             for op in operations(p, 0, E, NEXT, false) {
                 m.step(&op);
@@ -385,17 +318,20 @@ mod tests {
     }
     #[test]
     fn delta_requires_base_whole_image_is_independent() {
-        for p in [Policy::Whole, Policy::Delta] {
+        for &p in POLICIES {
             let mut m = Media::new();
             for op in operations(p, 0, E, NEXT, false) {
                 m.step(&op);
             }
             match p {
+                #[cfg(feature = "encoding-whole")]
                 Policy::Whole => assert_eq!(recover(&m.durable, None), Ok(NEXT)),
+                #[cfg(feature = "encoding-delta")]
                 Policy::Delta => assert_eq!(recover(&m.durable, None), Err("missing delta base")),
             }
         }
     }
+    #[cfg(feature = "encoding-delta")]
     #[test]
     fn later_delta_keeps_intermediate_base_and_lost_ack_is_committed() {
         let mut m = Media::new();
@@ -421,37 +357,59 @@ mod tests {
     }
     #[test]
     fn malformed_base_and_encoding_dependency_interface() {
-        let b = DeltaEncoding::encode(0, 0, 1, E[0], NEXT[0]);
-        assert_eq!(DeltaEncoding::dependencies(&b), Ok(vec![0]));
+        assert_eq!(decode(&[], &[]), Err("unknown or disabled encoding policy"));
         assert_eq!(
-            WholeEncoding::dependencies(&WholeEncoding::encode(0, 0, 1, E[0], NEXT[0])),
-            Ok(vec![])
+            decode(&[255], &[]),
+            Err("unknown or disabled encoding policy")
         );
+        #[cfg(not(feature = "encoding-whole"))]
         assert_eq!(
-            DeltaEncoding::materialize(&b, &[(9, E[0])]),
-            Err("missing delta base")
+            decode(&[0], &[]),
+            Err("unknown or disabled encoding policy")
         );
-        let mut bad = b.clone();
-        bad[10..18].copy_from_slice(&1u64.to_le_bytes());
-        assert_eq!(DeltaEncoding::dependencies(&bad), Err("bad version"));
-        assert_eq!(DeltaEncoding::dependencies(&b[..15]), Err("truncated"));
-        // A base is itself decoded/validated, not accepted as arbitrary bytes.
-        let mut base = WholeEncoding::encode(0, 0, 0, E[0], E[0]);
-        base.pop();
+        #[cfg(not(feature = "encoding-delta"))]
         assert_eq!(
-            WholeEncoding::materialize(&base, &[]),
-            Err("bad image length")
+            decode(&[1], &[]),
+            Err("unknown or disabled encoding policy")
         );
-        assert_eq!(generic_roundtrip::<WholeEncoding>(1), (42, vec![], NEXT[1]));
-        assert_eq!(
-            generic_roundtrip::<DeltaEncoding>(1),
-            (28, vec![0], NEXT[1])
-        );
+        #[cfg(feature = "encoding-delta")]
+        {
+            let b = DeltaEncoding::encode(0, 0, 1, E[0], NEXT[0]);
+            assert_eq!(DeltaEncoding::dependencies(&b), Ok(vec![0]));
+            assert_eq!(
+                DeltaEncoding::materialize(&b, &[(9, E[0])]),
+                Err("missing delta base")
+            );
+            let mut bad = b.clone();
+            bad[10..18].copy_from_slice(&1u64.to_le_bytes());
+            assert_eq!(DeltaEncoding::dependencies(&bad), Err("bad version"));
+            assert_eq!(DeltaEncoding::dependencies(&b[..15]), Err("truncated"));
+            assert_eq!(
+                generic_roundtrip::<DeltaEncoding>(1),
+                (28, vec![0], NEXT[1])
+            );
+        }
+        #[cfg(feature = "encoding-whole")]
+        {
+            assert_eq!(
+                WholeEncoding::dependencies(&WholeEncoding::encode(0, 0, 1, E[0], NEXT[0])),
+                Ok(vec![])
+            );
+            // A base is itself decoded/validated, not accepted as arbitrary bytes.
+            let mut base = WholeEncoding::encode(0, 0, 0, E[0], E[0]);
+            base.pop();
+            assert_eq!(
+                WholeEncoding::materialize(&base, &[]),
+                Err("bad image length")
+            );
+            #[cfg(feature = "encoding-whole")]
+            assert_eq!(generic_roundtrip::<WholeEncoding>(1), (42, vec![], NEXT[1]));
+        }
     }
     #[test]
     fn materialization_chain_retention_is_separate_from_retained_e() {
         let final_state = [[11, 21, 30, 40], [50, 61, 71, 80]];
-        for p in [Policy::Whole, Policy::Delta] {
+        for &p in POLICIES {
             let mut m = Media::new();
             for op in operations(p, 0, E, NEXT, false) {
                 m.step(&op);
@@ -461,6 +419,7 @@ mod tests {
             }
             assert_eq!(recover(&m.durable, Some(m.read_e())), Ok(final_state));
             let before_e = m.retained.clone();
+            #[cfg(feature = "encoding-delta")]
             if matches!(p, Policy::Delta) {
                 let mut malformed_base = m.durable.clone();
                 malformed_base[0].as_mut().unwrap().pop();
@@ -481,7 +440,9 @@ mod tests {
                 *cell = None;
             }
             match p {
+                #[cfg(feature = "encoding-whole")]
                 Policy::Whole => assert_eq!(recover(&m.durable, Some(m.read_e())), Ok(final_state)),
+                #[cfg(feature = "encoding-delta")]
                 Policy::Delta => assert_eq!(
                     recover(&m.durable, Some(m.read_e())),
                     Err("missing delta base")
@@ -491,6 +452,7 @@ mod tests {
             assert_eq!(m.read_e(), E);
         }
     }
+    #[cfg(feature = "encoding-delta")]
     #[test]
     fn missing_committed_body_and_invalid_delta_are_errors() {
         let mut m = Media::new();
@@ -505,6 +467,7 @@ mod tests {
         b.pop();
         assert_eq!(decode(&b, &[(0, E[0])]), Err("bad delta length"));
     }
+    #[cfg(all(feature = "encoding-whole", feature = "encoding-delta"))]
     #[test]
     fn encodings_have_different_payloads_and_same_value() {
         for i in 0..2 {

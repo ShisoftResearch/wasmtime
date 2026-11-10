@@ -1,0 +1,43 @@
+[package]
+name = "transaction-policy-store"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Keep this research package independent of the enclosing Wasmtime workspace.
+[workspace]
+
+[features]
+default = ["logging-zero", "object-table-indexed"]
+probe-policies = []
+logging-zero = []
+logging-redo = []
+logging-undo = []
+object-table-indexed = []
+object-table-scan = []
+naming-monotonic = []
+naming-qualified = []
+resolver-sparse = []
+resolver-dense = []
+encoding-whole = []
+encoding-delta = []
+comparison = ["logging-zero", "logging-redo", "logging-undo", "object-table-indexed", "object-table-scan", "probe-policies", "naming-monotonic", "naming-qualified", "resolver-sparse", "resolver-dense", "encoding-whole", "encoding-delta"]
+
+[[bin]]
+name = "policy-store"
+path = "main.rs"
+
+[[test]]
+name = "resolver-policies"
+path = "../addressing/probe.rs"
+required-features = ["probe-policies"]
+
+[[test]]
+name = "naming-policies"
+path = "../addressing/naming.rs"
+required-features = ["probe-policies"]
+
+[[test]]
+name = "encoding-policies"
+path = "../logging/probe.rs"
+required-features = ["probe-policies"]

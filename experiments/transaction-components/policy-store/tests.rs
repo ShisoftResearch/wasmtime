@@ -52,20 +52,11 @@ fn assert_table(store: &PolicyStore) {
 #[test]
 fn all_six_recipes_switch_off_on_and_preserve_aliases_and_e() {
     let temp = Temp::new();
-    for logging in [LogMode::Zero, LogMode::Redo, LogMode::Undo] {
-        for table in [TableMode::On, TableMode::Off] {
+    for &logging in LogMode::compiled() {
+        for &table in TableMode::compiled() {
             let path = temp.child(&format!("{}-{}", logging.name(), table.name()));
             let (mut store, cut) = fixture(&path, logging, table);
-            for (n, next_table) in [
-                table,
-                TableMode::Off,
-                TableMode::On,
-                TableMode::Off,
-                TableMode::On,
-            ]
-            .into_iter()
-            .enumerate()
-            {
+            for (n, next_table) in table_schedule(table).into_iter().enumerate() {
                 store.set_table(next_table).unwrap();
                 assert_table(&store);
                 let first_alias = store.read(1).unwrap().unwrap().id;
@@ -78,9 +69,10 @@ fn all_six_recipes_switch_off_on_and_preserve_aliases_and_e() {
                 assert_e(&mut store, cut);
             }
             drop(store);
-            for reopen_table in [TableMode::Off, TableMode::On] {
+            for &reopen_table in TableMode::compiled().iter().rev() {
                 // Different caller defaults must not reinterpret recorded protocols.
-                let mut reopened = PolicyStore::open(&path, LogMode::Undo, reopen_table).unwrap();
+                let mut reopened =
+                    PolicyStore::open(&path, LogMode::default_for_build(), reopen_table).unwrap();
                 assert_eq!(reopened.values().unwrap(), [95, 205]);
                 assert_table(&reopened);
                 assert_e(&mut reopened, cut);
@@ -93,7 +85,7 @@ fn all_six_recipes_switch_off_on_and_preserve_aliases_and_e() {
 fn mixed_logging_reopen_and_explicit_abort() {
     let temp = Temp::new();
     let path = temp.child("mixed");
-    let (mut store, cut) = fixture(&path, LogMode::Zero, TableMode::Off);
+    let (mut store, cut) = fixture(&path, LogMode::default_for_build(), preferred_scan_table());
     let mut count = 0;
     for mode in [
         LogMode::Undo,
@@ -101,26 +93,31 @@ fn mixed_logging_reopen_and_explicit_abort() {
         LogMode::Zero,
         LogMode::Redo,
         LogMode::Undo,
-    ] {
+    ]
+    .into_iter()
+    .filter(|m| LogMode::compiled().contains(m))
+    {
         store.set_logging(mode).unwrap();
         store.abort(&[(1, [999, 2]), (2, [999, 1])]).unwrap();
         assert_eq!(store.values().unwrap(), [100 - count, 200 + count]);
         store.transfer(1).unwrap();
         count += 1;
-        store.set_table(TableMode::On).unwrap();
+        store.set_table(TableMode::default_for_build()).unwrap();
         assert_eq!(store.values().unwrap(), [100 - count, 200 + count]);
         assert_e(&mut store, cut);
         drop(store);
-        store = PolicyStore::open(&path, LogMode::Zero, TableMode::Off).unwrap();
+        store =
+            PolicyStore::open(&path, LogMode::default_for_build(), preferred_scan_table()).unwrap();
         assert_eq!(store.values().unwrap(), [100 - count, 200 + count]);
     }
 }
 
 #[test]
+#[cfg(all(feature = "object-table-indexed", feature = "object-table-scan"))]
 fn value_journal_accounting_is_real_and_zero_is_not_no_metadata() {
     let temp = Temp::new();
-    for mode in [LogMode::Zero, LogMode::Redo, LogMode::Undo] {
-        let (mut store, _) = fixture(&temp.child(mode.name()), mode, TableMode::Off);
+    for &mode in LogMode::compiled() {
+        let (mut store, _) = fixture(&temp.child(mode.name()), mode, preferred_scan_table());
         store.disk.reset_stats();
         store.transfer(5).unwrap();
         let io = store.disk.stats();
@@ -132,7 +129,7 @@ fn value_journal_accounting_is_real_and_zero_is_not_no_metadata() {
         } else {
             assert!(io.value_log_bytes > 0);
         }
-        store.set_table(TableMode::On).unwrap();
+        store.set_table(TableMode::default_for_build()).unwrap();
         store.finder.reset_stats();
         store.disk.reset_stats();
         store.read(1).unwrap();
@@ -151,17 +148,17 @@ fn value_journal_accounting_is_real_and_zero_is_not_no_metadata() {
 #[test]
 fn invalid_updates_never_become_a_commit() {
     let temp = Temp::new();
-    for mode in [LogMode::Zero, LogMode::Redo, LogMode::Undo] {
+    for &mode in LogMode::compiled() {
         for (label, updates) in [
             ("unknown", vec![(9, [0, 0])]),
             ("duplicate", vec![(1, [1, 2]), (1, [2, 2])]),
         ] {
             let path = temp.child(&format!("{}-{label}", mode.name()));
-            let (mut store, cut) = fixture(&path, mode, TableMode::On);
+            let (mut store, cut) = fixture(&path, mode, TableMode::default_for_build());
             assert!(store.write(&updates).is_err());
             assert!(store.read(1).is_err()); // Coordinator requires resolution.
             drop(store);
-            let mut reopened = PolicyStore::open(&path, mode, TableMode::Off).unwrap();
+            let mut reopened = PolicyStore::open(&path, mode, preferred_scan_table()).unwrap();
             assert_eq!(reopened.values().unwrap(), [100, 200]);
             assert_e(&mut reopened, cut);
         }
@@ -169,11 +166,12 @@ fn invalid_updates_never_become_a_commit() {
 }
 
 #[test]
+#[cfg(feature = "object-table-indexed")]
 fn accepted_commit_with_failed_index_refresh_blocks_until_reopen() {
     let temp = Temp::new();
-    for mode in [LogMode::Zero, LogMode::Redo, LogMode::Undo] {
+    for &mode in LogMode::compiled() {
         let path = temp.child(mode.name());
-        let (mut store, cut) = fixture(&path, mode, TableMode::On);
+        let (mut store, cut) = fixture(&path, mode, TableMode::default_for_build());
         store.finder.fail_next_refresh_for_test();
         assert!(store.transfer(5).is_err());
         // The file commit succeeded; a still-readable old COW descriptor must
@@ -186,7 +184,8 @@ fn accepted_commit_with_failed_index_refresh_blocks_until_reopen() {
         assert!(store.abort(&[(1, [999, 2])]).is_err());
         assert!(store.transfer(1).is_err());
         drop(store);
-        let mut reopened = PolicyStore::open(&path, LogMode::Zero, TableMode::Off).unwrap();
+        let mut reopened =
+            PolicyStore::open(&path, LogMode::default_for_build(), preferred_scan_table()).unwrap();
         assert_eq!(reopened.values().unwrap(), [95, 205]);
         assert_e(&mut reopened, cut);
         reopened.set_table(TableMode::On).unwrap();
@@ -241,8 +240,8 @@ fn every_commit_io_boundary_then_repeated_recovery_crashes() {
     let temp = Temp::new();
     let mut commit_crashes = 0;
     let mut recovery_crashes = 0;
-    for mode in [LogMode::Zero, LogMode::Redo, LogMode::Undo] {
-        for table in [TableMode::On, TableMode::Off] {
+    for &mode in LogMode::compiled() {
+        for &table in TableMode::compiled() {
             let (mut completed, _) = fixture(
                 &temp.child(&format!("steps-{}-{}", mode.name(), table.name())),
                 mode,
@@ -274,7 +273,7 @@ fn every_commit_io_boundary_then_repeated_recovery_crashes() {
                 }
                 let disk = DiskStore::open(&oracle).unwrap();
                 let repair = disk.stats();
-                let mut oracle = PolicyStore::attach(disk, mode, TableMode::Off).unwrap();
+                let mut oracle = PolicyStore::attach(disk, mode, preferred_scan_table()).unwrap();
                 let expected = oracle.values().unwrap();
                 assert!(expected == [100, 200] || expected == [95, 205]);
                 println!(
@@ -288,7 +287,7 @@ fn every_commit_io_boundary_then_repeated_recovery_crashes() {
                     repair.steps
                 );
                 for _ in 0..3 {
-                    let status = child(&path, mode, TableMode::Off, 1, "recover");
+                    let status = child(&path, mode, preferred_scan_table(), 1, "recover");
                     match status.status.code() {
                         Some(86) => recovery_crashes += 1,
                         Some(0) => break,
@@ -305,21 +304,34 @@ fn every_commit_io_boundary_then_repeated_recovery_crashes() {
                     "repeated recovery changed the selected outcome"
                 );
                 assert_e(&mut reopened, cut);
-                for next_table in [TableMode::Off, TableMode::On] {
+                for &next_table in TableMode::compiled().iter().rev() {
                     reopened.set_table(next_table).unwrap();
                     assert_table(&reopened);
                     assert_eq!(reopened.values().unwrap(), before);
                 }
-                for next_mode in [LogMode::Zero, LogMode::Redo, LogMode::Undo] {
+                for &next_mode in LogMode::compiled() {
                     reopened.set_logging(next_mode).unwrap();
                     reopened.transfer(1).unwrap();
                 }
-                assert_eq!(reopened.values().unwrap(), [before[0] - 3, before[1] + 3]);
+                assert_eq!(
+                    reopened.values().unwrap(),
+                    [
+                        before[0] - LogMode::compiled().len() as u64,
+                        before[1] + LogMode::compiled().len() as u64
+                    ]
+                );
                 assert_e(&mut reopened, cut);
                 drop(reopened);
                 let mut final_open =
-                    PolicyStore::open(&path, LogMode::Zero, TableMode::Off).unwrap();
-                assert_eq!(final_open.values().unwrap(), [before[0] - 3, before[1] + 3]);
+                    PolicyStore::open(&path, LogMode::default_for_build(), preferred_scan_table())
+                        .unwrap();
+                assert_eq!(
+                    final_open.values().unwrap(),
+                    [
+                        before[0] - LogMode::compiled().len() as u64,
+                        before[1] + LogMode::compiled().len() as u64
+                    ]
+                );
             }
         }
     }

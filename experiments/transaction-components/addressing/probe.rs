@@ -3,6 +3,25 @@
 #[path = "../../../crates/wasmtime/src/runtime/transaction/ids.rs"]
 mod ids;
 use ids::ObjectId;
+#[cfg(not(any(feature = "resolver-sparse", feature = "resolver-dense")))]
+compile_error!("select resolver-sparse or resolver-dense");
+#[cfg(all(
+    not(feature = "comparison"),
+    feature = "resolver-sparse",
+    feature = "resolver-dense"
+))]
+compile_error!("select one policy, or enable comparison: resolver-sparse + resolver-dense");
+#[cfg(feature = "resolver-dense")]
+#[path = "resolver/dense.rs"]
+mod dense;
+#[cfg(feature = "resolver-dense")]
+use dense::Dense;
+#[cfg(feature = "resolver-sparse")]
+#[path = "resolver/sparse.rs"]
+mod sparse;
+#[cfg(feature = "resolver-sparse")]
+use sparse::Sparse;
+
 use std::collections::BTreeMap;
 fn id(n: u64) -> ObjectId {
     ObjectId { object_index: n }
@@ -20,10 +39,6 @@ struct Record {
     source: Source,
     edges: Vec<ObjectId>,
 }
-#[derive(Default)]
-struct Dense(Vec<Option<Record>>);
-#[derive(Default)]
-struct Sparse(BTreeMap<ObjectId, Record>);
 trait Resolver: Default {
     fn put(&mut self, r: Record);
     fn get(&self, id: ObjectId) -> Option<&Record>;
@@ -42,34 +57,6 @@ trait Resolver: Default {
             result.put(r.clone());
         }
         Ok(result)
-    }
-}
-impl Resolver for Dense {
-    fn put(&mut self, r: Record) {
-        let i = usize::try_from(r.object.object_index).unwrap();
-        if self.0.len() <= i {
-            self.0.resize(i.checked_add(1).unwrap(), None);
-        }
-        self.0[i] = Some(r);
-    }
-    fn get(&self, id: ObjectId) -> Option<&Record> {
-        self.0.get(usize::try_from(id.object_index).ok()?)?.as_ref()
-    }
-    fn remove(&mut self, id: ObjectId) {
-        if let Some(s) = self.0.get_mut(id.object_index as usize) {
-            *s = None;
-        }
-    }
-}
-impl Resolver for Sparse {
-    fn put(&mut self, r: Record) {
-        self.0.insert(r.object, r);
-    }
-    fn get(&self, id: ObjectId) -> Option<&Record> {
-        self.0.get(&id)
-    }
-    fn remove(&mut self, id: ObjectId) {
-        self.0.remove(&id);
     }
 }
 fn record(n: u64) -> Record {
@@ -154,14 +141,17 @@ fn contract<R: Resolver>() {
     assert_eq!(rebuilt.get(root), r.get(root));
     assert_eq!(rebuilt.get(a.edges[0]), r.get(a.edges[0]));
 }
+#[cfg(feature = "resolver-dense")]
 #[test]
 fn dense_contract() {
     contract::<Dense>();
 }
+#[cfg(feature = "resolver-sparse")]
 #[test]
 fn sparse_contract() {
     contract::<Sparse>();
 }
+#[cfg(all(feature = "resolver-dense", feature = "resolver-sparse"))]
 #[test]
 fn differential_holes_and_replacement() {
     let mut d = Dense::default();
@@ -199,23 +189,22 @@ fn forged_recovery_record_object_mismatch() {
     let mut forged = valid.clone();
     forged.object = id(8); // Same version/source, wrong object's bytes.
     let input = [(id(7), forged)];
-    assert!(matches!(
-        reconstruct_checked::<Dense>(&input),
-        Err("winner/record object mismatch")
-    ));
-    assert!(matches!(
-        reconstruct_checked::<Sparse>(&input),
-        Err("winner/record object mismatch")
-    ));
-    let input = [(id(7), valid.clone())];
-    assert_eq!(
-        reconstruct_checked::<Dense>(&input).unwrap().get(id(7)),
-        Some(&valid)
-    );
-    assert_eq!(
-        reconstruct_checked::<Sparse>(&input).unwrap().get(id(7)),
-        Some(&valid)
-    );
+    fn check<R: Resolver>(input: &[(ObjectId, Record)], valid: Record) {
+        assert!(matches!(
+            reconstruct_checked::<R>(input),
+            Err("winner/record object mismatch")
+        ));
+        assert_eq!(
+            reconstruct_checked::<R>(&[(id(7), valid.clone())])
+                .unwrap()
+                .get(id(7)),
+            Some(&valid)
+        );
+    }
+    #[cfg(feature = "resolver-dense")]
+    check::<Dense>(&input, valid.clone());
+    #[cfg(feature = "resolver-sparse")]
+    check::<Sparse>(&input, valid);
 }
 #[test]
 fn raw_address_negative_control() {
@@ -229,5 +218,7 @@ fn raw_address_negative_control() {
     assert_ne!(memory[&raw_handle], id(1));
 }
 fn main() {
-    println!("Model-only; run rustc --test probe.rs and the resulting executable.");
+    println!(
+        "Model-only; run rustc --test probe.rs with --cfg feature=\"resolver-sparse\" (or resolver-dense) and the resulting executable."
+    );
 }
