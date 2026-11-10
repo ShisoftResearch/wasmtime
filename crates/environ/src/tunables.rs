@@ -65,6 +65,10 @@ define_tunables! {
         /// GC objects and barriers that must be emitted in Wasm code.
         pub collector: Option<Collector>,
 
+        /// Compile-selected ABI for transactional object references. Included
+        /// in artifact compatibility and cache keys; it is not a runtime switch.
+        pub transaction_offset_abi: bool,
+
         /// Initial size, in bytes, to be allocated for linear memories.
         pub memory_reservation: u64,
 
@@ -251,6 +255,7 @@ impl Tunables {
     pub fn default_miri() -> Tunables {
         Tunables {
             collector: None,
+            transaction_offset_abi: cfg!(feature = "transaction-address-offset"),
 
             // No virtual memory tricks are available on miri so make these
             // limits quite conservative.

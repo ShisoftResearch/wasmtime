@@ -44,6 +44,135 @@ impl Drop for HostGcLifoScopeGuard {
     }
 }
 
+// Internal callbacks receive an unborrowed token. A safe host callback must
+// finish decoding/rooting its inputs before reentry and borrow the raw slice
+// again only when storing its results.
+type HostCallBuffer = SendSyncPtr<[MaybeUninit<ValRaw>]>;
+
+#[cfg(feature = "transaction")]
+struct TransactionRawBorrowGuard {
+    store: NonNull<StoreOpaque>,
+}
+
+#[cfg(feature = "transaction")]
+impl TransactionRawBorrowGuard {
+    fn new(store: &mut StoreOpaque) -> Self {
+        store.gc_roots_mut().begin_transaction_raw_callback_borrow();
+        Self {
+            store: NonNull::from(store),
+        }
+    }
+}
+
+#[cfg(feature = "transaction")]
+impl Drop for TransactionRawBorrowGuard {
+    fn drop(&mut self) {
+        // SAFETY: the callback's Store is stable and outlives its raw borrow.
+        unsafe {
+            self.store
+                .as_mut()
+                .gc_roots_mut()
+                .end_transaction_raw_callback_borrow()
+        };
+    }
+}
+
+/// Registration of initialized transactional-any slots in an array-call buffer.
+/// The buffer owner must keep its allocation stable until this guard is dropped.
+#[cfg(feature = "transaction")]
+pub(super) struct TransactionRawRoots {
+    store: NonNull<StoreOpaque>,
+    buffer: NonNull<[ValRaw]>,
+    registration: Option<u32>,
+}
+
+#[cfg(feature = "transaction")]
+impl TransactionRawRoots {
+    /// # Safety
+    /// The initialized prefix must match `types`. Its allocation must stay
+    /// stable and accessible exclusively through this Store until drop.
+    pub(super) unsafe fn new(
+        store: &mut StoreOpaque,
+        buffer: NonNull<[ValRaw]>,
+        types: &[wasmtime_environ::WasmValType],
+    ) -> Self {
+        let mut roots = Self {
+            store: NonNull::from(store),
+            buffer,
+            registration: None,
+        };
+        // SAFETY: delegated to the caller.
+        unsafe { roots.set_types(types) };
+        roots
+    }
+
+    /// Switch an overlapping array-call buffer from parameters to results.
+    /// This must happen before any return hook can reenter Wasm or collect.
+    ///
+    /// # Safety
+    /// The initialized prefix must now match `types`; no safepoint may occur
+    /// during the handoff from writing results to this method.
+    pub(super) unsafe fn set_types(&mut self, types: &[wasmtime_environ::WasmValType]) {
+        use wasmtime_environ::{WasmHeapTopType, WasmValType};
+        assert!(types.len() <= self.buffer.len());
+        self.clear();
+        let base = self.buffer.as_ptr().cast::<ValRaw>();
+        let slots = types
+            .iter()
+            .enumerate()
+            .filter_map(|(i, ty)| {
+                if matches!(ty, WasmValType::Ref(r)
+                if r.is_transactional_ref() && r.heap_type.top() == WasmHeapTopType::Any)
+                {
+                    // SAFETY: i is within the initialized, stable buffer prefix.
+                    Some(unsafe { NonNull::new_unchecked(base.add(i)) }.into())
+                } else {
+                    None
+                }
+            })
+            .collect::<Vec<_>>();
+        // Register even an empty reference mask: an overlapping outer view
+        // must learn when its former parameter slots now contain scalars.
+        // SAFETY: this guard enforces the allocation lifetime; callers enforce
+        // initialization and exclusive access at safepoints.
+        self.registration = Some(unsafe {
+            self.store
+                .as_mut()
+                .gc_roots_mut()
+                .register_transaction_raw_roots(self.buffer.into(), slots)
+        });
+    }
+
+    pub(super) fn clear(&mut self) {
+        if let Some(index) = self.registration.take() {
+            // SAFETY: the Store is heap allocated and outlives the call guard.
+            unsafe {
+                self.store
+                    .as_mut()
+                    .gc_roots_mut()
+                    .unregister_transaction_raw_roots(index)
+            };
+        }
+    }
+}
+
+#[cfg(feature = "transaction")]
+impl Drop for TransactionRawRoots {
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            // SAFETY: this guard still owns a live allocation; clearing its
+            // type mask neither reads nor writes any borrowed buffer bytes.
+            unsafe {
+                self.store
+                    .as_mut()
+                    .gc_roots_mut()
+                    .clear_transaction_raw_buffer_layout(self.buffer.into())
+            };
+        }
+        self.clear();
+    }
+}
+
 /// A reference to the abstract `nofunc` heap value.
 ///
 /// The are no instances of `(ref nofunc)`: it is an uninhabited type.
@@ -455,6 +584,10 @@ impl Func {
     /// This function is not safe because it's not known at compile time that
     /// the `func` provided correctly interprets the argument types provided to
     /// it, or that the results it produces will be of the correct type.
+    ///
+    /// A raw callback with transactional-any parameters or results defers
+    /// transactional collection and moving publication while it borrows the
+    /// raw buffer. Use rooted typed callbacks to permit reentrant relocation.
     ///
     /// # Panics
     ///
@@ -1052,9 +1185,38 @@ impl Func {
     ) -> Result<()> {
         // SAFETY: the safety of this function call is the same as the contract
         // of this function.
-        invoke_wasm_and_catch_traps(store, |caller, vm| unsafe {
+        #[cfg(feature = "transaction")]
+        let ty = FuncType::from_shared_type_index(
+            store.engine(),
+            unsafe { func_ref.as_ref() }.type_index,
+        )
+        .into_registered_type();
+        #[cfg(feature = "transaction")]
+        let mut roots = unsafe {
+            TransactionRawRoots::new(store.0, params_and_returns, ty.unwrap_func().params())
+        };
+        #[cfg(feature = "transaction")]
+        let result = invoke_wasm_and_catch_traps_impl(
+            store,
+            |caller, vm| unsafe { VMFuncRef::array_call(func_ref, vm, caller, params_and_returns) },
+            |succeeded| {
+                if succeeded {
+                    // SAFETY: a successful array call has initialized all results.
+                    unsafe { roots.set_types(ty.unwrap_func().results()) };
+                } else {
+                    // Traps can bypass the array-call closure's Rust return.
+                    roots.clear();
+                }
+            },
+        );
+        #[cfg(not(feature = "transaction"))]
+        let result = invoke_wasm_and_catch_traps(store, |caller, vm| unsafe {
             VMFuncRef::array_call(func_ref, vm, caller, params_and_returns)
-        })
+        });
+        // Remove registrations before the caller can move or recycle the buffer.
+        #[cfg(feature = "transaction")]
+        drop(roots);
+        result
     }
 
     /// Converts the raw representation of a `funcref` into an `Option<Func>`
@@ -1505,6 +1667,14 @@ pub(crate) fn invoke_wasm_and_catch_traps<T>(
     store: &mut StoreContextMut<'_, T>,
     closure: impl FnMut(NonNull<VMContext>, Option<InterpreterRef<'_>>) -> bool,
 ) -> Result<()> {
+    invoke_wasm_and_catch_traps_impl(store, closure, |_| {})
+}
+
+fn invoke_wasm_and_catch_traps_impl<T>(
+    store: &mut StoreContextMut<'_, T>,
+    closure: impl FnMut(NonNull<VMContext>, Option<InterpreterRef<'_>>) -> bool,
+    after_catch: impl FnOnce(bool),
+) -> Result<()> {
     ensure!(
         !store.0.transaction_state().publication_requires_recovery(),
         "transaction publication requires recovery; discard the Store before entering Wasm"
@@ -1539,6 +1709,10 @@ pub(crate) fn invoke_wasm_and_catch_traps<T>(
             "uncaught transaction failure with code {code}"
         ));
     }
+    // Array-call buffers change layout on success and may be partially written
+    // on a trap. Update/remove their roots before cleanup or reentrant hooks,
+    // including when a structured transaction failure becomes a host error.
+    after_catch(result.is_ok());
     if result.is_err() {
         let (transaction, object_table) = store.0.transaction_state_and_object_table_mut();
         if transaction.active_transaction().is_some()
@@ -2398,7 +2572,7 @@ impl HostFunc {
         func: F,
     ) -> Result<StoreBox<VMArrayCallHostFuncContext>, OutOfMemory>
     where
-        F: Fn(Caller<'_, T>, &mut [MaybeUninit<ValRaw>]) -> Result<()> + Send + Sync + 'static,
+        F: Fn(Caller<'_, T>, HostCallBuffer) -> Result<()> + Send + Sync + 'static,
         T: 'static,
     {
         assert!(ty.comes_from_same_engine(engine));
@@ -2435,7 +2609,7 @@ impl HostFunc {
     where
         F: for<'a> Fn(
                 Caller<'a, T>,
-                &'a mut [MaybeUninit<ValRaw>],
+                HostCallBuffer,
                 &'a U,
             ) -> Box<dyn Future<Output = Result<()>> + Send + 'a>
             + Send
@@ -2483,9 +2657,13 @@ impl HostFunc {
         args_len: usize,
     ) -> bool
     where
-        F: Fn(Caller<'_, T>, &mut [MaybeUninit<ValRaw>]) -> Result<()> + 'static,
+        F: Fn(Caller<'_, T>, HostCallBuffer) -> Result<()> + 'static,
         T: 'static,
     {
+        // The host result wrapper invokes ReturningFromHost AFTER `run`
+        // returns. Keep pending raw results registered through that hook.
+        #[cfg(feature = "transaction")]
+        let mut transaction_raw_roots: Option<TransactionRawRoots> = None;
         let run = |store: &mut dyn crate::vm::VMStore, instance: InstanceId| {
             // SAFETY: correct usage of this trampoline requires correct
             // ascription of `T`, so it's the caller's responsibility to line
@@ -2508,13 +2686,28 @@ impl HostFunc {
                 &*(state as *const _ as *const HostFuncState<F>)
             };
 
-            let ret: Result<()> = {
+            let ret: Result<()> = (|| {
                 let _gc_lifo_scope = HostGcLifoScopeGuard::new(store.0);
 
-                let mut args = NonNull::slice_from_raw_parts(args.cast(), args_len);
-                // SAFETY: it's a contract of this function itself that the values
-                // provided are valid to view as a slice.
-                let args: &mut [MaybeUninit<ValRaw>] = unsafe { args.as_mut() };
+                // Do not create a Rust slice borrow across the callback: a
+                // reentrant transaction can rewrite this registered allocation.
+                let args: HostCallBuffer =
+                    NonNull::slice_from_raw_parts(args.cast::<MaybeUninit<ValRaw>>(), args_len)
+                        .into();
+
+                #[cfg(feature = "transaction")]
+                {
+                    transaction_raw_roots = Some(unsafe {
+                        TransactionRawRoots::new(
+                            store.0,
+                            NonNull::slice_from_raw_parts(
+                                args.as_non_null().cast::<ValRaw>(),
+                                args.as_non_null().len(),
+                            ),
+                            state._ty.unwrap_func().params(),
+                        )
+                    });
+                }
 
                 #[cfg(feature = "transaction")]
                 unsafe {
@@ -2525,13 +2718,25 @@ impl HostFunc {
                     )?;
                 }
 
-                (state.func)(
+                let callback_result = (state.func)(
                     Caller {
                         caller: Instance::from_wasmtime(instance, store.0),
                         store: store.as_context_mut(),
                     },
                     args,
-                )?;
+                );
+                #[cfg(feature = "transaction")]
+                unsafe {
+                    transaction_raw_roots
+                        .as_mut()
+                        .unwrap()
+                        .set_types(if callback_result.is_ok() {
+                            state._ty.unwrap_func().results()
+                        } else {
+                            &[]
+                        });
+                }
+                callback_result?;
 
                 #[cfg(feature = "transaction")]
                 unsafe {
@@ -2542,39 +2747,67 @@ impl HostFunc {
                     )?;
                 }
                 Ok(())
-            };
-
+            })();
+            #[cfg(feature = "transaction")]
+            if ret.is_err() {
+                if let Some(roots) = &mut transaction_raw_roots {
+                    // No result slot is live after an error, including a
+                    // preservation failure before or after the callback.
+                    unsafe { roots.set_types(&[]) };
+                }
+            }
             ret
         };
 
         // SAFETY: this is an entrypoint of wasm which requires correct type
         // ascription of `T` itself, meaning that this should be safe to call
         // both `enter_host_from_wasm` as well as `unchecked_context_mut`.
-        unsafe { vm::Instance::enter_host_from_wasm(caller_vmctx, run) }
+        let succeeded = unsafe { vm::Instance::enter_host_from_wasm(caller_vmctx, run) };
+        #[cfg(feature = "transaction")]
+        if !succeeded {
+            if let Some(roots) = &mut transaction_raw_roots {
+                // A panic was caught inside enter_host_from_wasm, so this
+                // outer guard does NOT observe thread::panicking(). Forget
+                // all overlapping masks explicitly before dropping it.
+                unsafe {
+                    roots
+                        .store
+                        .as_mut()
+                        .gc_roots_mut()
+                        .clear_transaction_raw_buffer_layout(roots.buffer.into());
+                }
+            }
+        }
+        // The guard drops only now: no managed safepoint exists between this
+        // deregistration and the caller loading the returned raw values.
+        succeeded
     }
 
     #[cfg(feature = "transaction")]
     unsafe fn preserve_transaction_values(
         store: &mut StoreOpaque,
         types: &[wasmtime_environ::WasmValType],
-        values: &[MaybeUninit<ValRaw>],
+        values: HostCallBuffer,
     ) -> Result<()> {
         use wasmtime_environ::{WasmHeapTopType, WasmValType};
 
         if store.transaction_state().active_transaction().is_none() {
             return Ok(());
         }
-        for (ty, value) in types.iter().zip(values) {
+        debug_assert!(types.len() <= values.as_non_null().len());
+        for (i, ty) in types.iter().enumerate() {
             let WasmValType::Ref(reference) = ty else {
                 continue;
             };
             match reference.heap_type.top() {
                 WasmHeapTopType::Any if reference.is_transactional_ref() => {
-                    let raw = unsafe { value.assume_init_ref() }.get_anyref();
+                    let raw = unsafe { values.as_ptr().cast::<ValRaw>().add(i).read() }
+                        .get_transactionref();
                     vm::libcalls::transaction_preserve_tref_result_impl(store, raw)?;
                 }
                 WasmHeapTopType::Extern => {
-                    let raw = unsafe { value.assume_init_ref() }.get_externref();
+                    let raw =
+                        unsafe { values.as_ptr().cast::<ValRaw>().add(i).read() }.get_externref();
                     vm::libcalls::transaction_preserve_textern_result_impl(store, raw)?;
                 }
                 _ => {}
@@ -2602,9 +2835,22 @@ impl HostFunc {
     where
         T: 'static,
     {
+        #[cfg(feature = "transaction")]
+        let borrows_transaction_words = ty.params().chain(ty.results()).any(|ty| {
+            matches!(ty, ValType::Ref(reference)
+                if reference.is_transactional_ref() && reference.heap_type().top() == crate::HeapTopType::Any)
+        });
         Ok(HostFunc::new_raw(
             engine,
-            Self::vmctx_sync(engine, ty, func)?,
+            Self::vmctx_sync(engine, ty, move |caller, mut args| {
+                #[cfg(feature = "transaction")]
+                let _borrow = borrows_transaction_words
+                    .then(|| TransactionRawBorrowGuard::new(caller.store.0));
+                // SAFETY: the trampoline guarantees the initialized parameter
+                // layout and capacity. Transaction moving/collection defers
+                // while this unchecked callback holds its exclusive raw slice.
+                func(caller, unsafe { args.as_mut() })
+            })?,
             Asyncness::No,
         ))
     }
@@ -2627,13 +2873,14 @@ impl HostFunc {
         // two in sync.
         Ok(HostFunc::new_raw(
             engine,
-            Self::vmctx_sync(engine, ty.clone(), move |mut caller, values| {
+            Self::vmctx_sync(engine, ty.clone(), move |mut caller, mut values| {
                 // SAFETY: Wasmtime in general provides the guarantee that
                 // `values` matches `ty`, so this should be safe.
-                let mut vec = unsafe { Self::load_untyped_params(caller.store.0, &ty, values)? };
+                let mut vec =
+                    unsafe { Self::load_untyped_params(caller.store.0, &ty, values.as_mut())? };
                 let (params, results) = vec.split_at_mut(ty.params().len());
                 func(caller.sub_caller(), params, results)?;
-                Self::store_untyped_results(caller.store, &ty, vec, values)
+                Self::store_untyped_results(caller.store, &ty, vec, unsafe { values.as_mut() })
             })?,
             Asyncness::No,
         ))
@@ -2666,15 +2913,18 @@ impl HostFunc {
                 engine,
                 ty.clone(),
                 (ty, func),
-                move |mut caller, values, (ty, func)| {
+                move |mut caller, mut values, (ty, func)| {
                     Box::new(async move {
                         // SAFETY: Wasmtime in general provides the guarantee that
                         // `values` matches `ty`, so this should be safe.
-                        let mut vec =
-                            unsafe { Self::load_untyped_params(caller.store.0, &ty, values)? };
+                        let mut vec = unsafe {
+                            Self::load_untyped_params(caller.store.0, &ty, values.as_mut())?
+                        };
                         let (params, results) = vec.split_at_mut(ty.params().len());
                         core::pin::Pin::from(func(caller.sub_caller(), params, results)).await?;
-                        Self::store_untyped_results(caller.store, &ty, vec, values)
+                        Self::store_untyped_results(caller.store, &ty, vec, unsafe {
+                            values.as_mut()
+                        })
                     })
                 },
             )?,
@@ -2763,14 +3013,14 @@ impl HostFunc {
         // try to keep the two in sync.
         let ty = R::func_type(engine, None::<ValType>.into_iter().chain(P::valtypes()))?;
 
-        let ctx = Self::vmctx_sync(engine, ty, move |mut caller, args| {
+        let ctx = Self::vmctx_sync(engine, ty, move |mut caller, mut args| {
             // SAFETY: `args` matching `ty` is provided by `HostFunc` and
             // wasmtime's ambient correctness.
-            let params = unsafe { Self::load_typed_params(caller.store.0, args) };
+            let params = unsafe { Self::load_typed_params(caller.store.0, args.as_mut()) };
             let ret = func(caller.sub_caller(), params).into_fallible();
             // SAFETY: `args` matching `ty` is provided by `HostFunc` and
             // wasmtime's ambient correctness.
-            unsafe { Self::store_typed_results(caller.store.0, ret, args) }
+            unsafe { Self::store_typed_results(caller.store.0, ret, args.as_mut()) }
         })?;
         Ok(HostFunc::new_raw(engine, ctx, Asyncness::No))
     }
@@ -2791,15 +3041,17 @@ impl HostFunc {
         // keep the two in sync.
         let ty = R::func_type(engine, None::<ValType>.into_iter().chain(P::valtypes()))?;
 
-        let ctx = Self::vmctx_async(engine, ty, func, move |mut caller, args, func| {
+        let ctx = Self::vmctx_async(engine, ty, func, move |mut caller, mut args, func| {
             Box::new(async move {
                 // SAFETY: `args` matching `ty` is provided by `HostFunc` and
                 // wasmtime's ambient correctness.
-                let params = unsafe { Self::load_typed_params(caller.store.0, args) };
+                let params = unsafe { Self::load_typed_params(caller.store.0, args.as_mut()) };
                 let ret = core::pin::Pin::from(func(caller.sub_caller(), params)).await;
                 // SAFETY: `args` matching `ty` is provided by `HostFunc` and
                 // wasmtime's ambient correctness.
-                unsafe { Self::store_typed_results(caller.store.0, ret.into_fallible(), args) }
+                unsafe {
+                    Self::store_typed_results(caller.store.0, ret.into_fallible(), args.as_mut())
+                }
             })
         })?;
         Ok(HostFunc::new_raw(engine, ctx, Asyncness::Yes))
@@ -2968,6 +3220,67 @@ impl HostFunc {
 mod tests {
     use super::*;
     use crate::{Module, Store};
+
+    #[test]
+    #[cfg(feature = "transaction")]
+    fn transaction_call_buffer_roots_follow_initialized_types() -> Result<()> {
+        use wasmtime_environ::{WasmHeapType, WasmRefType, WasmValType};
+        let tany = WasmValType::Ref(WasmRefType {
+            nullable: true,
+            transactional: true,
+            heap_type: WasmHeapType::Any,
+        });
+        let textern = WasmValType::Ref(WasmRefType {
+            nullable: true,
+            transactional: true,
+            heap_type: WasmHeapType::Extern,
+        });
+        let mut store = Store::<()>::default();
+        let opaque = store.as_context_mut().0;
+        let mut buffer = [
+            ValRaw::transactionref(16),
+            ValRaw::u64(32),
+            ValRaw::externref(24),
+        ];
+        // SAFETY: the buffer is stable until the guard is dropped, and only
+        // registered slots are read or rewritten by the Store at each phase.
+        let mut guard = unsafe {
+            TransactionRawRoots::new(
+                opaque,
+                NonNull::from(&mut buffer[..]),
+                &[tany, WasmValType::I64, textern],
+            )
+        };
+        opaque
+            .gc_roots_mut()
+            .rewrite_transaction_roots(|raw| Ok(raw + 4))?;
+        assert_eq!(buffer[0].get_transactionref(), 20);
+        assert_eq!(buffer[1].get_u64(), 32);
+        assert_eq!(buffer[2].get_externref(), 24);
+        let mut nested = unsafe {
+            TransactionRawRoots::new(
+                opaque,
+                NonNull::from(&mut buffer[..]),
+                &[tany, WasmValType::I64, textern],
+            )
+        };
+        buffer[0] = ValRaw::u64(64);
+        buffer[1] = ValRaw::transactionref(48);
+        // SAFETY: results were initialized immediately above without a safepoint.
+        unsafe { nested.set_types(&[WasmValType::I64, tany]) };
+        drop(nested);
+        // The outer registration must retain the new layout after the nested
+        // trampoline exits and before ReturningFromHost/ReturningFromWasm hooks.
+        opaque
+            .gc_roots_mut()
+            .rewrite_transaction_roots(|raw| Ok(raw + 4))?;
+        assert_eq!(buffer[0].get_u64(), 64);
+        assert_eq!(buffer[1].get_transactionref(), 52);
+        guard.clear(); // also used before trap cleanup and return hooks
+        assert!(opaque.gc_roots_mut().transaction_root_handles().is_empty());
+        drop(guard);
+        Ok(())
+    }
 
     #[test]
     #[cfg_attr(miri, ignore)]

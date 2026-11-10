@@ -350,6 +350,15 @@ unsafe impl HostResultHasUnwindSentinel for NonZeroU32 {
     }
 }
 
+#[cfg(feature = "transaction-address-offset")]
+unsafe impl HostResultHasUnwindSentinel for core::num::NonZeroU64 {
+    type Abi = u64;
+    const SENTINEL: Self::Abi = 0;
+    fn into_abi(self) -> Self::Abi {
+        self.get()
+    }
+}
+
 /// A 32-bit return value can be inflated to a 64-bit return value in the ABI.
 /// In this manner a successful result is a zero-extended 32-bit value and the
 /// failure sentinel is `u64::MAX` or -1 as a signed integer.

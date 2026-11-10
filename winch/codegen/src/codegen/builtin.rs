@@ -98,6 +98,10 @@ macro_rules! declare_function_sig {
                 self.pointer()
             }
 
+            fn txref(&self) -> WasmValType {
+                if core::mem::size_of::<wasmtime_environ::TransactionRefBits>() == 8 { WasmValType::I64 } else { WasmValType::I32 }
+            }
+
             fn u32(&self) -> WasmValType {
                 WasmValType::I32
             }

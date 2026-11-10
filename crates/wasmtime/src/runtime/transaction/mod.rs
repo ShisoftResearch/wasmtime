@@ -17,6 +17,10 @@ mod components;
 mod concurrency;
 mod config;
 mod copy_batch;
+#[cfg(feature = "transaction-address-offset")]
+pub(crate) mod direct_address;
+#[cfg(feature = "transaction-address-offset")]
+mod direct_gc;
 pub(crate) mod durable_gc;
 mod durable_ref;
 mod granule;
@@ -43,6 +47,8 @@ mod durable_gc_sparse_measurement_tests;
 mod object_heap;
 mod object_table;
 mod object_value;
+#[cfg(feature = "transaction-address-offset")]
+pub(crate) use object_value::ObjectRead;
 pub(crate) mod persist;
 pub(crate) use persist::{
     GC_COPY_STREAM, GC_RELOCATION_STREAM, GcCopyCertificate, GcManifestScanCursor,
@@ -65,8 +71,9 @@ mod visibility;
 mod wasmtime_layout;
 #[cfg(feature = "transaction")]
 pub use components::{
-    TransactionBuildComponents, TransactionComponentConfig, TransactionPersistentCollector,
-    TransactionStorageConfig, TransactionStorageMode, TransactionVisibilityMode,
+    TransactionAddressingMode, TransactionBuildComponents, TransactionComponentConfig,
+    TransactionPersistentCollector, TransactionStorageConfig, TransactionStorageMode,
+    TransactionVisibilityMode,
 };
 use concurrency::ConcurrencyControlState;
 #[cfg(all(

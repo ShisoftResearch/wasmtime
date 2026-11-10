@@ -15,6 +15,15 @@ pub enum TransactionVisibilityMode {
     Mvcc,
 }
 
+/// Persistent reference representation selected when building the runtime.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TransactionAddressingMode {
+    /// Stable names whose current locations are resolved through the object table.
+    ObjectTable,
+    /// Physical persistent-storage offsets, with separate identity metadata.
+    PersistentOffset,
+}
+
 /// Component choices already compiled into this library.
 ///
 /// These are requirements at initialization, not runtime policy switches.
@@ -24,6 +33,8 @@ pub struct TransactionBuildComponents {
     pub concurrency_control: ConcurrencyControl,
     /// Single-version or multiversion reads.
     pub visibility: TransactionVisibilityMode,
+    /// The selected persistent reference ABI and address resolution policy.
+    pub addressing: TransactionAddressingMode,
 }
 
 impl TransactionBuildComponents {
@@ -35,6 +46,11 @@ impl TransactionBuildComponents {
                 TransactionVisibilityMode::Mvcc
             } else {
                 TransactionVisibilityMode::SingleVersion
+            },
+            addressing: if cfg!(feature = "transaction-address-offset") {
+                TransactionAddressingMode::PersistentOffset
+            } else {
+                TransactionAddressingMode::ObjectTable
             },
         }
     }
@@ -48,6 +64,12 @@ impl TransactionBuildComponents {
             self.visibility,
             Self::compiled().visibility
         );
+        ensure!(
+            self.addressing == Self::compiled().addressing,
+            "transaction addressing {:?} is not compiled into this build; selected addressing is {:?}",
+            self.addressing,
+            Self::compiled().addressing
+        );
         Ok(())
     }
 }
@@ -56,18 +78,19 @@ impl TransactionBuildComponents {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TransactionPersistentCollector {
     /// Durable retained-graph tracing, checkpointing and authorized reclamation.
-    /// Exclusive and interleaved marking are modes of this same implementation.
+    /// Interleaved marking is available with table addressing; direct-offset
+    /// builds currently require exclusive collection.
     RetainedGraph,
 }
 
 impl TransactionPersistentCollector {
     /// Whether this collector can admit application calls between marking
-    /// increments. This algorithm capability is independent of application
+    /// increments in this build. This capability is independent of application
     /// MVCC. Storage must still provide protected, reconstructible E records,
     /// accepted publication history and the runtime's admission guarantees.
     pub const fn supports_interleaved_marking(self) -> bool {
         match self {
-            Self::RetainedGraph => true,
+            Self::RetainedGraph => !cfg!(feature = "transaction-address-offset"),
         }
     }
 }

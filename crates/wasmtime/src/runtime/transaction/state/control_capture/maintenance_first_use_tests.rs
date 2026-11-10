@@ -78,6 +78,19 @@ fn node(id: u64, value: i32) -> Result<(PendingPublication, u64)> {
     ))
 }
 
+fn selected_fixture_handle(raw: u32) -> wasmtime_environ::TransactionRefBits {
+    #[cfg(feature = "transaction-address-offset")]
+    {
+        crate::runtime::transaction::direct_address::DirectRef::Volatile(raw)
+            .as_raw()
+            .unwrap()
+    }
+    #[cfg(not(feature = "transaction-address-offset"))]
+    {
+        raw
+    }
+}
+
 #[test]
 fn maintenance_region_one_first_use_after_region_zero_capture_survives_cold_reopen() -> Result<()> {
     let directory = tempfile::tempdir()?;
@@ -115,7 +128,7 @@ fn maintenance_region_one_first_use_after_region_zero_capture_survives_cold_reop
         state.durable_log = log;
         let progress = state.durable_persistent_gc(
             &mut objects,
-            handles,
+            handles.into_iter().map(selected_fixture_handle).collect(),
             TransactionPersistentGcConfig::default(),
             &TransactionConfig::default(),
         )?;
@@ -213,7 +226,7 @@ fn maintenance_region_one_first_use_after_region_zero_capture_survives_cold_reop
             .to_vec();
         let progress = state.durable_persistent_gc(
             &mut objects,
-            handles,
+            handles.into_iter().map(selected_fixture_handle).collect(),
             TransactionPersistentGcConfig::default(),
             &TransactionConfig::default(),
         )?;

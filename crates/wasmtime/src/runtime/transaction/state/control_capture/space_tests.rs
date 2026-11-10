@@ -15,6 +15,19 @@ fn selected(log: &TxDurableLog) -> Result<ValidatedControlBundle> {
         .context("space fixture lost its selected checkpoint")
 }
 
+fn selected_fixture_handle(raw: u32) -> wasmtime_environ::TransactionRefBits {
+    #[cfg(feature = "transaction-address-offset")]
+    {
+        crate::runtime::transaction::direct_address::DirectRef::Volatile(raw)
+            .as_raw()
+            .unwrap()
+    }
+    #[cfg(not(feature = "transaction-address-offset"))]
+    {
+        raw
+    }
+}
+
 #[test]
 fn actual_state_capacity_refusal_is_zero_io_retains_cycle_and_cold_roots() -> Result<()> {
     let directory = tempfile::tempdir()?;
@@ -50,7 +63,16 @@ fn actual_state_capacity_refusal_is_zero_io_retains_cycle_and_cold_roots() -> Re
         state.durable_log = log;
         let storage = TransactionConfig::default();
         let full = TransactionPersistentGcConfig::default();
-        let first = state.durable_persistent_gc(&mut objects, aliases.to_vec(), full, &storage)?;
+        let first = state.durable_persistent_gc(
+            &mut objects,
+            aliases
+                .iter()
+                .copied()
+                .map(selected_fixture_handle)
+                .collect(),
+            full,
+            &storage,
+        )?;
         assert!(first.complete);
         let authority = selected(&state.durable_log)?;
         checkpoint = authority.id();
@@ -69,8 +91,16 @@ fn actual_state_capacity_refusal_is_zero_io_retains_cycle_and_cold_roots() -> Re
         };
         let mut reached_primary_preparation = false;
         for _ in 0..10_000 {
-            let progress =
-                state.durable_persistent_gc(&mut objects, aliases.to_vec(), one, &storage)?;
+            let progress = state.durable_persistent_gc(
+                &mut objects,
+                aliases
+                    .iter()
+                    .copied()
+                    .map(selected_fixture_handle)
+                    .collect(),
+                one,
+                &storage,
+            )?;
             assert!(!progress.complete);
             if state.paged_gc.as_ref().is_some_and(|cycle| {
                 cycle.postmark == PagedPostmark::Control
@@ -129,7 +159,16 @@ fn actual_state_capacity_refusal_is_zero_io_retains_cycle_and_cold_roots() -> Re
         {
             let _measurement = io_measurement::begin();
             for _ in 0..10_000 {
-                match state.durable_persistent_gc(&mut objects, aliases.to_vec(), one, &storage) {
+                match state.durable_persistent_gc(
+                    &mut objects,
+                    aliases
+                        .iter()
+                        .copied()
+                        .map(selected_fixture_handle)
+                        .collect(),
+                    one,
+                    &storage,
+                ) {
                     Ok(progress) => {
                         assert!(!progress.complete);
                         copied += progress.copied_objects;

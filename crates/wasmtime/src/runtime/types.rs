@@ -2968,6 +2968,11 @@ impl ExnType {
         let mut wasm_fields = TryVec::new();
         for ty in fields.into_iter() {
             assert!(ty.comes_from_same_engine(engine));
+            #[cfg(feature = "transaction-address-offset")]
+            ensure!(
+                !matches!(&ty, ValType::Ref(reference) if reference.is_transactional_ref()),
+                "direct-offset transactional references in native exception payloads require heap root disclosure and are not supported"
+            );
             wasm_fields.push(WasmFieldType {
                 element_type: WasmStorageType::Val(ty.to_wasm_type()),
                 mutable: false,

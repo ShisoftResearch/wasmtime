@@ -36,6 +36,8 @@ pub(crate) use control_reservation::{
     ControlRegionWriter, ControlReservation, ControlReservationRegion, ControlRetryOutcome,
     ControlSpaceDeficit, ControlSuccessorRequest, PendingNativeRegion, VerifiedControlPublication,
 };
+#[cfg(feature = "transaction-address-offset")]
+pub(crate) mod direct_append;
 mod gc_copy;
 pub(crate) use gc_copy::RawCopyReservation;
 mod allocation_repair;
@@ -3280,6 +3282,19 @@ fn reusable_chunk_generation(
             chunk_state = Some(state);
         }
 
+        // Offset references have a smaller generation field than native LPs.
+        // Exhaustion is permanent in the existing Free/Retired metadata: never
+        // wrap, reset, or publish an unencodable allocation. Every native and
+        // control-reservation allocator uses this pre-mutation eligibility check.
+        #[cfg(feature = "transaction-address-offset")]
+        {
+            let limit = crate::runtime::transaction::direct_address::MAX_DIRECT_GENERATION;
+            if meta.generation > limit || (state == BlockState::Retired && meta.generation == limit)
+            {
+                return Ok(None);
+            }
+        }
+
         let block_generation = match state {
             BlockState::Free => meta.generation,
             BlockState::Retired => {
@@ -5602,6 +5617,21 @@ impl DaxPmemBlockRegion {
             payload_end <= new_block_count,
             "transactional DAX PMEM payload chunk exceeds grown region"
         );
+
+        // This linear-payload extension publishes metadata directly rather than
+        // using the chunk allocator. Reject exhausted physical spans before
+        // remapping or replacing any metadata in an offset build.
+        #[cfg(feature = "transaction-address-offset")]
+        for meta in &self.block_metas[payload_start..payload_end.min(old_block_count)] {
+            ensure!(
+                meta.generation
+                    <= crate::runtime::transaction::direct_address::MAX_DIRECT_GENERATION
+                    && !(meta.state()? == BlockState::Retired
+                        && meta.generation
+                            == crate::runtime::transaction::direct_address::MAX_DIRECT_GENERATION),
+                "direct generation exhausted for linear payload allocation"
+            );
+        }
 
         let bytes_len = new_block_count
             .checked_mul(BLOCK_SIZE)

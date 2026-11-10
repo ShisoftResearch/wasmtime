@@ -31,6 +31,75 @@ const OBJECT_RECORD_ALIGN: usize = 8;
 const OBJECT_VALUE_RECORD_LEN: usize = 20;
 const TX_DATA_RECORD_ROLE_OBJECT_PUBLICATION: u16 = 0;
 
+/// Checked serialized ranges, independent of record cells and value encoding.
+/// Direct storage uses the same shape/bounds planner with its own ref decoder.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum ObjectRecordProjection {
+    Payload { offset: usize, elements: usize },
+    Value { offset: usize },
+    ArrayLen { offset: usize, length: usize },
+}
+
+pub(crate) fn project_object_record(
+    header: TxObjectHeader,
+    array_length: Option<u32>,
+    request: ObjectRead,
+) -> Result<ObjectRecordProjection> {
+    let is_array = header.kind == ObjectKind::Array as u16;
+    ensure!(
+        is_array || header.kind == ObjectKind::Struct as u16,
+        "object is not a struct or array"
+    );
+    ensure!(
+        is_array == array_length.is_some(),
+        "object array header mismatch"
+    );
+    let start = payload_offset(array_length);
+    let bytes = usize::try_from(header.record_len)?
+        .checked_sub(start)
+        .context("serialized object record is shorter than expected")?;
+    ensure!(
+        bytes % OBJECT_VALUE_RECORD_LEN == 0,
+        "invalid object payload size"
+    );
+    let elements = bytes / OBJECT_VALUE_RECORD_LEN;
+    if let Some(length) = array_length {
+        ensure!(
+            usize::try_from(length)? == elements,
+            "serialized array payload length does not match array length"
+        );
+    }
+    let (index, bounds_error) = match request {
+        ObjectRead::Payload => {
+            return Ok(ObjectRecordProjection::Payload {
+                offset: start,
+                elements,
+            });
+        }
+        ObjectRead::StructField(index) => {
+            ensure!(!is_array, "object is not a struct");
+            (index, "out of bounds struct access")
+        }
+        ObjectRead::ArrayElement(index) => {
+            ensure!(is_array, "object is not an array");
+            (index, "out of bounds array access")
+        }
+        ObjectRead::ArrayLen => {
+            ensure!(is_array, "object is not an array");
+            return Ok(ObjectRecordProjection::ArrayLen {
+                offset: TxObjectHeader::BYTE_LEN,
+                length: elements,
+            });
+        }
+    };
+    ensure!(index < elements, "{bounds_error}");
+    let offset = index
+        .checked_mul(OBJECT_VALUE_RECORD_LEN)
+        .and_then(|n| start.checked_add(n))
+        .context("object value projection offset overflow")?;
+    Ok(ObjectRecordProjection::Value { offset })
+}
+
 #[cfg(test)]
 std::thread_local! {
     static DECODE_RECORD_CALLS_FOR_TEST: Cell<usize> = const { Cell::new(0) };
@@ -895,64 +964,26 @@ impl ObjectHeap {
         if let ObjectRecordStorage::Volatile { payload, .. } = &record.storage {
             return request.project(payload);
         }
-        let elements = record_payload_elements(record)?;
-        let (index, bounds_error) = match request {
-            ObjectRead::StructField(index) => {
-                ensure!(
-                    record.header.kind == ObjectKind::Struct as u16,
-                    "object is not a struct"
-                );
-                (index, "out of bounds struct access")
-            }
-            ObjectRead::ArrayElement(index) => {
-                ensure!(
-                    record.header.kind == ObjectKind::Array as u16,
-                    "object is not an array"
-                );
-                (index, "out of bounds array access")
-            }
-            ObjectRead::ArrayLen => {
-                ensure!(
-                    record.header.kind == ObjectKind::Array as u16,
-                    "object is not an array"
-                );
-                let length = usize::try_from(
-                    record
-                        .array_length
-                        .context("serialized array record is missing length")?,
-                )?;
-                ensure!(
-                    length == elements,
-                    "serialized array payload length does not match array length"
-                );
+        let offset = match project_object_record(record.header, record.array_length, request)? {
+            ObjectRecordProjection::Value { offset } => offset,
+            ObjectRecordProjection::ArrayLen { offset, length } => {
                 // Keep mapped source/incarnation validation on metadata-only
                 // reads too. A length read exposes just the four-byte header
                 // field through the same guarded source as element projections.
-                return self.with_record_range(
-                    handle,
-                    TxObjectHeader::BYTE_LEN,
-                    size_of::<u32>(),
-                    |bytes| {
-                        ensure!(
-                            usize::try_from(u32::from_le_bytes(bytes.try_into().unwrap()))?
-                                == length,
-                            "mapped array length changed after admission"
-                        );
-                        #[cfg(test)]
-                        super::object_value::update_object_read_counters_for_test(|c| {
-                            c.projected_mapped_bytes += bytes.len()
-                        });
-                        Ok(ObjectReadResult::Len(length))
-                    },
-                );
+                return self.with_record_range(handle, offset, size_of::<u32>(), |bytes| {
+                    ensure!(
+                        usize::try_from(u32::from_le_bytes(bytes.try_into().unwrap()))? == length,
+                        "mapped array length changed after admission"
+                    );
+                    #[cfg(test)]
+                    super::object_value::update_object_read_counters_for_test(|c| {
+                        c.projected_mapped_bytes += bytes.len()
+                    });
+                    Ok(ObjectReadResult::Len(length))
+                });
             }
-            ObjectRead::Payload => unreachable!(),
+            ObjectRecordProjection::Payload { .. } => unreachable!(),
         };
-        ensure!(index < elements, "{bounds_error}");
-        let offset = index
-            .checked_mul(OBJECT_VALUE_RECORD_LEN)
-            .and_then(|offset| payload_offset(record.array_length).checked_add(offset))
-            .context("object value projection offset overflow")?;
         self.with_record_range(handle, offset, OBJECT_VALUE_RECORD_LEN, |bytes| {
             let value = decode_object_value(bytes)?;
             #[cfg(test)]

@@ -152,6 +152,7 @@ fn value_type(isa: &dyn TargetIsa, ty: WasmValType) -> ir::types::Type {
         WasmValType::F32 => ir::types::F32,
         WasmValType::F64 => ir::types::F64,
         WasmValType::V128 => ir::types::I8X16,
+        WasmValType::Ref(_) if wasmtime_environ::uses_transaction_offset_abi(ty) => ir::types::I64,
         WasmValType::Ref(rt) => reference_type(rt.heap_type, isa.pointer_type()),
     }
 }
@@ -365,6 +366,14 @@ impl BuiltinFunctionSignatures {
 
     fn u32(&self) -> AbiParam {
         AbiParam::new(ir::types::I32)
+    }
+
+    fn txref(&self) -> AbiParam {
+        if cfg!(feature = "transaction-address-offset") {
+            self.u64()
+        } else {
+            self.u32()
+        }
     }
 
     fn u64(&self) -> AbiParam {

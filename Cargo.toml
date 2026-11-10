@@ -634,6 +634,7 @@ transaction = [
   "wasmtime-wast?/transaction",
 ]
 transaction-mvcc = ["wasmtime/transaction-mvcc"]
+transaction-address-offset = ["transaction", "wasmtime/transaction-address-offset"]
 transaction-cc-lockbased = ["wasmtime/transaction-cc-lockbased"]
 transaction-cc-nowait-abort = ["wasmtime/transaction-cc-nowait-abort"]
 transaction-cc-optimistic-validation = ["wasmtime/transaction-cc-optimistic-validation"]

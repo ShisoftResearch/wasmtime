@@ -41,6 +41,8 @@ pub struct CodeMemory {
     wasm_data: Range<usize>,
     address_map_data: Range<usize>,
     stack_map_data: Range<usize>,
+    #[cfg(feature = "transaction-address-offset")]
+    transaction_stack_map_data: Range<usize>,
     exception_data: Range<usize>,
     frame_tables_data: Range<usize>,
     func_name_data: Range<usize>,
@@ -153,6 +155,8 @@ impl CodeMemory {
         let mut wasm_data = 0..0;
         let mut address_map_data = 0..0;
         let mut stack_map_data = 0..0;
+        #[cfg(feature = "transaction-address-offset")]
+        let mut transaction_stack_map_data = 0..0;
         let mut func_name_data = 0..0;
         let mut info_data = 0..0;
         let mut wasm_dwarf = 0..0;
@@ -214,6 +218,8 @@ impl CodeMemory {
                 obj::ELF_WASM_DATA => wasm_data = range,
                 obj::ELF_WASMTIME_ADDRMAP => address_map_data = range,
                 obj::ELF_WASMTIME_STACK_MAP => stack_map_data = range,
+                #[cfg(feature = "transaction-address-offset")]
+                obj::ELF_WASMTIME_TRANSACTION_STACK_MAP => transaction_stack_map_data = range,
                 obj::ELF_WASMTIME_TRAPS => trap_data = range,
                 obj::ELF_WASMTIME_EXCEPTIONS => exception_data = range,
                 obj::ELF_WASMTIME_FRAMES => frame_tables_data = range,
@@ -273,6 +279,8 @@ impl CodeMemory {
             trap_data,
             address_map_data,
             stack_map_data,
+            #[cfg(feature = "transaction-address-offset")]
+            transaction_stack_map_data,
             exception_data,
             frame_tables_data,
             func_name_data,
@@ -330,6 +338,14 @@ impl CodeMemory {
     /// `wasmtime_environ::StackMap::lookup`.
     pub fn stack_map_data(&self) -> &[u8] {
         &self.mmap[self.stack_map_data.clone()]
+    }
+
+    /// Returns the independent transaction stack-map section for
+    /// `wasmtime_environ::TransactionStackMap::lookup`, or an empty slice if
+    /// this artifact has no transaction roots.
+    #[cfg(feature = "transaction-address-offset")]
+    pub fn transaction_stack_map_data(&self) -> &[u8] {
+        &self.mmap[self.transaction_stack_map_data.clone()]
     }
 
     /// Returns the encoded exception-tables section to pass to

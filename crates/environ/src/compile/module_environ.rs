@@ -657,6 +657,11 @@ impl<'a, 'data> ModuleEnvironment<'a, 'data> {
                         TypeRef::Tag(ty) => {
                             let index = TypeIndex::from_u32(ty.func_type_idx);
                             let signature = self.result.module.types[index];
+                            #[cfg(feature = "transaction-address-offset")]
+                            if self.types[signature.unwrap_module_type_index()].unwrap_func().params().iter().any(|ty|
+                                matches!(ty, WasmValType::Ref(reference) if reference.is_transactional_ref())) {
+                                bail!("direct-offset transactional references in native exception payloads require heap root disclosure and are not supported");
+                            }
                             let exception = self.types.define_exception_type_for_tag(
                                 signature.unwrap_module_type_index(),
                             );
@@ -769,6 +774,11 @@ impl<'a, 'data> ModuleEnvironment<'a, 'data> {
                     let sigindex = entry?.func_type_idx;
                     let ty = TypeIndex::from_u32(sigindex);
                     let interned_index = self.result.module.types[ty];
+                    #[cfg(feature = "transaction-address-offset")]
+                    if self.types[interned_index.unwrap_module_type_index()].unwrap_func().params().iter().any(|ty|
+                        matches!(ty, WasmValType::Ref(reference) if reference.is_transactional_ref())) {
+                        bail!("direct-offset transactional references in native exception payloads require heap root disclosure and are not supported");
+                    }
                     let exception = self
                         .types
                         .define_exception_type_for_tag(interned_index.unwrap_module_type_index());
@@ -2037,28 +2047,24 @@ mod tests {
         assert_eq!(offsets.num_defined_memories, 2);
         assert_eq!(offsets.num_defined_globals, 2);
         assert_ne!(
-            offsets.vmctx_vmtable_definition(crate::DefinedTableIndex::from_u32(0)),
-            offsets.vmctx_vmtable_definition(
-                translation
-                    .module
-                    .runtime_defined_ttable_index(crate::DefinedTTableIndex::from_u32(0)),
-            )
+            offsets.tables().at(crate::DefinedTableIndex::from_u32(0)),
+            offsets.tables().at(translation
+                .module
+                .runtime_defined_ttable_index(crate::DefinedTTableIndex::from_u32(0)),)
         );
         assert_ne!(
-            offsets.vmctx_vmmemory_pointer(crate::DefinedMemoryIndex::from_u32(0)),
-            offsets.vmctx_vmmemory_pointer(
-                translation
-                    .module
-                    .runtime_defined_tmemory_index(crate::DefinedTMemoryIndex::from_u32(0)),
-            )
+            offsets
+                .memories()
+                .at(crate::DefinedMemoryIndex::from_u32(0)),
+            offsets.memories().at(translation
+                .module
+                .runtime_defined_tmemory_index(crate::DefinedTMemoryIndex::from_u32(0)),)
         );
         assert_ne!(
-            offsets.vmctx_vmglobal_definition(crate::DefinedGlobalIndex::from_u32(0)),
-            offsets.vmctx_vmglobal_definition(
-                translation
-                    .module
-                    .runtime_defined_tglobal_index(crate::DefinedTGlobalIndex::from_u32(0)),
-            )
+            offsets.globals().at(crate::DefinedGlobalIndex::from_u32(0)),
+            offsets.globals().at(translation
+                .module
+                .runtime_defined_tglobal_index(crate::DefinedTGlobalIndex::from_u32(0)),)
         );
         assert_eq!(translation.table_initialization.segments.len(), 1);
         assert_eq!(translation.t_table_initialization.segments.len(), 1);
@@ -2241,7 +2247,7 @@ mod tests {
         let ordinary = translate_raw_module(&ordinary).unwrap();
         assert!(matches!(
             ordinary.global_initializers[0].1.ops(),
-            [ConstOp::RefNull(_)]
+            [ConstOp::RefNull(_) | ConstOp::TRefNull(_)]
         ));
 
         let transaction =
@@ -2250,7 +2256,7 @@ mod tests {
         let transaction = translate_raw_module(&transaction).unwrap();
         assert!(matches!(
             transaction.tglobal_initializers[0].1.ops(),
-            [ConstOp::RefNull(_)]
+            [ConstOp::RefNull(_) | ConstOp::TRefNull(_)]
         ));
     }
 

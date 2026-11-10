@@ -1087,6 +1087,39 @@ impl StoreOpaque {
         &self.gc_data.gc_roots
     }
 
+    /// Test-only negative counter: use the real native root tracers, without
+    /// collecting or adding any transaction-specific tracing to native GC.
+    #[cfg(all(test, feature = "transaction"))]
+    pub(super) fn transaction_native_gc_root_count_for_test(&mut self) -> usize {
+        let mut roots = GcRootsList::default();
+        self.trace_wasm_stack_roots(&mut roots);
+        #[cfg(feature = "stack-switching")]
+        self.trace_wasm_continuation_roots(&mut roots);
+        self.trace_vmctx_roots(&mut roots);
+        self.trace_instance_roots(&mut roots);
+        self.trace_user_roots(&mut roots);
+        self.trace_pending_exception_roots(&mut roots);
+        // SAFETY: this exclusive Store borrow retains every traced allocation
+        // until iteration ends, and no callback or mutator can invalidate them.
+        unsafe { roots.iter().count() }
+    }
+
+    /// Split transactional root inventory from the collector's mutable state.
+    #[cfg(feature = "transaction-address-offset")]
+    pub(super) fn transaction_root_registry_and_state_mut(
+        &mut self,
+    ) -> (
+        &RootSet,
+        &mut super::TransactionState,
+        &mut super::ObjectTable,
+    ) {
+        (
+            &self.gc_data.gc_roots,
+            &mut self.transaction_state,
+            &mut self.transaction_object_table,
+        )
+    }
+
     #[cfg(feature = "transaction")]
     fn collect_transaction_objects(&mut self) -> Result<crate::TransactionGcReport> {
         let mut has_frames = false;
@@ -1103,7 +1136,8 @@ impl StoreOpaque {
             self.concurrency_support() && self.component_data().has_component_instances();
         #[cfg(not(feature = "component-model-async"))]
         let concurrent = false;
-        if has_frames
+        if self.gc_roots().transaction_raw_callbacks_are_borrowed()
+            || has_frames
             || suspended
             || concurrent
             || !self.transaction_state().can_collect_volatile_objects()
@@ -1113,7 +1147,10 @@ impl StoreOpaque {
                 ..Default::default()
             });
         }
-        let mut handles = self.gc_roots_mut().transaction_root_handles();
+        #[cfg(feature = "transaction-address-offset")]
+        self.prune_direct_extern_roots()?;
+        let mut handles: alloc::vec::Vec<wasmtime_environ::TransactionRefBits> =
+            self.gc_roots_mut().transaction_root_handles();
         self.for_each_global(|store, global| {
             if let Some(handle) = global.transaction_root_handle(store) {
                 handles.push(handle);
@@ -1132,6 +1169,10 @@ impl StoreOpaque {
         &mut self,
         config: crate::TransactionPersistentGcConfig,
     ) -> Result<crate::TransactionPersistentGcReport> {
+        ensure!(
+            !self.gc_roots().transaction_raw_callbacks_are_borrowed(),
+            "persistent collection deferred: unchecked callback borrows its raw buffer"
+        );
         config.validate()?;
         ensure!(
             self.transaction_checked_module
@@ -1160,8 +1201,10 @@ impl StoreOpaque {
                 && self.transaction_state().can_collect_volatile_objects(),
             "persistent collection requires quiescent guest execution"
         );
-        let mut handles = alloc::vec::Vec::new();
-        if config.interleave_transactions
+        let mut handles: alloc::vec::Vec<wasmtime_environ::TransactionRefBits> =
+            alloc::vec::Vec::new();
+        if cfg!(feature = "transaction-address-offset")
+            || config.interleave_transactions
             || self.transaction_state().durable_gc_needs_root_handles()
         {
             handles = self.gc_roots_mut().transaction_root_handles();

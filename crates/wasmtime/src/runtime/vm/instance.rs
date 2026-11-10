@@ -305,7 +305,9 @@ impl Instance {
                 transaction_config.clone(),
                 min_pages,
                 max_pages,
-                store.transaction_region_runtime().storage_execution_owner()?,
+                store
+                    .transaction_region_runtime()
+                    .storage_execution_owner()?,
             )?;
             if transaction_config.tmemory_backend() == TMemoryBackend::FileBackedMemory {
                 if let Some(shared_pages) = store
@@ -467,19 +469,38 @@ impl Instance {
     }
 
     #[cfg(feature = "transaction")]
-    pub(crate) fn transaction_element_root_handles(mut self: Pin<&mut Self>) -> Vec<u32> {
+    pub(crate) fn transaction_element_root_handles(
+        mut self: Pin<&mut Self>,
+    ) -> Vec<wasmtime_environ::TransactionRefBits> {
         let mut roots = Vec::new();
         for segment in self.as_mut().passive_elements_mut().iter_mut() {
             if segment.needs_transaction_rooting {
-                roots.extend(segment.elements.iter().map(ValRaw::get_anyref));
+                roots.extend(segment.elements.iter().map(ValRaw::get_transactionref));
             }
         }
         for segment in self.passive_telements_mut().iter_mut() {
             if segment.needs_transaction_rooting {
-                roots.extend(segment.elements.iter().map(ValRaw::get_anyref));
+                roots.extend(segment.elements.iter().map(ValRaw::get_transactionref));
             }
         }
         roots
+    }
+
+    /// # Safety
+    /// The Store safepoint must prevent instance teardown and passive segment
+    /// mutation or drop until every disclosed slot's plan is dropped or applied.
+    #[cfg(feature = "transaction")]
+    pub(crate) unsafe fn transaction_element_root_slots(
+        mut self: Pin<&mut Self>,
+    ) -> Vec<crate::runtime::gc::TransactionRootSlot> {
+        let mut slots = Vec::new();
+        for segment in self.as_mut().passive_elements_mut().iter_mut() {
+            slots.extend(segment.transaction_root_slots());
+        }
+        for segment in self.passive_telements_mut().iter_mut() {
+            slots.extend(segment.transaction_root_slots());
+        }
+        slots
     }
 
     /// Converts a raw `VMContext` pointer into a raw `Instance` pointer.
@@ -2374,8 +2395,88 @@ impl PassiveElementSegment {
         }
     }
 
+    #[cfg(feature = "transaction")]
+    fn transaction_root_slots(&mut self) -> Vec<crate::runtime::gc::TransactionRootSlot> {
+        if !self.needs_transaction_rooting {
+            return Vec::new();
+        }
+        self.elements
+            .iter_mut()
+            .map(|slot| crate::runtime::gc::TransactionRootSlot::Raw(NonNull::from(slot).into()))
+            .collect()
+    }
+
     /// The elements of this segment.
     pub(crate) fn elements_mut(&mut self) -> &mut [ValRaw] {
         &mut self.elements
+    }
+}
+
+#[cfg(all(test, feature = "transaction"))]
+mod transaction_segment_root_tests {
+    use super::*;
+
+    #[test]
+    fn transaction_segment_roots_preserve_width_and_exclude_native_gc() -> Result<()> {
+        let ty = WasmRefType {
+            nullable: true,
+            transactional: true,
+            heap_type: wasmtime_environ::WasmHeapType::Any,
+        };
+        let mut transaction = PassiveElementSegment::new(ty, 2)?;
+        let mut native = PassiveElementSegment::new(
+            WasmRefType {
+                transactional: false,
+                ..ty
+            },
+            1,
+        )?;
+        #[cfg(feature = "transaction-address-offset")]
+        let raw = crate::runtime::transaction::direct_address::PersistentDirectRef::new(
+            64,
+            crate::runtime::transaction::direct_address::MAX_DIRECT_GENERATION,
+        )?
+        .as_raw();
+        #[cfg(not(feature = "transaction-address-offset"))]
+        let raw = 16;
+        transaction.elements_mut()[0] = ValRaw::transactionref(raw);
+        transaction.elements_mut()[1] = ValRaw::transactionref(1);
+        native.elements_mut()[0] = ValRaw::u64(u64::MAX);
+        let mut slots = transaction.transaction_root_slots();
+        slots.extend(native.transaction_root_slots());
+        let mut visits = 0;
+        // SAFETY: segments and their initialized allocations remain stable
+        // through validation/application and no native GC slot was disclosed.
+        let plan = unsafe {
+            crate::runtime::gc::PreparedTransactionSlotFixups::prepare(slots, |old| {
+                visits += 1;
+                Ok(if old == raw { old + 4 } else { old })
+            })
+        }?;
+        assert_eq!(visits, 2);
+        assert_eq!(transaction.elements[0].get_transactionref(), raw);
+        plan.validate()?;
+        // SAFETY: no source/segment mutation since validation.
+        unsafe { plan.apply() };
+        assert_eq!(transaction.elements[0].get_transactionref(), raw + 4);
+        assert_eq!(transaction.elements[1].get_transactionref(), 1);
+        assert_eq!(native.elements[0].get_u64(), u64::MAX);
+        // SAFETY: same stable allocations; an error abandons every prepared write.
+        assert!(
+            unsafe {
+                crate::runtime::gc::PreparedTransactionSlotFixups::prepare(
+                    transaction.transaction_root_slots(),
+                    |old| {
+                        if old == 1 {
+                            bail!("injected segment fixup failure");
+                        }
+                        Ok(old + 4)
+                    },
+                )
+            }
+            .is_err()
+        );
+        assert_eq!(transaction.elements[0].get_transactionref(), raw + 4);
+        Ok(())
     }
 }

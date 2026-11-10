@@ -1,6 +1,7 @@
-//! Scan-native copy certificate representation. Decoding is not commit evidence:
-//! callers must establish a committed GC LP and validate the destination bytes.
-//! This codec deliberately does not accept the former GCRL1 format.
+//! Compile-selected survivor authority framing. Table builds use GCRL2 copies;
+//! direct builds use GCIP1 original in-place sources and reject copy frames.
+//! Decoding is never commitment: copies need a GC LP, GCIP1 needs the selected
+//! main control seal, and both require complete physical body validation.
 use super::*;
 
 /// Canonical ordinary publication, retained as identity after its bytes retire.
@@ -17,8 +18,9 @@ pub(crate) struct GcPublicationOrigin {
     pub(crate) initial: GcObjectRecordRef,
 }
 
-/// A self-contained physical-copy decision. The predecessor serial identifies
-/// the expected prior decision; it is not a pointer that recovery dereferences.
+/// Shared control-carrier fields for the compile-selected proof kind. GCRL2
+/// describes a physical copy; GCIP1 has identical original/expected/replacement
+/// records and no predecessor. The wire tags and validators are disjoint.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct GcCopyCertificate {
     pub(crate) serial: u64,
@@ -33,6 +35,10 @@ pub(crate) struct GcCopyCertificate {
 
 impl GcCopyCertificate {
     pub(crate) const ENCODED_LEN: usize = 264;
+    #[cfg(not(feature = "transaction-address-offset"))]
+    const MAGIC: &'static [u8; 5] = b"GCRL2";
+    #[cfg(feature = "transaction-address-offset")]
+    const MAGIC: &'static [u8; 5] = crate::runtime::transaction::direct_gc::IN_PLACE_MAGIC;
 
     pub(crate) fn validate(&self) -> Result<()> {
         ensure!(
@@ -56,10 +62,16 @@ impl GcCopyCertificate {
                 && self.expected.incarnation_low == self.replacement.incarnation_low
                 && self.expected.layout == self.replacement.layout
                 && self.expected.len == self.replacement.len
-                && self.expected.checksum == self.replacement.checksum
-                && self.expected != self.replacement,
+                && self.expected.checksum == self.replacement.checksum,
             "GC certificate changes logical object contents or identity"
         );
+        #[cfg(not(feature = "transaction-address-offset"))]
+        ensure!(
+            self.expected != self.replacement,
+            "GCRL2 requires a physical copy"
+        );
+        #[cfg(feature = "transaction-address-offset")]
+        crate::runtime::transaction::direct_gc::validate_in_place(self)?;
         let original = self.origin.initial;
         let expected = self.expected;
         ensure!(
@@ -83,7 +95,7 @@ impl GcCopyCertificate {
     pub(crate) fn encode(&self) -> Result<[u8; Self::ENCODED_LEN]> {
         self.validate()?;
         let mut bytes = [0; Self::ENCODED_LEN];
-        bytes[..5].copy_from_slice(b"GCRL2");
+        bytes[..5].copy_from_slice(Self::MAGIC);
         for (offset, value) in [
             (8, self.serial),
             (16, self.epoch),
@@ -112,7 +124,7 @@ impl GcCopyCertificate {
         Ok(bytes)
     }
 
-    /// A group is a nonempty concatenation of complete, unchanged GCRL2 frames.
+    /// A group is a nonempty concatenation of complete selected-format frames.
     /// No decoded prefix escapes if a later frame or group invariant is invalid.
     pub(crate) fn decode_group(bytes: &[u8]) -> Result<Vec<Self>> {
         ensure!(
@@ -155,7 +167,7 @@ impl GcCopyCertificate {
     pub(crate) fn decode(bytes: &[u8]) -> Result<Self> {
         ensure!(
             bytes.len() == Self::ENCODED_LEN
-                && &bytes[..5] == b"GCRL2"
+                && &bytes[..5] == Self::MAGIC
                 && bytes[5..8] == [0; 3]
                 && bytes[36..40] == [0; 4],
             "invalid GC copy certificate framing"

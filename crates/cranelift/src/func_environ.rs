@@ -1501,7 +1501,30 @@ impl<'module_environment> FuncEnvironment<'module_environment> {
         }
     }
 
+    pub(crate) fn wasm_reference_type(&self, reference: WasmRefType) -> (ir::Type, bool) {
+        if wasmtime_environ::uses_transaction_offset_abi(WasmValType::Ref(reference)) {
+            (I64, !reference.heap_type.is_bottom())
+        } else {
+            let ty = crate::reference_type(reference.heap_type, self.pointer_type());
+            (ty, self.val_ty_needs_stack_map(WasmValType::Ref(reference)))
+        }
+    }
+
+    pub(crate) fn mark_transaction_object_reference(
+        &self,
+        builder: &mut FunctionBuilder<'_>,
+        value: ir::Value,
+    ) {
+        if cfg!(feature = "transaction-address-offset") {
+            debug_assert_eq!(builder.func.dfg.value_type(value), I64);
+            builder.declare_value_needs_stack_map(value);
+        }
+    }
+
     pub(crate) fn val_ty_needs_stack_map(&self, ty: WasmValType) -> bool {
+        if wasmtime_environ::uses_transaction_offset_abi(ty) {
+            return matches!(ty, WasmValType::Ref(r) if !r.heap_type.is_bottom());
+        }
         match ty {
             WasmValType::Ref(r) if r.is_transactional_ref() => {
                 r.heap_type.top() == WasmHeapTopType::Extern && !r.heap_type.is_bottom()
@@ -1822,7 +1845,7 @@ impl FuncEnvironment<'_> {
             // For GC-managed references, tables store `Option<VMGcRef>`s.
             ir::types::I32.bytes()
         } else {
-            self.reference_type(table.ref_type.heap_type).0.bytes()
+            self.wasm_reference_type(table.ref_type).0.bytes()
         };
         let (base, bound) = self.make_table_base_bound(func, index);
         TableData {
@@ -2866,6 +2889,18 @@ impl FuncEnvironment<'_> {
         let table = self.module.tables[table_index];
         let table_data = self.get_or_create_table(builder.func, table_index);
         let heap_ty = table.ref_type.heap_type;
+        if table.ref_type.is_transactional_ref() && heap_ty.top() == WasmHeapTopType::Any {
+            let (src, flags) = table_data.prepare_table_addr(self, builder, index, table_index);
+            let value =
+                builder
+                    .ins()
+                    .load(self.wasm_reference_type(table.ref_type).0, flags, src, 0);
+            return Ok(self.transaction_produced_value(
+                builder,
+                value,
+                WasmValType::Ref(table.ref_type),
+            ));
+        }
         match heap_ty.top() {
             // GC-managed types.
             WasmHeapTopType::Any | WasmHeapTopType::Extern | WasmHeapTopType::Exn => {
@@ -2922,6 +2957,18 @@ impl FuncEnvironment<'_> {
         initialized: bool,
     ) -> WasmResult<()> {
         let table = self.module.tables[table_index];
+        if table.ref_type.is_transactional_ref()
+            && table.ref_type.heap_type.top() == WasmHeapTopType::Any
+        {
+            debug_assert_eq!(
+                builder.func.dfg.value_type(value),
+                self.wasm_reference_type(table.ref_type).0
+            );
+            // Transaction words belong to the selected reference domain; native
+            // WasmGC barriers must never interpret them as VMGcRef addresses.
+            builder.ins().store(flags, value, addr, 0);
+            return Ok(());
+        }
         match table.ref_type.heap_type.top() {
             // GC-managed types.
             WasmHeapTopType::Any | WasmHeapTopType::Extern | WasmHeapTopType::Exn => {
@@ -3396,7 +3443,9 @@ impl FuncEnvironment<'_> {
                     match ref_ty.heap_type.top() {
                         WasmHeapTopType::Func => cursor.ins().iconst(self.pointer_type(), 0),
                         WasmHeapTopType::Any | WasmHeapTopType::Extern | WasmHeapTopType::Exn => {
-                            cursor.ins().iconst(I32, 0)
+                            cursor
+                                .ins()
+                                .iconst(super::value_type(self.isa, WasmValType::Ref(*ref_ty)), 0)
                         }
                         WasmHeapTopType::Cont => unreachable!(),
                     }
@@ -3645,6 +3694,9 @@ impl FuncEnvironment<'_> {
                     (matches!(ref_ty.heap_type.top(), WasmHeapTopType::Func)
                         && value_ty == self.pointer_type())
                         || value_ty == I32
+                        || (wasmtime_environ::uses_transaction_offset_abi(WasmValType::Ref(
+                            ref_ty
+                        )) && value_ty == I64)
                 );
                 let low = if value_ty == I64 {
                     value
@@ -3714,7 +3766,7 @@ impl FuncEnvironment<'_> {
             _ => self.trapz(builder, high_zero, crate::TRAP_INTERNAL_ASSERT),
         }
 
-        Ok(match ty {
+        let result = match ty {
             WasmStorageType::I8 => {
                 let value = builder.ins().ireduce(I32, low);
                 let value = builder.ins().ireduce(I8, value);
@@ -3748,7 +3800,9 @@ impl FuncEnvironment<'_> {
             WasmStorageType::Val(WasmValType::Ref(ref_ty))
                 if Self::transaction_object_ref_type_supported(ref_ty) =>
             {
-                if ref_ty.heap_type == WasmHeapType::I31 {
+                if wasmtime_environ::uses_transaction_offset_abi(WasmValType::Ref(ref_ty)) {
+                    low
+                } else if ref_ty.heap_type == WasmHeapType::I31 {
                     builder.ins().ireduce(I32, low)
                 } else {
                     match ref_ty.heap_type.top() {
@@ -3766,7 +3820,13 @@ impl FuncEnvironment<'_> {
                     "transactional i31 reference ObjectId values are not implemented yet".into(),
                 ));
             }
-        })
+        };
+        if let WasmStorageType::Val(ty) = ty {
+            if wasmtime_environ::uses_transaction_offset_abi(ty) {
+                builder.declare_value_needs_stack_map(result);
+            }
+        }
+        Ok(result)
     }
 
     fn expected_transaction_object_value_abi_tag(&self, ty: WasmStorageType) -> WasmResult<u32> {
@@ -4835,7 +4895,14 @@ impl FuncEnvironment<'_> {
 
         let (test_kind, expected_interned_ty) = Self::transaction_tref_test_kind(&test_ty)
             .expect("all non-trivial transactional ref tests must use transaction identities");
-        debug_assert_eq!(builder.func.dfg.value_type(gc_ref), I32);
+        debug_assert_eq!(
+            builder.func.dfg.value_type(gc_ref),
+            if cfg!(feature = "transaction-address-offset") {
+                I64
+            } else {
+                I32
+            }
+        );
 
         let callee = self
             .builtin_functions
@@ -4986,7 +5053,8 @@ impl FuncEnvironment<'_> {
                     }
                     let region = self.global_alias_region(builder.func, global_index);
                     flags.set_alias_region(Some(region));
-                    Ok(builder.ins().load(ty, flags, base, offset))
+                    let value = builder.ins().load(ty, flags, base, offset);
+                    Ok(self.transaction_produced_value(builder, value, wasm_ty))
                 }
             }
         }
@@ -5793,7 +5861,10 @@ impl FuncEnvironment<'_> {
             })
             .collect::<SmallVec<[_; 8]>>();
         for (local, ty) in locals {
-            let null = self.translate_ref_null(builder.cursor(), ty.heap_type)?;
+            let null = self.transaction_default_field_value(
+                builder,
+                &WasmStorageType::Val(WasmValType::Ref(ty)),
+            )?;
             builder.def_var(local, null);
         }
         Ok(())
@@ -5982,13 +6053,15 @@ impl FuncEnvironment<'_> {
         let null_block = builder.create_block();
         let convert_block = builder.create_block();
         let continuation = builder.create_block();
-        builder.append_block_param(continuation, ir::types::I32);
+        let machine_type = super::value_type(self.isa, result_ty);
+        builder.append_block_param(continuation, machine_type);
         builder
             .ins()
             .brif(null, null_block, &[], convert_block, &[]);
 
         builder.switch_to_block(null_block);
-        builder.ins().jump(continuation, &[raw_ref.into()]);
+        let null_value = builder.ins().iconst(machine_type, 0);
+        builder.ins().jump(continuation, &[null_value.into()]);
         builder.seal_block(null_block);
 
         builder.switch_to_block(convert_block);
@@ -5996,7 +6069,11 @@ impl FuncEnvironment<'_> {
         let vmctx = self.vmctx_val(&mut builder.cursor());
         let call = builder.ins().call(callee, &[vmctx, raw_ref]);
         let raw = builder.func.dfg.inst_results(call)[0];
-        let raw = builder.ins().ireduce(ir::types::I32, raw);
+        let raw = if machine_type == I64 {
+            raw
+        } else {
+            builder.ins().ireduce(machine_type, raw)
+        };
         builder.ins().jump(continuation, &[raw.into()]);
         builder.seal_block(convert_block);
 
@@ -6233,9 +6310,20 @@ impl FuncEnvironment<'_> {
                     };
                     Ok((5, value))
                 }
-                WasmHeapTopType::Any | WasmHeapTopType::Extern | WasmHeapTopType::Exn => {
-                    Ok((4, builder.ins().uextend(I64, val)))
-                }
+                WasmHeapTopType::Any | WasmHeapTopType::Extern | WasmHeapTopType::Exn => Ok((
+                    if ref_ty.is_transactional_ref()
+                        && ref_ty.heap_type.top() == WasmHeapTopType::Any
+                    {
+                        6
+                    } else {
+                        4
+                    },
+                    if builder.func.dfg.value_type(val) == I64 {
+                        val
+                    } else {
+                        builder.ins().uextend(I64, val)
+                    },
+                )),
                 WasmHeapTopType::Cont => Err(wasmtime_environ::WasmError::Unsupported(
                     "transactional contref global is not implemented yet".into(),
                 )),
@@ -6607,7 +6695,8 @@ impl FuncEnvironment<'_> {
         index: ir::Value,
     ) -> WasmResult<ir::Value> {
         self.ensure_transaction_table(table_index)?;
-        let ref_top = self.module.ttables[table_index].ref_type.heap_type.top();
+        let ref_type = self.module.ttables[table_index].ref_type;
+        let ref_top = ref_type.heap_type.top();
         let callee = self
             .builtin_functions
             .load_builtin(builder.func, BuiltinFunctionIndex::transaction_ttable_get());
@@ -6621,6 +6710,11 @@ impl FuncEnvironment<'_> {
             .ins()
             .call(callee, &[table_vmctx, defined_table_index, index]);
         let value = pos.func.dfg.inst_results(call)[0];
+        if wasmtime_environ::uses_transaction_offset_abi(WasmValType::Ref(ref_type)) {
+            debug_assert_eq!(self.pointer_type(), I64);
+            builder.declare_value_needs_stack_map(value);
+            return Ok(value);
+        }
         match ref_top {
             WasmHeapTopType::Func => Ok(value),
             WasmHeapTopType::Any | WasmHeapTopType::Extern | WasmHeapTopType::Exn => {
@@ -6688,7 +6782,7 @@ impl FuncEnvironment<'_> {
         let value = match ref_top {
             WasmHeapTopType::Func => value,
             WasmHeapTopType::Any | WasmHeapTopType::Extern | WasmHeapTopType::Exn => {
-                if self.pointer_type() == I32 {
+                if pos.func.dfg.value_type(value) == self.pointer_type() {
                     value
                 } else {
                     pos.ins().uextend(self.pointer_type(), value)
@@ -6829,7 +6923,7 @@ impl FuncEnvironment<'_> {
         let value = match ref_top {
             WasmHeapTopType::Func => value,
             WasmHeapTopType::Any | WasmHeapTopType::Extern | WasmHeapTopType::Exn => {
-                if self.pointer_type() == I32 {
+                if pos.func.dfg.value_type(value) == self.pointer_type() {
                     value
                 } else {
                     pos.ins().uextend(self.pointer_type(), value)
@@ -7988,18 +8082,28 @@ impl FuncEnvironment<'_> {
                         };
                         let flags = this.element_segment_memflags(builder.func);
 
-                        match ty.heap_type.top() {
-                            WasmHeapTopType::Func => {
-                                builder.ins().load(this.pointer_type(), flags, src, 0)
-                            }
-                            WasmHeapTopType::Extern
-                            | WasmHeapTopType::Any
-                            | WasmHeapTopType::Exn => gc::gc_compiler(this)?
-                                .translate_read_gc_reference(this, builder, ty, src, flags)?,
-                            WasmHeapTopType::Cont => {
-                                return Err(wasmtime_environ::WasmError::Unsupported(
-                                    "reading of `contref` element segments".to_string(),
-                                ));
+                        if ty.is_transactional_ref() && ty.heap_type.top() == WasmHeapTopType::Any {
+                            // Passive elements are ValRaw slots (16-byte stride),
+                            // with a selected-width little-endian reference word.
+                            let value =
+                                builder
+                                    .ins()
+                                    .load(this.wasm_reference_type(ty).0, flags, src, 0);
+                            this.transaction_produced_value(builder, value, WasmValType::Ref(ty))
+                        } else {
+                            match ty.heap_type.top() {
+                                WasmHeapTopType::Func => {
+                                    builder.ins().load(this.pointer_type(), flags, src, 0)
+                                }
+                                WasmHeapTopType::Extern
+                                | WasmHeapTopType::Any
+                                | WasmHeapTopType::Exn => gc::gc_compiler(this)?
+                                    .translate_read_gc_reference(this, builder, ty, src, flags)?,
+                                WasmHeapTopType::Cont => {
+                                    return Err(wasmtime_environ::WasmError::Unsupported(
+                                        "reading of `contref` element segments".to_string(),
+                                    ));
+                                }
                             }
                         }
                     }
@@ -9932,6 +10036,26 @@ impl FuncEnvironment<'_> {
                 ConstOp::RefI31 => {
                     let val = stack.pop().unwrap();
                     stack.push(self.translate_ref_i31(builder.cursor(), val)?);
+                }
+                ConstOp::TRefI31 => {
+                    let val = stack.pop().unwrap();
+                    let raw = self.translate_ref_i31(builder.cursor(), val)?;
+                    let raw = if cfg!(feature = "transaction-address-offset") {
+                        builder.ins().uextend(I64, raw)
+                    } else {
+                        raw
+                    };
+                    stack.push(raw);
+                }
+                ConstOp::TRefNull(ty) => {
+                    let raw = if cfg!(feature = "transaction-address-offset")
+                        && ty.top() == WasmHeapTopType::Any
+                    {
+                        builder.ins().iconst(I64, 0)
+                    } else {
+                        self.translate_ref_null(builder.cursor(), *ty)?
+                    };
+                    stack.push(raw);
                 }
                 ConstOp::RefNull(ty) => {
                     stack.push(self.translate_ref_null(builder.cursor(), *ty)?);

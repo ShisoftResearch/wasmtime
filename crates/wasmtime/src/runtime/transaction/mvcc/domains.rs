@@ -856,6 +856,7 @@ impl MvccPrepareGuard<'_> {
             !self.values.globals.contains_key(&granule),
             "global was prepared more than once"
         );
+        validate_global_snapshot(&value)?;
         let predecessor = prepare_typed(
             &mut self.state.globals,
             granule,
@@ -863,7 +864,7 @@ impl MvccPrepareGuard<'_> {
             value,
             &self.commit,
             &self.baseline_commit,
-            |_| Ok(()),
+            validate_global_snapshot,
         )?;
         self.values
             .globals
@@ -882,6 +883,7 @@ impl MvccPrepareGuard<'_> {
             !self.values.tables.contains_key(&granule),
             "table granule was prepared more than once"
         );
+        validate_table_snapshot(&value)?;
         let predecessor = prepare_typed(
             &mut self.state.tables,
             granule,
@@ -889,7 +891,7 @@ impl MvccPrepareGuard<'_> {
             value.clone(),
             &self.commit,
             &self.baseline_commit,
-            |_| Ok(()),
+            validate_table_snapshot,
         )?;
         self.values
             .tables
@@ -988,6 +990,41 @@ fn prepare_typed<T: Clone>(
         .unwrap()
         .push_newest(commit.clone(), value);
     Ok(predecessor)
+}
+
+fn validate_transaction_snapshot_word(raw: wasmtime_environ::TransactionRefBits) -> Result<()> {
+    #[cfg(feature = "transaction-address-offset")]
+    {
+        use crate::runtime::transaction::direct_address::DirectRef;
+        ensure!(
+            !matches!(
+                DirectRef::decode(raw)?,
+                DirectRef::Persistent(_) | DirectRef::Volatile(_)
+            ),
+            "MVCC transaction object snapshot must retain ObjectId, not a physical reference"
+        );
+    }
+    #[cfg(not(feature = "transaction-address-offset"))]
+    let _ = raw;
+    Ok(())
+}
+
+fn validate_global_snapshot(value: &GlobalSnapshot) -> Result<()> {
+    match *value {
+        GlobalSnapshot::TxnRef(raw) | GlobalSnapshot::ExternalizedRef { inner: raw, .. } => {
+            validate_transaction_snapshot_word(raw)
+        }
+        _ => Ok(()),
+    }
+}
+
+fn validate_table_snapshot(value: &TableGranuleSnapshot) -> Result<()> {
+    for element in value.elements() {
+        if let crate::runtime::transaction::TableElementSnapshot::TxnRef(raw) = *element {
+            validate_transaction_snapshot_word(raw)?;
+        }
+    }
+    Ok(())
 }
 
 fn validate_memory_payload(value: &Vec<u8>) -> Result<()> {
@@ -1628,5 +1665,101 @@ mod tests {
                 .unwrap(),
             Some(object_payload(8))
         );
+    }
+
+    #[test]
+    fn mvcc_snapshot_aliases_keep_identity_across_object_point_updates() -> Result<()> {
+        let runtime = MvccRuntime::default();
+        let object = object_id();
+        let global = GlobalSnapshot::PersistentObjectRef(object);
+        let table =
+            TableGranuleSnapshot::new(vec![TableElementSnapshot::PersistentObjectRef(object)])?;
+        let (first, mut pending) = runtime.begin_pending_commit()?;
+        let mut prepare = runtime.begin_prepare(first)?;
+        prepare.prepare_global(global_granule(), || Ok(global), global)?;
+        prepare.prepare_table(table_granule(), || Ok(table.clone()), table.clone())?;
+        prepare.prepare_object(object, || Ok(Some(object_payload(17))), object_payload(17))?;
+        let retained = prepare.into_values();
+        let before = pending.publish()?;
+
+        let (second, mut pending) = runtime.begin_pending_commit()?;
+        let mut prepare = runtime.begin_prepare(second)?;
+        prepare.prepare_object(
+            object,
+            || panic!("object history already exists"),
+            object_payload(29),
+        )?;
+        drop(prepare);
+        let after = pending.publish()?;
+        for snapshot in [before, after] {
+            assert_eq!(
+                runtime.read_global(snapshot, global_granule(), || panic!(
+                    "global history already exists"
+                ))?,
+                global
+            );
+            assert_eq!(
+                runtime.read_table(snapshot, table_granule(), || panic!(
+                    "table history already exists"
+                ))?,
+                table
+            );
+        }
+        assert_eq!(
+            runtime.read_object(before, object, || panic!("object history already exists"))?,
+            Some(object_payload(17))
+        );
+        assert_eq!(
+            runtime.read_object(after, object, || panic!("object history already exists"))?,
+            Some(object_payload(29))
+        );
+        // A forced terminal retry retains identities, so it cannot reinstall
+        // the physical reference that existed before the point update.
+        assert_eq!(retained.globals[&global_granule()].value, global);
+        assert_eq!(retained.tables[&table_granule()].value, table);
+        Ok(())
+    }
+
+    #[cfg(feature = "transaction-address-offset")]
+    #[test]
+    fn mvcc_snapshot_prepare_rejects_physical_object_words_before_history_install() -> Result<()> {
+        use crate::runtime::transaction::direct_address::{DirectRef, PersistentDirectRef};
+        for raw in [
+            DirectRef::Volatile(7).as_raw()?,
+            PersistentDirectRef::new(0x1_0000_0040, 4096)?.as_raw(),
+        ] {
+            let runtime = MvccRuntime::default();
+            let (commit, _pending) = runtime.begin_pending_commit()?;
+            let mut prepare = runtime.begin_prepare(commit)?;
+            let physical = GlobalSnapshot::TxnRef(raw);
+            assert!(
+                prepare
+                    .prepare_global(global_granule(), || Ok(physical), GlobalSnapshot::I32(0))
+                    .is_err()
+            );
+            assert!(
+                prepare
+                    .prepare_global(global_granule(), || Ok(GlobalSnapshot::I32(0)), physical)
+                    .is_err()
+            );
+            let physical = TableGranuleSnapshot::new(vec![TableElementSnapshot::TxnRef(raw)])?;
+            let empty = TableGranuleSnapshot::new(vec![])?;
+            assert!(
+                prepare
+                    .prepare_table(table_granule(), || Ok(physical.clone()), empty.clone())
+                    .is_err()
+            );
+            assert!(
+                prepare
+                    .prepare_table(table_granule(), || Ok(empty), physical)
+                    .is_err()
+            );
+            assert!(prepare.values().globals.is_empty());
+            assert!(prepare.values().tables.is_empty());
+            drop(prepare);
+            assert_eq!(runtime.granule_version_count_for_test(global_granule())?, 0);
+            assert_eq!(runtime.granule_version_count_for_test(table_granule())?, 0);
+        }
+        Ok(())
     }
 }

@@ -109,6 +109,40 @@ impl DurableReferenceRegistry {
         self.externs_by_raw_gc_ref.get(&raw_gc_ref).copied()
     }
 
+    /// Refresh addresses disclosed by the same Store-owned native roots.
+    /// This is relocation of existing bindings, never arbitrary rebinding.
+    #[cfg(feature = "transaction-address-offset")]
+    pub(crate) fn refresh_rooted_extern_refs(
+        &mut self,
+        bindings: &[(DurableExternIdentity, u32)],
+    ) -> Result<()> {
+        let mut forward = self.externs_by_raw_gc_ref.clone();
+        let mut reverse = self.raw_gc_refs_by_extern_identity.clone();
+        for &(identity, _) in bindings {
+            let old = reverse
+                .get(&identity)
+                .context("durable rooted binding is not registered")?;
+            ensure!(
+                forward.remove(old) == Some(identity),
+                "inconsistent durable external binding"
+            );
+        }
+        for &(identity, raw) in bindings {
+            ensure!(raw != 0, "durable rooted binding resolved to null");
+            ensure!(
+                forward
+                    .get(&raw)
+                    .is_none_or(|existing| *existing == identity),
+                "durable external reference identity registration conflict"
+            );
+            forward.insert(raw, identity);
+            reverse.insert(identity, raw);
+        }
+        self.externs_by_raw_gc_ref = forward;
+        self.raw_gc_refs_by_extern_identity = reverse;
+        Ok(())
+    }
+
     pub(crate) fn resolve_extern_identity(&self, identity: DurableExternIdentity) -> Option<u32> {
         self.raw_gc_refs_by_extern_identity.get(&identity).copied()
     }
@@ -136,22 +170,63 @@ pub(crate) struct DurableExternRefHostData {
 /// The wrapped word is a native transactional reference identity, not a GC
 /// reference. It is only interpreted again by `tany.convert_textern` or by
 /// transactional result promotion.
+#[cfg(feature = "transaction")]
 #[derive(Clone, Debug)]
 pub(crate) struct TransactionExternalizedRefHostData {
-    raw_ref: u32,
-    _native_root: Option<alloc::sync::Arc<()>>,
+    reference: ExternalizedTransactionRef,
 }
 
+#[cfg(feature = "transaction")]
+#[derive(Clone, Debug)]
+enum ExternalizedTransactionRef {
+    Immediate(wasmtime_environ::TransactionRefBits),
+    Rooted {
+        index: u32,
+        _alive: alloc::sync::Arc<()>,
+    },
+}
+
+#[cfg(feature = "transaction")]
 impl TransactionExternalizedRefHostData {
-    pub(crate) fn new(raw_ref: u32, native_root: Option<alloc::sync::Arc<()>>) -> Self {
+    pub(crate) fn new(
+        raw_ref: wasmtime_environ::TransactionRefBits,
+        native_root: Option<(u32, alloc::sync::Arc<()>)>,
+    ) -> Self {
+        #[cfg(feature = "transaction-address-offset")]
+        if native_root.is_none() {
+            use super::direct_address::DirectRef;
+            assert!(
+                matches!(
+                    DirectRef::decode(raw_ref),
+                    Ok(DirectRef::Null | DirectRef::I31(_) | DirectRef::Extern(_))
+                ),
+                "externalized transaction object requires a registered root cell"
+            );
+        }
         Self {
-            raw_ref,
-            _native_root: native_root,
+            reference: match native_root {
+                Some((index, alive)) => ExternalizedTransactionRef::Rooted {
+                    index,
+                    _alive: alive,
+                },
+                None => ExternalizedTransactionRef::Immediate(raw_ref),
+            },
         }
     }
 
-    pub(crate) fn raw_ref(&self) -> u32 {
-        self.raw_ref
+    /// Read the current offset from the registered cell; never cache a moving
+    /// object's raw word in the ordinary GC wrapper's host data.
+    pub(crate) fn raw_ref(
+        &self,
+        store: &crate::store::StoreOpaque,
+    ) -> Result<wasmtime_environ::TransactionRefBits> {
+        match &self.reference {
+            ExternalizedTransactionRef::Immediate(raw) => Ok(*raw),
+            ExternalizedTransactionRef::Rooted { index, .. } => store
+                .gc_roots()
+                .transaction_root_handle(*index)
+                .context("externalized transactional reference has been unrooted"),
+        }
     }
 }
 
@@ -168,6 +243,34 @@ impl DurableExternRefHostData {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[cfg(feature = "transaction")]
+    fn externalized_transaction_ref_reads_rewritten_root_cell() -> Result<()> {
+        use crate::AsContextMut;
+        let mut store = crate::Store::<()>::default();
+        let store = store.as_context_mut().0;
+        let root = store.gc_roots_mut().push_owned_transaction_root(18);
+        let wrapper = TransactionExternalizedRefHostData::new(18, Some(root));
+        let alias = wrapper.clone();
+        store
+            .gc_roots_mut()
+            .rewrite_transaction_roots(|raw| Ok(raw + 4))?;
+        assert_eq!(wrapper.raw_ref(store)?, 22);
+        assert_eq!(alias.raw_ref(store)?, 22);
+        drop(wrapper);
+        assert_eq!(store.gc_roots_mut().transaction_root_handles(), vec![22]);
+        drop(alias);
+        assert!(store.gc_roots_mut().transaction_root_handles().is_empty());
+        Ok(())
+    }
+
+    #[test]
+    #[cfg(feature = "transaction-address-offset")]
+    #[should_panic(expected = "requires a registered root cell")]
+    fn externalized_offset_cannot_cache_an_unrooted_word() {
+        TransactionExternalizedRefHostData::new(2, None);
+    }
 
     #[test]
     fn unregistered_live_references_are_rejected() {

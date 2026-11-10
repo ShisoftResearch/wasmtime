@@ -64,11 +64,14 @@ impl FinalControlCapture {
                     incarnation_low: inc.low,
                     region,
                 };
+                let committed = prepared.context.max_serial(scope);
+                // Proposed witnesses are not committed context until the seal.
+                #[cfg(feature = "transaction-address-offset")]
+                let committed =
+                    committed.max(prepared.in_place_serials.get(&scope).copied().unwrap_or(0));
                 copy_floors.insert(
                     scope,
-                    prepared
-                        .context
-                        .max_serial(scope)
+                    committed
                         .checked_add(1)
                         .context("GC copy serial exhausted")?,
                 );

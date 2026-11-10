@@ -186,7 +186,13 @@ impl Global {
                                 vm::ValRaw::funcref(definition.as_func_ref().cast())
                             }
                             HeapTopType::Extern => vm::ValRaw::externref(*definition.as_u32()),
-                            HeapTopType::Any => vm::ValRaw::anyref(*definition.as_u32()),
+                            HeapTopType::Any => {
+                                #[cfg(feature = "transaction-address-offset")]
+                                let raw = *definition.as_u64();
+                                #[cfg(not(feature = "transaction-address-offset"))]
+                                let raw = *definition.as_u32();
+                                vm::ValRaw::transactionref(raw)
+                            }
                             other => unreachable!(
                                 "unsupported transactional reference hierarchy: {other:?}"
                             ),
@@ -374,12 +380,36 @@ impl Global {
     }
 
     #[cfg(feature = "transaction")]
-    pub(crate) fn transaction_root_handle(&self, store: &StoreOpaque) -> Option<u32> {
+    pub(crate) fn transaction_root_handle(
+        &self,
+        store: &StoreOpaque,
+    ) -> Option<wasmtime_environ::TransactionRefBits> {
         let reference = self._ty(store).content().as_ref()?.clone();
         if !reference.is_transactional_ref() || reference.heap_type().top() != HeapTopType::Any {
             return None;
         }
-        Some(unsafe { *self.definition(store).as_ref().as_u32() })
+        #[cfg(feature = "transaction-address-offset")]
+        let raw = unsafe { *self.definition(store).as_ref().as_u64() };
+        #[cfg(not(feature = "transaction-address-offset"))]
+        let raw = unsafe { *self.definition(store).as_ref().as_u32() };
+        Some(raw)
+    }
+
+    /// # Safety
+    /// The Store safepoint must keep this physical global alive and unmoved
+    /// until the disclosed slot's plan is dropped or applied.
+    #[cfg(feature = "transaction")]
+    pub(crate) unsafe fn transaction_root_slot(
+        &self,
+        store: &mut StoreOpaque,
+    ) -> Option<crate::runtime::gc::TransactionRootSlot> {
+        self.transaction_root_handle(store)?;
+        let definition = unsafe { self.definition(store).as_mut() };
+        #[cfg(feature = "transaction-address-offset")]
+        let slot = NonNull::from(unsafe { definition.as_u64_mut() });
+        #[cfg(not(feature = "transaction-address-offset"))]
+        let slot = NonNull::from(unsafe { definition.as_u32_mut() });
+        Some(crate::runtime::gc::TransactionRootSlot::Native(slot.into()))
     }
 
     pub(crate) fn from_host(store: StoreId, index: DefinedGlobalIndex) -> Global {

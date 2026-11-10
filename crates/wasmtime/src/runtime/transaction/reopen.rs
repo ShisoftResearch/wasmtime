@@ -15,7 +15,10 @@ use super::wasmtime_layout::{
 };
 use super::{ObjectTable, PERSISTENT_OBJECT_ABI_SLOT_SIZE, WasmtimePersistentFieldLayout};
 
-const MANIFEST_MAGIC: &[u8] = b"wasmtime-transaction-module-v2\0";
+#[cfg(feature = "transaction-address-offset")]
+const MANIFEST_MAGIC: &[u8] = b"wasmtime-transaction-module-v3-offset64\0";
+#[cfg(not(feature = "transaction-address-offset"))]
+const MANIFEST_MAGIC: &[u8] = b"wasmtime-transaction-module-v3-object-table\0";
 const MODULE_LAYOUT_ID_BASE: u32 = 0x4000_0000;
 
 pub(crate) fn module_fingerprint_bytes(bytecode: &[u8]) -> u64 {

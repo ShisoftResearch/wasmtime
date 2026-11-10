@@ -177,6 +177,11 @@ transaction = [
   "wasmtime-cranelift?/transaction",
 ]
 transaction-mvcc = ["transaction"]
+transaction-address-offset = [
+  "transaction",
+  "wasmtime-environ/transaction-address-offset",
+  "wasmtime-cranelift?/transaction-address-offset",
+]
 transaction-cc-lockbased = ["transaction"]
 transaction-cc-nowait-abort = ["transaction"]
 transaction-cc-optimistic-validation = ["transaction"]

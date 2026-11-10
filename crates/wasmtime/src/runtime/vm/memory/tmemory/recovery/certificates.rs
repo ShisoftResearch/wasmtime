@@ -63,6 +63,10 @@ pub(crate) fn capture_copy_certificates_from_cursor(
                     publication,
                 } => {
                     ensure!(
+                        !cfg!(feature = "transaction-address-offset"),
+                        "direct survivor witnesses require a selected main control seal"
+                    );
+                    ensure!(
                         entry.role()? == TxLogEntryRole::Gc
                             && is_final_lp(entry)
                             && publication.ordinal == 0

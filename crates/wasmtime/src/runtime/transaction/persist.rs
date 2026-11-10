@@ -35,6 +35,12 @@ mod gc_retirement;
 #[cfg(test)]
 pub(crate) use gc_retirement::protection_measurement;
 pub(crate) use gc_retirement::*;
+#[cfg(feature = "transaction-address-offset")]
+pub(crate) mod direct_address;
+#[cfg(feature = "transaction-address-offset")]
+pub(crate) mod direct_append;
+#[cfg(feature = "transaction-address-offset")]
+pub(crate) mod direct_graph;
 mod gc_copy;
 pub(crate) use gc_copy::*;
 mod control_forget;
@@ -676,6 +682,22 @@ pub(crate) struct DurableDataRecordPointer {
 }
 
 pub(crate) trait DurableSink {
+    #[cfg(feature = "transaction-address-offset")]
+    fn prepare_direct_records(
+        &mut self,
+        _lengths: &[usize],
+    ) -> Result<direct_append::DirectRecordBatch> {
+        bail!("backend does not support direct record reservations")
+    }
+    #[cfg(feature = "transaction-address-offset")]
+    fn write_direct_records(
+        &mut self,
+        _batch: direct_append::DirectRecordBatch,
+        _records: &[Vec<u8>],
+    ) -> Result<Vec<DurableDataRecordPointer>> {
+        bail!("backend does not support direct record reservations")
+    }
+
     fn validate_publication(&self, _stream: u32, _txid: u32) -> Result<()> {
         Ok(())
     }
@@ -728,6 +750,23 @@ pub(crate) struct TxDurableLog {
 /// fence primitives for log entries and role-specific data records. File-backed
 /// storage is one implementation of this trait, not a separate commit path.
 pub(crate) trait TxDurableLogBackend: core::fmt::Debug + Send + Sync {
+    #[cfg(feature = "transaction-address-offset")]
+    fn prepare_direct_records(
+        &mut self,
+        _stream: u32,
+        _lengths: &[usize],
+    ) -> Result<direct_append::DirectRecordBatch> {
+        bail!("backend does not support direct record reservations")
+    }
+    #[cfg(feature = "transaction-address-offset")]
+    fn write_direct_records(
+        &mut self,
+        _batch: direct_append::DirectRecordBatch,
+        _records: &[Vec<u8>],
+    ) -> Result<Vec<DurableDataRecordPointer>> {
+        bail!("backend does not support direct record reservations")
+    }
+
     fn gc_global_block(&self, region: u32, block: u32) -> Result<u32> {
         ensure!(region == 0, "GC report region is out of bounds");
         Ok(block)
@@ -1035,6 +1074,23 @@ pub(crate) struct MultiRegionRecoveryTimingForTest {
 }
 
 pub(super) trait DurableRegionStorage: core::fmt::Debug + Send + Sync {
+    #[cfg(feature = "transaction-address-offset")]
+    fn prepare_direct_records(
+        &mut self,
+        _stream: StreamCursor,
+        _lengths: &[usize],
+    ) -> Result<crate::runtime::vm::block_region::direct_append::DirectRecordBatch> {
+        bail!("region does not support direct record reservations")
+    }
+    #[cfg(feature = "transaction-address-offset")]
+    fn write_direct_records(
+        &mut self,
+        _batch: crate::runtime::vm::block_region::direct_append::DirectRecordBatch,
+        _records: &[Vec<u8>],
+    ) -> Result<Vec<DurableDataRecordPointer>> {
+        bail!("region does not support direct record reservations")
+    }
+
     fn retire_control_extent(&mut self, _: ControlRetirementExtent) -> Result<bool> {
         bail!("control retirement requires a native region")
     }
@@ -2026,6 +2082,25 @@ impl TxDurableLogBackend for InMemoryTxDurableLog {
 }
 
 impl DurableRegionStorage for FileBackedMemoryBlockRegion {
+    #[cfg(feature = "transaction-address-offset")]
+    fn prepare_direct_records(
+        &mut self,
+        stream: StreamCursor,
+        lengths: &[usize],
+    ) -> Result<crate::runtime::vm::block_region::direct_append::DirectRecordBatch> {
+        FileBackedMemoryBlockRegion::prepare_direct_records(self, stream, lengths)
+    }
+    #[cfg(feature = "transaction-address-offset")]
+    fn write_direct_records(
+        &mut self,
+        batch: crate::runtime::vm::block_region::direct_append::DirectRecordBatch,
+        records: &[Vec<u8>],
+    ) -> Result<Vec<DurableDataRecordPointer>> {
+        let pointers = direct_append::native_pointers(&batch);
+        FileBackedMemoryBlockRegion::write_direct_records(self, batch, records)?;
+        Ok(pointers)
+    }
+
     fn retire_control_extent(&mut self, extent: ControlRetirementExtent) -> Result<bool> {
         crate::runtime::vm::block_region::PersistentGcRegion::retire_control_extent(
             self,
@@ -2245,6 +2320,25 @@ impl DurableRegionStorage for FileBackedMemoryBlockRegion {
 }
 
 impl DurableRegionStorage for DaxPmemBlockRegion {
+    #[cfg(feature = "transaction-address-offset")]
+    fn prepare_direct_records(
+        &mut self,
+        stream: StreamCursor,
+        lengths: &[usize],
+    ) -> Result<crate::runtime::vm::block_region::direct_append::DirectRecordBatch> {
+        DaxPmemBlockRegion::prepare_direct_records(self, stream, lengths)
+    }
+    #[cfg(feature = "transaction-address-offset")]
+    fn write_direct_records(
+        &mut self,
+        batch: crate::runtime::vm::block_region::direct_append::DirectRecordBatch,
+        records: &[Vec<u8>],
+    ) -> Result<Vec<DurableDataRecordPointer>> {
+        let pointers = direct_append::native_pointers(&batch);
+        DaxPmemBlockRegion::write_direct_records(self, batch, records)?;
+        Ok(pointers)
+    }
+
     fn retire_control_extent(&mut self, extent: ControlRetirementExtent) -> Result<bool> {
         crate::runtime::vm::block_region::PersistentGcRegion::retire_control_extent(
             self,
@@ -2601,6 +2695,23 @@ impl<R> TxDurableLogBackend for DurableRegionLog<R>
 where
     R: DurableRegionStorage,
 {
+    #[cfg(feature = "transaction-address-offset")]
+    fn prepare_direct_records(
+        &mut self,
+        stream: u32,
+        lengths: &[usize],
+    ) -> Result<direct_append::DirectRecordBatch> {
+        self.prepare_native_direct_records(stream, lengths)
+    }
+    #[cfg(feature = "transaction-address-offset")]
+    fn write_direct_records(
+        &mut self,
+        batch: direct_append::DirectRecordBatch,
+        records: &[Vec<u8>],
+    ) -> Result<Vec<DurableDataRecordPointer>> {
+        self.write_native_direct_records(batch, records)
+    }
+
     fn retire_control_extent(&mut self, extent: ControlRetirementExtent) -> Result<bool> {
         self.with_shared_storage_lock(|this| this.region.retire_control_extent(extent))
     }
@@ -3092,6 +3203,22 @@ where
 }
 
 impl DurableSink for TxDurableLogSink<'_> {
+    #[cfg(feature = "transaction-address-offset")]
+    fn prepare_direct_records(
+        &mut self,
+        lengths: &[usize],
+    ) -> Result<direct_append::DirectRecordBatch> {
+        self.prepare_bound_direct_records(lengths)
+    }
+    #[cfg(feature = "transaction-address-offset")]
+    fn write_direct_records(
+        &mut self,
+        batch: direct_append::DirectRecordBatch,
+        records: &[Vec<u8>],
+    ) -> Result<Vec<DurableDataRecordPointer>> {
+        self.write_bound_direct_records(batch, records)
+    }
+
     fn validate_publication(&self, stream: u32, txid: u32) -> Result<()> {
         ensure!(
             stream == self.stream_id,
@@ -3285,45 +3412,57 @@ where
         &mut self,
         pub_: &PendingPublication,
     ) -> Result<PendingCommitLogEntry> {
-        self.sink.validate_publication(self.stream_id, self.txid)?;
+        #[cfg(feature = "transaction-address-offset")]
+        {
+            return self
+                .publish_object_publications_before_commit_with_markers(core::slice::from_ref(
+                    pub_,
+                ))?
+                .pop()
+                .context("direct single publication did not produce a marker");
+        }
+        #[cfg(not(feature = "transaction-address-offset"))]
+        {
+            self.sink.validate_publication(self.stream_id, self.txid)?;
 
-        let record = encode_data_record(pub_)?;
-        let pointer = self
-            .sink
-            .append_data_record(&record, DurableDataStream::ObjectPublication)?;
+            let record = encode_data_record(pub_)?;
+            let pointer = self
+                .sink
+                .append_data_record(&record, DurableDataStream::ObjectPublication)?;
 
-        self.sink.flush_data()?;
-        self.sink.fence()?;
+            self.sink.flush_data()?;
+            self.sink.fence()?;
 
-        let receipt = self.sink.append_log_entry(
-            self.stream_id,
-            pub_.logical_id,
-            pub_.version,
-            self.txid << 1,
-            pointer.data_block,
-            pointer.data_offset,
-            pointer.data_block_generation,
-            false,
-            TxLogEntryRole::TObjectPub,
-        )?;
-        ensure!(
-            receipt.region() == pointer.durable_region_index,
-            "data pointer region differs from actual log append region"
-        );
-        self.sink.flush_log()?;
-        self.sink.fence()?;
+            let receipt = self.sink.append_log_entry(
+                self.stream_id,
+                pub_.logical_id,
+                pub_.version,
+                self.txid << 1,
+                pointer.data_block,
+                pointer.data_offset,
+                pointer.data_block_generation,
+                false,
+                TxLogEntryRole::TObjectPub,
+            )?;
+            ensure!(
+                receipt.region() == pointer.durable_region_index,
+                "data pointer region differs from actual log append region"
+            );
+            self.sink.flush_log()?;
+            self.sink.fence()?;
 
-        Ok(PendingCommitLogEntry {
-            receipt,
-            logical_id: pub_.logical_id,
-            version: pub_.version,
-            chunk_start_block: pointer.chunk_start_block,
-            data_block: pointer.data_block,
-            data_offset: pointer.data_offset,
-            data_block_generation: pointer.data_block_generation,
-            durable_region_index: pointer.durable_region_index,
-            role: TxLogEntryRole::TObjectPub,
-        })
+            Ok(PendingCommitLogEntry {
+                receipt,
+                logical_id: pub_.logical_id,
+                version: pub_.version,
+                chunk_start_block: pointer.chunk_start_block,
+                data_block: pointer.data_block,
+                data_offset: pointer.data_offset,
+                data_block_generation: pointer.data_block_generation,
+                durable_region_index: pointer.durable_region_index,
+                role: TxLogEntryRole::TObjectPub,
+            })
+        }
     }
 
     pub(crate) fn publish_object_publications_before_commit(
@@ -3345,14 +3484,68 @@ where
             return Ok(Vec::new());
         }
 
-        let mut records = Vec::with_capacity(publications.len());
-        for publication in publications {
-            let record = encode_data_record(publication)?;
-            let pointer = self
-                .sink
-                .append_data_record(&record, DurableDataStream::ObjectPublication)?;
-            records.push((publication, pointer));
-        }
+        #[cfg(feature = "transaction-address-offset")]
+        let records = {
+            let lengths = direct_graph::object_record_lengths(publications)?;
+            let batch = if lengths.is_empty() {
+                None
+            } else {
+                Some(self.sink.prepare_direct_records(&lengths)?)
+            };
+            let assigned = batch.as_ref().map_or(&[][..], |batch| batch.pointers());
+            let serialized = direct_graph::serialize_reserved_graph(
+                publications,
+                assigned,
+                |id| {
+                    bail!(
+                        "direct publication graph is missing object {}; full graph closure is required",
+                        id.object_index
+                    )
+                },
+            )?;
+            let object_records = serialized
+                .iter()
+                .filter(|publication| direct_graph::is_object(publication))
+                .map(encode_data_record)
+                .collect::<Result<Vec<_>>>()?;
+            let expected = assigned.to_vec();
+            let actual = if let Some(batch) = batch {
+                self.sink.write_direct_records(batch, &object_records)?
+            } else {
+                Vec::new()
+            };
+            ensure!(
+                actual == expected,
+                "direct write differs from reserved graph destinations"
+            );
+            let mut object_pointers = actual.into_iter();
+            let mut records = Vec::with_capacity(publications.len());
+            for (publication, serialized) in publications.iter().zip(&serialized) {
+                let pointer = if direct_graph::is_object(publication) {
+                    object_pointers
+                        .next()
+                        .context("direct graph destination is missing")?
+                } else {
+                    let record = encode_data_record(serialized)?;
+                    self.sink
+                        .append_data_record(&record, DurableDataStream::ObjectPublication)?
+                };
+                records.push((publication, pointer));
+            }
+            records
+        };
+        #[cfg(not(feature = "transaction-address-offset"))]
+        let records = {
+            let mut records = Vec::with_capacity(publications.len());
+            for publication in publications {
+                let record = encode_data_record(publication)?;
+                let pointer = self
+                    .sink
+                    .append_data_record(&record, DurableDataStream::ObjectPublication)?;
+                records.push((publication, pointer));
+            }
+            records
+        };
 
         self.sink.flush_data()?;
         self.sink.fence()?;

@@ -1951,12 +1951,14 @@ pub fn translate_operator(
             environ.stacks.push1(result);
         }
         Operator::TRefNull { hty } => {
-            // Transaction references use the same machine-level null bits as
-            // other references, but remain a distinct validated Wasm type.
-            // Lower the null directly rather than routing it through any GC
-            // allocation or object-table lookup.
             let hty = environ.convert_heap_type(*hty)?;
-            let result = environ.translate_ref_null(builder.cursor(), hty)?;
+            let result = if cfg!(feature = "transaction-address-offset")
+                && hty.top() == wasmtime_environ::WasmHeapTopType::Any
+            {
+                builder.ins().iconst(ir::types::I64, 0)
+            } else {
+                environ.translate_ref_null(builder.cursor(), hty)?
+            };
             environ.stacks.push1(result);
         }
         Operator::RefIsNull | Operator::TRefIsNull => {
@@ -3440,15 +3442,36 @@ pub fn translate_operator(
         Operator::RefI31 | Operator::TRefI31 => {
             let val = environ.stacks.pop1();
             let i31ref = environ.translate_ref_i31(builder.cursor(), val)?;
+            let i31ref = if cfg!(feature = "transaction-address-offset")
+                && matches!(op, Operator::TRefI31)
+            {
+                builder.ins().uextend(ir::types::I64, i31ref)
+            } else {
+                i31ref
+            };
             environ.stacks.push1(i31ref);
         }
         Operator::I31GetS | Operator::TI31GetS => {
             let i31ref = environ.stacks.pop1();
+            let i31ref = if cfg!(feature = "transaction-address-offset")
+                && matches!(op, Operator::TI31GetS)
+            {
+                builder.ins().ireduce(ir::types::I32, i31ref)
+            } else {
+                i31ref
+            };
             let val = environ.translate_i31_get_s(builder, i31ref)?;
             environ.stacks.push1(val);
         }
         Operator::I31GetU | Operator::TI31GetU => {
             let i31ref = environ.stacks.pop1();
+            let i31ref = if cfg!(feature = "transaction-address-offset")
+                && matches!(op, Operator::TI31GetU)
+            {
+                builder.ins().ireduce(ir::types::I32, i31ref)
+            } else {
+                i31ref
+            };
             let val = environ.translate_i31_get_u(builder, i31ref)?;
             environ.stacks.push1(val);
         }
@@ -3469,6 +3492,7 @@ pub fn translate_operator(
             environ.stacks.popn(arity);
             let struct_ref =
                 environ.translate_transaction_tstruct_new(builder, struct_type_index, fields)?;
+            environ.mark_transaction_object_reference(builder, struct_ref);
             environ.stacks.push1(struct_ref);
         }
 
@@ -3482,6 +3506,7 @@ pub fn translate_operator(
             let struct_type_index = TypeIndex::from_u32(*struct_type_index);
             let struct_ref =
                 environ.translate_transaction_tstruct_new_default(builder, struct_type_index)?;
+            environ.mark_transaction_object_reference(builder, struct_ref);
             environ.stacks.push1(struct_ref);
         }
 
@@ -3624,6 +3649,7 @@ pub fn translate_operator(
             let (elem, len) = environ.stacks.pop2();
             let array_ref =
                 environ.translate_transaction_tarray_new(builder, array_type_index, elem, len)?;
+            environ.mark_transaction_object_reference(builder, array_ref);
             environ.stacks.push1(array_ref);
         }
         Operator::ArrayNewDefault { array_type_index } => {
@@ -3637,6 +3663,7 @@ pub fn translate_operator(
             let len = environ.stacks.pop1();
             let array_ref =
                 environ.translate_transaction_tarray_new_default(builder, array_type_index, len)?;
+            environ.mark_transaction_object_reference(builder, array_ref);
             environ.stacks.push1(array_ref);
         }
         Operator::ArrayNewFixed {
@@ -3663,6 +3690,7 @@ pub fn translate_operator(
                 &elems,
             )?;
             environ.stacks.popn(array_size);
+            environ.mark_transaction_object_reference(builder, array_ref);
             environ.stacks.push1(array_ref);
         }
         Operator::ArrayNewData {
@@ -3695,6 +3723,7 @@ pub fn translate_operator(
                 data_offset,
                 len,
             )?;
+            environ.mark_transaction_object_reference(builder, array_ref);
             environ.stacks.push1(array_ref);
         }
         Operator::ArrayNewElem {
@@ -3727,6 +3756,7 @@ pub fn translate_operator(
                 elem_offset,
                 len,
             )?;
+            environ.mark_transaction_object_reference(builder, array_ref);
             environ.stacks.push1(array_ref);
         }
         Operator::ArrayCopy {

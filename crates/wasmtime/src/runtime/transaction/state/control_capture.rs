@@ -5,8 +5,10 @@
 //! Enumerate the authoritative resident table after completed liveness cleanup,
 //! including host/bridge survivors and post-birth objects. Unlike the mixed
 //! chunk cleaner, this includes writable tails, mixed chunks and prior copies.
-//! Ordinary survivors get a genuine raw copy, readback and committed GCRL2
-//! record. An already certified current source is ranged-validated and carries
+//! Table-mode survivors get a raw copy, readback and committed GCRL2 record.
+//! Direct-mode survivors stay in place: GCIP1 is committed by the main seal,
+//! without moving bytes or publishing a standalone copy LP.
+//! An already certified current source is ranged-validated and carries
 //! its exact committed certificate forward, without allocation or publication.
 //! Copy writes scale with sources that still need certification; validation
 //! reads and the complete flat proof batch still scale with live objects. The final flat certificate vector and provenance scans use growing
@@ -95,6 +97,8 @@ pub(super) struct PreparedControlCapture {
     phase: CopyPhase,
     context: GcCopyContext,
     certificates: Vec<GcCopyCertificate>,
+    #[cfg(feature = "transaction-address-offset")]
+    in_place_serials: BTreeMap<GcCopyScope, u64>,
     pending: GcCopyBatch,
     after: Option<ObjectId>,
     epoch: u64,
@@ -132,6 +136,8 @@ impl PreparedControlCapture {
             phase: CopyPhase::Select,
             context,
             certificates: Vec::new(),
+            #[cfg(feature = "transaction-address-offset")]
+            in_place_serials: BTreeMap::new(),
             pending: GcCopyBatch::default(),
             after: None,
             epoch,
@@ -251,10 +257,41 @@ impl PreparedControlCapture {
                 progress.metadata_entries = 1;
                 CopyPhase::Select
             }
-            CopyPhase::Allocate { expected, source } => CopyPhase::Copy {
-                expected,
-                copy: log.begin_gc_object_copy(source)?,
-            },
+            CopyPhase::Allocate { expected, source } => {
+                #[cfg(not(feature = "transaction-address-offset"))]
+                {
+                    CopyPhase::Copy {
+                        expected,
+                        copy: log.begin_gc_object_copy(source)?,
+                    }
+                }
+                #[cfg(feature = "transaction-address-offset")]
+                {
+                    // The seal, not a synthetic GC LP, commits this proposed
+                    // in-place witness. Do not admit it into committed context.
+                    let scope = GcCopyScope::of(source.reference());
+                    let serial = self
+                        .in_place_serials
+                        .get(&scope)
+                        .copied()
+                        .unwrap_or_else(|| self.context.max_serial(scope))
+                        .checked_add(1)
+                        .context("in-place witness serial exhausted")?;
+                    let witness =
+                        crate::runtime::transaction::direct_gc::InPlaceSurvivorWitness::prepare(
+                            &mut self.context,
+                            &source,
+                            serial,
+                            self.epoch,
+                        )?;
+                    check_resident_source(&log.gc_page_reader()?, &expected, source.reference())?;
+                    self.in_place_serials.insert(scope, serial);
+                    self.certificates.push(witness.into_control_carrier());
+                    self.after = Some(expected.object_id);
+                    progress.metadata_entries = 1;
+                    CopyPhase::Select
+                }
+            }
             CopyPhase::Copy { expected, mut copy } => {
                 let before = copy.written;
                 let done = log.gc_copy_object_step(&mut copy, bytes)?;

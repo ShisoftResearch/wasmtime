@@ -1,4 +1,5 @@
 use super::*;
+use wasmtime_environ::TransactionRefBits;
 
 struct PromotionAttempt {
     initial_allocated_object_count: usize,
@@ -163,13 +164,118 @@ impl TransactionState {
         object_table: &ObjectTable,
         snapshot: GlobalSnapshot,
     ) -> Result<GlobalSnapshot> {
-        if let GlobalSnapshot::GcRef(raw) = snapshot
-            && let Some(object) = self
-                .persistent_object_id_for_live_bridge_after_completed_promotion(object_table, raw)?
+        let object = match snapshot {
+            GlobalSnapshot::TxnRef(raw) => {
+                self.transaction_snapshot_object_id(object_table, raw)?
+            }
+            GlobalSnapshot::ExternalizedRef { wrapper, inner } => {
+                return Ok(
+                    match self.transaction_snapshot_object_id(object_table, inner)? {
+                        Some(inner) => GlobalSnapshot::ExternalizedObjectRef { wrapper, inner },
+                        None => snapshot,
+                    },
+                );
+            }
+            GlobalSnapshot::GcRef(raw) => self
+                .persistent_object_id_for_live_bridge_after_completed_promotion(
+                    object_table,
+                    raw,
+                )?,
+            _ => None,
+        };
+        Ok(match object {
+            Some(object) => GlobalSnapshot::PersistentObjectRef(object),
+            None => snapshot,
+        })
+    }
+
+    #[cfg(feature = "transaction-mvcc")]
+    pub(crate) fn table_snapshot_for_shared_visibility(
+        &self,
+        object_table: &ObjectTable,
+        snapshot: TableElementSnapshot,
+    ) -> Result<TableElementSnapshot> {
+        let object = match snapshot {
+            TableElementSnapshot::TxnRef(raw) => {
+                self.transaction_snapshot_object_id(object_table, raw)?
+            }
+            // Table-addressed transactional slots use the native handle width.
+            #[cfg(not(feature = "transaction-address-offset"))]
+            TableElementSnapshot::GcRef(raw) => {
+                self.known_object_id_for_volatile_handle(object_table, raw)
+            }
+            _ => None,
+        };
+        Ok(match object {
+            Some(object) => TableElementSnapshot::PersistentObjectRef(object),
+            None => snapshot,
+        })
+    }
+
+    pub(super) fn transaction_snapshot_object_id(
+        &self,
+        object_table: &ObjectTable,
+        raw: TransactionRefBits,
+    ) -> Result<Option<ObjectId>> {
+        #[cfg(feature = "transaction-address-offset")]
         {
-            return Ok(GlobalSnapshot::PersistentObjectRef(object));
+            use super::direct_address::DirectRef;
+            if matches!(
+                DirectRef::decode(raw)?,
+                DirectRef::Null | DirectRef::I31(_) | DirectRef::Extern(_)
+            ) {
+                return Ok(None);
+            }
         }
-        Ok(snapshot)
+        #[cfg(not(feature = "transaction-address-offset"))]
+        if raw == 0 || ObjectTable::is_raw_i31_ref(u64::from(raw)) {
+            return Ok(None);
+        }
+        self.object_id_for_transaction_ref_handle(object_table, raw)
+            .map(Some)
+    }
+
+    pub(super) fn persistent_object_id_for_transaction_snapshot_after_promotion(
+        &self,
+        object_table: &ObjectTable,
+        raw: TransactionRefBits,
+    ) -> Result<Option<ObjectId>> {
+        let Some(object) = self.transaction_snapshot_object_id(object_table, raw)? else {
+            return Ok(None);
+        };
+        if let Some(promoted) = self.promoted_objects.get(&object) {
+            return Ok(Some(*promoted));
+        }
+        #[cfg(feature = "transaction-address-offset")]
+        if matches!(
+            super::direct_address::DirectRef::decode(raw)?,
+            super::direct_address::DirectRef::Persistent(_)
+        ) {
+            return Ok(Some(object));
+        }
+        ensure!(
+            !self.local_object_table.contains(object) && object_table.is_persistent(object)?,
+            "transaction snapshot object was not promoted before commit"
+        );
+        Ok(Some(object))
+    }
+
+    fn promote_transaction_snapshot_reference(
+        &mut self,
+        object_table: &mut ObjectTable,
+        raw: TransactionRefBits,
+    ) -> Result<()> {
+        if let Some(object) = self.transaction_snapshot_object_id(object_table, raw)? {
+            #[cfg(feature = "transaction-address-offset")]
+            if matches!(
+                super::direct_address::DirectRef::decode(raw)?,
+                super::direct_address::DirectRef::Persistent(_)
+            ) {
+                return Ok(());
+            }
+            self.promote_transaction_object_graph(object_table, object)?;
+        }
+        Ok(())
     }
 
     pub(crate) fn promote_transaction_object_graph(
@@ -443,9 +549,7 @@ impl TransactionState {
         if gc_ref == 0 {
             return Ok(None);
         }
-        if let Some(object_id) =
-            self.known_object_id_for_transaction_ref_handle(object_table, gc_ref)
-        {
+        if let Some(object_id) = self.known_object_id_for_volatile_handle(object_table, gc_ref) {
             if !self.local_object_table.contains(object_id)
                 && object_table.is_persistent(object_id)?
             {
@@ -611,9 +715,7 @@ impl TransactionState {
         if gc_ref == 0 {
             return Ok(None);
         }
-        if let Some(object_id) =
-            self.known_object_id_for_transaction_ref_handle(object_table, gc_ref)
-        {
+        if let Some(object_id) = self.known_object_id_for_volatile_handle(object_table, gc_ref) {
             if self.local_object_table.contains(object_id) {
                 let promoted = self
                     .promoted_objects
@@ -726,14 +828,19 @@ impl TransactionState {
             .map(|(_, value)| *value)
             .collect::<Vec<_>>();
         for value in staged_globals {
-            if let GlobalSnapshot::GcRef(gc_ref)
-            | GlobalSnapshot::ExternalizedRef { inner: gc_ref, .. } = value
-            {
-                self.persistent_object_id_for_live_bridge_after_promotion_with_adapter(
-                    object_table,
-                    gc_ref,
-                    adapter,
-                )?;
+            match value {
+                GlobalSnapshot::GcRef(raw) => {
+                    self.persistent_object_id_for_live_bridge_after_promotion_with_adapter(
+                        object_table,
+                        raw,
+                        adapter,
+                    )?;
+                }
+                GlobalSnapshot::TxnRef(raw)
+                | GlobalSnapshot::ExternalizedRef { inner: raw, .. } => {
+                    self.promote_transaction_snapshot_reference(object_table, raw)?;
+                }
+                _ => {}
             }
         }
 
@@ -743,12 +850,22 @@ impl TransactionState {
             .copied()
             .collect::<Vec<_>>();
         for value in staged_table_elements {
-            if let TableElementSnapshot::GcRef(gc_ref) = value {
-                self.persistent_object_id_for_live_bridge_after_promotion_with_adapter(
-                    object_table,
-                    gc_ref,
-                    adapter,
-                )?;
+            match value {
+                TableElementSnapshot::GcRef(raw) => {
+                    self.persistent_object_id_for_live_bridge_after_promotion_with_adapter(
+                        object_table,
+                        raw,
+                        adapter,
+                    )?;
+                }
+                TableElementSnapshot::TxnRef(raw) => {
+                    self.promote_transaction_snapshot_reference(object_table, raw)?
+                }
+                #[cfg(feature = "transaction-mvcc")]
+                TableElementSnapshot::PersistentObjectRef(_) => {}
+                #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
+                TableElementSnapshot::NativeExternRef(_) => {}
+                TableElementSnapshot::FuncRef(_) => {}
             }
         }
 
@@ -792,9 +909,23 @@ impl TransactionState {
         let mut changed = false;
         let mut pending = self.staged_objects.keys().copied().collect::<Vec<_>>();
         for value in self.staged_globals.values() {
-            if let GlobalSnapshot::GcRef(raw) = value
-                && let Some(object) =
-                    self.known_object_id_for_transaction_ref_handle(object_table, *raw)
+            let object = match *value {
+                GlobalSnapshot::TxnRef(raw)
+                | GlobalSnapshot::ExternalizedRef { inner: raw, .. } => {
+                    self.transaction_snapshot_object_id(object_table, raw)?
+                }
+                GlobalSnapshot::GcRef(raw) => {
+                    self.known_object_id_for_volatile_handle(object_table, raw)
+                }
+                _ => None,
+            };
+            if let Some(object) = object {
+                pending.push(object);
+            }
+        }
+        for value in self.staged_table_elements.values() {
+            if let TableElementSnapshot::TxnRef(raw) = *value
+                && let Some(object) = self.transaction_snapshot_object_id(object_table, raw)?
             {
                 pending.push(object);
             }

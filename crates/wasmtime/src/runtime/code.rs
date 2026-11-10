@@ -204,6 +204,12 @@ impl EngineCode {
         self.original_code.stack_map_data()
     }
 
+    /// Provides the independent metadata for 64-bit transaction stack roots.
+    #[cfg(feature = "transaction-address-offset")]
+    pub fn transaction_stack_map_data(&self) -> &[u8] {
+        self.original_code.transaction_stack_map_data()
+    }
+
     /// Returns the encoded exception-tables section to pass to
     /// `wasmtime_unwinder::ExceptionTable::parse`.
     pub fn exception_tables(&self) -> &[u8] {

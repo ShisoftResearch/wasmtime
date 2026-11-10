@@ -1,0 +1,454 @@
+//! Physical reads and mutable workspace roots for the direct reference ABI.
+use super::*;
+use crate::runtime::transaction::direct_address::DirectRef;
+use crate::runtime::transaction::object_value::{
+    OBJECT_VALUE_ABI_LIVE_REF_KIND_I31, OBJECT_VALUE_ABI_LIVE_REF_KIND_PERSISTENT_OBJECT,
+    OBJECT_VALUE_ABI_LIVE_REF_KIND_UNTYPED, OBJECT_VALUE_ABI_TAG_REF, ObjectValueAbi,
+};
+use crate::runtime::transaction::persist::direct_address::{
+    DirectObjectReadResult, DirectObjectValue, DirectSourceAdmission,
+};
+
+impl TransactionState {
+    /// A directly addressed current value still passes the selected visibility
+    /// policy. Historical MVCC values keep their ordinary semantic value path.
+    /// Object-table metadata may certify permissions; it never locates payloads.
+    pub(crate) fn read_direct_reference_value(
+        &mut self,
+        objects: &mut ObjectTable,
+        raw: u64,
+        request: ObjectRead,
+    ) -> Result<Option<(ObjectValue, Option<ObjectValueAbi>)>> {
+        let DirectRef::Persistent(reference) = DirectRef::decode(raw)? else {
+            return Ok(None);
+        };
+        let runtime = self
+            .shared_region_runtime
+            .as_ref()
+            .context("direct read requires an attached storage runtime")?
+            .clone();
+        let permit = runtime.begin_user_transaction_region()?;
+        let space = self.durable_log.direct_address_space(runtime)?;
+        let pinned = space.resolve(reference, DirectSourceAdmission::User(&permit))?;
+        let object = pinned.identity();
+        if self.staged_objects.contains_key(&object) {
+            return Ok(None);
+        }
+        let granule = GranuleId::Object { object_id: object };
+        ensure!(
+            self.owns_granule_read(granule),
+            "transactional object read permission was not acquired"
+        );
+        let version = self.current_object_version_for_granule(granule, objects)?;
+        self.validate_active_read(granule, version)?;
+        let mut current_abi = None;
+        let value = self
+            .active_visibility_read_context()?
+            .read_object_request(object, request, || {
+                let (value, abi) = match pinned.read(request)? {
+                    DirectObjectReadResult::Value(DirectObjectValue::Reference {
+                        reference,
+                        identity,
+                    }) => {
+                        let value = match reference {
+                            DirectRef::Persistent(child) => {
+                                let identity = identity.context("missing direct child identity")?;
+                                space.resolve_with_cached_identity(
+                                    child,
+                                    identity,
+                                    DirectSourceAdmission::User(&permit),
+                                )?;
+                                ObjectValue::Ref(Some(identity))
+                            }
+                            DirectRef::Null => ObjectValue::Ref(None),
+                            DirectRef::I31(value) => ObjectValue::I31(value),
+                            _ => bail!("volatile reference in persistent object"),
+                        };
+                        let kind = match reference {
+                            DirectRef::Persistent(_) => {
+                                OBJECT_VALUE_ABI_LIVE_REF_KIND_PERSISTENT_OBJECT
+                            }
+                            DirectRef::I31(_) => OBJECT_VALUE_ABI_LIVE_REF_KIND_I31,
+                            DirectRef::Null => OBJECT_VALUE_ABI_LIVE_REF_KIND_UNTYPED,
+                            _ => unreachable!(),
+                        };
+                        let abi = ObjectValueAbi::from_live_parts(
+                            OBJECT_VALUE_ABI_TAG_REF,
+                            reference.as_raw()?,
+                            kind,
+                        )?;
+                        (value, Some(abi))
+                    }
+                    DirectObjectReadResult::Value(DirectObjectValue::Value(value)) => (value, None),
+                    _ => bail!("direct scalar projection requires a field or array element"),
+                };
+                current_abi = abi;
+                Ok(Some(ObjectReadResult::Value(value)))
+            })?
+            .context("direct object is not visible at transaction snapshot")?
+            .into_value()?;
+        Ok(Some((value, current_abi)))
+    }
+}
+
+impl TransactionState {
+    /// Direct immutable edges require a closed publication graph: an updated
+    /// child cannot leave an unchanged parent pointing at its previous record.
+    /// This first policy copies the complete persistent graph at commit. The
+    /// relocation map lives only for this publication, never for live lookups.
+    pub(crate) fn close_direct_publication_graph(
+        &mut self,
+        objects: &mut ObjectTable,
+        publications: &mut Vec<persist::PendingPublication>,
+        roots: &mut PersistentRootDelta,
+    ) -> Result<()> {
+        if publications.is_empty() && roots.roots.is_empty() {
+            return Ok(());
+        }
+        let published = publications
+            .iter()
+            .filter_map(|p| {
+                crate::runtime::vm::unpack_object_granule_id(p.logical_id)
+                    .ok()
+                    .map(|(_, object_index)| ObjectId { object_index })
+            })
+            .collect::<BTreeSet<_>>();
+        for object in objects.persistent_object_ids()? {
+            if published.contains(&object)
+                || !matches!(
+                    objects.kind(object)?,
+                    ObjectKind::Struct | ObjectKind::Array
+                )
+            {
+                continue;
+            }
+            let payload = objects.payload(object)?;
+            let mut copy =
+                objects.persistent_object_pending_publication_from_payload(object, &payload)?;
+            copy.bumps_object_granule_version = false;
+            publications.push(copy);
+        }
+        let mut complete = self.persistent_roots.clone();
+        complete.extend(roots.roots.clone());
+        roots.roots = complete;
+        Ok(())
+    }
+}
+
+#[must_use]
+pub(crate) struct PreparedDirectWorkspaceRoots {
+    globals: Vec<(
+        Option<TransactionId>,
+        GranuleId,
+        GlobalSnapshot,
+        GlobalSnapshot,
+    )>,
+    tables: Vec<(
+        Option<TransactionId>,
+        TableElementKey,
+        TableElementSnapshot,
+        TableElementSnapshot,
+    )>,
+}
+
+impl TransactionState {
+    pub(crate) fn prepare_direct_workspace_roots(
+        &self,
+        mut rewrite: impl FnMut(u64) -> Result<u64>,
+    ) -> Result<PreparedDirectWorkspaceRoots> {
+        fn global(
+            value: GlobalSnapshot,
+            rewrite: &mut impl FnMut(u64) -> Result<u64>,
+        ) -> Result<GlobalSnapshot> {
+            Ok(match value {
+                GlobalSnapshot::TxnRef(raw) => GlobalSnapshot::TxnRef(rewrite(raw)?),
+                GlobalSnapshot::ExternalizedRef { wrapper, inner } => {
+                    GlobalSnapshot::ExternalizedRef {
+                        wrapper,
+                        inner: rewrite(inner)?,
+                    }
+                }
+                other => other,
+            })
+        }
+        fn table(
+            value: TableElementSnapshot,
+            rewrite: &mut impl FnMut(u64) -> Result<u64>,
+        ) -> Result<TableElementSnapshot> {
+            Ok(match value {
+                TableElementSnapshot::TxnRef(raw) => TableElementSnapshot::TxnRef(rewrite(raw)?),
+                other => other,
+            })
+        }
+        let mut plan = PreparedDirectWorkspaceRoots {
+            globals: Vec::new(),
+            tables: Vec::new(),
+        };
+        for (&key, &value) in &self.staged_globals {
+            plan.globals
+                .push((None, key, value, global(value, &mut rewrite)?));
+        }
+        for (&key, &value) in &self.staged_table_elements {
+            plan.tables
+                .push((None, key, value, table(value, &mut rewrite)?));
+        }
+        for (&id, workspace) in &self.suspended {
+            for (&key, &value) in &workspace.staged_globals {
+                plan.globals
+                    .push((Some(id), key, value, global(value, &mut rewrite)?));
+            }
+            for (&key, &value) in &workspace.staged_table_elements {
+                plan.tables
+                    .push((Some(id), key, value, table(value, &mut rewrite)?));
+            }
+        }
+        Ok(plan)
+    }
+
+    /// Build the transient fixup map from actual append receipts. No live
+    /// lookup uses this map after the stopped publication completes.
+    pub(crate) fn direct_publication_targets(
+        &self,
+        publications: &[persist::PendingPublication],
+        markers: &[PendingCommitLogEntry],
+    ) -> Result<BTreeMap<ObjectId, u64>> {
+        use crate::runtime::transaction::direct_address::PersistentDirectRef;
+        ensure!(
+            publications.len() == markers.len(),
+            "direct publication marker count mismatch"
+        );
+        let mut targets = BTreeMap::new();
+        for (publication, marker) in publications.iter().zip(markers) {
+            if !persist::direct_graph::is_object(publication) {
+                continue;
+            }
+            let (_, object_index) =
+                crate::runtime::vm::unpack_object_granule_id(publication.logical_id)?;
+            ensure!(
+                marker.logical_id == publication.logical_id
+                    && marker.version == publication.version
+                    && marker.durable_region_index == 0,
+                "direct relocation receipt mismatch"
+            );
+            let offset = u64::from(marker.data_block)
+                .checked_mul(crate::runtime::vm::block_region::BLOCK_SIZE as u64)
+                .and_then(|n| n.checked_add(u64::from(marker.data_offset)))
+                .context("direct relocation offset overflow")?;
+            let raw = PersistentDirectRef::new(offset, marker.data_block_generation)?.as_raw();
+            ensure!(
+                targets.insert(ObjectId { object_index }, raw).is_none(),
+                "duplicate direct publication target"
+            );
+        }
+        Ok(targets)
+    }
+
+    pub(crate) fn relocate_direct_reference(
+        &self,
+        objects: &ObjectTable,
+        raw: u64,
+        targets: &BTreeMap<ObjectId, u64>,
+    ) -> Result<u64> {
+        match DirectRef::decode(raw)? {
+            DirectRef::Null | DirectRef::I31(_) | DirectRef::Extern(_) => Ok(raw),
+            DirectRef::Volatile(_) | DirectRef::Persistent(_) => {
+                let object = self.object_id_for_transaction_ref_handle(objects, raw)?;
+                Ok(targets.get(&object).copied().unwrap_or(raw))
+            }
+        }
+    }
+}
+
+impl PreparedDirectWorkspaceRoots {
+    pub(crate) fn validate(&self, state: &TransactionState) -> Result<()> {
+        for (id, key, expected, _) in &self.globals {
+            let actual = if let Some(id) = id {
+                state
+                    .suspended
+                    .get(id)
+                    .and_then(|w| w.staged_globals.get(key))
+            } else {
+                state.staged_globals.get(key)
+            };
+            ensure!(
+                actual == Some(expected),
+                "direct workspace global changed before publication"
+            );
+        }
+        for (id, key, expected, _) in &self.tables {
+            let actual = if let Some(id) = id {
+                state
+                    .suspended
+                    .get(id)
+                    .and_then(|w| w.staged_table_elements.get(key))
+            } else {
+                state.staged_table_elements.get(key)
+            };
+            ensure!(
+                actual == Some(expected),
+                "direct workspace table changed before publication"
+            );
+        }
+        Ok(())
+    }
+    /// Only after validate, while the same exclusive safepoint is held and
+    /// publication has changed no workspace. All memory was reserved earlier.
+    pub(crate) fn apply(self, state: &mut TransactionState) {
+        for (id, key, _, replacement) in self.globals {
+            let slot = if let Some(id) = id {
+                state
+                    .suspended
+                    .get_mut(&id)
+                    .unwrap()
+                    .staged_globals
+                    .get_mut(&key)
+            } else {
+                state.staged_globals.get_mut(&key)
+            };
+            *slot.unwrap() = replacement;
+        }
+        for (id, key, _, replacement) in self.tables {
+            let slot = if let Some(id) = id {
+                state
+                    .suspended
+                    .get_mut(&id)
+                    .unwrap()
+                    .staged_table_elements
+                    .get_mut(&key)
+            } else {
+                state.staged_table_elements.get_mut(&key)
+            };
+            *slot.unwrap() = replacement;
+        }
+    }
+}
+
+impl TransactionState {
+    /// A mutation copies its source directly from the received physical word.
+    /// This transaction-owned payload is a write workspace, not an object
+    /// address table. Visibility can select a historical MVCC payload instead.
+    pub(crate) fn prepare_direct_write_source(
+        &mut self,
+        objects: &mut ObjectTable,
+        raw: u64,
+    ) -> Result<()> {
+        let DirectRef::Persistent(_) = DirectRef::decode(raw)? else {
+            return Ok(());
+        };
+        let object = self.object_id_for_transaction_ref_handle(objects, raw)?;
+        if self.staged_objects.contains_key(&object) {
+            return Ok(());
+        }
+        let payload = self.read_payload_from_direct_reference(objects, raw)?;
+        self.stage_object_payload(objects, object, payload)?;
+        Ok(())
+    }
+
+    pub(crate) fn read_payload_from_direct_reference(
+        &mut self,
+        objects: &mut ObjectTable,
+        raw: u64,
+    ) -> Result<ObjectPayload> {
+        let DirectRef::Persistent(reference) = DirectRef::decode(raw)? else {
+            let object = self.object_id_for_transaction_ref_handle(objects, raw)?;
+            return self.read_object_payload(objects, object);
+        };
+        let runtime = self
+            .shared_region_runtime
+            .as_ref()
+            .context("direct read requires attached storage")?
+            .clone();
+        let permit = runtime.begin_user_transaction_region()?;
+        let space = self.durable_log.direct_address_space(runtime)?;
+        let record = space.resolve(reference, DirectSourceAdmission::User(&permit))?;
+        let object = record.identity();
+        if let Some(staged) = self.staged_objects.get(&object) {
+            return Ok(staged.payload().clone());
+        }
+        let granule = GranuleId::Object { object_id: object };
+        ensure!(
+            self.owns_granule_read(granule),
+            "transactional object read permission was not acquired"
+        );
+        let version = self.current_object_version_for_granule(granule, objects)?;
+        self.validate_active_read(granule, version)?;
+        let kind = record.kind();
+        self.active_visibility_read_context()?
+            .read_object_request(object, ObjectRead::Payload, || {
+                let DirectObjectReadResult::Payload(values) = record.read(ObjectRead::Payload)?
+                else {
+                    unreachable!()
+                };
+                let mut payload = Vec::with_capacity(values.len());
+                for value in values {
+                    payload.push(match value {
+                        DirectObjectValue::Value(value) => value,
+                        DirectObjectValue::Reference {
+                            reference,
+                            identity,
+                        } => match reference {
+                            DirectRef::Null => ObjectValue::Ref(None),
+                            DirectRef::I31(value) => ObjectValue::I31(value),
+                            DirectRef::Persistent(reference) => {
+                                let identity = identity.context("direct child lacks identity")?;
+                                space.resolve_with_cached_identity(
+                                    reference,
+                                    identity,
+                                    DirectSourceAdmission::User(&permit),
+                                )?;
+                                ObjectValue::Ref(Some(identity))
+                            }
+                            _ => bail!("volatile reference in persistent graph"),
+                        },
+                    });
+                }
+                let payload = match kind {
+                    ObjectKind::Struct => ObjectPayload::Struct(payload),
+                    ObjectKind::Array => ObjectPayload::Array(payload),
+                    _ => bail!("direct payload is not an aggregate"),
+                };
+                Ok(Some(ObjectReadResult::Payload(payload)))
+            })?
+            .context("direct object is not visible at transaction snapshot")?
+            .into_payload()
+    }
+
+    pub(crate) fn read_direct_array_len(
+        &mut self,
+        objects: &mut ObjectTable,
+        raw: u64,
+    ) -> Result<Option<usize>> {
+        let DirectRef::Persistent(reference) = DirectRef::decode(raw)? else {
+            return Ok(None);
+        };
+        let runtime = self
+            .shared_region_runtime
+            .as_ref()
+            .context("direct length requires attached storage")?
+            .clone();
+        let permit = runtime.begin_user_transaction_region()?;
+        let space = self.durable_log.direct_address_space(runtime)?;
+        let record = space.resolve(reference, DirectSourceAdmission::User(&permit))?;
+        let object = record.identity();
+        if self.staged_objects.contains_key(&object) {
+            return Ok(Some(self.read_array_len(objects, object)?));
+        }
+        let granule = GranuleId::Object { object_id: object };
+        ensure!(
+            self.owns_granule_read(granule),
+            "transactional object read permission was not acquired"
+        );
+        let version = self.current_object_version_for_granule(granule, objects)?;
+        self.validate_active_read(granule, version)?;
+        let result = self
+            .active_visibility_read_context()?
+            .read_object_request(object, ObjectRead::ArrayLen, || {
+                let DirectObjectReadResult::Len(len) = record.read(ObjectRead::ArrayLen)? else {
+                    unreachable!()
+                };
+                Ok(Some(ObjectReadResult::Len(len)))
+            })?
+            .context("direct array is not visible at transaction snapshot")?;
+        Ok(Some(result.into_len()?))
+    }
+}

@@ -2,7 +2,7 @@ use super::object_value::{ObjectRead, ObjectReadResult};
 use crate::runtime::transaction::concurrency::TransactionConflictAction;
 use alloc::sync::Arc;
 use core::sync::atomic::{AtomicU64, Ordering};
-use wasmtime_environ::VMSharedTypeIndex;
+use wasmtime_environ::{TransactionRefBits, VMSharedTypeIndex};
 
 use super::durable_gc::context::{
     self, ContextBuilder as GcRootBuilder, ContextTag, blob_len as gc_blob_len,
@@ -22,6 +22,8 @@ use super::*;
 use crate::runtime::vm::retained::RetainedObjectCut;
 
 mod control_capture;
+#[cfg(feature = "transaction-address-offset")]
+mod direct_refs;
 mod frontier;
 #[cfg(feature = "transaction-mvcc")]
 mod gc_admission_mvcc;
@@ -50,6 +52,7 @@ pub struct TransactionPersistentGcConfig {
     /// Start a one-Store retained-graph cycle that admits transactions between marking
     /// increments. The selected mode is durable and remains fixed for a cycle.
     /// Copying and reclamation still require exclusive host-boundary calls.
+    /// Direct-offset builds currently reject interleaved collection.
     pub interleave_transactions: bool,
     /// Maximum object payload bytes inspected by one scan slice.
     pub slice_bytes: u64,
@@ -85,6 +88,10 @@ impl Default for TransactionPersistentGcConfig {
 
 impl TransactionPersistentGcConfig {
     pub(crate) fn validate(self) -> Result<()> {
+        ensure!(
+            !cfg!(feature = "transaction-address-offset") || !self.interleave_transactions,
+            "direct-offset persistent GC currently requires exclusive collection; interleaved COW survivor filtering is not qualified"
+        );
         ensure!(
             self.slice_bytes >= 56
                 && self.slice_work > 0
@@ -1146,14 +1153,25 @@ pub(crate) enum GlobalSnapshot {
     F64(u64),
     V128([u8; 16]),
     GcRef(u32),
+    TxnRef(TransactionRefBits),
+    /// Stable explicit durable binding for a moving native extern in MVCC history.
+    #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
+    NativeExternRef(super::DurableExternIdentity),
+    /// An MVCC object identity, independent of its current live address.
     #[cfg(feature = "transaction-mvcc")]
     PersistentObjectRef(ObjectId),
+    /// The native wrapper and semantic identity of its transactional referent.
+    #[cfg(feature = "transaction-mvcc")]
+    ExternalizedObjectRef {
+        wrapper: u32,
+        inner: ObjectId,
+    },
     /// A GC-managed exact `textern` wrapper and the native transactional
     /// identity it externalizes. The wrapper is stored in the live global;
     /// the inner identity supplies durable object-root reachability.
     ExternalizedRef {
         wrapper: u32,
-        inner: u32,
+        inner: TransactionRefBits,
     },
     FuncRef(usize),
 }
@@ -1166,6 +1184,13 @@ pub(crate) enum TableElementSnapshot {
     /// Durable roots use `ObjectId`; final live `tref` lowering must remove
     /// this bridge.
     GcRef(u32),
+    TxnRef(TransactionRefBits),
+    /// Materialized to a native 32-bit slot only at the physical boundary.
+    #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
+    NativeExternRef(super::DurableExternIdentity),
+    /// Stable object identity in MVCC histories and prepared terminal values.
+    #[cfg(feature = "transaction-mvcc")]
+    PersistentObjectRef(ObjectId),
 }
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -2178,6 +2203,20 @@ impl TransactionState {
         txid: u32,
         marker: PendingCommitLogEntry,
     ) -> Result<()> {
+        self.publish_commit_lp_authority(stream_id, txid, marker)?;
+        self.finish_commit_lp_cleanup(stream_id);
+        Ok(())
+    }
+
+    /// The durable authority boundary. After acknowledgement this performs
+    /// only infallible scalar/bookkeeping updates. Offset callers must install
+    /// every prepared reference fixup before invoking deferred cleanup.
+    pub(crate) fn publish_commit_lp_authority(
+        &mut self,
+        stream_id: u32,
+        txid: u32,
+        marker: PendingCommitLogEntry,
+    ) -> Result<()> {
         let binding = self.publication_binding(stream_id, txid)?;
         let has_pending_cleanup = self
             .pending_linear_undo_chunks
@@ -2209,6 +2248,10 @@ impl TransactionState {
             lease.mark_commit_lp(has_pending_cleanup);
         }
         self.uncommitted_publication_streams.remove(&stream_id);
+        Ok(())
+    }
+
+    pub(crate) fn finish_commit_lp_cleanup(&mut self, stream_id: u32) {
         if let Some(chunk_starts) = self.pending_linear_undo_chunks.remove(&stream_id) {
             let shared = self.shared_region_runtime.as_ref().is_some_and(|runtime| {
                 runtime
@@ -2227,7 +2270,6 @@ impl TransactionState {
             }
         }
         self.retry_post_commit_linear_undo_retirement_for_stream(stream_id);
-        Ok(())
     }
 
     #[cfg(test)]
@@ -3158,6 +3200,90 @@ impl TransactionState {
         object_table: &mut ObjectTable,
         object_id: ObjectId,
         is_reserved_live_ref_raw: F,
+    ) -> Result<TransactionRefBits>
+    where
+        F: Fn(u32) -> bool,
+    {
+        #[cfg(feature = "transaction-address-offset")]
+        if !self.local_object_table.contains(object_id) {
+            if let Some(source) = object_table.persistent_record_source(object_id)? {
+                use super::persist::direct_address::DirectSourceAdmission;
+                let runtime = self
+                    .shared_region_runtime
+                    .as_ref()
+                    .context("direct persistent reference requires an attached storage runtime")?;
+                let permit = runtime.begin_user_transaction_region()?;
+                let space = self.durable_log.direct_address_space(runtime.clone())?;
+                return Ok(space
+                    .reference_at_record_offset(
+                        source.location.data_record_offset,
+                        DirectSourceAdmission::User(&permit),
+                    )?
+                    .reference()
+                    .as_raw());
+            }
+        }
+        let handle = self.volatile_handle_for_object_id_avoiding(
+            object_table,
+            object_id,
+            is_reserved_live_ref_raw,
+        )?;
+        #[cfg(feature = "transaction-address-offset")]
+        {
+            super::direct_address::DirectRef::Volatile(handle).as_raw()
+        }
+        #[cfg(not(feature = "transaction-address-offset"))]
+        {
+            Ok(handle)
+        }
+    }
+
+    pub(crate) fn known_object_id_for_transaction_ref_handle(
+        &self,
+        object_table: &ObjectTable,
+        handle: TransactionRefBits,
+    ) -> Option<ObjectId> {
+        self.object_id_for_transaction_ref_handle(object_table, handle)
+            .ok()
+    }
+
+    pub(crate) fn object_id_for_transaction_ref_handle(
+        &self,
+        object_table: &ObjectTable,
+        handle: TransactionRefBits,
+    ) -> Result<ObjectId> {
+        #[cfg(feature = "transaction-address-offset")]
+        {
+            use super::direct_address::DirectRef;
+            use super::persist::direct_address::DirectSourceAdmission;
+            match DirectRef::decode(handle)? {
+                DirectRef::Volatile(handle) => {
+                    self.object_id_for_volatile_handle(object_table, handle)
+                }
+                DirectRef::Persistent(reference) => {
+                    let runtime = self.shared_region_runtime.as_ref().context(
+                        "direct persistent reference requires an attached storage runtime",
+                    )?;
+                    let permit = runtime.begin_user_transaction_region()?;
+                    let space = self.durable_log.direct_address_space(runtime.clone())?;
+                    Ok(space
+                        .resolve(reference, DirectSourceAdmission::User(&permit))?
+                        .identity())
+                }
+                _ => bail!("transaction reference does not name an object"),
+            }
+        }
+        #[cfg(not(feature = "transaction-address-offset"))]
+        {
+            self.object_id_for_volatile_handle(object_table, handle)
+        }
+    }
+
+    fn volatile_handle_for_object_id_avoiding<F>(
+        &mut self,
+        object_table: &mut ObjectTable,
+        object_id: ObjectId,
+        is_reserved_live_ref_raw: F,
     ) -> Result<u32>
     where
         F: Fn(u32) -> bool,
@@ -3201,7 +3327,7 @@ impl TransactionState {
             .transaction_ref_handle_for_object_id_avoiding(object_id, is_reserved_live_ref_raw)
     }
 
-    pub(crate) fn known_object_id_for_transaction_ref_handle(
+    pub(crate) fn known_object_id_for_volatile_handle(
         &self,
         object_table: &ObjectTable,
         handle: u32,
@@ -3211,7 +3337,7 @@ impl TransactionState {
             .or_else(|| object_table.known_object_id_for_transaction_ref_handle(handle))
     }
 
-    pub(crate) fn object_id_for_transaction_ref_handle(
+    fn object_id_for_volatile_handle(
         &self,
         object_table: &ObjectTable,
         handle: u32,
@@ -3231,9 +3357,7 @@ impl TransactionState {
         raw_ref: u32,
     ) -> Result<ObjectId> {
         ensure!(raw_ref != 0, "transactional object cannot use null ref");
-        if let Some(object_id) =
-            self.known_object_id_for_transaction_ref_handle(object_table, raw_ref)
-        {
+        if let Some(object_id) = self.known_object_id_for_volatile_handle(object_table, raw_ref) {
             return Ok(object_id);
         }
         object_table.object_id_for_live_bridge_transaction_ref_raw(raw_ref)
@@ -3242,16 +3366,13 @@ impl TransactionState {
     pub(crate) fn known_persistent_object_id_for_transaction_ref_handle(
         &self,
         object_table: &ObjectTable,
-        handle: u32,
+        handle: TransactionRefBits,
     ) -> Result<Option<ObjectId>> {
-        if self
-            .local_object_table
-            .known_object_id_for_transaction_ref_handle(handle)
-            .is_some()
-        {
+        let object = self.object_id_for_transaction_ref_handle(object_table, handle)?;
+        if self.local_object_table.contains(object) {
             return Ok(None);
         }
-        object_table.known_persistent_object_id_for_transaction_ref_handle(handle)
+        Ok(object_table.is_persistent(object)?.then_some(object))
     }
 
     pub(crate) fn object_kind(
@@ -4362,7 +4483,7 @@ impl TransactionState {
     pub(crate) fn acquire_tref_read_for_transaction_ref_handle(
         &mut self,
         object_table: &mut ObjectTable,
-        handle: u32,
+        handle: TransactionRefBits,
     ) -> Result<bool> {
         let Some(object_id) = self.known_object_id_for_transaction_ref_handle(object_table, handle)
         else {
@@ -4377,7 +4498,7 @@ impl TransactionState {
     pub(crate) fn acquire_tref_write_for_transaction_ref_handle(
         &mut self,
         object_table: &mut ObjectTable,
-        handle: u32,
+        handle: TransactionRefBits,
     ) -> Result<bool> {
         let Some(object_id) = self.known_object_id_for_transaction_ref_handle(object_table, handle)
         else {
@@ -4863,8 +4984,16 @@ impl TransactionState {
             };
             let roots = delta.roots.entry(root_key).or_default();
             let root = match value {
-                GlobalSnapshot::GcRef(gc_ref)
-                | GlobalSnapshot::ExternalizedRef { inner: gc_ref, .. } => self
+                GlobalSnapshot::TxnRef(raw)
+                | GlobalSnapshot::ExternalizedRef { inner: raw, .. } => self
+                    .persistent_object_id_for_transaction_snapshot_after_promotion(
+                        object_table,
+                        raw,
+                    )?,
+                #[cfg(feature = "transaction-mvcc")]
+                GlobalSnapshot::PersistentObjectRef(object)
+                | GlobalSnapshot::ExternalizedObjectRef { inner: object, .. } => Some(object),
+                GlobalSnapshot::GcRef(gc_ref) => self
                     .persistent_object_id_for_live_bridge_after_completed_promotion(
                         object_table,
                         gc_ref,
@@ -4885,6 +5014,15 @@ impl TransactionState {
                         object_table,
                         gc_ref,
                     )?,
+                TableElementSnapshot::TxnRef(raw) => self
+                    .persistent_object_id_for_transaction_snapshot_after_promotion(
+                        object_table,
+                        raw,
+                    )?,
+                #[cfg(feature = "transaction-mvcc")]
+                TableElementSnapshot::PersistentObjectRef(object) => Some(object),
+                #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
+                TableElementSnapshot::NativeExternRef(_) => None,
                 TableElementSnapshot::FuncRef(_) => None,
             };
             if let Some(root) = root {
@@ -4996,8 +5134,16 @@ impl TransactionState {
                 continue;
             }
             let root = match value {
-                GlobalSnapshot::GcRef(gc_ref)
-                | GlobalSnapshot::ExternalizedRef { inner: gc_ref, .. } => self
+                GlobalSnapshot::TxnRef(raw)
+                | GlobalSnapshot::ExternalizedRef { inner: raw, .. } => self
+                    .persistent_object_id_for_transaction_snapshot_after_promotion(
+                        object_table,
+                        raw,
+                    )?,
+                #[cfg(feature = "transaction-mvcc")]
+                GlobalSnapshot::PersistentObjectRef(object)
+                | GlobalSnapshot::ExternalizedObjectRef { inner: object, .. } => Some(object),
+                GlobalSnapshot::GcRef(gc_ref) => self
                     .persistent_object_id_for_live_bridge_after_completed_promotion(
                         object_table,
                         gc_ref,
@@ -5015,6 +5161,15 @@ impl TransactionState {
                         object_table,
                         gc_ref,
                     )?,
+                TableElementSnapshot::TxnRef(raw) => self
+                    .persistent_object_id_for_transaction_snapshot_after_promotion(
+                        object_table,
+                        raw,
+                    )?,
+                #[cfg(feature = "transaction-mvcc")]
+                TableElementSnapshot::PersistentObjectRef(object) => Some(object),
+                #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
+                TableElementSnapshot::NativeExternRef(_) => None,
                 TableElementSnapshot::FuncRef(_) => None,
             };
             if let Some(root) = root {
@@ -5213,6 +5368,12 @@ impl TransactionState {
             message
         );
         Ok(())
+    }
+
+    #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
+    pub(crate) fn direct_extern_history_is_quiescent(&self) -> Result<bool> {
+        self.visibility_for_new_workspace()
+            .extern_bridge_history_is_quiescent()
     }
 
     pub(crate) fn can_collect_volatile_objects(&self) -> bool {
@@ -5644,7 +5805,7 @@ impl TransactionState {
     pub(crate) fn durable_persistent_gc(
         &mut self,
         objects: &mut ObjectTable,
-        handles: Vec<u32>,
+        handles: Vec<TransactionRefBits>,
         config: TransactionPersistentGcConfig,
         storage_config: &TransactionConfig,
     ) -> Result<TransactionPersistentGcReport> {
@@ -5653,6 +5814,15 @@ impl TransactionState {
             self.can_collect_volatile_objects(),
             "persistent collection requires quiescent transaction state"
         );
+        // Collector metadata identifies objects; this temporary translation is
+        // not the persistent address-resolution path.
+        let mut collector_handles = Vec::with_capacity(handles.len());
+        for handle in handles {
+            if let Some(object) = self.known_object_id_for_transaction_ref_handle(objects, handle) {
+                collector_handles.push(objects.transaction_ref_handle_for_object_id(object)?);
+            }
+        }
+        let handles = collector_handles;
         self.with_persistent_gc_admission(objects, true, |_, _, permit, state, objects| {
             if let Some(runtime) = &state.shared_region_runtime {
                 runtime.close_retained_gc_admission()?;
@@ -6736,19 +6906,19 @@ impl TransactionState {
     pub(crate) fn collect_volatile_objects(
         &mut self,
         objects: &mut ObjectTable,
-        handles: &[u32],
+        handles: &[TransactionRefBits],
     ) -> Result<super::TransactionGcReport> {
         ensure!(
             self.can_collect_volatile_objects(),
             "transactional collection requires quiescent transaction state"
         );
+        let handle_roots = handles
+            .iter()
+            .filter_map(|handle| self.known_object_id_for_transaction_ref_handle(objects, *handle))
+            .collect::<Vec<_>>();
         self.with_persistent_gc_policy(objects, |policy, mvcc, state, objects| {
             let mut roots = state.persistent_root_ids()?;
-            roots.extend(
-                handles.iter().filter_map(|handle| {
-                    objects.known_object_id_for_transaction_ref_handle(*handle)
-                }),
-            );
+            roots.extend(handle_roots);
             policy.collect_volatile_objects(mvcc, objects, roots)
         })
     }
@@ -6918,6 +7088,10 @@ impl TransactionState {
         objects: &mut ObjectTable,
         recovery_report: &PersistentRecoveryGcReport,
     ) -> Result<PersistentObjectCompactionReport> {
+        ensure!(
+            !cfg!(feature = "transaction-address-offset"),
+            "direct-offset persistent GC is nonmoving; explicit object-table compaction is unsupported"
+        );
         self.ensure_persistent_gc_inactive(
             "persistent object compaction cannot run while a transaction is active or suspended",
         )?;
@@ -7990,6 +8164,7 @@ impl TransactionState {
 }
 
 fn persistent_root_object_id_for_global_snapshot(
+    state: &TransactionState,
     object_table: &ObjectTable,
     value: GlobalSnapshot,
 ) -> Result<Option<ObjectId>> {
@@ -7997,11 +8172,18 @@ fn persistent_root_object_id_for_global_snapshot(
         GlobalSnapshot::GcRef(gc_ref) => {
             object_table.persistent_object_id_for_live_bridge_or_promotion_required(gc_ref)
         }
+        GlobalSnapshot::TxnRef(raw) | GlobalSnapshot::ExternalizedRef { inner: raw, .. } => {
+            state.persistent_object_id_for_transaction_snapshot_after_promotion(object_table, raw)
+        }
+        #[cfg(feature = "transaction-mvcc")]
+        GlobalSnapshot::PersistentObjectRef(object)
+        | GlobalSnapshot::ExternalizedObjectRef { inner: object, .. } => Ok(Some(object)),
         _ => Ok(None),
     }
 }
 
 fn persistent_root_object_id_for_table_element_snapshot(
+    state: &TransactionState,
     object_table: &ObjectTable,
     value: TableElementSnapshot,
 ) -> Result<Option<ObjectId>> {
@@ -8009,6 +8191,13 @@ fn persistent_root_object_id_for_table_element_snapshot(
         TableElementSnapshot::GcRef(gc_ref) => {
             object_table.persistent_object_id_for_live_bridge_or_promotion_required(gc_ref)
         }
+        TableElementSnapshot::TxnRef(raw) => {
+            state.persistent_object_id_for_transaction_snapshot_after_promotion(object_table, raw)
+        }
+        #[cfg(feature = "transaction-mvcc")]
+        TableElementSnapshot::PersistentObjectRef(object) => Ok(Some(object)),
+        #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
+        TableElementSnapshot::NativeExternRef(_) => Ok(None),
         TableElementSnapshot::FuncRef(_) => Ok(None),
     }
 }

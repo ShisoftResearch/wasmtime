@@ -303,7 +303,8 @@ impl InterpreterRef<'_> {
             // Conversion from macro-defined types to Rust host types.
             (@ty bool) => (bool);
             (@ty u8) => (u8);
-            (@ty u32) => (u32);
+            (@ty txref) => (wasmtime_environ::TransactionRefBits);
+        (@ty u32) => (u32);
             (@ty i32) => (i32);
             (@ty u64) => (u64);
             (@ty i64) => (i64);
@@ -322,6 +323,7 @@ impl InterpreterRef<'_> {
             // Conversion from a pulley register value to the macro-defined
             // type.
             (@get u8 $reg:expr) => ($reg.get_i32() as u8);
+            (@get txref $reg:expr) => ($reg.get_u64() as wasmtime_environ::TransactionRefBits);
             (@get u32 $reg:expr) => ($reg.get_u32());
             (@get u64 $reg:expr) => ($reg.get_u64());
             (@get f32 $reg:expr) => (unreachable::<f32, _>($reg));
@@ -341,6 +343,7 @@ impl InterpreterRef<'_> {
             // Conversion from a Rust value back into a macro-defined type,
             // stored in a pulley register.
             (@set bool $src:expr => $dst:expr) => ($dst.set_i32(i32::from($src)));
+            (@set txref $src:expr => $dst:expr) => ($dst.set_u64(u64::from($src)));
             (@set u32 $src:expr => $dst:expr) => ($dst.set_u32($src));
             (@set u64 $src:expr => $dst:expr) => ($dst.set_u64($src));
             (@set f32 $src:expr => $dst:expr) => (unreachable::<f32, _>(($dst, $src)));

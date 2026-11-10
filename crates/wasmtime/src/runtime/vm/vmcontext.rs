@@ -692,7 +692,8 @@ macro_rules! define_builtin_array {
         }
     };
 
-    (@ty u32) => (u32);
+    (@ty txref) => (wasmtime_environ::TransactionRefBits);
+        (@ty u32) => (u32);
     (@ty u64) => (u64);
     (@ty f32) => (f32);
     (@ty f64) => (f64);
@@ -1225,6 +1226,28 @@ impl ValRaw {
     pub fn anyref(r: u32) -> ValRaw {
         assert!(cfg!(feature = "gc") || r == 0);
         ValRaw { anyref: r.to_le() }
+    }
+
+    /// Creates a reference in the transactional-any hierarchy.
+    ///
+    /// Ordinary GC and exact transactional extern references use their own
+    /// 32-bit accessors. Initialize all eight bytes even for null and i31.
+    #[inline]
+    pub fn transactionref(r: wasmtime_environ::TransactionRefBits) -> ValRaw {
+        ValRaw::u64(u64::from(r))
+    }
+
+    /// Gets a reference in the transactional-any hierarchy.
+    #[inline]
+    pub fn get_transactionref(&self) -> wasmtime_environ::TransactionRefBits {
+        #[cfg(feature = "transaction-address-offset")]
+        {
+            self.get_u64()
+        }
+        #[cfg(not(feature = "transaction-address-offset"))]
+        {
+            self.get_anyref()
+        }
     }
 
     /// Creates a WebAssembly `exnref` value

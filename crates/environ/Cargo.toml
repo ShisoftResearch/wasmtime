@@ -85,6 +85,7 @@ compile = [
 stack-switching = []
 threads = ['std']
 transaction = []
+transaction-address-offset = ["transaction"]
 wmemcheck = ['std']
 std = [
   'anyhow/std',

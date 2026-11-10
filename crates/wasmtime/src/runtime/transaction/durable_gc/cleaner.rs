@@ -177,7 +177,13 @@ impl MixedChunkCleaner {
         Self {
             epoch,
             chunks: GcObjectChunkScanCursor::default(),
-            phase: Phase::Select,
+            // Direct fields retain their physical addresses. The whole-dead
+            // pass reclaims dead chunks; mixed survivors remain in place.
+            phase: if cfg!(feature = "transaction-address-offset") {
+                Phase::Done
+            } else {
+                Phase::Select
+            },
             cleanup_scope: None,
             pending: GcCopyBatch::default(),
         }

@@ -112,7 +112,9 @@ impl CommitUndo {
                             TableElementSnapshot::GcRef(raw) => {
                                 SavedGcRoot::capture(store.store_opaque_mut(), raw, true)?
                             }
-                            _ => None,
+                            TableElementSnapshot::TxnRef(_) | TableElementSnapshot::FuncRef(_) => {
+                                None
+                            }
                         };
                         tables.push((owner, table_index, element_index, old, root));
                     }
@@ -274,6 +276,7 @@ impl SavedGcRoot {
         if raw == 0 || ObjectTable::is_raw_i31_ref(u64::from(raw)) {
             return Ok(None);
         }
+        #[cfg(not(feature = "transaction-address-offset"))]
         if may_be_native
             && store
                 .transaction_state()
@@ -282,6 +285,8 @@ impl SavedGcRoot {
         {
             return Ok(None);
         }
+        #[cfg(feature = "transaction-address-offset")]
+        let _ = may_be_native;
         #[cfg(feature = "gc")]
         {
             let reference = VMGcRef::from_raw_u32(raw).context("managed predecessor is null")?;

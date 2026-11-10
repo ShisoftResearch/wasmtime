@@ -223,6 +223,10 @@ impl Table {
         let mut store = AutoAssertNoGc::new(store.as_context_mut().0);
         let (table, _gc_store) = self.wasmtime_table(&mut store, [index]);
         match table.element_type() {
+            #[cfg(feature = "transaction-address-offset")]
+            TableElementType::TransactionRef => {
+                panic!("use TransactionalTable::get for transactional-any values")
+            }
             TableElementType::Func => {
                 let ptr = table.get_func(index).ok()?;
                 Some(
@@ -279,6 +283,10 @@ impl Table {
     pub(crate) fn set_(&self, store: &mut StoreOpaque, index: u64, val: Ref) -> Result<()> {
         let ty = self.ty_(store);
         match element_type(&ty) {
+            #[cfg(feature = "transaction-address-offset")]
+            TableElementType::TransactionRef => {
+                bail!("ordinary Ref cannot initialize a transactional-any table")
+            }
             TableElementType::Func => {
                 let element = val.into_table_func(store, ty.element())?;
                 let (table, _gc_store) = self.wasmtime_table(store, iter::empty());
@@ -317,7 +325,10 @@ impl Table {
     }
 
     #[cfg(feature = "transaction")]
-    pub(crate) fn transaction_root_handles(&self, store: &mut StoreOpaque) -> Vec<u32> {
+    pub(crate) fn transaction_root_handles(
+        &self,
+        store: &mut StoreOpaque,
+    ) -> Vec<wasmtime_environ::TransactionRefBits> {
         let reference = self.ty_(store).element().clone();
         if !reference.is_transactional_ref() || reference.heap_type().top() != HeapTopType::Any {
             return Vec::new();
@@ -328,6 +339,43 @@ impl Table {
         (0..size)
             .map(|index| table.get_transaction_ref_raw(index).unwrap())
             .collect()
+    }
+
+    /// # Safety
+    /// The Store safepoint must prevent table growth or removal until every
+    /// disclosed slot's plan is dropped or applied.
+    #[cfg(feature = "transaction")]
+    pub(crate) unsafe fn transaction_root_slots(
+        &self,
+        store: &mut StoreOpaque,
+    ) -> Vec<crate::runtime::gc::TransactionRootSlot> {
+        let ty = self.ty_(store).element().clone();
+        if !ty.is_transactional_ref() || ty.heap_type().top() != HeapTopType::Any {
+            return Vec::new();
+        }
+        let mut store = AutoAssertNoGc::new(store);
+        let (table, _) = self.wasmtime_table(&mut store, []);
+        #[cfg(feature = "transaction-address-offset")]
+        let slots = table
+            .transaction_refs_mut()
+            .iter_mut()
+            .map(|slot| crate::runtime::gc::TransactionRootSlot::Native(NonNull::from(slot).into()))
+            .collect();
+        #[cfg(not(feature = "transaction-address-offset"))]
+        let slots = table
+            .gc_refs_mut()
+            .iter_mut()
+            .map(|slot| {
+                // Stable-name transactional-any slots have the same four-byte
+                // nullable VMGcRef layout, but are not native-GC roots.
+                crate::runtime::gc::TransactionRootSlot::Native(
+                    NonNull::from(slot)
+                        .cast::<wasmtime_environ::TransactionRefBits>()
+                        .into(),
+                )
+            })
+            .collect();
+        slots
     }
 
     /// Grows the size of this table by `delta` more elements, initialization
@@ -531,11 +579,14 @@ impl Table {
 
     #[cfg(feature = "gc")]
     pub(crate) fn trace_roots(&self, store: &mut StoreOpaque, gc_roots_list: &mut vm::GcRootsList) {
-        if !self
-            .ty_(store)
-            .element()
-            .is_vmgcref_type_and_points_to_object()
-        {
+        let ty = self.ty_(store);
+        let element = ty.element();
+        let traces_native_gc = element.is_vmgcref_type_and_points_to_object();
+        #[cfg(feature = "transaction-address-offset")]
+        let traces_native_gc = traces_native_gc
+            || (element.is_transactional_ref()
+                && element.heap_type().top() == crate::HeapTopType::Extern);
+        if !traces_native_gc {
             return;
         }
 
@@ -646,11 +697,17 @@ impl TransactionalTable {
                         .ok()?
                         .map_or(core::ptr::null_mut(), |ptr| ptr.as_ptr().cast()),
                 ),
+                #[cfg(feature = "transaction-address-offset")]
+                TableElementType::TransactionRef => {
+                    ValRaw::transactionref(table.get_transaction_ref_raw(index).ok()?)
+                }
                 TableElementType::GcRef => {
                     let raw = table.get_transaction_ref_raw(index).ok()?;
                     match element_ty.heap_type().top() {
-                        HeapTopType::Extern => ValRaw::externref(raw),
-                        HeapTopType::Any => ValRaw::anyref(raw),
+                        HeapTopType::Extern => ValRaw::externref(
+                            u32::try_from(raw).expect("exact texternref fits u32"),
+                        ),
+                        HeapTopType::Any => ValRaw::transactionref(raw),
                         _ => unreachable!("transactional GC table has unsupported heap type"),
                     }
                 }
@@ -685,6 +742,10 @@ impl TransactionalTable {
 }
 
 fn element_type(ty: &TableType) -> TableElementType {
+    #[cfg(feature = "transaction-address-offset")]
+    if ty.element().is_transactional_ref() && ty.element().heap_type().top() == HeapTopType::Any {
+        return TableElementType::TransactionRef;
+    }
     match ty.element().heap_type().top() {
         HeapTopType::Func => TableElementType::Func,
         HeapTopType::Exn | HeapTopType::Extern | HeapTopType::Any => TableElementType::GcRef,

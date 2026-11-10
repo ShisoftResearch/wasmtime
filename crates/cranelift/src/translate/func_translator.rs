@@ -259,19 +259,13 @@ fn declare_locals(
             )
         }
         Ref(rt) => {
-            let hty = environ.convert_heap_type(rt.heap_type())?;
-            let (ty, ordinary_needs_stack_map) = environ.reference_type(hty);
-            let needs_stack_map = if rt.is_transactional_ref() {
-                // Transactional external references still carry ordinary
-                // rooted externref pointers. Other transactional hierarchies
-                // carry object-table handles, i31 values, or function
-                // pointers, none of which are VMGcRefs.
-                matches!(hty.top(), wasmtime_environ::WasmHeapTopType::Extern) && !hty.is_bottom()
-            } else {
-                ordinary_needs_stack_map
+            let reference = match environ.convert_valtype(wasmparser::ValType::Ref(rt))? {
+                wasmtime_environ::WasmValType::Ref(reference) => reference,
+                _ => unreachable!(),
             };
+            let (ty, needs_stack_map) = environ.wasm_reference_type(reference);
             let init = if rt.is_nullable() {
-                Some(environ.translate_ref_null(builder.cursor(), hty)?)
+                Some(builder.ins().iconst(ty, 0))
             } else {
                 None
             };

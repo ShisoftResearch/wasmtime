@@ -59,6 +59,22 @@ use crate::ExternRef;
 use crate::bail_bug;
 #[cfg(not(feature = "transaction-mvcc"))]
 mod single_version_commit;
+use wasmtime_environ::TransactionRefBits;
+#[cfg(feature = "transaction-address-offset")]
+type NonZeroTransactionRef = core::num::NonZeroU64;
+#[cfg(not(feature = "transaction-address-offset"))]
+type NonZeroTransactionRef = core::num::NonZeroU32;
+
+/// Nullable transactional reference transported with an excluded unwind word.
+struct NullableTransactionRef(TransactionRefBits);
+unsafe impl super::HostResultHasUnwindSentinel for NullableTransactionRef {
+    type Abi = u64;
+    const SENTINEL: u64 = u64::MAX;
+    fn into_abi(self) -> u64 {
+        u64::from(self.0)
+    }
+}
+
 use crate::prelude::*;
 use crate::runtime::store::{Asyncness, AutoAssertNoGc, InstanceId, StoreOpaque};
 #[cfg(feature = "gc")]
@@ -189,6 +205,7 @@ pub mod raw {
             )*
         };
 
+        (@ty txref) => (wasmtime_environ::TransactionRefBits);
         (@ty u32) => (u32);
         (@ty u64) => (u64);
         (@ty f32) => (f32);
@@ -424,7 +441,7 @@ fn transaction_commit(store: &mut dyn VMStore, instance: InstanceId) -> Result<(
 fn transaction_preserve_tref_result(
     store: &mut dyn VMStore,
     _instance: InstanceId,
-    raw_ref: u32,
+    raw_ref: TransactionRefBits,
 ) -> Result<()> {
     transaction_preserve_tref_result_impl(store.store_opaque_mut(), raw_ref)
 }
@@ -465,7 +482,10 @@ pub(crate) fn transaction_preserve_textern_result_impl(
 }
 
 #[cfg(all(feature = "gc", feature = "transaction"))]
-fn transaction_externalized_ref_raw(store: &StoreOpaque, raw_ref: u32) -> Result<Option<u32>> {
+fn transaction_externalized_ref_raw(
+    store: &StoreOpaque,
+    raw_ref: u32,
+) -> Result<Option<TransactionRefBits>> {
     let gc_ref = VMGcRef::from_raw_u32(raw_ref).context("invalid transactional externref")?;
     let gc_store = store.require_gc_store()?;
     let extern_ref = gc_ref
@@ -474,13 +494,14 @@ fn transaction_externalized_ref_raw(store: &StoreOpaque, raw_ref: u32) -> Result
     Ok(gc_store
         .externref_host_data(extern_ref)?
         .downcast_ref::<TransactionExternalizedRefHostData>()
-        .map(TransactionExternalizedRefHostData::raw_ref))
+        .map(|data| data.raw_ref(store))
+        .transpose()?)
 }
 
 fn transaction_textern_convert_tany(
     store: &mut dyn VMStore,
     _instance: InstanceId,
-    raw_ref: u32,
+    raw_ref: TransactionRefBits,
 ) -> Result<u32> {
     #[cfg(not(all(feature = "gc", feature = "transaction")))]
     let _ = &store;
@@ -506,7 +527,7 @@ fn transaction_textern_convert_tany(
         let native_root = scope
             .transaction_state()
             .known_object_id_for_transaction_ref_handle(scope.transaction_object_table(), raw_ref)
-            .map(|_| scope.gc_roots_mut().push_owned_transaction_root(raw_ref).1);
+            .map(|_| scope.gc_roots_mut().push_owned_transaction_root(raw_ref));
         let reference = block_on!(&mut **scope, async |store, asyncness| {
             ExternRef::_new_async(
                 store,
@@ -525,11 +546,11 @@ fn transaction_tany_convert_textern(
     store: &mut dyn VMStore,
     _instance: InstanceId,
     raw_ref: u32,
-) -> Result<u32> {
+) -> Result<NullableTransactionRef> {
     #[cfg(not(all(feature = "gc", feature = "transaction")))]
     let _ = &store;
     if raw_ref == 0 {
-        return Ok(0);
+        return Ok(NullableTransactionRef(0));
     }
 
     #[cfg(not(all(feature = "gc", feature = "transaction")))]
@@ -538,20 +559,20 @@ fn transaction_tany_convert_textern(
     {
         let mut scope = crate::OpaqueRootScope::new(store.store_opaque_mut());
         if let Some(raw) = transaction_externalized_ref_raw(&**scope, raw_ref)? {
-            return Ok(raw);
+            return Ok(NullableTransactionRef(raw));
         }
         let reference = {
             let mut no_gc = AutoAssertNoGc::new(&mut **scope);
             ExternRef::_from_raw(&mut no_gc, raw_ref).context("null transactional externref")?
         };
         let handle = scope.transaction_extern_handle(reference)?;
-        Ok(handle)
+        Ok(NullableTransactionRef(handle))
     }
 }
 
 pub(crate) fn transaction_preserve_tref_result_impl(
     store: &mut StoreOpaque,
-    raw_ref: u32,
+    raw_ref: TransactionRefBits,
 ) -> Result<()> {
     let result = (|| {
         if raw_ref == 0 || ObjectTable::is_raw_i31_ref(u64::from(raw_ref)) {
@@ -1043,7 +1064,14 @@ fn transaction_preserve_global_refs(store: &mut dyn VMStore) -> Result<()> {
             let Some(defined) = module.defined_global_index(index) else {
                 continue;
             };
-            let raw = unsafe { *instance_ref.global_ptr(defined).as_ref().as_u32() };
+            let definition = unsafe { instance_ref.global_ptr(defined).as_ref() };
+            let raw: TransactionRefBits =
+                if wasmtime_environ::uses_transaction_offset_abi(global.wasm_ty) {
+                    TransactionRefBits::try_from(unsafe { *definition.as_u64() })
+                        .context("transaction reference width mismatch")?
+                } else {
+                    TransactionRefBits::from(unsafe { *definition.as_u32() })
+                };
             references.push((instance, reference.heap_type.top(), raw));
         }
     }
@@ -1052,7 +1080,9 @@ fn transaction_preserve_global_refs(store: &mut dyn VMStore) -> Result<()> {
             WasmHeapTopType::Any => {
                 transaction_preserve_tref_result_impl(store.store_opaque_mut(), raw)?
             }
-            WasmHeapTopType::Extern => transaction_preserve_textern_result(store, instance, raw)?,
+            WasmHeapTopType::Extern => {
+                transaction_preserve_textern_result(store, instance, u32::try_from(raw)?)?
+            }
             WasmHeapTopType::Func | WasmHeapTopType::Exn | WasmHeapTopType::Cont => {}
         }
     }
@@ -1073,12 +1103,68 @@ fn transaction_commit_impl(store: &mut dyn VMStore, instance: InstanceId) -> Res
         }
     }
 
+    // Closing a physical graph rewrites even unchanged incoming edges. Keep
+    // its single-Store admission from preparation through all root updates.
+    #[cfg(feature = "transaction-address-offset")]
+    let _direct_relocation = store
+        .store_opaque()
+        .transaction_region_runtime()
+        .begin_direct_reference_relocation()?;
+
+    #[cfg(feature = "transaction-address-offset")]
+    {
+        let roots = store.store_opaque_mut().transaction_stack_roots()?;
+        // Escaping volatile objects are roots too, even when not reachable from
+        // a persistent global. The identity visitor prepares no changed slots.
+        let inventory = roots.prepare_fixups(|state, objects, raw| {
+            if let Some(object) = state.known_object_id_for_transaction_ref_handle(objects, raw) {
+                state.preserve_transaction_object(object)?;
+            }
+            Ok(raw)
+        })?;
+        drop(inventory);
+    }
     transaction_preserve_global_refs(store)?;
 
     #[cfg(not(feature = "transaction-mvcc"))]
     return transaction_commit_single_version_impl(store, instance);
     #[cfg(feature = "transaction-mvcc")]
     return transaction_commit_mvcc_impl(store, instance);
+}
+
+fn publish_transaction_commit_authority(
+    store: &mut dyn VMStore,
+    stream: u32,
+    txid: u32,
+    marker: crate::runtime::transaction::persist::PendingCommitLogEntry,
+    publications: &[crate::runtime::transaction::persist::PendingPublication],
+    markers: &[crate::runtime::transaction::persist::PendingCommitLogEntry],
+) -> Result<()> {
+    #[cfg(feature = "transaction-address-offset")]
+    {
+        let targets = store
+            .store_opaque()
+            .transaction_state()
+            .direct_publication_targets(publications, markers)?;
+        if !targets.is_empty() {
+            store
+                .store_opaque_mut()
+                .publish_direct_reference_relocation_admitted(&targets, |state, _objects| {
+                    state.publish_commit_lp_authority(stream, txid, marker)
+                })?;
+            store
+                .store_opaque_mut()
+                .transaction_state_mut()
+                .finish_commit_lp_cleanup(stream);
+            return Ok(());
+        }
+    }
+    #[cfg(not(feature = "transaction-address-offset"))]
+    let _ = (publications, markers);
+    store
+        .store_opaque_mut()
+        .transaction_state_mut()
+        .publish_commit_lp(stream, txid, marker)
 }
 
 #[cfg(not(feature = "transaction-mvcc"))]
@@ -1182,7 +1268,13 @@ fn transaction_commit_single_version_certified(
         let (state, object_table) = store.transaction_state_and_object_table_mut();
         let mut object_publications = Vec::new();
         state.commit_object_payloads_into(object_table, &mut object_publications)?;
-        let root_delta = state.staged_persistent_root_delta(&*object_table)?;
+        let mut root_delta = state.staged_persistent_root_delta(&*object_table)?;
+        #[cfg(feature = "transaction-address-offset")]
+        state.close_direct_publication_graph(
+            object_table,
+            &mut object_publications,
+            &mut root_delta,
+        )?;
         let root_publications = state.persistent_root_publications(&root_delta)?;
         let tmemory_size_publications = state.tmemory_size_publications()?;
         let persistent_gc_delta =
@@ -1214,10 +1306,14 @@ fn transaction_commit_single_version_certified(
         {
             bail!("transaction test failure before commit LP");
         }
-        store
-            .store_opaque_mut()
-            .transaction_state_mut()
-            .publish_commit_lp(stream_id, txid, marker)?;
+        publish_transaction_commit_authority(
+            store,
+            stream_id,
+            txid,
+            marker,
+            &durable_publications,
+            &durable_publication_markers,
+        )?;
         lp_published = true;
     }
 
@@ -1470,24 +1566,9 @@ fn transaction_commit_mvcc_impl(store: &mut dyn VMStore, instance: InstanceId) -
                     TGlobalIndex::from_u32(*global_index),
                     *value,
                 )?;
-                let (_, _, wasm_ty) = transaction_global(store, owner, *global_index)?;
-                let (current, value) = if store.instance(owner).env_module().tglobals
-                    [TGlobalIndex::from_u32(*global_index)]
-                .persistent
-                    && matches!(wasm_ty,
-                    WasmValType::Ref(ref_ty) if ref_ty.is_transactional_ref()
-                        && ref_ty.heap_type.top() == WasmHeapTopType::Any)
-                {
-                    let store = store.store_opaque();
-                    let state = store.transaction_state();
-                    let objects = store.transaction_object_table();
-                    (
-                        state.global_snapshot_for_shared_visibility(objects, current)?,
-                        state.global_snapshot_for_shared_visibility(objects, *value)?,
-                    )
-                } else {
-                    (current, *value)
-                };
+                let current =
+                    semantic_transaction_global_snapshot(store.store_opaque_mut(), current)?;
+                let value = semantic_transaction_global_snapshot(store.store_opaque_mut(), *value)?;
                 ensure!(
                     physical_values
                         .globals
@@ -1577,6 +1658,12 @@ fn transaction_commit_mvcc_impl(store: &mut dyn VMStore, instance: InstanceId) -
                     Some(match value {
                         TableElementSnapshot::FuncRef(_) => TableElementSnapshot::FuncRef(0),
                         TableElementSnapshot::GcRef(_) => TableElementSnapshot::GcRef(0),
+                        TableElementSnapshot::TxnRef(_) => TableElementSnapshot::TxnRef(0),
+                        TableElementSnapshot::PersistentObjectRef(_) => {
+                            TableElementSnapshot::TxnRef(0)
+                        }
+                        #[cfg(feature = "transaction-address-offset")]
+                        TableElementSnapshot::NativeExternRef(_) => TableElementSnapshot::GcRef(0),
                     })
                 }
                 _ => None,
@@ -1606,7 +1693,12 @@ fn transaction_commit_mvcc_impl(store: &mut dyn VMStore, instance: InstanceId) -
                 .context("ttable granule offset does not fit usize")?;
             elements[offset] = *value;
         }
-        let value = TableGranuleSnapshot::new(elements)?;
+        let predecessor =
+            semantic_transaction_table_granule(store.store_opaque_mut(), predecessor)?;
+        let value = semantic_transaction_table_granule(
+            store.store_opaque_mut(),
+            TableGranuleSnapshot::new(elements)?,
+        )?;
         let granule = GranuleId::TTable {
             instance: owner_instance.map(InstanceId::as_u32),
             table_index,
@@ -1660,7 +1752,13 @@ fn transaction_commit_mvcc_impl(store: &mut dyn VMStore, instance: InstanceId) -
         let (state, object_table) = store.transaction_state_and_object_table_mut();
         let (mut object_publications, volatile_objects) =
             state.prepare_mvcc_object_payload_publications(object_table)?;
-        let root_delta = state.staged_persistent_root_delta(&*object_table)?;
+        let mut root_delta = state.staged_persistent_root_delta(&*object_table)?;
+        #[cfg(feature = "transaction-address-offset")]
+        state.close_direct_publication_graph(
+            object_table,
+            &mut object_publications,
+            &mut root_delta,
+        )?;
         let root_publications = state.persistent_root_publications(&root_delta)?;
         let tmemory_size_publications = state.tmemory_size_publications()?;
         let persistent_gc_delta =
@@ -1757,10 +1855,14 @@ fn drive_mvcc_terminal_commit(store: &mut dyn VMStore) -> Result<()> {
             {
                 bail!("transaction test failure before commit LP");
             }
-            store
-                .store_opaque_mut()
-                .transaction_state_mut()
-                .publish_commit_lp(terminal.stream_id, terminal.txid, marker)?;
+            publish_transaction_commit_authority(
+                store,
+                terminal.stream_id,
+                terminal.txid,
+                marker,
+                &terminal.durable_publications,
+                &terminal.durable_publication_markers,
+            )?;
             terminal.lp_published = true;
             terminal.decision = MvccTerminalDecision::ForceCommit;
             #[cfg(test)]
@@ -2054,26 +2156,47 @@ fn publish_mvcc_durable_values(
     store: &mut dyn VMStore,
     terminal: &mut MvccTerminalCommitState,
 ) -> Result<()> {
-    while terminal.durable_publication_markers.len() < terminal.durable_publications.len() {
-        let index = terminal.durable_publication_markers.len();
-        let publication = terminal.durable_publications[index].clone();
-        let markers = {
-            let store = store.store_opaque_mut();
-            let (state, object_table) = store.transaction_state_and_object_table_mut();
-            state.publish_object_publications_before_commit_with_markers(
-                terminal.stream_id,
-                terminal.txid,
-                &*object_table,
-                core::slice::from_ref(&publication),
-            )?
-        };
-        let marker = *markers
-            .first()
-            .context("durable MVCC publication produced no marker")?;
-        terminal.durable_publication_markers.push(marker);
-        terminal.final_marker = Some(marker);
+    #[cfg(feature = "transaction-address-offset")]
+    {
+        ensure!(
+            terminal.durable_publication_markers.is_empty(),
+            "direct publication cannot resume a partial graph batch"
+        );
+        let store = store.store_opaque_mut();
+        let (state, object_table) = store.transaction_state_and_object_table_mut();
+        let markers = state.publish_object_publications_before_commit_with_markers(
+            terminal.stream_id,
+            terminal.txid,
+            object_table,
+            &terminal.durable_publications,
+        )?;
+        terminal.final_marker = markers.last().copied().or(terminal.final_marker);
+        terminal.durable_publication_markers = markers;
+        return Ok(());
     }
-    Ok(())
+    #[cfg(not(feature = "transaction-address-offset"))]
+    {
+        while terminal.durable_publication_markers.len() < terminal.durable_publications.len() {
+            let index = terminal.durable_publication_markers.len();
+            let publication = terminal.durable_publications[index].clone();
+            let markers = {
+                let store = store.store_opaque_mut();
+                let (state, object_table) = store.transaction_state_and_object_table_mut();
+                state.publish_object_publications_before_commit_with_markers(
+                    terminal.stream_id,
+                    terminal.txid,
+                    &*object_table,
+                    core::slice::from_ref(&publication),
+                )?
+            };
+            let marker = *markers
+                .first()
+                .context("durable MVCC publication produced no marker")?;
+            terminal.durable_publication_markers.push(marker);
+            terminal.final_marker = Some(marker);
+        }
+        Ok(())
+    }
 }
 
 #[cfg(feature = "transaction-mvcc")]
@@ -2190,6 +2313,14 @@ fn force_complete_mvcc_commit(
         install_mvcc_global_value(store, terminal.instance, granule, value)?;
         terminal.installed.globals.insert(granule);
     }
+    #[cfg(feature = "transaction-address-offset")]
+    let committed_direct_targets = store
+        .store_opaque()
+        .transaction_state()
+        .direct_publication_targets(
+            &terminal.durable_publications,
+            &terminal.durable_publication_markers,
+        )?;
     let tables = terminal
         .prepared
         .tables
@@ -2200,6 +2331,24 @@ fn force_complete_mvcc_commit(
         if terminal.installed.tables.contains(&granule) {
             continue;
         }
+        // Newly grown granules were not present in the pre-LP root inventory.
+        // Their semantic identities must use this accepted publication's
+        // destinations even while installation of RAM object metadata is pending.
+        #[cfg(feature = "transaction-address-offset")]
+        let value = TableGranuleSnapshot::new(
+            value
+                .into_elements()
+                .into_iter()
+                .map(|element| match element {
+                    TableElementSnapshot::PersistentObjectRef(object) => committed_direct_targets
+                        .get(&object)
+                        .copied()
+                        .map(TableElementSnapshot::TxnRef)
+                        .unwrap_or(element),
+                    other => other,
+                })
+                .collect(),
+        )?;
         install_mvcc_table_value(store, terminal.instance, granule, &value)?;
         terminal.installed.tables.insert(granule);
     }
@@ -2665,50 +2814,65 @@ fn current_tmemory_granule(
 }
 
 #[cfg(feature = "transaction-mvcc")]
+fn semantic_transaction_global_snapshot(
+    store: &mut StoreOpaque,
+    snapshot: GlobalSnapshot,
+) -> Result<GlobalSnapshot> {
+    #[cfg(feature = "transaction-address-offset")]
+    if let GlobalSnapshot::GcRef(raw) = snapshot
+        && raw != 0
+    {
+        return Ok(GlobalSnapshot::NativeExternRef(
+            store.direct_extern_durable_identity_for_native(raw)?,
+        ));
+    }
+    if matches!(
+        snapshot,
+        GlobalSnapshot::TxnRef(_) | GlobalSnapshot::ExternalizedRef { .. }
+    ) {
+        store
+            .transaction_state()
+            .global_snapshot_for_shared_visibility(store.transaction_object_table(), snapshot)
+    } else {
+        Ok(snapshot)
+    }
+}
+
+#[cfg(feature = "transaction-mvcc")]
+fn semantic_transaction_table_granule(
+    store: &mut StoreOpaque,
+    snapshot: TableGranuleSnapshot,
+) -> Result<TableGranuleSnapshot> {
+    TableGranuleSnapshot::new(
+        snapshot
+            .into_elements()
+            .into_iter()
+            .map(|element| {
+                #[cfg(feature = "transaction-address-offset")]
+                if let TableElementSnapshot::GcRef(raw) = element
+                    && raw != 0
+                {
+                    return Ok(TableElementSnapshot::NativeExternRef(
+                        store.direct_extern_durable_identity_for_native(raw)?,
+                    ));
+                }
+                store
+                    .transaction_state()
+                    .table_snapshot_for_shared_visibility(store.transaction_object_table(), element)
+            })
+            .collect::<Result<Vec<_>>>()?,
+    )
+}
+
+#[cfg(feature = "transaction-mvcc")]
 fn read_global_snapshot_like(
     store: &mut dyn VMStore,
     instance: InstanceId,
     global: TGlobalIndex,
-    value: GlobalSnapshot,
+    _value: GlobalSnapshot,
 ) -> Result<GlobalSnapshot> {
     let (_, _, wasm_ty) = transaction_global(store, instance, global.as_u32())?;
-    let global = global_definition_ptr(store, instance, global)?;
-    let global = unsafe { global.as_ref() };
-    Ok(match value {
-        GlobalSnapshot::I32(_) => GlobalSnapshot::I32(unsafe { *global.as_i32() }),
-        GlobalSnapshot::I64(_) => GlobalSnapshot::I64(unsafe { *global.as_i64() }),
-        GlobalSnapshot::F32(_) => GlobalSnapshot::F32(unsafe { *global.as_f32_bits() }),
-        GlobalSnapshot::F64(_) => GlobalSnapshot::F64(unsafe { *global.as_f64_bits() }),
-        GlobalSnapshot::V128(_) => GlobalSnapshot::V128(unsafe { *global.as_u128_bits() }),
-        GlobalSnapshot::FuncRef(_) => {
-            GlobalSnapshot::FuncRef(unsafe { global.as_func_ref() as usize })
-        }
-        GlobalSnapshot::GcRef(_) | GlobalSnapshot::PersistentObjectRef(_) => {
-            let raw = match wasm_ty {
-                WasmValType::Ref(ref_ty)
-                    if ref_ty.is_transactional_ref()
-                        && ref_ty.heap_type.top() == WasmHeapTopType::Extern =>
-                unsafe { global.as_gc_ref().map_or(0, VMGcRef::as_raw_u32) },
-                WasmValType::Ref(ref_ty) if ref_ty.is_transactional_ref() => unsafe {
-                    *global.as_u32()
-                },
-                _ => unsafe { global.as_gc_ref().map_or(0, VMGcRef::as_raw_u32) },
-            };
-            match wasm_ty {
-                WasmValType::Ref(ref_ty)
-                    if ref_ty.is_transactional_ref()
-                        && ref_ty.heap_type.top() == WasmHeapTopType::Extern =>
-                {
-                    transaction_externalized_global_snapshot(store.store_opaque(), raw)?
-                }
-                _ => GlobalSnapshot::GcRef(raw),
-            }
-        }
-        GlobalSnapshot::ExternalizedRef { .. } => {
-            let wrapper = unsafe { global.as_gc_ref().map_or(0, VMGcRef::as_raw_u32) };
-            transaction_externalized_global_snapshot(store.store_opaque(), wrapper)?
-        }
-    })
+    read_global_snapshot(store, instance, global, wasm_ty)
 }
 
 fn transaction_fail(store: &mut dyn VMStore, _instance: InstanceId) -> Result<()> {
@@ -2779,7 +2943,7 @@ fn transaction_module_type_index_to_shared(
 fn transaction_tref_test(
     store: &mut dyn VMStore,
     _instance: InstanceId,
-    raw_ref: u32,
+    raw_ref: TransactionRefBits,
     test_kind: u32,
     nullable: u32,
     expected_engine_type: u32,
@@ -2836,7 +3000,7 @@ fn transaction_tref_test(
 fn transaction_tref_cast_read(
     store: &mut dyn VMStore,
     instance: InstanceId,
-    ref_handle: u32,
+    ref_handle: TransactionRefBits,
 ) -> Result<()> {
     let result = transaction_tref_cast_read_impl(store, instance, ref_handle);
     if result.as_ref().is_err_and(transaction_error_is_conflict) {
@@ -2854,7 +3018,7 @@ fn transaction_tref_cast_read(
 fn transaction_tref_cast_read_impl(
     store: &mut dyn VMStore,
     instance: InstanceId,
-    ref_handle: u32,
+    ref_handle: TransactionRefBits,
 ) -> Result<()> {
     flush_pending_tmemory_store(store, instance)?;
     ensure_active_transaction(store, instance)?;
@@ -2867,7 +3031,7 @@ fn transaction_tref_cast_read_impl(
 fn transaction_tref_cast_write(
     store: &mut dyn VMStore,
     instance: InstanceId,
-    ref_handle: u32,
+    ref_handle: TransactionRefBits,
 ) -> Result<()> {
     let result = transaction_tref_cast_write_impl(store, instance, ref_handle);
     if result.as_ref().is_err_and(transaction_error_is_conflict) {
@@ -2885,7 +3049,7 @@ fn transaction_tref_cast_write(
 fn transaction_tref_cast_write_impl(
     store: &mut dyn VMStore,
     instance: InstanceId,
-    ref_handle: u32,
+    ref_handle: TransactionRefBits,
 ) -> Result<()> {
     flush_pending_tmemory_store(store, instance)?;
     ensure_active_transaction(store, instance)?;
@@ -3063,11 +3227,11 @@ pub(crate) fn transaction_bind_recovered_globals(
             "recovered root targets a nonpersistent tglobal"
         );
         let raw = if let Some(root) = root {
-            let (durable_refs, object_table) = store
+            let (durable_refs, state, object_table) = store
                 .store_opaque_mut()
-                .transaction_durable_refs_and_object_table_mut();
+                .transaction_durable_refs_state_and_object_table_mut();
             object_table.refresh_persistent_object_from_shared_directory(root)?;
-            transaction_object_ref_handle_for_shared_object_id(durable_refs, object_table, root)?
+            transaction_object_ref_handle_for_object_id(durable_refs, state, object_table, root)?
                 .get()
         } else {
             ensure!(
@@ -3081,7 +3245,7 @@ pub(crate) fn transaction_bind_recovered_globals(
             instance,
             global,
             ty,
-            GlobalSnapshot::GcRef(raw),
+            GlobalSnapshot::TxnRef(raw),
         )?;
         store
             .store_opaque_mut()
@@ -3128,7 +3292,7 @@ fn stage_transaction_global_snapshot(
         return Ok(());
     }
     if !store.instance(instance).env_module().tglobals[global_index].persistent {
-        if let GlobalSnapshot::GcRef(raw) = snapshot {
+        if let GlobalSnapshot::TxnRef(raw) = snapshot {
             transaction_preserve_tref_result_impl(store.store_opaque_mut(), raw)?;
         }
         store
@@ -3137,31 +3301,32 @@ fn stage_transaction_global_snapshot(
             .stage_global_owned(Some(instance), global_index.as_u32(), snapshot)?;
         return Ok(());
     }
-    if let GlobalSnapshot::GcRef(gc_ref) = snapshot {
-        let abi = ObjectValueAbi::from_live_parts(
-            OBJECT_VALUE_ABI_TAG_REF,
-            u64::from(gc_ref),
-            OBJECT_VALUE_ABI_LIVE_REF_KIND_GC,
-        )?;
-        let normalized = object_value_from_persistent_slot_abi(store.store_opaque_mut(), abi)?;
-        let promoted_snapshot = {
-            let store = store.store_opaque_mut();
-            let (durable_refs, state, object_table) =
-                store.transaction_durable_refs_state_and_object_table_mut();
-            GlobalSnapshot::GcRef(gc_snapshot_raw_from_object_value(
-                &*durable_refs,
-                state,
-                object_table,
-                normalized,
-                "transactional global GC reference",
-            )?)
-        };
+    if let GlobalSnapshot::TxnRef(raw) = snapshot {
+        #[cfg(feature = "transaction-address-offset")]
+        if matches!(
+            crate::runtime::transaction::direct_address::DirectRef::decode(raw)?,
+            crate::runtime::transaction::direct_address::DirectRef::Persistent(_)
+        ) {
+            transaction_snapshot_value(store.store_opaque_mut(), raw)?;
+            store
+                .store_opaque_mut()
+                .transaction_state_mut()
+                .stage_global_owned(Some(instance), global_index.as_u32(), snapshot)?;
+            return Ok(());
+        }
+        let normalized = transaction_snapshot_value(store.store_opaque_mut(), raw)?;
+        let promoted_snapshot = GlobalSnapshot::TxnRef(transaction_snapshot_raw_from_object_value(
+            store.store_opaque_mut(),
+            normalized,
+            "transactional global reference",
+        )?);
         store
             .store_opaque_mut()
             .transaction_state_mut()
             .stage_global_owned(Some(instance), global_index.as_u32(), promoted_snapshot)?;
         return Ok(());
     }
+
     store
         .store_opaque_mut()
         .transaction_state_mut()
@@ -3205,7 +3370,9 @@ pub(crate) fn transaction_publish_initialized_pglobals(
             continue;
         }
         let snapshot = read_global_snapshot(store, instance, global, ty)?;
-        if matches!(snapshot, GlobalSnapshot::GcRef(raw) if raw != 0) {
+        if matches!(snapshot, GlobalSnapshot::TxnRef(raw) if raw != 0)
+            || matches!(snapshot, GlobalSnapshot::GcRef(raw) if raw != 0)
+        {
             pending.push((global, ty, snapshot));
         }
     }
@@ -3377,10 +3544,41 @@ fn global_snapshot_from_tag(tag: u32, value: u64) -> Result<GlobalSnapshot> {
         1 => Ok(GlobalSnapshot::I64(value as i64)),
         2 => Ok(GlobalSnapshot::F32(value as u32)),
         3 => Ok(GlobalSnapshot::F64(value)),
-        4 => Ok(GlobalSnapshot::GcRef(value as u32)),
+        4 => Ok(GlobalSnapshot::GcRef(u32::try_from(value)?)),
         5 => Ok(GlobalSnapshot::FuncRef(usize::try_from(value)?)),
+        6 => Ok(GlobalSnapshot::TxnRef(TransactionRefBits::try_from(value)?)),
         _ => bail!("unknown transactional global value tag: {tag}"),
     }
+}
+
+#[cfg(feature = "transaction-mvcc")]
+fn materialize_transaction_global_snapshot(
+    store: &mut StoreOpaque,
+    snapshot: GlobalSnapshot,
+) -> Result<GlobalSnapshot> {
+    #[cfg(feature = "transaction-address-offset")]
+    if let GlobalSnapshot::NativeExternRef(identity) = snapshot {
+        return Ok(GlobalSnapshot::GcRef(
+            store.direct_extern_native_for_durable_identity(identity)?,
+        ));
+    }
+    let (object, wrapper) = match snapshot {
+        GlobalSnapshot::PersistentObjectRef(object) => (object, None),
+        GlobalSnapshot::ExternalizedObjectRef { wrapper, inner } => (inner, Some(wrapper)),
+        other => return Ok(other),
+    };
+    let raw = transaction_snapshot_raw_from_object_value(
+        store,
+        ObjectValue::Ref(Some(object)),
+        "MVCC transactional global object reference",
+    )?;
+    Ok(match wrapper {
+        Some(wrapper) => GlobalSnapshot::ExternalizedRef {
+            wrapper,
+            inner: raw,
+        },
+        None => GlobalSnapshot::TxnRef(raw),
+    })
 }
 
 fn live_transaction_global_snapshot_for_read(
@@ -3388,6 +3586,8 @@ fn live_transaction_global_snapshot_for_read(
     snapshot: GlobalSnapshot,
     wasm_ty: WasmValType,
 ) -> Result<GlobalSnapshot> {
+    #[cfg(feature = "transaction-mvcc")]
+    let snapshot = materialize_transaction_global_snapshot(store.store_opaque_mut(), snapshot)?;
     if let WasmValType::Ref(ref_ty) = wasm_ty
         && ref_ty.is_transactional_ref()
         && ref_ty.heap_type.top() == WasmHeapTopType::Extern
@@ -3395,22 +3595,10 @@ fn live_transaction_global_snapshot_for_read(
         return Ok(snapshot);
     }
     match snapshot {
-        #[cfg(feature = "transaction-mvcc")]
-        GlobalSnapshot::PersistentObjectRef(object) => {
-            let store = store.store_opaque_mut();
-            let (durable_refs, state, objects) =
-                store.transaction_durable_refs_state_and_object_table_mut();
-            Ok(GlobalSnapshot::GcRef(gc_snapshot_raw_from_object_value(
-                durable_refs,
-                state,
-                objects,
-                ObjectValue::Ref(Some(object)),
-                "shared transactional global object reference",
-            )?))
+        GlobalSnapshot::TxnRef(raw) => {
+            transaction_snapshot_value(store.store_opaque_mut(), raw)?;
+            Ok(GlobalSnapshot::TxnRef(raw))
         }
-        GlobalSnapshot::GcRef(gc_ref) => Ok(GlobalSnapshot::GcRef(
-            live_transaction_gc_ref_for_read(store, gc_ref)?,
-        )),
         other => Ok(other),
     }
 }
@@ -3445,7 +3633,7 @@ fn live_transaction_gc_ref_for_read(store: &mut dyn VMStore, gc_ref: u32) -> Res
     let (engine, gc_store, durable_refs, state, object_table) =
         store.transaction_promotion_context_mut();
     if state
-        .known_object_id_for_transaction_ref_handle(object_table, gc_ref)
+        .known_object_id_for_volatile_handle(object_table, gc_ref)
         .is_some()
     {
         return Ok(gc_ref);
@@ -3462,9 +3650,12 @@ fn live_transaction_gc_ref_for_read(store: &mut dyn VMStore, gc_ref: u32) -> Res
     let Some(object_id) = promoted else {
         return Ok(gc_ref);
     };
-    state.transaction_ref_handle_for_object_id_avoiding(object_table, object_id, |raw| {
-        live_ref_raw_is_registered(&*durable_refs, raw)
-    })
+    u32::try_from(state.transaction_ref_handle_for_object_id_avoiding(
+        object_table,
+        object_id,
+        |raw| live_ref_raw_is_registered(&*durable_refs, raw),
+    )?)
+    .context("transaction reference cannot be returned through a native GC slot")
 }
 
 fn read_global_snapshot(
@@ -3486,15 +3677,14 @@ fn read_global_snapshot(
                 global.as_func_ref() as usize
             })),
             WasmHeapTopType::Any | WasmHeapTopType::Extern | WasmHeapTopType::Exn => {
-                let raw = if ref_ty.is_transactional_ref()
-                    && ref_ty.heap_type.top() == WasmHeapTopType::Extern
-                {
-                    unsafe { global.as_gc_ref().map_or(0, VMGcRef::as_raw_u32) }
-                } else if ref_ty.is_transactional_ref() {
-                    unsafe { *global.as_u32() }
-                } else {
-                    unsafe { global.as_gc_ref().map_or(0, VMGcRef::as_raw_u32) }
-                };
+                if ref_ty.is_transactional_ref() && ref_ty.heap_type.top() == WasmHeapTopType::Any {
+                    #[cfg(feature = "transaction-address-offset")]
+                    let raw = unsafe { *global.as_u64() };
+                    #[cfg(not(feature = "transaction-address-offset"))]
+                    let raw = unsafe { *global.as_u32() };
+                    return Ok(GlobalSnapshot::TxnRef(raw));
+                }
+                let raw = unsafe { global.as_gc_ref().map_or(0, VMGcRef::as_raw_u32) };
                 if ref_ty.is_transactional_ref()
                     && ref_ty.heap_type.top() == WasmHeapTopType::Extern
                 {
@@ -3534,6 +3724,16 @@ fn write_global_snapshot(
             GlobalSnapshot::F32(value) => *global.as_f32_bits_mut() = value,
             GlobalSnapshot::F64(value) => *global.as_f64_bits_mut() = value,
             GlobalSnapshot::V128(value) => global.as_u128_bits_mut().copy_from_slice(&value),
+            GlobalSnapshot::TxnRef(value) => {
+                #[cfg(feature = "transaction-address-offset")]
+                {
+                    *global.as_u64_mut() = value;
+                }
+                #[cfg(not(feature = "transaction-address-offset"))]
+                {
+                    *global.as_u32_mut() = value;
+                }
+            }
             GlobalSnapshot::GcRef(value) => {
                 let value = VMGcRef::from_raw_u32(value);
                 global.write_gc_ref(store, value.as_ref())?;
@@ -3542,11 +3742,16 @@ fn write_global_snapshot(
                 let value = VMGcRef::from_raw_u32(wrapper);
                 global.write_gc_ref(store, value.as_ref())?;
             }
+            #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
+            GlobalSnapshot::NativeExternRef(_) => {
+                bail!("native extern snapshot requires live materialization")
+            }
             GlobalSnapshot::FuncRef(value) => {
                 *global.as_func_ref_mut() = core::ptr::with_exposed_provenance_mut(value);
             }
             #[cfg(feature = "transaction-mvcc")]
-            GlobalSnapshot::PersistentObjectRef(_) => {
+            GlobalSnapshot::PersistentObjectRef(_)
+            | GlobalSnapshot::ExternalizedObjectRef { .. } => {
                 bail!("persistent object snapshot requires transactional global rebinding")
             }
         }
@@ -3561,41 +3766,8 @@ fn write_transaction_global_snapshot(
     value: GlobalSnapshot,
 ) -> Result<()> {
     #[cfg(feature = "transaction-mvcc")]
-    let value = if let GlobalSnapshot::PersistentObjectRef(object) = value {
-        let (durable_refs, state, objects) =
-            store.transaction_durable_refs_state_and_object_table_mut();
-        GlobalSnapshot::GcRef(gc_snapshot_raw_from_object_value(
-            durable_refs,
-            state,
-            objects,
-            ObjectValue::Ref(Some(object)),
-            "shared transactional global object reference",
-        )?)
-    } else {
-        value
-    };
-    if let WasmValType::Ref(ref_ty) = wasm_ty
-        && ref_ty.is_transactional_ref()
-    {
-        let raw = match value {
-            GlobalSnapshot::GcRef(value) => Some(value),
-            GlobalSnapshot::ExternalizedRef { wrapper, .. } => Some(wrapper),
-            _ => None,
-        };
-        if let Some(raw) = raw {
-            if ref_ty.heap_type.top() == WasmHeapTopType::Extern {
-                let value = VMGcRef::from_raw_u32(raw);
-                unsafe {
-                    global.write_gc_ref(store, value.as_ref())?;
-                }
-            } else {
-                unsafe {
-                    *global.as_u32_mut() = raw;
-                }
-            }
-            return Ok(());
-        }
-    }
+    let value = materialize_transaction_global_snapshot(store, value)?;
+    ensure_global_snapshot_type(value, wasm_ty)?;
     write_global_snapshot(store, global, value)
 }
 
@@ -3609,11 +3781,24 @@ fn ensure_global_snapshot_type(value: GlobalSnapshot, ty: WasmValType) -> Result
         (GlobalSnapshot::FuncRef(_), WasmValType::Ref(ref_ty)) => {
             matches!(ref_ty.heap_type.top(), WasmHeapTopType::Func)
         }
-        (GlobalSnapshot::GcRef(_), WasmValType::Ref(ref_ty)) => matches!(
-            ref_ty.heap_type.top(),
-            WasmHeapTopType::Any | WasmHeapTopType::Extern | WasmHeapTopType::Exn
-        ),
+        (GlobalSnapshot::TxnRef(_), WasmValType::Ref(ref_ty)) => {
+            ref_ty.is_transactional_ref() && ref_ty.heap_type.top() == WasmHeapTopType::Any
+        }
+        #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
+        (GlobalSnapshot::NativeExternRef(_), WasmValType::Ref(ref_ty)) => {
+            ref_ty.is_transactional_ref() && ref_ty.heap_type.top() == WasmHeapTopType::Extern
+        }
+        (GlobalSnapshot::GcRef(_), WasmValType::Ref(ref_ty)) => {
+            matches!(
+                ref_ty.heap_type.top(),
+                WasmHeapTopType::Any | WasmHeapTopType::Extern | WasmHeapTopType::Exn
+            ) && !(ref_ty.is_transactional_ref() && ref_ty.heap_type.top() == WasmHeapTopType::Any)
+        }
         (GlobalSnapshot::ExternalizedRef { .. }, WasmValType::Ref(ref_ty)) => {
+            ref_ty.is_transactional_ref() && ref_ty.heap_type.top() == WasmHeapTopType::Extern
+        }
+        #[cfg(feature = "transaction-mvcc")]
+        (GlobalSnapshot::ExternalizedObjectRef { .. }, WasmValType::Ref(ref_ty)) => {
             ref_ty.is_transactional_ref() && ref_ty.heap_type.top() == WasmHeapTopType::Extern
         }
         #[cfg(feature = "transaction-mvcc")]
@@ -3636,11 +3821,16 @@ fn global_snapshot_bytes(value: GlobalSnapshot) -> Result<Vec<u8>> {
         GlobalSnapshot::F32(value) => value.to_ne_bytes().to_vec(),
         GlobalSnapshot::F64(value) => value.to_ne_bytes().to_vec(),
         GlobalSnapshot::V128(value) => value.to_vec(),
+        #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
+        GlobalSnapshot::NativeExternRef(_) => {
+            bail!("native extern snapshot requires live materialization")
+        }
         GlobalSnapshot::GcRef(value) => value.to_ne_bytes().to_vec(),
+        GlobalSnapshot::TxnRef(value) => value.to_ne_bytes().to_vec(),
         GlobalSnapshot::ExternalizedRef { wrapper, .. } => wrapper.to_ne_bytes().to_vec(),
         GlobalSnapshot::FuncRef(value) => value.to_ne_bytes().to_vec(),
         #[cfg(feature = "transaction-mvcc")]
-        GlobalSnapshot::PersistentObjectRef(_) => {
+        GlobalSnapshot::PersistentObjectRef(_) | GlobalSnapshot::ExternalizedObjectRef { .. } => {
             bail!("persistent object snapshot requires transactional global rebinding")
         }
     })
@@ -4176,6 +4366,10 @@ fn table_element_snapshot_from_raw(
             u32::try_from(value.addr())
                 .context("transactional table GC reference does not fit u32")?,
         ),
+        #[cfg(feature = "transaction-address-offset")]
+        TableElementType::TransactionRef => {
+            TableElementSnapshot::TxnRef(value.addr() as TransactionRefBits)
+        }
         TableElementType::Cont => bail!("transactional contref table is not implemented yet"),
     })
 }
@@ -4198,86 +4392,191 @@ fn normalize_persistent_table_snapshot(
     store: &mut StoreOpaque,
     snapshot: TableElementSnapshot,
 ) -> Result<TableElementSnapshot> {
+    #[cfg(feature = "transaction-address-offset")]
+    store.refresh_direct_extern_bindings()?;
+    if let TableElementSnapshot::TxnRef(raw) = snapshot {
+        // Validation resolves Store extern bridge IDs to native externs, but
+        // the table retains the original selected word across calls.
+        transaction_snapshot_value(store, raw)?;
+        return Ok(snapshot);
+    }
     let TableElementSnapshot::GcRef(gc_ref) = snapshot else {
         return Ok(snapshot);
     };
-    #[cfg(feature = "transaction")]
-    let gc_ref = {
-        let mut gc_ref = gc_ref;
-        if let Some(reference) = store.transaction_extern_for_handle(gc_ref) {
-            let mut no_gc = AutoAssertNoGc::new(store);
-            gc_ref = reference._to_raw(&mut no_gc)?;
-        }
-        if gc_ref != 0 && !ObjectTable::is_raw_i31_ref(u64::from(gc_ref)) {
-            let is_native_transaction_ref = {
-                let (durable_refs, state, object_table) =
-                    store.transaction_durable_refs_state_and_object_table_mut();
-                durable_refs.resolve_extern_ref(gc_ref).is_some()
-                    || state
-                        .known_object_id_for_transaction_ref_handle(object_table, gc_ref)
-                        .is_some()
-            };
-            if !is_native_transaction_ref
-                && let Some(inner) = transaction_externalized_ref_raw(store, gc_ref)?
-            {
-                gc_ref = inner;
+    #[cfg(feature = "transaction-address-offset")]
+    {
+        // Exact transactional externs keep native 32-bit GC slots. Never
+        // classify their words as selected direct/volatile object references.
+        let abi = ObjectValueAbi::from_live_parts(
+            OBJECT_VALUE_ABI_TAG_REF,
+            u64::from(gc_ref),
+            OBJECT_VALUE_ABI_LIVE_REF_KIND_EXTERN,
+        )?;
+        object_value_from_persistent_slot_abi(store, abi)?;
+        return Ok(snapshot);
+    }
+    #[cfg(not(feature = "transaction-address-offset"))]
+    {
+        #[cfg(feature = "transaction")]
+        let gc_ref = {
+            let mut gc_ref = gc_ref;
+            if let Some(reference) = store.transaction_extern_for_handle(gc_ref.into()) {
+                let mut no_gc = AutoAssertNoGc::new(store);
+                gc_ref = reference._to_raw(&mut no_gc)?;
             }
-        }
-        gc_ref
-    };
-    let abi = ObjectValueAbi::from_live_parts(
-        OBJECT_VALUE_ABI_TAG_REF,
-        u64::from(gc_ref),
-        OBJECT_VALUE_ABI_LIVE_REF_KIND_GC,
-    )?;
-    let value = object_value_from_persistent_slot_abi(store, abi)?;
-    let (durable_refs, state, object_table) =
-        store.transaction_durable_refs_state_and_object_table_mut();
-    Ok(TableElementSnapshot::GcRef(
-        gc_snapshot_raw_from_object_value(
-            &*durable_refs,
-            state,
-            object_table,
-            value,
-            "transactional table GC reference",
-        )?,
-    ))
+            if gc_ref != 0 && !ObjectTable::is_raw_i31_ref(u64::from(gc_ref)) {
+                let is_native_transaction_ref = {
+                    let (durable_refs, state, object_table) =
+                        store.transaction_durable_refs_state_and_object_table_mut();
+                    durable_refs.resolve_extern_ref(gc_ref).is_some()
+                        || state
+                            .known_object_id_for_volatile_handle(object_table, gc_ref)
+                            .is_some()
+                };
+                if !is_native_transaction_ref
+                    && let Some(inner) = transaction_externalized_ref_raw(store, gc_ref)?
+                {
+                    gc_ref = u32::try_from(inner)
+                        .context("wide transaction reference requires a transaction table slot")?;
+                }
+            }
+            gc_ref
+        };
+        let abi = ObjectValueAbi::from_live_parts(
+            OBJECT_VALUE_ABI_TAG_REF,
+            u64::from(gc_ref),
+            OBJECT_VALUE_ABI_LIVE_REF_KIND_GC,
+        )?;
+        let value = object_value_from_persistent_slot_abi(store, abi)?;
+        Ok(TableElementSnapshot::GcRef(
+            u32::try_from(transaction_snapshot_raw_from_object_value(
+                store,
+                value,
+                "transactional table GC reference",
+            )?)
+            .context("native GC table reference does not fit u32")?,
+        ))
+    }
 }
 
-fn gc_snapshot_raw_from_object_value(
-    durable_refs: &DurableReferenceRegistry,
-    state: &mut TransactionState,
-    object_table: &mut ObjectTable,
+fn transaction_snapshot_value(
+    store: &mut StoreOpaque,
+    raw: TransactionRefBits,
+) -> Result<ObjectValue> {
+    #[cfg(feature = "transaction-address-offset")]
+    {
+        use crate::runtime::transaction::direct_address::DirectRef;
+        match DirectRef::decode(raw)? {
+            DirectRef::Null => return Ok(ObjectValue::Ref(None)),
+            DirectRef::I31(value) => return Ok(ObjectValue::I31(value)),
+            DirectRef::Extern(_) => {
+                let native = store.direct_extern_native_raw(raw)?;
+                let (durable_refs, _, _) =
+                    store.transaction_durable_refs_state_and_object_table_mut();
+                return Ok(ObjectValue::ExternRef(
+                    durable_refs.resolve_or_register_live_extern_ref(native)?,
+                ));
+            }
+            DirectRef::Persistent(_) | DirectRef::Volatile(_) => {}
+        }
+    }
+    #[cfg(not(feature = "transaction-address-offset"))]
+    {
+        if raw == 0 {
+            return Ok(ObjectValue::Ref(None));
+        }
+        if ObjectTable::is_raw_i31_ref(u64::from(raw)) {
+            return Ok(ObjectValue::I31(ObjectTable::decode_raw_i31_ref(
+                u64::from(raw),
+            )?));
+        }
+    }
+    let (state, objects) = store.transaction_state_and_object_table_mut();
+    Ok(ObjectValue::Ref(Some(
+        state.object_id_for_transaction_ref_handle(objects, raw)?,
+    )))
+}
+
+fn transaction_snapshot_raw_from_object_value(
+    store: &mut StoreOpaque,
     value: ObjectValue,
     context: &str,
-) -> Result<u32> {
+) -> Result<TransactionRefBits> {
+    if let ObjectValue::ExternRef(identity) = value {
+        #[cfg(feature = "transaction-address-offset")]
+        {
+            return store.direct_extern_for_durable_identity(identity);
+        }
+        #[cfg(not(feature = "transaction-address-offset"))]
+        {
+            let (durable_refs, _, _) = store.transaction_durable_refs_state_and_object_table_mut();
+            return durable_refs
+                .resolve_extern_identity(identity)
+                .with_context(|| format!("{context} durable external identity is not registered"));
+        }
+    }
+    let (durable_refs, state, objects) =
+        store.transaction_durable_refs_state_and_object_table_mut();
     match value {
-        ObjectValue::Ref(Some(object_id)) => state
-            .transaction_ref_handle_for_object_id_avoiding(object_table, object_id, |raw| {
+        ObjectValue::Ref(Some(object)) => {
+            state.transaction_ref_handle_for_object_id_avoiding(objects, object, |raw| {
                 live_ref_raw_is_registered(durable_refs, raw)
-            }),
+            })
+        }
         ObjectValue::Ref(None) => Ok(0),
-        ObjectValue::I31(value) => u32::try_from(ObjectTable::encode_raw_i31_ref(value))
-            .with_context(|| format!("{context} i31 reference does not fit u32")),
-        ObjectValue::ExternRef(identity) => durable_refs
-            .resolve_extern_identity(identity)
-            .with_context(|| {
-                format!(
-                    "{context} durable external identity is not registered in this store: namespace={} handle={:#x} layout={}",
-                    identity.namespace,
-                    identity.handle,
-                    identity.type_layout_id.get()
-                )
-            }),
-        _ => bail!("{context} did not normalize to a GC reference"),
+        ObjectValue::I31(value) => TransactionRefBits::try_from(ObjectTable::encode_raw_i31_ref(
+            value,
+        ))
+        .with_context(|| format!("{context} i31 reference does not fit the transaction ABI")),
+        _ => bail!("{context} did not normalize to a transaction reference"),
+    }
+}
+
+#[cfg(feature = "transaction-mvcc")]
+fn materialize_transaction_table_snapshot(
+    store: &mut StoreOpaque,
+    snapshot: TableElementSnapshot,
+) -> Result<TableElementSnapshot> {
+    #[cfg(feature = "transaction-address-offset")]
+    if let TableElementSnapshot::NativeExternRef(identity) = snapshot {
+        return Ok(TableElementSnapshot::GcRef(
+            store.direct_extern_native_for_durable_identity(identity)?,
+        ));
+    }
+    let TableElementSnapshot::PersistentObjectRef(object) = snapshot else {
+        return Ok(snapshot);
+    };
+    let raw = transaction_snapshot_raw_from_object_value(
+        store,
+        ObjectValue::Ref(Some(object)),
+        "MVCC transactional table object reference",
+    )?;
+    #[cfg(feature = "transaction-address-offset")]
+    {
+        Ok(TableElementSnapshot::TxnRef(raw))
+    }
+    #[cfg(not(feature = "transaction-address-offset"))]
+    {
+        Ok(TableElementSnapshot::GcRef(raw))
     }
 }
 
 fn table_element_snapshot_to_raw(value: TableElementSnapshot) -> *mut u8 {
     match value {
+        #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
+        TableElementSnapshot::NativeExternRef(_) => {
+            unreachable!("native extern snapshot requires live materialization")
+        }
         TableElementSnapshot::FuncRef(value) => core::ptr::with_exposed_provenance_mut(value),
         TableElementSnapshot::GcRef(value) => {
             core::ptr::with_exposed_provenance_mut(usize::try_from(value).unwrap())
+        }
+        TableElementSnapshot::TxnRef(value) => core::ptr::with_exposed_provenance_mut(
+            usize::try_from(value).expect("transaction table reference requires a 64-bit host"),
+        ),
+        #[cfg(feature = "transaction-mvcc")]
+        TableElementSnapshot::PersistentObjectRef(_) => {
+            unreachable!("MVCC table identity requires live materialization")
         }
     }
 }
@@ -4286,12 +4585,23 @@ fn live_transaction_table_snapshot_for_read(
     store: &mut dyn VMStore,
     snapshot: TableElementSnapshot,
 ) -> Result<TableElementSnapshot> {
-    let TableElementSnapshot::GcRef(gc_ref) = snapshot else {
+    #[cfg(feature = "transaction-mvcc")]
+    let snapshot = materialize_transaction_table_snapshot(store.store_opaque_mut(), snapshot)?;
+    if let TableElementSnapshot::TxnRef(raw) = snapshot {
+        transaction_snapshot_value(store.store_opaque_mut(), raw)?;
         return Ok(snapshot);
-    };
-    Ok(TableElementSnapshot::GcRef(
-        live_transaction_gc_ref_for_read(store, gc_ref)?,
-    ))
+    }
+    #[cfg(feature = "transaction-address-offset")]
+    return Ok(snapshot);
+    #[cfg(not(feature = "transaction-address-offset"))]
+    {
+        let TableElementSnapshot::GcRef(gc_ref) = snapshot else {
+            return Ok(snapshot);
+        };
+        Ok(TableElementSnapshot::GcRef(
+            live_transaction_gc_ref_for_read(store, gc_ref)?,
+        ))
+    }
 }
 
 fn stage_transaction_table_element_snapshot(
@@ -4342,10 +4652,12 @@ fn write_table_element_snapshot(
     index: u64,
     value: TableElementSnapshot,
 ) -> Result<()> {
+    #[cfg(feature = "transaction-mvcc")]
+    let value = materialize_transaction_table_snapshot(store.store_opaque_mut(), value)?;
     ensure_defined_table_index_in_bounds(store, instance, table, index)?;
     let table_index = DefinedTableIndex::from_u32(table);
     let mut store = AutoAssertNoGc::new(store.store_opaque_mut());
-    let (_gc_store, _registry, instance_ref) =
+    let (gc_store, _registry, instance_ref) =
         store.optional_gc_store_and_registry_and_instance_mut(instance);
     let table_ref = instance_ref.get_defined_table(table_index);
     match (table_ref.element_type(), value) {
@@ -4354,6 +4666,16 @@ fn write_table_element_snapshot(
             table_ref.set_func(index, NonNull::new(ptr))?;
         }
         (TableElementType::GcRef, TableElementSnapshot::GcRef(value)) => {
+            #[cfg(feature = "transaction-address-offset")]
+            table_ref.set_gc_ref(gc_store, index, VMGcRef::from_raw_u32(value).as_ref())?;
+            #[cfg(not(feature = "transaction-address-offset"))]
+            {
+                let _ = gc_store;
+                table_ref.set_transaction_ref_raw(index, value)?;
+            }
+        }
+        #[cfg(feature = "transaction-address-offset")]
+        (TableElementType::TransactionRef, TableElementSnapshot::TxnRef(value)) => {
             table_ref.set_transaction_ref_raw(index, value)?;
         }
         (TableElementType::Cont, _) => bail!("transactional contref table is not implemented yet"),
@@ -4833,7 +5155,7 @@ fn transaction_tstruct_new(
     struct_type: u32,
     field_count: u32,
     fields: *mut u8,
-) -> Result<core::num::NonZeroU32> {
+) -> Result<NonZeroTransactionRef> {
     let began = begin_transaction_constructor_boundary(store)?;
     let result = transaction_tstruct_new_impl(store, instance, struct_type, field_count, fields);
     let finish = finish_transaction_constructor_boundary(store, began, &result);
@@ -4850,7 +5172,7 @@ fn transaction_tstruct_new_impl(
     struct_type: u32,
     field_count: u32,
     fields: *mut u8,
-) -> Result<core::num::NonZeroU32> {
+) -> Result<NonZeroTransactionRef> {
     let runtime_type_index = transaction_module_type_index_to_shared(store, instance, struct_type)?;
     flush_pending_tmemory_store(store, instance)?;
     ensure_active_transaction(store, instance)?;
@@ -4889,7 +5211,7 @@ fn transaction_tstruct_static_new(
     field_count: u32,
     fields: *mut u8,
     layout_fields: *mut u8,
-) -> Result<core::num::NonZeroU32> {
+) -> Result<NonZeroTransactionRef> {
     let result = transaction_tstruct_static_new_impl(
         store,
         instance,
@@ -4909,7 +5231,7 @@ fn transaction_tstruct_static_new_impl(
     field_count: u32,
     fields: *mut u8,
     layout_fields: *mut u8,
-) -> Result<core::num::NonZeroU32> {
+) -> Result<NonZeroTransactionRef> {
     let runtime_type_index = transaction_module_type_index_to_shared(store, instance, struct_type)?;
     let field_count =
         usize::try_from(field_count).context("transactional struct field count overflow")?;
@@ -4969,12 +5291,13 @@ fn transaction_tstruct_static_new_impl(
     }
 
     let store = store.store_opaque_mut();
-    let (durable_refs, object_table) = store.transaction_durable_refs_and_object_table_mut();
+    let (durable_refs, state, object_table) =
+        store.transaction_durable_refs_state_and_object_table_mut();
     let mut values = Vec::with_capacity(field_count);
     for abi in fields {
         values.push(object_value_from_transaction_abi(
             durable_refs,
-            None,
+            Some(&*state),
             object_table,
             *abi,
         )?);
@@ -4996,7 +5319,7 @@ fn transaction_tstruct_static_new_impl(
 fn transaction_tstruct_set(
     store: &mut dyn VMStore,
     instance: InstanceId,
-    gc_ref: u32,
+    gc_ref: TransactionRefBits,
     field: u32,
     tag: u32,
     low: u64,
@@ -5010,7 +5333,7 @@ fn transaction_tstruct_set(
 fn transaction_tstruct_set_impl(
     store: &mut dyn VMStore,
     instance: InstanceId,
-    gc_ref: u32,
+    gc_ref: TransactionRefBits,
     field: u32,
     tag: u32,
     low: u64,
@@ -5023,6 +5346,8 @@ fn transaction_tstruct_set_impl(
     let value = object_value_from_persistent_slot_abi(store.store_opaque_mut(), abi)?;
     let store = store.store_opaque_mut();
     let (state, object_table) = store.transaction_state_and_object_table_mut();
+    #[cfg(feature = "transaction-address-offset")]
+    state.prepare_direct_write_source(object_table, gc_ref)?;
     let object_id = state.object_id_for_transaction_ref_handle(object_table, gc_ref)?;
     state.stage_struct_field(object_table, object_id, field, value)
 }
@@ -5030,7 +5355,7 @@ fn transaction_tstruct_set_impl(
 fn transaction_tstruct_get(
     store: &mut dyn VMStore,
     instance: InstanceId,
-    gc_ref: u32,
+    gc_ref: TransactionRefBits,
     field: u32,
 ) -> Result<*mut u8> {
     let began = begin_transaction_constructor_boundary(store)?;
@@ -5050,17 +5375,43 @@ fn transaction_tstruct_get(
 fn transaction_tstruct_get_bytes_impl(
     store: &mut dyn VMStore,
     instance: InstanceId,
-    gc_ref: u32,
+    gc_ref: TransactionRefBits,
     field: u32,
 ) -> Result<Vec<u8>> {
     flush_pending_tmemory_store(store, instance)?;
     ensure_active_transaction(store, instance)?;
     let field = usize::try_from(field).context("transactional struct field index overflow")?;
-    let value = {
+    #[cfg(feature = "transaction-address-offset")]
+    let direct = {
         let store = store.store_opaque_mut();
         let (state, object_table) = store.transaction_state_and_object_table_mut();
-        let object_id = state.object_id_for_transaction_ref_handle(object_table, gc_ref)?;
-        state.read_struct_field(object_table, object_id, field)?
+        state.read_direct_reference_value(
+            object_table,
+            gc_ref,
+            crate::runtime::transaction::ObjectRead::StructField(field),
+        )?
+    };
+    #[cfg(feature = "transaction-address-offset")]
+    if let Some((_, Some(abi))) = &direct {
+        return Ok(object_value_abi_bytes(*abi));
+    }
+    let value = {
+        #[cfg(feature = "transaction-address-offset")]
+        if let Some((value, _)) = direct {
+            value
+        } else {
+            let store = store.store_opaque_mut();
+            let (state, object_table) = store.transaction_state_and_object_table_mut();
+            let object_id = state.object_id_for_transaction_ref_handle(object_table, gc_ref)?;
+            state.read_struct_field(object_table, object_id, field)?
+        }
+        #[cfg(not(feature = "transaction-address-offset"))]
+        {
+            let store = store.store_opaque_mut();
+            let (state, object_table) = store.transaction_state_and_object_table_mut();
+            let object_id = state.object_id_for_transaction_ref_handle(object_table, gc_ref)?;
+            state.read_struct_field(object_table, object_id, field)?
+        }
     };
     let abi = {
         let store = store.store_opaque_mut();
@@ -5079,7 +5430,7 @@ fn transaction_tarray_new(
     tag: u32,
     low: u64,
     high: u64,
-) -> Result<core::num::NonZeroU32> {
+) -> Result<NonZeroTransactionRef> {
     let began = begin_transaction_constructor_boundary(store)?;
     let result = transaction_tarray_new_impl(store, instance, array_type, len, tag, low, high);
     let finish = finish_transaction_constructor_boundary(store, began, &result);
@@ -5098,7 +5449,7 @@ fn transaction_tarray_new_impl(
     tag: u32,
     low: u64,
     high: u64,
-) -> Result<core::num::NonZeroU32> {
+) -> Result<NonZeroTransactionRef> {
     let runtime_type_index = transaction_module_type_index_to_shared(store, instance, array_type)?;
     flush_pending_tmemory_store(store, instance)?;
     ensure_active_transaction(store, instance)?;
@@ -5127,7 +5478,7 @@ fn transaction_tarray_static_new(
     tag: u32,
     low: u64,
     high: u64,
-) -> Result<core::num::NonZeroU32> {
+) -> Result<NonZeroTransactionRef> {
     let result = transaction_tarray_static_new_impl(
         store,
         instance,
@@ -5153,7 +5504,7 @@ fn transaction_tarray_static_new_impl(
     tag: u32,
     low: u64,
     high: u64,
-) -> Result<core::num::NonZeroU32> {
+) -> Result<NonZeroTransactionRef> {
     let runtime_type_index = transaction_module_type_index_to_shared(store, instance, array_type)?;
     ensure!(
         element_is_object_ref <= 1,
@@ -5182,7 +5533,8 @@ fn transaction_tarray_static_new_impl(
     }
 
     let store = store.store_opaque_mut();
-    let (durable_refs, object_table) = store.transaction_durable_refs_and_object_table_mut();
+    let (durable_refs, state, object_table) =
+        store.transaction_durable_refs_state_and_object_table_mut();
     let value = object_value_from_transaction_abi(durable_refs, None, object_table, abi)?;
     let object_id = object_table
         .allocate_persistent_array_with_wasmtime_element_layout_and_initializer(
@@ -5203,7 +5555,7 @@ fn transaction_tarray_new_fixed(
     array_type: u32,
     element_count: u32,
     elements: *mut u8,
-) -> Result<core::num::NonZeroU32> {
+) -> Result<NonZeroTransactionRef> {
     let began = begin_transaction_constructor_boundary(store)?;
     let result =
         transaction_tarray_new_fixed_impl(store, instance, array_type, element_count, elements);
@@ -5221,7 +5573,7 @@ fn transaction_tarray_new_fixed_impl(
     array_type: u32,
     element_count: u32,
     elements: *mut u8,
-) -> Result<core::num::NonZeroU32> {
+) -> Result<NonZeroTransactionRef> {
     let runtime_type_index = transaction_module_type_index_to_shared(store, instance, array_type)?;
     flush_pending_tmemory_store(store, instance)?;
     ensure_active_transaction(store, instance)?;
@@ -5266,7 +5618,7 @@ fn transaction_tarray_static_new_fixed(
     element_is_object_ref: u32,
     element_count: u32,
     elements: *mut u8,
-) -> Result<core::num::NonZeroU32> {
+) -> Result<NonZeroTransactionRef> {
     let result = transaction_tarray_static_new_fixed_impl(
         store,
         instance,
@@ -5288,7 +5640,7 @@ fn transaction_tarray_static_new_fixed_impl(
     element_is_object_ref: u32,
     element_count: u32,
     elements: *mut u8,
-) -> Result<core::num::NonZeroU32> {
+) -> Result<NonZeroTransactionRef> {
     let runtime_type_index = transaction_module_type_index_to_shared(store, instance, array_type)?;
     ensure!(
         element_is_object_ref <= 1,
@@ -5334,12 +5686,13 @@ fn transaction_tarray_static_new_fixed_impl(
     }
 
     let store = store.store_opaque_mut();
-    let (durable_refs, object_table) = store.transaction_durable_refs_and_object_table_mut();
+    let (durable_refs, state, object_table) =
+        store.transaction_durable_refs_state_and_object_table_mut();
     let mut values = Vec::with_capacity(element_count);
     for abi in elements {
         values.push(object_value_from_transaction_abi(
             durable_refs,
-            None,
+            Some(&*state),
             object_table,
             *abi,
         )?);
@@ -5370,7 +5723,7 @@ fn transaction_tarray_new_data(
     tag: u32,
     element_size: u32,
     data_index: u32,
-) -> Result<core::num::NonZeroU32> {
+) -> Result<NonZeroTransactionRef> {
     let began = begin_transaction_constructor_boundary(store)?;
     let result = transaction_tarray_new_data_impl(
         store,
@@ -5403,7 +5756,7 @@ fn transaction_tarray_new_data_impl(
     tag: u32,
     element_size: u32,
     data_index: u32,
-) -> Result<core::num::NonZeroU32> {
+) -> Result<NonZeroTransactionRef> {
     let runtime_type_index = transaction_module_type_index_to_shared(store, instance, array_type)?;
     flush_pending_tmemory_store(store, instance)?;
     ensure_active_transaction(store, instance)?;
@@ -5453,7 +5806,7 @@ fn transaction_tarray_new_elem(
     elem: *mut u8,
     elem_len: u64,
     elem_index: u32,
-) -> Result<core::num::NonZeroU32> {
+) -> Result<NonZeroTransactionRef> {
     let began = begin_transaction_constructor_boundary(store)?;
     let result = transaction_tarray_new_elem_impl(
         store, instance, array_type, src, len, elem, elem_len, elem_index,
@@ -5475,7 +5828,7 @@ fn transaction_tarray_new_elem_impl(
     elem: *mut u8,
     elem_len: u64,
     elem_index: u32,
-) -> Result<core::num::NonZeroU32> {
+) -> Result<NonZeroTransactionRef> {
     let runtime_type_index = transaction_module_type_index_to_shared(store, instance, array_type)?;
     flush_pending_tmemory_store(store, instance)?;
     ensure_active_transaction(store, instance)?;
@@ -5589,7 +5942,7 @@ fn allocate_transaction_array_record(
     object_table: &mut ObjectTable,
     values: Vec<ObjectValue>,
     runtime_type_index: Option<VMSharedTypeIndex>,
-) -> Result<core::num::NonZeroU32> {
+) -> Result<NonZeroTransactionRef> {
     let object_id = state.allocate_transaction_local_array(values, runtime_type_index)?;
     transaction_object_ref_handle_for_object_id(durable_refs, state, object_table, object_id)
 }
@@ -5599,29 +5952,32 @@ fn transaction_object_ref_handle_for_object_id(
     state: &mut TransactionState,
     object_table: &mut ObjectTable,
     object_id: crate::runtime::transaction::ObjectId,
-) -> Result<core::num::NonZeroU32> {
+) -> Result<NonZeroTransactionRef> {
     let handle =
         state.transaction_ref_handle_for_object_id_avoiding(object_table, object_id, |raw| {
             live_ref_raw_is_registered(durable_refs, raw)
         })?;
-    core::num::NonZeroU32::new(handle).context("transaction object ref handle cannot be zero")
+    NonZeroTransactionRef::new(handle).context("transaction object ref handle cannot be zero")
 }
 
 fn transaction_object_ref_handle_for_shared_object_id(
     durable_refs: &DurableReferenceRegistry,
     object_table: &mut ObjectTable,
     object_id: crate::runtime::transaction::ObjectId,
-) -> Result<core::num::NonZeroU32> {
+) -> Result<NonZeroTransactionRef> {
     let handle = object_table.transaction_ref_handle_for_object_id_avoiding(object_id, |raw| {
         live_ref_raw_is_registered(durable_refs, raw)
     })?;
-    core::num::NonZeroU32::new(handle).context("transaction object ref handle cannot be zero")
+    #[cfg(feature = "transaction-address-offset")]
+    let handle =
+        crate::runtime::transaction::direct_address::DirectRef::Volatile(handle).as_raw()?;
+    NonZeroTransactionRef::new(handle).context("transaction object ref handle cannot be zero")
 }
 
 fn transaction_tarray_set(
     store: &mut dyn VMStore,
     instance: InstanceId,
-    gc_ref: u32,
+    gc_ref: TransactionRefBits,
     index: u32,
     tag: u32,
     low: u64,
@@ -5635,7 +5991,7 @@ fn transaction_tarray_set(
 fn transaction_tarray_set_impl(
     store: &mut dyn VMStore,
     instance: InstanceId,
-    gc_ref: u32,
+    gc_ref: TransactionRefBits,
     index: u32,
     tag: u32,
     low: u64,
@@ -5649,6 +6005,8 @@ fn transaction_tarray_set_impl(
     let value = object_value_from_persistent_slot_abi(store.store_opaque_mut(), abi)?;
     let store = store.store_opaque_mut();
     let (state, object_table) = store.transaction_state_and_object_table_mut();
+    #[cfg(feature = "transaction-address-offset")]
+    state.prepare_direct_write_source(object_table, gc_ref)?;
     let object_id = state.object_id_for_transaction_ref_handle(object_table, gc_ref)?;
     state.stage_array_element(object_table, object_id, index, value)
 }
@@ -5656,7 +6014,7 @@ fn transaction_tarray_set_impl(
 fn transaction_tarray_fill(
     store: &mut dyn VMStore,
     instance: InstanceId,
-    gc_ref: u32,
+    gc_ref: TransactionRefBits,
     index: u32,
     tag: u32,
     low: u64,
@@ -5671,7 +6029,7 @@ fn transaction_tarray_fill(
 fn transaction_tarray_fill_impl(
     store: &mut dyn VMStore,
     instance: InstanceId,
-    gc_ref: u32,
+    gc_ref: TransactionRefBits,
     index: u32,
     tag: u32,
     low: u64,
@@ -5687,6 +6045,8 @@ fn transaction_tarray_fill_impl(
     let store = store.store_opaque_mut();
     let (state, object_table) = store.transaction_state_and_object_table_mut();
     ensure!(gc_ref != 0, "null tarray reference");
+    #[cfg(feature = "transaction-address-offset")]
+    state.prepare_direct_write_source(object_table, gc_ref)?;
     let object_id = state.object_id_for_transaction_ref_handle(object_table, gc_ref)?;
     state.fill_array_range(object_table, object_id, index, len, value)
 }
@@ -5694,9 +6054,9 @@ fn transaction_tarray_fill_impl(
 fn transaction_tarray_copy(
     store: &mut dyn VMStore,
     instance: InstanceId,
-    dst_gc_ref: u32,
+    dst_gc_ref: TransactionRefBits,
     dst_index: u32,
-    src_gc_ref: u32,
+    src_gc_ref: TransactionRefBits,
     src_index: u32,
     len: u32,
 ) -> Result<()> {
@@ -5710,9 +6070,9 @@ fn transaction_tarray_copy(
 fn transaction_tarray_copy_impl(
     store: &mut dyn VMStore,
     instance: InstanceId,
-    dst_gc_ref: u32,
+    dst_gc_ref: TransactionRefBits,
     dst_index: u32,
-    src_gc_ref: u32,
+    src_gc_ref: TransactionRefBits,
     src_index: u32,
     len: u32,
 ) -> Result<()> {
@@ -5726,7 +6086,23 @@ fn transaction_tarray_copy_impl(
     let store = store.store_opaque_mut();
     let (state, object_table) = store.transaction_state_and_object_table_mut();
     let dst_object_id = state.object_id_for_transaction_ref_handle(object_table, dst_gc_ref)?;
+    #[cfg(feature = "transaction-address-offset")]
+    {
+        let payload = state.read_payload_from_direct_reference(object_table, src_gc_ref)?;
+        let crate::runtime::transaction::ObjectPayload::Array(elements) = payload else {
+            bail!("source object is not an array");
+        };
+        let end = src_index
+            .checked_add(len)
+            .context("transactional array range overflow")?;
+        ensure!(end <= elements.len(), "out of bounds array access");
+        let copied = elements[src_index..end].to_vec();
+        state.prepare_direct_write_source(object_table, dst_gc_ref)?;
+        return state.write_array_range(object_table, dst_object_id, dst_index, copied);
+    }
+    #[cfg(not(feature = "transaction-address-offset"))]
     let src_object_id = state.object_id_for_transaction_ref_handle(object_table, src_gc_ref)?;
+    #[cfg(not(feature = "transaction-address-offset"))]
     state.copy_array_range(
         object_table,
         dst_object_id,
@@ -5740,7 +6116,7 @@ fn transaction_tarray_copy_impl(
 fn transaction_tarray_init_data(
     store: &mut dyn VMStore,
     instance: InstanceId,
-    gc_ref: u32,
+    gc_ref: TransactionRefBits,
     dst: u32,
     src: u32,
     len: u32,
@@ -5770,7 +6146,7 @@ fn transaction_tarray_init_data(
 fn transaction_tarray_init_data_impl(
     store: &mut dyn VMStore,
     instance: InstanceId,
-    gc_ref: u32,
+    gc_ref: TransactionRefBits,
     dst: u32,
     src: u32,
     len: u32,
@@ -5795,6 +6171,8 @@ fn transaction_tarray_init_data_impl(
     let object_id = {
         let store_opaque = store.store_opaque_mut();
         let (state, object_table) = store_opaque.transaction_state_and_object_table_mut();
+        #[cfg(feature = "transaction-address-offset")]
+        state.prepare_direct_write_source(object_table, gc_ref)?;
         let object_id = state.object_id_for_transaction_ref_handle(object_table, gc_ref)?;
         ensure!(
             dst_end <= state.read_array_len(object_table, object_id)?,
@@ -5834,7 +6212,7 @@ fn transaction_tarray_init_data_impl(
 fn transaction_tarray_init_elem(
     store: &mut dyn VMStore,
     instance: InstanceId,
-    gc_ref: u32,
+    gc_ref: TransactionRefBits,
     dst: u32,
     src: u32,
     len: u32,
@@ -5852,7 +6230,7 @@ fn transaction_tarray_init_elem(
 fn transaction_tarray_init_elem_impl(
     store: &mut dyn VMStore,
     instance: InstanceId,
-    gc_ref: u32,
+    gc_ref: TransactionRefBits,
     dst: u32,
     src: u32,
     len: u32,
@@ -5873,6 +6251,8 @@ fn transaction_tarray_init_elem_impl(
     let object_id = {
         let store_opaque = store.store_opaque_mut();
         let (state, object_table) = store_opaque.transaction_state_and_object_table_mut();
+        #[cfg(feature = "transaction-address-offset")]
+        state.prepare_direct_write_source(object_table, gc_ref)?;
         let object_id = state.object_id_for_transaction_ref_handle(object_table, gc_ref)?;
         ensure!(
             dst_end <= state.read_array_len(object_table, object_id)?,
@@ -5914,7 +6294,7 @@ fn transaction_tarray_init_elem_impl(
 fn transaction_tarray_get(
     store: &mut dyn VMStore,
     instance: InstanceId,
-    gc_ref: u32,
+    gc_ref: TransactionRefBits,
     index: u32,
 ) -> Result<*mut u8> {
     let began = begin_transaction_constructor_boundary(store)?;
@@ -5934,17 +6314,43 @@ fn transaction_tarray_get(
 fn transaction_tarray_get_bytes_impl(
     store: &mut dyn VMStore,
     instance: InstanceId,
-    gc_ref: u32,
+    gc_ref: TransactionRefBits,
     index: u32,
 ) -> Result<Vec<u8>> {
     flush_pending_tmemory_store(store, instance)?;
     ensure_active_transaction(store, instance)?;
     let index = usize::try_from(index).context("transactional array index overflow")?;
-    let value = {
+    #[cfg(feature = "transaction-address-offset")]
+    let direct = {
         let store = store.store_opaque_mut();
         let (state, object_table) = store.transaction_state_and_object_table_mut();
-        let object_id = state.object_id_for_transaction_ref_handle(object_table, gc_ref)?;
-        state.read_array_element(object_table, object_id, index)?
+        state.read_direct_reference_value(
+            object_table,
+            gc_ref,
+            crate::runtime::transaction::ObjectRead::ArrayElement(index),
+        )?
+    };
+    #[cfg(feature = "transaction-address-offset")]
+    if let Some((_, Some(abi))) = &direct {
+        return Ok(object_value_abi_bytes(*abi));
+    }
+    let value = {
+        #[cfg(feature = "transaction-address-offset")]
+        if let Some((value, _)) = direct {
+            value
+        } else {
+            let store = store.store_opaque_mut();
+            let (state, object_table) = store.transaction_state_and_object_table_mut();
+            let object_id = state.object_id_for_transaction_ref_handle(object_table, gc_ref)?;
+            state.read_array_element(object_table, object_id, index)?
+        }
+        #[cfg(not(feature = "transaction-address-offset"))]
+        {
+            let store = store.store_opaque_mut();
+            let (state, object_table) = store.transaction_state_and_object_table_mut();
+            let object_id = state.object_id_for_transaction_ref_handle(object_table, gc_ref)?;
+            state.read_array_element(object_table, object_id, index)?
+        }
     };
     let abi = {
         let store = store.store_opaque_mut();
@@ -5958,7 +6364,7 @@ fn transaction_tarray_get_bytes_impl(
 fn transaction_tarray_len(
     store: &mut dyn VMStore,
     instance: InstanceId,
-    gc_ref: u32,
+    gc_ref: TransactionRefBits,
 ) -> Result<*mut u8> {
     let began = begin_transaction_constructor_boundary(store)?;
     let result = transaction_tarray_len_bytes_impl(store, instance, gc_ref);
@@ -5977,15 +6383,25 @@ fn transaction_tarray_len(
 fn transaction_tarray_len_bytes_impl(
     store: &mut dyn VMStore,
     instance: InstanceId,
-    gc_ref: u32,
+    gc_ref: TransactionRefBits,
 ) -> Result<Vec<u8>> {
     flush_pending_tmemory_store(store, instance)?;
     ensure_active_transaction(store, instance)?;
     let len = {
         let store = store.store_opaque_mut();
         let (state, object_table) = store.transaction_state_and_object_table_mut();
-        let object_id = state.object_id_for_transaction_ref_handle(object_table, gc_ref)?;
-        state.read_array_len(object_table, object_id)?
+        #[cfg(feature = "transaction-address-offset")]
+        if let Some(len) = state.read_direct_array_len(object_table, gc_ref)? {
+            len
+        } else {
+            let object_id = state.object_id_for_transaction_ref_handle(object_table, gc_ref)?;
+            state.read_array_len(object_table, object_id)?
+        }
+        #[cfg(not(feature = "transaction-address-offset"))]
+        {
+            let object_id = state.object_id_for_transaction_ref_handle(object_table, gc_ref)?;
+            state.read_array_len(object_table, object_id)?
+        }
     };
     let len = u32::try_from(len).context("transactional array length does not fit i32")?;
     let abi = ObjectValueAbi::from_object_value(&ObjectValue::I32(i32::from_ne_bytes(
@@ -6016,6 +6432,7 @@ fn object_value_from_persistent_slot_abi(
         return abi.to_object_value();
     }
 
+    #[allow(unused_variables)]
     let (engine, gc_store, durable_refs, state, object_table) =
         store.transaction_promotion_context_mut();
 
@@ -6023,49 +6440,54 @@ fn object_value_from_persistent_slot_abi(
         return live_ref_value_from_raw(durable_refs, Some(&*state), object_table, high, low);
     }
 
-    if low == 0 {
-        return Ok(ObjectValue::Ref(None));
-    }
-    if ObjectTable::is_raw_i31_ref(low) {
-        return Ok(ObjectValue::I31(ObjectTable::decode_raw_i31_ref(low)?));
-    }
+    #[cfg(feature = "transaction-address-offset")]
+    return live_ref_value_from_raw(durable_refs, Some(&*state), object_table, high, low);
+    #[cfg(not(feature = "transaction-address-offset"))]
+    {
+        if low == 0 {
+            return Ok(ObjectValue::Ref(None));
+        }
+        if ObjectTable::is_raw_i31_ref(low) {
+            return Ok(ObjectValue::I31(ObjectTable::decode_raw_i31_ref(low)?));
+        }
 
-    let gc_ref = u32::try_from(low).context("live GC reference does not fit u32")?;
-    if let Some(value) = live_object_ref_value_from_ambiguous_raw(
-        durable_refs,
-        Some(&*state),
-        object_table,
-        gc_ref,
-        false,
-    )? {
-        return Ok(value);
-    }
-
-    let promoted = {
-        let mut adapter =
-            StoreBackedOrdinaryGcPromotionAdapter::new(engine, gc_store, durable_refs);
-        state.promote_gc_ref_for_live_transaction_ref_with_adapter(
+        let gc_ref = u32::try_from(low).context("live GC reference does not fit u32")?;
+        if let Some(value) = live_object_ref_value_from_ambiguous_raw(
+            durable_refs,
+            Some(&*state),
             object_table,
             gc_ref,
-            &mut adapter,
-        )?
-    };
+            false,
+        )? {
+            return Ok(value);
+        }
 
-    if let Some(object_id) = promoted {
-        return Ok(ObjectValue::Ref(Some(object_id)));
+        let promoted = {
+            let mut adapter =
+                StoreBackedOrdinaryGcPromotionAdapter::new(engine, gc_store, durable_refs);
+            state.promote_gc_ref_for_live_transaction_ref_with_adapter(
+                object_table,
+                gc_ref,
+                &mut adapter,
+            )?
+        };
+
+        if let Some(object_id) = promoted {
+            return Ok(ObjectValue::Ref(Some(object_id)));
+        }
+        if let Some(value) = live_object_ref_value_from_ambiguous_raw(
+            durable_refs,
+            Some(&*state),
+            object_table,
+            gc_ref,
+            false,
+        )? {
+            return Ok(value);
+        }
+        bail!(
+            "ordinary live GC reference {gc_ref:#x} did not promote to a persistent object or durable leaf"
+        )
     }
-    if let Some(value) = live_object_ref_value_from_ambiguous_raw(
-        durable_refs,
-        Some(&*state),
-        object_table,
-        gc_ref,
-        false,
-    )? {
-        return Ok(value);
-    }
-    bail!(
-        "ordinary live GC reference {gc_ref:#x} did not promote to a persistent object or durable leaf"
-    )
 }
 
 fn live_transaction_abi_from_object_value(
@@ -6141,7 +6563,7 @@ fn ensure_live_ref_raw_does_not_collide_with_transaction_handle(
 ) -> Result<()> {
     ensure!(
         state
-            .and_then(|state| state.known_object_id_for_transaction_ref_handle(object_table, raw))
+            .and_then(|state| state.known_object_id_for_volatile_handle(object_table, raw))
             .is_none(),
         "live {live_ref_kind} reference raw collides with transaction object handle"
     );
@@ -6167,7 +6589,7 @@ fn live_object_ref_value_from_ambiguous_raw(
     let extern_ = durable_refs.resolve_extern_ref(raw);
     let bridge_object = object_table.known_object_id_for_live_gc_ref_bridge(raw);
     let handle_object = state
-        .and_then(|state| state.known_object_id_for_transaction_ref_handle(object_table, raw))
+        .and_then(|state| state.known_object_id_for_volatile_handle(object_table, raw))
         .or_else(|| object_table.known_object_id_for_transaction_ref_handle(raw));
     let matches = usize::from(func.is_some())
         + usize::from(extern_.is_some())
@@ -6198,12 +6620,54 @@ fn live_ref_value_from_raw(
 ) -> Result<ObjectValue> {
     if live_ref_kind == OBJECT_VALUE_ABI_LIVE_REF_KIND_PERSISTENT_OBJECT {
         let handle =
-            u32::try_from(raw).context("live persistent object reference does not fit u32")?;
+            TransactionRefBits::try_from(raw).context("invalid transactional reference width")?;
         let object_id = match state {
             Some(state) => state.object_id_for_transaction_ref_handle(object_table, handle)?,
-            None => object_table.object_id_for_transaction_ref_handle(handle)?,
+            None => {
+                #[cfg(feature = "transaction-address-offset")]
+                let handle =
+                    match crate::runtime::transaction::direct_address::DirectRef::decode(handle)? {
+                        crate::runtime::transaction::direct_address::DirectRef::Volatile(
+                            handle,
+                        ) => handle,
+                        _ => bail!(
+                            "direct persistent reference requires an attached transaction state"
+                        ),
+                    };
+                object_table.object_id_for_transaction_ref_handle(handle)?
+            }
         };
         return Ok(ObjectValue::Ref(Some(object_id)));
+    }
+    #[cfg(feature = "transaction-address-offset")]
+    if matches!(
+        live_ref_kind,
+        OBJECT_VALUE_ABI_LIVE_REF_KIND_GC | OBJECT_VALUE_ABI_LIVE_REF_KIND_UNTYPED
+    ) {
+        use crate::runtime::transaction::direct_address::DirectRef;
+        match DirectRef::decode(raw)? {
+            DirectRef::Persistent(_) => {
+                let state = state
+                    .context("direct persistent reference requires attached transaction state")?;
+                return Ok(ObjectValue::Ref(Some(
+                    state.object_id_for_transaction_ref_handle(object_table, raw)?,
+                )));
+            }
+            DirectRef::Volatile(handle) => {
+                let object = match state {
+                    Some(state) => state.object_id_for_transaction_ref_handle(object_table, raw)?,
+                    None => object_table.object_id_for_transaction_ref_handle(handle)?,
+                };
+                return Ok(ObjectValue::Ref(Some(object)));
+            }
+            DirectRef::I31(value) => return Ok(ObjectValue::I31(value)),
+            DirectRef::Null => return Ok(ObjectValue::Ref(None)),
+            DirectRef::Extern(_) => {
+                bail!(
+                    "transaction extern bridge object fields require a Store-aware durable binding"
+                );
+            }
+        }
     }
     if raw == 0 {
         return Ok(ObjectValue::Ref(None));
@@ -6834,8 +7298,12 @@ fn collect_current_table_granule(
                     .get_func(element_index)?
                     .map_or(0, |ptr| ptr.as_ptr().addr()),
             ),
-            TableElementType::GcRef => {
-                TableElementSnapshot::GcRef(table_ref.get_transaction_ref_raw(element_index)?)
+            TableElementType::GcRef => TableElementSnapshot::GcRef(u32::try_from(
+                table_ref.get_transaction_ref_raw(element_index)?,
+            )?),
+            #[cfg(feature = "transaction-address-offset")]
+            TableElementType::TransactionRef => {
+                TableElementSnapshot::TxnRef(table_ref.get_transaction_ref_raw(element_index)?)
             }
             TableElementType::Cont => {
                 bail!("transactional contref table is not implemented yet")
@@ -8059,6 +8527,10 @@ fn breakpoint(store: &mut dyn VMStore, _instance: InstanceId) -> Result<()> {
 }
 
 #[cfg(test)]
+#[path = "libcalls/snapshot_tests.rs"]
+mod snapshot_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::AsContextMut;
@@ -8109,7 +8581,7 @@ mod tests {
             let context = store.as_context_mut();
             let recovered =
                 transaction_tany_convert_textern(context.0, InstanceId::from_u32(0), raw).unwrap();
-            assert_eq!(recovered, handle);
+            assert_eq!(recovered.0, handle);
             store.gc(None).unwrap();
         }
         let after = store.as_context_mut().0.gc_roots().enter_lifo_scope();
@@ -8644,7 +9116,7 @@ mod tests {
         )
         .unwrap()
         .get();
-        assert_ne!(handle, reserved_extern_raw);
+        assert_ne!(handle, TransactionRefBits::from(reserved_extern_raw));
         assert_ne!(usize::try_from(handle).unwrap(), reserved_func_raw);
         assert_eq!(
             state.known_object_id_for_transaction_ref_handle(&objects, handle),
@@ -8826,31 +9298,43 @@ mod tests {
         );
     }
 
+    #[cfg(all(feature = "gc", feature = "transaction"))]
     #[test]
-    fn persistent_slot_gc_snapshot_preserves_registered_extern_ref() {
-        let extern_identity = crate::runtime::transaction::DurableExternIdentity {
+    fn persistent_slot_gc_snapshot_preserves_registered_extern_ref() -> Result<()> {
+        let engine = crate::Engine::default();
+        let mut store = crate::Store::new(&engine, ());
+        let reference = crate::ExternRef::new(&mut store, 93u32)?;
+        let identity = crate::runtime::transaction::DurableExternIdentity {
             namespace: 0x4558,
             handle: 0x4558_5445_5854_0002,
             type_layout_id: crate::runtime::transaction::type_layout::TypeLayoutId::BUILTIN_EXTERN,
         };
-        let mut durable_refs = DurableReferenceRegistry::default();
-        durable_refs
-            .register_extern_ref(0x5202, extern_identity)
-            .unwrap();
-        let mut objects = ObjectTable::default();
-        let mut state = TransactionState::default();
-
-        assert_eq!(
-            gc_snapshot_raw_from_object_value(
-                &durable_refs,
-                &mut state,
-                &mut objects,
-                ObjectValue::ExternRef(extern_identity),
-                "test GC reference"
-            )
-            .unwrap(),
-            0x5202
-        );
+        let _durable = crate::TransactionExternRef::new_durable(
+            &mut store,
+            reference,
+            identity.namespace,
+            identity.handle,
+        )?;
+        let native = reference.to_raw(&mut store)?;
+        let raw = transaction_snapshot_raw_from_object_value(
+            store.as_context_mut().0,
+            ObjectValue::ExternRef(identity),
+            "test extern reference",
+        )?;
+        #[cfg(feature = "transaction-address-offset")]
+        {
+            assert!(matches!(
+                crate::runtime::transaction::direct_address::DirectRef::decode(raw)?,
+                crate::runtime::transaction::direct_address::DirectRef::Extern(_)
+            ));
+            assert_eq!(
+                store.as_context_mut().0.direct_extern_native_raw(raw)?,
+                native
+            );
+        }
+        #[cfg(not(feature = "transaction-address-offset"))]
+        assert_eq!(raw, native);
+        Ok(())
     }
 
     #[test]
@@ -8860,14 +9344,11 @@ mod tests {
             handle: 0x4558_5445_5854_0003,
             type_layout_id: crate::runtime::transaction::type_layout::TypeLayoutId::BUILTIN_EXTERN,
         };
-        let durable_refs = DurableReferenceRegistry::default();
-        let mut objects = ObjectTable::default();
-        let mut state = TransactionState::default();
+        let engine = crate::Engine::default();
+        let mut store = crate::Store::new(&engine, ());
 
-        let error = gc_snapshot_raw_from_object_value(
-            &durable_refs,
-            &mut state,
-            &mut objects,
+        let error = transaction_snapshot_raw_from_object_value(
+            store.as_context_mut().0,
             ObjectValue::ExternRef(extern_identity),
             "test GC reference",
         )

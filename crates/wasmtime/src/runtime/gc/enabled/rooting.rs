@@ -161,6 +161,8 @@
 //! can. However, if you really must, consider also using an `AutoAssertNoGc`
 //! across the block of code that is manipulating raw GC references.
 
+#[cfg(feature = "transaction")]
+use crate::runtime::vm::SendSyncPtr;
 use crate::runtime::vm::{GcRootsList, GcStore, VMGcRef};
 use crate::{
     AsContext, AsContextMut, GcRef, Result, RootedGcRef,
@@ -179,6 +181,8 @@ use core::{
     ops::{Deref, DerefMut},
 };
 use wasmtime_core::slab::{Id as SlabId, Slab};
+#[cfg(feature = "transaction")]
+use wasmtime_environ::TransactionRefBits;
 
 mod sealed {
     use super::*;
@@ -441,9 +445,19 @@ pub(crate) struct RootSet {
     #[cfg(feature = "transaction")]
     transaction_roots: alloc::collections::BTreeMap<u32, TransactionHostRoot>,
     #[cfg(feature = "transaction")]
-    scoped_transaction_roots: alloc::collections::BTreeMap<u32, u32>,
+    scoped_transaction_roots: alloc::collections::BTreeMap<TransactionRefBits, u32>,
+    #[cfg(feature = "transaction")]
+    transaction_raw_roots: alloc::collections::BTreeMap<u32, TransactionRawRootBuffer>,
+    #[cfg(feature = "transaction")]
+    next_transaction_raw_root: u32,
     #[cfg(feature = "transaction")]
     next_transaction_root: u32,
+    #[cfg(feature = "transaction")]
+    transaction_root_epoch: u64,
+    #[cfg(feature = "transaction")]
+    transaction_root_owner: Arc<()>,
+    #[cfg(feature = "transaction")]
+    transaction_raw_callback_borrows: u32,
     /// GC roots with arbitrary lifetime that are unrooted when
     /// liveness flags are cleared (seen during a trimming pass), for
     /// use with `OwnedRooted<T>`.
@@ -477,9 +491,165 @@ struct LifoRoot {
 
 #[cfg(feature = "transaction")]
 #[derive(Debug)]
+struct TransactionRawRootBuffer {
+    buffer: SendSyncPtr<[ValRaw]>,
+    slots: Vec<SendSyncPtr<ValRaw>>,
+}
+
+#[cfg(feature = "transaction")]
+#[derive(Debug)]
 struct TransactionHostRoot {
-    handle: u32,
+    handle: TransactionRefBits,
     owned: Option<Weak<()>>,
+}
+
+/// All replacements and the rebuilt scope map are allocated before publication.
+/// The registry must remain unchanged after validation until unsafe application.
+#[cfg(feature = "transaction")]
+pub(crate) struct PreparedTransactionRootFixups {
+    owner: Arc<()>,
+    epoch: u64,
+    next_epoch: u64,
+    cells: Vec<(u32, TransactionRefBits, TransactionRefBits)>,
+    raw: Vec<(SendSyncPtr<ValRaw>, TransactionRefBits, TransactionRefBits)>,
+    scoped: alloc::collections::BTreeMap<TransactionRefBits, u32>,
+    _alive: Vec<Arc<()>>,
+    _thread_bound: marker::PhantomData<alloc::rc::Rc<()>>,
+}
+
+#[cfg(feature = "transaction")]
+impl PreparedTransactionRootFixups {
+    pub(crate) fn validate(&self, roots: &RootSet) -> Result<()> {
+        crate::ensure!(
+            Arc::ptr_eq(&self.owner, &roots.transaction_root_owner),
+            "transaction root plan belongs to another registry"
+        );
+        crate::ensure!(
+            self.epoch == roots.transaction_root_epoch,
+            "transaction root registry changed after preparation"
+        );
+        crate::ensure!(
+            !roots.transaction_raw_callbacks_are_borrowed(),
+            "transaction root validation deferred: unchecked callback borrows its raw buffer"
+        );
+        for &(index, expected, _) in &self.cells {
+            crate::ensure!(
+                roots.transaction_root_handle(index) == Some(expected),
+                "transaction host root changed after preparation"
+            );
+        }
+        // The epoch check precedes any dereference: unregistering a buffer or
+        // changing its layout invalidates a plan before an old pointer is read.
+        for &(slot, expected, _) in &self.raw {
+            crate::ensure!(
+                unsafe { &*slot.as_ptr() }.get_transactionref() == expected,
+                "transaction raw root changed after preparation"
+            );
+        }
+        Ok(())
+    }
+
+    /// # Safety
+    /// Validation must have succeeded and the same exclusive safepoint must
+    /// have prevented registry/buffer mutation since then. No callbacks,
+    /// allocation, or fallible work occurs here after durable publication.
+    pub(crate) unsafe fn apply(mut self, roots: &mut RootSet) {
+        for &(index, _, replacement) in &self.cells {
+            roots
+                .transaction_roots
+                .get_mut(&index)
+                .expect("validated transaction root")
+                .handle = replacement;
+        }
+        for &(slot, _, replacement) in &self.raw {
+            unsafe { slot.as_ptr().write(ValRaw::transactionref(replacement)) };
+        }
+        mem::swap(&mut roots.scoped_transaction_roots, &mut self.scoped);
+        roots.transaction_root_epoch = self.next_epoch;
+    }
+}
+
+/// A physical root slot disclosed under an exclusive Store safepoint.
+/// Raw array/segment slots use ValRaw's little-endian ABI; globals and table
+/// storage use native-endian selected-width words.
+#[cfg(feature = "transaction")]
+#[derive(Clone, Copy)]
+pub(crate) enum TransactionRootSlot {
+    Native(SendSyncPtr<TransactionRefBits>),
+    Raw(SendSyncPtr<ValRaw>),
+}
+
+#[cfg(feature = "transaction")]
+impl TransactionRootSlot {
+    fn address(self) -> usize {
+        match self {
+            Self::Native(slot) => slot.as_ptr().addr(),
+            Self::Raw(slot) => slot.as_ptr().addr(),
+        }
+    }
+
+    unsafe fn read(self) -> TransactionRefBits {
+        match self {
+            Self::Native(slot) => unsafe { slot.as_ptr().read() },
+            Self::Raw(slot) => unsafe { &*slot.as_ptr() }.get_transactionref(),
+        }
+    }
+
+    unsafe fn write(self, replacement: TransactionRefBits) {
+        match self {
+            Self::Native(slot) => unsafe { slot.as_ptr().write(replacement) },
+            Self::Raw(slot) => unsafe { slot.as_ptr().write(ValRaw::transactionref(replacement)) },
+        }
+    }
+}
+
+#[cfg(feature = "transaction")]
+pub(crate) struct PreparedTransactionSlotFixups {
+    slots: Vec<(TransactionRootSlot, TransactionRefBits, TransactionRefBits)>,
+    _thread_bound: marker::PhantomData<alloc::rc::Rc<()>>,
+}
+
+#[cfg(feature = "transaction")]
+impl PreparedTransactionSlotFixups {
+    /// # Safety
+    /// Every typed slot must remain initialized, stable, and exclusively
+    /// mutable until the returned plan is dropped or applied. The owner must
+    /// retain its Store safepoint throughout; no slot pointer escapes this plan.
+    pub(crate) unsafe fn prepare(
+        slots: Vec<TransactionRootSlot>,
+        mut resolve: impl FnMut(TransactionRefBits) -> Result<TransactionRefBits>,
+    ) -> Result<Self> {
+        let mut seen = alloc::collections::BTreeSet::new();
+        let mut prepared = Vec::new();
+        for slot in slots {
+            if seen.insert(slot.address()) {
+                let expected = unsafe { slot.read() };
+                prepared.push((slot, expected, resolve(expected)?));
+            }
+        }
+        Ok(Self {
+            slots: prepared,
+            _thread_bound: marker::PhantomData,
+        })
+    }
+
+    pub(crate) fn validate(&self) -> Result<()> {
+        for &(slot, expected, _) in &self.slots {
+            crate::ensure!(
+                unsafe { slot.read() } == expected,
+                "transaction physical root changed after preparation"
+            );
+        }
+        Ok(())
+    }
+
+    /// # Safety
+    /// Validation must have succeeded under the same still-held safepoint.
+    pub(crate) unsafe fn apply(self) {
+        for (slot, _, replacement) in self.slots {
+            unsafe { slot.write(replacement) };
+        }
+    }
 }
 
 impl RootSet {
@@ -547,7 +717,13 @@ impl RootSet {
             #[cfg(feature = "transaction")]
             if let Some(index) = root.transaction_root {
                 if let Some(root) = self.transaction_roots.remove(&index) {
-                    self.scoped_transaction_roots.remove(&root.handle);
+                    self.transaction_root_epoch = self
+                        .transaction_root_epoch
+                        .checked_add(1)
+                        .expect("transaction root epoch overflow");
+                    if self.scoped_transaction_roots.get(&root.handle) == Some(&index) {
+                        self.scoped_transaction_roots.remove(&root.handle);
+                    }
                 }
                 continue;
             }
@@ -590,7 +766,7 @@ impl RootSet {
     }
 
     #[cfg(feature = "transaction")]
-    pub(crate) fn push_transaction_root(&mut self, handle: u32) -> u32 {
+    pub(crate) fn push_transaction_root(&mut self, handle: TransactionRefBits) -> u32 {
         if let Some(index) = self.scoped_transaction_roots.get(&handle) {
             return *index;
         }
@@ -605,25 +781,36 @@ impl RootSet {
     }
 
     #[cfg(feature = "transaction")]
-    pub(crate) fn push_owned_transaction_root(&mut self, handle: u32) -> (u32, Arc<()>) {
+    pub(crate) fn push_owned_transaction_root(
+        &mut self,
+        handle: TransactionRefBits,
+    ) -> (u32, Arc<()>) {
         let alive = Arc::new(());
         let index = self.insert_transaction_root(handle, Some(Arc::downgrade(&alive)));
         (index, alive)
     }
 
     #[cfg(feature = "transaction")]
-    fn insert_transaction_root(&mut self, handle: u32, owned: Option<Weak<()>>) -> u32 {
+    fn insert_transaction_root(
+        &mut self,
+        handle: TransactionRefBits,
+        owned: Option<Weak<()>>,
+    ) -> u32 {
         let index = self.next_transaction_root;
         self.next_transaction_root = index
             .checked_add(1)
             .expect("transaction root index overflow");
+        self.transaction_root_epoch = self
+            .transaction_root_epoch
+            .checked_add(1)
+            .expect("transaction root epoch overflow");
         self.transaction_roots
             .insert(index, TransactionHostRoot { handle, owned });
         index
     }
 
     #[cfg(feature = "transaction")]
-    pub(crate) fn transaction_root_handle(&self, index: u32) -> Option<u32> {
+    pub(crate) fn transaction_root_handle(&self, index: u32) -> Option<TransactionRefBits> {
         let root = self.transaction_roots.get(&index)?;
         if root
             .owned
@@ -636,16 +823,211 @@ impl RootSet {
     }
 
     #[cfg(feature = "transaction")]
-    pub(crate) fn transaction_root_handles(&mut self) -> Vec<u32> {
+    pub(crate) fn transaction_root_handles(&mut self) -> Vec<TransactionRefBits> {
+        assert!(
+            !self.transaction_raw_callbacks_are_borrowed(),
+            "transaction root inventory requires an unborrowed raw callback buffer"
+        );
+        let previous_len = self.transaction_roots.len();
         self.transaction_roots.retain(|_, root| {
             root.owned
                 .as_ref()
                 .is_none_or(|alive| alive.strong_count() != 0)
         });
-        self.transaction_roots
+        if self.transaction_roots.len() != previous_len {
+            self.transaction_root_epoch = self
+                .transaction_root_epoch
+                .checked_add(1)
+                .expect("transaction root epoch overflow");
+        }
+        let mut handles: Vec<_> = self
+            .transaction_roots
             .values()
             .map(|root| root.handle)
-            .collect()
+            .collect();
+        for buffer in self.transaction_raw_roots.values() {
+            for slot in &buffer.slots {
+                // SAFETY: registration requires live initialized slots until removal.
+                handles.push(unsafe { &*slot.as_ptr() }.get_transactionref());
+            }
+        }
+        handles
+    }
+
+    /// Register initialized transactional-any slots in a stable raw call buffer.
+    ///
+    /// # Safety
+    /// Slots must remain allocated, initialized with transactional-any values,
+    /// and at these addresses until unregistered. The exclusive Store owner
+    /// must allow mutation at a relocation safepoint and must not retain Rust
+    /// references into these slots across that safepoint.
+    #[cfg(feature = "transaction")]
+    pub(crate) unsafe fn register_transaction_raw_roots(
+        &mut self,
+        buffer: SendSyncPtr<[ValRaw]>,
+        slots: Vec<SendSyncPtr<ValRaw>>,
+    ) -> u32 {
+        self.transaction_root_epoch = self
+            .transaction_root_epoch
+            .checked_add(1)
+            .expect("transaction root epoch overflow");
+        let start = buffer.as_ptr().cast::<ValRaw>().addr();
+        let end = start + buffer.as_non_null().len() * mem::size_of::<ValRaw>();
+        // Nested host trampolines can share the caller's array-call buffer.
+        // Its result layout replaces the parameter layout for EVERY active
+        // view, including when a reference slot becomes a scalar. Dropping an
+        // inner registration must not resurrect the caller's old type mask.
+        for previous in self.transaction_raw_roots.values_mut() {
+            let previous_start = previous.buffer.as_ptr().cast::<ValRaw>().addr();
+            let previous_end =
+                previous_start + previous.buffer.as_non_null().len() * mem::size_of::<ValRaw>();
+            if start < previous_end && previous_start < end {
+                previous
+                    .slots
+                    .retain(|slot| !(start..end).contains(&slot.as_ptr().addr()));
+                previous.slots.extend(
+                    slots.iter().copied().filter(|slot| {
+                        (previous_start..previous_end).contains(&slot.as_ptr().addr())
+                    }),
+                );
+            }
+        }
+        // Unlike host root indices, these tokens cannot escape their RAII
+        // registration. Reuse them so ordinary repeated calls do not exhaust
+        // a monotonically increasing counter.
+        let start = self.next_transaction_raw_root;
+        let mut index = start;
+        while self.transaction_raw_roots.contains_key(&index) {
+            index = index.wrapping_add(1);
+            assert_ne!(index, start, "raw root registrations exhausted");
+        }
+        self.next_transaction_raw_root = index.wrapping_add(1);
+        self.transaction_raw_roots
+            .insert(index, TransactionRawRootBuffer { buffer, slots });
+        index
+    }
+
+    #[cfg(feature = "transaction")]
+    pub(crate) fn unregister_transaction_raw_roots(&mut self, index: u32) {
+        self.transaction_root_epoch = self
+            .transaction_root_epoch
+            .checked_add(1)
+            .expect("transaction root epoch overflow");
+        assert!(self.transaction_raw_roots.remove(&index).is_some());
+        self.next_transaction_raw_root = index;
+    }
+
+    #[cfg(feature = "transaction")]
+    pub(crate) fn transaction_raw_callbacks_are_borrowed(&self) -> bool {
+        self.transaction_raw_callback_borrows != 0
+    }
+
+    #[cfg(feature = "transaction")]
+    pub(crate) fn begin_transaction_raw_callback_borrow(&mut self) {
+        self.transaction_raw_callback_borrows = self
+            .transaction_raw_callback_borrows
+            .checked_add(1)
+            .expect("raw callback borrow depth overflow");
+        self.transaction_root_epoch = self
+            .transaction_root_epoch
+            .checked_add(1)
+            .expect("transaction root epoch overflow");
+    }
+
+    #[cfg(feature = "transaction")]
+    pub(crate) fn end_transaction_raw_callback_borrow(&mut self) {
+        self.transaction_raw_callback_borrows = self
+            .transaction_raw_callback_borrows
+            .checked_sub(1)
+            .expect("unbalanced raw callback borrow");
+        self.transaction_root_epoch = self
+            .transaction_root_epoch
+            .checked_add(1)
+            .expect("transaction root epoch overflow");
+    }
+
+    /// Remove obsolete parameter masks on unwind without touching borrowed
+    /// buffer bytes. All overlapping outer registrations must also forget them.
+    #[cfg(feature = "transaction")]
+    pub(crate) fn clear_transaction_raw_buffer_layout(&mut self, buffer: SendSyncPtr<[ValRaw]>) {
+        let start = buffer.as_ptr().cast::<ValRaw>().addr();
+        let end = start + buffer.as_non_null().len() * mem::size_of::<ValRaw>();
+        self.transaction_root_epoch = self
+            .transaction_root_epoch
+            .checked_add(1)
+            .expect("transaction root epoch overflow");
+        for roots in self.transaction_raw_roots.values_mut() {
+            roots
+                .slots
+                .retain(|slot| !(start..end).contains(&slot.as_ptr().addr()));
+        }
+    }
+
+    /// Prepare all host cells, dynamic raw buffers and the scope dedup map.
+    /// This leaves every source unchanged on resolver failure or plan drop.
+    #[cfg(feature = "transaction")]
+    pub(crate) fn prepare_transaction_root_fixups(
+        &self,
+        mut resolve: impl FnMut(TransactionRefBits) -> Result<TransactionRefBits>,
+    ) -> Result<PreparedTransactionRootFixups> {
+        crate::ensure!(
+            !self.transaction_raw_callbacks_are_borrowed(),
+            "transaction root inventory deferred: unchecked callback borrows its raw buffer"
+        );
+        let mut cells = Vec::new();
+        let mut scoped = alloc::collections::BTreeMap::new();
+        let mut alive = Vec::new();
+        for (&index, root) in &self.transaction_roots {
+            if let Some(weak) = &root.owned {
+                let Some(strong) = weak.upgrade() else {
+                    continue;
+                };
+                alive.push(strong);
+            }
+            let replacement = resolve(root.handle)?;
+            cells.push((index, root.handle, replacement));
+            if root.owned.is_none() {
+                scoped.entry(replacement).or_insert(index);
+            }
+        }
+        let mut seen = alloc::collections::BTreeSet::new();
+        let mut raw = Vec::new();
+        for buffer in self.transaction_raw_roots.values() {
+            for &slot in &buffer.slots {
+                if seen.insert(slot.as_ptr().addr()) {
+                    // SAFETY: the registration remains valid for its epoch.
+                    let expected = unsafe { &*slot.as_ptr() }.get_transactionref();
+                    raw.push((slot, expected, resolve(expected)?));
+                }
+            }
+        }
+        Ok(PreparedTransactionRootFixups {
+            owner: self.transaction_root_owner.clone(),
+            epoch: self.transaction_root_epoch,
+            next_epoch: self
+                .transaction_root_epoch
+                .checked_add(1)
+                .expect("transaction root epoch overflow"),
+            cells,
+            raw,
+            scoped,
+            _alive: alive,
+            _thread_bound: marker::PhantomData,
+        })
+    }
+
+    /// Immediate rewrite convenience for callers already owning the safepoint.
+    #[cfg(feature = "transaction")]
+    pub(crate) fn rewrite_transaction_roots(
+        &mut self,
+        resolve: impl FnMut(TransactionRefBits) -> Result<TransactionRefBits>,
+    ) -> Result<()> {
+        let plan = self.prepare_transaction_root_fixups(resolve)?;
+        plan.validate(self)?;
+        // SAFETY: no registry or raw slot can change between validation and
+        // application while this exclusive borrow is held.
+        unsafe { plan.apply(self) };
+        Ok(())
     }
 
     /// Trim any stale (dropped) owned roots.
@@ -2061,6 +2443,198 @@ mod tests {
     use crate::ExternRef;
 
     use super::*;
+
+    #[test]
+    #[cfg(feature = "transaction")]
+    fn transaction_raw_codec_initializes_full_word() {
+        for raw in [0, 1, 0xffff_ffff] {
+            let value = ValRaw::transactionref(raw);
+            assert_eq!(value.get_transactionref(), raw);
+            assert_eq!(value.get_u64(), u64::from(raw));
+        }
+        #[cfg(feature = "transaction-address-offset")]
+        for raw in [
+            (1u64 << 63) | (17 << 2),
+            (1u64 << 62) | (9 << 2),
+            crate::runtime::transaction::direct_address::PersistentDirectRef::new(
+                64,
+                crate::runtime::transaction::direct_address::MAX_DIRECT_GENERATION,
+            )
+            .unwrap()
+            .as_raw(),
+        ] {
+            assert_eq!(ValRaw::transactionref(raw).get_transactionref(), raw);
+        }
+    }
+
+    #[test]
+    #[cfg(feature = "transaction")]
+    fn transaction_root_rewrite_rebuilds_scope_dedup() -> Result<()> {
+        let mut roots = RootSet::default();
+        let outer = roots.push_transaction_root(16);
+        let scope = roots.enter_lifo_scope();
+        let inner = roots.push_transaction_root(32);
+        roots.rewrite_transaction_roots(|_| Ok(48))?;
+        assert_eq!(roots.transaction_root_handle(inner), Some(48));
+        assert_eq!(roots.push_transaction_root(48), outer);
+        roots.exit_lifo_scope(None, scope);
+        assert_eq!(roots.transaction_root_handle(inner), None);
+        assert_eq!(roots.transaction_root_handle(outer), Some(48));
+        assert_eq!(roots.push_transaction_root(48), outer);
+        Ok(())
+    }
+
+    #[test]
+    #[cfg(feature = "transaction-address-offset")]
+    fn transaction_root_cells_preserve_generation_bits() -> Result<()> {
+        let mut roots = RootSet::default();
+        use crate::runtime::transaction::direct_address::{
+            MAX_DIRECT_GENERATION, PersistentDirectRef,
+        };
+        let old = PersistentDirectRef::new(64, MAX_DIRECT_GENERATION - 1)?.as_raw();
+        let new = PersistentDirectRef::new(128, MAX_DIRECT_GENERATION)?.as_raw();
+        let scoped = roots.push_transaction_root(old);
+        let (owned, _alive) = roots.push_owned_transaction_root(old);
+        roots.rewrite_transaction_roots(|raw| {
+            assert_eq!(raw, old);
+            Ok(new)
+        })?;
+        assert_eq!(roots.transaction_root_handle(scoped), Some(new));
+        assert_eq!(roots.transaction_root_handle(owned), Some(new));
+        assert_eq!(roots.push_transaction_root(new), scoped);
+        Ok(())
+    }
+
+    #[test]
+    #[cfg(feature = "transaction")]
+    fn transaction_raw_roots_rewrite_aliases_once_and_roll_back_errors() -> Result<()> {
+        let mut roots = RootSet::default();
+        let (owned, alive) = roots.push_owned_transaction_root(16);
+        let mut buffer = [ValRaw::transactionref(32), ValRaw::u64(u64::MAX)];
+        let allocation = crate::runtime::vm::SendSyncPtr::from(&mut buffer[..]);
+        let slot = crate::runtime::vm::SendSyncPtr::from(allocation.as_non_null().cast::<ValRaw>());
+        roots.next_transaction_raw_root = u32::MAX;
+        // SAFETY: buffer remains stable and initialized until both registrations end.
+        let first = unsafe { roots.register_transaction_raw_roots(allocation, vec![slot]) };
+        let second = unsafe { roots.register_transaction_raw_roots(allocation, vec![slot]) };
+        assert_eq!((first, second), (u32::MAX, 0));
+        let mut visits = 0;
+        roots.rewrite_transaction_roots(|raw| {
+            visits += 1;
+            Ok(raw + 4)
+        })?;
+        assert_eq!(visits, 2); // one owned cell and one overlapping raw slot
+        assert_eq!(roots.transaction_root_handle(owned), Some(20));
+        assert_eq!(buffer[0].get_transactionref(), 36);
+        assert_eq!(buffer[1].get_u64(), u64::MAX);
+        assert!(
+            roots
+                .rewrite_transaction_roots(|raw| {
+                    if raw == 36 {
+                        bail!("injected fixup failure");
+                    }
+                    Ok(raw + 4)
+                })
+                .is_err()
+        );
+        assert_eq!(roots.transaction_root_handle(owned), Some(20));
+        assert_eq!(buffer[0].get_transactionref(), 36);
+        roots.unregister_transaction_raw_roots(first);
+        roots.unregister_transaction_raw_roots(second);
+        drop(alive);
+        assert!(roots.transaction_root_handles().is_empty());
+        Ok(())
+    }
+
+    #[test]
+    #[cfg(feature = "transaction")]
+    fn transaction_root_fixups_prepare_without_writing_and_apply_once() -> Result<()> {
+        let mut roots = RootSet::default();
+        let index = roots.push_transaction_root(16);
+        let mut buffer = [ValRaw::transactionref(32), ValRaw::u64(u64::MAX)];
+        let allocation = SendSyncPtr::from(&mut buffer[..]);
+        let slot = SendSyncPtr::from(allocation.as_non_null().cast::<ValRaw>());
+        // SAFETY: the buffer stays stable and initialized through unregister.
+        let registration = unsafe { roots.register_transaction_raw_roots(allocation, vec![slot]) };
+        let mut resolutions = 0;
+        let abandoned = roots.prepare_transaction_root_fixups(|old| {
+            resolutions += 1;
+            Ok(old + 4)
+        })?;
+        abandoned.validate(&roots)?;
+        assert_eq!(roots.transaction_root_handle(index), Some(16));
+        assert_eq!(buffer[0].get_transactionref(), 32);
+        drop(abandoned); // publication failure/drop changes no root or dedup key
+        assert_eq!(roots.transaction_root_handle(index), Some(16));
+        assert_eq!(buffer[0].get_transactionref(), 32);
+        let plan = roots.prepare_transaction_root_fixups(|old| {
+            resolutions += 1;
+            Ok(old + 4)
+        })?;
+        plan.validate(&roots)?;
+        let before_publication = resolutions;
+        // SAFETY: validation and publication leave the same registry/buffer stable.
+        unsafe { plan.apply(&mut roots) };
+        assert_eq!(resolutions, before_publication);
+        assert_eq!(roots.transaction_root_handle(index), Some(20));
+        assert_eq!(roots.push_transaction_root(20), index);
+        assert_eq!(buffer[0].get_transactionref(), 36);
+        assert_eq!(buffer[1].get_u64(), u64::MAX);
+        roots.unregister_transaction_raw_roots(registration);
+        Ok(())
+    }
+
+    #[test]
+    #[cfg(feature = "transaction")]
+    fn transaction_root_fixups_reject_stale_buffers_and_wrong_registry() -> Result<()> {
+        let mut roots = RootSet::default();
+        let mut buffer = Box::new([ValRaw::transactionref(16)]);
+        let allocation = SendSyncPtr::from(&mut buffer[..]);
+        let slot = SendSyncPtr::from(allocation.as_non_null().cast::<ValRaw>());
+        // SAFETY: the allocation is live until it is unregistered below.
+        let registration = unsafe { roots.register_transaction_raw_roots(allocation, vec![slot]) };
+        let plan = roots.prepare_transaction_root_fixups(|old| Ok(old + 4))?;
+        assert!(plan.validate(&RootSet::default()).is_err());
+        buffer[0] = ValRaw::transactionref(32);
+        assert!(plan.validate(&roots).is_err());
+        roots.unregister_transaction_raw_roots(registration);
+        drop(buffer);
+        // Epoch validation must reject BEFORE dereferencing the freed raw slot.
+        assert!(plan.validate(&roots).is_err());
+        Ok(())
+    }
+
+    #[test]
+    #[cfg(feature = "transaction")]
+    fn transaction_physical_root_fixups_defer_writes_and_exclude_scalars() -> Result<()> {
+        let mut native: TransactionRefBits = 16;
+        let mut raw = ValRaw::transactionref(32);
+        let scalar = ValRaw::u64(u64::MAX);
+        let native_slot = TransactionRootSlot::Native(SendSyncPtr::from(&mut native));
+        let raw_slot = TransactionRootSlot::Raw(SendSyncPtr::from(&mut raw));
+        let mut calls = 0;
+        // SAFETY: these initialized local allocations stay stable through apply.
+        let plan = unsafe {
+            PreparedTransactionSlotFixups::prepare(
+                vec![native_slot, raw_slot, native_slot],
+                |old| {
+                    calls += 1;
+                    Ok(old + 4)
+                },
+            )
+        }?;
+        assert_eq!(calls, 2);
+        plan.validate()?;
+        assert_eq!(native, 16);
+        assert_eq!(raw.get_transactionref(), 32);
+        // SAFETY: no source mutation since successful validation.
+        unsafe { plan.apply() };
+        assert_eq!(calls, 2);
+        assert_eq!(native, 20);
+        assert_eq!(raw.get_transactionref(), 36);
+        assert_eq!(scalar.get_u64(), u64::MAX);
+        Ok(())
+    }
 
     #[test]
     fn sizes() {

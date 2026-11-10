@@ -132,6 +132,8 @@ pub(crate) const OBJECT_VALUE_ABI_TAG_REF: u32 = 5;
 pub(crate) const OBJECT_VALUE_ABI_TAG_FUNCREF: u32 = 6;
 pub(crate) const OBJECT_VALUE_ABI_TAG_EXTERNREF: u32 = 7;
 pub(crate) const OBJECT_VALUE_ABI_TAG_I31: u32 = 8;
+#[cfg(feature = "transaction-address-offset")]
+pub(crate) const OBJECT_VALUE_ABI_TAG_DIRECT_REF: u32 = 9;
 pub(crate) const OBJECT_VALUE_ABI_LIVE_REF_KIND_UNTYPED: u64 = 0;
 pub(crate) const OBJECT_VALUE_ABI_LIVE_REF_KIND_GC: u64 = 1;
 pub(crate) const OBJECT_VALUE_ABI_LIVE_REF_KIND_FUNC: u64 = 2;
@@ -174,6 +176,19 @@ impl ObjectValueAbi {
             OBJECT_VALUE_ABI_TAG_REF => {
                 ensure!(high == 0, "non-canonical ref object value ABI payload")
             }
+            #[cfg(feature = "transaction-address-offset")]
+            OBJECT_VALUE_ABI_TAG_DIRECT_REF => {
+                use super::direct_address::DirectRef;
+                match DirectRef::decode_durable(low)? {
+                    DirectRef::Persistent(_) => {
+                        ensure!(high != 0, "direct object reference needs identity metadata")
+                    }
+                    DirectRef::Null | DirectRef::I31(_) => {
+                        ensure!(high == 0, "direct leaf has object identity metadata")
+                    }
+                    _ => unreachable!(),
+                }
+            }
             OBJECT_VALUE_ABI_TAG_FUNCREF | OBJECT_VALUE_ABI_TAG_EXTERNREF => {
                 ensure!(
                     u32::try_from(high >> 32).unwrap() != 0,
@@ -183,6 +198,21 @@ impl ObjectValueAbi {
             _ => bail!("unknown object value ABI tag: {tag}"),
         }
         Ok(Self { tag, low, high })
+    }
+
+    /// Encode a physical durable edge. The identity word serves validation and
+    /// collector bookkeeping; it is never an address-resolution key.
+    #[cfg(feature = "transaction-address-offset")]
+    pub(crate) fn from_direct_reference(raw: u64, identity: Option<ObjectId>) -> Result<Self> {
+        let high = identity
+            .map(|id| {
+                id.object_index
+                    .checked_add(1)
+                    .context("direct identity exhausted")
+            })
+            .transpose()?
+            .unwrap_or(0);
+        Self::from_parts(OBJECT_VALUE_ABI_TAG_DIRECT_REF, raw, high)
     }
 
     pub(crate) fn from_live_parts(tag: u32, low: u64, high: u64) -> Result<Self> {
@@ -262,6 +292,19 @@ impl ObjectValueAbi {
             }
             OBJECT_VALUE_ABI_TAG_REF => {
                 ObjectValue::Ref(PersistentObjectRefRaw::from_raw(low).decode())
+            }
+            #[cfg(feature = "transaction-address-offset")]
+            OBJECT_VALUE_ABI_TAG_DIRECT_REF => {
+                match super::direct_address::DirectRef::decode_durable(low)? {
+                    super::direct_address::DirectRef::Null => ObjectValue::Ref(None),
+                    super::direct_address::DirectRef::Persistent(_) => {
+                        ObjectValue::Ref(Some(ObjectId {
+                            object_index: high - 1,
+                        }))
+                    }
+                    super::direct_address::DirectRef::I31(value) => ObjectValue::I31(value),
+                    _ => unreachable!(),
+                }
             }
             OBJECT_VALUE_ABI_TAG_FUNCREF => ObjectValue::FuncRef(DurableFuncIdentity {
                 module_fingerprint: low,

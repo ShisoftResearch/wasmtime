@@ -36,7 +36,13 @@ use object::{
 use serde_derive::{Deserialize, Serialize};
 use wasmtime_environ::{FlagValue, ObjectKind, OperatorCostStrategy, Tunables, obj};
 
-pub(crate) const VERSION: u8 = if cfg!(feature = "transaction") { 2 } else { 3 };
+pub(crate) const VERSION: u8 = if cfg!(feature = "transaction-address-offset") {
+    4
+} else if cfg!(feature = "transaction") {
+    2
+} else {
+    3
+};
 
 /// Verifies that the serialized engine in `mmap` is compatible with the
 /// `engine` provided.
@@ -294,6 +300,7 @@ impl Metadata<'_> {
     fn check_tunables(&mut self, other: &Tunables) -> Result<()> {
         let Tunables {
             collector,
+            transaction_offset_abi,
             memory_reservation,
             memory_guard_size,
             debug_native,
@@ -352,6 +359,11 @@ impl Metadata<'_> {
         } = self.tunables;
 
         Self::check_collector(collector, other.collector)?;
+        Self::check_bool(
+            transaction_offset_abi,
+            other.transaction_offset_abi,
+            "transaction reference ABI",
+        )?;
         Self::check_int(
             memory_reservation,
             other.memory_reservation,
@@ -515,6 +527,19 @@ mod test {
         hash::{Hash, Hasher},
     };
     use tempfile::TempDir;
+
+    #[test]
+    fn transaction_compile_policy_rejects_artifact_abi_flag() -> Result<()> {
+        let engine = Engine::default();
+        let mut metadata = Metadata::new(&engine)?;
+        metadata.tunables.transaction_offset_abi = !engine.tunables().transaction_offset_abi;
+        let error = metadata.check_compatible(&engine).unwrap_err();
+        assert!(
+            error.to_string().contains("transaction reference ABI"),
+            "{error:#}"
+        );
+        Ok(())
+    }
 
     #[test]
     #[cfg(feature = "transaction")]

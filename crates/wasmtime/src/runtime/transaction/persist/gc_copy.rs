@@ -431,6 +431,11 @@ fn checked_object_prefix(
     );
     let inner =
         crate::runtime::transaction::object_heap::TxObjectHeader::read_from_prefix(&bytes[24..])?;
+    #[cfg(feature = "transaction-address-offset")]
+    ensure!(
+        inner.flags & crate::runtime::transaction::direct_address::DIRECT_OBJECT_RECORD_FLAG != 0,
+        "GC source uses the old non-direct record format"
+    );
     ensure!(
         ((domain == PackedGranuleDomain::TStruct
             && inner.kind == crate::runtime::transaction::ObjectKind::Struct as u16)
@@ -668,6 +673,10 @@ impl TxDurableLog {
     ) -> Result<GcObjectCopy> {
         #[cfg(test)]
         let _timer = copy_measurement::enter(copy_measurement::Phase::Allocate);
+        ensure!(
+            !cfg!(feature = "transaction-address-offset"),
+            "direct GC cannot move physical records without Store root authority"
+        );
         self.storage.begin_gc_object_copy(source)
     }
     pub(crate) fn gc_copy_object_step(

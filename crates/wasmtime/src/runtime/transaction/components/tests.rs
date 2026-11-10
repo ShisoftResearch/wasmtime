@@ -17,11 +17,17 @@ fn requirements_reject_other_builds_without_silent_substitution() {
             TransactionVisibilityMode::SingleVersion,
             TransactionVisibilityMode::Mvcc,
         ] {
-            let requested = TransactionBuildComponents {
-                concurrency_control: policy,
-                visibility,
-            };
-            assert_eq!(requested.validate().is_ok(), requested == compiled);
+            for addressing in [
+                TransactionAddressingMode::ObjectTable,
+                TransactionAddressingMode::PersistentOffset,
+            ] {
+                let requested = TransactionBuildComponents {
+                    concurrency_control: policy,
+                    visibility,
+                    addressing,
+                };
+                assert_eq!(requested.validate().is_ok(), requested == compiled);
+            }
         }
     }
 }
@@ -196,7 +202,7 @@ mod embedding {
     }
 
     #[test]
-    fn retained_graph_interleaving_is_available_with_either_visibility() -> Result<()> {
+    fn retained_graph_interleaving_matches_selected_addressing() -> Result<()> {
         let dir = tempfile::tempdir()?;
         let (engine, module) = app()?;
         let mut store = Store::new(&engine, ());
@@ -207,7 +213,23 @@ mod embedding {
         let mut schedule = TransactionPersistentGcSchedule::default();
         schedule.gc.interleave_transactions = true;
         profile.automatic_gc = Some(schedule);
-        assert!(profile.persistent_collector.supports_interleaved_marking());
+        let supported = !cfg!(feature = "transaction-address-offset");
+        assert_eq!(
+            profile.persistent_collector.supports_interleaved_marking(),
+            supported
+        );
+        assert_eq!(profile.validate().is_ok(), supported);
+        if !supported {
+            let error = store
+                .configure_transaction_components(&module, &profile)
+                .unwrap_err();
+            assert!(
+                format!("{error:#}").contains("does not support interleaved marking"),
+                "{error:#}"
+            );
+            assert_eq!(std::fs::read_dir(dir.path())?.count(), 0);
+            return Ok(());
+        }
         store.configure_transaction_components(&module, &profile)?;
         assert!(store.transaction_persistent_gc_status().enabled);
         Ok(())

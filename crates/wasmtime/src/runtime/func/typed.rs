@@ -1,4 +1,3 @@
-use super::invoke_wasm_and_catch_traps;
 use crate::prelude::*;
 use crate::runtime::vm::VMFuncRef;
 use crate::store::{AutoAssertNoGc, StoreOpaque};
@@ -204,20 +203,20 @@ where
             // the memory go away, so the size matters here for performance.
             let mut captures = (func, storage);
 
-            let result = invoke_wasm_and_catch_traps(store, |caller, vm| {
+            let result = {
                 let (func_ref, storage) = &mut captures;
                 let storage_len =
                     mem::size_of_val::<Storage<_, _>>(storage) / mem::size_of::<ValRaw>();
                 let storage: *mut Storage<_, _> = storage;
-                let storage = storage.cast::<ValRaw>();
-                let storage = core::ptr::slice_from_raw_parts_mut(storage, storage_len);
-                let storage = NonNull::new(storage).unwrap();
-
-                // SAFETY: this function's own contract is that `func_ref` is safe
-                // to call and additionally that the params/results are correctly
-                // ascribed for this function call to be safe.
-                unsafe { VMFuncRef::array_call(*func_ref, vm, caller, storage) }
-            });
+                let storage =
+                    core::ptr::slice_from_raw_parts_mut(storage.cast::<ValRaw>(), storage_len);
+                // SAFETY: parameters were initialized above and the union has
+                // room for both parameter and result layouts. The raw entry
+                // point registers this stable buffer through return hooks.
+                unsafe {
+                    Func::call_unchecked_raw(store, *func_ref, NonNull::new(storage).unwrap())
+                }
+            };
 
             let (_, storage) = captures;
             result?;
@@ -697,13 +696,13 @@ unsafe impl WasmTy for Option<TransactionAnyRef> {
     fn store(self, store: &mut AutoAssertNoGc<'_>, ptr: &mut MaybeUninit<ValRaw>) -> Result<()> {
         ptr.write(match self {
             Some(reference) => reference.to_raw(store)?,
-            None => ValRaw::anyref(0),
+            None => ValRaw::transactionref(0),
         });
         Ok(())
     }
 
     unsafe fn load(store: &mut AutoAssertNoGc<'_>, ptr: &ValRaw) -> Self {
-        if ptr.get_anyref() == 0 {
+        if ptr.get_transactionref() == 0 {
             None
         } else {
             unsafe { TransactionAnyRef::from_raw(store, ptr) }

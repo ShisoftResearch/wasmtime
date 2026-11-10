@@ -31,6 +31,10 @@ impl TxDurableLog {
     pub(crate) fn publish_gc_copy_group(&mut self, entries: &[GcCopyGroupEntry<'_>]) -> Result<()> {
         #[cfg(test)]
         let _timer = copy_measurement::enter(copy_measurement::Phase::Publish);
+        ensure!(
+            !cfg!(feature = "transaction-address-offset"),
+            "GCIP1 witnesses require a selected main control seal"
+        );
         let capacity = entries
             .len()
             .checked_mul(GcCopyCertificate::ENCODED_LEN)

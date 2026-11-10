@@ -7,6 +7,21 @@ use core::{fmt, ops::Range};
 use serde_derive::{Deserialize, Serialize};
 use smallvec::SmallVec;
 
+/// Machine ABI bits for references in the transactional object hierarchy.
+/// Native WasmGC references and transactional externrefs remain 32-bit values.
+#[cfg(feature = "transaction-address-offset")]
+pub type TransactionRefBits = u64;
+/// Machine ABI bits for table-addressed transactional references.
+#[cfg(not(feature = "transaction-address-offset"))]
+pub type TransactionRefBits = u32;
+
+/// Whether a Wasm value uses the direct-offset transactional reference ABI.
+pub fn uses_transaction_offset_abi(ty: WasmValType) -> bool {
+    cfg!(feature = "transaction-address-offset")
+        && matches!(ty, WasmValType::Ref(r)
+            if r.is_transactional_ref() && r.heap_type.top() == WasmHeapTopType::Any)
+}
+
 #[doc(hidden)]
 pub fn deserialize_boxed_slice<'de, T, D>(deserializer: D) -> Result<Box<[T]>, D::Error>
 where
@@ -2170,7 +2185,9 @@ pub enum ConstOp {
     GlobalGet(GlobalIndex),
     TGlobalGet(TGlobalIndex),
     RefI31,
+    TRefI31,
     RefNull(WasmHeapType),
+    TRefNull(WasmHeapType),
     RefFunc(FuncIndex),
     TRefFunc(FuncIndex),
     I32Add,
@@ -2229,14 +2246,16 @@ impl ConstOp {
             O::F32Const { value } => Self::F32Const(value.bits()),
             O::F64Const { value } => Self::F64Const(value.bits()),
             O::V128Const { value } => Self::V128Const(u128::from_le_bytes(*value.bytes())),
-            O::RefNull { hty } | O::TRefNull { hty } => Self::RefNull(env.convert_heap_type(hty)?),
+            O::RefNull { hty } => Self::RefNull(env.convert_heap_type(hty)?),
+            O::TRefNull { hty } => Self::TRefNull(env.convert_heap_type(hty)?),
             O::RefFunc { function_index } => Self::RefFunc(FuncIndex::from_u32(function_index)),
             O::TRefFunc { function_index } => Self::TRefFunc(FuncIndex::from_u32(function_index)),
             O::GlobalGet { global_index } => Self::GlobalGet(GlobalIndex::from_u32(global_index)),
             O::TGlobalGet { global_index } => {
                 Self::TGlobalGet(TGlobalIndex::from_u32(global_index))
             }
-            O::RefI31 | O::TRefI31 => Self::RefI31,
+            O::RefI31 => Self::RefI31,
+            O::TRefI31 => Self::TRefI31,
             O::I32Add => Self::I32Add,
             O::I32Sub => Self::I32Sub,
             O::I32Mul => Self::I32Mul,
@@ -2316,6 +2335,13 @@ impl ConstOp {
                 global_index: index.as_u32(),
             },
             ConstOp::RefI31 => Operator::RefI31,
+            ConstOp::TRefI31 => Operator::TRefI31,
+            ConstOp::TRefNull(_) => Operator::TRefNull {
+                hty: HeapType::Abstract {
+                    shared: false,
+                    ty: AbstractHeapType::Any,
+                },
+            },
             ConstOp::RefNull(_) => Operator::RefNull {
                 hty: HeapType::Abstract {
                     shared: false,

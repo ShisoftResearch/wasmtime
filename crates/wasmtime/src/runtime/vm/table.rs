@@ -21,6 +21,8 @@ use wasmtime_environ::{
 pub enum TableElementType {
     Func,
     GcRef,
+    #[cfg(feature = "transaction-address-offset")]
+    TransactionRef,
     Cont,
 }
 
@@ -31,6 +33,10 @@ impl TableElementType {
             TableElementType::Func => core::mem::size_of::<FuncTableElem>(),
             TableElementType::GcRef => core::mem::size_of::<Option<VMGcRef>>(),
             TableElementType::Cont => core::mem::size_of::<ContTableElem>(),
+            #[cfg(feature = "transaction-address-offset")]
+            TableElementType::TransactionRef => {
+                core::mem::size_of::<wasmtime_environ::TransactionRefBits>()
+            }
         }
     }
 }
@@ -91,6 +97,7 @@ pub const NOMINAL_MAX_TABLE_ELEM_SIZE: usize = {
     let sizes = [
         core::mem::size_of::<FuncTableElem>(),
         core::mem::size_of::<Option<VMGcRef>>(),
+        core::mem::size_of::<wasmtime_environ::TransactionRefBits>(),
     ];
 
     // This is equivalent to `|data| {data.iter().reduce(std::cmp::max).unwrap()}`,
@@ -111,6 +118,8 @@ pub const NOMINAL_MAX_TABLE_ELEM_SIZE: usize = {
 pub enum StaticTable {
     Func(StaticFuncTable),
     GcRef(StaticGcRefTable),
+    #[cfg(feature = "transaction-address-offset")]
+    TransactionRef(StaticTransactionRefTable),
     Cont(StaticContTable),
 }
 
@@ -150,6 +159,12 @@ pub struct StaticGcRefTable {
     size: usize,
 }
 
+#[cfg(feature = "transaction-address-offset")]
+pub struct StaticTransactionRefTable {
+    data: SendSyncPtr<[wasmtime_environ::TransactionRefBits]>,
+    size: usize,
+}
+
 pub struct StaticContTable {
     /// Where data for this table is stored. The length of this list is the
     /// maximum size of the table.
@@ -161,6 +176,8 @@ pub struct StaticContTable {
 pub enum DynamicTable {
     Func(DynamicFuncTable),
     GcRef(DynamicGcRefTable),
+    #[cfg(feature = "transaction-address-offset")]
+    TransactionRef(DynamicTransactionRefTable),
     Cont(DynamicContTable),
 }
 
@@ -197,6 +214,12 @@ pub struct DynamicGcRefTable {
     /// vector is the current size of the table.
     elements: TryVec<Option<VMGcRef>>,
     /// Maximum size that `elements` can grow to.
+    maximum: Option<usize>,
+}
+
+#[cfg(feature = "transaction-address-offset")]
+pub struct DynamicTransactionRefTable {
+    elements: TryVec<wasmtime_environ::TransactionRefBits>,
     maximum: Option<usize>,
 }
 
@@ -273,6 +296,10 @@ impl From<DynamicContTable> for Table {
 }
 
 pub(crate) fn wasm_to_table_type(ty: WasmRefType) -> TableElementType {
+    #[cfg(feature = "transaction-address-offset")]
+    if ty.is_transactional_ref() && ty.heap_type.top() == WasmHeapTopType::Any {
+        return TableElementType::TransactionRef;
+    }
     match ty.heap_type.top() {
         WasmHeapTopType::Func => TableElementType::Func,
         WasmHeapTopType::Any | WasmHeapTopType::Extern => TableElementType::GcRef,
@@ -344,6 +371,14 @@ impl Table {
                 elements: unsafe { alloc_dynamic_table_elements(minimum)? },
                 maximum,
             })),
+            #[cfg(feature = "transaction-address-offset")]
+            TableElementType::TransactionRef => {
+                let mut elements = TryVec::new();
+                elements.resize_with(minimum, || 0)?;
+                Ok(Self::Dynamic(DynamicTable::TransactionRef(
+                    DynamicTransactionRefTable { elements, maximum },
+                )))
+            }
             TableElementType::Cont => {
                 let mut elements = TryVec::new();
                 elements.resize_with(minimum, || None)?;
@@ -411,6 +446,31 @@ impl Table {
                     cmp::min(len, max),
                 ));
                 Ok(Self::from(StaticGcRefTable { data, size }))
+            }
+            #[cfg(feature = "transaction-address-offset")]
+            TableElementType::TransactionRef => {
+                let len = {
+                    let (before, aligned, after) = unsafe {
+                        data.as_non_null()
+                            .as_ref()
+                            .align_to::<wasmtime_environ::TransactionRefBits>()
+                    };
+                    assert!(before.is_empty());
+                    assert!(after.is_empty());
+                    aligned.len()
+                };
+                ensure!(
+                    minimum <= len,
+                    "initial transactional table exceeds pooling capacity"
+                );
+                let data = SendSyncPtr::new(NonNull::slice_from_raw_parts(
+                    data.as_non_null()
+                        .cast::<wasmtime_environ::TransactionRefBits>(),
+                    cmp::min(len, max),
+                ));
+                Ok(Self::Static(StaticTable::TransactionRef(
+                    StaticTransactionRefTable { data, size },
+                )))
             }
             TableElementType::Cont => {
                 let len = {
@@ -495,6 +555,9 @@ impl Table {
             Table::Static(StaticTable::GcRef(_)) | Table::Dynamic(DynamicTable::GcRef(_)) => {
                 TableElementType::GcRef
             }
+            #[cfg(feature = "transaction-address-offset")]
+            Table::Static(StaticTable::TransactionRef(_))
+            | Table::Dynamic(DynamicTable::TransactionRef(_)) => TableElementType::TransactionRef,
             Table::Static(StaticTable::Cont(_)) | Table::Dynamic(DynamicTable::Cont(_)) => {
                 TableElementType::Cont
             }
@@ -512,6 +575,15 @@ impl Table {
         match self {
             Table::Static(StaticTable::Func(StaticFuncTable { size, .. })) => *size,
             Table::Static(StaticTable::GcRef(StaticGcRefTable { size, .. })) => *size,
+            #[cfg(feature = "transaction-address-offset")]
+            Table::Static(StaticTable::TransactionRef(StaticTransactionRefTable {
+                size, ..
+            })) => *size,
+            #[cfg(feature = "transaction-address-offset")]
+            Table::Dynamic(DynamicTable::TransactionRef(DynamicTransactionRefTable {
+                elements,
+                ..
+            })) => elements.len(),
             Table::Static(StaticTable::Cont(StaticContTable { size, .. })) => *size,
             Table::Dynamic(DynamicTable::Func(DynamicFuncTable { elements, .. })) => elements.len(),
             Table::Dynamic(DynamicTable::GcRef(DynamicGcRefTable { elements, .. })) => {
@@ -529,6 +601,15 @@ impl Table {
     /// when it is being constrained by an instance allocator.
     pub fn maximum(&self) -> Option<usize> {
         match self {
+            #[cfg(feature = "transaction-address-offset")]
+            Table::Static(StaticTable::TransactionRef(StaticTransactionRefTable {
+                data, ..
+            })) => Some(data.len()),
+            #[cfg(feature = "transaction-address-offset")]
+            Table::Dynamic(DynamicTable::TransactionRef(DynamicTransactionRefTable {
+                maximum,
+                ..
+            })) => *maximum,
             Table::Static(StaticTable::Cont(StaticContTable { data, .. })) => Some(data.len()),
             Table::Static(StaticTable::Func(StaticFuncTable { data, .. })) => Some(data.len()),
             Table::Static(StaticTable::GcRef(StaticGcRefTable { data, .. })) => Some(data.len()),
@@ -683,6 +764,23 @@ impl Table {
                 }
                 *size = new_size;
             }
+            #[cfg(feature = "transaction-address-offset")]
+            Table::Static(StaticTable::TransactionRef(StaticTransactionRefTable {
+                data,
+                size,
+            })) => {
+                unsafe {
+                    debug_assert!(data.as_ref()[*size..new_size].iter().all(|x| *x == 0));
+                }
+                *size = new_size;
+            }
+            #[cfg(feature = "transaction-address-offset")]
+            Table::Dynamic(DynamicTable::TransactionRef(DynamicTransactionRefTable {
+                elements,
+                ..
+            })) => {
+                elements.resize_with(new_size, || 0)?;
+            }
             Table::Static(StaticTable::Cont(StaticContTable { data, size })) => {
                 unsafe {
                     debug_assert!(data.as_ref()[*size..new_size].iter().all(|x| x.is_none()));
@@ -790,18 +888,32 @@ impl Table {
 
     /// Read the raw word stored in a transactional reference table.
     ///
-    /// Transactional reference tables reuse the GC-reference slot layout, but
-    /// their raw words are native transaction handles and are deliberately not
+    /// Direct transactional-any tables have independent 64-bit slots. Stable
+    /// handles and exact externrefs retain the GC slot layout, but native
+    /// transaction words are deliberately not
     /// traced by the ordinary Wasm GC. Callers must only use this accessor for
     /// tables whose element reference type is transactional.
-    pub(crate) fn get_transaction_ref_raw(&self, index: u64) -> Result<u32, Trap> {
+    pub(crate) fn get_transaction_ref_raw(
+        &self,
+        index: u64,
+    ) -> Result<wasmtime_environ::TransactionRefBits, Trap> {
+        #[cfg(feature = "transaction-address-offset")]
+        if self.element_type() == TableElementType::TransactionRef {
+            let index = usize::try_from(index).map_err(|_| Trap::TableOutOfBounds)?;
+            return self
+                .transaction_refs()
+                .get(index)
+                .copied()
+                .ok_or(Trap::TableOutOfBounds);
+        }
         let index = usize::try_from(index).map_err(|_| Trap::TableOutOfBounds)?;
         Ok(self
             .gc_refs()
             .get(index)
             .ok_or(Trap::TableOutOfBounds)?
             .as_ref()
-            .map_or(0, VMGcRef::as_raw_u32))
+            .map_or(0, VMGcRef::as_raw_u32)
+            .into())
     }
 
     /// Write a native transactional reference word without an ordinary GC
@@ -810,7 +922,21 @@ impl Table {
     /// See [`Table::get_transaction_ref_raw`]. Transactional tables are not
     /// ordinary GC roots, and treating their transaction handles as GC
     /// addresses would corrupt the GC's reference domain.
-    pub(crate) fn set_transaction_ref_raw(&mut self, index: u64, raw: u32) -> Result<(), Trap> {
+    pub(crate) fn set_transaction_ref_raw(
+        &mut self,
+        index: u64,
+        raw: wasmtime_environ::TransactionRefBits,
+    ) -> Result<(), Trap> {
+        #[cfg(feature = "transaction-address-offset")]
+        if self.element_type() == TableElementType::TransactionRef {
+            let index = usize::try_from(index).map_err(|_| Trap::TableOutOfBounds)?;
+            *self
+                .transaction_refs_mut()
+                .get_mut(index)
+                .ok_or(Trap::TableOutOfBounds)? = raw;
+            return Ok(());
+        }
+        let raw = u32::try_from(raw).expect("managed transactional table word must fit u32");
         let index = usize::try_from(index).map_err(|_| Trap::TableOutOfBounds)?;
         *self
             .gc_refs_mut()
@@ -834,6 +960,22 @@ impl Table {
                     current_elements: *size,
                 }
             }
+            #[cfg(feature = "transaction-address-offset")]
+            Table::Static(StaticTable::TransactionRef(StaticTransactionRefTable {
+                data,
+                size,
+            })) => VMTableDefinition {
+                base: data.cast().into(),
+                current_elements: *size,
+            },
+            #[cfg(feature = "transaction-address-offset")]
+            Table::Dynamic(DynamicTable::TransactionRef(DynamicTransactionRefTable {
+                elements,
+                ..
+            })) => VMTableDefinition {
+                base: NonNull::new(elements.as_mut_ptr()).unwrap().cast().into(),
+                current_elements: elements.len(),
+            },
             Table::Static(StaticTable::Cont(StaticContTable { data, size })) => VMTableDefinition {
                 base: data.cast().into(),
                 current_elements: *size,
@@ -916,6 +1058,30 @@ impl Table {
         }
     }
 
+    #[cfg(feature = "transaction-address-offset")]
+    fn transaction_refs(&self) -> &[wasmtime_environ::TransactionRefBits] {
+        match self {
+            Self::Dynamic(DynamicTable::TransactionRef(table)) => &table.elements,
+            Self::Static(StaticTable::TransactionRef(table)) => unsafe {
+                &table.data.as_ref()[..table.size]
+            },
+            _ => panic!("not a transactional-any table"),
+        }
+    }
+
+    /// Mutable slots are disclosed only while the caller has stopped mutators.
+    /// The slice cannot survive table growth or teardown.
+    #[cfg(feature = "transaction-address-offset")]
+    pub(crate) fn transaction_refs_mut(&mut self) -> &mut [wasmtime_environ::TransactionRefBits] {
+        match self {
+            Self::Dynamic(DynamicTable::TransactionRef(table)) => &mut table.elements,
+            Self::Static(StaticTable::TransactionRef(table)) => unsafe {
+                &mut table.data.as_mut()[..table.size]
+            },
+            _ => panic!("not a transactional-any table"),
+        }
+    }
+
     fn contrefs(&self) -> &[Option<VMContObj>] {
         assert_eq!(self.element_type(), TableElementType::Cont);
         match self {
@@ -975,6 +1141,8 @@ impl Table {
                     *r = None;
                 }
             }
+            #[cfg(feature = "transaction-address-offset")]
+            TableElementType::TransactionRef => self.transaction_refs_mut().fill(0),
             TableElementType::Cont => {
                 self.contrefs_mut().fill(None);
             }
@@ -989,6 +1157,10 @@ impl Table {
             }
             TableElementType::GcRef => {
                 debug_assert!(self.gc_refs().iter().all(|r| r.is_none()));
+            }
+            #[cfg(feature = "transaction-address-offset")]
+            TableElementType::TransactionRef => {
+                debug_assert!(self.transaction_refs().iter().all(|r| *r == 0))
             }
             TableElementType::Cont => {
                 debug_assert!(self.contrefs().iter().all(|c| c.is_none()));
@@ -1005,5 +1177,36 @@ impl Default for Table {
             size: 0,
             lazy_init: false,
         })
+    }
+}
+
+#[cfg(all(test, feature = "transaction-address-offset"))]
+mod transaction_slot_tests {
+    use super::*;
+
+    #[test]
+    fn direct_table_slots_keep_full_width_and_expose_mutable_offsets() -> Result<()> {
+        use crate::runtime::transaction::direct_address::{
+            MAX_DIRECT_GENERATION, PersistentDirectRef,
+        };
+        let old = PersistentDirectRef::new(64, MAX_DIRECT_GENERATION - 1)?.as_raw();
+        let new = PersistentDirectRef::new(128, MAX_DIRECT_GENERATION)?.as_raw();
+        let mut elements = TryVec::new();
+        elements.resize_with(2, || 0)?;
+        let mut table = Table::Dynamic(DynamicTable::TransactionRef(DynamicTransactionRefTable {
+            elements,
+            maximum: Some(4),
+        }));
+        assert_eq!(table.element_type().element_size(), 8);
+        assert_eq!(TableElementType::GcRef.element_size(), 4);
+        table.set_transaction_ref_raw(1, old)?;
+        assert_eq!(table.get_transaction_ref_raw(1)?, old);
+        table.transaction_refs_mut()[1] = new;
+        assert_eq!(table.get_transaction_ref_raw(1)?, new);
+        assert_eq!(table.get_transaction_ref_raw(0)?, 0);
+        assert!(table.get_transaction_ref_raw(2).is_err());
+        table.manually_memset_zeros();
+        table.debug_assert_all_zero();
+        Ok(())
     }
 }

@@ -200,11 +200,11 @@ macro_rules! foreach_builtin_function {
             // Commits a transactional WebAssembly transaction.
             transaction_commit(vmctx: vmctx) -> bool;
             // Promotes a transactional object result before an owning tfunc commits.
-            transaction_preserve_tref_result(vmctx: vmctx, raw_ref: u32) -> bool;
+            transaction_preserve_tref_result(vmctx: vmctx, raw_ref: txref) -> bool;
             // Promotes the native identity carried by an externalized transactional result.
             transaction_preserve_textern_result(vmctx: vmctx, raw_ref: u32) -> bool;
             // Wraps a native transaction-any identity as an exact transactional externref.
-            transaction_textern_convert_tany(vmctx: vmctx, raw_ref: u32) -> u64;
+            transaction_textern_convert_tany(vmctx: vmctx, raw_ref: txref) -> u64;
             // Restores a transaction-any identity from an exact transactional externref.
             transaction_tany_convert_textern(vmctx: vmctx, raw_ref: u32) -> u64;
             // Commits an owning structured transaction, returning one for a
@@ -221,11 +221,11 @@ macro_rules! foreach_builtin_function {
             transaction_failure_code(vmctx: vmctx) -> u32;
             // Tests a transaction object ref handle against a reference type.
             // Returns u32::MAX if the raw ref is not a transaction handle.
-            transaction_tref_test(vmctx: vmctx, raw_ref: u32, test_kind: u32, nullable: u32, expected_engine_type: u32) -> u32;
+            transaction_tref_test(vmctx: vmctx, raw_ref: txref, test_kind: u32, nullable: u32, expected_engine_type: u32) -> u32;
             // Acquires read permission for a known persistent transactional reference.
-            transaction_tref_cast_read(vmctx: vmctx, ref_handle: u32) -> bool;
+            transaction_tref_cast_read(vmctx: vmctx, ref_handle: txref) -> bool;
             // Acquires write permission for a known persistent transactional reference.
-            transaction_tref_cast_write(vmctx: vmctx, ref_handle: u32) -> bool;
+            transaction_tref_cast_write(vmctx: vmctx, ref_handle: txref) -> bool;
             // Returns a pointer to a staged transactional global cell.
             transaction_tglobal_get(vmctx: vmctx, global: u32) -> pointer;
             // Stages a transactional global write. `tag` identifies the value type.
@@ -279,39 +279,39 @@ macro_rules! foreach_builtin_function {
             // Stages a transactional table grow and returns the previous visible size.
             transaction_ttable_grow(vmctx: vmctx, table: u32, delta: u64, init: pointer) -> pointer;
             // Allocates a transactional struct object record and returns its transaction ref handle.
-            transaction_tstruct_new(vmctx: vmctx, struct_type: u32, field_count: u32, fields: pointer) -> u32;
+            transaction_tstruct_new(vmctx: vmctx, struct_type: u32, field_count: u32, fields: pointer) -> txref;
             // Allocates a module-initializer transactional struct object record and returns its transaction ref handle.
-            transaction_tstruct_static_new(vmctx: vmctx, struct_type: u32, field_count: u32, fields: pointer, layout_fields: pointer) -> u32;
+            transaction_tstruct_static_new(vmctx: vmctx, struct_type: u32, field_count: u32, fields: pointer, layout_fields: pointer) -> txref;
             // Stages a transactional struct field write.
-            transaction_tstruct_set(vmctx: vmctx, gc_ref: u32, field: u32, tag: u32, low: u64, high: u64) -> bool;
+            transaction_tstruct_set(vmctx: vmctx, gc_ref: txref, field: u32, tag: u32, low: u64, high: u64) -> bool;
             // Reads a transactional struct field as an ObjectValueAbi scratch pointer.
-            transaction_tstruct_get(vmctx: vmctx, gc_ref: u32, field: u32) -> pointer;
+            transaction_tstruct_get(vmctx: vmctx, gc_ref: txref, field: u32) -> pointer;
             // Allocates a transactional array object record and returns its transaction ref handle.
-            transaction_tarray_new(vmctx: vmctx, array_type: u32, len: u32, tag: u32, low: u64, high: u64) -> u32;
+            transaction_tarray_new(vmctx: vmctx, array_type: u32, len: u32, tag: u32, low: u64, high: u64) -> txref;
             // Allocates a module-initializer transactional array object record and returns its transaction ref handle.
-            transaction_tarray_static_new(vmctx: vmctx, array_type: u32, element_size: u32, element_is_object_ref: u32, len: u32, tag: u32, low: u64, high: u64) -> u32;
+            transaction_tarray_static_new(vmctx: vmctx, array_type: u32, element_size: u32, element_is_object_ref: u32, len: u32, tag: u32, low: u64, high: u64) -> txref;
             // Allocates a transactional array object record with explicit element values and returns its transaction ref handle.
-            transaction_tarray_new_fixed(vmctx: vmctx, array_type: u32, element_count: u32, elements: pointer) -> u32;
+            transaction_tarray_new_fixed(vmctx: vmctx, array_type: u32, element_count: u32, elements: pointer) -> txref;
             // Allocates a module-initializer transactional fixed array object record and returns its transaction ref handle.
-            transaction_tarray_static_new_fixed(vmctx: vmctx, array_type: u32, element_size: u32, element_is_object_ref: u32, element_count: u32, elements: pointer) -> u32;
+            transaction_tarray_static_new_fixed(vmctx: vmctx, array_type: u32, element_size: u32, element_is_object_ref: u32, element_count: u32, elements: pointer) -> txref;
             // Allocates a transactional numeric array object record initialized from data bytes and returns its transaction ref handle.
-            transaction_tarray_new_data(vmctx: vmctx, array_type: u32, src: u32, len: u32, data: pointer, data_len: u64, tag: u32, element_size: u32, data_index: u32) -> u32;
+            transaction_tarray_new_data(vmctx: vmctx, array_type: u32, src: u32, len: u32, data: pointer, data_len: u64, tag: u32, element_size: u32, data_index: u32) -> txref;
             // Allocates a transactional reference array object record initialized from an element segment and returns its transaction ref handle.
-            transaction_tarray_new_elem(vmctx: vmctx, array_type: u32, src: u32, len: u32, elem: pointer, elem_len: u64, elem_index: u32) -> u32;
+            transaction_tarray_new_elem(vmctx: vmctx, array_type: u32, src: u32, len: u32, elem: pointer, elem_len: u64, elem_index: u32) -> txref;
             // Stages a transactional array element write.
-            transaction_tarray_set(vmctx: vmctx, gc_ref: u32, index: u32, tag: u32, low: u64, high: u64) -> bool;
+            transaction_tarray_set(vmctx: vmctx, gc_ref: txref, index: u32, tag: u32, low: u64, high: u64) -> bool;
             // Stages a transactional array range fill.
-            transaction_tarray_fill(vmctx: vmctx, gc_ref: u32, index: u32, tag: u32, low: u64, high: u64, len: u32) -> bool;
+            transaction_tarray_fill(vmctx: vmctx, gc_ref: txref, index: u32, tag: u32, low: u64, high: u64, len: u32) -> bool;
             // Stages a transactional array range copy.
-            transaction_tarray_copy(vmctx: vmctx, dst_gc_ref: u32, dst_index: u32, src_gc_ref: u32, src_index: u32, len: u32) -> bool;
+            transaction_tarray_copy(vmctx: vmctx, dst_gc_ref: txref, dst_index: u32, src_gc_ref: txref, src_index: u32, len: u32) -> bool;
             // Stages a transactional array range initialized from data bytes.
-            transaction_tarray_init_data(vmctx: vmctx, gc_ref: u32, dst: u32, src: u32, len: u32, data: pointer, data_len: u64, tag: u32, element_size: u32, data_index: u32) -> bool;
+            transaction_tarray_init_data(vmctx: vmctx, gc_ref: txref, dst: u32, src: u32, len: u32, data: pointer, data_len: u64, tag: u32, element_size: u32, data_index: u32) -> bool;
             // Stages a transactional array range initialized from an element segment.
-            transaction_tarray_init_elem(vmctx: vmctx, gc_ref: u32, dst: u32, src: u32, len: u32, elem: pointer, elem_len: u64, elem_index: u32) -> bool;
+            transaction_tarray_init_elem(vmctx: vmctx, gc_ref: txref, dst: u32, src: u32, len: u32, elem: pointer, elem_len: u64, elem_index: u32) -> bool;
             // Reads a transactional array element as an ObjectValueAbi scratch pointer.
-            transaction_tarray_get(vmctx: vmctx, gc_ref: u32, index: u32) -> pointer;
+            transaction_tarray_get(vmctx: vmctx, gc_ref: txref, index: u32) -> pointer;
             // Reads a transactional array length as an ObjectValueAbi scratch pointer.
-            transaction_tarray_len(vmctx: vmctx, gc_ref: u32) -> pointer;
+            transaction_tarray_len(vmctx: vmctx, gc_ref: txref) -> pointer;
         }
     };
 }
@@ -511,14 +511,14 @@ impl BuiltinFunctionIndex {
             (@get gc_alloc_raw u32) => (TrapSentinel::Falsy);
             (@get array_new_data u32) => (TrapSentinel::Falsy);
             (@get array_new_elem u32) => (TrapSentinel::Falsy);
-            (@get transaction_tstruct_new u32) => (TrapSentinel::Falsy);
-            (@get transaction_tstruct_static_new u32) => (TrapSentinel::Falsy);
-            (@get transaction_tarray_new u32) => (TrapSentinel::Falsy);
-            (@get transaction_tarray_static_new u32) => (TrapSentinel::Falsy);
-            (@get transaction_tarray_new_fixed u32) => (TrapSentinel::Falsy);
-            (@get transaction_tarray_static_new_fixed u32) => (TrapSentinel::Falsy);
-            (@get transaction_tarray_new_data u32) => (TrapSentinel::Falsy);
-            (@get transaction_tarray_new_elem u32) => (TrapSentinel::Falsy);
+            (@get transaction_tstruct_new txref) => (TrapSentinel::Falsy);
+            (@get transaction_tstruct_static_new txref) => (TrapSentinel::Falsy);
+            (@get transaction_tarray_new txref) => (TrapSentinel::Falsy);
+            (@get transaction_tarray_static_new txref) => (TrapSentinel::Falsy);
+            (@get transaction_tarray_new_fixed txref) => (TrapSentinel::Falsy);
+            (@get transaction_tarray_static_new_fixed txref) => (TrapSentinel::Falsy);
+            (@get transaction_tarray_new_data txref) => (TrapSentinel::Falsy);
+            (@get transaction_tarray_new_elem txref) => (TrapSentinel::Falsy);
 
             // The final epoch represents a trap
             (@get new_epoch u64) => (TrapSentinel::NegativeOne);

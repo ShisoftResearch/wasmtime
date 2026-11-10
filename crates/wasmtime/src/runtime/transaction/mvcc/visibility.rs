@@ -19,6 +19,11 @@ impl MvccVisibility {
         &self.0
     }
 
+    #[cfg(feature = "transaction-address-offset")]
+    pub(crate) fn extern_bridge_history_is_quiescent(&self) -> Result<bool> {
+        Ok(self.0.coordinator.metadata()?.quiescent)
+    }
+
     pub(crate) const fn is_multiversion(&self) -> bool {
         true
     }

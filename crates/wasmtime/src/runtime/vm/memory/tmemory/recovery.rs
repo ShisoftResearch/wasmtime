@@ -1350,6 +1350,13 @@ fn classify_object_winner(
                 "recovered object publication kind does not match object domain"
             );
             let object_header = TxObjectHeader::read_from_prefix(record_bytes)?;
+            #[cfg(feature = "transaction-address-offset")]
+            ensure!(
+                object_header.flags
+                    & crate::runtime::transaction::direct_address::DIRECT_OBJECT_RECORD_FLAG
+                    != 0,
+                "recovered object uses the old non-direct record format"
+            );
             ensure!(
                 object_header.object_id == object_id,
                 "recovered object record id does not match logical id"
@@ -1384,18 +1391,99 @@ fn classify_object_winner(
     candidate.context("recovered object winner classification did not produce a candidate")
 }
 
+#[cfg(feature = "transaction-address-offset")]
+const ROOT_OBJECT_REF_BYTES: usize = 16;
+#[cfg(not(feature = "transaction-address-offset"))]
+const ROOT_OBJECT_REF_BYTES: usize = 8;
+
 fn decode_root_object_refs(payload: &[u8]) -> Result<Vec<u64>> {
+    #[cfg(feature = "transaction-address-offset")]
+    {
+        use crate::runtime::transaction::persist::direct_address::{
+            DirectObjectValue, decode_direct_root_slot,
+        };
+        ensure!(
+            payload.len() % ROOT_OBJECT_REF_BYTES == 0,
+            "direct root payload is not a sequence of 16-byte slots"
+        );
+        let mut roots = Vec::new();
+        for slot in payload.chunks_exact(ROOT_OBJECT_REF_BYTES) {
+            if let DirectObjectValue::Reference {
+                identity: Some(id), ..
+            } = decode_direct_root_slot(slot)?
+            {
+                roots.push(id.object_index);
+            }
+        }
+        return Ok(roots);
+    }
+    #[cfg(not(feature = "transaction-address-offset"))]
+    {
+        ensure!(
+            payload.len() % size_of::<u64>() == 0,
+            "root object reference payload is not u64-aligned"
+        );
+        Ok(payload
+            .chunks_exact(size_of::<u64>())
+            .filter_map(|bytes| {
+                let raw = u64::from_le_bytes(bytes.try_into().unwrap());
+                raw.checked_sub(1)
+            })
+            .collect::<Vec<_>>())
+    }
+}
+
+#[cfg(feature = "transaction-address-offset")]
+fn validate_direct_root_addresses(
+    region: &BlockRegionBackendView<'_>,
+    index: &DataChunkIndex,
+    payload: &[u8],
+) -> Result<()> {
+    use crate::runtime::transaction::direct_address::{DIRECT_OBJECT_RECORD_FLAG, DirectRef};
+    use crate::runtime::transaction::persist::direct_address::{
+        DirectObjectValue, decode_direct_root_slot,
+    };
     ensure!(
-        payload.len() % size_of::<u64>() == 0,
-        "root object reference payload is not u64-aligned"
+        payload.len() % ROOT_OBJECT_REF_BYTES == 0,
+        "invalid direct root slots"
     );
-    Ok(payload
-        .chunks_exact(size_of::<u64>())
-        .filter_map(|bytes| {
-            let raw = u64::from_le_bytes(bytes.try_into().unwrap());
-            raw.checked_sub(1)
-        })
-        .collect::<Vec<_>>())
+    for slot in payload.chunks_exact(ROOT_OBJECT_REF_BYTES) {
+        let DirectObjectValue::Reference {
+            reference: DirectRef::Persistent(reference),
+            identity: Some(identity),
+        } = decode_direct_root_slot(slot)?
+        else {
+            continue;
+        };
+        let block = u32::try_from(reference.file_offset() / BLOCK_SIZE as u64)?;
+        let offset = u32::try_from(reference.file_offset() % BLOCK_SIZE as u64)?;
+        let meta = region.block_meta(block)?;
+        ensure!(
+            meta.is_active_or_sealed()?
+                && meta.kind()? == BlockKind::ObjectData
+                && meta.generation == reference.generation(),
+            "direct root physical generation or allocation mismatch"
+        );
+        with_publication_payload(region, index, block, offset, &mut |outer, _, bytes| {
+            let (domain, object) = unpack_object_granule_id(outer.logical_id)?;
+            let inner = TxObjectHeader::read_from_prefix(bytes)?;
+            ensure!(
+                outer.role()? == TxDataRecordRole::TObjectPub
+                    && outer.kind == domain as u16
+                    && object == identity.object_index
+                    && inner.object_id == identity.object_index
+                    && inner.version == outer.version
+                    && inner.type_layout_id == outer.type_info
+                    && inner.record_len == bytes.len() as u64
+                    && inner.flags & DIRECT_OBJECT_RECORD_FLAG != 0
+                    && object_domain_matches_object_kind(domain, inner.kind),
+                "direct root physical address does not match cached identity or object header"
+            );
+            TypeLayoutId::new(inner.type_layout_id).context("direct root layout is zero")?;
+            Ok(())
+        })?;
+    }
+    Ok(())
 }
 
 fn classify_tmemory_size_winner(
@@ -1474,10 +1562,12 @@ fn classify_root_object_ids(
             );
             if expected_domain == PackedGranuleDomain::TGlobal {
                 ensure!(
-                    payload.len() == 8,
+                    payload.len() == ROOT_OBJECT_REF_BYTES,
                     "global root payload must contain exactly one nullable reference"
                 );
             }
+            #[cfg(feature = "transaction-address-offset")]
+            validate_direct_root_addresses(region, data_chunk_index, payload)?;
             decoded_roots = Some(decode_root_object_refs(payload)?);
             Ok(())
         },
@@ -1614,39 +1704,47 @@ fn classify_root_object_ids_from_source(
     winner: &RecoveryWinner,
     expected_domain: PackedGranuleDomain,
 ) -> Result<Vec<u64>> {
-    let mut decoded_roots = None;
-    with_publication_payload_from_source(
-        source,
-        winner.data_block,
-        winner.data_offset,
-        &mut |data_header, _, payload| {
-            ensure!(
-                data_header.logical_id == winner.logical_id,
-                "recovered root publication logical id does not match log winner"
-            );
-            ensure!(
-                data_header.version == winner.version,
-                "recovered root publication version does not match log winner"
-            );
-            ensure!(
-                data_header.role()? == TxDataRecordRole::TObjectPub,
-                "recovered root publication data record has non-publication role"
-            );
-            ensure!(
-                data_header.kind == expected_domain as u16,
-                "recovered root publication kind does not match granule domain"
-            );
-            if expected_domain == PackedGranuleDomain::TGlobal {
+    #[cfg(feature = "transaction-address-offset")]
+    {
+        let _ = (source, winner, expected_domain);
+        bail!("direct root recovery requires a native region metadata view");
+    }
+    #[cfg(not(feature = "transaction-address-offset"))]
+    {
+        let mut decoded_roots = None;
+        with_publication_payload_from_source(
+            source,
+            winner.data_block,
+            winner.data_offset,
+            &mut |data_header, _, payload| {
                 ensure!(
-                    payload.len() == 8,
-                    "global root payload must contain exactly one nullable reference"
+                    data_header.logical_id == winner.logical_id,
+                    "recovered root publication logical id does not match log winner"
                 );
-            }
-            decoded_roots = Some(decode_root_object_refs(payload)?);
-            Ok(())
-        },
-    )?;
-    decoded_roots.context("recovered root publication classification did not produce roots")
+                ensure!(
+                    data_header.version == winner.version,
+                    "recovered root publication version does not match log winner"
+                );
+                ensure!(
+                    data_header.role()? == TxDataRecordRole::TObjectPub,
+                    "recovered root publication data record has non-publication role"
+                );
+                ensure!(
+                    data_header.kind == expected_domain as u16,
+                    "recovered root publication kind does not match granule domain"
+                );
+                if expected_domain == PackedGranuleDomain::TGlobal {
+                    ensure!(
+                        payload.len() == ROOT_OBJECT_REF_BYTES,
+                        "global root payload must contain exactly one nullable reference"
+                    );
+                }
+                decoded_roots = Some(decode_root_object_refs(payload)?);
+                Ok(())
+            },
+        )?;
+        decoded_roots.context("recovered root publication classification did not produce roots")
+    }
 }
 
 fn validated_chunk_blocks(

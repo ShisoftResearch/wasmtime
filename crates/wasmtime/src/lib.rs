@@ -963,7 +963,9 @@ pub mod _internal {
                 return false;
             };
             let object_table = store.transaction_object_table();
-            let Some(object_id) = object_table.known_object_id_for_transaction_ref_handle(raw)
+            let Some(object_id) = store
+                .transaction_state()
+                .known_object_id_for_transaction_ref_handle(object_table, raw)
             else {
                 return false;
             };

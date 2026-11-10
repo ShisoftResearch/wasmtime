@@ -2624,6 +2624,24 @@ impl Config {
     }
 
     pub(crate) fn validate(&self) -> Result<(Tunables, WasmFeatures)> {
+        #[cfg(feature = "transaction-address-offset")]
+        {
+            ensure!(
+                cfg!(target_pointer_width = "64")
+                    && self.compiler_target().pointer_width()
+                        == Ok(target_lexicon::PointerWidth::U64),
+                "transaction-address-offset requires a 64-bit host and target"
+            );
+            ensure!(
+                !self.compiler_target().is_pulley(),
+                "transaction-address-offset requires native compiler stack maps; Pulley is unsupported"
+            );
+            #[cfg(any(feature = "cranelift", feature = "winch"))]
+            ensure!(
+                self.compiler_config.as_ref().and_then(|c| c.strategy) != Some(Strategy::Winch),
+                "transaction-address-offset is unsupported with Winch"
+            );
+        }
         let features = self.features();
 
         // First validate that the selected compiler backend and configuration
@@ -2731,6 +2749,10 @@ impl Config {
         }
 
         self.tunables.configure(&mut tunables);
+        ensure!(
+            tunables.transaction_offset_abi == cfg!(feature = "transaction-address-offset"),
+            "transaction reference ABI must match the compiled transaction-address-offset feature"
+        );
 
         // If no GC heap tunables are explicitly configured, copy the memory
         // tunables' configured values so that GC heaps default to the same
@@ -5153,5 +5175,69 @@ impl Engine {
         }
 
         Vec::new().into_iter()
+    }
+}
+
+#[cfg(test)]
+mod transaction_compile_policy_tests {
+    use super::*;
+
+    #[test]
+    fn transaction_compile_policy_rejects_abi_override() {
+        let mut config = Config::new();
+        config.tunables.transaction_offset_abi =
+            Some(!cfg!(feature = "transaction-address-offset"));
+        assert!(
+            config
+                .validate()
+                .unwrap_err()
+                .to_string()
+                .contains("transaction reference ABI")
+        );
+    }
+
+    #[test]
+    #[cfg(feature = "transaction-address-offset")]
+    fn transaction_compile_policy_rejects_32_bit_target() {
+        let mut config = Config::new();
+        config.target("i686-unknown-linux-gnu").unwrap();
+        assert!(
+            config
+                .validate()
+                .unwrap_err()
+                .to_string()
+                .contains("64-bit host and target")
+        );
+    }
+
+    #[test]
+    #[cfg(feature = "transaction-address-offset")]
+    fn transaction_compile_policy_rejects_pulley() {
+        let mut config = Config::new();
+        config.target("pulley64-unknown-unknown").unwrap();
+        assert!(
+            config
+                .validate()
+                .unwrap_err()
+                .to_string()
+                .contains("Pulley is unsupported")
+        );
+    }
+
+    #[test]
+    #[cfg(all(
+        feature = "transaction-address-offset",
+        any(feature = "cranelift", feature = "winch")
+    ))]
+    fn transaction_compile_policy_rejects_winch() {
+        let mut config = Config::new();
+        config.strategy(Strategy::Winch);
+        assert!(
+            config
+                .validate()
+                .unwrap_err()
+                .to_string()
+                .contains("unsupported with Winch")
+        );
     }
 }

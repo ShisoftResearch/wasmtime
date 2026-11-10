@@ -86,6 +86,16 @@ impl StackMapSection {
         frame_size: u32,
         frame_offsets: impl ExactSizeIterator<Item = u32>,
     ) {
+        self.push_with_slot_size(code_offset, frame_size, frame_offsets, 4);
+    }
+
+    fn push_with_slot_size(
+        &mut self,
+        code_offset: u64,
+        frame_size: u32,
+        frame_offsets: impl ExactSizeIterator<Item = u32>,
+        slot_size: u32,
+    ) {
         // NB: for now this only supports <=4GB text sections in object files.
         // Alternative schemes will need to be created for >32-bit offsets to
         // avoid making this section overly large.
@@ -115,8 +125,15 @@ impl StackMapSection {
 
         let mut bits = CompoundBitSet::<u32>::default();
         for offset in frame_offsets {
-            assert!(offset % 4 == 0);
-            bits.insert((offset / 4) as usize);
+            assert!(offset % slot_size == 0);
+            if slot_size == 8 {
+                assert!(
+                    offset
+                        .checked_add(slot_size)
+                        .is_some_and(|end| end <= frame_size)
+                );
+            }
+            bits.insert((offset / slot_size) as usize);
         }
         let count = bits.iter_scalars().count();
         self.stack_map_data
@@ -128,6 +145,10 @@ impl StackMapSection {
 
     /// Finishes encoding this section into the `Object` provided.
     pub fn append_to(self, obj: &mut Object) {
+        self.append_to_named_section(obj, ELF_WASMTIME_STACK_MAP);
+    }
+
+    fn append_to_named_section(self, obj: &mut Object, name: &str) {
         // Don't append anything for this section if there weren't any actual
         // stack maps present, no need to waste space!
         if self.pcs.is_empty() {
@@ -135,7 +156,7 @@ impl StackMapSection {
         }
         let section = obj.add_section(
             obj.segment_name(StandardSegment::Data).to_vec(),
-            ELF_WASMTIME_STACK_MAP.as_bytes().to_vec(),
+            name.as_bytes().to_vec(),
             SectionKind::ReadOnlyData,
         );
 
@@ -150,6 +171,41 @@ impl StackMapSection {
             1,
         );
         obj.append_section_data(section, object::bytes_of_slice(&self.stack_map_data), 1);
+    }
+}
+
+/// Builder for [`crate::obj::ELF_WASMTIME_TRANSACTION_STACK_MAP`].
+///
+/// The tables have the layout documented on [`StackMapSection`], but each bit
+/// identifies an eight-byte root at `SP + bit * 8`. Only explicitly marked
+/// transaction roots belong here; native GC roots remain in `StackMapSection`.
+/// Empty maps and sections are omitted. PCs are relative to the text section.
+#[cfg(feature = "transaction-address-offset")]
+#[derive(Default)]
+pub struct TransactionStackMapSection {
+    inner: StackMapSection,
+}
+
+#[cfg(feature = "transaction-address-offset")]
+impl TransactionStackMapSection {
+    /// Adds a map in nondecreasing PC order.
+    ///
+    /// Each byte offset must be eight-byte aligned and the complete eight-byte
+    /// root must fit within `frame_size`. Invalid inputs panic.
+    pub fn push(
+        &mut self,
+        code_offset: u64,
+        frame_size: u32,
+        frame_offsets: impl ExactSizeIterator<Item = u32>,
+    ) {
+        self.inner
+            .push_with_slot_size(code_offset, frame_size, frame_offsets, 8);
+    }
+
+    /// Finishes encoding into the independent transaction stack-map section.
+    pub fn append_to(self, obj: &mut Object) {
+        self.inner
+            .append_to_named_section(obj, crate::obj::ELF_WASMTIME_TRANSACTION_STACK_MAP);
     }
 }
 
@@ -224,5 +280,166 @@ mod tests {
             (800, 20, &[0, 4, 8, 12, 16]),
             (1200, 2000, &[1800, 1804, 1808, 1900]),
         ]);
+    }
+
+    fn empty_object() -> object::write::Object<'static> {
+        object::write::Object::new(
+            object::BinaryFormat::Elf,
+            object::Architecture::X86_64,
+            object::Endianness::Little,
+        )
+    }
+
+    #[test]
+    fn native_encoding_unchanged() {
+        let mut section = StackMapSection::default();
+        section.push(100, 32, [0, 4, 20, 28].into_iter());
+        let mut obj = empty_object();
+        section.append_to(&mut obj);
+        let elf = obj.write().unwrap();
+        let image = object::File::parse(&elf[..]).unwrap();
+        let data = image
+            .section_by_name(ELF_WASMTIME_STACK_MAP)
+            .unwrap()
+            .data()
+            .unwrap();
+        let expected: Vec<u8> = [1u32, 100, 0, 32, 1, 0xa3]
+            .into_iter()
+            .flat_map(u32::to_le_bytes)
+            .collect();
+        assert_eq!(data, expected);
+    }
+
+    #[test]
+    fn empty_native_section_is_omitted() {
+        for with_empty_map in [false, true] {
+            let mut section = StackMapSection::default();
+            if with_empty_map {
+                section.push(16, 32, [].into_iter());
+            }
+            let mut obj = empty_object();
+            section.append_to(&mut obj);
+            let elf = obj.write().unwrap();
+            let image = object::File::parse(&elf[..]).unwrap();
+            assert!(image.section_by_name(ELF_WASMTIME_STACK_MAP).is_none());
+        }
+    }
+
+    #[cfg(feature = "transaction-address-offset")]
+    mod transaction {
+        use super::*;
+        use crate::{TransactionStackMap, obj::ELF_WASMTIME_TRANSACTION_STACK_MAP};
+
+        #[test]
+        fn independent_sections_roundtrip() {
+            let mut native = StackMapSection::default();
+            let mut transaction = TransactionStackMapSection::default();
+            native.push(16, 272, [4, 12].into_iter());
+            transaction.push(16, 272, [0, 16, 256, 264].into_iter());
+            // A safepoint may have roots in only one channel.
+            native.push(32, 16, [4].into_iter());
+            transaction.push(32, 16, [].into_iter());
+            native.push(48, 16, [].into_iter());
+            transaction.push(48, 16, [8].into_iter());
+            let mut obj = empty_object();
+            native.append_to(&mut obj);
+            transaction.append_to(&mut obj);
+            let elf = obj.write().unwrap();
+            let image = object::File::parse(&elf[..]).unwrap();
+            let native = image
+                .section_by_name(ELF_WASMTIME_STACK_MAP)
+                .unwrap()
+                .data()
+                .unwrap();
+            let transaction = image
+                .section_by_name(ELF_WASMTIME_TRANSACTION_STACK_MAP)
+                .unwrap()
+                .data()
+                .unwrap();
+
+            let map = StackMap::lookup(16, native).unwrap();
+            assert_eq!(map.offsets().collect::<Vec<_>>(), [4, 12]);
+            let map = TransactionStackMap::lookup(16, transaction).unwrap();
+            assert_eq!(map.frame_size(), 272);
+            assert_eq!(map.offsets().collect::<Vec<_>>(), [0, 16, 256, 264]);
+            assert!(TransactionStackMap::lookup(32, transaction).is_none());
+            assert!(StackMap::lookup(48, native).is_none());
+            assert!(TransactionStackMap::lookup(17, transaction).is_none());
+            let maps = TransactionStackMap::iter(transaction)
+                .unwrap()
+                .map(|(pc, map)| (pc, map.frame_size(), map.offsets().collect::<Vec<_>>()))
+                .collect::<Vec<_>>();
+            assert_eq!(maps, [(16, 272, vec![0, 16, 256, 264]), (48, 16, vec![8])]);
+
+            let mut frame = [0u64; 34];
+            frame[0] = 0x1234_5678_9abc_def0;
+            let sp = frame.as_mut_ptr().cast::<usize>();
+            // SAFETY: this aligned allocation is a live frame of 272 bytes.
+            let roots = unsafe { map.live_transaction_refs(sp).collect::<Vec<_>>() };
+            assert_eq!(roots.len(), 4);
+            for (root, index) in roots.iter().zip([0, 2, 32, 33]) {
+                assert_eq!(*root, frame.as_mut_ptr().wrapping_add(index));
+            }
+            // SAFETY: the first root points into the live frame above.
+            assert_eq!(unsafe { *roots[0] }, 0x1234_5678_9abc_def0);
+            let fp = sp.wrapping_byte_add(272);
+            // SAFETY: fp is the frame pointer corresponding to this map.
+            assert_eq!(unsafe { map.sp(fp) }, sp);
+        }
+
+        #[test]
+        fn empty_sections() {
+            for with_empty_map in [false, true] {
+                let mut section = TransactionStackMapSection::default();
+                if with_empty_map {
+                    section.push(16, 32, [].into_iter());
+                }
+                let mut obj = empty_object();
+                section.append_to(&mut obj);
+                let elf = obj.write().unwrap();
+                let image = object::File::parse(&elf[..]).unwrap();
+                assert!(
+                    image
+                        .section_by_name(ELF_WASMTIME_TRANSACTION_STACK_MAP)
+                        .is_none()
+                );
+            }
+            assert!(TransactionStackMap::lookup(0, &[]).is_none());
+            assert!(TransactionStackMap::iter(&[]).is_none());
+            let zero_count = 0u32.to_le_bytes();
+            assert_eq!(TransactionStackMap::iter(&zero_count).unwrap().count(), 0);
+        }
+
+        #[test]
+        fn rejects_invalid_root_locations() {
+            for (frame_size, offset) in [(16, 4), (12, 8), (8, 8), (0, 0), (u32::MAX, u32::MAX - 7)]
+            {
+                assert!(
+                    std::panic::catch_unwind(|| {
+                        TransactionStackMapSection::default().push(
+                            16,
+                            frame_size,
+                            [offset].into_iter(),
+                        );
+                    })
+                    .is_err()
+                );
+            }
+        }
+
+        #[test]
+        fn decoder_rejects_invalid_maps() {
+            // An eight-byte root at offset 8 cannot fit in a 12-byte frame.
+            // Also exercise invalid data pointers and truncated bitmaps.
+            for words in [
+                [1u32, 16, 0, 12, 1, 2],
+                [1, 16, 100, 16, 1, 1],
+                [1, 16, 0, 16, 2, 1],
+            ] {
+                let data: Vec<u8> = words.into_iter().flat_map(u32::to_le_bytes).collect();
+                assert!(TransactionStackMap::lookup(16, &data).is_none());
+                assert!(TransactionStackMap::iter(&data).is_none());
+            }
+        }
     }
 }

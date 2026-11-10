@@ -2166,6 +2166,18 @@ impl ObjectTable {
         }
     }
 
+    #[cfg(feature = "transaction-address-offset")]
+    pub(crate) fn persistent_record_source(
+        &self,
+        object: ObjectId,
+    ) -> Result<Option<super::PersistentObjectRecordSource>> {
+        let slot = self.live_slot(object)?;
+        if !slot.persistent {
+            return Ok(None);
+        }
+        self.heap.mapped_record_source(slot.current_record)
+    }
+
     pub(crate) fn object_pending_publication(
         &self,
         object_id: ObjectId,

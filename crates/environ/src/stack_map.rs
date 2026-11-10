@@ -142,3 +142,95 @@ impl<'a> StackMap<'a> {
         bit_positions.map(|pos| pos * 4)
     }
 }
+
+/// Locations of live 64-bit transaction roots at a safepoint.
+///
+/// This only decodes [`crate::obj::ELF_WASMTIME_TRANSACTION_STACK_MAP`]. Its
+/// bitmap uses eight-byte slots, independently of the four-byte native GC
+/// bitmap decoded by [`StackMap`]. Root values are opaque `u64`s to this layer.
+#[cfg(feature = "transaction-address-offset")]
+pub struct TransactionStackMap<'a> {
+    inner: StackMap<'a>,
+}
+
+#[cfg(feature = "transaction-address-offset")]
+impl<'a> TransactionStackMap<'a> {
+    fn from_inner(inner: StackMap<'a>) -> Option<Self> {
+        let map = Self { inner };
+        // Validate the whole root, not just its starting byte. Use u64
+        // arithmetic so malformed bitmap positions cannot wrap at 4GB.
+        if map
+            .byte_offsets()
+            .any(|offset| offset + 8 > u64::from(map.frame_size()))
+        {
+            return None;
+        }
+        Some(map)
+    }
+
+    /// Looks up a text-section-relative PC in a transaction stack-map section.
+    ///
+    /// Returns `None` for an absent map or invalid map encoding, including roots
+    /// that do not fit completely within the frame.
+    pub fn lookup(pc: u32, section: &'a [u8]) -> Option<Self> {
+        Self::from_inner(StackMapSection::parse(section)?.lookup(pc)?)
+    }
+
+    /// Iterates over text-section-relative PCs and their transaction maps.
+    ///
+    /// Returns `None` if the section or any of its maps is invalid. An absent
+    /// section (an empty byte slice) also returns `None`.
+    pub fn iter(section: &'a [u8]) -> Option<impl Iterator<Item = (u32, Self)> + 'a> {
+        let section = StackMapSection::parse(section)?;
+        for i in 0..section.pcs.len() {
+            Self::from_inner(section.get(i)?)?;
+        }
+        Some(section.into_iter().map(|(pc, inner)| (pc, Self { inner })))
+    }
+
+    /// Returns this frame's size in bytes.
+    pub fn frame_size(&self) -> u32 {
+        self.inner.frame_size
+    }
+
+    /// Computes the stack pointer from this frame's frame pointer.
+    ///
+    /// # Safety
+    ///
+    /// `fp` must be the frame pointer at this map's safepoint.
+    pub unsafe fn sp(&self, fp: *mut usize) -> *mut usize {
+        unsafe { self.inner.sp(fp) }
+    }
+
+    /// Returns the byte offsets from SP of the explicitly marked roots.
+    pub fn offsets(&self) -> impl Iterator<Item = u32> + '_ {
+        // Construction validated that every complete root fits in a u32 frame.
+        self.byte_offsets().map(|offset| offset as u32)
+    }
+
+    fn byte_offsets(&self) -> impl Iterator<Item = u64> + '_ {
+        self.inner.data.iter().enumerate().flat_map(|(i, word)| {
+            ScalarBitSet(word.get(LittleEndian))
+                .iter()
+                .map(move |bit| ((i as u64) * 32 + u64::from(bit)) * 8)
+        })
+    }
+
+    /// Returns pointers to the live 64-bit transaction roots in this frame.
+    ///
+    /// # Safety
+    ///
+    /// `sp` must be the stack pointer at this map's safepoint and refer to a
+    /// live frame of at least `frame_size()` bytes. It must be eight-byte
+    /// aligned. The caller must ensure exclusive access before writing roots.
+    pub unsafe fn live_transaction_refs(
+        &self,
+        sp: *mut usize,
+    ) -> impl Iterator<Item = *mut u64> + '_ {
+        assert_eq!(sp.addr() % 8, 0);
+        self.offsets().map(move |offset| {
+            let offset = usize::try_from(offset).unwrap();
+            unsafe { sp.byte_add(offset).cast::<u64>() }
+        })
+    }
+}

@@ -35,6 +35,8 @@ use std::ops::Range;
 use std::path;
 use std::sync::{Arc, Mutex};
 use wasmparser::{FuncValidatorAllocations, FunctionBody};
+#[cfg(feature = "transaction-address-offset")]
+use wasmtime_environ::TransactionStackMapSection;
 use wasmtime_environ::error::{Context as _, Result};
 use wasmtime_environ::obj::{ELF_WASMTIME_EXCEPTIONS, ELF_WASMTIME_FRAMES};
 use wasmtime_environ::{
@@ -755,6 +757,8 @@ impl wasmtime_environ::Compiler for Compiler {
         let mut addrs = AddressMapSection::default();
         let mut traps = TrapEncodingBuilder::default();
         let mut stack_maps = StackMapSection::default();
+        #[cfg(feature = "transaction-address-offset")]
+        let mut transaction_stack_maps = TransactionStackMapSection::default();
         let mut exception_tables = ExceptionTableBuilder::default();
         let mut frame_tables = FrameTableBuilder::default();
 
@@ -796,6 +800,8 @@ impl wasmtime_environ::Compiler for Compiler {
 
             clif_to_env_stack_maps(
                 &mut stack_maps,
+                #[cfg(feature = "transaction-address-offset")]
+                &mut transaction_stack_maps,
                 range.clone(),
                 func.buffer.user_stack_maps(),
             );
@@ -873,6 +879,8 @@ impl wasmtime_environ::Compiler for Compiler {
             addrs.append_to(obj);
         }
         stack_maps.append_to(obj);
+        #[cfg(feature = "transaction-address-offset")]
+        transaction_stack_maps.append_to(obj);
         traps.append_to(obj);
 
         let exception_section = obj.add_section(
@@ -1806,18 +1814,30 @@ impl FunctionCompiler<'_> {
 /// listing of stack maps from Cranelift.
 fn clif_to_env_stack_maps(
     section: &mut StackMapSection,
+    #[cfg(feature = "transaction-address-offset")]
+    transaction_section: &mut TransactionStackMapSection,
     range: Range<u64>,
     clif_stack_maps: &[(CodeOffset, u32, ir::UserStackMap)],
 ) {
     for (offset, frame_size, stack_map) in clif_stack_maps {
         let mut frame_offsets = Vec::new();
+        #[cfg(feature = "transaction-address-offset")]
+        let mut transaction_offsets = Vec::new();
         for (ty, frame_offset) in stack_map.entries() {
+            // Only values explicitly marked by the producer appear here.
+            #[cfg(feature = "transaction-address-offset")]
+            if ty == ir::types::I64 {
+                transaction_offsets.push(frame_offset);
+                continue;
+            }
             assert_eq!(ty, ir::types::I32);
             frame_offsets.push(frame_offset);
         }
         let code_offset = range.start + u64::from(*offset);
         assert!(code_offset < range.end);
         section.push(code_offset, *frame_size, frame_offsets.into_iter());
+        #[cfg(feature = "transaction-address-offset")]
+        transaction_section.push(code_offset, *frame_size, transaction_offsets.into_iter());
     }
 }
 
@@ -1972,4 +1992,187 @@ fn save_last_wasm_exit_fp_and_pc<O>(
 fn key_to_name(key: FuncKey) -> ir::UserFuncName {
     let (namespace, index) = key.into_raw_parts();
     ir::UserFuncName::User(ir::UserExternalName { namespace, index })
+}
+
+#[cfg(test)]
+mod stack_map_tests {
+    use super::*;
+    use cranelift_frontend::FunctionBuilderContext;
+    use object::{Object as _, ObjectSection as _};
+    use wasmtime_environ::{StackMap, obj::ELF_WASMTIME_STACK_MAP};
+
+    // Compile values live across a call, marking only the requested roots.
+    // This exercises real frontend spills and backend frame offsets.
+    fn compile_maps(values: &[(ir::Type, bool)]) -> Vec<(CodeOffset, u32, ir::UserStackMap)> {
+        let isa = cranelift_native::builder()
+            .unwrap()
+            .finish(cranelift_codegen::settings::Flags::new(
+                cranelift_codegen::settings::builder(),
+            ))
+            .unwrap();
+        let mut sig = ir::Signature::new(isa.default_call_conv());
+        for (ty, _) in values {
+            sig.params.push(ir::AbiParam::new(*ty));
+        }
+        let mut func = ir::Function::with_name_signature(ir::UserFuncName::testcase("roots"), sig);
+        let mut frontend = FunctionBuilderContext::new();
+        let mut builder = FunctionBuilder::new(&mut func, &mut frontend);
+        let name = builder
+            .func
+            .declare_imported_user_function(ir::UserExternalName {
+                namespace: 0,
+                index: 0,
+            });
+        let signature = builder
+            .func
+            .import_signature(ir::Signature::new(isa.default_call_conv()));
+        let callee = builder.import_function(ir::ExtFuncData {
+            name: ir::ExternalName::user(name),
+            signature,
+            colocated: true,
+            patchable: false,
+        });
+        let name = builder
+            .func
+            .declare_imported_user_function(ir::UserExternalName {
+                namespace: 0,
+                index: 1,
+            });
+        let signature = builder.func.signature.clone();
+        let signature = builder.func.import_signature(signature);
+        let consume = builder.import_function(ir::ExtFuncData {
+            name: ir::ExternalName::user(name),
+            signature,
+            colocated: true,
+            patchable: false,
+        });
+        let block = builder.create_block();
+        builder.append_block_params_for_function_params(block);
+        builder.switch_to_block(block);
+        let params = builder.func.dfg.block_params(block).to_vec();
+        for (value, (_, marked)) in params.iter().zip(values) {
+            if *marked {
+                builder.declare_value_needs_stack_map(*value);
+            }
+        }
+        builder.ins().call(callee, &[]);
+        builder.ins().call(consume, &params);
+        builder.ins().return_(&[]);
+        builder.seal_all_blocks();
+        builder.finalize(isa.frontend_config());
+        let mut context = Context::for_function(func);
+        context
+            .compile(&*isa, &mut Default::default())
+            .unwrap()
+            .buffer
+            .user_stack_maps()
+            .to_vec()
+    }
+
+    fn encode_maps(maps: &[(CodeOffset, u32, ir::UserStackMap)]) -> Vec<u8> {
+        let mut native = StackMapSection::default();
+        #[cfg(feature = "transaction-address-offset")]
+        let mut transaction = TransactionStackMapSection::default();
+        clif_to_env_stack_maps(
+            &mut native,
+            #[cfg(feature = "transaction-address-offset")]
+            &mut transaction,
+            100..10_000,
+            maps,
+        );
+        let mut obj = Object::new(
+            object::BinaryFormat::Elf,
+            object::Architecture::X86_64,
+            object::Endianness::Little,
+        );
+        native.append_to(&mut obj);
+        #[cfg(feature = "transaction-address-offset")]
+        transaction.append_to(&mut obj);
+        obj.write().unwrap()
+    }
+
+    #[test]
+    fn ordinary_scalars_do_not_create_stack_maps() {
+        let maps = compile_maps(&[(ir::types::I32, false), (ir::types::I64, false)]);
+        assert!(maps.iter().all(|(_, _, map)| map.entries().count() == 0));
+        let elf = encode_maps(&maps);
+        let image = object::File::parse(&elf[..]).unwrap();
+        assert!(image.section_by_name(ELF_WASMTIME_STACK_MAP).is_none());
+        #[cfg(feature = "transaction-address-offset")]
+        assert!(
+            image
+                .section_by_name(wasmtime_environ::obj::ELF_WASMTIME_TRANSACTION_STACK_MAP)
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn native_roots_roundtrip() {
+        let maps = compile_maps(&[(ir::types::I32, true), (ir::types::I64, false)]);
+        assert_eq!(maps.len(), 1);
+        let elf = encode_maps(&maps);
+        let image = object::File::parse(&elf[..]).unwrap();
+        let data = image
+            .section_by_name(ELF_WASMTIME_STACK_MAP)
+            .unwrap()
+            .data()
+            .unwrap();
+        let (pc, frame_size, map) = &maps[0];
+        let decoded = StackMap::lookup(100 + pc, data).unwrap();
+        assert_eq!(decoded.frame_size(), *frame_size);
+        assert_eq!(
+            decoded.offsets().collect::<Vec<_>>(),
+            map.entries().map(|(_, offset)| offset).collect::<Vec<_>>()
+        );
+    }
+
+    #[cfg(feature = "transaction-address-offset")]
+    #[test]
+    fn mixed_roots_roundtrip() {
+        use wasmtime_environ::{TransactionStackMap, obj::ELF_WASMTIME_TRANSACTION_STACK_MAP};
+
+        let maps = compile_maps(&[
+            (ir::types::I32, true),
+            (ir::types::I64, true),
+            (ir::types::I32, false),
+            (ir::types::I64, false),
+        ]);
+        assert_eq!(maps.len(), 1);
+        assert_eq!(maps[0].2.entries().count(), 2);
+        let elf = encode_maps(&maps);
+        let image = object::File::parse(&elf[..]).unwrap();
+        let native = image
+            .section_by_name(ELF_WASMTIME_STACK_MAP)
+            .unwrap()
+            .data()
+            .unwrap();
+        let transaction = image
+            .section_by_name(ELF_WASMTIME_TRANSACTION_STACK_MAP)
+            .unwrap()
+            .data()
+            .unwrap();
+        let (pc, frame_size, map) = &maps[0];
+        let native = StackMap::lookup(100 + pc, native).unwrap();
+        let transaction = TransactionStackMap::lookup(100 + pc, transaction).unwrap();
+        assert_eq!(native.frame_size(), *frame_size);
+        assert_eq!(transaction.frame_size(), *frame_size);
+        for (ty, offsets) in [
+            (ir::types::I32, native.offsets().collect::<Vec<_>>()),
+            (ir::types::I64, transaction.offsets().collect::<Vec<_>>()),
+        ] {
+            assert_eq!(
+                offsets,
+                map.entries()
+                    .filter_map(|(entry_ty, offset)| (entry_ty == ty).then_some(offset))
+                    .collect::<Vec<_>>()
+            );
+        }
+    }
+
+    #[cfg(not(feature = "transaction-address-offset"))]
+    #[test]
+    #[should_panic(expected = "assertion `left == right` failed")]
+    fn feature_off_rejects_i64_roots() {
+        encode_maps(&compile_maps(&[(ir::types::I64, true)]));
+    }
 }

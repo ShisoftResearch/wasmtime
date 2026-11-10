@@ -1,0 +1,394 @@
+//! Nonmoving direct-reference GC. GCIP1 carries the validated original record
+//! into the selected main control seal; it never claims a physical copy or
+//! authorizes retirement on its own. No Store root rewrite is needed.
+use super::persist::{GcCopyCertificate, GcCopyContext, GcValidatedObject};
+use crate::prelude::*;
+
+pub(super) const IN_PLACE_MAGIC: &[u8; 5] = b"GCIP1";
+
+/// Typed producer boundary for the shared control-carrier representation.
+/// Only the selected main seal turns these proposed bytes into authority.
+pub(super) struct InPlaceSurvivorWitness(GcCopyCertificate);
+impl InPlaceSurvivorWitness {
+    pub(super) fn prepare(
+        context: &mut GcCopyContext,
+        source: &GcValidatedObject,
+        serial: u64,
+        epoch: u64,
+    ) -> Result<Self> {
+        let reference = source.reference();
+        let provenance = context.prepare_source(reference, source.kind())?;
+        ensure!(
+            provenance.predecessor_serial == 0,
+            "in-place source already has a selected witness"
+        );
+        let certificate = GcCopyCertificate {
+            serial,
+            epoch,
+            predecessor_serial: 0,
+            kind: source.kind(),
+            origin: provenance.origin,
+            expected: reference,
+            replacement: reference,
+        };
+        certificate.validate()?;
+        Ok(Self(certificate))
+    }
+    pub(super) fn into_control_carrier(self) -> GcCopyCertificate {
+        self.0
+    }
+}
+
+/// This is a distinct proof kind, not a source==destination GCRL2 copy. Compare
+/// complete record identity, framing, physical generation and validated CRC.
+pub(super) fn validate_in_place(certificate: &GcCopyCertificate) -> Result<()> {
+    ensure!(
+        certificate.predecessor_serial == 0
+            && certificate.origin.initial == certificate.expected
+            && certificate.expected == certificate.replacement,
+        "GCIP1 requires the original in-place ordinary source"
+    );
+    let source = certificate.expected;
+    ensure!(source.region == 0, "direct GC requires one native region");
+    super::direct_address::PersistentDirectRef::new(
+        u64::from(source.block) * crate::runtime::vm::block_region::BLOCK_SIZE as u64
+            + u64::from(source.offset),
+        source.generation,
+    )?;
+    Ok(())
+}
+
+#[cfg(all(test, feature = "cranelift", feature = "wat", unix))]
+mod tests {
+    use super::*;
+    use crate::runtime::transaction::{ObjectKind, persist::gc_control::ControlPayload};
+    use crate::runtime::vm::block_region::{BLOCK_SIZE, ValidatedControlBundle};
+    use crate::{Config, Engine, Instance, Module, Store, TransactionPersistentGcConfig};
+    use std::collections::BTreeMap;
+
+    const GRAPH: &str = r#"(module
+      (rec (type $N (tstruct (field $v (mut i32)) (field $next (mut (tref null $N))))))
+      (type $A (tarray (mut i32)))
+      (pglobal $root (mut (tref null $N)) (tref.null $N))
+      (pglobal $junk (mut (tref null $A)) (tref.null $A))
+      (tfunc (export "seed") (local $a (tref null $N)) (local $b (tref null $N))
+        (local.set $a (tstruct.new $N (i32.const 11) (tref.null $N)))
+        (local.set $b (tstruct.new $N (i32.const 7) (local.get $a)))
+        (tstruct.set $N $next (tref.cast_write (local.get $a)) (local.get $b))
+        (tglobal.set $root (local.get $a))
+        (tglobal.set $junk (tarray.new $A (i32.const 99) (i32.const 30000))))
+      (tfunc (export "clear") (tglobal.set $junk (tref.null $A)))
+      (tfunc (export "set") (param i32)
+        (tstruct.set $N $v (tref.cast_write (tglobal.get $root)) (local.get 0)))
+      (tfunc (export "check") (result i32 i32 i32)
+        (tstruct.get $N $v (tref.cast_read (tglobal.get $root)))
+        (tstruct.get $N $v (tref.cast_read
+          (tstruct.get $N $next (tref.cast_read (tglobal.get $root)))))
+        (tref.eq (tglobal.get $root) (tstruct.get $N $next (tref.cast_read
+          (tstruct.get $N $next (tref.cast_read (tglobal.get $root))))))))"#;
+
+    fn engine_module() -> Result<(Engine, Module)> {
+        let mut config = Config::new();
+        config.wasm_gc(true).retain_wasm_bytecode(true);
+        let engine = Engine::new(&config)?;
+        let module = Module::new(&engine, GRAPH)?;
+        Ok((engine, module))
+    }
+    fn check(store: &mut Store<()>, instance: &Instance) -> Result<()> {
+        check_value(store, instance, 11)
+    }
+    fn check_value(store: &mut Store<()>, instance: &Instance, expected: i32) -> Result<()> {
+        assert_eq!(
+            instance
+                .get_typed_func::<(), (i32, i32, i32)>(&mut *store, "check")?
+                .call(store, ())?,
+            (expected, 7, 1)
+        );
+        Ok(())
+    }
+    fn certificates(store: &Store<()>) -> Result<Vec<GcCopyCertificate>> {
+        let reader = store.transaction_state().durable_log.gc_page_reader()?;
+        Ok(ValidatedControlBundle::read_selected(&reader, 0)?
+            .map(|s| s.copies().map(|w| *w.certificate()).collect())
+            .unwrap_or_default())
+    }
+    fn collect(store: &mut Store<()>) -> Result<()> {
+        for _ in 0..2000 {
+            let r = store.transaction_persistent_gc(TransactionPersistentGcConfig {
+                max_slices: Some(8),
+                ..Default::default()
+            })?;
+            assert_eq!((r.copied_objects, r.copied_bytes), (0, 0));
+            if r.complete {
+                return Ok(());
+            }
+        }
+        bail!("direct GC did not complete")
+    }
+
+    #[test]
+    fn direct_gc_rejects_interleaved_config_before_writes() -> Result<()> {
+        use crate::runtime::vm::block_region::io_measurement;
+
+        let dir = tempfile::tempdir()?;
+        let (engine, module) = engine_module()?;
+        let memory = dir.path().join("memory");
+        let path = dir.path().join("log");
+        let mut store = Store::new(&engine, ());
+        store.create_transaction_storage(&module, &memory, &path, 32)?;
+        let instance = Instance::new(&mut store, &module, &[])?;
+        instance
+            .get_typed_func::<(), ()>(&mut store, "seed")?
+            .call(&mut store, ())?;
+        let before = std::fs::read(&path)?;
+        {
+            let _measurement = io_measurement::begin();
+            let error = store
+                .transaction_persistent_gc(TransactionPersistentGcConfig {
+                    interleave_transactions: true,
+                    ..Default::default()
+                })
+                .unwrap_err();
+            assert!(
+                format!("{error:#}").contains("requires exclusive collection"),
+                "{error:#}"
+            );
+            let io = io_measurement::snapshot();
+            assert_eq!(io.write_attempted_calls, 0);
+            assert_eq!(io.flush_attempted_calls, 0);
+            assert_eq!(io.fence_data_attempted_calls, 0);
+            assert_eq!(io.fence_all_attempted_calls, 0);
+        }
+        assert_eq!(std::fs::read(&path)?, before);
+        assert!(certificates(&store)?.is_empty());
+        check(&mut store, &instance)?;
+        Ok(())
+    }
+
+    #[test]
+    fn direct_gc_in_place_sources_children_and_dead_chunks_survive_repeated_checkpoints()
+    -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let (engine, module) = engine_module()?;
+        let memory = dir.path().join("memory");
+        let path = dir.path().join("log");
+        let mut store = Store::new(&engine, ());
+        store.create_transaction_storage(&module, &memory, &path, 128)?;
+        let instance = Instance::new(&mut store, &module, &[])?;
+        instance
+            .get_typed_func::<(), ()>(&mut store, "seed")?
+            .call(&mut store, ())?;
+        instance
+            .get_typed_func::<(), ()>(&mut store, "clear")?
+            .call(&mut store, ())?;
+        let runtime = store
+            .transaction_state()
+            .shared_region_runtime_for_publication()
+            .unwrap()
+            .clone();
+        let log = &store.transaction_state().durable_log;
+        let reader = log.gc_page_reader()?;
+        let mut originals = BTreeMap::new();
+        let mut dead = None;
+        let mut after = None;
+        while let Some((id, entry)) = runtime.next_persistent_directory_candidate(after)? {
+            let entry = entry.context("missing fixture source")?;
+            let source = log.describe_gc_resident_object_extent(&entry)?.address();
+            if entry.kind == ObjectKind::Struct {
+                let bytes = reader.with_region_view(0, |v| {
+                    v.read(
+                        source.block as usize * BLOCK_SIZE + source.offset as usize,
+                        source.len as usize,
+                    )
+                })?;
+                originals.insert(id.object_index, (source, bytes));
+            } else {
+                dead = Some(source);
+            }
+            after = Some(id);
+        }
+        assert_eq!(originals.len(), 2);
+        let mut previous = None;
+        for _ in 0..3 {
+            collect(&mut store)?;
+            let proofs = certificates(&store)?;
+            assert_eq!(proofs.len(), 2);
+            if let Some(old) = previous {
+                assert_eq!(proofs, old);
+            }
+            for proof in &proofs {
+                assert_eq!(proof.expected, proof.replacement);
+                let (source, bytes) = &originals[&proof.expected.object];
+                assert_eq!(
+                    (
+                        proof.expected.block,
+                        proof.expected.offset,
+                        proof.expected.generation
+                    ),
+                    (source.block, source.offset, source.generation)
+                );
+                let actual = reader.with_region_view(0, |v| {
+                    v.read(
+                        source.block as usize * BLOCK_SIZE + source.offset as usize,
+                        source.len as usize,
+                    )
+                })?;
+                assert_eq!(&actual, bytes); // Includes both cyclic direct fields.
+                assert_eq!(proof.expected.checksum, crc32fast::hash(bytes));
+                reader.with_region_view(0, |view| {
+                    let meta = view.block_meta(proof.expected.chunk)?;
+                    ensure!(
+                        meta.owner_thread & 0x3fff_ffff == proof.origin.stream,
+                        "in-place source was replaced by a GC_COPY extent"
+                    );
+                    let origin = view.block_meta(proof.origin.final_log_block)?;
+                    ensure!(
+                        !origin.is_active_or_sealed()?
+                            || origin.generation != proof.origin.final_log_generation,
+                        "fixture retained ordinary LP authority instead of selected GCIP1"
+                    );
+                    Ok(())
+                })?;
+                let encoded = proof.encode()?;
+                assert_eq!(&encoded[..5], b"GCIP1");
+                let mut legacy = encoded;
+                legacy[..5].copy_from_slice(b"GCRL2");
+                assert!(GcCopyCertificate::decode(&legacy).is_err());
+                let mut moved = *proof;
+                moved.replacement.block += 1;
+                assert!(moved.validate().is_err());
+                let _ = ControlPayload::Copy(encoded);
+            }
+            previous = Some(proofs);
+            check(&mut store, &instance)?;
+        }
+        let dead = dead.context("missing dead array")?;
+        reader.with_region_view(0, |view| {
+            let meta = view.block_meta(dead.chunk)?;
+            ensure!(
+                !meta.is_active_or_sealed()? || meta.generation != dead.generation,
+                "fully dead ordinary source chunk was not reclaimed"
+            );
+            Ok(())
+        })?;
+        drop(reader);
+        drop(runtime);
+        drop(store);
+        let mut cold = Store::new(&engine, ());
+        cold.open_transaction_storage(&module, &memory, &path)?;
+        let instance = Instance::new(&mut cold, &module, &[])?;
+        check(&mut cold, &instance)?;
+        assert_eq!(certificates(&cold)?, previous.unwrap());
+        drop(cold);
+        // A framing-preserving scalar corruption must fail the carried CRC;
+        // missing ordinary logs cannot provide an old-body fallback.
+        let victim = originals.values().next().unwrap().0;
+        let mut native =
+            crate::runtime::vm::block_region::FileBackedMemoryBlockRegion::open_for_test(&path)?;
+        let at = victim.block as usize * BLOCK_SIZE + victim.offset as usize + 60;
+        let mut byte = native.read(at, 1)?;
+        byte[0] ^= 1;
+        native.write(at, &byte)?;
+        native.flush(at, 1)?;
+        native.fence()?;
+        drop(native);
+        let mut corrupt = Store::new(&engine, ());
+        let error = corrupt
+            .open_transaction_storage(&module, &memory, &path)
+            .unwrap_err();
+        assert!(
+            format!("{error:#}").contains("checksum mismatch"),
+            "{error:#}"
+        );
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "subprocess crash entry point"]
+    fn direct_gc_crash_checkpoint_child() -> Result<()> {
+        let path = std::path::PathBuf::from(std::env::var_os("DIRECT_GC_CRASH_DIR").unwrap());
+        let mode = std::env::var("DIRECT_GC_CRASH_MODE")?;
+        let (engine, module) = engine_module()?;
+        let mut store = Store::new(&engine, ());
+        store.create_transaction_storage(&module, &path.join("memory"), &path.join("log"), 128)?;
+        let instance = Instance::new(&mut store, &module, &[])?;
+        instance
+            .get_typed_func::<(), ()>(&mut store, "seed")?
+            .call(&mut store, ())?;
+        instance
+            .get_typed_func::<(), ()>(&mut store, "clear")?
+            .call(&mut store, ())?;
+        if mode.ends_with('2') {
+            collect(&mut store)?;
+        }
+        let before = certificates(&store)?;
+        let reader = store.transaction_state().durable_log.gc_page_reader()?;
+        let old_head = ValidatedControlBundle::read_selected(&reader, 0)?.map(|s| s.id());
+        let mut initial_carriers = store
+            .transaction_state()
+            .durable_log
+            .log_entries_for_test(crate::runtime::vm::block_region::GC_CARRIER_STREAM)
+            .len();
+        for _ in 0..10000 {
+            store.transaction_persistent_gc(TransactionPersistentGcConfig {
+                max_slices: Some(1),
+                ..Default::default()
+            })?;
+            let selected = ValidatedControlBundle::read_selected(&reader, 0)?;
+            let new_head = selected.as_ref().map(|s| s.id());
+            let carriers = store
+                .transaction_state()
+                .durable_log
+                .log_entries_for_test(crate::runtime::vm::block_region::GC_CARRIER_STREAM)
+                .len();
+            let cut = if mode.starts_with("before") {
+                carriers > initial_carriers && new_head == old_head
+            } else {
+                new_head != old_head
+            };
+            if cut {
+                if mode.starts_with("before") {
+                    assert_eq!(certificates(&store)?, before);
+                }
+                std::process::exit(0); // No Store, runtime or mapping destructors.
+            }
+            initial_carriers = initial_carriers.min(carriers);
+        }
+        bail!("checkpoint crash boundary not reached")
+    }
+
+    #[test]
+    fn direct_gc_crash_before_after_first_and_reused_seals() -> Result<()> {
+        let (engine, module) = engine_module()?;
+        for mode in ["before1", "after1", "before2", "after2"] {
+            let dir = tempfile::tempdir()?;
+            let status = std::process::Command::new(std::env::current_exe()?)
+                .args([
+                    "--exact",
+                    "runtime::transaction::direct_gc::tests::direct_gc_crash_checkpoint_child",
+                    "--ignored",
+                ])
+                .env("DIRECT_GC_CRASH_DIR", dir.path())
+                .env("DIRECT_GC_CRASH_MODE", mode)
+                .status()?;
+            ensure!(status.success(), "crash child failed at {mode}");
+            let mut cold = Store::new(&engine, ());
+            cold.open_transaction_storage(
+                &module,
+                &dir.path().join("memory"),
+                &dir.path().join("log"),
+            )?;
+            let instance = Instance::new(&mut cold, &module, &[])?;
+            check(&mut cold, &instance).with_context(|| format!("cold read at {mode}"))?;
+            instance
+                .get_typed_func::<i32, ()>(&mut cold, "set")?
+                .call(&mut cold, 12)
+                .with_context(|| format!("first cold write at {mode}"))?;
+            check_value(&mut cold, &instance, 12)?;
+            collect(&mut cold).with_context(|| format!("cold collect at {mode}"))?;
+            check_value(&mut cold, &instance, 12)
+                .with_context(|| format!("post-cold-GC read at {mode}"))?;
+        }
+        Ok(())
+    }
+}

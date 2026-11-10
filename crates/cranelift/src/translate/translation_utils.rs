@@ -1,6 +1,5 @@
 //! Helper functions and structures for the translation.
 use crate::func_environ::FuncEnvironment;
-use crate::translate::environ::TargetEnvironment;
 use cranelift_codegen::ir;
 use cranelift_frontend::FunctionBuilder;
 use smallvec::SmallVec;
@@ -78,14 +77,11 @@ pub fn block_with_params(
             wasmparser::ValType::F32 => (ir::types::F32, false),
             wasmparser::ValType::F64 => (ir::types::F64, false),
             wasmparser::ValType::Ref(rt) => {
-                let hty = environ.convert_heap_type(rt.heap_type())?;
-                let (clif_ty, ordinary_needs_stack_map) = environ.reference_type(hty);
-                let needs_stack_map = if rt.is_transactional_ref() {
-                    matches!(hty.top(), wasmtime_environ::WasmHeapTopType::Extern)
-                        && !hty.is_bottom()
-                } else {
-                    ordinary_needs_stack_map
+                let reference = match environ.convert_valtype(wasmparser::ValType::Ref(rt))? {
+                    wasmtime_environ::WasmValType::Ref(reference) => reference,
+                    _ => unreachable!(),
                 };
+                let (clif_ty, needs_stack_map) = environ.wasm_reference_type(reference);
                 (clif_ty, needs_stack_map)
             }
             wasmparser::ValType::V128 => (ir::types::I8X16, false),

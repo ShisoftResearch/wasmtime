@@ -139,12 +139,18 @@ mod async_;
 #[cfg(all(feature = "async", feature = "call-hook"))]
 pub use self::async_::CallHookHandler;
 
+#[cfg(feature = "transaction-address-offset")]
+mod direct_extern_roots;
 #[cfg(feature = "gc")]
 mod gc;
 #[cfg(not(feature = "gc"))]
 mod gc_disabled;
 #[cfg(all(feature = "transaction", feature = "gc"))]
 mod transaction_gc_schedule;
+#[cfg(feature = "transaction-address-offset")]
+mod transaction_host_roots;
+#[cfg(feature = "transaction-address-offset")]
+pub(crate) mod transaction_stack_roots;
 #[cfg(all(feature = "transaction", feature = "gc"))]
 pub use transaction_gc_schedule::{
     TransactionPersistentGcBackpressure, TransactionPersistentGcSchedule,
@@ -507,6 +513,11 @@ pub struct StoreOpaque {
         Option<crate::runtime::transaction::reopen::CheckedModule>,
     transaction_region_runtime: TransactionRegionRuntime,
     transaction_durable_refs: DurableReferenceRegistry,
+    // Explicit durable bindings own native roots for the Store's lifetime.
+    // Their native addresses may move; the identity and rooted binding do not.
+    #[cfg(feature = "transaction-address-offset")]
+    transaction_durable_extern_bindings:
+        BTreeMap<crate::runtime::transaction::DurableExternIdentity, OwnedRooted<ExternRef>>,
     #[cfg(feature = "transaction")]
     transaction_extern_roots_by_handle: BTreeMap<u32, OwnedRooted<ExternRef>>,
     #[cfg(feature = "transaction")]
@@ -791,6 +802,8 @@ impl<T> Store<T> {
             transaction_checked_module: None,
             transaction_region_runtime: TransactionRegionRuntime::default(),
             transaction_durable_refs: DurableReferenceRegistry::default(),
+            #[cfg(feature = "transaction-address-offset")]
+            transaction_durable_extern_bindings: BTreeMap::new(),
             #[cfg(feature = "transaction")]
             transaction_extern_roots_by_handle: BTreeMap::new(),
             #[cfg(feature = "transaction")]
@@ -2402,6 +2415,9 @@ impl StoreOpaque {
             .transaction_extern_scope_depth
             .checked_sub(1)
             .expect("unbalanced transaction external-reference scope");
+        // Offset references in globals/tables outlive a call's bridge scope.
+        // The transactional GC root inventory prunes their owned bridge roots.
+        #[cfg(not(feature = "transaction-address-offset"))]
         if self.transaction_extern_scope_depth == 0 {
             self.transaction_extern_roots_by_handle.clear();
         }
@@ -2411,10 +2427,20 @@ impl StoreOpaque {
     pub(crate) fn transaction_extern_handle(
         &mut self,
         reference: Rooted<ExternRef>,
-    ) -> Result<u32> {
+    ) -> Result<wasmtime_environ::TransactionRefBits> {
+        fn encode(handle: u32) -> Result<wasmtime_environ::TransactionRefBits> {
+            #[cfg(feature = "transaction-address-offset")]
+            {
+                crate::runtime::transaction::direct_address::DirectRef::Extern(handle).as_raw()
+            }
+            #[cfg(not(feature = "transaction-address-offset"))]
+            {
+                Ok(handle)
+            }
+        }
         for (&handle, rooted) in &self.transaction_extern_roots_by_handle {
             if Rooted::<ExternRef>::_ref_eq(self, &reference, rooted)? {
-                return Ok(handle);
+                return encode(handle);
             }
         }
 
@@ -2443,14 +2469,22 @@ impl StoreOpaque {
         };
         self.transaction_extern_roots_by_handle
             .insert(handle, owned);
-        Ok(handle)
+        encode(handle)
     }
 
     #[cfg(feature = "transaction")]
     pub(crate) fn transaction_extern_for_handle(
         &mut self,
-        handle: u32,
+        handle: wasmtime_environ::TransactionRefBits,
     ) -> Option<Rooted<ExternRef>> {
+        #[cfg(feature = "transaction-address-offset")]
+        let handle = {
+            use crate::runtime::transaction::direct_address::DirectRef;
+            match DirectRef::decode(handle).ok()? {
+                DirectRef::Extern(handle) => handle,
+                _ => return None,
+            }
+        };
         let owned = self
             .transaction_extern_roots_by_handle
             .get(&handle)?
@@ -2502,6 +2536,26 @@ impl StoreOpaque {
         raw_gc_ref: u32,
         identity: crate::runtime::transaction::DurableExternIdentity,
     ) -> Result<()> {
+        #[cfg(feature = "transaction-address-offset")]
+        {
+            self.refresh_direct_extern_bindings()?;
+            let mut scope = crate::OpaqueRootScope::new(self);
+            let reference = {
+                let mut no_gc = AutoAssertNoGc::new(&mut *scope);
+                ExternRef::_from_raw(&mut no_gc, raw_gc_ref)
+                    .context("durable external reference cannot register null externref")?
+            };
+            let owned = reference._to_owned_rooted(&mut scope)?;
+            scope
+                .transaction_durable_refs
+                .register_extern_ref(raw_gc_ref, identity)?;
+            scope
+                .transaction_durable_extern_bindings
+                .entry(identity)
+                .or_insert(owned);
+            return Ok(());
+        }
+        #[cfg(not(feature = "transaction-address-offset"))]
         self.transaction_durable_refs
             .register_extern_ref(raw_gc_ref, identity)
     }
@@ -3541,6 +3595,52 @@ impl core::ops::BitOr for Asyncness {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[cfg(feature = "transaction")]
+    fn transaction_extern_bridge_uses_selected_bits_and_scoped_identity() -> Result<()> {
+        let mut store = Store::<()>::default();
+        let reference = ExternRef::new(&mut store, 123u32)?;
+        let store = store.as_context_mut().0;
+        let scope = store.transaction_enter_extern_scope();
+        let bits = store.transaction_extern_handle(reference)?;
+        assert_eq!(store.transaction_extern_handle(reference)?, bits);
+        let restored = store.transaction_extern_for_handle(bits).unwrap();
+        assert!(Rooted::<ExternRef>::_ref_eq(store, &reference, &restored)?);
+        assert_eq!(store.transaction_extern_root_count_for_test(), 1);
+        #[cfg(feature = "transaction-address-offset")]
+        {
+            use crate::runtime::transaction::direct_address::{
+                DirectRef, MAX_DIRECT_GENERATION, PersistentDirectRef,
+            };
+            assert!(matches!(DirectRef::decode(bits)?, DirectRef::Extern(_)));
+            assert!(bits > u64::from(u32::MAX));
+            let nonextern = [
+                0,
+                1,
+                4,
+                (1 << 32) | 1,
+                DirectRef::Volatile(2).as_raw()?,
+                PersistentDirectRef::new(64, MAX_DIRECT_GENERATION)?.as_raw(),
+                (1 << 62) | (1 << 34),
+            ];
+            for raw in nonextern {
+                assert!(
+                    store.transaction_extern_for_handle(raw).is_none(),
+                    "accepted {raw:#x}"
+                );
+            }
+        }
+        drop(scope);
+        #[cfg(feature = "transaction-address-offset")]
+        {
+            assert_eq!(store.transaction_extern_root_count_for_test(), 1);
+            store.prune_direct_extern_roots()?;
+        }
+        assert_eq!(store.transaction_extern_root_count_for_test(), 0);
+        assert!(store.transaction_extern_for_handle(bits).is_none());
+        Ok(())
+    }
 
     struct FuelTank {
         pub consumed_fuel: i64,

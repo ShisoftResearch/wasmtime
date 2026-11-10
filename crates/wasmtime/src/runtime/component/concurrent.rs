@@ -5717,6 +5717,48 @@ impl Default for ConcurrentState {
 }
 
 impl ConcurrentState {
+    /// Whether this scheduler owns execution that the transaction stack adapter
+    /// cannot inventory. Enabling concurrency alone does not imply live fibers.
+    ///
+    /// This is a read-only query; `&mut self` is needed to inspect `AlwaysMut`
+    /// storage without introducing shared access to its deliberately !Sync data.
+    #[cfg(feature = "transaction-address-offset")]
+    pub(crate) fn has_transaction_untraceable_fibers(&mut self) -> bool {
+        if self.worker.is_some()
+            || self.worker_item.is_some()
+            || self.switch_item.is_some()
+            || !self.high_priority.is_empty()
+            || !self.low_priority.is_empty()
+            || self.suspend_reason.is_some()
+            || !self.unforced_current_thread.is_none()
+            || self.interesting_tasks != 0
+            || self.event_loop_running
+            || self
+                .futures
+                .get_mut()
+                .as_ref()
+                .is_none_or(|futures| !futures.is_empty())
+        {
+            return true;
+        }
+        // Mirror every table location visited by trace_fiber_roots. Tasks may
+        // also retain untyped canonical-ABI buffers even without a parked fiber.
+        self.table.get_mut().iter_mut().any(|entry| {
+            if let Some(set) = entry.downcast_ref::<WaitableSet>() {
+                set.waiting
+                    .values()
+                    .any(|mode| matches!(mode, WaitMode::Fiber(_) | WaitMode::Caller { .. }))
+            } else if let Some(thread) = entry.downcast_ref::<GuestThread>() {
+                matches!(
+                    thread.state,
+                    GuestThreadState::Suspended(_) | GuestThreadState::Ready { .. }
+                )
+            } else {
+                entry.is::<GuestTask>() || entry.is::<HostTask>()
+            }
+        })
+    }
+
     /// Take ownership of any fibers and futures owned by this object.
     ///
     /// This should be used when disposing of the `Store` containing this object
@@ -6386,5 +6428,40 @@ fn stage_call0<T: 'static>(
             post_return.map(SendSyncPtr::new),
             true,
         )
+    }
+}
+
+#[cfg(all(test, feature = "transaction-address-offset"))]
+mod transaction_stack_inventory_tests {
+    use super::*;
+
+    #[test]
+    fn empty_scheduler_and_idle_waitables_have_no_untraceable_fibers() {
+        let mut state = ConcurrentState::default();
+        assert!(!state.has_transaction_untraceable_fibers());
+        state.table.get_mut().push(WaitableSet::default()).unwrap();
+        assert!(!state.has_transaction_untraceable_fibers());
+    }
+
+    #[test]
+    fn taken_future_inventory_defers_instead_of_claiming_empty() {
+        let mut state = ConcurrentState::default();
+        let futures = state.futures.get_mut().take();
+        assert!(state.has_transaction_untraceable_fibers());
+        *state.futures.get_mut() = futures;
+        assert!(!state.has_transaction_untraceable_fibers());
+    }
+
+    #[test]
+    fn pending_worker_job_defers_until_removed() {
+        let mut state = ConcurrentState::default();
+        state
+            .high_priority
+            .push_back(WorkItem::WorkerFunction(AlwaysMut::new(Box::new(|_| {
+                Ok(())
+            }))));
+        assert!(state.has_transaction_untraceable_fibers());
+        state.high_priority.clear();
+        assert!(!state.has_transaction_untraceable_fibers());
     }
 }

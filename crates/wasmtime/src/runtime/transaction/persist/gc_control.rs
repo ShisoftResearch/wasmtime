@@ -1,7 +1,8 @@
 //! Structural codec for flat control batches, not recovery or trim authority.
 //!
 //! A decoded/closed batch proves framing and SHA-256 integrity only. Its producer
-//! must establish complete cumulative capture, real committed GCRL2 provenance,
+//! must establish complete cumulative capture, committed GCRL2 provenance or
+//! selected-format GCIP1 in-place survivor evidence,
 //! pinned layouts, resolved undo, and reserved old/new overlap before sealing.
 //! No ordinary publication is converted to a certificate here. Root versions
 //! and empty replacements survive verbatim; there is no persisted object index.
@@ -29,9 +30,21 @@ pub(crate) use endpoints::{
     MaintenanceReplacement, MaintenanceResume,
 };
 
-const SEAL_MAGIC: &[u8; 8] = b"GCSL0004";
-const CARRIER_MAGIC: &[u8; 8] = b"GCCR0004";
-const DIGEST_DOMAIN: &[u8] = b"wasmtime-transaction-control-closure-v4\0";
+const SEAL_MAGIC: &[u8; 8] = if cfg!(feature = "transaction-address-offset") {
+    b"GCSL0005"
+} else {
+    b"GCSL0004"
+};
+const CARRIER_MAGIC: &[u8; 8] = if cfg!(feature = "transaction-address-offset") {
+    b"GCCR0005"
+} else {
+    b"GCCR0004"
+};
+const DIGEST_DOMAIN: &[u8] = if cfg!(feature = "transaction-address-offset") {
+    b"wasmtime-transaction-control-closure-v5-in-place\0"
+} else {
+    b"wasmtime-transaction-control-closure-v4\0"
+};
 const COMMON_BYTES: usize = 48;
 const CARRIER_BYTES: usize = COMMON_BYTES + 16;
 pub(crate) const CONTROL_CLASS_COUNT: usize = 7;
@@ -623,8 +636,8 @@ impl ControlFloors {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum ControlPayload {
-    /// Exact existing bytes. Decode validates GCRL2 shape, NOT its prior LP or
-    /// body readback; those must be established by the writer/semantic reader.
+    /// Compile-selected survivor bytes: GCRL2 copy or GCIP1 in-place witness.
+    /// Framing alone grants neither commitment nor physical body validation.
     Copy([u8; GcCopyCertificate::ENCODED_LEN]),
     Global {
         instance: Option<u32>,

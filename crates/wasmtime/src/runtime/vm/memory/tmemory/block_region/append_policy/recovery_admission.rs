@@ -96,12 +96,27 @@ pub(crate) fn restore_control_cohort(
     let mut policies = Vec::new();
     let mut maps = Vec::new();
     let mut revisions = Vec::new();
+    #[cfg(feature = "transaction-address-offset")]
+    let mut unsealed_witnesses = Vec::new();
     for (position, &region) in order.iter().enumerate() {
         let state = &states[position];
         ensure!(
             state.scope.is_none_or(|scope| scope == scopes[region]),
             "recovery writer scope changed"
         );
+        #[cfg(feature = "transaction-address-offset")]
+        unsealed_witnesses.push(if selected.is_none() && writers.len() == 1 {
+            Some(reader.with_region_view(region as u32, |view| {
+                UnsealedRecoveryWitness::capture(
+                    view,
+                    &slots[region].backing,
+                    scopes[region],
+                    state.revision,
+                )
+            })?)
+        } else {
+            None
+        });
         match &selected {
             Some(selected) => {
                 let unchanged = if let Some(old) = &state.policy {
@@ -181,6 +196,10 @@ pub(crate) fn restore_control_cohort(
         state.revision = revision;
         state.authority_required = selected.is_some();
         state.unsealed_verified = selected.is_none();
+        #[cfg(feature = "transaction-address-offset")]
+        {
+            state.unsealed_recovery = unsealed_witnesses[position].take();
+        }
     }
     drop(native_states);
     drop(states);

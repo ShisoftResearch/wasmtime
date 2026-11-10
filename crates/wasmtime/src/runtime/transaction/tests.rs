@@ -58,6 +58,145 @@ use super::*;
 use crate::AsContextMut;
 use crate::runtime::store::AsStoreOpaque;
 use alloc::sync::Arc;
+use wasmtime_environ::TransactionRefBits;
+
+// ObjectTable's allocator owns native volatile handles; the selected ABI wraps
+// those handles explicitly, while persistent references resolve through State.
+fn transaction_volatile_ref_for_test(handle: u32) -> TransactionRefBits {
+    #[cfg(feature = "transaction-address-offset")]
+    {
+        super::direct_address::DirectRef::Volatile(handle)
+            .as_raw()
+            .unwrap()
+    }
+    #[cfg(not(feature = "transaction-address-offset"))]
+    {
+        handle
+    }
+}
+
+fn native_volatile_handle_for_test(raw: TransactionRefBits) -> u32 {
+    #[cfg(feature = "transaction-address-offset")]
+    {
+        match super::direct_address::DirectRef::decode(raw).unwrap() {
+            super::direct_address::DirectRef::Volatile(handle) => handle,
+            other => panic!("expected a volatile reference fixture, got {other:?}"),
+        }
+    }
+    #[cfg(not(feature = "transaction-address-offset"))]
+    {
+        raw
+    }
+}
+
+#[test]
+fn typed_snapshot_roots_share_object_identity_with_wide_externalized_inner() {
+    let _cleanup = clear_current_thread_transaction_on_drop_for_test();
+    let mut state = TransactionState::default();
+    let mut objects = ObjectTable::default();
+    state.begin().unwrap();
+    let local = state
+        .allocate_transaction_local_struct(vec![ObjectValue::I32(17)], None)
+        .unwrap();
+    let raw = state
+        .transaction_ref_handle_for_object_id_avoiding(&mut objects, local, |_| false)
+        .unwrap();
+    #[cfg(feature = "transaction-address-offset")]
+    assert!(raw > u64::from(u32::MAX));
+    state.stage_global(0, GlobalSnapshot::TxnRef(raw)).unwrap();
+    state
+        .stage_global(
+            1,
+            GlobalSnapshot::ExternalizedRef {
+                wrapper: 0x1234,
+                inner: raw,
+            },
+        )
+        .unwrap();
+    state
+        .stage_table_element_owned(None, 0, 0, TableElementSnapshot::TxnRef(raw))
+        .unwrap();
+    state
+        .promote_persistent_references_before_commit(&mut objects)
+        .unwrap();
+    let promoted = state.promoted_object_for_test(local).unwrap();
+    let delta = state.staged_persistent_root_delta(&objects).unwrap();
+    assert_eq!(delta.roots.len(), 3);
+    assert!(
+        delta
+            .roots
+            .values()
+            .all(|roots| *roots == object_set([promoted]))
+    );
+    let gc_delta = state.persistent_gc_commit_delta(&objects, &[]).unwrap();
+    assert_eq!(gc_delta.new_roots, object_set([promoted]));
+    state.abort_allocated_objects(&mut objects).unwrap();
+}
+
+#[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
+#[test]
+fn direct_extern_history_pins_bridge_until_mvcc_snapshot_finishes() -> Result<()> {
+    let runtime = TransactionRegionRuntime::new_for_test();
+    let visibility = runtime.visibility();
+    let mut store = crate::Store::<()>::default();
+    store.set_transaction_region_runtime_for_test(runtime);
+    let raw = {
+        let mut scope = crate::RootScope::new(&mut store);
+        let reference = crate::ExternRef::new(&mut scope, 197u32)?;
+        let _durable =
+            crate::TransactionExternRef::new_durable(&mut scope, reference, 0x4558, 197)?;
+        let opaque = scope.as_context_mut().0;
+        let _bridge_scope = opaque.transaction_enter_extern_scope();
+        opaque.transaction_extern_handle(reference)?
+    };
+    let granule = GranuleId::TTable {
+        instance: Some(0),
+        table_index: 0,
+        granule_index: 0,
+    };
+    let before = TableGranuleSnapshot::new(vec![TableElementSnapshot::TxnRef(raw)])?;
+    let after = TableGranuleSnapshot::new(vec![TableElementSnapshot::TxnRef(0)])?;
+    let (commit, mut pending) = visibility.runtime().begin_pending_commit()?;
+    let mut prepare = visibility.runtime().begin_prepare(commit)?;
+    prepare.prepare_table(granule, || Ok(before.clone()), before.clone())?;
+    drop(prepare);
+    pending.publish()?;
+    let snapshot = visibility.begin_snapshot()?;
+    let (commit, mut pending) = visibility.runtime().begin_pending_commit()?;
+    let mut prepare = visibility.runtime().begin_prepare(commit)?;
+    prepare.prepare_table(granule, || panic!("table baseline already exists"), after)?;
+    drop(prepare);
+    pending.publish()?;
+
+    // No physical Store slot or transaction root cell owns this bridge now;
+    // only the registered snapshot can still read its historical table value.
+    store.as_context_mut().0.prune_direct_extern_roots()?;
+    assert_eq!(
+        store
+            .as_context_mut()
+            .0
+            .transaction_extern_root_count_for_test(),
+        1
+    );
+    assert_eq!(
+        visibility.runtime().read_table(
+            SelectedTransactionVisibility::snapshot_timestamp(&snapshot),
+            granule,
+            || panic!("table history already exists"),
+        )?,
+        before
+    );
+    visibility.finish_snapshot(snapshot)?;
+    store.as_context_mut().0.prune_direct_extern_roots()?;
+    assert_eq!(
+        store
+            .as_context_mut()
+            .0
+            .transaction_extern_root_count_for_test(),
+        0
+    );
+    Ok(())
+}
 
 #[test]
 fn transaction_gc_host_roots_deduplicate_and_expire_without_resurrection() {
@@ -7188,12 +7327,20 @@ fn mvcc_imported_table_startup_publishes_without_overwriting_older_snapshots() {
                 || bail!("the historical table version must already exist"),
             )
             .unwrap();
+        let immediate = |value| {
+            let raw = ObjectTable::encode_raw_i31_ref(value);
+            #[cfg(feature = "transaction-address-offset")]
+            {
+                TableElementSnapshot::TxnRef(raw)
+            }
+            #[cfg(not(feature = "transaction-address-offset"))]
+            {
+                TableElementSnapshot::GcRef(u32::try_from(raw).unwrap())
+            }
+        };
         assert_eq!(
             historical.into_elements(),
-            vec![
-                TableElementSnapshot::GcRef(ObjectTable::encode_raw_i31_ref(42) as u32),
-                TableElementSnapshot::GcRef(ObjectTable::encode_raw_i31_ref(sibling) as u32),
-            ]
+            vec![immediate(42), immediate(sibling)]
         );
         visibility.finish_snapshot(snapshot).unwrap();
     }
@@ -8394,17 +8541,19 @@ fn active_startup_root_reentrant_harness(
                         .0
                         .transaction_state()
                         .staged_global_owned(Some(instance_id), 0),
-                    Some(GlobalSnapshot::GcRef(handle)) if handle != 0
+                    Some(GlobalSnapshot::TxnRef(handle)) if handle != 0
                 ));
                 for element_index in [0_u64, 1, 2] {
-                    assert!(matches!(
-                        caller.store.0.transaction_state().staged_table_element_owned(
-                            Some(instance_id),
-                            0,
-                            element_index,
-                        ),
-                        Some(TableElementSnapshot::GcRef(handle)) if handle != 0
-                    ));
+                    assert!(match caller
+                        .store
+                        .0
+                        .transaction_state()
+                        .staged_table_element_owned(Some(instance_id), 0, element_index,)
+                    {
+                        Some(TableElementSnapshot::GcRef(raw)) => raw != 0,
+                        Some(TableElementSnapshot::TxnRef(raw)) => raw != 0,
+                        _ => false,
+                    });
                 }
                 assert!(
                     caller
@@ -15686,7 +15835,10 @@ fn tref_cast_acquires_object_permission_for_transaction_handles() {
 
     assert!(
         state
-            .acquire_tref_read_for_transaction_ref_handle(&mut objects, struct_handle)
+            .acquire_tref_read_for_transaction_ref_handle(
+                &mut objects,
+                transaction_volatile_ref_for_test(struct_handle)
+            )
             .unwrap()
     );
     assert!(state.owns_object_read(struct_object));
@@ -15694,7 +15846,10 @@ fn tref_cast_acquires_object_permission_for_transaction_handles() {
 
     assert!(
         state
-            .acquire_tref_write_for_transaction_ref_handle(&mut objects, array_handle)
+            .acquire_tref_write_for_transaction_ref_handle(
+                &mut objects,
+                transaction_volatile_ref_for_test(array_handle)
+            )
             .unwrap()
     );
     assert!(state.owns_object_read(array_object));
@@ -15780,7 +15935,10 @@ fn object_payload_access_requires_prior_tref_permission() {
     );
 
     state
-        .acquire_tref_read_for_transaction_ref_handle(&mut objects, handle)
+        .acquire_tref_read_for_transaction_ref_handle(
+            &mut objects,
+            transaction_volatile_ref_for_test(handle),
+        )
         .unwrap();
     assert_eq!(
         state.read_struct_field(&mut objects, object, 0).unwrap(),
@@ -15797,7 +15955,10 @@ fn object_payload_access_requires_prior_tref_permission() {
     );
 
     state
-        .acquire_tref_write_for_transaction_ref_handle(&mut objects, handle)
+        .acquire_tref_write_for_transaction_ref_handle(
+            &mut objects,
+            transaction_volatile_ref_for_test(handle),
+        )
         .unwrap();
     state
         .stage_struct_field(&mut objects, object, 0, ObjectValue::I32(8))
@@ -23414,7 +23575,7 @@ fn transaction_local_object_allocation_is_isolated_until_commit() {
     );
     assert!(
         objects
-            .known_object_id_for_transaction_ref_handle(handle)
+            .known_object_id_for_transaction_ref_handle(native_volatile_handle_for_test(handle))
             .is_none()
     );
 
@@ -23431,7 +23592,7 @@ fn transaction_local_object_allocation_is_isolated_until_commit() {
     assert_eq!(objects.live_count(), 0);
     assert!(
         objects
-            .known_object_id_for_transaction_ref_handle(handle)
+            .known_object_id_for_transaction_ref_handle(native_volatile_handle_for_test(handle))
             .is_none()
     );
     assert_eq!(
@@ -23471,7 +23632,7 @@ fn transaction_local_commit_persists_only_root_reachable_graph() {
         .unwrap();
 
     state
-        .stage_global_owned(None, 0, GlobalSnapshot::GcRef(root_handle))
+        .stage_global_owned(None, 0, GlobalSnapshot::TxnRef(root_handle))
         .unwrap();
 
     assert!(
@@ -23482,10 +23643,10 @@ fn transaction_local_commit_persists_only_root_reachable_graph() {
     assert!(state.commit_object_payloads(&mut objects).unwrap());
 
     let promoted_child = objects
-        .object_id_for_transaction_ref_handle(child_handle)
+        .object_id_for_transaction_ref_handle(native_volatile_handle_for_test(child_handle))
         .unwrap();
     let promoted_root = objects
-        .object_id_for_transaction_ref_handle(root_handle)
+        .object_id_for_transaction_ref_handle(native_volatile_handle_for_test(root_handle))
         .unwrap();
     assert!(objects.is_persistent(promoted_child).unwrap());
     assert!(objects.is_persistent(promoted_root).unwrap());
@@ -23515,7 +23676,9 @@ fn transaction_local_commit_persists_only_root_reachable_graph() {
     );
     assert!(
         objects
-            .known_object_id_for_transaction_ref_handle(unreachable_handle)
+            .known_object_id_for_transaction_ref_handle(native_volatile_handle_for_test(
+                unreachable_handle
+            ))
             .is_none()
     );
 
@@ -23551,7 +23714,7 @@ fn transaction_local_object_promotion_rebinds_handle_to_promoted_object() {
         .transaction_ref_handle_for_object_id_avoiding(&mut objects, local, |_| false)
         .unwrap();
     state
-        .stage_global_owned(None, 0, GlobalSnapshot::GcRef(handle))
+        .stage_global_owned(None, 0, GlobalSnapshot::TxnRef(handle))
         .unwrap();
 
     let promoted = state
@@ -23565,7 +23728,7 @@ fn transaction_local_object_promotion_rebinds_handle_to_promoted_object() {
     );
     assert_eq!(
         objects
-            .object_id_for_transaction_ref_handle(handle)
+            .object_id_for_transaction_ref_handle(native_volatile_handle_for_test(handle))
             .unwrap(),
         promoted
     );
@@ -23603,7 +23766,7 @@ fn transaction_local_struct_commit_preserves_runtime_type_and_rebinds_handle() {
         .transaction_ref_handle_for_object_id_avoiding(&mut objects, local, |_| false)
         .unwrap();
     state
-        .stage_global_owned(None, 0, GlobalSnapshot::GcRef(handle))
+        .stage_global_owned(None, 0, GlobalSnapshot::TxnRef(handle))
         .unwrap();
 
     assert!(
@@ -23623,7 +23786,7 @@ fn transaction_local_struct_commit_preserves_runtime_type_and_rebinds_handle() {
 
     assert_eq!(
         objects
-            .object_id_for_transaction_ref_handle(handle)
+            .object_id_for_transaction_ref_handle(native_volatile_handle_for_test(handle))
             .unwrap(),
         promoted
     );
@@ -23654,7 +23817,7 @@ fn transaction_local_array_commit_preserves_runtime_type_and_rebinds_handle() {
         .transaction_ref_handle_for_object_id_avoiding(&mut objects, local, |_| false)
         .unwrap();
     state
-        .stage_global_owned(None, 0, GlobalSnapshot::GcRef(handle))
+        .stage_global_owned(None, 0, GlobalSnapshot::TxnRef(handle))
         .unwrap();
 
     assert!(
@@ -23674,7 +23837,7 @@ fn transaction_local_array_commit_preserves_runtime_type_and_rebinds_handle() {
 
     assert_eq!(
         objects
-            .object_id_for_transaction_ref_handle(handle)
+            .object_id_for_transaction_ref_handle(native_volatile_handle_for_test(handle))
             .unwrap(),
         promoted
     );
@@ -23735,14 +23898,16 @@ fn transaction_escape_retention_preserves_only_live_cyclic_array_graphs() {
         assert_eq!(objects.live_count(), 2);
         assert!(
             objects
-                .known_object_id_for_transaction_ref_handle(garbage_handle)
+                .known_object_id_for_transaction_ref_handle(native_volatile_handle_for_test(
+                    garbage_handle
+                ))
                 .is_none()
         );
         let retained_parent = objects
-            .object_id_for_transaction_ref_handle(parent_handle)
+            .object_id_for_transaction_ref_handle(native_volatile_handle_for_test(parent_handle))
             .unwrap();
         let retained_array = objects
-            .object_id_for_transaction_ref_handle(array_handle)
+            .object_id_for_transaction_ref_handle(native_volatile_handle_for_test(array_handle))
             .unwrap();
         assert!(
             objects
@@ -23759,12 +23924,16 @@ fn transaction_escape_retention_preserves_only_live_cyclic_array_graphs() {
             assert_eq!(objects.live_count(), 0);
             assert!(
                 objects
-                    .known_object_id_for_transaction_ref_handle(parent_handle)
+                    .known_object_id_for_transaction_ref_handle(native_volatile_handle_for_test(
+                        parent_handle
+                    ))
                     .is_none()
             );
             assert!(
                 objects
-                    .known_object_id_for_transaction_ref_handle(array_handle)
+                    .known_object_id_for_transaction_ref_handle(native_volatile_handle_for_test(
+                        array_handle
+                    ))
                     .is_none()
             );
             continue;
@@ -23791,7 +23960,7 @@ fn transaction_escape_retention_preserves_only_live_cyclic_array_graphs() {
         );
         state.begin().unwrap();
         state
-            .stage_global_owned(None, 0, GlobalSnapshot::GcRef(parent_handle))
+            .stage_global_owned(None, 0, GlobalSnapshot::TxnRef(parent_handle))
             .unwrap();
         state
             .promote_persistent_references_before_commit(&mut objects)
@@ -23808,13 +23977,15 @@ fn transaction_escape_retention_preserves_only_live_cyclic_array_graphs() {
         assert!(objects.is_persistent(retained_array).unwrap());
         assert_eq!(
             objects
-                .object_id_for_transaction_ref_handle(parent_handle)
+                .object_id_for_transaction_ref_handle(native_volatile_handle_for_test(
+                    parent_handle
+                ))
                 .unwrap(),
             retained_parent
         );
         assert_eq!(
             objects
-                .object_id_for_transaction_ref_handle(array_handle)
+                .object_id_for_transaction_ref_handle(native_volatile_handle_for_test(array_handle))
                 .unwrap(),
             retained_array
         );
@@ -23844,7 +24015,7 @@ fn transaction_local_object_promotion_preserves_cycles() {
         .unwrap();
 
     state
-        .stage_global_owned(None, 0, GlobalSnapshot::GcRef(left_handle))
+        .stage_global_owned(None, 0, GlobalSnapshot::TxnRef(left_handle))
         .unwrap();
 
     assert!(
@@ -23855,10 +24026,10 @@ fn transaction_local_object_promotion_preserves_cycles() {
     assert!(state.commit_object_payloads(&mut objects).unwrap());
 
     let promoted_left = objects
-        .object_id_for_transaction_ref_handle(left_handle)
+        .object_id_for_transaction_ref_handle(native_volatile_handle_for_test(left_handle))
         .unwrap();
     let promoted_right = objects
-        .object_id_for_transaction_ref_handle(right_handle)
+        .object_id_for_transaction_ref_handle(native_volatile_handle_for_test(right_handle))
         .unwrap();
     assert_eq!(objects.live_count(), 2);
     assert_eq!(
@@ -23910,7 +24081,7 @@ fn transaction_local_objects_materialize_across_workspace_switches() {
         .materialize_transaction_local_objects_for_workspace_switch(&mut objects)
         .unwrap();
     let shared_argument = objects
-        .object_id_for_transaction_ref_handle(argument_handle)
+        .object_id_for_transaction_ref_handle(native_volatile_handle_for_test(argument_handle))
         .unwrap();
     assert!(!objects.is_persistent(shared_argument).unwrap());
     assert_eq!(
@@ -23987,7 +24158,7 @@ fn transaction_materialized_promotion_preserves_shared_graph_identity() {
         .materialize_transaction_local_objects_for_workspace_switch(&mut objects)
         .unwrap();
     let volatile = objects
-        .object_id_for_transaction_ref_handle(handle)
+        .object_id_for_transaction_ref_handle(native_volatile_handle_for_test(handle))
         .unwrap();
     assert!(!objects.is_persistent(volatile).unwrap());
 
@@ -24003,13 +24174,13 @@ fn transaction_materialized_promotion_preserves_shared_graph_identity() {
         .materialize_transaction_local_objects_for_workspace_switch(&mut objects)
         .unwrap();
     let shared_container = objects
-        .object_id_for_transaction_ref_handle(container_handle)
+        .object_id_for_transaction_ref_handle(native_volatile_handle_for_test(container_handle))
         .unwrap();
     state.restore_transaction(None).unwrap();
 
     state.restore_transaction(Some(owner)).unwrap();
     state
-        .stage_global_owned(None, 0, GlobalSnapshot::GcRef(handle))
+        .stage_global_owned(None, 0, GlobalSnapshot::TxnRef(handle))
         .unwrap();
     assert!(
         state
@@ -24022,7 +24193,7 @@ fn transaction_materialized_promotion_preserves_shared_graph_identity() {
 
     assert_eq!(
         objects
-            .object_id_for_transaction_ref_handle(handle)
+            .object_id_for_transaction_ref_handle(native_volatile_handle_for_test(handle))
             .unwrap(),
         persistent,
         "the original raw handle must retain the promoted object's identity"
@@ -24089,10 +24260,10 @@ fn transaction_materialized_promotion_publication_failure_keeps_volatile_identit
         .materialize_transaction_local_objects_for_workspace_switch(&mut objects)
         .unwrap();
     let volatile = objects
-        .object_id_for_transaction_ref_handle(handle)
+        .object_id_for_transaction_ref_handle(native_volatile_handle_for_test(handle))
         .unwrap();
     state
-        .stage_global_owned(None, 0, GlobalSnapshot::GcRef(handle))
+        .stage_global_owned(None, 0, GlobalSnapshot::TxnRef(handle))
         .unwrap();
     state
         .promote_persistent_references_before_commit(&mut objects)
@@ -24111,7 +24282,7 @@ fn transaction_materialized_promotion_publication_failure_keeps_volatile_identit
     assert!(!objects.is_persistent(volatile).unwrap());
     assert_eq!(
         objects
-            .object_id_for_transaction_ref_handle(handle)
+            .object_id_for_transaction_ref_handle(native_volatile_handle_for_test(handle))
             .unwrap(),
         volatile
     );
@@ -24157,7 +24328,8 @@ fn unchanged_materialized_publication_preserves_suspended_reader_version() -> Re
     let handle =
         state.transaction_ref_handle_for_object_id_avoiding(&mut objects, local, |_| false)?;
     state.materialize_transaction_local_objects_for_workspace_switch(&mut objects)?;
-    let shared = objects.object_id_for_transaction_ref_handle(handle)?;
+    let shared =
+        objects.object_id_for_transaction_ref_handle(native_volatile_handle_for_test(handle))?;
     let granule = objects.granule_id(shared)?;
     let payload_version = state.current_object_version_for_granule(granule, &objects)?;
     assert_eq!(runtime.persistent_object_directory_version(shared)?, 0);
@@ -24172,7 +24344,7 @@ fn unchanged_materialized_publication_preserves_suspended_reader_version() -> Re
     state.restore_transaction(None)?;
 
     state.restore_transaction(Some(owner))?;
-    state.stage_global_owned(None, 0, GlobalSnapshot::GcRef(handle))?;
+    state.stage_global_owned(None, 0, GlobalSnapshot::TxnRef(handle))?;
     commit_active_file_backed_publications_for_test(51, &mut objects, &mut state)?;
     assert!(objects.is_persistent(shared)?);
     assert!(runtime.persistent_object_directory_version(shared)? > 0);
@@ -24225,7 +24397,8 @@ fn changed_materialized_publication_invalidates_suspended_reader_version() -> Re
     let handle =
         state.transaction_ref_handle_for_object_id_avoiding(&mut objects, local, |_| false)?;
     state.materialize_transaction_local_objects_for_workspace_switch(&mut objects)?;
-    let shared = objects.object_id_for_transaction_ref_handle(handle)?;
+    let shared =
+        objects.object_id_for_transaction_ref_handle(native_volatile_handle_for_test(handle))?;
     state.restore_transaction(None)?;
 
     state.enter_transaction(observer)?;
@@ -24235,7 +24408,7 @@ fn changed_materialized_publication_invalidates_suspended_reader_version() -> Re
     state.restore_transaction(Some(owner))?;
     state.acquire_tref_write_for_transaction_ref_handle(&mut objects, handle)?;
     state.stage_struct_field(&mut objects, shared, 0, ObjectValue::I32(17))?;
-    state.stage_global_owned(None, 0, GlobalSnapshot::GcRef(handle))?;
+    state.stage_global_owned(None, 0, GlobalSnapshot::TxnRef(handle))?;
     commit_active_file_backed_publications_for_test(57, &mut objects, &mut state)?;
 
     state.restore_transaction(Some(observer))?;
@@ -24262,7 +24435,8 @@ fn unchanged_local_materialized_publication_preserves_suspended_reader_version()
     let handle =
         state.transaction_ref_handle_for_object_id_avoiding(&mut objects, local, |_| false)?;
     state.materialize_transaction_local_objects_for_workspace_switch(&mut objects)?;
-    let shared = objects.object_id_for_transaction_ref_handle(handle)?;
+    let shared =
+        objects.object_id_for_transaction_ref_handle(native_volatile_handle_for_test(handle))?;
     state.restore_transaction(None)?;
 
     state.enter_transaction(observer)?;
@@ -24270,7 +24444,7 @@ fn unchanged_local_materialized_publication_preserves_suspended_reader_version()
     state.restore_transaction(None)?;
 
     state.restore_transaction(Some(owner))?;
-    state.stage_global_owned(None, 0, GlobalSnapshot::GcRef(handle))?;
+    state.stage_global_owned(None, 0, GlobalSnapshot::TxnRef(handle))?;
     state.promote_persistent_references_before_commit(&mut objects)?;
     state.commit_object_payloads(&mut objects)?;
     let root_delta = state.staged_persistent_root_delta_for_test(&objects)?;
@@ -24387,10 +24561,10 @@ fn transaction_local_materialization_remaps_cycles_and_preserves_conflicts() {
         .materialize_transaction_local_objects_for_workspace_switch(&mut objects)
         .unwrap();
     let shared_left = objects
-        .object_id_for_transaction_ref_handle(left_handle)
+        .object_id_for_transaction_ref_handle(native_volatile_handle_for_test(left_handle))
         .unwrap();
     let shared_right = objects
-        .object_id_for_transaction_ref_handle(right_handle)
+        .object_id_for_transaction_ref_handle(native_volatile_handle_for_test(right_handle))
         .unwrap();
     assert_eq!(
         state
@@ -24591,7 +24765,9 @@ fn transaction_materialization_rolls_back_association_after_acquisition_failure(
     assert!(error.to_string().contains("transaction write conflict"));
     assert_eq!(contender_objects.live_count(), 0);
     assert_eq!(
-        contender_objects.known_object_id_for_transaction_ref_handle(contender_handle),
+        contender_objects.known_object_id_for_transaction_ref_handle(
+            native_volatile_handle_for_test(contender_handle)
+        ),
         None,
         "failed materialization must remove its raw-handle association"
     );
@@ -24604,7 +24780,9 @@ fn transaction_materialization_rolls_back_association_after_acquisition_failure(
         .expect("materialization must be retryable after its conflicting owner exits");
     assert!(
         contender_objects
-            .known_object_id_for_transaction_ref_handle(contender_handle)
+            .known_object_id_for_transaction_ref_handle(native_volatile_handle_for_test(
+                contender_handle
+            ))
             .is_some()
     );
     contender
@@ -24638,7 +24816,7 @@ fn transaction_local_object_abort_discards_without_shared_object_cleanup() {
     assert_eq!(objects.live_count(), 0);
     assert!(
         objects
-            .object_id_for_transaction_ref_handle(handle)
+            .object_id_for_transaction_ref_handle(native_volatile_handle_for_test(handle))
             .is_err()
     );
     assert_eq!(state.allocated_object_count_for_test(), 0);
@@ -24657,7 +24835,7 @@ fn transaction_local_handles_are_not_reused_after_abort() {
         .transaction_ref_handle_for_object_id_avoiding(&mut objects, first, |_| false)
         .unwrap();
     state.abort().unwrap();
-    objects.next_transaction_ref_handle = first_handle;
+    objects.next_transaction_ref_handle = native_volatile_handle_for_test(first_handle);
 
     state.begin().unwrap();
     let second = state
@@ -24669,8 +24847,8 @@ fn transaction_local_handles_are_not_reused_after_abort() {
 
     assert_ne!(first_handle, second_handle);
     assert_eq!(
-        second_handle,
-        first_handle
+        native_volatile_handle_for_test(second_handle),
+        native_volatile_handle_for_test(first_handle)
             .checked_add(super::object_value::TRANSACTION_OBJECT_REF_HANDLE_STEP)
             .unwrap_or(super::object_value::TRANSACTION_OBJECT_REF_HANDLE_STEP)
     );
@@ -24695,7 +24873,7 @@ fn transaction_local_promoted_handles_are_not_reused_after_pre_lp_abort() {
         .transaction_ref_handle_for_object_id_avoiding(&mut objects, local, |_| false)
         .unwrap();
     state
-        .stage_global_owned(None, 0, GlobalSnapshot::GcRef(handle))
+        .stage_global_owned(None, 0, GlobalSnapshot::TxnRef(handle))
         .unwrap();
 
     let promoted = state
@@ -24709,7 +24887,7 @@ fn transaction_local_promoted_handles_are_not_reused_after_pre_lp_abort() {
     );
     assert_eq!(
         objects
-            .object_id_for_transaction_ref_handle(handle)
+            .object_id_for_transaction_ref_handle(native_volatile_handle_for_test(handle))
             .unwrap(),
         promoted
     );
@@ -24731,13 +24909,13 @@ fn transaction_local_promoted_handles_are_not_reused_after_pre_lp_abort() {
     );
     assert!(
         objects
-            .object_id_for_transaction_ref_handle(handle)
+            .object_id_for_transaction_ref_handle(native_volatile_handle_for_test(handle))
             .is_err()
     );
 
     let bridge_target = objects.allocate_struct(vec![ObjectValue::I32(2)]).unwrap();
     let error = objects
-        .ensure_live_gc_ref_bridge_available(handle, "struct")
+        .ensure_live_gc_ref_bridge_available(native_volatile_handle_for_test(handle), "struct")
         .unwrap_err();
     assert!(
         error.to_string().contains(
@@ -24745,7 +24923,10 @@ fn transaction_local_promoted_handles_are_not_reused_after_pre_lp_abort() {
         )
     );
     let error = objects
-        .associate_live_gc_ref_for_transaction_bridge(handle, bridge_target)
+        .associate_live_gc_ref_for_transaction_bridge(
+            native_volatile_handle_for_test(handle),
+            bridge_target,
+        )
         .unwrap_err();
     assert!(
         error.to_string().contains(
@@ -24753,7 +24934,7 @@ fn transaction_local_promoted_handles_are_not_reused_after_pre_lp_abort() {
         )
     );
 
-    objects.next_transaction_ref_handle = handle;
+    objects.next_transaction_ref_handle = native_volatile_handle_for_test(handle);
 
     state.begin().unwrap();
     let second = state
@@ -24765,8 +24946,8 @@ fn transaction_local_promoted_handles_are_not_reused_after_pre_lp_abort() {
 
     assert_ne!(second_handle, handle);
     assert_eq!(
-        second_handle,
-        handle
+        native_volatile_handle_for_test(second_handle),
+        native_volatile_handle_for_test(handle)
             .checked_add(super::object_value::TRANSACTION_OBJECT_REF_HANDLE_STEP)
             .unwrap_or(super::object_value::TRANSACTION_OBJECT_REF_HANDLE_STEP)
     );
@@ -24789,7 +24970,7 @@ fn transaction_local_reserved_handles_block_live_gc_bridge_registration() {
     let bridge_target = objects.allocate_struct(vec![ObjectValue::I32(2)]).unwrap();
 
     let error = objects
-        .ensure_live_gc_ref_bridge_available(handle, "struct")
+        .ensure_live_gc_ref_bridge_available(native_volatile_handle_for_test(handle), "struct")
         .unwrap_err();
     assert!(
         error.to_string().contains(
@@ -24797,7 +24978,10 @@ fn transaction_local_reserved_handles_block_live_gc_bridge_registration() {
         )
     );
     let error = objects
-        .associate_live_gc_ref_for_transaction_bridge(handle, bridge_target)
+        .associate_live_gc_ref_for_transaction_bridge(
+            native_volatile_handle_for_test(handle),
+            bridge_target,
+        )
         .unwrap_err();
     assert!(
         error.to_string().contains(
@@ -24810,7 +24994,7 @@ fn transaction_local_reserved_handles_block_live_gc_bridge_registration() {
     state.abort().unwrap();
 
     let error = objects
-        .ensure_live_gc_ref_bridge_available(handle, "struct")
+        .ensure_live_gc_ref_bridge_available(native_volatile_handle_for_test(handle), "struct")
         .unwrap_err();
     assert!(
         error.to_string().contains(
@@ -24818,7 +25002,10 @@ fn transaction_local_reserved_handles_block_live_gc_bridge_registration() {
         )
     );
     let error = objects
-        .associate_live_gc_ref_for_transaction_bridge(handle, bridge_target)
+        .associate_live_gc_ref_for_transaction_bridge(
+            native_volatile_handle_for_test(handle),
+            bridge_target,
+        )
         .unwrap_err();
     assert!(
         error.to_string().contains(
@@ -26948,14 +27135,16 @@ mod persistent_promotion_commit {
         let root = objects
             .allocate_persistent_struct_for_gc_ref(0x737, vec![ObjectValue::I32(77)])
             .unwrap();
-        let handle = objects.transaction_ref_handle_for_object_id(root).unwrap();
+        let handle = transaction_volatile_ref_for_test(
+            objects.transaction_ref_handle_for_object_id(root).unwrap(),
+        );
         let mut state = TransactionState::new_for_test(TransactionId::from_raw(737));
 
         state
-            .stage_global(0, GlobalSnapshot::GcRef(handle))
+            .stage_global(0, GlobalSnapshot::TxnRef(handle))
             .unwrap();
         state
-            .stage_table_element_owned(None, 2, 3, TableElementSnapshot::GcRef(handle))
+            .stage_table_element_owned(None, 2, 3, TableElementSnapshot::TxnRef(handle))
             .unwrap();
 
         assert!(
@@ -27057,7 +27246,10 @@ mod persistent_promotion_commit {
         );
         assert!(
             state
-                .acquire_tref_read_for_transaction_ref_handle(&mut objects, handle)
+                .acquire_tref_read_for_transaction_ref_handle(
+                    &mut objects,
+                    transaction_volatile_ref_for_test(handle)
+                )
                 .unwrap()
         );
         assert!(state.owns_object_read(promoted));
@@ -35082,7 +35274,10 @@ fn transaction_boundary_ti31_result_roundtrips_without_gc() {
     };
     let mut store = crate::Store::new(&engine, ());
     let result_ty = import_ty.result(0).unwrap();
-    let raw = crate::ValRaw::anyref(u32::try_from(ObjectTable::encode_raw_i31_ref(29)).unwrap());
+    let raw = crate::ValRaw::transactionref(
+        wasmtime_environ::TransactionRefBits::try_from(ObjectTable::encode_raw_i31_ref(29))
+            .unwrap(),
+    );
     let value = unsafe { crate::Val::from_raw(&mut store, raw, result_ty) };
     let make = crate::Func::new(&mut store, import_ty, move |_caller, _params, results| {
         results[0] = value;
@@ -36068,9 +36263,7 @@ fn transaction_native_exception_payloads_are_not_gc_pointers() {
             .wasm_exceptions(true)
             .collector(collector);
         let engine = crate::Engine::new(&config).unwrap();
-        let module = transaction_test_module(
-            &engine,
-            r#"
+        let source = r#"
             (module
               (type $s (tstruct (field i32)))
               (tag $error (param (tref null $s)))
@@ -36087,15 +36280,28 @@ fn transaction_native_exception_payloads_are_not_gc_pointers() {
                 (if (result i32) (local.get $null)
                   (then (tref.is_null (local.get $caught)))
                   (else (tref.eq (local.get $caught) (global.get $value))))))
-        "#,
-        );
-        let mut store = crate::Store::new(&engine, ());
-        let instance = crate::Instance::new(&mut store, &module, &[]).unwrap();
-        let run = instance
-            .get_typed_func::<i32, i32>(&mut store, "run")
-            .unwrap();
-        assert_eq!(run.call(&mut store, 0).unwrap(), 1);
-        assert_eq!(run.call(&mut store, 1).unwrap(), 1);
+        "#;
+        #[cfg(feature = "transaction-address-offset")]
+        {
+            let error = crate::Module::new(&engine, source).unwrap_err();
+            assert!(
+                format!("{error:#}")
+                    .contains("native exception payloads require heap root disclosure")
+            );
+            continue;
+        }
+        #[cfg(not(feature = "transaction-address-offset"))]
+        let module = transaction_test_module(&engine, source);
+        #[cfg(not(feature = "transaction-address-offset"))]
+        {
+            let mut store = crate::Store::new(&engine, ());
+            let instance = crate::Instance::new(&mut store, &module, &[]).unwrap();
+            let run = instance
+                .get_typed_func::<i32, i32>(&mut store, "run")
+                .unwrap();
+            assert_eq!(run.call(&mut store, 0).unwrap(), 1);
+            assert_eq!(run.call(&mut store, 1).unwrap(), 1);
+        }
     }
 }
 

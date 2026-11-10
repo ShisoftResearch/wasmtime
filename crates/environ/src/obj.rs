@@ -52,6 +52,14 @@ pub const ELF_WASMTIME_ADDRMAP: &str = ".wasmtime.addrmap";
 /// >=4gb text sections.
 pub const ELF_WASMTIME_STACK_MAP: &str = ".wasmtime.stackmap";
 
+/// Stack maps for explicitly marked 64-bit transaction roots.
+///
+/// This uses the same tables as `ELF_WASMTIME_STACK_MAP`, but bitmap positions
+/// identify eight-byte slots. It is built by `TransactionStackMapSection` and
+/// decoded by `crate::TransactionStackMap`, independently of native GC maps.
+#[cfg(feature = "transaction-address-offset")]
+pub const ELF_WASMTIME_TRANSACTION_STACK_MAP: &str = ".wasmtime.transaction.stackmap";
+
 /// A custom binary-encoded section of wasmtime compilation artifacts which
 /// encodes the ability to map an offset in the text section to the trap code
 /// that it corresponds to.

@@ -9,6 +9,10 @@ use crate::runtime::transaction::persist::gc_control::{
 };
 use std::sync::{Mutex, OnceLock, Weak};
 
+#[cfg(feature = "transaction-address-offset")]
+mod unsealed_recovery;
+#[cfg(feature = "transaction-address-offset")]
+use unsealed_recovery::UnsealedRecoveryWitness;
 mod recovery_admission;
 pub(crate) use recovery_admission::restore_control_cohort;
 
@@ -46,7 +50,8 @@ impl RegionAppendPolicy {
             self.captured(stream).is_some()
                 || (is_application_log_stream(stream) && stream >= self.selected.birth_floor()),
             "append stream {stream:#x} in region {} is neither captured nor an authenticated untrimmed birth (floor {:#x})",
-            self.scope.region, self.selected.birth_floor()
+            self.scope.region,
+            self.selected.birth_floor()
         );
         Ok(())
     }
@@ -326,9 +331,12 @@ struct SharedState {
     active_writers: u64,
     recovery_required: bool,
     authority_required: bool,
-    // Refreshed under the existing storage-operation lock. Any refresh or
-    // control allocation invalidates this shared negative observation.
+    // Refreshed under the storage-operation lock. A refresh must invalidate
+    // this observation or revalidate its exact cold-recovery witness. Control
+    // allocation always invalidates it.
     unsealed_verified: bool,
+    #[cfg(feature = "transaction-address-offset")]
+    unsealed_recovery: Option<UnsealedRecoveryWitness>,
     issuer: Option<Arc<SharedIssuerBinding>>,
 }
 
@@ -618,6 +626,10 @@ impl AppendPolicySlot {
         let mut state = self.lock()?;
         state.unsealed_verified = false;
         state.authority_required |= control_allocation;
+        #[cfg(feature = "transaction-address-offset")]
+        if control_allocation {
+            state.unsealed_recovery = None;
+        }
         Ok(())
     }
     fn writer_state(&self) -> Result<(AppendPolicyRevision, Option<Arc<RegionAppendPolicy>>)> {
@@ -732,7 +744,10 @@ macro_rules! native_policy_accessors {
                 view: &BlockRegionBackendView<'_>,
             ) -> Result<(AppendPolicyRevision, Option<BTreeMap<u32, StreamState>>)> {
                 let slot = self.raw_append_policy_slot()?;
+                #[cfg(not(feature = "transaction-address-offset"))]
                 slot.invalidate_unsealed(false)?;
+                #[cfg(feature = "transaction-address-offset")]
+                slot.refresh_unsealed_observation(&self.view(), view)?;
                 let (revision, policy) = slot.writer_state()?;
                 let states = policy
                     .map(|policy| policy.refresh_states(view))

@@ -295,6 +295,12 @@ impl ObjectCandidate {
         let prefix = view.read(absolute, 56)?;
         let outer = TxDataRecordHeader::from_bytes(&prefix[..24])?;
         let inner = TxObjectHeader::read_from_prefix(&prefix[24..])?;
+        #[cfg(feature = "transaction-address-offset")]
+        ensure!(
+            inner.flags & crate::runtime::transaction::direct_address::DIRECT_OBJECT_RECORD_FLAG
+                != 0,
+            "recovered object uses the old non-direct record format"
+        );
         let (domain, object) = unpack_object_granule_id(selected.logical_id)?;
         ensure!(
             outer.role()? == TxDataRecordRole::TObjectPub

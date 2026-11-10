@@ -6,6 +6,8 @@ use crate::{
     RefType, Rooted, StructRef, V128, ValType, prelude::*,
 };
 use core::ptr;
+#[cfg(feature = "transaction")]
+use wasmtime_environ::TransactionRefBits;
 
 pub use crate::runtime::vm::ValRaw;
 
@@ -66,13 +68,15 @@ impl TransactionRef {
                 Val::TransactionExternRef(ExternRef::_from_raw(store, raw))
             }
             HeapTopType::Any => {
-                let raw = raw.get_anyref();
+                let raw = raw.get_transactionref();
                 let inner = if raw == 0 {
                     TransactionRefInner::Null
                 } else if let Some(reference) = store.transaction_extern_for_handle(raw) {
                     return Val::TransactionExternRef(Some(reference));
                 } else if crate::runtime::transaction::ObjectTable::is_raw_i31_ref(u64::from(raw)) {
-                    TransactionRefInner::I31(raw)
+                    TransactionRefInner::I31(
+                        u32::try_from(raw).expect("canonical transactional i31"),
+                    )
                 } else if store
                     .transaction_state()
                     .known_object_id_for_transaction_ref_handle(
@@ -83,6 +87,9 @@ impl TransactionRef {
                 {
                     TransactionRefInner::Object(store.gc_roots_mut().push_transaction_root(raw))
                 } else {
+                    #[cfg(feature = "transaction-address-offset")]
+                    panic!("invalid or unregistered transactional-any reference: {raw:#x}");
+                    #[cfg(not(feature = "transaction-address-offset"))]
                     return Val::TransactionExternRef(Some(
                         ExternRef::_from_raw(store, raw)
                             .expect("non-object transactional anyref must be an external identity"),
@@ -104,13 +111,13 @@ impl TransactionRef {
         );
         Ok(match self.inner {
             TransactionRefInner::Null => ValRaw::null(),
-            TransactionRefInner::Object(index) => ValRaw::anyref(
+            TransactionRefInner::Object(index) => ValRaw::transactionref(
                 store
                     .gc_roots()
                     .transaction_root_handle(index)
                     .context("transactional reference has been unrooted")?,
             ),
-            TransactionRefInner::I31(raw) => ValRaw::anyref(raw),
+            TransactionRefInner::I31(raw) => ValRaw::transactionref(raw.into()),
         })
     }
 
@@ -174,7 +181,7 @@ impl TransactionRef {
         Ok(self.actual_heap_type(store)?.matches(ref_ty.heap_type()))
     }
 
-    pub(crate) fn object_raw(self, store: &StoreOpaque) -> Option<u32> {
+    pub(crate) fn object_raw(self, store: &StoreOpaque) -> Option<TransactionRefBits> {
         if self.store != Some(store.id()) {
             return None;
         }
@@ -307,7 +314,7 @@ impl TransactionAnyRef {
             TransactionAnyRefInner::Any(reference) => reference.to_raw(store),
             TransactionAnyRefInner::Extern(reference) => {
                 let handle = store.transaction_extern_handle(reference)?;
-                Ok(ValRaw::anyref(handle))
+                Ok(ValRaw::transactionref(handle))
             }
         }
     }
@@ -316,7 +323,7 @@ impl TransactionAnyRef {
         Self::from_val(unsafe {
             TransactionRef::from_raw(
                 store,
-                ValRaw::anyref(raw.get_anyref()),
+                ValRaw::transactionref(raw.get_transactionref()),
                 &RefType::new_transactional(false, HeapType::Any),
             )
         })
@@ -350,7 +357,9 @@ impl OwnedTransactionAnyRef {
                 let mut reference = *reference;
                 if matches!(reference.inner, TransactionRefInner::Object(_)) {
                     reference.inner = TransactionRefInner::Object(
-                        store.gc_roots_mut().push_transaction_root(raw.get_anyref()),
+                        store
+                            .gc_roots_mut()
+                            .push_transaction_root(raw.get_transactionref()),
                     );
                 }
                 Ok(TransactionAnyRef(TransactionAnyRefInner::Any(reference)))
@@ -392,6 +401,12 @@ impl TransactionExternRef {
     /// embedder to call this constructor again with the same `namespace` and
     /// `handle` for the replacement live reference before Wasm reads the
     /// persisted value. The host data on `reference` is preserved.
+    ///
+    /// In direct-offset builds, this registration owns a native root until
+    /// the Store is dropped; collecting temporary transaction bridges does not
+    /// revoke it. An explicit unregister operation is not yet provided.
+    /// Converted extern references in transactional aggregate fields are not
+    /// supported by the direct-offset serializer.
     ///
     /// It is an error to bind one live reference to multiple durable
     /// identities, or multiple live references in the same store to one
@@ -928,10 +943,14 @@ impl Val {
                     Some(reference) if matches!(ref_ty.heap_type().top(), HeapTopType::Any) => {
                         store.transaction_extern_handle(*reference)?
                     }
-                    Some(reference) => reference._to_raw(&mut store)?,
+                    Some(reference) => reference._to_raw(&mut store)?.into(),
                     None => 0,
                 };
-                ValRaw::externref(raw)
+                if matches!(ref_ty.heap_type().top(), HeapTopType::Any) {
+                    ValRaw::transactionref(raw)
+                } else {
+                    ValRaw::externref(u32::try_from(raw).expect("exact texternref fits u32"))
+                }
             }
             Val::TransactionFuncRef(reference) => ValRaw::funcref(match reference {
                 Some(reference) => reference.to_raw_(&mut store),

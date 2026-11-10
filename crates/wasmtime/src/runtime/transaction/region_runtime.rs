@@ -182,6 +182,15 @@ pub(crate) struct PersistentGcRegionPermit {
     runtime: TransactionRegionRuntime,
 }
 
+/// Freezes Store attachment while the caller resolves, publishes and rewrites
+/// direct references. Existing transaction/safepoint admission remains required.
+#[cfg(feature = "transaction-address-offset")]
+#[derive(Debug)]
+#[must_use]
+pub(crate) struct DirectReferenceRelocationGuard {
+    runtime: TransactionRegionRuntime,
+}
+
 /// Owned identity for a resumable exclusive capture. This is not a GC permit:
 /// each operation must still run inside a freshly admitted quiescent GC call.
 /// Keeping the session alive prevents user admission between those calls.
@@ -464,6 +473,8 @@ struct TransactionRegionRuntimeInner {
     file_backed_storage: Mutex<Option<SharedFileBackedStorageConfig>>,
     file_backed_storage_configured: std::sync::atomic::AtomicBool,
     gc_state: Mutex<GcCoordinationState>,
+    #[cfg(feature = "transaction-address-offset")]
+    direct_reference_relocation_changed: std::sync::Condvar,
     persistent_gc_policy: Mutex<Arc<dyn TransactionPersistentGc>>,
     #[cfg(all(
         test,
@@ -569,6 +580,8 @@ struct PersistentObjectReservation {
 struct GcCoordinationState {
     active_user_commits: u32,
     attached_stores: u64,
+    #[cfg(feature = "transaction-address-offset")]
+    direct_reference_relocation_active: bool,
     gc_active: bool,
     durable_gc_pending: bool,
     retained_phase: Option<RetainedGcAdmission>,
@@ -703,6 +716,8 @@ impl Default for TransactionRegionRuntimeInner {
             file_backed_storage: Mutex::new(None),
             file_backed_storage_configured: std::sync::atomic::AtomicBool::new(false),
             gc_state: Mutex::new(GcCoordinationState::default()),
+            #[cfg(feature = "transaction-address-offset")]
+            direct_reference_relocation_changed: std::sync::Condvar::new(),
             persistent_gc_policy: Mutex::new(Arc::new(CurrentStatePersistentGc)),
             #[cfg(all(
                 test,
@@ -1385,6 +1400,29 @@ impl TransactionRegionRuntime {
             .acquire(key)
     }
 
+    /// Pin a direct source while holding real exclusive GC admission. Reading
+    /// also applies to a retained graph; unlike retirement it does not require
+    /// that graph's protection to have been released. The caller must validate
+    /// the backing identity and revalidate generation/framing after pinning.
+    pub(crate) fn acquire_direct_source_lease_for_gc(
+        &self,
+        key: SourceKey,
+        admission: &PersistentGcRegionPermit,
+    ) -> Result<SourceLease> {
+        ensure!(
+            Arc::ptr_eq(&self.0, &admission.runtime.0),
+            "direct source admission belongs to another runtime"
+        );
+        let mut state = self.lock_gc_state()?;
+        ensure!(
+            state.gc_active && state.attached_stores == 1 && state.active_user_commits == 0,
+            "direct source access requires exclusive GC admission"
+        );
+        state
+            .source_leases(&self.0.storage_execution_owner)?
+            .acquire(key)
+    }
+
     /// An intent excludes new overlapping guards before backend retirement or
     /// reuse begins. Uncertain completion quarantines the range, including when
     /// this token is dropped on an error path.
@@ -1616,6 +1654,11 @@ impl TransactionRegionRuntime {
             "foreign pending recovery session"
         );
         let mut admission = self.lock_gc_state()?;
+        #[cfg(feature = "transaction-address-offset")]
+        ensure!(
+            !admission.direct_reference_relocation_active,
+            "pending recovery cannot attach during direct reference relocation"
+        );
         ensure!(
             admission.attached_stores == 0
                 && !admission.gc_active
@@ -1633,8 +1676,50 @@ impl TransactionRegionRuntime {
         })
     }
 
+    /// The returned guard owns admission, never the coordination mutex: callers
+    /// must be able to acquire source leases and publish while holding it.
+    #[cfg(feature = "transaction-address-offset")]
+    pub(crate) fn begin_direct_reference_relocation(
+        &self,
+    ) -> Result<DirectReferenceRelocationGuard> {
+        let mut state = self.lock_gc_state()?;
+        ensure!(
+            state.attached_stores == 1,
+            "direct reference relocation requires exactly one attached Store"
+        );
+        ensure!(
+            !state.direct_reference_relocation_active,
+            "direct reference relocation is already active"
+        );
+        state.direct_reference_relocation_active = true;
+        Ok(DirectReferenceRelocationGuard {
+            runtime: self.clone(),
+        })
+    }
+
+    /// Recheck caller-owned relocation admission without nesting its permit.
+    /// The caller keeps that owned guard alive through the final root write.
+    #[cfg(feature = "transaction-address-offset")]
+    pub(crate) fn ensure_direct_reference_relocation_admitted(&self) -> Result<()> {
+        let state = self.lock_gc_state()?;
+        ensure!(
+            state.direct_reference_relocation_active && state.attached_stores == 1,
+            "direct reference relocation requires active admission and exactly one attached Store"
+        );
+        Ok(())
+    }
+
     pub(super) fn attach_store(&self) -> RegionStoreAttachment {
-        self.0.gc_state.lock().unwrap().attached_stores += 1;
+        let mut state = self.0.gc_state.lock().unwrap();
+        #[cfg(feature = "transaction-address-offset")]
+        {
+            state = self
+                .0
+                .direct_reference_relocation_changed
+                .wait_while(state, |state| state.direct_reference_relocation_active)
+                .unwrap();
+        }
+        state.attached_stores += 1;
         RegionStoreAttachment {
             runtime: self.clone(),
         }
@@ -3506,11 +3591,105 @@ impl Drop for PersistentGcRegionPermit {
     }
 }
 
+#[cfg(feature = "transaction-address-offset")]
+impl Drop for DirectReferenceRelocationGuard {
+    fn drop(&mut self) {
+        // Release attachment waiters even during unwinding/poison recovery.
+        let mut state = self
+            .runtime
+            .0
+            .gc_state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        state.direct_reference_relocation_active = false;
+        drop(state);
+        self.runtime
+            .0
+            .direct_reference_relocation_changed
+            .notify_all();
+    }
+}
+
 impl Drop for RegionStoreAttachment {
     fn drop(&mut self) {
         if let Ok(mut state) = self.runtime.0.gc_state.lock() {
             state.attached_stores -= 1;
         }
+    }
+}
+
+#[cfg(all(test, feature = "transaction-address-offset"))]
+mod direct_reference_relocation_tests {
+    use super::*;
+    use std::sync::{Barrier, mpsc};
+    use std::time::Duration;
+
+    #[test]
+    fn direct_reference_relocation_requires_one_store_and_excludes_another_guard() {
+        let runtime = TransactionRegionRuntime::default();
+        assert!(runtime.begin_direct_reference_relocation().is_err());
+        let _first = runtime.attach_store();
+        let second = runtime.attach_store();
+        assert!(runtime.begin_direct_reference_relocation().is_err());
+        drop(second);
+        let guard = runtime.begin_direct_reference_relocation().unwrap();
+        assert!(runtime.begin_direct_reference_relocation().is_err());
+        // Resolver/publication operations can reacquire the coordination lock.
+        assert!(runtime.0.gc_state.try_lock().is_ok());
+        drop(guard);
+        assert!(runtime.begin_direct_reference_relocation().is_ok());
+    }
+
+    #[test]
+    fn direct_reference_relocation_racing_attachment_waits_until_guard_drop() {
+        let runtime = TransactionRegionRuntime::default();
+        let _first = runtime.attach_store();
+        let guard = runtime.begin_direct_reference_relocation().unwrap();
+        let ready = Arc::new(Barrier::new(2));
+        let (attached, observed) = mpsc::channel();
+        let other = runtime.clone();
+        let start = ready.clone();
+        let worker = std::thread::spawn(move || {
+            start.wait();
+            attached.send(other.attach_store()).unwrap();
+        });
+        ready.wait();
+        assert!(matches!(
+            observed.recv_timeout(Duration::from_millis(50)),
+            Err(mpsc::RecvTimeoutError::Timeout)
+        ));
+        assert_eq!(runtime.lock_gc_state().unwrap().attached_stores, 1);
+        drop(guard);
+        let second = observed.recv_timeout(Duration::from_secs(5)).unwrap();
+        worker.join().unwrap();
+        assert!(runtime.begin_direct_reference_relocation().is_err());
+        drop(second);
+        assert!(runtime.begin_direct_reference_relocation().is_ok());
+    }
+
+    #[test]
+    fn direct_reference_relocation_error_releases_admission_and_pending_recovery_refuses() {
+        let runtime = TransactionRegionRuntime::default();
+        let store = runtime.attach_store();
+        let result = (|| -> Result<()> {
+            let _guard = runtime.begin_direct_reference_relocation()?;
+            bail!("publication failed")
+        })();
+        assert!(result.is_err());
+        let guard = runtime.begin_direct_reference_relocation().unwrap();
+        // Form the existing registered recovery capability to exercise its
+        // attachment check after the sole Store is detached.
+        let gc = runtime.begin_durable_gc_for_test().unwrap();
+        runtime.set_durable_gc_pending(true).unwrap();
+        let session = runtime.begin_capture_session(&gc).unwrap();
+        drop(gc);
+        drop(store);
+        let error = runtime
+            .attach_store_for_pending_recovery(&session)
+            .unwrap_err();
+        assert!(error.to_string().contains("direct reference relocation"));
+        drop(guard);
+        assert!(runtime.attach_store_for_pending_recovery(&session).is_ok());
     }
 }
 
