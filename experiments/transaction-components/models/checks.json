@@ -1,0 +1,183 @@
+[
+  {
+    "name": "WholeSafe",
+    "module": "LoggingProtocol.tla",
+    "fault": "None",
+    "expect": "pass",
+    "protocol": "Whole"
+  },
+  {
+    "name": "DeltaSafe",
+    "module": "LoggingProtocol.tla",
+    "fault": "None",
+    "expect": "pass",
+    "protocol": "Delta"
+  },
+  {
+    "name": "EarlyDecision",
+    "module": "LoggingProtocol.tla",
+    "fault": "EarlyDecision",
+    "expect": "invariant",
+    "protocol": "Whole",
+    "invariant": "AcceptedDecodable",
+    "events": [
+      "Publish"
+    ]
+  },
+  {
+    "name": "DropDeltaBase",
+    "module": "LoggingProtocol.tla",
+    "fault": "DropBase",
+    "expect": "invariant",
+    "protocol": "Delta",
+    "invariant": "AcceptedDecodable",
+    "events": [
+      "Publish",
+      "Publish",
+      "Reclaim"
+    ]
+  },
+  {
+    "name": "OverwriteE",
+    "module": "LoggingProtocol.tla",
+    "fault": "OverwriteE",
+    "expect": "invariant",
+    "protocol": "Whole",
+    "invariant": "RetainedEAvailable",
+    "events": [
+      "PersistBody"
+    ]
+  },
+  {
+    "name": "RestartedDeltaWriter",
+    "module": "LoggingProtocol.tla",
+    "fault": "Witness",
+    "expect": "invariant",
+    "protocol": "Delta",
+    "invariant": "NoRestartedPublication",
+    "events": [
+      "Crash",
+      "Recover",
+      "Publish"
+    ]
+  },
+  {
+    "name": "AddressSafe",
+    "module": "AddressPublication.tla",
+    "fault": "None",
+    "expect": "pass"
+  },
+  {
+    "name": "StaleCopy",
+    "module": "AddressPublication.tla",
+    "fault": "StaleCopy",
+    "expect": "invariant",
+    "invariant": "MappingCurrent",
+    "events": [
+      "PrepareCopy",
+      "Commit",
+      "PublishCopy"
+    ]
+  },
+  {
+    "name": "EarlyFree",
+    "module": "AddressPublication.tla",
+    "fault": "EarlyFree",
+    "expect": "invariant",
+    "invariant": "MappingAvailable",
+    "events": [
+      "PersistCopy",
+      "RetireSource"
+    ]
+  },
+  {
+    "name": "RawAlias",
+    "module": "AddressPublication.tla",
+    "fault": "RawAlias",
+    "expect": "invariant",
+    "invariant": "AliasUsable",
+    "events": [
+      "PublishCopy",
+      "RetireSource"
+    ]
+  },
+  {
+    "name": "UnpublishedCopy",
+    "module": "AddressPublication.tla",
+    "fault": "RecoverCopy",
+    "expect": "invariant",
+    "invariant": "MappingAuthorized",
+    "events": [
+      "PersistCopy",
+      "Crash",
+      "Recover"
+    ]
+  },
+  {
+    "name": "RecoveredRelocation",
+    "module": "AddressPublication.tla",
+    "fault": "Witness",
+    "expect": "invariant",
+    "invariant": "NoRecoveredRelocation",
+    "events": [
+      "PublishCopy",
+      "Crash",
+      "Recover"
+    ]
+  },
+  {
+    "name": "MonotonicNames",
+    "module": "NameReuse.tla",
+    "scheme": "Monotonic",
+    "fault": "None",
+    "expect": "pass"
+  },
+  {
+    "name": "GenerationNames",
+    "module": "NameReuse.tla",
+    "scheme": "Generation",
+    "fault": "None",
+    "expect": "pass"
+  },
+  {
+    "name": "ReusedIndex",
+    "module": "NameReuse.tla",
+    "scheme": "Monotonic",
+    "fault": "ReuseIndex",
+    "expect": "invariant",
+    "invariant": "FreshName",
+    "events": [
+      "Allocate",
+      "Retire",
+      "Allocate"
+    ]
+  },
+  {
+    "name": "WrappedGeneration",
+    "module": "NameReuse.tla",
+    "scheme": "Generation",
+    "fault": "WrapGeneration",
+    "expect": "invariant",
+    "invariant": "FreshName",
+    "events": [
+      "Allocate",
+      "Retire",
+      "Allocate",
+      "Retire",
+      "Allocate"
+    ]
+  },
+  {
+    "name": "QualifiedSlotReuse",
+    "module": "NameReuse.tla",
+    "scheme": "Generation",
+    "fault": "Witness",
+    "expect": "invariant",
+    "invariant": "NoQualifiedSlotReuse",
+    "events": [
+      "Allocate",
+      "Retire",
+      "Allocate"
+    ]
+  }
+]

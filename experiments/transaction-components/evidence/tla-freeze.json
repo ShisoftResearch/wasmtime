@@ -1,0 +1,28 @@
+{
+  "inputs": {
+    "check.py": "6bb8ca6da411ff8873e40fc40a27218d97717bcf89adb88ded470885fa71d540",
+    "checks.json": "eded00472faa15b681fcfef8e03e19160f64bc0b9b2e1e22b20668fc35279ed8",
+    "LoggingProtocol.tla": "268d82b851f6bff002d3374661aeecf63c1633c61250c4d7f75d1fb2df72586c",
+    "WholeSafe.cfg": "bdcd5084c8de61aee549e248ad95147167ba1fdeb2f57f2f2862d55f494d0a31",
+    "DeltaSafe.cfg": "ccf2d3720ffb7c48441a52190c47aa29136670c3ef3f06c1f602d89652158465",
+    "EarlyDecision.cfg": "26ac0b25533a6ab91daa884a46171445ba8175ac801dd736adeef7810b6d49a3",
+    "DropDeltaBase.cfg": "fbce21ca59cf0f6ac27998228c518f1b47cd02e63168428fe8f73484335bb3d2",
+    "OverwriteE.cfg": "a5deadd10a5efc3145b98e333437724a2b43ea83a28274d752bd29d3ca7822d9",
+    "RestartedDeltaWriter.cfg": "349000d4c4529cf5cf159d78d461dbe40092bf765cea0597521176c1817489c2",
+    "AddressPublication.tla": "5bea7cfe7b5cb26aab2cc5163769eb1b9086efe90a9fe34ce3c39f5a59610f89",
+    "AddressSafe.cfg": "4e5619dfa96fdd85409dbe8abcb23f8aea7de9dd0128beaced8bf4ab94bb88af",
+    "StaleCopy.cfg": "f58da89f97c2cc0382e2a80b3cf1f528604d4c310771ecdbbf05be5d875c9fb4",
+    "EarlyFree.cfg": "8c95b5d0addce17b937e1bb8f726e227fca216c0065ea8e9370b5f7478d9c42e",
+    "RawAlias.cfg": "f6c640b8985f122eced02a7dd8257f30f3ef736ffd1564335264c7e5a872d165",
+    "UnpublishedCopy.cfg": "509f22c0b1e02c04b2c88c4556423388b105378a0adcb6fbea0cc9c0e87d84a7",
+    "RecoveredRelocation.cfg": "9baa7d46ac9480952095d2b87831e04fdd6f4fff4ea11b1e3dee25d8b973bb59",
+    "NameReuse.tla": "72d000bc010169b663535577d143ae6a0d1b24d6aeadc6ae340384989282dedd",
+    "MonotonicNames.cfg": "0cd4d396ba83a28bcabcb6f52a79853afb774a21a855b38cfbe24b922824915d",
+    "GenerationNames.cfg": "4512cea3d23c29f6d7ebb677a1caa8e5e5631e214fca28472e02de23c07384cd",
+    "ReusedIndex.cfg": "94ed69c17d68aad541cfd311a2074381242f58e7cb77cd213ee9515674f81df2",
+    "WrappedGeneration.cfg": "3864dbd4bfcd6e07f03ba1ef9d9b9fb233c81e1ef40de2f5899d26c359b984d3",
+    "QualifiedSlotReuse.cfg": "7f4bd6039ec9090e9f379a08076d6eca425c32c0e34f503b4ed8b76eb4e7b3e0"
+  },
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "source": "/home/shisoft/.cache/wasmtime-gc-tlc/logging-addressing-final-2026-11-09/inputs/experiments/transaction-components/models"
+}

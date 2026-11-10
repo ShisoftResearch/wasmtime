@@ -1,0 +1,30 @@
+# Transaction component experiments
+
+Isolated exploration based on `transaction` at `7e2af92ac6`. No production
+runtime changes, configuration switches or durable-format changes are included.
+Visibility is treated as a transaction subcomponent in the accompanying
+[findings and follow-up plan](../../docs/shisoft/2026-11-09-logging-addressing-exploration.md).
+
+| Experiment | Variants | What it demonstrates |
+| --- | --- | --- |
+| [Logging](logging/notes.md) | Whole images / field deltas | Different bytes and predecessor dependencies under one publication protocol |
+| [Resolution](addressing/notes.md) | Sparse tree / dense vector | Container substitution with the same logical names; high-ID limitations |
+| [Naming](addressing/naming.rs) | Monotonic / generation-qualified slots | Distinct name policies, stale-name rejection and exhaustion without wrap |
+| [TLA+](models/README.md) | Safe variants, fault controls and witnesses | Finite publication, relocation and name-reuse checks |
+
+Reproduce with Python, Rust, Java and an existing TLC jar:
+
+```sh
+python3 experiments/transaction-components/verify.py \
+  --jar /path/to/tla2tools.jar --output-dir /tmp/transaction-components-run
+```
+
+Use a fresh output directory outside the checkout. The runner freezes source
+inputs, the real imported ObjectId module, formatting configuration, runner and
+TLC jar. It compiles/tests the frozen probes and checks the frozen models.
+Commands, tool versions, counts and hashes are saved to `validation.json`.
+Generated executables stay outside the repository.
+
+The [saved evidence](evidence/README.md) records the qualified run. These probes
+are neither alternate Wasmtime implementations nor runtime/hardware benchmarks.
+The small byte formats and name bit splits are experimental fixtures.

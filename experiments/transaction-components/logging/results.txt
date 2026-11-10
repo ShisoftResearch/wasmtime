@@ -1,0 +1,25 @@
++ rustc --version
+rustc 1.100.0-nightly (5db7f4be8 2026-09-01)
++ rustfmt --check probe.rs
++ rustc --edition=2021 -D warnings --test probe.rs -o probe-tests
++ ./probe-tests --nocapture --test-threads=1
+
+running 9 tests
+test tests::aborted_transaction_cannot_leak_into_later_commit_or_e ... ok
+test tests::delta_requires_base_whole_image_is_independent ... ok
+test tests::encodings_have_different_payloads_and_same_value ... ok
+test tests::every_boundary_and_unfenced_persistence_subset ... exhausted 74 crash images across both encodings
+ok
+test tests::later_delta_keeps_intermediate_base_and_lost_ack_is_committed ... ok
+test tests::malformed_base_and_encoding_dependency_interface ... ok
+test tests::materialization_chain_retention_is_separate_from_retained_e ... ok
+test tests::missing_committed_body_and_invalid_delta_are_errors ... ok
+test tests::unknown_ack_can_recover_either_outcome ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
++ rustc --edition=2021 -A dead_code probe.rs -o probe-bin
++ ./probe-bin
+Whole: two-object body bytes=84; body stores=2; entry stores=2; LP stores=1; flush requests=5; fences=3
+Delta: two-object body bytes=56; body stores=2; entry stores=2; LP stores=1; flush requests=5; fences=3
++ rm -f ./probe-tests ./probe-bin

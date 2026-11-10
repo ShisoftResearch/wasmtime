@@ -1,0 +1,6 @@
+{
+  "main_checkout": "/home/shisoft/Dropbox/Code/Research/wasmtime",
+  "tracked_patch_sha256": "ddac806f268ff7299929ff8869bdc3afe0179632212dbc5103b68824bb85ca2d",
+  "tracked_patch_unchanged": true,
+  "production_runtime_source_edits": false
+}
