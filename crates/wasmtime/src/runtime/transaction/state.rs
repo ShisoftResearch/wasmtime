@@ -179,6 +179,19 @@ pub struct TransactionPersistentGcReport {
     pub measurement_control_init_step_nanos: u64,
     /// Child of control preparation: completed initialization handoff. Diagnostic wall time, not an admission-wait measurement.
     pub measurement_control_init_finish_nanos: u64,
+    /// Whole initial recovered-snapshot callback, including its owned argument/local drops.
+    /// A child of measurement_snapshot_nanos, never additive to that parent.
+    pub measurement_snapshot_callback_nanos: u64,
+    /// PreparedCaptureCut::new only; a child of the initial snapshot callback.
+    pub measurement_prepared_cut_nanos: u64,
+    /// Successful paged_gc Option::take plus the existing context conversion.
+    pub measurement_cycle_take_nanos: u64,
+    /// Existing paged_gc assignment sites, including old Option destruction if any.
+    /// The terminal None branch's unused local cycle still drops at callback tail.
+    pub measurement_cycle_restore_nanos: u64,
+    /// Compile-time RuntimePagedGc size, not bytes copied or device traffic.
+    /// Diagnostic drivers retain this scalar once rather than summing it.
+    pub measurement_cycle_size_bytes: u64,
     /// Paged mark manifest publications committed by this invocation.
     pub durable_batches: u64,
     /// Mark, context, and manifest payload bytes appended, excluding framing
@@ -6166,7 +6179,7 @@ impl TransactionState {
         } else {
             GcAdmissionMode::Durable
         };
-        let mut measurements = [0u64; 8];
+        let mut measurements = [0u64; 12];
         let mut result = self.with_persistent_gc_admission(
             objects,
             admission,
@@ -6243,31 +6256,49 @@ impl TransactionState {
                         let snapshot_started = std::time::Instant::now();
                         state.durable_log.with_recovered_region_snapshot(
                             &mut |recovered, mapped| {
-                                ensure!(
-                                    !recovered
-                                        .gc_records
-                                        .iter()
-                                        .any(|r| r.stream_id == 0x1fff_fffe),
-                                    "unsupported retired durable GC format"
-                                );
-                                reference = recovered.gc_manifest;
-                                if reference.is_some() {
-                                    frontier = recovered.application_frontier.clone();
-                                    anonymous = recovered.forgotten_application_commits;
-                                } else if !state.gc_maintenance_replay {
-                                    // Use the same recovered authority under this permit. Defer
-                                    // capture errors until the no-manifest pending reset below.
-                                    prepared_capture = Some(
-                                        state.durable_log.gc_page_reader().and_then(|reader| {
-                                            PreparedCaptureCut::new(
-                                                recovered,
-                                                mapped.is_some(),
-                                                &reader,
-                                            )
-                                        }),
-                                    );
-                                }
-                                Ok(())
+                                let callback_started = std::time::Instant::now();
+                                let callback_result = {
+                                    // Preserve callback argument destruction before the caller
+                                    // sees its result, and include that drop in this timer.
+                                    let mapped = mapped;
+                                    (|| {
+                                        ensure!(
+                                            !recovered
+                                                .gc_records
+                                                .iter()
+                                                .any(|r| r.stream_id == 0x1fff_fffe),
+                                            "unsupported retired durable GC format"
+                                        );
+                                        reference = recovered.gc_manifest;
+                                        if reference.is_some() {
+                                            frontier = recovered.application_frontier.clone();
+                                            anonymous = recovered.forgotten_application_commits;
+                                        } else if !state.gc_maintenance_replay {
+                                            // Use the same recovered authority under this permit. Defer
+                                            // capture errors until the no-manifest pending reset below.
+                                            prepared_capture =
+                                                Some(state.durable_log.gc_page_reader().and_then(
+                                                    |reader| {
+                                                        let cut_started = std::time::Instant::now();
+                                                        let cut_result = PreparedCaptureCut::new(
+                                                            recovered,
+                                                            mapped.is_some(),
+                                                            &reader,
+                                                        );
+                                                        measurements[9] = measurements[9]
+                                                            .saturating_add(gc_measurement_nanos(
+                                                                cut_started,
+                                                            ));
+                                                        cut_result
+                                                    },
+                                                ));
+                                        }
+                                        Ok(())
+                                    })()
+                                };
+                                measurements[8] = measurements[8]
+                                    .saturating_add(gc_measurement_nanos(callback_started));
+                                callback_result
                             },
                         )?;
                         measurements[3] = gc_measurement_nanos(snapshot_started);
@@ -6315,7 +6346,9 @@ impl TransactionState {
                             return Ok(report);
                         }
                     }
+                    let cycle_started = std::time::Instant::now();
                     let mut cycle = state.paged_gc.take().context("paged GC cycle missing")?;
+                    measurements[10] = gc_measurement_nanos(cycle_started);
                     if cycle.interleave {
                         state
                             .shared_region_runtime
@@ -6334,7 +6367,10 @@ impl TransactionState {
                             && progress.dirty_pages == 0
                             && progress.buffered_work == 0
                         {
+                            let cycle_started = std::time::Instant::now();
                             state.paged_gc = Some(cycle);
+                            measurements[11] = measurements[11]
+                                .saturating_add(gc_measurement_nanos(cycle_started));
                             return Err(error);
                         }
                         if config
@@ -6342,7 +6378,10 @@ impl TransactionState {
                             .is_some_and(|maximum| report.slices >= maximum)
                         {
                             report.marked_objects = progress.discovered;
+                            let cycle_started = std::time::Instant::now();
                             state.paged_gc = Some(cycle);
+                            measurements[11] = measurements[11]
+                                .saturating_add(gc_measurement_nanos(cycle_started));
                             return Ok(report);
                         }
                         Self::flush_paged_gc(&mut state.durable_log, &mut cycle, &mut report)?;
@@ -6371,7 +6410,10 @@ impl TransactionState {
                                     | PagedPostmark::Complete
                             )
                         {
+                            let cycle_started = std::time::Instant::now();
                             state.paged_gc = Some(cycle);
+                            measurements[11] = measurements[11]
+                                .saturating_add(gc_measurement_nanos(cycle_started));
                             return result.map(|_| report);
                         }
                         state.gc_maintenance_replay = true;
@@ -6395,7 +6437,10 @@ impl TransactionState {
                         report.transactions_allowed = true;
                     }
                     report.transactions_allowed |= report.complete;
+                    let cycle_started = std::time::Instant::now();
                     state.paged_gc = if report.complete { None } else { Some(cycle) };
+                    measurements[11] =
+                        measurements[11].saturating_add(gc_measurement_nanos(cycle_started));
                     Ok(report)
                 })();
                 measurements[7] = gc_measurement_nanos(operation_started);
@@ -6413,6 +6458,11 @@ impl TransactionState {
             report.measurement_manifest_recovery_nanos = measurements[4];
             report.measurement_capture_begin_nanos = measurements[5];
             report.measurement_capture_step_nanos = measurements[6];
+            report.measurement_snapshot_callback_nanos = measurements[8];
+            report.measurement_prepared_cut_nanos = measurements[9];
+            report.measurement_cycle_take_nanos = measurements[10];
+            report.measurement_cycle_restore_nanos = measurements[11];
+            report.measurement_cycle_size_bytes = core::mem::size_of::<RuntimePagedGc>() as u64;
         }
         result
     }

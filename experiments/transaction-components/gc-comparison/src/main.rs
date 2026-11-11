@@ -358,7 +358,7 @@ fn counters(totals: &mut BTreeMap<&'static str, u64>, r: &GcReport) {
     }
 }
 
-const TIMING_NAMES: [&str; 24] = [
+const TIMING_NAMES: [&str; 28] = [
     "store_inclusive_ns",
     "state_inclusive_ns",
     "operation_inclusive_ns",
@@ -383,6 +383,10 @@ const TIMING_NAMES: [&str; 24] = [
     "forget_control_ns",
     "capture_synchronous_child_ns",
     "control_prepare_unbounded_child_ns",
+    "snapshot_callback_child_ns",
+    "prepared_cut_child_ns",
+    "cycle_take_ns",
+    "cycle_restore_assignment_ns",
 ];
 const PHASE_NAMES: [&str; 12] = [
     "entry_probe",
@@ -398,7 +402,7 @@ const PHASE_NAMES: [&str; 12] = [
     "forget_control",
     "other_or_trace",
 ];
-fn timings(r: &GcReport) -> [u128; 24] {
+fn timings(r: &GcReport) -> [u128; 28] {
     [
         r.measurement_store_nanos,
         r.measurement_state_nanos,
@@ -424,10 +428,14 @@ fn timings(r: &GcReport) -> [u128; 24] {
         r.forget_control_nanos,
         r.control_capture_synchronous_nanos,
         r.control_prepare_unbounded_nanos,
+        r.measurement_snapshot_callback_nanos,
+        r.measurement_prepared_cut_nanos,
+        r.measurement_cycle_take_nanos,
+        r.measurement_cycle_restore_nanos,
     ]
     .map(u128::from)
 }
-fn phase_mask(t: &[u128; 24]) -> u16 {
+fn phase_mask(t: &[u128; 28]) -> u16 {
     let mut mask = 0;
     for (bit, index) in [4, 8, 9, 14, 15, 16, 17, 18, 19, 20, 21]
         .into_iter()
@@ -442,7 +450,7 @@ fn phase_mask(t: &[u128; 24]) -> u16 {
     }
     mask
 }
-fn timing_details(t: &[u128; 24], api_ns: u128) -> Value {
+fn timing_details(t: &[u128; 28], api_ns: u128) -> Value {
     let raw = TIMING_NAMES
         .into_iter()
         .zip(t.iter().copied())
@@ -455,20 +463,36 @@ fn timing_details(t: &[u128; 24], api_ns: u128) -> Value {
     let operation = t[2].checked_sub(t[3] + t[4] + t[8] + t[9] + t[14..22].iter().sum::<u128>());
     let probe = t[4].checked_sub(t[5] + t[6] + t[7]);
     let initialization = t[18].checked_sub(t[10] + t[11] + t[12]);
-    let residuals_valid = [boundary, adapter, public, operation, probe, initialization]
-        .iter()
-        .all(Option::is_some);
+    let snapshot_outside_callback = t[6].checked_sub(t[24]);
+    let callback_outside_cut = t[24].checked_sub(t[25]);
+    let operation_outside_cycle_assignments = operation.and_then(|n| n.checked_sub(t[26] + t[27]));
+    let residuals_valid = [
+        boundary,
+        adapter,
+        public,
+        operation,
+        probe,
+        initialization,
+        snapshot_outside_callback,
+        callback_outside_cut,
+        operation_outside_cycle_assignments,
+    ]
+    .iter()
+    .all(Option::is_some);
     json!({"raw": raw, "residuals": {
         "state_outside_operation_prelude_maintenance_mvcc_guard_teardown_ns": boundary,
         "store_adapter_outside_state_and_root_ns": adapter,
         "public_outside_in_place_adapter_ns": public,
         "operation_outside_named_disjoint_work_ns": operation,
         "entry_probe_outside_children_ns": probe,
-        "control_prepare_outside_initialization_children_ns": initialization},
+        "control_prepare_outside_initialization_children_ns": initialization,
+        "snapshot_call_outside_callback_ns": snapshot_outside_callback,
+        "snapshot_callback_outside_prepared_cut_ns": callback_outside_cut,
+        "operation_residual_outside_cycle_take_restore_ns": operation_outside_cycle_assignments},
         "residuals_valid": residuals_valid,
-        "scope": "inclusive wrappers and explicit child timers are not additive; null residual means invalid timing attribution; public outside adapter includes moving wrappers when compiled"})
+        "scope": "inclusive wrappers and explicit child timers are not additive; snapshot outside callback includes recovery and caller-owned teardown; restore assignment excludes terminal unused-cycle callback-tail destruction; size metadata is not observed copy traffic; null residual means invalid timing attribution; public outside adapter includes moving wrappers when compiled"})
 }
-fn window_details(w: &Window<24>) -> Value {
+fn window_details(w: &Window<28>) -> Value {
     let phase_calls = PHASE_NAMES
         .into_iter()
         .zip(w.phase_calls)
@@ -492,7 +516,7 @@ struct CallSnapshot {
     complete: bool,
     marked_objects: u64,
     counters: [(&'static str, u64); 27],
-    timings: [u128; 24],
+    timings: [u128; 28],
 }
 impl CallSnapshot {
     fn new(call: u64, duration_ns: u128, report: &GcReport) -> Self {
@@ -570,8 +594,9 @@ fn main() -> Result<()> {
     let mut during_latencies = Vec::new();
     let mut after_latencies = Vec::new();
     let mut totals = BTreeMap::new();
-    let mut windows = Windows::<24>::default();
-    let mut timing_totals = [0u128; 24];
+    let mut windows = Windows::<28>::default();
+    let mut timing_totals = [0u128; 28];
+    let mut cycle_size_bytes = None;
     let mut calls = 0u64;
     let mut open_returns = 0u64;
     let mut gc_api_ns = 0u128;
@@ -597,6 +622,9 @@ fn main() -> Result<()> {
             peak_call = Some(CallSnapshot::new(calls, ns, &report));
         }
         open_returns += u64::from(report.transactions_allowed);
+        if report.measurement_cycle_size_bytes != 0 {
+            cycle_size_bytes.get_or_insert(report.measurement_cycle_size_bytes);
+        }
         let measured = timings(&report);
         for (sum, amount) in timing_totals.iter_mut().zip(measured) {
             *sum += amount;
@@ -705,6 +733,7 @@ fn main() -> Result<()> {
         "max_public_call_ns": max_call_ns, "peak_call_details": peak_call_details,
         "first_public_call_ns": first_call_ns, "first_call_details": first_call_details, "calls": calls,
         "open_admission_returns": open_returns, "closed_admission_returns": calls - open_returns,
+        "runtime_paged_gc_size_bytes": cycle_size_bytes,
         "application_unavailable_windows": window_summary, "timing": timing_details(&timing_totals, gc_api_ns), "marked_objects": final_report.marked_objects, "graph_live_objects": graph_live,
         "conservative_marked_excess": final_report.marked_objects - graph_live, "marked_fixture_upper": marked_upper,
         "counters": totals});
@@ -745,7 +774,7 @@ mod timing_tests {
     use super::*;
     #[test]
     fn nested_children_are_not_double_counted_and_negative_residual_is_explicit() {
-        let mut t = [0u128; 24];
+        let mut t = [0u128; 28];
         t[0] = 100;
         t[1] = 90;
         t[2] = 70;
@@ -760,6 +789,10 @@ mod timing_tests {
         t[12] = 3;
         t[22] = 15;
         t[23] = 10; // Nested diagnostics are never subtracted as siblings.
+        t[24] = 20; // Whole callback, nested in snapshot=25.
+        t[25] = 15; // Prepared cut is nested in callback.
+        t[26] = 3;
+        t[27] = 2;
         let result = timing_details(&t, 110);
         assert_eq!(result["residuals_valid"], true);
         assert_eq!(
@@ -769,6 +802,15 @@ mod timing_tests {
         assert_eq!(
             result["residuals"]["state_outside_operation_prelude_maintenance_mvcc_guard_teardown_ns"],
             20
+        );
+        assert_eq!(result["residuals"]["snapshot_call_outside_callback_ns"], 5);
+        assert_eq!(
+            result["residuals"]["snapshot_callback_outside_prepared_cut_ns"],
+            5
+        );
+        assert_eq!(
+            result["residuals"]["operation_residual_outside_cycle_take_restore_ns"],
+            10
         );
         t[2] = 91;
         let invalid = timing_details(&t, 110);
