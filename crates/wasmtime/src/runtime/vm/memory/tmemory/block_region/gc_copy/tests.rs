@@ -103,6 +103,95 @@ fn raw_copy_increment_flush_failure_keeps_tail_unpublished() {
     }
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn raw_copy_large_window_persists_body_before_tail() {
+    let (_directory, mut region) = file();
+    let length = COPY_SYNC_WINDOW + 4096;
+    let mut token = region.gc_reserve_copy_extent(length as u32).unwrap();
+    let extent = token.extent();
+    let _run = io_measurement::begin();
+    fill(&mut region, &mut token);
+    let before = io_measurement::snapshot();
+    assert_eq!(before.flush_successful_calls, 1);
+    assert_eq!(
+        before.flush_successful_requested_bytes,
+        COPY_SYNC_WINDOW as u64
+    );
+    assert_eq!(before.fence_data_successful_calls, 0);
+    let header = region.data_chunk_header(extent.chunk).unwrap();
+    assert_eq!(
+        region.chunk_tail_offset(header).unwrap(),
+        extent.offset as usize
+    );
+    region.gc_finish_copy_extent(token).unwrap();
+    let finished = io_measurement::snapshot();
+    assert_eq!(finished.flush_successful_calls, 3);
+    assert_eq!(
+        finished.flush_successful_requested_bytes,
+        (length + size_of::<DataChunkHeader>()) as u64,
+    );
+    assert_eq!(finished.fence_data_successful_calls, 1);
+    let header = region.data_chunk_header(extent.chunk).unwrap();
+    assert_eq!(
+        region.chunk_tail_offset(header).unwrap(),
+        extent.offset as usize + length
+    );
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn raw_copy_large_window_sync_errors_preserve_old_tail() {
+    for timing in [MappingIoFaultTiming::Before, MappingIoFaultTiming::After] {
+        for finish in [false, true] {
+            let (_directory, mut region) = file();
+            let length = COPY_SYNC_WINDOW + 4096;
+            let mut token = region.gc_reserve_copy_extent(length as u32).unwrap();
+            let extent = token.extent();
+            if finish {
+                fill(&mut region, &mut token);
+            } else {
+                for at in (0..COPY_SYNC_WINDOW - 4096).step_by(4096) {
+                    region
+                        .gc_write_copy_extent(&mut token, at, &[7; 4096])
+                        .unwrap();
+                }
+            }
+            let fault = inject_mapping_io_fault(
+                region.storage_coordination_key().unwrap(),
+                MappingIoFaultKind::Flush,
+                1,
+                timing,
+            );
+            let error = if finish {
+                region.gc_finish_copy_extent(token).unwrap_err()
+            } else {
+                let error = region
+                    .gc_write_copy_extent(&mut token, COPY_SYNC_WINDOW - 4096, &[7; 4096])
+                    .unwrap_err();
+                drop(token);
+                error
+            };
+            assert!(format!("{error:#}").contains("injected actual mapping Flush"));
+            drop(fault);
+            let header = region.data_chunk_header(extent.chunk).unwrap();
+            assert_eq!(
+                region.chunk_tail_offset(header).unwrap(),
+                extent.offset as usize
+            );
+            assert!(region.gc_reserve_copy_extent(length as u32).is_err());
+            region.refresh_from_image().unwrap();
+            assert_eq!(
+                region
+                    .gc_reserve_copy_extent(length as u32)
+                    .unwrap()
+                    .extent(),
+                extent
+            );
+        }
+    }
+}
+
 #[test]
 fn raw_copy_reservation_linked_head_rejects_reserve_without_mutation_then_adopts_successor() {
     let (directory, mut region) = file();

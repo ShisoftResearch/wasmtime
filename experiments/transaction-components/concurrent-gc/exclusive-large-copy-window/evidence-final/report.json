@@ -1,0 +1,1628 @@
+{
+  "matched": true,
+  "inputs_unchanged": true,
+  "runtime_unchanged": true,
+  "checks": [
+    {
+      "name": "SafeCrossing",
+      "module": "LargeCopyWindow.tla",
+      "expect": "pass",
+      "invariant": null,
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "1985",
+        "613",
+        "0"
+      ],
+      "violations": [],
+      "trace": [],
+      "seconds": 0.7156751258298755,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/SafeCrossing/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/SafeCrossing/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/SafeCrossing.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/LargeCopyWindow.tla"
+      ],
+      "log_sha256": "389d6e54fc7eb5a72d87dc05b20df627529b108549bf23cfe7a3af1578d0e082"
+    },
+    {
+      "name": "SafeTwoWindows",
+      "module": "LargeCopyWindow.tla",
+      "expect": "pass",
+      "invariant": null,
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "3454",
+        "1049",
+        "0"
+      ],
+      "violations": [],
+      "trace": [],
+      "seconds": 0.7168894661590457,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/SafeTwoWindows/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/SafeTwoWindows/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/SafeTwoWindows.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/LargeCopyWindow.tla"
+      ],
+      "log_sha256": "af3669e47cf9e6289b755433dada718fa5873881403a1de7557ec7155da28a82"
+    },
+    {
+      "name": "SafeExactMultiple",
+      "module": "LargeCopyWindow.tla",
+      "expect": "pass",
+      "invariant": null,
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "2695",
+        "827",
+        "0"
+      ],
+      "violations": [],
+      "trace": [],
+      "seconds": 0.7156883161514997,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/SafeExactMultiple/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/SafeExactMultiple/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/SafeExactMultiple.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/LargeCopyWindow.tla"
+      ],
+      "log_sha256": "b4c620a2a86ec01b053112d967ce3043b85ab187472cfb3491a11ecb0c13fae3"
+    },
+    {
+      "name": "SafeRatio8",
+      "module": "LargeCopyWindow.tla",
+      "expect": "pass",
+      "invariant": null,
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "24608",
+        "5471",
+        "0"
+      ],
+      "violations": [],
+      "trace": [],
+      "seconds": 0.815034257248044,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/SafeRatio8/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/SafeRatio8/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/SafeRatio8.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/LargeCopyWindow.tla"
+      ],
+      "log_sha256": "2681f40d76f308dbe1842d5d84596d743d6ecd3f3e2f05e13f7c834434112c28"
+    },
+    {
+      "name": "SafeReuse",
+      "module": "LargeCopyWindow.tla",
+      "expect": "pass",
+      "invariant": null,
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "5280",
+        "1654",
+        "0"
+      ],
+      "violations": [],
+      "trace": [],
+      "seconds": 0.7161530060693622,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/SafeReuse/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/SafeReuse/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/SafeReuse.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/LargeCopyWindow.tla"
+      ],
+      "log_sha256": "452beea5a67314d10a90061c20d3448e2a01d9dd04a84a1dbe2a26cb00f7cdda"
+    },
+    {
+      "name": "SafeSmall",
+      "module": "LargeCopyWindow.tla",
+      "expect": "pass",
+      "invariant": null,
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "864",
+        "297",
+        "0"
+      ],
+      "violations": [],
+      "trace": [],
+      "seconds": 0.7165908757597208,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/SafeSmall/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/SafeSmall/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/SafeSmall.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/LargeCopyWindow.tla"
+      ],
+      "log_sha256": "88dbfa130f3a7a61e14dc92e48d73d102054e1e30f443ea30cacea6efb6e7326"
+    },
+    {
+      "name": "SafeDax",
+      "module": "LargeCopyWindow.tla",
+      "expect": "pass",
+      "invariant": null,
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "1310",
+        "446",
+        "0"
+      ],
+      "violations": [],
+      "trace": [],
+      "seconds": 0.7151395864784718,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/SafeDax/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/SafeDax/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/SafeDax.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/LargeCopyWindow.tla"
+      ],
+      "log_sha256": "45fe8406f6c814bdf46930c351e9a1471eed1ed76928596ccf268677130ff0b3"
+    },
+    {
+      "name": "SafeOtherFile",
+      "module": "LargeCopyWindow.tla",
+      "expect": "pass",
+      "invariant": null,
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "1310",
+        "446",
+        "0"
+      ],
+      "violations": [],
+      "trace": [],
+      "seconds": 0.7164927665144205,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/SafeOtherFile/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/SafeOtherFile/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/SafeOtherFile.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/LargeCopyWindow.tla"
+      ],
+      "log_sha256": "dba935f680cf8b1aa4a1f5e601a4ed97e8645c48a26428fe09a2397c3841dee5"
+    },
+    {
+      "name": "FaultSkipEarlier",
+      "module": "LargeCopyWindow.tla",
+      "expect": "violation",
+      "invariant": "PrefixSound",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "91",
+        "52",
+        "31"
+      ],
+      "violations": [
+        "PrefixSound"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Write line 23, col 3 to line 39, col 49 of module LargeCopyWindow",
+        "Ack line 54, col 3 to line 55, col 60 of module LargeCopyWindow",
+        "Write line 23, col 3 to line 39, col 49 of module LargeCopyWindow",
+        "SyncOK line 41, col 3 to line 49, col 79 of module LargeCopyWindow"
+      ],
+      "seconds": 0.6651136204600334,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/FaultSkipEarlier/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/FaultSkipEarlier/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/FaultSkipEarlier.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/LargeCopyWindow.tla"
+      ],
+      "log_sha256": "6d916f7c5956d1ccf4e595ec9d4c4bb404c829f75e7756c81898ec5078e4ffb0"
+    },
+    {
+      "name": "FaultAdvanceFilled",
+      "module": "LargeCopyWindow.tla",
+      "expect": "violation",
+      "invariant": "PrefixSound",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "138",
+        "76",
+        "44"
+      ],
+      "violations": [
+        "PrefixSound"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Write line 23, col 3 to line 39, col 49 of module LargeCopyWindow",
+        "Ack line 54, col 3 to line 55, col 60 of module LargeCopyWindow",
+        "Write line 23, col 3 to line 39, col 49 of module LargeCopyWindow",
+        "SyncOK line 41, col 3 to line 49, col 79 of module LargeCopyWindow"
+      ],
+      "seconds": 0.6647270806133747,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/FaultAdvanceFilled/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/FaultAdvanceFilled/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/FaultAdvanceFilled.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/LargeCopyWindow.tla"
+      ],
+      "log_sha256": "399ef1703bbc10908bf32be607cbaa05f2e9314a41421edb288426d022673590"
+    },
+    {
+      "name": "FaultFlushBacklog",
+      "module": "LargeCopyWindow.tla",
+      "expect": "violation",
+      "invariant": "WorkBound",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "138",
+        "76",
+        "44"
+      ],
+      "violations": [
+        "WorkBound"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Write line 23, col 3 to line 39, col 49 of module LargeCopyWindow",
+        "Ack line 54, col 3 to line 55, col 60 of module LargeCopyWindow",
+        "Write line 23, col 3 to line 39, col 49 of module LargeCopyWindow",
+        "SyncOK line 41, col 3 to line 49, col 79 of module LargeCopyWindow"
+      ],
+      "seconds": 0.6647851299494505,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/FaultFlushBacklog/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/FaultFlushBacklog/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/FaultFlushBacklog.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/LargeCopyWindow.tla"
+      ],
+      "log_sha256": "001b5a8d1f4efcd93b56b356f65a26fb452af5e385088c8be069f953e6309bde"
+    },
+    {
+      "name": "FaultStrictCrossing",
+      "module": "LargeCopyWindow.tla",
+      "expect": "violation",
+      "invariant": "ReturnedBound",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "91",
+        "52",
+        "31"
+      ],
+      "violations": [
+        "ReturnedBound"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Write line 23, col 3 to line 39, col 49 of module LargeCopyWindow",
+        "Ack line 54, col 3 to line 55, col 60 of module LargeCopyWindow",
+        "Write line 23, col 3 to line 39, col 49 of module LargeCopyWindow",
+        "Ack line 54, col 3 to line 55, col 60 of module LargeCopyWindow"
+      ],
+      "seconds": 0.6652526408433914,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/FaultStrictCrossing/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/FaultStrictCrossing/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/FaultStrictCrossing.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/LargeCopyWindow.tla"
+      ],
+      "log_sha256": "2ebae63219b695c34ee95fcbc39d5a7c6c42998e4b4b76a64e04ed5e3010685d"
+    },
+    {
+      "name": "FaultSkipSuffix",
+      "module": "LargeCopyWindow.tla",
+      "expect": "violation",
+      "invariant": "TailOrdered",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "1330",
+        "429",
+        "68"
+      ],
+      "violations": [
+        "TailOrdered"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Write line 23, col 3 to line 39, col 49 of module LargeCopyWindow",
+        "Ack line 54, col 3 to line 55, col 60 of module LargeCopyWindow",
+        "Write line 23, col 3 to line 39, col 49 of module LargeCopyWindow",
+        "SyncOK line 41, col 3 to line 49, col 79 of module LargeCopyWindow",
+        "Ack line 54, col 3 to line 55, col 60 of module LargeCopyWindow",
+        "Readback line 57, col 3 to line 59, col 79 of module LargeCopyWindow",
+        "BeginFinish line 61, col 3 to line 66, col 41 of module LargeCopyWindow",
+        "TailWrite line 68, col 3 to line 69, col 59 of module LargeCopyWindow"
+      ],
+      "seconds": 0.6654678303748369,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/FaultSkipSuffix/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/FaultSkipSuffix/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/FaultSkipSuffix.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/LargeCopyWindow.tla"
+      ],
+      "log_sha256": "5cdf41ebba4e1b5731d8d0a307c2dedcf5a23dcc4a29ca8fb9a33de2825441f6"
+    },
+    {
+      "name": "FaultReadback",
+      "module": "LargeCopyWindow.tla",
+      "expect": "violation",
+      "invariant": "TailOrdered",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "1501",
+        "463",
+        "36"
+      ],
+      "violations": [
+        "TailOrdered"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Write line 23, col 3 to line 39, col 49 of module LargeCopyWindow",
+        "Ack line 54, col 3 to line 55, col 60 of module LargeCopyWindow",
+        "Write line 23, col 3 to line 39, col 49 of module LargeCopyWindow",
+        "SyncOK line 41, col 3 to line 49, col 79 of module LargeCopyWindow",
+        "Ack line 54, col 3 to line 55, col 60 of module LargeCopyWindow",
+        "Readback line 57, col 3 to line 59, col 79 of module LargeCopyWindow",
+        "BeginFinish line 61, col 3 to line 66, col 41 of module LargeCopyWindow",
+        "SyncOK line 41, col 3 to line 49, col 79 of module LargeCopyWindow",
+        "TailWrite line 68, col 3 to line 69, col 59 of module LargeCopyWindow"
+      ],
+      "seconds": 0.7157074958086014,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/FaultReadback/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/FaultReadback/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/FaultReadback.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/LargeCopyWindow.tla"
+      ],
+      "log_sha256": "cba0d7c15ead42c65613dfd0305ad4008ca46e8b77c79c6bfcc536e202016578"
+    },
+    {
+      "name": "FaultFinishAck",
+      "module": "LargeCopyWindow.tla",
+      "expect": "violation",
+      "invariant": "FinishAcknowledged",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "1705",
+        "529",
+        "23"
+      ],
+      "violations": [
+        "FinishAcknowledged"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Write line 23, col 3 to line 39, col 49 of module LargeCopyWindow",
+        "Ack line 54, col 3 to line 55, col 60 of module LargeCopyWindow",
+        "Write line 23, col 3 to line 39, col 49 of module LargeCopyWindow",
+        "SyncOK line 41, col 3 to line 49, col 79 of module LargeCopyWindow",
+        "Ack line 54, col 3 to line 55, col 60 of module LargeCopyWindow",
+        "Readback line 57, col 3 to line 59, col 79 of module LargeCopyWindow",
+        "BeginFinish line 61, col 3 to line 66, col 41 of module LargeCopyWindow",
+        "SyncOK line 41, col 3 to line 49, col 79 of module LargeCopyWindow",
+        "TailWrite line 68, col 3 to line 69, col 59 of module LargeCopyWindow",
+        "TailSync line 71, col 3 to line 72, col 61 of module LargeCopyWindow",
+        "LostTailFence line 103, col 3 to line 108, col 27 of module LargeCopyWindow"
+      ],
+      "seconds": 0.7148911459371448,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/FaultFinishAck/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/FaultFinishAck/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/FaultFinishAck.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/LargeCopyWindow.tla"
+      ],
+      "log_sha256": "ea8c199f684ba4d71bc7e5ea0f343606e935c841383c9eadde9ffb632d6af742"
+    },
+    {
+      "name": "FaultCertificate",
+      "module": "LargeCopyWindow.tla",
+      "expect": "violation",
+      "invariant": "CertificateSafe",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "1708",
+        "532",
+        "26"
+      ],
+      "violations": [
+        "CertificateSafe"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Write line 23, col 3 to line 39, col 49 of module LargeCopyWindow",
+        "Ack line 54, col 3 to line 55, col 60 of module LargeCopyWindow",
+        "Write line 23, col 3 to line 39, col 49 of module LargeCopyWindow",
+        "SyncOK line 41, col 3 to line 49, col 79 of module LargeCopyWindow",
+        "Ack line 54, col 3 to line 55, col 60 of module LargeCopyWindow",
+        "Readback line 57, col 3 to line 59, col 79 of module LargeCopyWindow",
+        "BeginFinish line 61, col 3 to line 66, col 41 of module LargeCopyWindow",
+        "SyncOK line 41, col 3 to line 49, col 79 of module LargeCopyWindow",
+        "TailWrite line 68, col 3 to line 69, col 59 of module LargeCopyWindow",
+        "TailSync line 71, col 3 to line 72, col 61 of module LargeCopyWindow",
+        "EarlyCertificate line 158, col 3 to line 159, col 34 of module LargeCopyWindow"
+      ],
+      "seconds": 0.6654659397900105,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/FaultCertificate/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/FaultCertificate/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/FaultCertificate.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/LargeCopyWindow.tla"
+      ],
+      "log_sha256": "f01c44873a250ac61f87b3ab2587567d207bfebc06c1dc9f0ae5e298625687e8"
+    },
+    {
+      "name": "FaultRetire",
+      "module": "LargeCopyWindow.tla",
+      "expect": "violation",
+      "invariant": "SourceRetained",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "1766",
+        "545",
+        "17"
+      ],
+      "violations": [
+        "SourceRetained"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Write line 23, col 3 to line 39, col 49 of module LargeCopyWindow",
+        "Ack line 54, col 3 to line 55, col 60 of module LargeCopyWindow",
+        "Write line 23, col 3 to line 39, col 49 of module LargeCopyWindow",
+        "SyncOK line 41, col 3 to line 49, col 79 of module LargeCopyWindow",
+        "Ack line 54, col 3 to line 55, col 60 of module LargeCopyWindow",
+        "Readback line 57, col 3 to line 59, col 79 of module LargeCopyWindow",
+        "BeginFinish line 61, col 3 to line 66, col 41 of module LargeCopyWindow",
+        "SyncOK line 41, col 3 to line 49, col 79 of module LargeCopyWindow",
+        "TailWrite line 68, col 3 to line 69, col 59 of module LargeCopyWindow",
+        "TailSync line 71, col 3 to line 72, col 61 of module LargeCopyWindow",
+        "TailFence line 74, col 3 to line 75, col 75 of module LargeCopyWindow",
+        "Retire line 83, col 3 to line 85, col 37 of module LargeCopyWindow"
+      ],
+      "seconds": 0.7165761161595583,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/FaultRetire/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/FaultRetire/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/FaultRetire.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/LargeCopyWindow.tla"
+      ],
+      "log_sha256": "81904bef6300d1ed727d299428e1d96030711b44ead85f7a762b1cbc35784a6e"
+    },
+    {
+      "name": "FaultReuse",
+      "module": "LargeCopyWindow.tla",
+      "expect": "violation",
+      "invariant": "ReuseRequiresRefresh",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "26",
+        "19",
+        "13"
+      ],
+      "violations": [
+        "ReuseRequiresRefresh"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Drop line 115, col 3 to line 116, col 79 of module LargeCopyWindow",
+        "Reuse line 139, col 3 to line 153, col 33 of module LargeCopyWindow"
+      ],
+      "seconds": 0.7156698666512966,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/FaultReuse/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/FaultReuse/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/FaultReuse.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/LargeCopyWindow.tla"
+      ],
+      "log_sha256": "f820b5f9dc794e794d0115c79cdaa5119098c10da381a9fbd466dc594b3c6214"
+    },
+    {
+      "name": "FaultStaleToken",
+      "module": "LargeCopyWindow.tla",
+      "expect": "violation",
+      "invariant": "NoStaleToken",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "213",
+        "110",
+        "63"
+      ],
+      "violations": [
+        "NoStaleToken"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Drop line 115, col 3 to line 116, col 79 of module LargeCopyWindow",
+        "Refresh line 135, col 3 to line 137, col 61 of module LargeCopyWindow",
+        "Reuse line 139, col 3 to line 153, col 33 of module LargeCopyWindow",
+        "StaleWrite line 155, col 3 to line 156, col 64 of module LargeCopyWindow"
+      ],
+      "seconds": 0.7155550066381693,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/FaultStaleToken/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/FaultStaleToken/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/FaultStaleToken.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/LargeCopyWindow.tla"
+      ],
+      "log_sha256": "9e3fb9de19b91df52bd834fe9a061129297129e7bcf91071e4ca1c3cd0a1477f"
+    },
+    {
+      "name": "FaultDaxGate",
+      "module": "LargeCopyWindow.tla",
+      "expect": "violation",
+      "invariant": "UnchangedPaths",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "8",
+        "7",
+        "4"
+      ],
+      "violations": [
+        "UnchangedPaths"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Write line 23, col 3 to line 39, col 49 of module LargeCopyWindow",
+        "Ack line 54, col 3 to line 55, col 60 of module LargeCopyWindow"
+      ],
+      "seconds": 0.7159887561574578,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/FaultDaxGate/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/FaultDaxGate/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/FaultDaxGate.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/LargeCopyWindow.tla"
+      ],
+      "log_sha256": "3baa00809e065ac5abcfdce7975f43b8b4cb9feb2b39307a3ca0e8b732ffcc13"
+    },
+    {
+      "name": "FaultSmallGate",
+      "module": "LargeCopyWindow.tla",
+      "expect": "violation",
+      "invariant": "UnchangedPaths",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "8",
+        "7",
+        "4"
+      ],
+      "violations": [
+        "UnchangedPaths"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Write line 23, col 3 to line 39, col 49 of module LargeCopyWindow",
+        "Ack line 54, col 3 to line 55, col 60 of module LargeCopyWindow"
+      ],
+      "seconds": 0.6673377007246017,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/FaultSmallGate/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/FaultSmallGate/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/FaultSmallGate.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/LargeCopyWindow.tla"
+      ],
+      "log_sha256": "9c3b11e4484382e1a2ea3c518fe3ad894806a4debc6f3b3cbea14c070b8402a0"
+    },
+    {
+      "name": "WitnessComplete",
+      "module": "LargeCopyWindow.tla",
+      "expect": "violation",
+      "invariant": "WitnessComplete",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "1854",
+        "574",
+        "13"
+      ],
+      "violations": [
+        "WitnessComplete"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Write line 23, col 3 to line 39, col 49 of module LargeCopyWindow",
+        "Ack line 54, col 3 to line 55, col 60 of module LargeCopyWindow",
+        "Write line 23, col 3 to line 39, col 49 of module LargeCopyWindow",
+        "SyncOK line 41, col 3 to line 49, col 79 of module LargeCopyWindow",
+        "Ack line 54, col 3 to line 55, col 60 of module LargeCopyWindow",
+        "Readback line 57, col 3 to line 59, col 79 of module LargeCopyWindow",
+        "BeginFinish line 61, col 3 to line 66, col 41 of module LargeCopyWindow",
+        "SyncOK line 41, col 3 to line 49, col 79 of module LargeCopyWindow",
+        "TailWrite line 68, col 3 to line 69, col 59 of module LargeCopyWindow",
+        "TailSync line 71, col 3 to line 72, col 61 of module LargeCopyWindow",
+        "TailFence line 74, col 3 to line 75, col 75 of module LargeCopyWindow",
+        "Certificate line 77, col 3 to line 78, col 73 of module LargeCopyWindow",
+        "Install line 80, col 3 to line 81, col 57 of module LargeCopyWindow",
+        "Retire line 83, col 3 to line 85, col 37 of module LargeCopyWindow"
+      ],
+      "seconds": 0.7657413706183434,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/WitnessComplete/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/WitnessComplete/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/WitnessComplete.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/LargeCopyWindow.tla"
+      ],
+      "log_sha256": "22569184c41d39a999d29038bd7862196518ff9acbe039cc19db55f512c2258e"
+    },
+    {
+      "name": "WitnessExactMultiple",
+      "module": "LargeCopyWindow.tla",
+      "expect": "violation",
+      "invariant": "WitnessExactMultiple",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "2434",
+        "744",
+        "14"
+      ],
+      "violations": [
+        "WitnessExactMultiple"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Write line 23, col 3 to line 39, col 49 of module LargeCopyWindow",
+        "Ack line 54, col 3 to line 55, col 60 of module LargeCopyWindow",
+        "Write line 23, col 3 to line 39, col 49 of module LargeCopyWindow",
+        "SyncOK line 41, col 3 to line 49, col 79 of module LargeCopyWindow",
+        "Ack line 54, col 3 to line 55, col 60 of module LargeCopyWindow",
+        "Write line 23, col 3 to line 39, col 49 of module LargeCopyWindow",
+        "SyncOK line 41, col 3 to line 49, col 79 of module LargeCopyWindow",
+        "Ack line 54, col 3 to line 55, col 60 of module LargeCopyWindow",
+        "Readback line 57, col 3 to line 59, col 79 of module LargeCopyWindow",
+        "BeginFinish line 61, col 3 to line 66, col 41 of module LargeCopyWindow",
+        "TailWrite line 68, col 3 to line 69, col 59 of module LargeCopyWindow",
+        "TailSync line 71, col 3 to line 72, col 61 of module LargeCopyWindow",
+        "TailFence line 74, col 3 to line 75, col 75 of module LargeCopyWindow"
+      ],
+      "seconds": 0.7729408917948604,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/WitnessExactMultiple/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/WitnessExactMultiple/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/WitnessExactMultiple.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/LargeCopyWindow.tla"
+      ],
+      "log_sha256": "9b294fe28ae1054e10b12a1dd7ddab46d4952a901f0d8f97c2352bb92afaa7e8"
+    },
+    {
+      "name": "WitnessCrossing",
+      "module": "LargeCopyWindow.tla",
+      "expect": "violation",
+      "invariant": "WitnessCrossing",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "138",
+        "76",
+        "44"
+      ],
+      "violations": [
+        "WitnessCrossing"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Write line 23, col 3 to line 39, col 49 of module LargeCopyWindow",
+        "Ack line 54, col 3 to line 55, col 60 of module LargeCopyWindow",
+        "Write line 23, col 3 to line 39, col 49 of module LargeCopyWindow",
+        "SyncOK line 41, col 3 to line 49, col 79 of module LargeCopyWindow"
+      ],
+      "seconds": 0.7175456956028938,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/WitnessCrossing/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/WitnessCrossing/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/WitnessCrossing.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/LargeCopyWindow.tla"
+      ],
+      "log_sha256": "3a7aceb46c1bab53845d5eade8bd812f1753672ed0be3ea6de8d2dfa825144a5"
+    },
+    {
+      "name": "WitnessDirtyCrash",
+      "module": "LargeCopyWindow.tla",
+      "expect": "violation",
+      "invariant": "WitnessDirtyCrash",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "12",
+        "11",
+        "8"
+      ],
+      "violations": [
+        "WitnessDirtyCrash"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Write line 23, col 3 to line 39, col 49 of module LargeCopyWindow",
+        "Crash line 126, col 3 to line 129, col 81 of module LargeCopyWindow"
+      ],
+      "seconds": 0.6669353097677231,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/WitnessDirtyCrash/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/WitnessDirtyCrash/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/WitnessDirtyCrash.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/LargeCopyWindow.tla"
+      ],
+      "log_sha256": "ddaf13dcc0c98922198dafc50bd08531f7005cf5c8cb5c1824f15921f671965d"
+    },
+    {
+      "name": "WitnessWindowLoss",
+      "module": "LargeCopyWindow.tla",
+      "expect": "violation",
+      "invariant": "WitnessWindowLoss",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "93",
+        "54",
+        "33"
+      ],
+      "violations": [
+        "WitnessWindowLoss"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Write line 23, col 3 to line 39, col 49 of module LargeCopyWindow",
+        "Ack line 54, col 3 to line 55, col 60 of module LargeCopyWindow",
+        "Write line 23, col 3 to line 39, col 49 of module LargeCopyWindow",
+        "LostSync line 94, col 3 to line 97, col 47 of module LargeCopyWindow"
+      ],
+      "seconds": 0.7669841516762972,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/WitnessWindowLoss/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/WitnessWindowLoss/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/WitnessWindowLoss.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/LargeCopyWindow.tla"
+      ],
+      "log_sha256": "09bfff525cc3074c7472e412464d4a033740618c0e77841fa89593ecfae23195"
+    },
+    {
+      "name": "WitnessSuffixLoss",
+      "module": "LargeCopyWindow.tla",
+      "expect": "violation",
+      "invariant": "WitnessSuffixLoss",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "1332",
+        "431",
+        "70"
+      ],
+      "violations": [
+        "WitnessSuffixLoss"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Write line 23, col 3 to line 39, col 49 of module LargeCopyWindow",
+        "Ack line 54, col 3 to line 55, col 60 of module LargeCopyWindow",
+        "Write line 23, col 3 to line 39, col 49 of module LargeCopyWindow",
+        "SyncOK line 41, col 3 to line 49, col 79 of module LargeCopyWindow",
+        "Ack line 54, col 3 to line 55, col 60 of module LargeCopyWindow",
+        "Readback line 57, col 3 to line 59, col 79 of module LargeCopyWindow",
+        "BeginFinish line 61, col 3 to line 66, col 41 of module LargeCopyWindow",
+        "LostSync line 94, col 3 to line 97, col 47 of module LargeCopyWindow"
+      ],
+      "seconds": 0.7666543023660779,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/WitnessSuffixLoss/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/WitnessSuffixLoss/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/WitnessSuffixLoss.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/LargeCopyWindow.tla"
+      ],
+      "log_sha256": "b2599fe447542b6a1135ab13ce05dd6bd74f154c00aa5f880918aa12104b1eee"
+    },
+    {
+      "name": "WitnessTailLoss",
+      "module": "LargeCopyWindow.tla",
+      "expect": "violation",
+      "invariant": "WitnessTailLoss",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "1626",
+        "507",
+        "32"
+      ],
+      "violations": [
+        "WitnessTailLoss"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Write line 23, col 3 to line 39, col 49 of module LargeCopyWindow",
+        "Ack line 54, col 3 to line 55, col 60 of module LargeCopyWindow",
+        "Write line 23, col 3 to line 39, col 49 of module LargeCopyWindow",
+        "SyncOK line 41, col 3 to line 49, col 79 of module LargeCopyWindow",
+        "Ack line 54, col 3 to line 55, col 60 of module LargeCopyWindow",
+        "Readback line 57, col 3 to line 59, col 79 of module LargeCopyWindow",
+        "BeginFinish line 61, col 3 to line 66, col 41 of module LargeCopyWindow",
+        "SyncOK line 41, col 3 to line 49, col 79 of module LargeCopyWindow",
+        "TailWrite line 68, col 3 to line 69, col 59 of module LargeCopyWindow",
+        "LostTailSync line 99, col 3 to line 101, col 60 of module LargeCopyWindow"
+      ],
+      "seconds": 0.7661290215328336,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/WitnessTailLoss/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/WitnessTailLoss/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/WitnessTailLoss.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/LargeCopyWindow.tla"
+      ],
+      "log_sha256": "4b0f7d77171e7fa4e55780acf8c5432996a35dc59bfc84e780cb7fcd441dd86e"
+    },
+    {
+      "name": "WitnessFenceLoss",
+      "module": "LargeCopyWindow.tla",
+      "expect": "violation",
+      "invariant": "WitnessFenceLoss",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "1705",
+        "529",
+        "23"
+      ],
+      "violations": [
+        "WitnessFenceLoss"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Write line 23, col 3 to line 39, col 49 of module LargeCopyWindow",
+        "Ack line 54, col 3 to line 55, col 60 of module LargeCopyWindow",
+        "Write line 23, col 3 to line 39, col 49 of module LargeCopyWindow",
+        "SyncOK line 41, col 3 to line 49, col 79 of module LargeCopyWindow",
+        "Ack line 54, col 3 to line 55, col 60 of module LargeCopyWindow",
+        "Readback line 57, col 3 to line 59, col 79 of module LargeCopyWindow",
+        "BeginFinish line 61, col 3 to line 66, col 41 of module LargeCopyWindow",
+        "SyncOK line 41, col 3 to line 49, col 79 of module LargeCopyWindow",
+        "TailWrite line 68, col 3 to line 69, col 59 of module LargeCopyWindow",
+        "TailSync line 71, col 3 to line 72, col 61 of module LargeCopyWindow",
+        "LostTailFence line 103, col 3 to line 108, col 27 of module LargeCopyWindow"
+      ],
+      "seconds": 0.665111230686307,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/WitnessFenceLoss/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/WitnessFenceLoss/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/WitnessFenceLoss.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/LargeCopyWindow.tla"
+      ],
+      "log_sha256": "97ea88def2663ef66f0dddfb38a1494518958e265e3bf89b58ff52ff754395fd"
+    },
+    {
+      "name": "WitnessCertificateLoss",
+      "module": "LargeCopyWindow.tla",
+      "expect": "violation",
+      "invariant": "WitnessCertificateLoss",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "1862",
+        "578",
+        "14"
+      ],
+      "violations": [
+        "WitnessCertificateLoss"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Write line 23, col 3 to line 39, col 49 of module LargeCopyWindow",
+        "Ack line 54, col 3 to line 55, col 60 of module LargeCopyWindow",
+        "Write line 23, col 3 to line 39, col 49 of module LargeCopyWindow",
+        "SyncOK line 41, col 3 to line 49, col 79 of module LargeCopyWindow",
+        "Ack line 54, col 3 to line 55, col 60 of module LargeCopyWindow",
+        "Readback line 57, col 3 to line 59, col 79 of module LargeCopyWindow",
+        "BeginFinish line 61, col 3 to line 66, col 41 of module LargeCopyWindow",
+        "SyncOK line 41, col 3 to line 49, col 79 of module LargeCopyWindow",
+        "TailWrite line 68, col 3 to line 69, col 59 of module LargeCopyWindow",
+        "TailSync line 71, col 3 to line 72, col 61 of module LargeCopyWindow",
+        "TailFence line 74, col 3 to line 75, col 75 of module LargeCopyWindow",
+        "CertFailure line 110, col 3 to line 113, col 49 of module LargeCopyWindow",
+        "Recover line 131, col 3 to line 133, col 63 of module LargeCopyWindow",
+        "Install line 80, col 3 to line 81, col 57 of module LargeCopyWindow"
+      ],
+      "seconds": 0.7164307963103056,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/WitnessCertificateLoss/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/WitnessCertificateLoss/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/WitnessCertificateLoss.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/LargeCopyWindow.tla"
+      ],
+      "log_sha256": "0aec5dc990defa24af391daa83f03899c64db7a400a13cb0ef041afcd96be161"
+    },
+    {
+      "name": "WitnessReuse",
+      "module": "LargeCopyWindow.tla",
+      "expect": "violation",
+      "invariant": "WitnessReuse",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "3844",
+        "1223",
+        "90"
+      ],
+      "violations": [
+        "WitnessReuse"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Write line 23, col 3 to line 39, col 49 of module LargeCopyWindow",
+        "Drop line 115, col 3 to line 116, col 79 of module LargeCopyWindow",
+        "Refresh line 135, col 3 to line 137, col 61 of module LargeCopyWindow",
+        "Reuse line 139, col 3 to line 153, col 33 of module LargeCopyWindow",
+        "Write line 23, col 3 to line 39, col 49 of module LargeCopyWindow",
+        "Ack line 54, col 3 to line 55, col 60 of module LargeCopyWindow",
+        "Write line 23, col 3 to line 39, col 49 of module LargeCopyWindow",
+        "SyncOK line 41, col 3 to line 49, col 79 of module LargeCopyWindow",
+        "Ack line 54, col 3 to line 55, col 60 of module LargeCopyWindow",
+        "Write line 23, col 3 to line 39, col 49 of module LargeCopyWindow",
+        "Ack line 54, col 3 to line 55, col 60 of module LargeCopyWindow",
+        "Readback line 57, col 3 to line 59, col 79 of module LargeCopyWindow",
+        "BeginFinish line 61, col 3 to line 66, col 41 of module LargeCopyWindow",
+        "SyncOK line 41, col 3 to line 49, col 79 of module LargeCopyWindow",
+        "TailWrite line 68, col 3 to line 69, col 59 of module LargeCopyWindow",
+        "TailSync line 71, col 3 to line 72, col 61 of module LargeCopyWindow",
+        "TailFence line 74, col 3 to line 75, col 75 of module LargeCopyWindow"
+      ],
+      "seconds": 0.7156864758580923,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/WitnessReuse/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/WitnessReuse/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/WitnessReuse.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/LargeCopyWindow.tla"
+      ],
+      "log_sha256": "2ccb588f6b783c4975ee2168ce725c1ef72f8c7df6bc498d9538f353ba47092a"
+    },
+    {
+      "name": "WitnessPartialEarlier",
+      "module": "LargeCopyWindow.tla",
+      "expect": "violation",
+      "invariant": "WitnessPartialEarlier",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "91",
+        "52",
+        "31"
+      ],
+      "violations": [
+        "WitnessPartialEarlier"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Write line 23, col 3 to line 39, col 49 of module LargeCopyWindow",
+        "Ack line 54, col 3 to line 55, col 60 of module LargeCopyWindow",
+        "Write line 23, col 3 to line 39, col 49 of module LargeCopyWindow",
+        "SyncOK line 41, col 3 to line 49, col 79 of module LargeCopyWindow"
+      ],
+      "seconds": 0.6654137698933482,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/WitnessPartialEarlier/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/WitnessPartialEarlier/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/WitnessPartialEarlier.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/LargeCopyWindow.tla"
+      ],
+      "log_sha256": "31add5677077babdb2b08ef144d4b92bdf8584f68b932f4e03874bdf03ef44d4"
+    },
+    {
+      "name": "SafeByteBounds",
+      "module": "WindowBounds.tla",
+      "expect": "pass",
+      "invariant": null,
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "589824",
+        "393216",
+        "0"
+      ],
+      "violations": [],
+      "trace": [],
+      "seconds": 1.320097808726132,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/SafeByteBounds/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/SafeByteBounds/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/SafeByteBounds.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/WindowBounds.tla"
+      ],
+      "log_sha256": "c0765c261d035175a0663dcaa5e4dcc4ac5b26d3101a4115fbfc12f40159fa45"
+    },
+    {
+      "name": "WitnessByteCrossing",
+      "module": "WindowBounds.tla",
+      "expect": "violation",
+      "invariant": "WitnessCrossing",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "393214",
+        "393214",
+        "196607"
+      ],
+      "violations": [
+        "WitnessCrossing"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Step line 10, col 9 to line 16, col 53 of module WindowBounds"
+      ],
+      "seconds": 1.168174659833312,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/WitnessByteCrossing/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/WitnessByteCrossing/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/WitnessByteCrossing.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/WindowBounds.tla"
+      ],
+      "log_sha256": "d5ab6e95fcb1146e0d5998deeca86e2613fd808d8e95652c7d0ab5bad7b736e3"
+    },
+    {
+      "name": "WitnessPageExpansion",
+      "module": "WindowBounds.tla",
+      "expect": "violation",
+      "invariant": "WitnessExpanded",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "368645",
+        "368645",
+        "196607"
+      ],
+      "violations": [
+        "WitnessExpanded"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Step line 10, col 9 to line 16, col 53 of module WindowBounds"
+      ],
+      "seconds": 1.1185330040752888,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/WitnessPageExpansion/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/WitnessPageExpansion/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/WitnessPageExpansion.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/WindowBounds.tla"
+      ],
+      "log_sha256": "cfc8a87be5371b8894a47ee3536e0263602ee92121b5cbde82000a34159d8003"
+    },
+    {
+      "name": "WitnessTransientBacklog",
+      "module": "WindowBounds.tla",
+      "expect": "violation",
+      "invariant": "WitnessTransient",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "368650",
+        "368650",
+        "196607"
+      ],
+      "violations": [
+        "WitnessTransient"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Step line 10, col 9 to line 16, col 53 of module WindowBounds"
+      ],
+      "seconds": 1.0705575877800584,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/WitnessTransientBacklog/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/WitnessTransientBacklog/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/WitnessTransientBacklog.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-large-copy-window/evidence-final/inputs/WindowBounds.tla"
+      ],
+      "log_sha256": "4c83604b1aebd56bfa8fa48025473b81e85a536cca656e027f0ba67d367e915e"
+    }
+  ]
+}

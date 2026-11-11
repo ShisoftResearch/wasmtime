@@ -343,3 +343,26 @@ The aggregate corruption test preserves the original objects through refresh,
 retry and reopen.
 
 [Raw Step 10 measurements](optimization-step10.json)
+
+## Step 11 · Flush large Linux copies in 32 KiB windows
+
+Large raw reservations buffer dirty bytes in the existing shared mapping.
+They synchronize one 32 KiB prefix window as it fills. Finish synchronizes
+the remaining suffix before changing the durable tail. The write step still
+copies at most 4 KiB of object data. A step can request a 32 KiB
+synchronization when it crosses the window boundary, and Linux may round
+the range to page boundaries. The DAX and small-record paths use their
+existing synchronization. Astra matched all 36 TLC expectations before
+the runtime edit. [Model and evidence](exclusive-large-copy-window/README.md)
+
+| Object-table workload | Final pause (ms) | Control preparation (ms) | Copy and finish flush requests |
+| --- | ---: | ---: | ---: |
+| alias | 312.4 → 184.5 | 185.2 → 54.2 | 168 → 28 |
+| distinct | 678.9 → 697.1 | 216.8 → 217.9 | 73 → 73 |
+
+Seven focused tests and 16 additional copy and recovery tests passed.
+The native window tests inject errors before and after the full-window
+and final-suffix flushes. In each case the old tail remains visible, and
+a fresh reservation can reuse the range after refresh.
+
+[Raw Step 11 measurements](optimization-step11.json)

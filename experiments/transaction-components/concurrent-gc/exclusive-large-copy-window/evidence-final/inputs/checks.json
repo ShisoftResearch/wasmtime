@@ -1,0 +1,218 @@
+[
+  {
+    "name": "SafeCrossing",
+    "module": "LargeCopyWindow.tla",
+    "expect": "pass",
+    "invariant": null
+  },
+  {
+    "name": "SafeTwoWindows",
+    "module": "LargeCopyWindow.tla",
+    "expect": "pass",
+    "invariant": null
+  },
+  {
+    "name": "SafeExactMultiple",
+    "module": "LargeCopyWindow.tla",
+    "expect": "pass",
+    "invariant": null
+  },
+  {
+    "name": "SafeRatio8",
+    "module": "LargeCopyWindow.tla",
+    "expect": "pass",
+    "invariant": null
+  },
+  {
+    "name": "SafeReuse",
+    "module": "LargeCopyWindow.tla",
+    "expect": "pass",
+    "invariant": null
+  },
+  {
+    "name": "SafeSmall",
+    "module": "LargeCopyWindow.tla",
+    "expect": "pass",
+    "invariant": null
+  },
+  {
+    "name": "SafeDax",
+    "module": "LargeCopyWindow.tla",
+    "expect": "pass",
+    "invariant": null
+  },
+  {
+    "name": "SafeOtherFile",
+    "module": "LargeCopyWindow.tla",
+    "expect": "pass",
+    "invariant": null
+  },
+  {
+    "name": "FaultSkipEarlier",
+    "module": "LargeCopyWindow.tla",
+    "expect": "violation",
+    "invariant": "PrefixSound"
+  },
+  {
+    "name": "FaultAdvanceFilled",
+    "module": "LargeCopyWindow.tla",
+    "expect": "violation",
+    "invariant": "PrefixSound"
+  },
+  {
+    "name": "FaultFlushBacklog",
+    "module": "LargeCopyWindow.tla",
+    "expect": "violation",
+    "invariant": "WorkBound"
+  },
+  {
+    "name": "FaultStrictCrossing",
+    "module": "LargeCopyWindow.tla",
+    "expect": "violation",
+    "invariant": "ReturnedBound"
+  },
+  {
+    "name": "FaultSkipSuffix",
+    "module": "LargeCopyWindow.tla",
+    "expect": "violation",
+    "invariant": "TailOrdered"
+  },
+  {
+    "name": "FaultReadback",
+    "module": "LargeCopyWindow.tla",
+    "expect": "violation",
+    "invariant": "TailOrdered"
+  },
+  {
+    "name": "FaultFinishAck",
+    "module": "LargeCopyWindow.tla",
+    "expect": "violation",
+    "invariant": "FinishAcknowledged"
+  },
+  {
+    "name": "FaultCertificate",
+    "module": "LargeCopyWindow.tla",
+    "expect": "violation",
+    "invariant": "CertificateSafe"
+  },
+  {
+    "name": "FaultRetire",
+    "module": "LargeCopyWindow.tla",
+    "expect": "violation",
+    "invariant": "SourceRetained"
+  },
+  {
+    "name": "FaultReuse",
+    "module": "LargeCopyWindow.tla",
+    "expect": "violation",
+    "invariant": "ReuseRequiresRefresh"
+  },
+  {
+    "name": "FaultStaleToken",
+    "module": "LargeCopyWindow.tla",
+    "expect": "violation",
+    "invariant": "NoStaleToken"
+  },
+  {
+    "name": "FaultDaxGate",
+    "module": "LargeCopyWindow.tla",
+    "expect": "violation",
+    "invariant": "UnchangedPaths"
+  },
+  {
+    "name": "FaultSmallGate",
+    "module": "LargeCopyWindow.tla",
+    "expect": "violation",
+    "invariant": "UnchangedPaths"
+  },
+  {
+    "name": "WitnessComplete",
+    "module": "LargeCopyWindow.tla",
+    "expect": "violation",
+    "invariant": "WitnessComplete"
+  },
+  {
+    "name": "WitnessExactMultiple",
+    "module": "LargeCopyWindow.tla",
+    "expect": "violation",
+    "invariant": "WitnessExactMultiple"
+  },
+  {
+    "name": "WitnessCrossing",
+    "module": "LargeCopyWindow.tla",
+    "expect": "violation",
+    "invariant": "WitnessCrossing"
+  },
+  {
+    "name": "WitnessDirtyCrash",
+    "module": "LargeCopyWindow.tla",
+    "expect": "violation",
+    "invariant": "WitnessDirtyCrash"
+  },
+  {
+    "name": "WitnessWindowLoss",
+    "module": "LargeCopyWindow.tla",
+    "expect": "violation",
+    "invariant": "WitnessWindowLoss"
+  },
+  {
+    "name": "WitnessSuffixLoss",
+    "module": "LargeCopyWindow.tla",
+    "expect": "violation",
+    "invariant": "WitnessSuffixLoss"
+  },
+  {
+    "name": "WitnessTailLoss",
+    "module": "LargeCopyWindow.tla",
+    "expect": "violation",
+    "invariant": "WitnessTailLoss"
+  },
+  {
+    "name": "WitnessFenceLoss",
+    "module": "LargeCopyWindow.tla",
+    "expect": "violation",
+    "invariant": "WitnessFenceLoss"
+  },
+  {
+    "name": "WitnessCertificateLoss",
+    "module": "LargeCopyWindow.tla",
+    "expect": "violation",
+    "invariant": "WitnessCertificateLoss"
+  },
+  {
+    "name": "WitnessReuse",
+    "module": "LargeCopyWindow.tla",
+    "expect": "violation",
+    "invariant": "WitnessReuse"
+  },
+  {
+    "name": "WitnessPartialEarlier",
+    "module": "LargeCopyWindow.tla",
+    "expect": "violation",
+    "invariant": "WitnessPartialEarlier"
+  },
+  {
+    "name": "SafeByteBounds",
+    "module": "WindowBounds.tla",
+    "expect": "pass",
+    "invariant": null
+  },
+  {
+    "name": "WitnessByteCrossing",
+    "module": "WindowBounds.tla",
+    "expect": "violation",
+    "invariant": "WitnessCrossing"
+  },
+  {
+    "name": "WitnessPageExpansion",
+    "module": "WindowBounds.tla",
+    "expect": "violation",
+    "invariant": "WitnessExpanded"
+  },
+  {
+    "name": "WitnessTransientBacklog",
+    "module": "WindowBounds.tla",
+    "expect": "violation",
+    "invariant": "WitnessTransient"
+  }
+]

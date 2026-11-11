@@ -7,6 +7,7 @@
 use super::*;
 use std::sync::Mutex;
 const COPY_DATA_STREAM: u32 = 0x5fff_fffb;
+const COPY_SYNC_WINDOW: usize = 32 * 1024;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct RawCopyExtent {
@@ -24,6 +25,16 @@ struct Claim {
     head: BlockMeta,
     sequence: u32,
     start: usize,
+}
+
+impl Claim {
+    fn absolute(&self, at: usize) -> Result<usize> {
+        (self.extent.block as usize)
+            .checked_mul(BLOCK_SIZE)
+            .and_then(|n| n.checked_add(self.extent.offset as usize))
+            .and_then(|n| n.checked_add(at))
+            .context("GC copy write address overflow")
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -80,6 +91,7 @@ pub(crate) struct RawCopyReservation {
     slot: Arc<RawCopySlot>,
     claim: Claim,
     written: usize,
+    synced: usize,
     failed: bool,
     finished: bool,
     _preparation: Option<append_policy::capture::PreparationLiveGuard>,
@@ -99,7 +111,7 @@ impl Drop for RawCopyReservation {
 }
 
 macro_rules! raw_copy_methods {
-    ($region:ty, $fence_copy_increment:expr) => {
+    ($region:ty, $linux_file:expr) => {
         impl $region {
             #[cfg(test)]
             pub(crate) fn force_gc_stream_rollover_for_test(
@@ -231,6 +243,7 @@ macro_rules! raw_copy_methods {
                     slot: guard.slot.clone(),
                     claim,
                     written: 0,
+                    synced: 0,
                     failed: false,
                     finished: false,
                     _preparation: preparation,
@@ -360,11 +373,7 @@ macro_rules! raw_copy_methods {
                     );
                     self.gc_validate_copy_token(token, token.written == 0)?;
                     let r = token.claim.extent;
-                    let absolute = (r.block as usize)
-                        .checked_mul(BLOCK_SIZE)
-                        .and_then(|n| n.checked_add(r.offset as usize))
-                        .and_then(|n| n.checked_add(at))
-                        .context("GC copy write address overflow")?;
+                    let absolute = token.claim.absolute(at)?;
                     let last = absolute
                         .checked_add(bytes.len() - 1)
                         .context("GC copy write extent overflow")?
@@ -381,11 +390,20 @@ macro_rules! raw_copy_methods {
                             io_measurement::classify(io_measurement::WriteClass::RecordAppend);
                         self.write(absolute, bytes)?;
                     }
-                    self.flush(absolute, bytes.len())?;
-                    if $fence_copy_increment {
-                        self.fence()?;
+                    let written = at + bytes.len();
+                    if $linux_file && r.len as usize > COPY_SYNC_WINDOW {
+                        if written - token.synced >= COPY_SYNC_WINDOW {
+                            self.flush(token.claim.absolute(token.synced)?, COPY_SYNC_WINDOW)?;
+                            token.synced += COPY_SYNC_WINDOW;
+                        }
+                    } else {
+                        self.flush(absolute, bytes.len())?;
+                        if !$linux_file {
+                            self.fence()?;
+                        }
+                        token.synced = written;
                     }
-                    token.written += bytes.len();
+                    token.written = written;
                     Ok(())
                 })();
                 if result.is_err() {
@@ -405,6 +423,14 @@ macro_rules! raw_copy_methods {
                             "GC raw copy reservation is incomplete"
                         );
                         let mut header = self.gc_validate_copy_token(&token, true)?;
+                        let pending = token.written - token.synced;
+                        if pending > 0 {
+                            ensure!(
+                                $linux_file && pending < COPY_SYNC_WINDOW,
+                                "GC raw copy has an invalid unsynced suffix"
+                            );
+                            self.flush(token.claim.absolute(token.synced)?, pending)?;
+                        }
                         let end = token
                             .claim
                             .start
@@ -467,11 +493,10 @@ macro_rules! raw_copy_methods {
         }
     };
 }
-// Linux's shared-file MS_SYNC completes data writeback for the requested
-// range. The separate fence is still required when publishing the raw tail.
-// Keep DAX's per-increment fence on the same thread as its cache-line flush.
-raw_copy_methods!(FileBackedMemoryBlockRegion, !cfg!(target_os = "linux"));
-raw_copy_methods!(DaxPmemBlockRegion, true);
+// Linux MS_SYNC completes range writeback before raw-tail publication.
+// DAX pairs each cache-line flush with a fence on the issuing thread.
+raw_copy_methods!(FileBackedMemoryBlockRegion, cfg!(target_os = "linux"));
+raw_copy_methods!(DaxPmemBlockRegion, false);
 
 #[cfg(test)]
 mod tests;
