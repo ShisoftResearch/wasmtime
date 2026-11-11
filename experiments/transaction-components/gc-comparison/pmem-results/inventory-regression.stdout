@@ -1,0 +1,6 @@
+
+running 1 test
+test runtime::transaction::persist::tests::dax_stress_recovery_selects_all_published_ids_and_validates_samples ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2153 filtered out; finished in 0.01s
+

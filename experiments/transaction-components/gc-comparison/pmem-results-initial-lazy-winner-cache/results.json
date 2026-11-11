@@ -1,0 +1,103 @@
+[
+  {
+    "label": "inventory-regression",
+    "command": [
+      "numactl",
+      "--physcpubind=0-7",
+      "--membind=0",
+      "/home/shisoft/.cache/wasmtime-gc-comparison/target/release/deps/wasmtime-20cc805facdb62c7",
+      "--exact",
+      "runtime::transaction::persist::tests::dax_stress_recovery_selects_all_published_ids_and_validates_samples",
+      "--nocapture",
+      "--test-threads=1"
+    ],
+    "environment": {},
+    "exit_code": 0,
+    "process_wall_seconds": 0.01639677200000733
+  },
+  {
+    "label": "dax_pmem_mapping_accepts_real_fsdax_path",
+    "command": [
+      "numactl",
+      "--physcpubind=0-7",
+      "--membind=0",
+      "/home/shisoft/.cache/wasmtime-gc-comparison/target/release/deps/wasmtime-20cc805facdb62c7",
+      "--exact",
+      "runtime::vm::memory::tmemory::block_region::tests::dax_pmem_mapping_accepts_real_fsdax_path",
+      "--nocapture",
+      "--test-threads=1",
+      "--ignored"
+    ],
+    "environment": {},
+    "exit_code": 0,
+    "process_wall_seconds": 0.004435999000634183
+  },
+  {
+    "label": "dax_pmem_fsdax_commit_survives_reopen",
+    "command": [
+      "numactl",
+      "--physcpubind=0-7",
+      "--membind=0",
+      "/home/shisoft/.cache/wasmtime-gc-comparison/target/release/deps/wasmtime-20cc805facdb62c7",
+      "--exact",
+      "runtime::vm::memory::tmemory::tests::dax_pmem_fsdax_commit_survives_reopen",
+      "--nocapture",
+      "--test-threads=1",
+      "--ignored"
+    ],
+    "environment": {},
+    "exit_code": 0,
+    "process_wall_seconds": 0.009688050000477233
+  },
+  {
+    "label": "dax_pmem_fsdax_growth_survives_reopen",
+    "command": [
+      "numactl",
+      "--physcpubind=0-7",
+      "--membind=0",
+      "/home/shisoft/.cache/wasmtime-gc-comparison/target/release/deps/wasmtime-20cc805facdb62c7",
+      "--exact",
+      "runtime::vm::memory::tmemory::tests::dax_pmem_fsdax_growth_survives_reopen",
+      "--nocapture",
+      "--test-threads=1",
+      "--ignored"
+    ],
+    "environment": {},
+    "exit_code": 0,
+    "process_wall_seconds": 0.010684554999897955
+  },
+  {
+    "label": "dax_pmem_fsdax_zero_capacity_grows_after_reopen",
+    "command": [
+      "numactl",
+      "--physcpubind=0-7",
+      "--membind=0",
+      "/home/shisoft/.cache/wasmtime-gc-comparison/target/release/deps/wasmtime-20cc805facdb62c7",
+      "--exact",
+      "runtime::vm::memory::tmemory::tests::dax_pmem_fsdax_zero_capacity_grows_after_reopen",
+      "--nocapture",
+      "--test-threads=1",
+      "--ignored"
+    ],
+    "environment": {},
+    "exit_code": 0,
+    "process_wall_seconds": 0.01069916199958243
+  },
+  {
+    "label": "dax_pmem_fsdax_durable_log_reuses_retired_object_chunk_after_reopen",
+    "command": [
+      "numactl",
+      "--physcpubind=0-7",
+      "--membind=0",
+      "/home/shisoft/.cache/wasmtime-gc-comparison/target/release/deps/wasmtime-20cc805facdb62c7",
+      "--exact",
+      "runtime::transaction::persist::tests::dax_pmem_fsdax_durable_log_reuses_retired_object_chunk_after_reopen",
+      "--nocapture",
+      "--test-threads=1",
+      "--ignored"
+    ],
+    "environment": {},
+    "exit_code": 101,
+    "process_wall_seconds": 0.014255596999646514
+  }
+]

@@ -1,0 +1,257 @@
+[
+  {
+    "label": "inventory-regression",
+    "command": [
+      "numactl",
+      "--physcpubind=0-7",
+      "--membind=0",
+      "/home/shisoft/.cache/wasmtime-gc-comparison/target/release/deps/wasmtime-20cc805facdb62c7",
+      "--exact",
+      "runtime::transaction::persist::tests::dax_stress_recovery_selects_all_published_ids_and_validates_samples",
+      "--nocapture",
+      "--test-threads=1"
+    ],
+    "environment": {},
+    "exit_code": 0,
+    "process_wall_seconds": 0.01672804700137931
+  },
+  {
+    "label": "chunk-reuse-regression",
+    "command": [
+      "numactl",
+      "--physcpubind=0-7",
+      "--membind=0",
+      "/home/shisoft/.cache/wasmtime-gc-comparison/target/release/deps/wasmtime-20cc805facdb62c7",
+      "--exact",
+      "runtime::transaction::persist::tests::file_backed_durable_log_selected_objects_validate_retired_chunk_reuse_after_reopen",
+      "--nocapture",
+      "--test-threads=1"
+    ],
+    "environment": {},
+    "exit_code": 0,
+    "process_wall_seconds": 0.013684931000170764
+  },
+  {
+    "label": "dax_pmem_mapping_accepts_real_fsdax_path",
+    "command": [
+      "numactl",
+      "--physcpubind=0-7",
+      "--membind=0",
+      "/home/shisoft/.cache/wasmtime-gc-comparison/target/release/deps/wasmtime-20cc805facdb62c7",
+      "--exact",
+      "runtime::vm::memory::tmemory::block_region::tests::dax_pmem_mapping_accepts_real_fsdax_path",
+      "--nocapture",
+      "--test-threads=1",
+      "--ignored"
+    ],
+    "environment": {},
+    "exit_code": 0,
+    "process_wall_seconds": 0.004769088998727966
+  },
+  {
+    "label": "dax_pmem_fsdax_commit_survives_reopen",
+    "command": [
+      "numactl",
+      "--physcpubind=0-7",
+      "--membind=0",
+      "/home/shisoft/.cache/wasmtime-gc-comparison/target/release/deps/wasmtime-20cc805facdb62c7",
+      "--exact",
+      "runtime::vm::memory::tmemory::tests::dax_pmem_fsdax_commit_survives_reopen",
+      "--nocapture",
+      "--test-threads=1",
+      "--ignored"
+    ],
+    "environment": {},
+    "exit_code": 0,
+    "process_wall_seconds": 0.011839525002869777
+  },
+  {
+    "label": "dax_pmem_fsdax_growth_survives_reopen",
+    "command": [
+      "numactl",
+      "--physcpubind=0-7",
+      "--membind=0",
+      "/home/shisoft/.cache/wasmtime-gc-comparison/target/release/deps/wasmtime-20cc805facdb62c7",
+      "--exact",
+      "runtime::vm::memory::tmemory::tests::dax_pmem_fsdax_growth_survives_reopen",
+      "--nocapture",
+      "--test-threads=1",
+      "--ignored"
+    ],
+    "environment": {},
+    "exit_code": 0,
+    "process_wall_seconds": 0.011675601999741048
+  },
+  {
+    "label": "dax_pmem_fsdax_zero_capacity_grows_after_reopen",
+    "command": [
+      "numactl",
+      "--physcpubind=0-7",
+      "--membind=0",
+      "/home/shisoft/.cache/wasmtime-gc-comparison/target/release/deps/wasmtime-20cc805facdb62c7",
+      "--exact",
+      "runtime::vm::memory::tmemory::tests::dax_pmem_fsdax_zero_capacity_grows_after_reopen",
+      "--nocapture",
+      "--test-threads=1",
+      "--ignored"
+    ],
+    "environment": {},
+    "exit_code": 0,
+    "process_wall_seconds": 0.011790178999945056
+  },
+  {
+    "label": "dax_pmem_fsdax_durable_log_reuses_retired_object_chunk_after_reopen",
+    "command": [
+      "numactl",
+      "--physcpubind=0-7",
+      "--membind=0",
+      "/home/shisoft/.cache/wasmtime-gc-comparison/target/release/deps/wasmtime-20cc805facdb62c7",
+      "--exact",
+      "runtime::transaction::persist::tests::dax_pmem_fsdax_durable_log_reuses_retired_object_chunk_after_reopen",
+      "--nocapture",
+      "--test-threads=1",
+      "--ignored"
+    ],
+    "environment": {},
+    "exit_code": 0,
+    "process_wall_seconds": 0.015375408998806961
+  },
+  {
+    "label": "stress-256MiB-t1",
+    "command": [
+      "numactl",
+      "--physcpubind=0-7",
+      "--membind=0",
+      "/home/shisoft/.cache/wasmtime-gc-comparison/target/release/deps/wasmtime-20cc805facdb62c7",
+      "--exact",
+      "runtime::transaction::persist::tests::dax_pmem_fsdax_persistent_data_stress",
+      "--nocapture",
+      "--test-threads=1",
+      "--ignored"
+    ],
+    "environment": {
+      "WASMTIME_DAX_STRESS_BYTES": "256MiB",
+      "WASMTIME_DAX_STRESS_SEED": "0x5eeddacc20260621",
+      "WASMTIME_DAX_STRESS_OBJECT_ONLY": "0",
+      "WASMTIME_DAX_STRESS_KEEP_FILES": "0"
+    },
+    "exit_code": 0,
+    "process_wall_seconds": 0.7667129219989874,
+    "summary": "dax-stress root[0] target=256MiB split(obj=115MiB lin=115MiB head=25MiB) obj=300.2MiB/s rec=0.062s rec_workers=8 lin=475.5MiB/s reopen=0.018s objects=1188 recovered=1188 buckets=[619, 332, 167, 54, 16] logical=48MiB encoded=121MiB linear_samples=4 object_samples=9 obj_blocks=465 pages=1844 linear_segments=1 obj_path=/mnt/wasmtime-optane-gc/wasmtime-gc-comparison-shisoft/pmem-native-ba5rgz3x/pmem0/dax-pmem-stress-object-51314-0.log tmemory_path=/mnt/wasmtime-optane-gc/wasmtime-gc-comparison-shisoft/pmem-native-ba5rgz3x/pmem0/dax-pmem-stress-linear-51314-0-0.tmemory"
+  },
+  {
+    "label": "stress-256MiB-t2",
+    "command": [
+      "numactl",
+      "--physcpubind=0-7",
+      "--membind=0",
+      "/home/shisoft/.cache/wasmtime-gc-comparison/target/release/deps/wasmtime-20cc805facdb62c7",
+      "--exact",
+      "runtime::transaction::persist::tests::dax_pmem_fsdax_persistent_data_stress",
+      "--nocapture",
+      "--test-threads=1",
+      "--ignored"
+    ],
+    "environment": {
+      "WASMTIME_DAX_STRESS_BYTES": "256MiB",
+      "WASMTIME_DAX_STRESS_SEED": "0x5eeddacc20260621",
+      "WASMTIME_DAX_STRESS_OBJECT_ONLY": "0",
+      "WASMTIME_DAX_STRESS_KEEP_FILES": "0"
+    },
+    "exit_code": 0,
+    "process_wall_seconds": 0.7994334849972802,
+    "summary": "dax-stress root[0] target=256MiB split(obj=115MiB lin=115MiB head=25MiB) obj=274.9MiB/s rec=0.066s rec_workers=8 lin=473.7MiB/s reopen=0.018s objects=880 recovered=880 buckets=[488, 210, 133, 33, 16] logical=48MiB encoded=120MiB linear_samples=4 object_samples=9 obj_blocks=465 pages=1844 linear_segments=1 obj_path=/mnt/wasmtime-optane-gc/wasmtime-gc-comparison-shisoft/pmem-native-ba5rgz3x/pmem0/dax-pmem-stress-object-51318-0.log tmemory_path=/mnt/wasmtime-optane-gc/wasmtime-gc-comparison-shisoft/pmem-native-ba5rgz3x/pmem0/dax-pmem-stress-linear-51318-0-0.tmemory"
+  },
+  {
+    "label": "stress-256MiB-t3",
+    "command": [
+      "numactl",
+      "--physcpubind=0-7",
+      "--membind=0",
+      "/home/shisoft/.cache/wasmtime-gc-comparison/target/release/deps/wasmtime-20cc805facdb62c7",
+      "--exact",
+      "runtime::transaction::persist::tests::dax_pmem_fsdax_persistent_data_stress",
+      "--nocapture",
+      "--test-threads=1",
+      "--ignored"
+    ],
+    "environment": {
+      "WASMTIME_DAX_STRESS_BYTES": "256MiB",
+      "WASMTIME_DAX_STRESS_SEED": "0x5eeddacc20260621",
+      "WASMTIME_DAX_STRESS_OBJECT_ONLY": "0",
+      "WASMTIME_DAX_STRESS_KEEP_FILES": "0"
+    },
+    "exit_code": 0,
+    "process_wall_seconds": 0.726979023002059,
+    "summary": "dax-stress root[0] target=256MiB split(obj=115MiB lin=115MiB head=25MiB) obj=299.3MiB/s rec=0.058s rec_workers=8 lin=484.0MiB/s reopen=0.018s objects=1511 recovered=1511 buckets=[832, 376, 228, 61, 14] logical=46MiB encoded=115MiB linear_samples=4 object_samples=9 obj_blocks=465 pages=1844 linear_segments=1 obj_path=/mnt/wasmtime-optane-gc/wasmtime-gc-comparison-shisoft/pmem-native-ba5rgz3x/pmem0/dax-pmem-stress-object-51322-0.log tmemory_path=/mnt/wasmtime-optane-gc/wasmtime-gc-comparison-shisoft/pmem-native-ba5rgz3x/pmem0/dax-pmem-stress-linear-51322-0-0.tmemory"
+  },
+  {
+    "label": "stress-4GiB-t1",
+    "command": [
+      "numactl",
+      "--physcpubind=0-7",
+      "--membind=0",
+      "/home/shisoft/.cache/wasmtime-gc-comparison/target/release/deps/wasmtime-20cc805facdb62c7",
+      "--exact",
+      "runtime::transaction::persist::tests::dax_pmem_fsdax_persistent_data_stress",
+      "--nocapture",
+      "--test-threads=1",
+      "--ignored"
+    ],
+    "environment": {
+      "WASMTIME_DAX_STRESS_BYTES": "4GiB",
+      "WASMTIME_DAX_STRESS_SEED": "0x5eeddacc20260621",
+      "WASMTIME_DAX_STRESS_OBJECT_ONLY": "0",
+      "WASMTIME_DAX_STRESS_KEEP_FILES": "0"
+    },
+    "exit_code": 0,
+    "process_wall_seconds": 12.9369986649981,
+    "summary": "dax-stress root[0] target=4096MiB split(obj=1843MiB lin=1843MiB head=409MiB) obj=244.5MiB/s rec=0.940s rec_workers=8 lin=477.4MiB/s reopen=0.348s objects=21314 recovered=21314 buckets=[11681, 5335, 3226, 879, 193] logical=739MiB encoded=1850MiB linear_samples=31 object_samples=24 obj_blocks=7377 pages=29492 linear_segments=1 obj_path=/mnt/wasmtime-optane-gc/wasmtime-gc-comparison-shisoft/pmem-native-ba5rgz3x/pmem0/dax-pmem-stress-object-51326-0.log tmemory_path=/mnt/wasmtime-optane-gc/wasmtime-gc-comparison-shisoft/pmem-native-ba5rgz3x/pmem0/dax-pmem-stress-linear-51326-0-0.tmemory"
+  },
+  {
+    "label": "stress-4GiB-t2",
+    "command": [
+      "numactl",
+      "--physcpubind=0-7",
+      "--membind=0",
+      "/home/shisoft/.cache/wasmtime-gc-comparison/target/release/deps/wasmtime-20cc805facdb62c7",
+      "--exact",
+      "runtime::transaction::persist::tests::dax_pmem_fsdax_persistent_data_stress",
+      "--nocapture",
+      "--test-threads=1",
+      "--ignored"
+    ],
+    "environment": {
+      "WASMTIME_DAX_STRESS_BYTES": "4GiB",
+      "WASMTIME_DAX_STRESS_SEED": "0x5eeddacc20260621",
+      "WASMTIME_DAX_STRESS_OBJECT_ONLY": "0",
+      "WASMTIME_DAX_STRESS_KEEP_FILES": "0"
+    },
+    "exit_code": 0,
+    "process_wall_seconds": 12.747398259001784,
+    "summary": "dax-stress root[0] target=4096MiB split(obj=1843MiB lin=1843MiB head=409MiB) obj=248.3MiB/s rec=0.931s rec_workers=8 lin=481.8MiB/s reopen=0.346s objects=20985 recovered=20985 buckets=[11698, 5139, 3154, 783, 211] logical=737MiB encoded=1844MiB linear_samples=31 object_samples=24 obj_blocks=7377 pages=29492 linear_segments=1 obj_path=/mnt/wasmtime-optane-gc/wasmtime-gc-comparison-shisoft/pmem-native-ba5rgz3x/pmem0/dax-pmem-stress-object-51360-0.log tmemory_path=/mnt/wasmtime-optane-gc/wasmtime-gc-comparison-shisoft/pmem-native-ba5rgz3x/pmem0/dax-pmem-stress-linear-51360-0-0.tmemory"
+  },
+  {
+    "label": "stress-4GiB-t3",
+    "command": [
+      "numactl",
+      "--physcpubind=0-7",
+      "--membind=0",
+      "/home/shisoft/.cache/wasmtime-gc-comparison/target/release/deps/wasmtime-20cc805facdb62c7",
+      "--exact",
+      "runtime::transaction::persist::tests::dax_pmem_fsdax_persistent_data_stress",
+      "--nocapture",
+      "--test-threads=1",
+      "--ignored"
+    ],
+    "environment": {
+      "WASMTIME_DAX_STRESS_BYTES": "4GiB",
+      "WASMTIME_DAX_STRESS_SEED": "0x5eeddacc20260621",
+      "WASMTIME_DAX_STRESS_OBJECT_ONLY": "0",
+      "WASMTIME_DAX_STRESS_KEEP_FILES": "0"
+    },
+    "exit_code": 0,
+    "process_wall_seconds": 12.871746376000374,
+    "summary": "dax-stress root[0] target=4096MiB split(obj=1843MiB lin=1843MiB head=409MiB) obj=245.9MiB/s rec=0.947s rec_workers=8 lin=479.7MiB/s reopen=0.349s objects=19148 recovered=19148 buckets=[10591, 4780, 2843, 735, 199] logical=738MiB encoded=1847MiB linear_samples=31 object_samples=24 obj_blocks=7377 pages=29492 linear_segments=1 obj_path=/mnt/wasmtime-optane-gc/wasmtime-gc-comparison-shisoft/pmem-native-ba5rgz3x/pmem0/dax-pmem-stress-object-51364-0.log tmemory_path=/mnt/wasmtime-optane-gc/wasmtime-gc-comparison-shisoft/pmem-native-ba5rgz3x/pmem0/dax-pmem-stress-linear-51364-0-0.tmemory"
+  }
+]

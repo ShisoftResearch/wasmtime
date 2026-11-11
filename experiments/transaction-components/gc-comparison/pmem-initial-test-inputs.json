@@ -1,0 +1,8 @@
+{
+  "commit": "b001da24cb",
+  "files": {
+    "crates/wasmtime/src/runtime/transaction/persist.rs": "dba3b5630b1e1075fb25d2e406b4d3e5a9f03fdd70aefc87651805a0bc8da828",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs": "c6fee77682a0c6bc5028298feb896b7dcfa5c1222d45880e7251aa98a1cf780b"
+  },
+  "archive_sha256": "266914fb85d2520705366f08867de098cd384d37580d2f0300433b3c74d9822f"
+}

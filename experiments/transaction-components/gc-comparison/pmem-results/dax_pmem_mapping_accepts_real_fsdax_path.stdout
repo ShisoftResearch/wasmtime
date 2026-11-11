@@ -1,0 +1,7 @@
+
+running 1 test
+test runtime::vm::memory::tmemory::block_region::tests::dax_pmem_mapping_accepts_real_fsdax_path ... dax_pmem_flush_boundary_witness mode=RequireDaxPmem flush_kind=X86Clwb cache_line_bytes=64 mapping_bytes=4096 ranges=[(128, 4), (63, 3), (4031, 65)] reopened_exact_bytes=true
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2153 filtered out; finished in 0.00s
+

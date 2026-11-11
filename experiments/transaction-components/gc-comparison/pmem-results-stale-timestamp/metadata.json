@@ -1,0 +1,34 @@
+{
+  "utc": "2026-11-11T07:41:10Z",
+  "runtime_commit": "8795edc61a",
+  "test_patch_commit": "a0c90b6b73",
+  "manifest_commit": "47b32b8a22",
+  "data_dir": "/mnt/wasmtime-optane-gc/wasmtime-gc-comparison-shisoft/pmem-native-zcd3o95h/pmem0",
+  "rustc": "rustc 1.98.0-nightly (c397dae80 2026-07-02)\nbinary: rustc\ncommit-hash: c397dae808f70caebab1fc4e11b3edf7e59f58c7\ncommit-date: 2026-07-02\nhost: x86_64-unknown-linux-gnu\nrelease: 1.98.0-nightly\nLLVM version: 22.1.8\n",
+  "mount": "TARGET                  SOURCE     FSTYPE OPTIONS                                                             UUID\n/mnt/wasmtime-optane-gc /dev/pmem0 xfs    rw,relatime,attr2,dax=always,inode64,logbufs=8,logbsize=32k,noquota 3c9eeb99-3f24-46f3-b5ef-9bb69d7315f0\n",
+  "source_sha256": {
+    "crates/wasmtime/src/runtime/transaction/persist.rs": "2519144875130cfd74af3f616bfe20ed9f7f93c50ec427bbc4265a010be119c6",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs": "c6fee77682a0c6bc5028298feb896b7dcfa5c1222d45880e7251aa98a1cf780b"
+  },
+  "root_manifest_sha256": "d7c0a25b2638b797d715f8100f5005a0f8ee834f3f688ca709bbb3d49ebcdf18",
+  "root_lock_sha256": "5d6c80a53a08f63f062efce840896e2d045babb86951f1b4554c6b73b05df1f3",
+  "cargo_config": null,
+  "build_command": [
+    "cargo",
+    "test",
+    "--release",
+    "--locked",
+    "-j16",
+    "--target-dir",
+    "/home/shisoft/.cache/wasmtime-gc-comparison/target",
+    "-p",
+    "wasmtime",
+    "--features",
+    "transaction-gc-reference,transaction-gc-parallel",
+    "--lib",
+    "--no-run",
+    "--message-format=json"
+  ],
+  "binary": "/home/shisoft/.cache/wasmtime-gc-comparison/target/release/deps/wasmtime-20cc805facdb62c7",
+  "binary_sha256": "0345e9a88db52cf974e4eaca7bdc459e220a6b5ef8d06610092ccca765d82c74"
+}

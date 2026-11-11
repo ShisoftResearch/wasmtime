@@ -1,0 +1,13 @@
+{
+  "commit": "a0c90b6b73",
+  "file_revisions": {
+    "crates/wasmtime/src/runtime/transaction/persist.rs": "a0c90b6b73",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs": "b001da24cb"
+  },
+  "manifest_commit": "47b32b8a22",
+  "files": {
+    "crates/wasmtime/src/runtime/transaction/persist.rs": "2519144875130cfd74af3f616bfe20ed9f7f93c50ec427bbc4265a010be119c6",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs": "c6fee77682a0c6bc5028298feb896b7dcfa5c1222d45880e7251aa98a1cf780b"
+  },
+  "archive_sha256": "648fb26e0ebdb9e6247bba46f94afc757c908a07a4a3b96faace81930da3e987"
+}

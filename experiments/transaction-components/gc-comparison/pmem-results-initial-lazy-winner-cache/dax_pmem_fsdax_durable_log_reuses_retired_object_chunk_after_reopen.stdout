@@ -1,0 +1,11 @@
+
+running 1 test
+test runtime::transaction::persist::tests::dax_pmem_fsdax_durable_log_reuses_retired_object_chunk_after_reopen ... FAILED
+
+failures:
+
+failures:
+    runtime::transaction::persist::tests::dax_pmem_fsdax_durable_log_reuses_retired_object_chunk_after_reopen
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2152 filtered out; finished in 0.01s
+

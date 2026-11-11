@@ -1,0 +1,4 @@
+
+thread 'runtime::transaction::persist::tests::dax_pmem_fsdax_durable_log_reuses_retired_object_chunk_after_reopen' (47794) panicked at crates/wasmtime/src/runtime/transaction/persist.rs:6929:18:
+called `Option::unwrap()` on a `None` value
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
