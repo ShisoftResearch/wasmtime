@@ -1,0 +1,902 @@
+[
+  {
+    "name": "SafeSelected",
+    "module": "SameCallSuffix.tla",
+    "kind": "safe",
+    "expect": "pass",
+    "invariant": null,
+    "constants": {
+      "Mode": "Selected",
+      "Scenario": "Mixed",
+      "Purpose": "Capture",
+      "Scope": "FOnly",
+      "Fault": "None",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "SafeGenesis",
+    "module": "SameCallSuffix.tla",
+    "kind": "safe",
+    "expect": "pass",
+    "invariant": null,
+    "constants": {
+      "Mode": "Genesis",
+      "Scenario": "Mixed",
+      "Purpose": "Capture",
+      "Scope": "FOnly",
+      "Fault": "None",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "SafeEmptyRegion",
+    "module": "SameCallSuffix.tla",
+    "kind": "safe",
+    "expect": "pass",
+    "invariant": null,
+    "constants": {
+      "Mode": "Selected",
+      "Scenario": "EmptyRegion",
+      "Purpose": "Capture",
+      "Scope": "FOnly",
+      "Fault": "None",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "SafeBadSuffix",
+    "module": "SameCallSuffix.tla",
+    "kind": "safe",
+    "expect": "pass",
+    "invariant": null,
+    "constants": {
+      "Mode": "Selected",
+      "Scenario": "BadSuffix",
+      "Purpose": "Capture",
+      "Scope": "FOnly",
+      "Fault": "None",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "SafeBadHead",
+    "module": "SameCallSuffix.tla",
+    "kind": "safe",
+    "expect": "pass",
+    "invariant": null,
+    "constants": {
+      "Mode": "Selected",
+      "Scenario": "BadHead",
+      "Purpose": "Capture",
+      "Scope": "FOnly",
+      "Fault": "None",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "SafeJoinError",
+    "module": "SameCallSuffix.tla",
+    "kind": "safe",
+    "expect": "pass",
+    "invariant": null,
+    "constants": {
+      "Mode": "Selected",
+      "Scenario": "JoinError",
+      "Purpose": "Capture",
+      "Scope": "FOnly",
+      "Fault": "None",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "SafeBadPhysical",
+    "module": "SameCallSuffix.tla",
+    "kind": "safe",
+    "expect": "pass",
+    "invariant": null,
+    "constants": {
+      "Mode": "Selected",
+      "Scenario": "BadPhysical",
+      "Purpose": "Capture",
+      "Scope": "FOnly",
+      "Fault": "None",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "SafeSynthetic",
+    "module": "SameCallSuffix.tla",
+    "kind": "safe",
+    "expect": "pass",
+    "invariant": null,
+    "constants": {
+      "Mode": "Selected",
+      "Scenario": "Synthetic",
+      "Purpose": "Capture",
+      "Scope": "FOnly",
+      "Fault": "None",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "SafeMissingObservation",
+    "module": "SameCallSuffix.tla",
+    "kind": "safe",
+    "expect": "pass",
+    "invariant": null,
+    "constants": {
+      "Mode": "Selected",
+      "Scenario": "MissingObservation",
+      "Purpose": "Capture",
+      "Scope": "FOnly",
+      "Fault": "None",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "SafeGeneric",
+    "module": "SameCallSuffix.tla",
+    "kind": "safe",
+    "expect": "pass",
+    "invariant": null,
+    "constants": {
+      "Mode": "Selected",
+      "Scenario": "Mixed",
+      "Purpose": "Capture",
+      "Scope": "Generic",
+      "Fault": "None",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "SafeValidateAbsent",
+    "module": "SameCallSuffix.tla",
+    "kind": "safe",
+    "expect": "pass",
+    "invariant": null,
+    "constants": {
+      "Mode": "Selected",
+      "Scenario": "AbsentSaved",
+      "Purpose": "Validate",
+      "Scope": "FOnly",
+      "Fault": "None",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultFinalEntry",
+    "module": "SameCallSuffix.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "ExactEndpoints",
+    "constants": {
+      "Mode": "Selected",
+      "Scenario": "Mixed",
+      "Purpose": "Capture",
+      "Scope": "FOnly",
+      "Fault": "FinalEntry",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultWrongGeneration",
+    "module": "SameCallSuffix.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "ExactEndpoints",
+    "constants": {
+      "Mode": "Selected",
+      "Scenario": "Mixed",
+      "Purpose": "Capture",
+      "Scope": "FOnly",
+      "Fault": "WrongGeneration",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultCountAsPosition",
+    "module": "SameCallSuffix.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "ExactEndpoints",
+    "constants": {
+      "Mode": "Selected",
+      "Scenario": "Mixed",
+      "Purpose": "Capture",
+      "Scope": "FOnly",
+      "Fault": "CountAsPosition",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultAppendTail",
+    "module": "SameCallSuffix.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "ExactEndpoints",
+    "constants": {
+      "Mode": "Selected",
+      "Scenario": "Mixed",
+      "Purpose": "Capture",
+      "Scope": "FOnly",
+      "Fault": "AppendTail",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultCountFiltered",
+    "module": "SameCallSuffix.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "ExactEndpoints",
+    "constants": {
+      "Mode": "Selected",
+      "Scenario": "Mixed",
+      "Purpose": "Capture",
+      "Scope": "FOnly",
+      "Fault": "CountFiltered",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultSeedBaseline",
+    "module": "SameCallSuffix.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "ExactEndpoints",
+    "constants": {
+      "Mode": "Selected",
+      "Scenario": "Mixed",
+      "Purpose": "Capture",
+      "Scope": "FOnly",
+      "Fault": "SeedBaseline",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultCollapseRegion",
+    "module": "SameCallSuffix.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "ExactEndpoints",
+    "constants": {
+      "Mode": "Selected",
+      "Scenario": "Mixed",
+      "Purpose": "Capture",
+      "Scope": "FOnly",
+      "Fault": "CollapseRegion",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultRebaseBlock",
+    "module": "SameCallSuffix.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "ExactEndpoints",
+    "constants": {
+      "Mode": "Selected",
+      "Scenario": "Mixed",
+      "Purpose": "Capture",
+      "Scope": "FOnly",
+      "Fault": "RebaseBlock",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultOmitEmptyNames",
+    "module": "SameCallSuffix.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "ExactNames",
+    "constants": {
+      "Mode": "Selected",
+      "Scenario": "Mixed",
+      "Purpose": "Capture",
+      "Scope": "FOnly",
+      "Fault": "OmitEmptyNames",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultOmitDischarged",
+    "module": "SameCallSuffix.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "ExactNames",
+    "constants": {
+      "Mode": "Selected",
+      "Scenario": "Mixed",
+      "Purpose": "Capture",
+      "Scope": "FOnly",
+      "Fault": "OmitDischarged",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultInventAnonymous",
+    "module": "SameCallSuffix.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "ExactNames",
+    "constants": {
+      "Mode": "Selected",
+      "Scenario": "Mixed",
+      "Purpose": "Capture",
+      "Scope": "FOnly",
+      "Fault": "InventAnonymous",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultDropEmptyRegion",
+    "module": "SameCallSuffix.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "ExactCohort",
+    "constants": {
+      "Mode": "Selected",
+      "Scenario": "EmptyRegion",
+      "Purpose": "Capture",
+      "Scope": "FOnly",
+      "Fault": "DropEmptyRegion",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultForgetAnonymous",
+    "module": "SameCallSuffix.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "FrontierPreserved",
+    "constants": {
+      "Mode": "Selected",
+      "Scenario": "Mixed",
+      "Purpose": "Capture",
+      "Scope": "FOnly",
+      "Fault": "ForgetAnonymous",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultMissingIsNone",
+    "module": "SameCallSuffix.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "ExactEndpoints",
+    "constants": {
+      "Mode": "Selected",
+      "Scenario": "MissingObservation",
+      "Purpose": "Capture",
+      "Scope": "FOnly",
+      "Fault": "MissingIsNone",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultCrossCall",
+    "module": "SameCallSuffix.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "FreshOnly",
+    "constants": {
+      "Mode": "Selected",
+      "Scenario": "Mixed",
+      "Purpose": "Capture",
+      "Scope": "FOnly",
+      "Fault": "CrossCall",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultIgnoreFrontier",
+    "module": "SameCallSuffix.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "FreshOnly",
+    "constants": {
+      "Mode": "Selected",
+      "Scenario": "Mixed",
+      "Purpose": "Capture",
+      "Scope": "FOnly",
+      "Fault": "IgnoreFrontier",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultIgnoreAuthority",
+    "module": "SameCallSuffix.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "FreshOnly",
+    "constants": {
+      "Mode": "Selected",
+      "Scenario": "Mixed",
+      "Purpose": "Capture",
+      "Scope": "FOnly",
+      "Fault": "IgnoreAuthority",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultIgnoreBacking",
+    "module": "SameCallSuffix.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "FreshOnly",
+    "constants": {
+      "Mode": "Selected",
+      "Scenario": "Mixed",
+      "Purpose": "Capture",
+      "Scope": "FOnly",
+      "Fault": "IgnoreBacking",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultIgnoreCohort",
+    "module": "SameCallSuffix.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "FreshOnly",
+    "constants": {
+      "Mode": "Selected",
+      "Scenario": "Mixed",
+      "Purpose": "Capture",
+      "Scope": "FOnly",
+      "Fault": "IgnoreCohort",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultIgnorePermit",
+    "module": "SameCallSuffix.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "FreshOnly",
+    "constants": {
+      "Mode": "Selected",
+      "Scenario": "Mixed",
+      "Purpose": "Capture",
+      "Scope": "FOnly",
+      "Fault": "IgnorePermit",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultTrustCallback",
+    "module": "SameCallSuffix.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "FreshOnly",
+    "constants": {
+      "Mode": "Selected",
+      "Scenario": "Mixed",
+      "Purpose": "Capture",
+      "Scope": "FOnly",
+      "Fault": "TrustCallback",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultAfterCheck",
+    "module": "SameCallSuffix.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "FreshOnly",
+    "constants": {
+      "Mode": "Selected",
+      "Scenario": "Mixed",
+      "Purpose": "Capture",
+      "Scope": "FOnly",
+      "Fault": "AfterCheck",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultPartialRecovery",
+    "module": "SameCallSuffix.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "SuccessfulRecoveryOnly",
+    "constants": {
+      "Mode": "Selected",
+      "Scenario": "Mixed",
+      "Purpose": "Capture",
+      "Scope": "FOnly",
+      "Fault": "PartialRecovery",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultIgnoreRecoveryError",
+    "module": "SameCallSuffix.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "SuccessfulRecoveryOnly",
+    "constants": {
+      "Mode": "Selected",
+      "Scenario": "BadSuffix",
+      "Purpose": "Capture",
+      "Scope": "FOnly",
+      "Fault": "IgnoreRecoveryError",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultSyntheticReuse",
+    "module": "SameCallSuffix.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "AuthenticOnly",
+    "constants": {
+      "Mode": "Selected",
+      "Scenario": "Synthetic",
+      "Purpose": "Capture",
+      "Scope": "FOnly",
+      "Fault": "SyntheticReuse",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultGenericReuse",
+    "module": "SameCallSuffix.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "ScopedOnly",
+    "constants": {
+      "Mode": "Selected",
+      "Scenario": "Mixed",
+      "Purpose": "Capture",
+      "Scope": "Generic",
+      "Fault": "GenericReuse",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultSkipPhysical",
+    "module": "SameCallSuffix.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "PreflightPreserved",
+    "constants": {
+      "Mode": "Selected",
+      "Scenario": "BadPhysical",
+      "Purpose": "Capture",
+      "Scope": "FOnly",
+      "Fault": "SkipPhysical",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultValidateReuse",
+    "module": "SameCallSuffix.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "SavedBoundaryChecked",
+    "constants": {
+      "Mode": "Selected",
+      "Scenario": "AbsentSaved",
+      "Purpose": "Validate",
+      "Scope": "FOnly",
+      "Fault": "ValidateReuse",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "WitnessReuse",
+    "module": "SameCallSuffix.tla",
+    "kind": "witness",
+    "expect": "violate",
+    "invariant": "NotWitness",
+    "constants": {
+      "Mode": "Selected",
+      "Scenario": "Mixed",
+      "Purpose": "Capture",
+      "Scope": "FOnly",
+      "Fault": "None",
+      "Goal": "Reuse"
+    }
+  },
+  {
+    "name": "WitnessGenesisDataOnly",
+    "module": "SameCallSuffix.tla",
+    "kind": "witness",
+    "expect": "violate",
+    "invariant": "NotWitness",
+    "constants": {
+      "Mode": "Genesis",
+      "Scenario": "Mixed",
+      "Purpose": "Capture",
+      "Scope": "FOnly",
+      "Fault": "None",
+      "Goal": "GenesisDataOnly"
+    }
+  },
+  {
+    "name": "WitnessProvisionalTail",
+    "module": "SameCallSuffix.tla",
+    "kind": "witness",
+    "expect": "violate",
+    "invariant": "NotWitness",
+    "constants": {
+      "Mode": "Selected",
+      "Scenario": "Mixed",
+      "Purpose": "Capture",
+      "Scope": "FOnly",
+      "Fault": "None",
+      "Goal": "ProvisionalTail"
+    }
+  },
+  {
+    "name": "WitnessDischarged",
+    "module": "SameCallSuffix.tla",
+    "kind": "witness",
+    "expect": "violate",
+    "invariant": "NotWitness",
+    "constants": {
+      "Mode": "Selected",
+      "Scenario": "Mixed",
+      "Purpose": "Capture",
+      "Scope": "FOnly",
+      "Fault": "None",
+      "Goal": "Discharged"
+    }
+  },
+  {
+    "name": "WitnessRegionalIdentity",
+    "module": "SameCallSuffix.tla",
+    "kind": "witness",
+    "expect": "violate",
+    "invariant": "NotWitness",
+    "constants": {
+      "Mode": "Selected",
+      "Scenario": "Mixed",
+      "Purpose": "Capture",
+      "Scope": "FOnly",
+      "Fault": "None",
+      "Goal": "RegionalIdentity"
+    }
+  },
+  {
+    "name": "WitnessEmptyRegion",
+    "module": "SameCallSuffix.tla",
+    "kind": "witness",
+    "expect": "violate",
+    "invariant": "NotWitness",
+    "constants": {
+      "Mode": "Selected",
+      "Scenario": "EmptyRegion",
+      "Purpose": "Capture",
+      "Scope": "FOnly",
+      "Fault": "None",
+      "Goal": "EmptyRegion"
+    }
+  },
+  {
+    "name": "WitnessStaleFallback",
+    "module": "SameCallSuffix.tla",
+    "kind": "witness",
+    "expect": "violate",
+    "invariant": "NotWitness",
+    "constants": {
+      "Mode": "Selected",
+      "Scenario": "Mixed",
+      "Purpose": "Capture",
+      "Scope": "FOnly",
+      "Fault": "None",
+      "Goal": "StaleFallback"
+    }
+  },
+  {
+    "name": "WitnessMissingFallback",
+    "module": "SameCallSuffix.tla",
+    "kind": "witness",
+    "expect": "violate",
+    "invariant": "NotWitness",
+    "constants": {
+      "Mode": "Selected",
+      "Scenario": "MissingObservation",
+      "Purpose": "Capture",
+      "Scope": "FOnly",
+      "Fault": "None",
+      "Goal": "MissingFallback"
+    }
+  },
+  {
+    "name": "WitnessSyntheticFallback",
+    "module": "SameCallSuffix.tla",
+    "kind": "witness",
+    "expect": "violate",
+    "invariant": "NotWitness",
+    "constants": {
+      "Mode": "Selected",
+      "Scenario": "Synthetic",
+      "Purpose": "Capture",
+      "Scope": "FOnly",
+      "Fault": "None",
+      "Goal": "SyntheticFallback"
+    }
+  },
+  {
+    "name": "WitnessGenericFallback",
+    "module": "SameCallSuffix.tla",
+    "kind": "witness",
+    "expect": "violate",
+    "invariant": "NotWitness",
+    "constants": {
+      "Mode": "Selected",
+      "Scenario": "Mixed",
+      "Purpose": "Capture",
+      "Scope": "Generic",
+      "Fault": "None",
+      "Goal": "GenericFallback"
+    }
+  },
+  {
+    "name": "WitnessValidateReplay",
+    "module": "SameCallSuffix.tla",
+    "kind": "witness",
+    "expect": "violate",
+    "invariant": "NotWitness",
+    "constants": {
+      "Mode": "Selected",
+      "Scenario": "AbsentSaved",
+      "Purpose": "Validate",
+      "Scope": "FOnly",
+      "Fault": "None",
+      "Goal": "ValidateReplay"
+    }
+  },
+  {
+    "name": "WitnessBadSuffix",
+    "module": "SameCallSuffix.tla",
+    "kind": "witness",
+    "expect": "violate",
+    "invariant": "NotWitness",
+    "constants": {
+      "Mode": "Selected",
+      "Scenario": "BadSuffix",
+      "Purpose": "Capture",
+      "Scope": "FOnly",
+      "Fault": "None",
+      "Goal": "BadSuffix"
+    }
+  },
+  {
+    "name": "WitnessBadPhysical",
+    "module": "SameCallSuffix.tla",
+    "kind": "witness",
+    "expect": "violate",
+    "invariant": "NotWitness",
+    "constants": {
+      "Mode": "Selected",
+      "Scenario": "BadPhysical",
+      "Purpose": "Capture",
+      "Scope": "FOnly",
+      "Fault": "None",
+      "Goal": "BadPhysical"
+    }
+  },
+  {
+    "name": "WitnessNonobjectFreeCommit",
+    "module": "SameCallSuffix.tla",
+    "kind": "witness",
+    "expect": "violate",
+    "invariant": "NotWitness",
+    "constants": {
+      "Mode": "Selected",
+      "Scenario": "Mixed",
+      "Purpose": "Capture",
+      "Scope": "FOnly",
+      "Fault": "None",
+      "Goal": "NonobjectFreeCommit"
+    }
+  },
+  {
+    "name": "SafeConflictingObservation",
+    "module": "SameCallSuffix.tla",
+    "kind": "safe",
+    "expect": "pass",
+    "invariant": null,
+    "constants": {
+      "Mode": "Selected",
+      "Scenario": "ConflictingObservation",
+      "Purpose": "Capture",
+      "Scope": "FOnly",
+      "Fault": "None",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "SafePartialRescan",
+    "module": "SameCallSuffix.tla",
+    "kind": "safe",
+    "expect": "pass",
+    "invariant": null,
+    "constants": {
+      "Mode": "Selected",
+      "Scenario": "PartialRescan",
+      "Purpose": "Capture",
+      "Scope": "FOnly",
+      "Fault": "None",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultFirstCommitOnly",
+    "module": "SameCallSuffix.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "ExactEndpoints",
+    "constants": {
+      "Mode": "Selected",
+      "Scenario": "Mixed",
+      "Purpose": "Capture",
+      "Scope": "FOnly",
+      "Fault": "FirstCommitOnly",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultKeepConflictingObservation",
+    "module": "SameCallSuffix.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "ExactEndpoints",
+    "constants": {
+      "Mode": "Selected",
+      "Scenario": "ConflictingObservation",
+      "Purpose": "Capture",
+      "Scope": "FOnly",
+      "Fault": "KeepConflictingObservation",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "WitnessLastCommit",
+    "module": "SameCallSuffix.tla",
+    "kind": "witness",
+    "expect": "violate",
+    "invariant": "NotWitness",
+    "constants": {
+      "Mode": "Selected",
+      "Scenario": "Mixed",
+      "Purpose": "Capture",
+      "Scope": "FOnly",
+      "Fault": "None",
+      "Goal": "LastCommit"
+    }
+  },
+  {
+    "name": "WitnessConflictFallback",
+    "module": "SameCallSuffix.tla",
+    "kind": "witness",
+    "expect": "violate",
+    "invariant": "NotWitness",
+    "constants": {
+      "Mode": "Selected",
+      "Scenario": "ConflictingObservation",
+      "Purpose": "Capture",
+      "Scope": "FOnly",
+      "Fault": "None",
+      "Goal": "ConflictFallback"
+    }
+  },
+  {
+    "name": "WitnessPartialRescanFallback",
+    "module": "SameCallSuffix.tla",
+    "kind": "witness",
+    "expect": "violate",
+    "invariant": "NotWitness",
+    "constants": {
+      "Mode": "Selected",
+      "Scenario": "PartialRescan",
+      "Purpose": "Capture",
+      "Scope": "FOnly",
+      "Fault": "None",
+      "Goal": "ConflictFallback"
+    }
+  }
+]

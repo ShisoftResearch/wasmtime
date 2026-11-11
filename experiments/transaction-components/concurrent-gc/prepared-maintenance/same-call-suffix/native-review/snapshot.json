@@ -1,0 +1,25 @@
+{
+  "observed_utc": "2026-11-11T01:55:23.064058+00:00",
+  "head": "14a2b9c4bd339095bd54c2e9b333dbb18b40087a",
+  "scope": "Read-only source review; no Cargo/native tests run by this lane; parent final matrix in progress at request.",
+  "files": {
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/nonobject_metadata.rs": {
+      "sha256": "d35e2f63747939bc66602dadb893bb9d0d2836863874c94916de375bcc9b1519"
+    },
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/retained.rs": {
+      "sha256": "5c8f3041e7dcb189a5988992524e62cc21e8a246ba8ecae02200d7a2f97e57ee"
+    },
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/retained_tests.rs": {
+      "sha256": "37529da6c23657966dab021cfb45f5c1af9791230fa1d989f9bcf9a31096a3c2"
+    },
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/nonobject_metadata/tests.rs": {
+      "sha256": "de41a5afbbf855c3ec8203562345f792b35d23cf68419484c8269325f7c7db03"
+    },
+    "crates/wasmtime/src/runtime/transaction/state/retained_closing.rs": {
+      "sha256": "d1d28dd8759f6ab25904562df50936667e62cbaafc92fde32e151e6c4dfc65f4"
+    }
+  },
+  "diff_sha256": "81ac38e7b777cdc24a35055fb3d1987b41e3c4d2b9df84d4a25c964df9a59190",
+  "diff_file": "reviewed.patch.gz",
+  "diff_encoding": "gzip"
+}

@@ -1,0 +1,368 @@
+{
+  "matched": true,
+  "frozen_inputs_unchanged": true,
+  "checks": [
+    {
+      "name": "SafeMerge",
+      "module": "RegionalMerge.tla",
+      "kind": "safe",
+      "expect": "pass",
+      "invariant": null,
+      "constants": {
+        "Fault": "None",
+        "Goal": "None"
+      },
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "3397",
+        "1093",
+        "0"
+      ],
+      "depth": 5,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.6147165317088366,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/same-call-suffix/regional-merge/evidence/SafeMerge/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/same-call-suffix/regional-merge/evidence/SafeMerge/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/same-call-suffix/regional-merge/evidence/inputs/SafeMerge.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/same-call-suffix/regional-merge/evidence/inputs/RegionalMerge.tla"
+      ],
+      "log_sha256": "fd628c8d1d328dddc8efa786d24b76e59ff655f5eeeab3a84db159fdd14f339b"
+    },
+    {
+      "name": "FaultResurrect",
+      "module": "RegionalMerge.tla",
+      "kind": "fault",
+      "expect": "violate",
+      "invariant": "DisabledAbsorbing",
+      "constants": {
+        "Fault": "Resurrect",
+        "Goal": "None"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "16",
+        "16",
+        "13"
+      ],
+      "depth": 3,
+      "violations": [
+        "DisabledAbsorbing"
+      ],
+      "errors": [
+        "Invariant DisabledAbsorbing is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Merge line 17, col 10 to line 29, col 42 of module RegionalMerge",
+        "Merge line 17, col 10 to line 29, col 42 of module RegionalMerge"
+      ],
+      "seconds": 0.5649260487407446,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/same-call-suffix/regional-merge/evidence/FaultResurrect/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/same-call-suffix/regional-merge/evidence/FaultResurrect/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/same-call-suffix/regional-merge/evidence/inputs/FaultResurrect.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/same-call-suffix/regional-merge/evidence/inputs/RegionalMerge.tla"
+      ],
+      "log_sha256": "27017b1d2fbc95deac11706558f58e3fb76964b0c630c63af4ada77a949e311e"
+    },
+    {
+      "name": "FaultLastWins",
+      "module": "RegionalMerge.tla",
+      "kind": "fault",
+      "expect": "violate",
+      "invariant": "DisabledAbsorbing",
+      "constants": {
+        "Fault": "LastWins",
+        "Goal": "None"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "16",
+        "16",
+        "13"
+      ],
+      "depth": 3,
+      "violations": [
+        "DisabledAbsorbing"
+      ],
+      "errors": [
+        "Invariant DisabledAbsorbing is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Merge line 17, col 10 to line 29, col 42 of module RegionalMerge",
+        "Merge line 17, col 10 to line 29, col 42 of module RegionalMerge"
+      ],
+      "seconds": 0.6146798320114613,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/same-call-suffix/regional-merge/evidence/FaultLastWins/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/same-call-suffix/regional-merge/evidence/FaultLastWins/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/same-call-suffix/regional-merge/evidence/inputs/FaultLastWins.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/same-call-suffix/regional-merge/evidence/inputs/RegionalMerge.tla"
+      ],
+      "log_sha256": "16fa64783a82a36e3128b302b75a4bcfffaeb98943a6ec09680ec342632a2e9e"
+    },
+    {
+      "name": "FaultSkipEmptyGroups",
+      "module": "RegionalMerge.tla",
+      "kind": "fault",
+      "expect": "violate",
+      "invariant": "ExactMerge",
+      "constants": {
+        "Fault": "SkipEmptyGroups",
+        "Goal": "None"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "8",
+        "8",
+        "6"
+      ],
+      "depth": 2,
+      "violations": [
+        "ExactMerge"
+      ],
+      "errors": [
+        "Invariant ExactMerge is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Merge line 17, col 10 to line 29, col 42 of module RegionalMerge"
+      ],
+      "seconds": 0.5647516390308738,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/same-call-suffix/regional-merge/evidence/FaultSkipEmptyGroups/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/same-call-suffix/regional-merge/evidence/FaultSkipEmptyGroups/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/same-call-suffix/regional-merge/evidence/inputs/FaultSkipEmptyGroups.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/same-call-suffix/regional-merge/evidence/inputs/RegionalMerge.tla"
+      ],
+      "log_sha256": "47d811afe3766b3c23bee75b1111e46849d8e20d009dab3a478d85dba0c2cc20"
+    },
+    {
+      "name": "WitnessConflictThenRepeat",
+      "module": "RegionalMerge.tla",
+      "kind": "witness",
+      "expect": "violate",
+      "invariant": "NotWitness",
+      "constants": {
+        "Fault": "None",
+        "Goal": "ConflictThenRepeat"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "460",
+        "193",
+        "153"
+      ],
+      "depth": 4,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Merge line 17, col 10 to line 29, col 42 of module RegionalMerge",
+        "Merge line 17, col 10 to line 29, col 42 of module RegionalMerge",
+        "Merge line 17, col 10 to line 29, col 42 of module RegionalMerge"
+      ],
+      "seconds": 0.6149297021329403,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/same-call-suffix/regional-merge/evidence/WitnessConflictThenRepeat/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/same-call-suffix/regional-merge/evidence/WitnessConflictThenRepeat/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/same-call-suffix/regional-merge/evidence/inputs/WitnessConflictThenRepeat.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/same-call-suffix/regional-merge/evidence/inputs/RegionalMerge.tla"
+      ],
+      "log_sha256": "2c0c7c44f074cae657652c157282be16e347d3489204a5c2a71ac07b7b82c53e"
+    },
+    {
+      "name": "WitnessNoneThenValid",
+      "module": "RegionalMerge.tla",
+      "kind": "witness",
+      "expect": "violate",
+      "invariant": "NotWitness",
+      "constants": {
+        "Fault": "None",
+        "Goal": "NoneThenValid"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "16",
+        "16",
+        "13"
+      ],
+      "depth": 3,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Merge line 17, col 10 to line 29, col 42 of module RegionalMerge",
+        "Merge line 17, col 10 to line 29, col 42 of module RegionalMerge"
+      ],
+      "seconds": 0.6147233117371798,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/same-call-suffix/regional-merge/evidence/WitnessNoneThenValid/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/same-call-suffix/regional-merge/evidence/WitnessNoneThenValid/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/same-call-suffix/regional-merge/evidence/inputs/WitnessNoneThenValid.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/same-call-suffix/regional-merge/evidence/inputs/RegionalMerge.tla"
+      ],
+      "log_sha256": "fd37d154a7d1cbdc713f135561ff11a0db3918a33bd7db7d08e4a2fb512d9dbb"
+    },
+    {
+      "name": "WitnessEqualEmptyGroups",
+      "module": "RegionalMerge.tla",
+      "kind": "witness",
+      "expect": "violate",
+      "invariant": "NotWitness",
+      "constants": {
+        "Fault": "None",
+        "Goal": "EqualEmptyGroups"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "46",
+        "42",
+        "37"
+      ],
+      "depth": 3,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Merge line 17, col 10 to line 29, col 42 of module RegionalMerge",
+        "Merge line 17, col 10 to line 29, col 42 of module RegionalMerge"
+      ],
+      "seconds": 0.5648046191781759,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/same-call-suffix/regional-merge/evidence/WitnessEqualEmptyGroups/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/same-call-suffix/regional-merge/evidence/WitnessEqualEmptyGroups/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/same-call-suffix/regional-merge/evidence/inputs/WitnessEqualEmptyGroups.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/same-call-suffix/regional-merge/evidence/inputs/RegionalMerge.tla"
+      ],
+      "log_sha256": "0b97c667dc0774909b9fa906c97d2e97591b03e4508be182c049bd0b8cf23445"
+    }
+  ]
+}

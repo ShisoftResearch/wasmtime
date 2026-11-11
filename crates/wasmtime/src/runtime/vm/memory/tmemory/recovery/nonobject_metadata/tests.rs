@@ -98,6 +98,30 @@ fn distinct_final_lps_at_same_pointer_conflict_even_below_newer_root() {
     assert!(scan(&mut metadata, &region, 0, None).is_err());
     assert!(metadata.finish().is_err());
 }
+
+#[test]
+fn changed_regional_suffix_observation_disables_reuse() -> Result<()> {
+    let (_directory, mut region) = fixture();
+    publication(&mut region, 7, global(3), 1, 1, &10u64.to_le_bytes());
+    let incarnation = region.storage_incarnation()?;
+    let scope = ControlScope {
+        incarnation_high: incarnation.high,
+        incarnation_low: incarnation.low,
+        region: 0,
+    };
+    let mut metadata = NonobjectMetadata::new();
+    scan(&mut metadata, &region, 0, None)?;
+    let first = metadata.observed_suffix(scope, None, 7).flatten().unwrap();
+    assert_eq!(first.final_txid, 1);
+    publication(&mut region, 7, global(3), 2, 2, &42u64.to_le_bytes());
+    scan(&mut metadata, &region, 0, None)?;
+    assert!(metadata.observed_suffix(scope, None, 7).is_none());
+    let facts = materialize(metadata, &region)?;
+    assert_eq!(facts.roots.len(), 1);
+    assert_eq!(facts.roots[0].roots, vec![42]);
+    Ok(())
+}
+
 #[test]
 fn distinct_ordinals_in_same_transaction_are_not_duplicate_replay() {
     let (_dir, mut region) = fixture();

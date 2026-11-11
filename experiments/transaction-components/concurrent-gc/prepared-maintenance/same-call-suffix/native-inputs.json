@@ -1,0 +1,73 @@
+{
+  "observed_head": "8432a39e9e28bd49b2a2d9e3e3a379ca7d965454",
+  "initial_investigation_head": "fa5f7759ad8108142a1fdfb7621aef87ff3f26bf",
+  "observed_utc": "2026-11-11T01:42:07.795261+00:00",
+  "files": {
+    "crates/wasmtime/src/runtime/transaction/state/retained_closing.rs": {
+      "sha256": "ed8ab732ed73e4c5a32f4a471396b77812aabf2a6c6a2cd2ae51069386f17ea3",
+      "head_sha256": "ed8ab732ed73e4c5a32f4a471396b77812aabf2a6c6a2cd2ae51069386f17ea3",
+      "same_as_head": true
+    },
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/retained.rs": {
+      "sha256": "f43e873fd54537039a521300f5ea3fb4d2cf97557639e912bb8d33e55c32fdd5",
+      "head_sha256": "f43e873fd54537039a521300f5ea3fb4d2cf97557639e912bb8d33e55c32fdd5",
+      "same_as_head": true
+    },
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/nonobject_metadata.rs": {
+      "sha256": "41da5bb1d3e37832be657c8d690ae8ab1843bab130f8d6ea2d2522a19c333a54",
+      "head_sha256": "41da5bb1d3e37832be657c8d690ae8ab1843bab130f8d6ea2d2522a19c333a54",
+      "same_as_head": true
+    },
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control_activation.rs": {
+      "sha256": "ad416b8b81d8e1fa4ee70612f54ee48a05f3cded07fe8358e80f961b4d885e12",
+      "head_sha256": "ad416b8b81d8e1fa4ee70612f54ee48a05f3cded07fe8358e80f961b4d885e12",
+      "same_as_head": true
+    },
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/semantic.rs": {
+      "sha256": "728b8f09fd4e7b777f27c43a4b4d13fb10560080913fd2a7c6f3a1312b1fb20e",
+      "head_sha256": "728b8f09fd4e7b777f27c43a4b4d13fb10560080913fd2a7c6f3a1312b1fb20e",
+      "same_as_head": true
+    },
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery.rs": {
+      "sha256": "ed290622c1b0bc6a5b5b241ff26b5fbadab047fbfb08e16c6420bc43364c2a8d",
+      "head_sha256": "ed290622c1b0bc6a5b5b241ff26b5fbadab047fbfb08e16c6420bc43364c2a8d",
+      "same_as_head": true
+    },
+    "crates/wasmtime/src/runtime/transaction/persist.rs": {
+      "sha256": "ee880d85331d4f073cc7bc6dc3ab48acd05baccdac0520b5d9c17f8f88524be5",
+      "head_sha256": "ee880d85331d4f073cc7bc6dc3ab48acd05baccdac0520b5d9c17f8f88524be5",
+      "same_as_head": true
+    },
+    "crates/wasmtime/src/runtime/transaction/persist_region_set.rs": {
+      "sha256": "9a803e6ec9e4e7c9cad4dae8f95e7a845a4af95afa88a01dfda2c3dd819b1768",
+      "head_sha256": "9a803e6ec9e4e7c9cad4dae8f95e7a845a4af95afa88a01dfda2c3dd819b1768",
+      "same_as_head": true
+    },
+    "crates/wasmtime/src/runtime/transaction/state/gc_admission_single_version.rs": {
+      "sha256": "07feea3a80400ba0fdd82a0db73f63ffc7d9ab42303860051a7f611c5d719d61",
+      "head_sha256": "07feea3a80400ba0fdd82a0db73f63ffc7d9ab42303860051a7f611c5d719d61",
+      "same_as_head": true
+    },
+    "crates/wasmtime/src/runtime/transaction/state/gc_admission_mvcc.rs": {
+      "sha256": "a5e3d14e401c1cc7e46b3ff08a261e0b385f798955452ea5b196b68955447d10",
+      "head_sha256": "a5e3d14e401c1cc7e46b3ff08a261e0b385f798955452ea5b196b68955447d10",
+      "same_as_head": true
+    },
+    "crates/wasmtime/src/runtime/transaction/region_runtime.rs": {
+      "sha256": "2546b43d297e4b602a8900cdc9d4056a3358a059c4b092c0166b66005f98eb54",
+      "head_sha256": "2546b43d297e4b602a8900cdc9d4056a3358a059c4b092c0166b66005f98eb54",
+      "same_as_head": true
+    },
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/execution_owner.rs": {
+      "sha256": "a8c16be0eec76f5aa6e44cb9327a64d73ba0b49df616bf059efa075744a5bf80",
+      "head_sha256": "a8c16be0eec76f5aa6e44cb9327a64d73ba0b49df616bf059efa075744a5bf80",
+      "same_as_head": true
+    },
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/append_policy/capture.rs": {
+      "sha256": "c2dcf43aa47eb674237ce189cdb84a117b942a19911877c2254ffe7593d73e65",
+      "head_sha256": "c2dcf43aa47eb674237ce189cdb84a117b942a19911877c2254ffe7593d73e65",
+      "same_as_head": true
+    }
+  },
+  "note": "Shared worktree advances externally; current F timing instrumentation belongs to another lane. No runtime edits or commits by this task."
+}

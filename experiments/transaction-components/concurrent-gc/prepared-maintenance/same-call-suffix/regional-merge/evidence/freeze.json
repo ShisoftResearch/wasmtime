@@ -1,0 +1,23 @@
+{
+  "inputs": {
+    "FaultLastWins.cfg": "c8905be032de88fcb981a3fa6b190ac10e59d58819accfb1826c94d5efbb3c2c",
+    "FaultResurrect.cfg": "fe5344f9bc4c2d6981dafa4f93a6d198e183029f29b2a55d8a5b40d7ea02256b",
+    "FaultSkipEmptyGroups.cfg": "b033c86a23b1a822a78c68b2e9902ce2cb54530b69a802375dc70af4b6c7c793",
+    "RegionalMerge.tla": "0ed5c58952ae6c72adb5d8770df9d9957195a8fe1f0f643c2394fae8ce040c90",
+    "SafeMerge.cfg": "6ab3d589906f2f62fe0df0b5103a17145e00be948207daee04180d2fb563cfca",
+    "WitnessConflictThenRepeat.cfg": "a603db8f52040e53e7185bd45534d6266137dfa61a3bd698c7083452c9a76db8",
+    "WitnessEqualEmptyGroups.cfg": "58fc5a3ebb02c5d266e9e9710d6df3732e2598f66db6dee2c61642433b433dd0",
+    "WitnessNoneThenValid.cfg": "25ac5e69d04fa850249b1d71a2f82654629760f0fea525230cf6f622f2634950",
+    "check.py": "1c5337c6a5c70547b5d70cb6177eea82207b2a05a3ae684ff24f849d9d1de973",
+    "checks.json": "b06400e93e0dbded64cad0fc891ad903dbbe5d4abc55e3a1f7a89489c58ea1bf"
+  },
+  "jar": "/home/shisoft/.local/lib/tla2tools.jar",
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "java": "openjdk version \"25.0.5.0.3\" 2026-10-24\nOpenJDK Runtime Environment (build 25.0.5.0.3+1-1-26.04.1-Ubuntu)\nOpenJDK 64-Bit Server VM (build 25.0.5.0.3+1-1-26.04.1-Ubuntu, mixed mode, sharing)\n",
+  "platform": "Linux-7.0.0-30-generic-x86_64-with-glibc2.43",
+  "python": "3.14.4",
+  "git_head": "4d561fab4188ac5440123abf4bf229e643534e42",
+  "workers_per_case": 1,
+  "seed": 1,
+  "fingerprint_index": 0
+}

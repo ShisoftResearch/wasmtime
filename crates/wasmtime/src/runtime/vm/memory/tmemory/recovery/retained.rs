@@ -34,7 +34,16 @@ pub(crate) struct RetainedObjectCut {
 
 impl RetainedObjectCut {
     pub(crate) fn capture(recovered: &RecoveredRegion, reader: &GcPageReader) -> Result<Self> {
-        scan_cut(recovered, reader, None).map(|(cut, _)| cut)
+        scan_cut(recovered, reader, None, false).map(|(cut, _)| cut)
+    }
+
+    /// Capture F inside the same exclusive, write-free recovery callback.
+    /// Only this call can use the just-scanned suffix observations.
+    pub(crate) fn capture_f_snapshot(
+        recovered: &RecoveredRegion,
+        reader: &GcPageReader,
+    ) -> Result<Self> {
+        scan_cut(recovered, reader, None, true).map(|(cut, _)| cut)
     }
 
     /// Revalidate exact C/cohort and find each saved suffix boundary in actual
@@ -62,7 +71,7 @@ impl RetainedObjectCut {
                 }
             }
         }
-        let (current, found) = scan_cut(recovered, reader, Some(self))?;
+        let (current, found) = scan_cut(recovered, reader, Some(self), false)?;
         ensure!(
             self.regions == current.regions,
             "retained cut cohort changed"
@@ -306,6 +315,7 @@ fn scan_cut(
     recovered: &RecoveredRegion,
     reader: &GcPageReader,
     required: Option<&RetainedObjectCut>,
+    use_fresh_observations: bool,
 ) -> Result<(RetainedObjectCut, BTreeSet<(u32, u32)>)> {
     let count = reader.region_count()?;
     ensure!(
@@ -393,6 +403,16 @@ fn scan_cut(
                     );
                     committed_scan::CommittedStreamCursor::new(inc, stream)
                 };
+                if use_fresh_observations
+                    && let Some(last) = recovered.nonobject_metadata.observed_suffix(
+                        scope,
+                        selected.as_ref(),
+                        stream,
+                    )
+                {
+                    streams.insert(key, last);
+                    continue;
+                }
                 let mut last = None;
                 loop {
                     let progress = scan.step(view, index, 256, &mut |event| {

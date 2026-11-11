@@ -1,0 +1,1290 @@
+{
+  "table": [
+    {
+      "capture": {
+        "calls": 4,
+        "mapped_reads": 12785,
+        "max_step_nanos": 42704182,
+        "nanos": 69255924
+      },
+      "control_prepare_calls": 520,
+      "copy_primitives": {
+        "allocate": {
+          "calls": 4,
+          "fences": 6,
+          "flush_calls": 6,
+          "nanos": 7226730,
+          "read_bytes": 2320,
+          "write_bytes": 152
+        },
+        "copy": {
+          "calls": 164,
+          "fences": 0,
+          "flush_calls": 23,
+          "nanos": 36974091,
+          "read_bytes": 698948,
+          "write_bytes": 655712
+        },
+        "finish": {
+          "calls": 4,
+          "fences": 4,
+          "flush_calls": 5,
+          "nanos": 3066851,
+          "read_bytes": 1264,
+          "write_bytes": 112
+        },
+        "publish": {
+          "calls": 3,
+          "fences": 15,
+          "flush_calls": 15,
+          "nanos": 16376580,
+          "read_bytes": 1056136,
+          "write_bytes": 1528
+        },
+        "readback": {
+          "calls": 169,
+          "fences": 0,
+          "flush_calls": 0,
+          "nanos": 986549,
+          "read_bytes": 703836,
+          "write_bytes": 0
+        },
+        "source_validation": {
+          "calls": 173,
+          "fences": 0,
+          "flush_calls": 0,
+          "nanos": 1087170,
+          "read_bytes": 705372,
+          "write_bytes": 0
+        }
+      },
+      "elements": 32768,
+      "final_pause_nanos": 179217239,
+      "guest_nanos": [
+        13901300,
+        18087111,
+        18087111
+      ],
+      "initial_pause_nanos": 69273004,
+      "maintenance_nanos": {
+        "close": 10947460,
+        "finalize": 48183331,
+        "forget": 3161960,
+        "mixed": 20178541,
+        "prepare": 54584251,
+        "resident": 467790,
+        "retire": 23264552,
+        "whole_dead": 273181
+      },
+      "marked_objects": 4,
+      "marking": {
+        "calls": 2,
+        "mapped_reads": 1,
+        "max_step_nanos": 165490,
+        "nanos": 241140
+      },
+      "reclaim": {
+        "calls": 1110,
+        "mapped_reads": 53383,
+        "max_step_nanos": 20253331,
+        "nanos": 162616259
+      },
+      "reconciliation": {
+        "cut_nanos": 1785960,
+        "install_nanos": 4242910,
+        "inventory_nanos": 67530,
+        "materialize_nanos": 138300,
+        "objects": 4,
+        "reconcile_nanos": 12750,
+        "snapshot_nanos": 1580460
+      },
+      "seal": {
+        "calls": 20,
+        "mapped_reads": 4978,
+        "max_step_nanos": 4858340,
+        "nanos": 16118220
+      },
+      "trial": 1,
+      "workload": "alias"
+    },
+    {
+      "capture": {
+        "calls": 4,
+        "mapped_reads": 12785,
+        "max_step_nanos": 9239911,
+        "nanos": 15984331
+      },
+      "control_prepare_calls": 520,
+      "copy_primitives": {
+        "allocate": {
+          "calls": 4,
+          "fences": 6,
+          "flush_calls": 6,
+          "nanos": 7910110,
+          "read_bytes": 2320,
+          "write_bytes": 152
+        },
+        "copy": {
+          "calls": 164,
+          "fences": 0,
+          "flush_calls": 23,
+          "nanos": 36922920,
+          "read_bytes": 698948,
+          "write_bytes": 655712
+        },
+        "finish": {
+          "calls": 4,
+          "fences": 4,
+          "flush_calls": 5,
+          "nanos": 4369702,
+          "read_bytes": 1264,
+          "write_bytes": 112
+        },
+        "publish": {
+          "calls": 3,
+          "fences": 15,
+          "flush_calls": 15,
+          "nanos": 15064960,
+          "read_bytes": 1056136,
+          "write_bytes": 1528
+        },
+        "readback": {
+          "calls": 169,
+          "fences": 0,
+          "flush_calls": 0,
+          "nanos": 1065770,
+          "read_bytes": 703836,
+          "write_bytes": 0
+        },
+        "source_validation": {
+          "calls": 173,
+          "fences": 0,
+          "flush_calls": 0,
+          "nanos": 1064740,
+          "read_bytes": 705372,
+          "write_bytes": 0
+        }
+      },
+      "elements": 32768,
+      "final_pause_nanos": 185421260,
+      "guest_nanos": [
+        13754850,
+        20856371,
+        20856371
+      ],
+      "initial_pause_nanos": 15992451,
+      "maintenance_nanos": {
+        "close": 8946960,
+        "finalize": 52068532,
+        "forget": 3147000,
+        "mixed": 20389221,
+        "prepare": 55826942,
+        "resident": 594830,
+        "retire": 24186002,
+        "whole_dead": 285060
+      },
+      "marked_objects": 4,
+      "marking": {
+        "calls": 2,
+        "mapped_reads": 1,
+        "max_step_nanos": 154810,
+        "nanos": 240640
+      },
+      "reclaim": {
+        "calls": 1110,
+        "mapped_reads": 53383,
+        "max_step_nanos": 20636681,
+        "nanos": 170768738
+      },
+      "reconciliation": {
+        "cut_nanos": 1068390,
+        "install_nanos": 3764930,
+        "inventory_nanos": 59140,
+        "materialize_nanos": 84010,
+        "objects": 4,
+        "reconcile_nanos": 10070,
+        "snapshot_nanos": 1193090
+      },
+      "seal": {
+        "calls": 20,
+        "mapped_reads": 4978,
+        "max_step_nanos": 4808381,
+        "nanos": 14066191
+      },
+      "trial": 2,
+      "workload": "alias"
+    },
+    {
+      "capture": {
+        "calls": 4,
+        "mapped_reads": 12785,
+        "max_step_nanos": 8919721,
+        "nanos": 15539721
+      },
+      "control_prepare_calls": 520,
+      "copy_primitives": {
+        "allocate": {
+          "calls": 4,
+          "fences": 6,
+          "flush_calls": 6,
+          "nanos": 7339611,
+          "read_bytes": 2320,
+          "write_bytes": 152
+        },
+        "copy": {
+          "calls": 164,
+          "fences": 0,
+          "flush_calls": 23,
+          "nanos": 39369403,
+          "read_bytes": 698948,
+          "write_bytes": 655712
+        },
+        "finish": {
+          "calls": 4,
+          "fences": 4,
+          "flush_calls": 5,
+          "nanos": 3154370,
+          "read_bytes": 1264,
+          "write_bytes": 112
+        },
+        "publish": {
+          "calls": 3,
+          "fences": 15,
+          "flush_calls": 15,
+          "nanos": 16522880,
+          "read_bytes": 1056136,
+          "write_bytes": 1528
+        },
+        "readback": {
+          "calls": 169,
+          "fences": 0,
+          "flush_calls": 0,
+          "nanos": 1453260,
+          "read_bytes": 703836,
+          "write_bytes": 0
+        },
+        "source_validation": {
+          "calls": 173,
+          "fences": 0,
+          "flush_calls": 0,
+          "nanos": 1143550,
+          "read_bytes": 705372,
+          "write_bytes": 0
+        }
+      },
+      "elements": 32768,
+      "final_pause_nanos": 185197229,
+      "guest_nanos": [
+        14073901,
+        20655381,
+        20655381
+      ],
+      "initial_pause_nanos": 15550281,
+      "maintenance_nanos": {
+        "close": 10280330,
+        "finalize": 48888413,
+        "forget": 3114060,
+        "mixed": 20518092,
+        "prepare": 58198814,
+        "resident": 500770,
+        "retire": 23137351,
+        "whole_dead": 296860
+      },
+      "marked_objects": 4,
+      "marking": {
+        "calls": 2,
+        "mapped_reads": 1,
+        "max_step_nanos": 118200,
+        "nanos": 225880
+      },
+      "reclaim": {
+        "calls": 1110,
+        "mapped_reads": 53383,
+        "max_step_nanos": 20143451,
+        "nanos": 168931119
+      },
+      "reconciliation": {
+        "cut_nanos": 1362000,
+        "install_nanos": 3781520,
+        "inventory_nanos": 78770,
+        "materialize_nanos": 106700,
+        "objects": 4,
+        "reconcile_nanos": 13230,
+        "snapshot_nanos": 1762320
+      },
+      "seal": {
+        "calls": 20,
+        "mapped_reads": 4978,
+        "max_step_nanos": 5058830,
+        "nanos": 15724460
+      },
+      "trial": 3,
+      "workload": "alias"
+    },
+    {
+      "capture": {
+        "calls": 12,
+        "mapped_reads": 50653,
+        "max_step_nanos": 34460822,
+        "nanos": 46747362
+      },
+      "control_prepare_calls": 9408,
+      "copy_primitives": {
+        "allocate": {
+          "calls": 34,
+          "fences": 35,
+          "flush_calls": 35,
+          "nanos": 11837840,
+          "read_bytes": 12880,
+          "write_bytes": 60
+        },
+        "copy": {
+          "calls": 39,
+          "fences": 0,
+          "flush_calls": 39,
+          "nanos": 63817966,
+          "read_bytes": 27836,
+          "write_bytes": 119136
+        },
+        "finish": {
+          "calls": 34,
+          "fences": 34,
+          "flush_calls": 34,
+          "nanos": 30596120,
+          "read_bytes": 140504,
+          "write_bytes": 952
+        },
+        "publish": {
+          "calls": 5,
+          "fences": 21,
+          "flush_calls": 21,
+          "nanos": 36241052,
+          "read_bytes": 1493048,
+          "write_bytes": 272104
+        },
+        "readback": {
+          "calls": 2061,
+          "fences": 0,
+          "flush_calls": 0,
+          "nanos": 7080711,
+          "read_bytes": 663436,
+          "write_bytes": 0
+        },
+        "source_validation": {
+          "calls": 2061,
+          "fences": 0,
+          "flush_calls": 0,
+          "nanos": 7505280,
+          "read_bytes": 762028,
+          "write_bytes": 0
+        }
+      },
+      "elements": 1024,
+      "final_pause_nanos": 676894075,
+      "guest_nanos": [
+        13830151,
+        21164512,
+        21164512
+      ],
+      "initial_pause_nanos": 46770482,
+      "maintenance_nanos": {
+        "close": 35996541,
+        "finalize": 158759688,
+        "forget": 33075672,
+        "mixed": 811850,
+        "prepare": 217543650,
+        "resident": 5934420,
+        "retire": 79464614,
+        "whole_dead": 273330
+      },
+      "marked_objects": 1028,
+      "marking": {
+        "calls": 11,
+        "mapped_reads": 503,
+        "max_step_nanos": 1269070,
+        "nanos": 1827790
+      },
+      "reclaim": {
+        "calls": 10019,
+        "mapped_reads": 225352,
+        "max_step_nanos": 72227583,
+        "nanos": 618380172
+      },
+      "reconciliation": {
+        "cut_nanos": 1089140,
+        "install_nanos": 2845880,
+        "inventory_nanos": 3783590,
+        "materialize_nanos": 9103749,
+        "objects": 1028,
+        "reconcile_nanos": 1560980,
+        "snapshot_nanos": 12683521
+      },
+      "seal": {
+        "calls": 1052,
+        "mapped_reads": 45231,
+        "max_step_nanos": 17723701,
+        "nanos": 54273773
+      },
+      "trial": 1,
+      "workload": "distinct"
+    },
+    {
+      "capture": {
+        "calls": 12,
+        "mapped_reads": 50653,
+        "max_step_nanos": 35770821,
+        "nanos": 50700292
+      },
+      "control_prepare_calls": 9408,
+      "copy_primitives": {
+        "allocate": {
+          "calls": 34,
+          "fences": 35,
+          "flush_calls": 35,
+          "nanos": 14383801,
+          "read_bytes": 12880,
+          "write_bytes": 60
+        },
+        "copy": {
+          "calls": 39,
+          "fences": 0,
+          "flush_calls": 39,
+          "nanos": 62938203,
+          "read_bytes": 27836,
+          "write_bytes": 119136
+        },
+        "finish": {
+          "calls": 34,
+          "fences": 34,
+          "flush_calls": 34,
+          "nanos": 32663061,
+          "read_bytes": 140504,
+          "write_bytes": 952
+        },
+        "publish": {
+          "calls": 5,
+          "fences": 21,
+          "flush_calls": 21,
+          "nanos": 35591952,
+          "read_bytes": 1493048,
+          "write_bytes": 272104
+        },
+        "readback": {
+          "calls": 2061,
+          "fences": 0,
+          "flush_calls": 0,
+          "nanos": 8320580,
+          "read_bytes": 663436,
+          "write_bytes": 0
+        },
+        "source_validation": {
+          "calls": 2061,
+          "fences": 0,
+          "flush_calls": 0,
+          "nanos": 7667692,
+          "read_bytes": 762028,
+          "write_bytes": 0
+        }
+      },
+      "elements": 1024,
+      "final_pause_nanos": 687956086,
+      "guest_nanos": [
+        13779381,
+        18972501,
+        18972501
+      ],
+      "initial_pause_nanos": 50719162,
+      "maintenance_nanos": {
+        "close": 39616260,
+        "finalize": 157988008,
+        "forget": 31435672,
+        "mixed": 825500,
+        "prepare": 223396621,
+        "resident": 5414801,
+        "retire": 82446044,
+        "whole_dead": 289080
+      },
+      "marked_objects": 1028,
+      "marking": {
+        "calls": 11,
+        "mapped_reads": 503,
+        "max_step_nanos": 1797470,
+        "nanos": 2520610
+      },
+      "reclaim": {
+        "calls": 10019,
+        "mapped_reads": 225352,
+        "max_step_nanos": 69732003,
+        "nanos": 625394683
+      },
+      "reconciliation": {
+        "cut_nanos": 1142301,
+        "install_nanos": 2943390,
+        "inventory_nanos": 3681180,
+        "materialize_nanos": 9310110,
+        "objects": 1028,
+        "reconcile_nanos": 1576120,
+        "snapshot_nanos": 13205050
+      },
+      "seal": {
+        "calls": 1052,
+        "mapped_reads": 45231,
+        "max_step_nanos": 18235621,
+        "nanos": 58310313
+      },
+      "trial": 2,
+      "workload": "distinct"
+    },
+    {
+      "capture": {
+        "calls": 12,
+        "mapped_reads": 50653,
+        "max_step_nanos": 36842842,
+        "nanos": 51879432
+      },
+      "control_prepare_calls": 9408,
+      "copy_primitives": {
+        "allocate": {
+          "calls": 34,
+          "fences": 35,
+          "flush_calls": 35,
+          "nanos": 12832230,
+          "read_bytes": 12880,
+          "write_bytes": 60
+        },
+        "copy": {
+          "calls": 39,
+          "fences": 0,
+          "flush_calls": 39,
+          "nanos": 61585135,
+          "read_bytes": 27836,
+          "write_bytes": 119136
+        },
+        "finish": {
+          "calls": 34,
+          "fences": 34,
+          "flush_calls": 34,
+          "nanos": 30459023,
+          "read_bytes": 140504,
+          "write_bytes": 952
+        },
+        "publish": {
+          "calls": 5,
+          "fences": 21,
+          "flush_calls": 21,
+          "nanos": 36157032,
+          "read_bytes": 1493048,
+          "write_bytes": 272104
+        },
+        "readback": {
+          "calls": 2061,
+          "fences": 0,
+          "flush_calls": 0,
+          "nanos": 7313700,
+          "read_bytes": 663436,
+          "write_bytes": 0
+        },
+        "source_validation": {
+          "calls": 2061,
+          "fences": 0,
+          "flush_calls": 0,
+          "nanos": 7570631,
+          "read_bytes": 762028,
+          "write_bytes": 0
+        }
+      },
+      "elements": 1024,
+      "final_pause_nanos": 671201294,
+      "guest_nanos": [
+        13877940,
+        21541562,
+        21541562
+      ],
+      "initial_pause_nanos": 51900252,
+      "maintenance_nanos": {
+        "close": 36114371,
+        "finalize": 152815618,
+        "forget": 32594301,
+        "mixed": 885221,
+        "prepare": 215697804,
+        "resident": 5929811,
+        "retire": 79284474,
+        "whole_dead": 286060
+      },
+      "marked_objects": 1028,
+      "marking": {
+        "calls": 11,
+        "mapped_reads": 503,
+        "max_step_nanos": 1310540,
+        "nanos": 1903200
+      },
+      "reclaim": {
+        "calls": 10019,
+        "mapped_reads": 225352,
+        "max_step_nanos": 69136813,
+        "nanos": 610950691
+      },
+      "reconciliation": {
+        "cut_nanos": 1082630,
+        "install_nanos": 2834660,
+        "inventory_nanos": 3743260,
+        "materialize_nanos": 9138330,
+        "objects": 1028,
+        "reconcile_nanos": 1545940,
+        "snapshot_nanos": 13048181
+      },
+      "seal": {
+        "calls": 1052,
+        "mapped_reads": 45231,
+        "max_step_nanos": 18016591,
+        "nanos": 56042233
+      },
+      "trial": 3,
+      "workload": "distinct"
+    }
+  ],
+  "offset": [
+    {
+      "capture": {
+        "calls": 4,
+        "mapped_reads": 12891,
+        "max_step_nanos": 9986530,
+        "nanos": 16637811
+      },
+      "control_prepare_calls": 184,
+      "copy_primitives": {
+        "allocate": {
+          "calls": 0,
+          "fences": 0,
+          "flush_calls": 0,
+          "nanos": 0,
+          "read_bytes": 0,
+          "write_bytes": 0
+        },
+        "copy": {
+          "calls": 0,
+          "fences": 0,
+          "flush_calls": 0,
+          "nanos": 0,
+          "read_bytes": 0,
+          "write_bytes": 0
+        },
+        "finish": {
+          "calls": 0,
+          "fences": 0,
+          "flush_calls": 0,
+          "nanos": 0,
+          "read_bytes": 0,
+          "write_bytes": 0
+        },
+        "publish": {
+          "calls": 0,
+          "fences": 0,
+          "flush_calls": 0,
+          "nanos": 0,
+          "read_bytes": 0,
+          "write_bytes": 0
+        },
+        "readback": {
+          "calls": 0,
+          "fences": 0,
+          "flush_calls": 0,
+          "nanos": 0,
+          "read_bytes": 0,
+          "write_bytes": 0
+        },
+        "source_validation": {
+          "calls": 169,
+          "fences": 0,
+          "flush_calls": 0,
+          "nanos": 991050,
+          "read_bytes": 703932,
+          "write_bytes": 0
+        }
+      },
+      "elements": 32768,
+      "final_pause_nanos": 98770775,
+      "guest_nanos": [
+        57371393,
+        59895743,
+        59895743
+      ],
+      "initial_pause_nanos": 16650721,
+      "maintenance_nanos": {
+        "close": 14280221,
+        "finalize": 42521302,
+        "forget": 3108860,
+        "mixed": 3580,
+        "prepare": 3205380,
+        "resident": 514640,
+        "retire": 27644092,
+        "whole_dead": 290360
+      },
+      "marked_objects": 4,
+      "marking": {
+        "calls": 2,
+        "mapped_reads": 195,
+        "max_step_nanos": 187600,
+        "nanos": 355520
+      },
+      "reclaim": {
+        "calls": 211,
+        "mapped_reads": 52159,
+        "max_step_nanos": 24505362,
+        "nanos": 79219104
+      },
+      "reconciliation": {
+        "cut_nanos": 1112160,
+        "install_nanos": 7438930,
+        "inventory_nanos": 111550,
+        "materialize_nanos": 112630,
+        "objects": 4,
+        "reconcile_nanos": 13340,
+        "snapshot_nanos": 1720210
+      },
+      "seal": {
+        "calls": 20,
+        "mapped_reads": 5899,
+        "max_step_nanos": 7514090,
+        "nanos": 19435591
+      },
+      "trial": 1,
+      "workload": "alias"
+    },
+    {
+      "capture": {
+        "calls": 4,
+        "mapped_reads": 12891,
+        "max_step_nanos": 9522670,
+        "nanos": 16145671
+      },
+      "control_prepare_calls": 184,
+      "copy_primitives": {
+        "allocate": {
+          "calls": 0,
+          "fences": 0,
+          "flush_calls": 0,
+          "nanos": 0,
+          "read_bytes": 0,
+          "write_bytes": 0
+        },
+        "copy": {
+          "calls": 0,
+          "fences": 0,
+          "flush_calls": 0,
+          "nanos": 0,
+          "read_bytes": 0,
+          "write_bytes": 0
+        },
+        "finish": {
+          "calls": 0,
+          "fences": 0,
+          "flush_calls": 0,
+          "nanos": 0,
+          "read_bytes": 0,
+          "write_bytes": 0
+        },
+        "publish": {
+          "calls": 0,
+          "fences": 0,
+          "flush_calls": 0,
+          "nanos": 0,
+          "read_bytes": 0,
+          "write_bytes": 0
+        },
+        "readback": {
+          "calls": 0,
+          "fences": 0,
+          "flush_calls": 0,
+          "nanos": 0,
+          "read_bytes": 0,
+          "write_bytes": 0
+        },
+        "source_validation": {
+          "calls": 169,
+          "fences": 0,
+          "flush_calls": 0,
+          "nanos": 1011660,
+          "read_bytes": 703932,
+          "write_bytes": 0
+        }
+      },
+      "elements": 32768,
+      "final_pause_nanos": 108191556,
+      "guest_nanos": [
+        57449293,
+        60026403,
+        60026403
+      ],
+      "initial_pause_nanos": 16154681,
+      "maintenance_nanos": {
+        "close": 14526570,
+        "finalize": 45657202,
+        "forget": 4062590,
+        "mixed": 3720,
+        "prepare": 3290259,
+        "resident": 505480,
+        "retire": 32495822,
+        "whole_dead": 294170
+      },
+      "marked_objects": 4,
+      "marking": {
+        "calls": 2,
+        "mapped_reads": 195,
+        "max_step_nanos": 175110,
+        "nanos": 345400
+      },
+      "reclaim": {
+        "calls": 211,
+        "mapped_reads": 52159,
+        "max_step_nanos": 28996172,
+        "nanos": 88417314
+      },
+      "reconciliation": {
+        "cut_nanos": 1202810,
+        "install_nanos": 7428450,
+        "inventory_nanos": 115650,
+        "materialize_nanos": 81220,
+        "objects": 4,
+        "reconcile_nanos": 12380,
+        "snapshot_nanos": 1797170
+      },
+      "seal": {
+        "calls": 20,
+        "mapped_reads": 5899,
+        "max_step_nanos": 7466910,
+        "nanos": 19645712
+      },
+      "trial": 2,
+      "workload": "alias"
+    },
+    {
+      "capture": {
+        "calls": 4,
+        "mapped_reads": 12891,
+        "max_step_nanos": 9858291,
+        "nanos": 16601331
+      },
+      "control_prepare_calls": 184,
+      "copy_primitives": {
+        "allocate": {
+          "calls": 0,
+          "fences": 0,
+          "flush_calls": 0,
+          "nanos": 0,
+          "read_bytes": 0,
+          "write_bytes": 0
+        },
+        "copy": {
+          "calls": 0,
+          "fences": 0,
+          "flush_calls": 0,
+          "nanos": 0,
+          "read_bytes": 0,
+          "write_bytes": 0
+        },
+        "finish": {
+          "calls": 0,
+          "fences": 0,
+          "flush_calls": 0,
+          "nanos": 0,
+          "read_bytes": 0,
+          "write_bytes": 0
+        },
+        "publish": {
+          "calls": 0,
+          "fences": 0,
+          "flush_calls": 0,
+          "nanos": 0,
+          "read_bytes": 0,
+          "write_bytes": 0
+        },
+        "readback": {
+          "calls": 0,
+          "fences": 0,
+          "flush_calls": 0,
+          "nanos": 0,
+          "read_bytes": 0,
+          "write_bytes": 0
+        },
+        "source_validation": {
+          "calls": 169,
+          "fences": 0,
+          "flush_calls": 0,
+          "nanos": 987170,
+          "read_bytes": 703932,
+          "write_bytes": 0
+        }
+      },
+      "elements": 32768,
+      "final_pause_nanos": 105328146,
+      "guest_nanos": [
+        56041723,
+        58705393,
+        58705393
+      ],
+      "initial_pause_nanos": 16613521,
+      "maintenance_nanos": {
+        "close": 15330270,
+        "finalize": 44862302,
+        "forget": 3610830,
+        "mixed": 3500,
+        "prepare": 3263290,
+        "resident": 637350,
+        "retire": 29267932,
+        "whole_dead": 290500
+      },
+      "marked_objects": 4,
+      "marking": {
+        "calls": 2,
+        "mapped_reads": 195,
+        "max_step_nanos": 193150,
+        "nanos": 379390
+      },
+      "reclaim": {
+        "calls": 211,
+        "mapped_reads": 52159,
+        "max_step_nanos": 24796772,
+        "nanos": 84539294
+      },
+      "reconciliation": {
+        "cut_nanos": 1118270,
+        "install_nanos": 7381940,
+        "inventory_nanos": 124000,
+        "materialize_nanos": 94100,
+        "objects": 4,
+        "reconcile_nanos": 16100,
+        "snapshot_nanos": 2299370
+      },
+      "seal": {
+        "calls": 20,
+        "mapped_reads": 5899,
+        "max_step_nanos": 7434160,
+        "nanos": 20612102
+      },
+      "trial": 3,
+      "workload": "alias"
+    },
+    {
+      "capture": {
+        "calls": 12,
+        "mapped_reads": 50759,
+        "max_step_nanos": 32882102,
+        "nanos": 45021033
+      },
+      "control_prepare_calls": 5148,
+      "copy_primitives": {
+        "allocate": {
+          "calls": 0,
+          "fences": 0,
+          "flush_calls": 0,
+          "nanos": 0,
+          "read_bytes": 0,
+          "write_bytes": 0
+        },
+        "copy": {
+          "calls": 0,
+          "fences": 0,
+          "flush_calls": 0,
+          "nanos": 0,
+          "read_bytes": 0,
+          "write_bytes": 0
+        },
+        "finish": {
+          "calls": 0,
+          "fences": 0,
+          "flush_calls": 0,
+          "nanos": 0,
+          "read_bytes": 0,
+          "write_bytes": 0
+        },
+        "publish": {
+          "calls": 0,
+          "fences": 0,
+          "flush_calls": 0,
+          "nanos": 0,
+          "read_bytes": 0,
+          "write_bytes": 0
+        },
+        "readback": {
+          "calls": 0,
+          "fences": 0,
+          "flush_calls": 0,
+          "nanos": 0,
+          "read_bytes": 0,
+          "write_bytes": 0
+        },
+        "source_validation": {
+          "calls": 2061,
+          "fences": 0,
+          "flush_calls": 0,
+          "nanos": 7244172,
+          "read_bytes": 762028,
+          "write_bytes": 0
+        }
+      },
+      "elements": 1024,
+      "final_pause_nanos": 1108528067,
+      "guest_nanos": [
+        1524657289,
+        1589710892,
+        1589710892
+      ],
+      "initial_pause_nanos": 45042703,
+      "maintenance_nanos": {
+        "close": 363571469,
+        "finalize": 392284950,
+        "forget": 33108362,
+        "mixed": 4720,
+        "prepare": 105854929,
+        "resident": 7471020,
+        "retire": 142661177,
+        "whole_dead": 336350
+      },
+      "marked_objects": 1028,
+      "marking": {
+        "calls": 11,
+        "mapped_reads": 1570,
+        "max_step_nanos": 1261750,
+        "nanos": 2427920
+      },
+      "reclaim": {
+        "calls": 5357,
+        "mapped_reads": 799623,
+        "max_step_nanos": 296045405,
+        "nanos": 727398197
+      },
+      "reconciliation": {
+        "cut_nanos": 1130870,
+        "install_nanos": 3136640,
+        "inventory_nanos": 29182162,
+        "materialize_nanos": 8968180,
+        "objects": 1028,
+        "reconcile_nanos": 1613800,
+        "snapshot_nanos": 102333275
+      },
+      "seal": {
+        "calls": 1060,
+        "mapped_reads": 198672,
+        "max_step_nanos": 133009407,
+        "nanos": 378708900
+      },
+      "trial": 1,
+      "workload": "distinct"
+    },
+    {
+      "capture": {
+        "calls": 12,
+        "mapped_reads": 50759,
+        "max_step_nanos": 32221132,
+        "nanos": 43509553
+      },
+      "control_prepare_calls": 5148,
+      "copy_primitives": {
+        "allocate": {
+          "calls": 0,
+          "fences": 0,
+          "flush_calls": 0,
+          "nanos": 0,
+          "read_bytes": 0,
+          "write_bytes": 0
+        },
+        "copy": {
+          "calls": 0,
+          "fences": 0,
+          "flush_calls": 0,
+          "nanos": 0,
+          "read_bytes": 0,
+          "write_bytes": 0
+        },
+        "finish": {
+          "calls": 0,
+          "fences": 0,
+          "flush_calls": 0,
+          "nanos": 0,
+          "read_bytes": 0,
+          "write_bytes": 0
+        },
+        "publish": {
+          "calls": 0,
+          "fences": 0,
+          "flush_calls": 0,
+          "nanos": 0,
+          "read_bytes": 0,
+          "write_bytes": 0
+        },
+        "readback": {
+          "calls": 0,
+          "fences": 0,
+          "flush_calls": 0,
+          "nanos": 0,
+          "read_bytes": 0,
+          "write_bytes": 0
+        },
+        "source_validation": {
+          "calls": 2061,
+          "fences": 0,
+          "flush_calls": 0,
+          "nanos": 7360580,
+          "read_bytes": 762028,
+          "write_bytes": 0
+        }
+      },
+      "elements": 1024,
+      "final_pause_nanos": 1127205658,
+      "guest_nanos": [
+        1524918018,
+        1613489583,
+        1613489583
+      ],
+      "initial_pause_nanos": 43525053,
+      "maintenance_nanos": {
+        "close": 366480407,
+        "finalize": 397447870,
+        "forget": 33248512,
+        "mixed": 3710,
+        "prepare": 109152625,
+        "resident": 7559521,
+        "retire": 147656108,
+        "whole_dead": 329120
+      },
+      "marked_objects": 1028,
+      "marking": {
+        "calls": 11,
+        "mapped_reads": 1570,
+        "max_step_nanos": 1255400,
+        "nanos": 2358481
+      },
+      "reclaim": {
+        "calls": 5357,
+        "mapped_reads": 799623,
+        "max_step_nanos": 301431255,
+        "nanos": 742378769
+      },
+      "reconciliation": {
+        "cut_nanos": 1162200,
+        "install_nanos": 3148140,
+        "inventory_nanos": 28893002,
+        "materialize_nanos": 9035890,
+        "objects": 1028,
+        "reconcile_nanos": 1593790,
+        "snapshot_nanos": 99083145
+      },
+      "seal": {
+        "calls": 1060,
+        "mapped_reads": 198672,
+        "max_step_nanos": 129295587,
+        "nanos": 382357759
+      },
+      "trial": 2,
+      "workload": "distinct"
+    },
+    {
+      "capture": {
+        "calls": 12,
+        "mapped_reads": 50759,
+        "max_step_nanos": 32928122,
+        "nanos": 44613642
+      },
+      "control_prepare_calls": 5148,
+      "copy_primitives": {
+        "allocate": {
+          "calls": 0,
+          "fences": 0,
+          "flush_calls": 0,
+          "nanos": 0,
+          "read_bytes": 0,
+          "write_bytes": 0
+        },
+        "copy": {
+          "calls": 0,
+          "fences": 0,
+          "flush_calls": 0,
+          "nanos": 0,
+          "read_bytes": 0,
+          "write_bytes": 0
+        },
+        "finish": {
+          "calls": 0,
+          "fences": 0,
+          "flush_calls": 0,
+          "nanos": 0,
+          "read_bytes": 0,
+          "write_bytes": 0
+        },
+        "publish": {
+          "calls": 0,
+          "fences": 0,
+          "flush_calls": 0,
+          "nanos": 0,
+          "read_bytes": 0,
+          "write_bytes": 0
+        },
+        "readback": {
+          "calls": 0,
+          "fences": 0,
+          "flush_calls": 0,
+          "nanos": 0,
+          "read_bytes": 0,
+          "write_bytes": 0
+        },
+        "source_validation": {
+          "calls": 2061,
+          "fences": 0,
+          "flush_calls": 0,
+          "nanos": 7194941,
+          "read_bytes": 762028,
+          "write_bytes": 0
+        }
+      },
+      "elements": 1024,
+      "final_pause_nanos": 1117768938,
+      "guest_nanos": [
+        1519803509,
+        1698274488,
+        1698274488
+      ],
+      "initial_pause_nanos": 44631212,
+      "maintenance_nanos": {
+        "close": 360610268,
+        "finalize": 397473170,
+        "forget": 33701242,
+        "mixed": 3630,
+        "prepare": 105509296,
+        "resident": 7506570,
+        "retire": 148296788,
+        "whole_dead": 320850
+      },
+      "marked_objects": 1028,
+      "marking": {
+        "calls": 11,
+        "mapped_reads": 1570,
+        "max_step_nanos": 1324460,
+        "nanos": 2425970
+      },
+      "reclaim": {
+        "calls": 5357,
+        "mapped_reads": 799623,
+        "max_step_nanos": 298058145,
+        "nanos": 738852828
+      },
+      "reconciliation": {
+        "cut_nanos": 1155371,
+        "install_nanos": 3215229,
+        "inventory_nanos": 29361051,
+        "materialize_nanos": 9098500,
+        "objects": 1028,
+        "reconcile_nanos": 1643600,
+        "snapshot_nanos": 101614025
+      },
+      "seal": {
+        "calls": 1060,
+        "mapped_reads": 198672,
+        "max_step_nanos": 132297557,
+        "nanos": 376505140
+      },
+      "trial": 3,
+      "workload": "distinct"
+    }
+  ]
+}

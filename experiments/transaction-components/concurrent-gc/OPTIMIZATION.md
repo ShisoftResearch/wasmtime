@@ -429,3 +429,47 @@ uncertain finish, and exact seal readback. A production build without a
 persistent collector also passed `cargo check`.
 
 [Raw F capture profile](optimization-f-capture-profile.json)
+
+## Step 14 · Derive F suffix boundaries during existing recovery
+
+The already-running nonobject metadata cursor now observes every committed
+transaction's exact exclusive end position, including object-only commits.
+The regional observations carry incarnation, region, and selected baseline
+identity and digest. Empty suffixes are explicit. Conflicting regional
+observations disable reuse. The callback consumes an observation only during
+fresh F capture, with normal authority, physical inventory and plan checks.
+Missing observations replay their stream, including real data-only streams.
+Saved-cut validation still proves the saved boundary by replay.
+
+This removes a repeated suffix traversal rather than introducing a new
+worker receipt pool. The producer adds one regional/stream metadata map
+to the existing recovery result. The design matched 53 TLC outcomes before
+the runtime edit. Repeated commits, regional-merge behavior and additional
+faults expanded the verified evidence to 67 outcomes. Astra then reviewed the
+native implementation. [Design, derivation and evidence](prepared-maintenance/same-call-suffix/README.md)
+
+The table profile compares Step 12. The offset profile compares the more
+detailed F capture run recorded in Step 13.
+
+| Addressing | Workload | Final pause (ms) | F cut capture (ms) | Seal reads |
+| --- | --- | ---: | ---: | ---: |
+| table | alias | 180.7 → 185.2 | — | 5,125 → 4,978 |
+| table | distinct | 669.7 → 676.9 | — | 53,570 → 45,231 |
+| offset | alias | 182.3 → 105.3 | 2.34 → 1.12 | 6,430 → 5,899 |
+| offset | distinct | 1156.1 → 1117.8 | 41.31 → 1.16 | 272,931 → 198,672 |
+
+Fresh-cut native checks compare the optimized and replay-derived cuts across
+multiple commits, pending tails, data-only streams, merged regions, carried
+baselines, and newly born streams. A conflicting-regional-observation test
+preserves ordinary recovery facts while disabling reuse.
+
+[Raw Step 14 measurements](optimization-step14.json)
+
+## Code cleanup
+
+Small-copy eligibility now follows the existing 4 KiB copy bound. The separate
+1 KiB heuristic lacked a correctness requirement and was removed. The owned
+batch becomes consumed after success or failure, with a fresh owner required
+for retry. The implementation has one raw-reservation path, one group publisher,
+and the existing general replay validator. The rejected worker-receipt and
+cross-poll-retirement variants live in the research evidence.

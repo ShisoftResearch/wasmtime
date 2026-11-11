@@ -147,7 +147,7 @@ impl RetainedClosing {
                 let mapped = inventory.mapped_source()?;
                 #[cfg(test)]
                 let cut_start = Instant::now();
-                let cut = RetainedObjectCut::capture(recovered, &reader)?;
+                let cut = RetainedObjectCut::capture_f_snapshot(recovered, &reader)?;
                 #[cfg(test)]
                 {
                     reconciliation_timing.snapshot_nanos =

@@ -2,6 +2,7 @@
 //! only; body validation happens after all regions and all versions are joined.
 //! Inventories and certified cuts are supplied by the shared recovery session;
 //! this module never discovers storage or grants prefix authority.
+use super::closed_cuts::ClosedLogPosition;
 use super::committed_scan::{
     CommittedPublicationIdentity, CommittedScanEvent, CommittedStreamCursor, RecoveryLogIndex,
     ReplayPosition, ScanStatus,
@@ -9,7 +10,10 @@ use super::committed_scan::{
 use super::control::inventory::PhysicalInventory;
 use super::control::semantic::ValidatedControlBundle;
 use super::*;
-use crate::runtime::transaction::persist::{GcPageReader, gc_control::ControlBatchId};
+use crate::runtime::transaction::persist::{
+    GcPageReader,
+    gc_control::{ControlBatchId, ControlScope},
+};
 use crate::runtime::transaction::{
     PersistentRootKey, persistent_root_key_from_logical_id, persistent_root_logical_id,
 };
@@ -49,7 +53,37 @@ enum Evidence {
 #[derive(Debug, Default)]
 pub(crate) struct NonobjectMetadata {
     groups: BTreeMap<(Key, u32), Evidence>,
+    suffix_observations: BTreeMap<u32, Option<RegionalSuffixObservation>>,
     poisoned: bool,
+}
+
+#[derive(Debug, Eq, PartialEq)]
+struct RegionalSuffixObservation {
+    scope: ControlScope,
+    baseline: Option<(ControlBatchId, [u8; 32])>,
+    streams: BTreeMap<u32, Option<ClosedLogPosition>>,
+    conflicted: bool,
+}
+
+impl RegionalSuffixObservation {
+    fn new(scope: ControlScope, bundle: Option<&ValidatedControlBundle>) -> Self {
+        Self {
+            scope,
+            baseline: bundle.map(|bundle| (bundle.id(), bundle.envelope().digest)),
+            streams: BTreeMap::new(),
+            conflicted: false,
+        }
+    }
+
+    fn record_stream(&mut self, stream: u32, last: Option<ClosedLogPosition>) {
+        if self
+            .streams
+            .insert(stream, last)
+            .is_some_and(|old| old != last)
+        {
+            self.conflicted = true;
+        }
+    }
 }
 #[derive(Debug)]
 pub(crate) struct SelectedNonobjectMetadata {
@@ -102,6 +136,7 @@ impl NonobjectMetadata {
                 && inventory.scope.incarnation_low == incarnation.low,
             "nonobject inventory storage scope mismatch"
         );
+        let mut suffixes = RegionalSuffixObservation::new(inventory.scope, bundle);
         if let Some(bundle) = bundle {
             // Use the selected bundle's complete replay plan, including born
             // streams and captured streams with no remaining physical prefix.
@@ -116,10 +151,12 @@ impl NonobjectMetadata {
                 let index = selected.streams.get(&plan.stream()).unwrap_or(&empty);
                 plan.validate_selected(bundle, view)?;
                 if plan.is_discharged() {
+                    suffixes.record_stream(plan.stream(), None);
                     continue;
                 }
                 let mut cursor = plan.cursor(bundle, view)?;
-                self.scan_cursor(view, region, index, &mut cursor)?;
+                let last = self.scan_cursor(view, region, index, &mut cursor)?;
+                suffixes.record_stream(plan.stream(), last);
             }
         } else {
             for (&stream, index) in &inventory.streams {
@@ -127,9 +164,11 @@ impl NonobjectMetadata {
                     continue;
                 }
                 let mut cursor = CommittedStreamCursor::new(incarnation, stream);
-                self.scan_cursor(view, region, index, &mut cursor)?;
+                let last = self.scan_cursor(view, region, index, &mut cursor)?;
+                suffixes.record_stream(stream, last);
             }
         }
+        self.record_suffix_observation(suffixes);
         Ok(())
     }
     fn scan_cursor(
@@ -138,31 +177,47 @@ impl NonobjectMetadata {
         region: u32,
         index: &dyn RecoveryLogIndex,
         cursor: &mut CommittedStreamCursor,
-    ) -> Result<()> {
+    ) -> Result<Option<ClosedLogPosition>> {
+        let mut last = None;
         loop {
             let progress = cursor.step(view, index, 256, &mut |event| {
-                if let CommittedScanEvent::Entry {
-                    entry,
-                    position,
-                    publication,
-                } = event
-                {
-                    if entry.role()? != TxLogEntryRole::TObjectPub {
-                        return Ok(());
+                match event {
+                    CommittedScanEvent::Entry {
+                        entry,
+                        position,
+                        publication,
+                    } => {
+                        if entry.role()? != TxLogEntryRole::TObjectPub {
+                            return Ok(());
+                        }
+                        let Some(key) = normalize(entry.logical_id)? else {
+                            return Ok(());
+                        };
+                        self.insert(
+                            key,
+                            entry.version,
+                            Evidence::Ordinary(OrdinaryPublication {
+                                region,
+                                position,
+                                publication,
+                                entry,
+                            }),
+                        )?;
                     }
-                    let Some(key) = normalize(entry.logical_id)? else {
-                        return Ok(());
-                    };
-                    self.insert(
-                        key,
-                        entry.version,
-                        Evidence::Ordinary(OrdinaryPublication {
+                    CommittedScanEvent::Commit { txid, after } => {
+                        last = Some(ClosedLogPosition {
+                            incarnation_high: after.incarnation.high,
+                            incarnation_low: after.incarnation.low,
                             region,
-                            position,
-                            publication,
-                            entry,
-                        }),
-                    )?;
+                            stream: after.stream,
+                            log_block: after.block,
+                            log_generation: after.generation,
+                            block_sequence: after.sequence,
+                            next_entry: after.entry,
+                            final_txid: txid,
+                        });
+                    }
+                    CommittedScanEvent::Begin { .. } => {}
                 }
                 Ok(())
             })?;
@@ -171,7 +226,7 @@ impl NonobjectMetadata {
                 ScanStatus::Exhausted | ScanStatus::AwaitingCommit => break,
             }
         }
-        Ok(())
+        Ok(last)
     }
     /// Explicit untrimmed input, also valid for volatile test views. No durable
     /// prefix is inferred and no alternate incarnation is fabricated: the view
@@ -185,13 +240,23 @@ impl NonobjectMetadata {
         ensure!(!self.poisoned, "nonobject metadata requires restart");
         let result = (|| {
             let incarnation = view.replay_incarnation()?;
+            let mut suffixes = RegionalSuffixObservation::new(
+                ControlScope {
+                    incarnation_high: incarnation.high,
+                    incarnation_low: incarnation.low,
+                    region,
+                },
+                None,
+            );
             for stream in streams {
                 if !closed_cuts::is_application_log_stream(stream.stream_id) {
                     continue;
                 }
                 let mut cursor = CommittedStreamCursor::new(incarnation, stream.stream_id);
-                self.scan_cursor(view, region, stream, &mut cursor)?;
+                let last = self.scan_cursor(view, region, stream, &mut cursor)?;
+                suffixes.record_stream(stream.stream_id, last);
             }
+            self.record_suffix_observation(suffixes);
             Ok(())
         })();
         if result.is_err() {
@@ -211,12 +276,58 @@ impl NonobjectMetadata {
             for ((key, version), evidence) in other.groups {
                 self.insert(key, version, evidence)?;
             }
+            for (region, observation) in other.suffix_observations {
+                self.merge_suffix_observation(region, observation);
+            }
             Ok(())
         })();
         if result.is_err() {
             self.poisoned = true;
         }
         result
+    }
+
+    fn record_suffix_observation(&mut self, observation: RegionalSuffixObservation) {
+        self.merge_suffix_observation(
+            observation.scope.region,
+            (!observation.conflicted).then_some(observation),
+        );
+    }
+
+    fn merge_suffix_observation(
+        &mut self,
+        region: u32,
+        observation: Option<RegionalSuffixObservation>,
+    ) {
+        match self.suffix_observations.entry(region) {
+            alloc::collections::btree_map::Entry::Vacant(entry) => {
+                entry.insert(observation);
+            }
+            alloc::collections::btree_map::Entry::Occupied(mut entry) => {
+                if entry.get() != &observation {
+                    entry.insert(None);
+                }
+            }
+        }
+    }
+
+    /// Optional observation for fresh F capture in the same write-free recovery
+    /// callback. Saved-cut validation must independently replay its boundary.
+    pub(super) fn observed_suffix(
+        &self,
+        scope: ControlScope,
+        bundle: Option<&ValidatedControlBundle>,
+        stream: u32,
+    ) -> Option<Option<ClosedLogPosition>> {
+        if self.poisoned {
+            return None;
+        }
+        let observation = self.suffix_observations.get(&scope.region)?.as_ref()?;
+        let baseline = bundle.map(|bundle| (bundle.id(), bundle.envelope().digest));
+        if observation.scope != scope || observation.baseline != baseline {
+            return None;
+        }
+        observation.streams.get(&stream).copied()
     }
     /// Facts can enter only through the selected semantic bundle; there is no
     /// constructor accepting arbitrary decoded carried roots or sizes.

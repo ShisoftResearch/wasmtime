@@ -121,6 +121,10 @@ fn retained_cut_selects_old_committed_version_and_ignores_aborted_reservations()
             .is_empty()
     );
     let cut = RetainedObjectCut::capture(&recovered, &reader(&region)).unwrap();
+    assert_eq!(
+        RetainedObjectCut::capture_f_snapshot(&recovered, &reader(&region)).unwrap(),
+        cut
+    );
     let encoded = cut.encode().unwrap();
     let cut = RetainedObjectCut::decode(&encoded).unwrap();
     object(&mut region, 7, 2, 41, 100, 99, false);
@@ -169,6 +173,10 @@ fn retained_cut_composite_scopes_and_fresh_streams_are_independent() {
         RecoveredRegion::merge_region_set(vec![input(&first, 0), input(&second, 1)]).unwrap();
     let mapped = GcPageReader::from_region_views_for_test(&[first.view(), second.view()]).unwrap();
     let cut = RetainedObjectCut::capture(&recovered, &mapped).unwrap();
+    assert_eq!(
+        RetainedObjectCut::capture_f_snapshot(&recovered, &mapped).unwrap(),
+        cut
+    );
     object(&mut second, 7, 2, 2, 2, 33, true);
     object(&mut first, 8, 1, 3, 1, 44, true);
     let recovered =
@@ -465,6 +473,10 @@ fn retained_carried_baseline_without_original_lp_and_no_suffix_then_fresh_stream
     let recovered = recover(&region);
     let cut = RetainedObjectCut::capture(&recovered, &reader(&region)).unwrap();
     assert_eq!(
+        RetainedObjectCut::capture_f_snapshot(&recovered, &reader(&region)).unwrap(),
+        cut
+    );
+    assert_eq!(
         inventory_at(&recovered, &cut).unwrap().versions(),
         &BTreeMap::from([(41, 3)])
     );
@@ -475,6 +487,10 @@ fn retained_carried_baseline_without_original_lp_and_no_suffix_then_fresh_stream
     region.refresh_from_image().unwrap();
     object(&mut region, 8, 1, 41, 4, 29, true);
     let recovered = recover(&region);
+    assert_eq!(
+        RetainedObjectCut::capture_f_snapshot(&recovered, &reader(&region)).unwrap(),
+        RetainedObjectCut::capture(&recovered, &reader(&region)).unwrap()
+    );
     let old = inventory_at(&recovered, &cut).unwrap();
     let current = current_inventory(&recovered).unwrap();
     assert_eq!(old.versions()[&41], 3);
@@ -488,6 +504,31 @@ fn retained_carried_baseline_without_original_lp_and_no_suffix_then_fresh_stream
     encoded[end..].copy_from_slice(&crc.to_le_bytes());
     let wrong = RetainedObjectCut::decode(&encoded).unwrap();
     assert!(wrong.validate(&recovered, &reader(&region)).is_err());
+}
+
+#[test]
+fn retained_f_capture_keeps_last_commit_before_pending_tail() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut region =
+        FileBackedMemoryBlockRegion::create_for_test(&directory.path().join("f-suffix"), 64)
+            .unwrap();
+    object(&mut region, 7, 1, 1, 1, 10, true);
+    object(&mut region, 7, 2, 1, 2, 20, true);
+    object(&mut region, 7, 3, 1, 3, 30, false);
+    let data_only = region.alloc_data_chunk(0x4000_0008, 0, 64).unwrap();
+    region.flush_data_chunk(data_only).unwrap();
+    region.fence().unwrap();
+    let recovered = scan(&region, 0);
+    let mapped = reader(&region);
+    let expected = RetainedObjectCut::capture(&recovered, &mapped).unwrap();
+    assert_eq!(
+        RetainedObjectCut::capture_f_snapshot(&recovered, &mapped).unwrap(),
+        expected
+    );
+    assert_eq!(
+        inventory_at(&recovered, &expected).unwrap().versions(),
+        &BTreeMap::from([(1, 2)])
+    );
 }
 
 #[test]

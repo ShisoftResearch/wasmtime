@@ -1,0 +1,79 @@
+[
+  {
+    "name": "SafeMerge",
+    "module": "RegionalMerge.tla",
+    "kind": "safe",
+    "expect": "pass",
+    "invariant": null,
+    "constants": {
+      "Fault": "None",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultResurrect",
+    "module": "RegionalMerge.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "DisabledAbsorbing",
+    "constants": {
+      "Fault": "Resurrect",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultLastWins",
+    "module": "RegionalMerge.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "DisabledAbsorbing",
+    "constants": {
+      "Fault": "LastWins",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultSkipEmptyGroups",
+    "module": "RegionalMerge.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "ExactMerge",
+    "constants": {
+      "Fault": "SkipEmptyGroups",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "WitnessConflictThenRepeat",
+    "module": "RegionalMerge.tla",
+    "kind": "witness",
+    "expect": "violate",
+    "invariant": "NotWitness",
+    "constants": {
+      "Fault": "None",
+      "Goal": "ConflictThenRepeat"
+    }
+  },
+  {
+    "name": "WitnessNoneThenValid",
+    "module": "RegionalMerge.tla",
+    "kind": "witness",
+    "expect": "violate",
+    "invariant": "NotWitness",
+    "constants": {
+      "Fault": "None",
+      "Goal": "NoneThenValid"
+    }
+  },
+  {
+    "name": "WitnessEqualEmptyGroups",
+    "module": "RegionalMerge.tla",
+    "kind": "witness",
+    "expect": "violate",
+    "invariant": "NotWitness",
+    "constants": {
+      "Fault": "None",
+      "Goal": "EqualEmptyGroups"
+    }
+  }
+]
