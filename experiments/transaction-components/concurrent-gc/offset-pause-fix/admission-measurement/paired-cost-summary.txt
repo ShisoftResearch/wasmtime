@@ -1,0 +1,54 @@
+ACTUAL2release+5server+36nativePASS.12warmups+24large. Instrumentedb382 -> cost5e6/c84.
+All times milliseconds; allcanonical trial1/64commits, bothrounds freshdirs.
+
+round address collector | old/new first | old/new peak | old/new window | old/new APIsum | old/new matchedWall | firstDelta% peakDelta% windowDelta% | old/new txDuring
+1 table reference | 239.848/240.106 | 239.848/240.106 | 239.848/240.106 | 239.848/240.106 | 2363.551/2345.277 | +0.11 +0.11 +0.11 | 0/0
+1 table retained | 13.880/13.460 | 35.647/35.527 | 579.830/610.588 | 768.753/805.963 | 981.075/1025.249 | -3.02 -0.34 +5.30 | 64/64
+1 table parallel | 13.988/13.547 | 35.171/35.183 | 626.186/654.009 | 609.391/629.592 | 1619.634/1641.171 | -3.15 +0.04 +4.44 | 38/38
+1 offset reference | 556.543/549.689 | 556.543/549.689 | 556.543/549.689 | 556.543/549.689 | 21773.157/21593.709 | -1.23 -1.23 -1.23 | 0/0
+1 offset retained | 132.023/130.568 | 132.023/130.568 | 3419.887/3475.598 | 5474.970/5542.500 | 9711.110/9776.922 | -1.10 -1.10 +1.63 | 64/64
+1 offset parallel | 130.307/128.814 | 130.307/128.814 | 3589.266/3666.857 | 3637.355/3695.062 | 10905.099/10872.964 | -1.15 -1.15 +2.16 | 38/38
+2 table reference | 239.701/238.972 | 239.701/238.972 | 239.701/238.972 | 239.701/238.972 | 2359.596/2342.972 | -0.30 -0.30 -0.30 | 0/0
+2 table retained | 13.693/13.535 | 35.186/35.105 | 589.850/602.498 | 785.563/793.513 | 994.818/1014.835 | -1.16 -0.23 +2.14 | 64/64
+2 table parallel | 13.878/13.828 | 35.166/35.025 | 623.822/653.742 | 607.185/628.197 | 1609.166/1641.471 | -0.36 -0.40 +4.80 | 38/38
+2 offset reference | 551.612/554.975 | 551.612/554.975 | 551.612/554.975 | 551.612/554.975 | 21613.239/22182.789 | +0.61 +0.61 +0.61 | 0/0
+2 offset retained | 133.308/131.757 | 133.308/131.757 | 3365.476/3526.490 | 5367.793/5623.009 | 9594.476/9862.941 | -1.16 -1.16 +4.78 | 64/64
+2 offset parallel | 132.763/134.874 | 132.763/134.874 | 3541.355/3737.064 | 3592.214/3771.376 | 10811.883/11050.680 | +1.59 +1.59 +5.53 | 38/38
+
+FIRSTCALL snapshot/callback/cut hierarchy (nested, not additive)
+round address collector | API snapshot callback preparedCut | snapshotOutsideCallback callbackOutsideCut | firstTake firstRestore | compiledTypeSize
+1 table reference | 240.106 13.211 4.874 4.873 | 8.337 0.001 | 0.006 0.005 | 55168
+1 table retained | 13.460 12.791 4.806 4.805 | 7.985 0.001 | 0.000 0.000 | 55168
+1 table parallel | 13.547 12.873 4.906 4.905 | 7.967 0.001 | 0.000 0.000 | 55168
+1 offset reference | 549.689 127.650 39.962 39.959 | 87.688 0.003 | 0.008 0.011 | 56416
+1 offset retained | 130.568 129.839 40.011 40.008 | 89.828 0.003 | 0.000 0.000 | 56416
+1 offset parallel | 128.814 128.111 39.064 39.061 | 89.047 0.003 | 0.000 0.000 | 56416
+2 table reference | 238.972 13.113 4.789 4.787 | 8.325 0.001 | 0.006 0.005 | 55168
+2 table retained | 13.535 12.874 4.800 4.798 | 8.074 0.001 | 0.000 0.000 | 55168
+2 table parallel | 13.828 13.175 4.873 4.871 | 8.302 0.002 | 0.000 0.000 | 55168
+2 offset reference | 554.975 130.580 40.302 40.298 | 90.278 0.004 | 0.008 0.010 | 56416
+2 offset retained | 131.757 131.025 40.566 40.563 | 90.459 0.003 | 0.000 0.000 | 56416
+2 offset parallel | 134.874 134.168 40.567 40.564 | 93.601 0.003 | 0.000 0.000 | 56416
+
+WINNING WINDOW, take/restore separate; size NOTtraffic
+round address collector | old/new wall | old/new API | old/new outsideAPI | newTake newRestore operationResidualAfterTakeRestore | newCalls zeroSlice
+1 table reference | 239.848/240.106 | 239.848/240.106 | 0.000/0.000 | 0.006 0.005 9.833 | 1 0
+1 table retained | 579.830/610.588 | 546.310/571.905 | 33.520/38.683 | 164.042 104.510 16.471 | 48154 0
+1 table parallel | 626.186/654.009 | 590.449/610.845 | 35.737/43.165 | 175.721 110.221 18.407 | 53207 0
+1 offset reference | 556.543/549.689 | 556.543/549.689 | 0.000/0.000 | 0.008 0.011 9.237 | 1 0
+1 offset retained | 3419.887/3475.598 | 3333.534/3371.974 | 86.353/103.624 | 420.492 263.031 42.811 | 124994 0
+1 offset parallel | 3589.266/3666.857 | 3501.652/3560.770 | 87.615/106.087 | 433.852 270.445 43.397 | 127438 0
+2 table reference | 239.701/238.972 | 239.701/238.972 | 0.000/0.000 | 0.006 0.005 9.253 | 1 0
+2 table retained | 589.850/602.498 | 557.595/561.916 | 32.255/40.582 | 158.282 99.149 16.987 | 48154 0
+2 table parallel | 623.822/653.742 | 588.434/609.235 | 35.388/44.507 | 175.364 109.557 18.404 | 53207 0
+2 offset reference | 551.612/554.975 | 551.612/554.975 | 0.000/0.000 | 0.008 0.010 9.278 | 1 0
+2 offset retained | 3365.476/3526.490 | 3270.656/3423.450 | 94.820/103.040 | 439.140 277.923 41.440 | 124994 0
+2 offset parallel | 3541.355/3737.064 | 3454.011/3630.897 | 87.344/106.167 | 444.115 282.875 42.804 | 127438 0
+
+Baseline is instrumentedb382/846612, NOT uninstrumented49; new5e6/c84 onlyadds cost timings and size metadata
+All36native calls passed;12warmups separate,24large produce12matchedpairs; trial1/64commits unchanged and allgraph outputs equal
+Nested/inclusive timers and parent-child scopes must not be summed; take and restore are separate observed spans
+Compiled RuntimePagedGc size is a scalar type-layout fact, NOT observedbytescopied/device traffic; no multiplication bycalls is performed
+Snapshotoutsidecallback includes recovery/caller-owned teardown; callbackoutsidecut includes callbackother work/destructors; restore excludes terminal unused-cycle callback-tail destruction
+WindowoutsideAPI includes driver/yield/scheduling/backgroundGC; window is hostobserved unavailability, not an independent native lock lifetime
+Two rounds provide diagnostic descriptive deltas, not overhead bounds/timing rankings/optimization or fullmatrix qualification

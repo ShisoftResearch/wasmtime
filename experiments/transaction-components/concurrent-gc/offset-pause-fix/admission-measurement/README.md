@@ -53,11 +53,11 @@ limit stack attribution; an unresolved libc symbol is not an identified memmove
 cause. Repeated catalog traversal and duplicate validation are hypotheses, not
 proof of quadratic behavior or authorization to bypass any validation.
 
-The next pure measurement was planned, not executed by this archive task:
+At the initial f27 archive, the next pure measurement was planned:
 split native recovery from the snapshot callback/PreparedCaptureCut/inventory,
 measure cycle take/restore assignments and size, then refine finalization/closing
 attribution. No cache, boxing, guard reuse or semantic optimization is represented
-by these diagnostics.
+by those diagnostics. The follow-on below preserves the subsequent cost study.
 
 ## Source identity and durable bytes
 
@@ -101,3 +101,47 @@ committed Git blobs are checked against the same working bytes, including CSVs
 inside bundles. The 52,763,720-byte `perf.data` remains remote-only at its indexed
 path/SHA; no local perf data, binary or target-directory copy is claimed. Original
 absolute cache paths remain provenance, not substitutes for the archived bytes.
+
+## Follow-on cost study: actual 5e6/c84 diagnostics
+
+`data/admission-cost-v1.tar.gz` preserves the subsequent cost-measurement study,
+source `5e6e10d3899cb68f033c8d435ad3d4d98a7d9ec5`, clean freeze
+`c84e2dc16a66d155b80883d5b5d5e30ac5b18c837118ed1cd0f19748a998a7bc`.
+Its comparison baseline is the instrumented b382 build manifest
+`846612f8aa37114826899f361f3b15b469b83043c5cd7b8ba85a473f3825188a`,
+not uninstrumented frozen49. Actual scope: two release builds, five server
+synthetic tests, 36 successful native calls, 36 schema validations and 39
+zero-exit phases. Source and selected artifacts passed postchecks. These remain
+diagnostics, not new full12/full70/NativePMem13 or matrix qualification.
+
+Carver's completed local copy (tool session 43300, exit zero) has index
+`80b9f76f6c411ed5f135f60398f9c2bb7478ea698de960f97ba256bd65237f13`:
+381 files, 10,485,556 bytes. All sizes/hashes were independently checked before
+archiving. The bundle adds the original index, mechanical JSON/text summaries
+and their receipt: all 385 members were reopened and byte-compared. The readable
+[cost summary](paired-cost-summary.txt) has SHA-256
+`45f5da0d16a5fa0216f46fc6ef5f1f48f73c7e090c9e420c0c045f68c201277c`;
+JSON summary SHA-256 is
+`b927b49bd61dd743bdbb213be513094dbbd908465793f9f6d276a1c27c9f0883`.
+Binary/source/target copies are not included. Original f27 bundles remain intact.
+
+The compiled `RuntimePagedGc` type is 55,168 bytes for TABLE and 56,416 bytes for
+OFFSET. **Size is a type-layout fact, not observed copy traffic**; it is not
+multiplied by calls. In round 1, offset Retained/Parallel winning-window
+take/restore spans total about 0.684–0.704 seconds of 0.726–0.748 seconds of
+operation residual. Across both rounds those ranges are 0.684–0.727 and
+0.726–0.770 seconds respectively, leaving about 41–43 ms after the two spans.
+Their measured scope excludes terminal unused-cycle callback-tail destruction.
+
+The offset incremental first snapshot separates about 89–94 ms outside its
+callback from 39–41 ms in PreparedCaptureCut; round 1 is approximately 89 ms
+plus 39–40 ms. Outside-callback time includes recovery and caller-owned teardown;
+this does not identify a single recovery sub-operation. These nested intervals
+are not additive with their parent. Winning unavailable windows are about
+3.48–3.74 seconds, 1.63–5.53% above their paired instrumented baseline. Added
+timing, binary layout and execution variability prevent an optimization or
+constant-overhead conclusion from these two rounds.
+
+No boxed implementation or semantic optimization is represented by this study.
+An ownership-change proposal and its model/source gate were queued separately;
+their later outputs are outside this archive. The full campaign remains on hold.
