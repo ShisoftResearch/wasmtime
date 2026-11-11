@@ -25,8 +25,10 @@ fn capture_read_observation_reuses_exact_capture_with_actual_alias_reader() -> R
     let permit = runtime.begin_persistent_gc_for_test()?;
     let barrier = CaptureBarrier::acquire(&runtime, &permit, &reader)?;
     let observation = barrier.read_observation(&reader)?;
+    let paired = barrier.read_observation(&alias_reader)?;
     for _ in 0..4 {
         observation.validate(&barrier, &alias_reader)?;
+        observation.validate_pair(&paired, &barrier, &alias_reader)?;
         barrier
             .read_observation(&alias_reader)?
             .validate(&barrier, &reader)?;
@@ -37,6 +39,11 @@ fn capture_read_observation_reuses_exact_capture_with_actual_alias_reader() -> R
     let copied = FileBackedMemoryBlockRegion::open_for_test(&copy_path)?;
     let copy_reader = GcPageReader::from_region_view(&copied.view())?;
     assert!(observation.validate(&barrier, &copy_reader).is_err());
+    assert!(
+        observation
+            .validate_pair(&paired, &barrier, &copy_reader)
+            .is_err()
+    );
     assert!(barrier.read_observation(&copy_reader).is_err());
     Ok(())
 }
@@ -53,6 +60,18 @@ fn capture_read_observation_rejects_fresh_capture_on_unchanged_backing() -> Resu
     drop(first);
     let second = CaptureBarrier::acquire(&runtime, &permit, &reader)?;
     assert_eq!(second.revision(0)?, revision);
+    let current = second.read_observation(&reader)?;
+    assert!(
+        observation
+            .validate_pair(&current, &second, &reader)
+            .is_err()
+    );
+    assert!(
+        current
+            .validate_pair(&observation, &second, &reader)
+            .is_err()
+    );
+    current.validate_pair(&current, &second, &reader)?;
     let error = observation.validate(&second, &reader).unwrap_err();
     assert!(format!("{error:#}").contains("another capture"));
     second
@@ -160,59 +179,80 @@ fn capture_read_observation_control_registration_invalidates_before_any_write() 
     let permit = runtime.begin_persistent_gc_for_test()?;
     let barrier = CaptureBarrier::acquire(&runtime, &permit, &reader)?;
     let observation = barrier.read_observation(&reader)?;
-    let scope = barrier.scopes().next().unwrap();
-    let physical =
-        super::super::super::super::recovery::control::PhysicalInventory::scan(&native.view(), 0)?;
-    let mut cursor =
-        super::super::super::super::recovery::control::attempts::ControlAttemptCursor::default();
-    while !cursor.step(&native.view(), &physical, 1024)? {}
-    let frontiers = cursor.finish()?.allocation_frontiers(None)?;
-    let id = ControlBatchId {
-        scope,
-        serial: frontiers.next_control_serial,
-        nonce: frontiers.next_attempt_nonce,
-    };
-    let mut batch = ControlBatchAccumulator::new(id)?;
-    batch.push(ControlCarrier {
-        id,
-        ordinal: 1,
-        payload: ControlPayload::Table {
-            instance: None,
-            table: 0,
-            element: 0,
-            version: 1,
-            roots: vec![41],
-        },
-    })?;
-    let (envelope, carriers) = batch.finish()?;
-    let publication = ControlPublicationPlan::new(envelope, carriers, &frontiers)?;
-    let cohort = Arc::new(ControlCohortPlan::prepare(
-        publication,
-        &[ControlPlanningRegion {
-            view: native.view(),
-            region: 0,
-            streams: &native.streams,
-            entries: &native.block_entries,
-            successors: &[],
-        }],
-    )?);
-    let participants = [ControlReservationRegion::File {
-        region: 0,
-        native: &native,
-        successors: &[],
-    }];
-    let registration = PendingControlRegistration::new(
-        cohort,
-        reader.clone(),
-        &participants,
-        &[(scope, barrier.revision(0)?)],
-    )?;
+    let paired = barrier.read_observation(&reader)?;
     let bytes = native.read(0, native.view().bytes_len())?;
-    barrier.register_control_plan(registration)?;
+    barrier.register_frame_plan_for_test(&native)?;
     assert!(!barrier.identity.preparing.load(Ordering::Acquire));
     assert!(observation.validate(&barrier, &reader).is_err());
+    assert!(
+        observation
+            .validate_pair(&paired, &barrier, &reader)
+            .is_err()
+    );
     assert!(barrier.read_observation(&reader).is_err());
     barrier.validate_reader(&reader)?;
     assert_eq!(native.read(0, native.view().bytes_len())?, bytes);
     Ok(())
+}
+
+// Test-only framing plan: exercise real native registration invalidation,
+// not semantic capture completeness or a graph with object referents.
+impl CaptureBarrier<'_> {
+    pub(crate) fn register_frame_plan_for_test(
+        &self,
+        native: &FileBackedMemoryBlockRegion,
+    ) -> Result<()> {
+        let reader = GcPageReader::from_region_view(&native.view())?;
+        let scope = self.scopes().next().unwrap();
+        let physical = super::super::super::super::recovery::control::PhysicalInventory::scan(
+            &native.view(),
+            0,
+        )?;
+        let mut cursor =
+            super::super::super::super::recovery::control::attempts::ControlAttemptCursor::default(
+            );
+        while !cursor.step(&native.view(), &physical, 1024)? {}
+        let frontiers = cursor.finish()?.allocation_frontiers(None)?;
+        let id = ControlBatchId {
+            scope,
+            serial: frontiers.next_control_serial,
+            nonce: frontiers.next_attempt_nonce,
+        };
+        let mut batch = ControlBatchAccumulator::new(id)?;
+        batch.push(ControlCarrier {
+            id,
+            ordinal: 1,
+            payload: ControlPayload::Table {
+                instance: None,
+                table: 0,
+                element: 0,
+                version: 1,
+                roots: vec![41],
+            },
+        })?;
+        let (envelope, carriers) = batch.finish()?;
+        let publication = ControlPublicationPlan::new(envelope, carriers, &frontiers)?;
+        let cohort = Arc::new(ControlCohortPlan::prepare(
+            publication,
+            &[ControlPlanningRegion {
+                view: native.view(),
+                region: 0,
+                streams: &native.streams,
+                entries: &native.block_entries,
+                successors: &[],
+            }],
+        )?);
+        let participants = [ControlReservationRegion::File {
+            region: 0,
+            native,
+            successors: &[],
+        }];
+        let registration = PendingControlRegistration::new(
+            cohort,
+            reader.clone(),
+            &participants,
+            &[(scope, self.revision(0)?)],
+        )?;
+        self.register_control_plan(registration)
+    }
 }

@@ -57,7 +57,6 @@ impl CapturedNonobjects {
         publisher_region: u32,
         proof: &ReconciledLinearCapture,
     ) -> Result<Self> {
-        proof.validate(barrier, reader)?;
         if proof.has_final_facts() {
             return proof.with_fresh(barrier, reader, |facts| {
                 ensure!(
@@ -118,6 +117,7 @@ impl CapturedNonobjects {
                 })
             });
         }
+        proof.validate(barrier, reader)?;
         let projection =
             read_projection_with_reconciliation(reader, publisher_region, Some(proof))?;
         proof.validate(barrier, reader)?;

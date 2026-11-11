@@ -33,11 +33,11 @@ impl ReconciledLinearCapture {
     ) -> Result<()> {
         // The exact live capture excludes native metadata writers. Preparation
         // or registration permanently ends this read phase, even on I/O error.
-        self.observation.validate(barrier, reader)?;
         if let Some(facts) = &self.facts {
-            facts.validate(barrier, reader)?;
+            facts.validate_with_observation(&self.observation, barrier, reader)
+        } else {
+            self.observation.validate(barrier, reader)
         }
-        Ok(())
     }
 
     /// Read-only reuse under this exact live capture. R is independent of the

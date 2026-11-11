@@ -376,6 +376,152 @@ fn typed_linear_capture_reuses_read_phase_across_calls_but_not_a_fresh_capture()
     Ok(())
 }
 
+fn bound_final_facts(
+    reader: &GcPageReader,
+    barrier: &CaptureBarrier<'_>,
+) -> Result<CompleteFinalCaptureFacts> {
+    use crate::runtime::transaction::durable_gc::ReadBudget;
+    use crate::runtime::vm::block_region::FinalCaptureObservationCursor;
+    let mut cursor = FinalCaptureObservationCursor::new(reader.clone(), barrier)?;
+    for _ in 0..100_000 {
+        let progress = cursor.step(barrier, ReadBudget { bytes: 56, work: 3 })?;
+        assert!(progress.bytes <= 56 && progress.work <= 3);
+        assert!(progress.done || progress.bytes > 0 || progress.work > 0);
+        if progress.done {
+            return cursor.finish();
+        }
+    }
+    bail!("finite bound final-facts fixture did not complete")
+}
+
+#[test]
+fn paired_final_capture_matches_legacy_projection_and_rejects_wrong_current_reader() -> Result<()> {
+    use core::cell::Cell;
+    let mut f = Fixture::new()?;
+    f.publish_write(11, 50, true, 0)?;
+    super::super::test_support::publish_raw_publications_for_test(
+        &mut f.log,
+        7,
+        1,
+        &[PendingPublication::persistent_global_root(3, 1, [None])?],
+    )?;
+    let (admission, barrier) = f.capture()?;
+    let reader = f.log.gc_page_reader()?;
+    let facts = bound_final_facts(&reader, &barrier)?;
+    let proof = f.log.reconcile_linear_from_observation(
+        &f.runtime,
+        admission.permit(),
+        &barrier,
+        &f.config,
+        barrier.read_observation(&reader)?,
+        facts,
+    )?;
+    let legacy =
+        f.log
+            .reconcile_linear_for_capture(&f.runtime, admission.permit(), &barrier, &f.config)?;
+    assert!(proof.has_final_facts());
+    assert!(!legacy.has_final_facts());
+    let typed = CapturedNonobjects::read_reconciled(&barrier, &reader, 0, &proof)?;
+    let old = CapturedNonobjects::read_reconciled(&barrier, &reader, 0, &legacy)?;
+    assert_eq!(typed.selected_batch(), old.selected_batch());
+    assert_eq!(typed.payloads(), old.payloads());
+    assert_eq!(
+        typed.payloads().len(),
+        1,
+        "real nullable root was not projected"
+    );
+    let error = proof
+        .with_fresh::<()>(&barrier, &reader, |_| {
+            bail!("deliberate final-facts consumer error")
+        })
+        .unwrap_err();
+    assert!(format!("{error:#}").contains("deliberate final-facts consumer error"));
+    proof.validate(&barrier, &reader)?;
+
+    let foreign = Fixture::new()?;
+    let foreign_reader = foreign.log.gc_page_reader()?;
+    let called = Cell::new(false);
+    let image = std::fs::read(&f.log_path)?;
+    let measurement = io_measurement::begin();
+    assert!(
+        proof
+            .with_fresh(&barrier, &foreign_reader, |_| {
+                called.set(true);
+                Ok(())
+            })
+            .is_err()
+    );
+    assert!(!called.get(), "wrong current reader reached typed consumer");
+    assert!(CapturedNonobjects::read_reconciled(&barrier, &foreign_reader, 0, &proof).is_err());
+    let io = io_measurement::snapshot();
+    drop(measurement);
+    assert_eq!(io.write_attempted_calls, 0);
+    assert_eq!(io.flush_attempted_calls, 0);
+    assert_eq!(
+        io.fence_all_attempted_calls + io.fence_data_attempted_calls,
+        0
+    );
+    assert_eq!(std::fs::read(&f.log_path)?, image);
+    Ok(())
+}
+
+#[test]
+fn paired_final_capture_checks_read_phase_after_consumer_error_and_before_entry() -> Result<()> {
+    use crate::runtime::vm::block_region::rewrite_same_bytes_for_capture_for_test;
+    use core::cell::Cell;
+    for registration in [false, true] {
+        let mut f = Fixture::new()?;
+        f.publish_write(11, 50, true, 0)?;
+        // The registration fixture plans against this actual alias inventory.
+        f.native_alias.refresh_from_image()?;
+        let (admission, mut barrier) = f.capture()?;
+        let reader = f.log.gc_page_reader()?;
+        let facts = bound_final_facts(&reader, &barrier)?;
+        let proof = f.log.reconcile_linear_from_observation(
+            &f.runtime,
+            admission.permit(),
+            &barrier,
+            &f.config,
+            barrier.read_observation(&reader)?,
+            facts,
+        )?;
+        let image = std::fs::read(&f.log_path)?;
+        let called = Cell::new(false);
+        if !registration {
+            rewrite_same_bytes_for_capture_for_test(&mut f.native_alias, &mut barrier)?;
+            assert_eq!(std::fs::read(&f.log_path)?, image);
+        }
+        let measurement = io_measurement::begin();
+        let error = proof
+            .with_fresh::<()>(&barrier, &reader, |_| {
+                called.set(true);
+                // Registration uses the real native plan path and an immutable
+                // barrier borrow, so it can invalidate during this callback.
+                barrier.register_frame_plan_for_test(&f.native_alias)?;
+                bail!("deliberate final-facts consumer error")
+            })
+            .unwrap_err();
+        let io = io_measurement::snapshot();
+        drop(measurement);
+        assert_eq!(called.get(), registration);
+        assert!(
+            format!("{error:#}").contains(
+                "capture read observation invalidated by preparation or control registration"
+            ),
+            "{error:#}"
+        );
+        assert_eq!(io.write_attempted_calls, 0);
+        assert_eq!(io.flush_attempted_calls, 0);
+        assert_eq!(
+            io.fence_all_attempted_calls + io.fence_data_attempted_calls,
+            0
+        );
+        assert_eq!(std::fs::read(&f.log_path)?, image);
+        assert!(proof.validate(&barrier, &reader).is_err());
+    }
+    Ok(())
+}
+
 #[test]
 fn typed_linear_capture_log_path_and_hardlink_rollback_aliases_fail_before_writes() -> Result<()> {
     let _measurement = io_measurement::begin();

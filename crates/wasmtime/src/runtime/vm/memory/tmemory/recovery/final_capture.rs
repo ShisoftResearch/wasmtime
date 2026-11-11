@@ -26,6 +26,21 @@ pub(crate) struct CompleteFinalCaptureFacts {
     max_new_pages: Option<u64>,
 }
 impl CompleteFinalCaptureFacts {
+    /// Join the reconciliation observation with these intrinsically bound
+    /// facts before sharing one current live barrier/reader validation.
+    pub(crate) fn validate_with_observation(
+        &self,
+        observation: &CaptureReadObservation,
+        barrier: &CaptureBarrier<'_>,
+        reader: &GcPageReader,
+    ) -> Result<()> {
+        let facts_observation = self
+            .observation
+            .as_ref()
+            .context("final facts lack capture authority")?;
+        observation.validate_pair(facts_observation, barrier, reader)
+    }
+
     pub(crate) fn validate(
         &self,
         barrier: &CaptureBarrier<'_>,
