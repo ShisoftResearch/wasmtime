@@ -1,0 +1,30 @@
+{
+  "status": "GO source/scope only; not compiled or benchmarked",
+  "utc": "2026-11-11T08:21:54.429537+00:00",
+  "head": "31f0ec3bb8901bbba031be11835dfb18d267b671",
+  "review_sha256": "c8c10907a21596c917bc6ffb8ecf928c93472b9e6b50aa905c3750426e062565",
+  "sources": {
+    "experiments/transaction-components/gc-comparison/component_matrix.py": "1d63eb5503f00b28132f96dec34fd0fd5a5cd44c0d0d14e88cdf650446a4d13a",
+    "experiments/transaction-components/gc-comparison/Cargo.toml": "8efa256a7edfa486e56d4390e43f61b6979e3543ed1362d99adbd4803856c539",
+    "experiments/transaction-components/gc-comparison/src/main.rs": "193372111d89a78aeb9fac14eca4a74eaf5dc0aff718f0dfd5abdc578f35e7d8",
+    "experiments/transaction-components/gc-comparison/ALL-COMPONENTS.md": "dd56cd25456e758ac29cd6caf1af483037c3dfee70f010ba318bc02e6a6fded8",
+    "experiments/transaction-components/gc-comparison/PMEM-RESULTS.md": "bede38acc3797b8d8c5381ae8434431d46bb134156ea81340ab23fd54a65e5ee",
+    "crates/wasmtime/Cargo.toml": "c9a42dfc895e7050c72c0627fa4e597dd040b36c632aaf3eddcded06fb98dc77",
+    "crates/wasmtime/src/runtime/transaction/collector.rs": "8127f0ac170f61ca39fd0535297a2e3312122d27aeb9e07fbfadcef3ef010bad",
+    "crates/wasmtime/src/runtime/transaction/components.rs": "4d1e26a6c8414a2748fa38062fba7c7c2cdc9a485a5d8d001515eb7c050355a0",
+    "scripts/transaction-cc-bench.py": "507c37a8041b9bdbfb2f03cef5e346e89ddb1a68b9ad27df2a95c33025545d21"
+  },
+  "plan_evaluated_in_memory": true,
+  "build_profiles": 28,
+  "composition_cells": 756,
+  "unique_cell_ids": 756,
+  "candidate_media_cells": 168,
+  "explicit_unsupported_cells": 588,
+  "planned_measured_trials": 5040,
+  "baseline_feature_set_differences": [
+    [],
+    []
+  ],
+  "cargo_or_remote_execution": false,
+  "native_edits": false
+}

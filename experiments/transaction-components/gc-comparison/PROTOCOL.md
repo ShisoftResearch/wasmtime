@@ -1,5 +1,10 @@
 # Three persistent collectors: comparison protocol
 
+This is the collector baseline protocol. The final requested scope is the
+[all-component comparison](ALL-COMPONENTS.md), including concurrency policies,
+logging experiments and storage qualification; this baseline alone does not
+fulfill that request.
+
 The baseline is Reference: one synchronous single-threaded full trace. Retained
 is the single-threaded retained-graph incremental collector; Parallel uses the
 same durable coordinator with parallel immutable-snapshot tracing. This compares
@@ -60,3 +65,13 @@ nodes. The 65,536-slot offset graph spends substantial time in untimed graph
 verification; 32,768 keeps the repeated matrix practical while still exposing
 the large-alias traversal cost. Both sizes are part of the retained experiment
 history, and no 65,536-slot measurement is silently relabeled as 32,768.
+
+The comparison uses the default compiled lock-based concurrency control and
+original logging path; it does not compare logging or CC policies. Visibility
+is tested as single-version and MVCC. The parallel tracer currently selects
+available_parallelism clamped to two through four workers; the eight-core affinity
+is shared across every collector, without claiming all workers stay busy.
+Application work is one host mutator interleaved at admitted boundaries, not a
+many-mutator contention benchmark. Background snapshot tracing may continue
+while that application runs; shared publication and maintenance still require
+host-boundary work.

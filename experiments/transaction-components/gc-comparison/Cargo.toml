@@ -6,7 +6,14 @@ edition = "2024"
 [workspace]
 
 [dependencies]
-wasmtime = { path = "../../../crates/wasmtime", features = ["transaction-gc-reference", "transaction-gc-parallel"] }
+wasmtime = { path = "../../../crates/wasmtime", default-features = false, features = [
+  "anyhow", "async", "backtrace", "cache", "gc", "gc-copying", "gc-drc",
+  "gc-null", "wat", "profiling", "parallel-compilation", "cranelift",
+  "pooling-allocator", "demangle", "addr2line", "coredump", "debug-builtins",
+  "runtime", "component-model", "component-model-async", "threads",
+  "stack-switching", "std", "debug", "compile-time-builtins", "wit-parser",
+  "transaction-gc-retained", "transaction-gc-reference", "transaction-gc-parallel",
+] }
 anyhow = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -14,9 +21,16 @@ tempfile = "3"
 libc = "0.2"
 
 [features]
-default = []
+default = ["cc-lockbased"]
 offsets = ["wasmtime/transaction-address-offset"]
 mvcc = ["wasmtime/transaction-mvcc"]
+cc-lockbased = ["wasmtime/transaction-cc-lockbased"]
+cc-nowait-abort = ["wasmtime/transaction-cc-nowait-abort"]
+cc-optimistic-validation = ["wasmtime/transaction-cc-optimistic-validation"]
+cc-strict-2pl = ["wasmtime/transaction-cc-strict-2pl"]
+cc-timestamp-ordering = ["wasmtime/transaction-cc-timestamp-ordering"]
+cc-wait-die = ["wasmtime/transaction-cc-wait-die"]
+cc-wound-wait = ["wasmtime/transaction-cc-wound-wait"]
 
 [profile.release]
 opt-level = 3

@@ -418,6 +418,7 @@ fn main() -> Result<()> {
     let mut open_returns = 0u64;
     let mut gc_api_ns = 0u128;
     let mut max_call_ns = 0;
+    let mut peak_call_details = Value::Null;
     let mut first_call_ns = None;
     let process_before = process()?;
     let matched_start = Instant::now();
@@ -432,7 +433,14 @@ fn main() -> Result<()> {
         window_start.get_or_insert(started);
         calls += 1;
         gc_api_ns += ns;
-        max_call_ns = max_call_ns.max(ns);
+        if ns > max_call_ns {
+            max_call_ns = ns;
+            let mut phases = BTreeMap::new();
+            counters(&mut phases, &report);
+            peak_call_details = json!({"call": calls, "duration_ns": ns,
+                "transactions_allowed": report.transactions_allowed, "complete": report.complete,
+                "marked_objects": report.marked_objects, "counters": phases});
+        }
         open_returns += u64::from(report.transactions_allowed);
         if !report.transactions_allowed {
             window_start.get_or_insert(started);
@@ -520,7 +528,8 @@ fn main() -> Result<()> {
         "during_gc": during, "after_gc": done - during, "all": latency(&mut all_latencies),
         "during_gc_latency": latency(&mut during_latencies), "after_gc_latency": latency(&mut after_latencies)});
     let gc = json!({"wall_interval_ns": gc_finished.duration_since(matched_start).as_nanos(), "api_time_sum_ns": gc_api_ns,
-        "max_public_call_ns": max_call_ns, "first_public_call_ns": first_call_ns, "calls": calls,
+        "max_public_call_ns": max_call_ns, "peak_call_details": peak_call_details,
+        "first_public_call_ns": first_call_ns, "calls": calls,
         "open_admission_returns": open_returns, "closed_admission_returns": calls - open_returns,
         "application_unavailable_windows": windows, "marked_objects": final_report.marked_objects, "graph_live_objects": graph_live,
         "conservative_marked_excess": final_report.marked_objects - graph_live, "marked_fixture_upper": marked_upper,
@@ -536,9 +545,14 @@ fn main() -> Result<()> {
         "interleave_transactions": config.interleave_transactions, "max_slices": config.max_slices,
         "slice_bytes": config.slice_bytes, "slice_work": config.slice_work,
         "slices_per_batch": config.slices_per_batch, "metadata_cache_bytes": config.metadata_cache_bytes, "metadata_work": config.metadata_work});
+    let compiled = wasmtime::TransactionBuildComponents::compiled();
     println!(
         "{}",
         json!({"schema_version": 1, "parameters": parameters, "gc": gc,
+        "compiled_components": {
+            "concurrency_control": format!("{:?}", compiled.concurrency_control),
+            "visibility": format!("{:?}", compiled.visibility),
+            "addressing": format!("{:?}", compiled.addressing)},
         "gc_plus_all_transactions_wall_ns": matched_ns, "transactions": transactions, "process": processes,
         "outputs": {"before": before, "after": after, "reopened": reopened_check, "expected_final": final_expected},
         "reopen": {"configure_ns": configure_ns, "instantiate_ns": instantiate_ns, "combined_ns": recovery_and_instance_ns,
