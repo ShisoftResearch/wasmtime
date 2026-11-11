@@ -58,6 +58,66 @@ impl CapturedNonobjects {
         proof: &ReconciledLinearCapture,
     ) -> Result<Self> {
         proof.validate(barrier, reader)?;
+        if proof.has_final_facts() {
+            return proof.with_fresh(barrier, reader, |facts| {
+                ensure!(
+                    publisher_region == 0,
+                    "final capture publisher must be region zero"
+                );
+                let source = facts.nonobjects().facts();
+                let mut payloads = Vec::new();
+                // Plan assembly still owns variable payload copying. There are
+                // no storage scans here; this is not a bounded encoder claim.
+                #[cfg(not(feature = "transaction-gc-offset-moving"))]
+                for root in &source.roots {
+                    payloads.push(match root.key {
+                        PersistentRootKey::Global {
+                            instance,
+                            global_index,
+                        } => ControlPayload::Global {
+                            instance,
+                            index: global_index,
+                            version: root.version,
+                            roots: root.roots.clone(),
+                        },
+                        PersistentRootKey::TableElement(key) => {
+                            let (instance, table, element) = key.coordinates();
+                            ControlPayload::Table {
+                                instance,
+                                table,
+                                element,
+                                version: root.version,
+                                roots: root.roots.clone(),
+                            }
+                        }
+                        PersistentRootKey::Recovered => {
+                            bail!("aggregate recovered roots have no capture publication key")
+                        }
+                    });
+                }
+                for size in &source.sizes {
+                    payloads.push(ControlPayload::Size {
+                        instance: size.owner_instance,
+                        memory: size.memory_index,
+                        version: size.version,
+                        pages: size.new_pages,
+                    });
+                }
+                #[cfg(feature = "transaction-gc-offset-moving")]
+                payloads.extend(
+                    facts
+                        .nonobjects()
+                        .physical_roots()?
+                        .iter()
+                        .cloned()
+                        .map(ControlPayload::PhysicalRoot),
+                );
+                Ok(Self {
+                    selected_batch: facts.selection().selected().map(|bundle| bundle.id()),
+                    payloads,
+                })
+            });
+        }
         let projection =
             read_projection_with_reconciliation(reader, publisher_region, Some(proof))?;
         proof.validate(barrier, reader)?;

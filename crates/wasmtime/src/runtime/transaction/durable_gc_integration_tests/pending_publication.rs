@@ -1,5 +1,6 @@
 //! Actual public Store recovery after every original Store/native owner closes.
 use super::*;
+use crate::runtime::transaction::gc_test_support::GcTestPollBudget;
 use crate::runtime::vm::block_region::{
     MappingIoFaultKind, MappingIoFaultTiming, StorageBackingPin, inject_mapping_io_fault,
     io_measurement,
@@ -31,18 +32,70 @@ fn durable_gc_public_dropped_publication_reopens_and_retries_with_original_owner
                 .get_typed_func::<i32, ()>(&mut store, "seed")?
                 .call(&mut store, 64)?;
             let mut reserved = false;
-            for _ in 0..10000 {
+            let mut polls = GcTestPollBudget::new(
+                format!("reserved publication kind={kind:?}, timing={timing:?}"),
+                10000,
+                std::time::Duration::from_secs(30),
+            );
+            while !reserved {
                 let report = store.transaction_persistent_gc(small_slices(Some(1)))?;
-                if report.control_capture_encoded_records > 0 {
+                let observed_reservation = report.control_capture_encoded_records > 0;
+                let complete = report.complete;
+                if !complete {
+                    assert!(
+                        store
+                            .transaction_state()
+                            .shared_region_runtime_for_publication()
+                            .unwrap()
+                            .begin_user_transaction_region()
+                            .is_err()
+                    );
+                }
+                polls.observe(report).with_context(|| {
+                    format!(
+                        "reserved publication phase={}",
+                        store.transaction_state().durable_gc_phase()
+                    )
+                })?;
+                if observed_reservation {
                     reserved = true;
                     break;
                 }
                 ensure!(
-                    !report.complete,
-                    "GC completed before a control reservation was observed"
+                    !complete,
+                    "GC completed before a control reservation was observed: \
+                     kind={kind:?}, timing={timing:?}, polls={polls:?}"
                 );
+                polls.pending().with_context(|| {
+                    format!(
+                        "reserved publication phase={}, committed_progress={:?}",
+                        store.transaction_state().durable_gc_phase(),
+                        store.transaction_state().committed_gc_progress_for_test()
+                    )
+                })?;
             }
-            ensure!(reserved, "GC never reached reserved publication");
+            ensure!(
+                reserved,
+                "GC never reached reserved publication: kind={kind:?}, timing={timing:?}, \
+                 polls={polls:?}, phase={}, parallel_waiting={:?}, committed_progress={:?}",
+                store.transaction_state().durable_gc_phase(),
+                {
+                    #[cfg(feature = "transaction-gc-parallel")]
+                    {
+                        Some(
+                            store
+                                .transaction_state()
+                                .parallel_trace_waiting_report(small_slices(Some(1)))
+                                .is_some(),
+                        )
+                    }
+                    #[cfg(not(feature = "transaction-gc-parallel"))]
+                    {
+                        None::<bool>
+                    }
+                },
+                store.transaction_state().committed_gc_progress_for_test(),
+            );
             let pin = StorageBackingPin::open_existing(&log)?;
             let fault = inject_mapping_io_fault(pin.key().clone(), kind, 1, timing);
             // Encoding and reservation are read-only finalization units. Keep

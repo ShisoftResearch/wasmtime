@@ -1,4 +1,5 @@
 use crate::prelude::*;
+use crate::runtime::transaction::gc_test_support::GcTestPollBudget;
 // These tests exercise host-visible partial cycles and mutator admission.
 // Both incremental collectors own this contract; Reference runs its synchronous
 // collection, unsupported-config and actual-I/O recovery tests in `reference`.
@@ -786,10 +787,32 @@ fn durable_gc_public_prepublication_capture_restarts_after_reopen() -> Result<()
             .call(&mut reopened, ())?,
         73
     );
-    for _ in 0..4096 {
+    let mut polls = GcTestPollBudget::new(
+        "one-slice prepublication restart after reopen".into(),
+        4096,
+        std::time::Duration::from_secs(30),
+    );
+    loop {
         let report = reopened.transaction_persistent_gc(small_slices(Some(1)))?;
         assert!(report.slices <= 1, "slice limit exceeded: {report:?}");
-        if report.complete {
+        let complete = report.complete;
+        if !complete {
+            assert!(
+                reopened
+                    .transaction_state()
+                    .shared_region_runtime_for_publication()
+                    .unwrap()
+                    .begin_user_transaction_region()
+                    .is_err()
+            );
+        }
+        polls.observe(report).with_context(|| {
+            format!(
+                "prepublication restart phase={}",
+                reopened.transaction_state().durable_gc_phase()
+            )
+        })?;
+        if complete {
             assert_eq!(
                 instance
                     .get_typed_func::<(), i32>(&mut reopened, "alias")?
@@ -798,8 +821,16 @@ fn durable_gc_public_prepublication_capture_restarts_after_reopen() -> Result<()
             );
             return Ok(());
         }
+        polls.pending().with_context(|| {
+            format!(
+                "prepublication restart phase={}, committed_progress={:?}",
+                reopened.transaction_state().durable_gc_phase(),
+                reopened
+                    .transaction_state()
+                    .committed_gc_progress_for_test()
+            )
+        })?;
     }
-    bail!("one-slice collection failed to finish")
 }
 
 #[test]

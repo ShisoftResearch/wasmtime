@@ -8,6 +8,7 @@
 //! no bounded-work or bounded-working-buffer claim is made.
 
 use super::*;
+mod assembler;
 use crate::runtime::transaction::persist::gc_control::{
     CapturedEndpoint, CommittedBoundary, ControlBatchId, ControlScope,
 };
@@ -19,6 +20,7 @@ use crate::runtime::vm::block_region::{
     ControlSuccessorRequest, GC_CARRIER_STREAM, GC_CONTROL_STREAM, GcBlockKind,
     ValidatedControlBundle, is_application_log_stream,
 };
+pub(super) use assembler::MetadataSnapshotCursor;
 
 #[derive(Debug)]
 pub(super) struct ObservedStream {
@@ -31,7 +33,7 @@ pub(super) struct ObservedStream {
 
 #[derive(Debug)]
 pub(super) struct ObservedRegion {
-    pub(super) inventory: ControlPhysicalInventory,
+    pub(super) inventory: Arc<ControlPhysicalInventory>,
     pub(super) revision: AppendPolicyRevision,
     pub(super) streams: Vec<ObservedStream>,
     pub(super) frontiers: ControlAllocationFrontiers,
@@ -39,12 +41,28 @@ pub(super) struct ObservedRegion {
 
 #[derive(Debug)]
 pub(super) struct MetadataSnapshot {
-    pub(super) previous: Option<ValidatedControlBundle>,
+    // Retain the opaque RAM observation through later publication consumers.
+    allocator_header: Option<region_runtime::DurableStreamAllocatorHeader>,
+    pub(super) previous: Option<Arc<ValidatedControlBundle>>,
     pub(super) allocator: region_runtime::DurableStreamAllocatorSnapshot,
     pub(super) regions: Vec<ObservedRegion>,
 }
 
 impl MetadataSnapshot {
+    pub(super) fn validate_allocator(
+        &self,
+        runtime: &TransactionRegionRuntime,
+        permit: &region_runtime::PersistentGcRegionPermit,
+    ) -> Result<()> {
+        if let Some(expected) = &self.allocator_header {
+            ensure!(
+                runtime.capture_durable_stream_allocator_header(permit)? == *expected,
+                "stream allocator changed during control metadata capture"
+            );
+        }
+        Ok(())
+    }
+
     /// Complete producer assembly, not a caller-supplied payload vector. The
     /// private object copier supplies every current survivor's genuine proof;
     /// exact application endpoints require actual linear reconciliation.
@@ -474,7 +492,7 @@ impl MetadataSnapshot {
         permit: &region_runtime::PersistentGcRegionPermit,
     ) -> Result<Self> {
         barrier.validate_reader(reader)?;
-        let previous = ValidatedControlBundle::read_selected(reader, 0)?;
+        let previous = ValidatedControlBundle::read_selected(reader, 0)?.map(Arc::new);
         let allocator = runtime.capture_durable_stream_allocator(permit)?;
         ensure!(
             allocator.selected_birth_floor == previous.as_ref().map(|p| p.birth_floor()),
@@ -542,8 +560,11 @@ impl MetadataSnapshot {
                         .as_ref()
                         .and_then(|p| p.streams().find(|s| s.scope == scope && s.stream == stream));
                     if inventory.streams.contains_key(&stream) || captured.is_some() {
-                        let observed =
-                            inventory.observe_capture_endpoint(view, stream, previous.as_ref())?;
+                        let observed = inventory.observe_capture_endpoint(
+                            view,
+                            stream,
+                            previous.as_deref(),
+                        )?;
                         streams.push(ObservedStream {
                             stream,
                             endpoint: observed.endpoint,
@@ -584,8 +605,8 @@ impl MetadataSnapshot {
                     }
                 }
                 Ok(ObservedRegion {
-                    frontiers: inventory.observe_control_frontiers(view, previous.as_ref())?,
-                    inventory,
+                    frontiers: inventory.observe_control_frontiers(view, previous.as_deref())?,
+                    inventory: Arc::new(inventory),
                     revision: barrier.revision(scope.region)?,
                     streams,
                 })
@@ -598,6 +619,7 @@ impl MetadataSnapshot {
             "stream allocator changed during control metadata capture"
         );
         Ok(Self {
+            allocator_header: None,
             previous,
             allocator,
             regions,
@@ -605,7 +627,7 @@ impl MetadataSnapshot {
     }
 
     pub(super) fn selected_batch(&self) -> Option<ControlBatchId> {
-        self.previous.as_ref().map(ValidatedControlBundle::id)
+        self.previous.as_ref().map(|previous| previous.id())
     }
 
     pub(super) fn scopes(&self) -> impl Iterator<Item = ControlScope> + '_ {

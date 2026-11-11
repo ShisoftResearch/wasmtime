@@ -17,7 +17,9 @@ use crate::runtime::transaction::persist::gc_control::MaintenanceResume;
 mod certified_builder;
 pub(crate) use certified_builder::CertifiedReplayCursorBuilder;
 mod raw;
-pub(crate) use raw::{PhysicalLogEntryCursor, RawClassifiedEntry, RawTransactionCursor};
+pub(crate) use raw::{
+    PhysicalLogEntryCursor, RawClassifiedEntry, RawTransactionBoundary, RawTransactionCursor,
+};
 mod ranged;
 pub(crate) use ranged::RangedScanProgress;
 

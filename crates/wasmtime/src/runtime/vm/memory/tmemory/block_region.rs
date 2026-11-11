@@ -3,12 +3,21 @@
 #![allow(dead_code)]
 
 pub(crate) use super::recovery::control::capture_nonobjects::CapturedNonobjects;
+pub(crate) use super::recovery::nonobject_metadata::ValidatedNonobjectFacts;
+#[cfg(test)]
+mod capture_test_support;
+pub(crate) use super::recovery::control::ObservedCaptureEndpoint;
 pub(crate) use super::recovery::control::semantic::StreamForgettingWitness;
 pub(crate) use super::recovery::control::semantic::is_prefix_eligible_stream;
 pub(crate) use super::recovery::control_activation::{
     ActivatedRecovery, ControlRegionRecoveryInput, ProtectedUncoveredLps, SelectedCopyMetadata,
     recover_selected,
 };
+pub(crate) use super::recovery::final_capture::{
+    CompleteFinalCaptureFacts, FinalCaptureObservationCursor,
+};
+#[cfg(test)]
+pub(crate) use capture_test_support::rewrite_same_bytes_for_capture_for_test;
 
 #[cfg(test)]
 mod mapping_io_fault;
@@ -57,7 +66,9 @@ pub(crate) use super::recovery::control::semantic::birth_tests::{
 pub(crate) use super::recovery::{
     certificates::capture_copy_certificates,
     closed_cuts::is_application_log_stream,
-    control::semantic::{ControlSelection, SelectedStreamReplay, StreamReplayKind, ValidatedControlBundle},
+    control::semantic::{
+        ControlSelection, SelectedStreamReplay, StreamReplayKind, ValidatedControlBundle,
+    },
     control::{
         GC_CARRIER_STREAM, GC_CONTROL_STREAM, PhysicalInventory as ControlPhysicalInventory,
         attempts::ControlAllocationFrontiers,
@@ -7990,7 +8001,10 @@ pub(crate) fn file_backed_region_storage_incarnation(path: &Path) -> Result<Stor
     Ok(header.storage_incarnation)
 }
 
-pub(crate) fn validate_type_layout_metadata_desc(desc: MetaDataDesc, num_blocks: usize) -> Result<()> {
+pub(crate) fn validate_type_layout_metadata_desc(
+    desc: MetaDataDesc,
+    num_blocks: usize,
+) -> Result<()> {
     match desc.kind {
         TYPE_LAYOUT_META_KIND => {}
         kind => {
@@ -8203,16 +8217,24 @@ pub fn publish_committed_global_object_root(
     #[cfg(feature = "transaction-address-offset")]
     {
         let recovered = recover_file_backed_region_snapshot(&region)?;
-        let winner = recovered.winners.iter().find(|winner| {
-            super::unpack_object_granule_id(winner.logical_id)
-                .is_ok_and(|(_, id)| id == object_id)
-        }).context("global root target has no committed object publication")?;
+        let winner = recovered
+            .winners
+            .iter()
+            .find(|winner| {
+                super::unpack_object_granule_id(winner.logical_id)
+                    .is_ok_and(|(_, id)| id == object_id)
+            })
+            .context("global root target has no committed object publication")?;
         let meta = region.view().block_meta(winner.data_block)?;
         let offset = u64::from(winner.data_block)
             .checked_mul(BLOCK_SIZE as u64)
             .and_then(|at| at.checked_add(u64::from(winner.data_offset)))
             .context("global root target offset overflow")?;
-        let raw = crate::runtime::transaction::direct_address::PersistentDirectRef::new(offset, meta.generation)?.as_raw();
+        let raw = crate::runtime::transaction::direct_address::PersistentDirectRef::new(
+            offset,
+            meta.generation,
+        )?
+        .as_raw();
         payload.extend_from_slice(&raw.to_le_bytes());
     }
     payload.extend_from_slice(

@@ -5887,17 +5887,6 @@ fn mvcc_serializable_disjoint_writers_overlap_terminal_publication() {
     let write_left = left_instance
         .get_typed_func::<i32, ()>(&mut left_store, "write_a")
         .unwrap();
-    let left_tx = outcome_tx.clone();
-    let left = std::thread::spawn(move || {
-        let _cleanup = clear_current_thread_transaction_on_drop_for_test();
-        left_tx
-            .send(
-                write_left
-                    .call(&mut left_store, 11)
-                    .map_err(|error| format!("{error:#}")),
-            )
-            .unwrap();
-    });
 
     let (mut right_store, right_instance) = mvcc_serializable_shared_memory_store_after_dummies(
         &engine,
@@ -5914,6 +5903,21 @@ fn mvcc_serializable_disjoint_writers_overlap_terminal_publication() {
     let write_right = right_instance
         .get_typed_func::<i32, ()>(&mut right_store, "write_b")
         .unwrap();
+
+    // Both fixture Stores restore cold writer state. Complete their setup
+    // before either transaction starts; the hook below tests terminal overlap.
+    let left_tx = outcome_tx.clone();
+    let left = std::thread::spawn(move || {
+        let _cleanup = clear_current_thread_transaction_on_drop_for_test();
+        left_tx
+            .send(
+                write_left
+                    .call(&mut left_store, 11)
+                    .map_err(|error| format!("{error:#}")),
+            )
+            .unwrap();
+    });
+
     let right = std::thread::spawn(move || {
         let _cleanup = clear_current_thread_transaction_on_drop_for_test();
         outcome_tx

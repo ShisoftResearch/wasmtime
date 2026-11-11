@@ -1,16 +1,34 @@
-//! Validation-only pre-F undo gate. Every cohort floor is admitted before any
-//! pending body is considered. No rollback payload is copied or authenticated.
+//! Pre-F undo gate and optional final-capture payload materialization. Every
+//! cohort floor is admitted before any pending body is considered. The normal
+//! gate reads headers only; final capture copies required undo bytes, without
+//! inventing a checksum or interpreting their contents.
 use super::super::super::durable_log::StorageIncarnation;
 use super::super::committed_scan::{
     CommittedScanEvent, CommittedStreamCursor, RawClassifiedEntry, RawTransactionCursor, ScanStatus,
 };
 use super::super::control::inventory::{PhysicalInventory, PhysicalStream};
 use super::super::control::semantic::{SelectedReplayPreparation, ValidatedControlBundle};
-use super::super::nonobject_metadata::FramedRecordCursor;
+use super::super::nonobject_metadata::{FramedRecordCursor, FramedRecordHeader};
 use super::*;
 use crate::runtime::transaction::persist::gc_control::ControlScope;
 use crate::runtime::transaction::{SourcePreparation, durable_gc::ReadBudget};
 use core::ops::Bound::{Excluded, Unbounded};
+
+#[derive(Debug)]
+struct UndoFrame {
+    region: u32,
+    entry: TxLogEntry,
+    committed: bool,
+    cursor: FramedRecordCursor,
+}
+
+#[derive(Debug)]
+struct UndoPayload {
+    region: u32,
+    entry: TxLogEntry,
+    frame: FramedRecordHeader,
+    bytes: Vec<u8>,
+}
 
 #[derive(Debug, Default)]
 pub(crate) struct UndoValidationCursor {
@@ -24,13 +42,26 @@ pub(crate) struct UndoValidationCursor {
     replay: Option<SelectedReplayPreparation>,
     raw: Option<RawTransactionCursor>,
     raw_done: bool,
-    frame: Option<(u32, FramedRecordCursor)>,
+    frame: Option<UndoFrame>,
+    with_facts: bool,
+    block_bases: Vec<u32>,
+    next_block_base: u32,
+    payload: Option<UndoPayload>,
+    rollbacks: Vec<RecoveredTMemoryUndoRollback>,
     done: bool,
     poisoned: bool,
 }
 impl UndoValidationCursor {
     pub(crate) fn new() -> Self {
         Self::default()
+    }
+    /// Final capture needs actual rollback bytes. A completed header-only gate
+    /// cannot be upgraded to this mode or used to infer an empty rollback set.
+    pub(crate) fn new_with_facts() -> Self {
+        Self {
+            with_facts: true,
+            ..Self::default()
+        }
     }
     pub(crate) fn admit_committed(
         &mut self,
@@ -138,6 +169,22 @@ impl UndoValidationCursor {
                     scope.region as usize == self.region,
                     "undo inventory region mismatch"
                 );
+                if self.with_facts && self.block_bases.len() == self.region {
+                    // Match merge_region_set's region order and checked block
+                    // offsets, including empty regions. Geometry is resident;
+                    // this does not read or copy a regional inventory.
+                    let blocks = reader.with_region_view(scope.region, |view| {
+                        Ok(u32::try_from(view.num_blocks())?)
+                    })?;
+                    let next = self
+                        .next_block_base
+                        .checked_add(blocks)
+                        .context("merged undo region block base overflow")?;
+                    self.block_bases.push(self.next_block_base);
+                    self.next_block_base = next;
+                    p.work += 1;
+                    continue;
+                }
                 let empty = PhysicalStream::default();
                 if let Some(stream) = self.current {
                     if p.bytes == budget.bytes {
@@ -220,12 +267,39 @@ impl UndoValidationCursor {
                 self.current = Some(stream);
                 continue;
             }
-            if let Some((region, frame)) = &mut self.frame {
+            if let Some(payload) = &mut self.payload {
+                // Empty payloads are valid in the legacy decoder as well.
+                // They still take one work unit, but need no physical read.
+                if payload.frame.payload_len == 0 {
+                    p.work += 1;
+                    self.emit_payload(Vec::new())?;
+                    continue;
+                }
                 if p.bytes == budget.bytes {
                     break;
                 }
-                let q = reader.with_region_view(*region, |view| {
-                    frame.step(
+                let (n, bytes) = reader.with_region_view(payload.region, |view| {
+                    payload.frame.part(
+                        view,
+                        0,
+                        payload.frame.payload_len,
+                        &mut payload.bytes,
+                        budget.bytes - p.bytes,
+                    )
+                })?;
+                p.bytes += n;
+                p.work += 1;
+                if let Some(bytes) = bytes {
+                    self.emit_payload(bytes)?;
+                }
+                continue;
+            }
+            if let Some(frame) = &mut self.frame {
+                if p.bytes == budget.bytes {
+                    break;
+                }
+                let q = reader.with_region_view(frame.region, |view| {
+                    frame.cursor.step(
                         view,
                         ReadBudget {
                             bytes: budget.bytes - p.bytes,
@@ -236,11 +310,20 @@ impl UndoValidationCursor {
                 p.bytes += q.bytes;
                 p.work += q.work;
                 if q.done {
-                    if let Some(frame) = self.frame.take().unwrap().1.finish()? {
+                    let pending = self.frame.take().unwrap();
+                    if let Some(frame) = pending.cursor.finish()? {
                         ensure!(
                             frame.header.kind == PackedGranuleDomain::TMemory as u16,
                             "committed tmemory undo header identity mismatch"
                         );
+                        if self.with_facts && !pending.committed {
+                            self.payload = Some(UndoPayload {
+                                region: pending.region,
+                                entry: pending.entry,
+                                frame,
+                                bytes: Vec::new(),
+                            });
+                        }
                     }
                 }
                 continue;
@@ -253,9 +336,11 @@ impl UndoValidationCursor {
                         .get(&entry.logical_id)
                         .is_none_or(|floor| entry.version > *floor)
                 {
-                    self.frame = Some((
-                        scope.region,
-                        FramedRecordCursor::undo(
+                    self.frame = Some(UndoFrame {
+                        region: scope.region,
+                        entry,
+                        committed,
+                        cursor: FramedRecordCursor::undo(
                             StorageIncarnation {
                                 high: scope.incarnation_high,
                                 low: scope.incarnation_low,
@@ -263,7 +348,7 @@ impl UndoValidationCursor {
                             entry,
                             committed,
                         )?,
-                    ));
+                    });
                 }
             } else if self.floors.pop_first().is_none() {
                 self.done = true;
@@ -272,6 +357,29 @@ impl UndoValidationCursor {
         p.done = self.done;
         Ok(p)
     }
+    fn emit_payload(&mut self, bytes: Vec<u8>) -> Result<()> {
+        let payload = self.payload.take().context("undo payload missing")?;
+        ensure!(
+            bytes.len() == payload.frame.payload_len,
+            "undo payload materialization incomplete"
+        );
+        let base = self
+            .block_bases
+            .get(payload.region as usize)
+            .context("required undo region has no composite offset")?;
+        self.rollbacks.push(RecoveredTMemoryUndoRollback {
+            logical_id: payload.entry.logical_id,
+            version: payload.entry.version,
+            data_block: payload
+                .entry
+                .data_block
+                .checked_add(*base)
+                .context("merged undo data block overflow")?,
+            data_offset: payload.entry.data_offset,
+            old_granule_bytes: bytes,
+        });
+        Ok(())
+    }
     pub(crate) fn finish(self) -> Result<()> {
         ensure!(
             self.done && !self.poisoned,
@@ -279,7 +387,17 @@ impl UndoValidationCursor {
         );
         Ok(())
     }
+    pub(crate) fn finish_facts(self) -> Result<Vec<RecoveredTMemoryUndoRollback>> {
+        ensure!(
+            self.with_facts && self.done && !self.poisoned,
+            "undo payload materialization incomplete, disabled or poisoned"
+        );
+        Ok(self.rollbacks)
+    }
 }
+
+#[cfg(test)]
+mod tests;
 fn genesis_replayed_stream(stream: u32) -> bool {
     !matches!(
         stream,

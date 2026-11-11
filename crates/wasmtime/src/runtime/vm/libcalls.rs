@@ -9335,7 +9335,9 @@ mod tests {
         child: ObjectId,
     ) -> (tempfile::TempDir, TransactionState, ObjectTable) {
         use crate::runtime::transaction::TransactionRegionRuntime;
-        use crate::runtime::transaction::persist::{PendingPublication, StreamPublisher, TxDurableLog};
+        use crate::runtime::transaction::persist::{
+            PendingPublication, StreamPublisher, TxDurableLog,
+        };
         use crate::runtime::transaction::type_layout::{
             PersistentTypeLayout, StructTraceField, TraceSlotKind, TypeLayoutId,
         };
@@ -9396,8 +9398,9 @@ mod tests {
                 .unwrap(),
             );
         }
-        publications
-            .push(PendingPublication::persistent_global_root(0, 1, [Some(root.object_index)]).unwrap());
+        publications.push(
+            PendingPublication::persistent_global_root(0, 1, [Some(root.object_index)]).unwrap(),
+        );
         {
             let target = log.prepare_publication_target(&runtime).unwrap();
             let segment = runtime.acquire_log_segment().unwrap();
@@ -9551,13 +9554,9 @@ mod tests {
         assert_selected_abi_object(&state, &objects, low, child);
         #[cfg(feature = "transaction-address-offset")]
         {
-            let error = object_value_from_transaction_abi(
-                &mut durable_refs,
-                None,
-                &mut objects,
-                abi,
-            )
-            .expect_err("physical refs require the admitting transaction runtime");
+            let error =
+                object_value_from_transaction_abi(&mut durable_refs, None, &mut objects, abi)
+                    .expect_err("physical refs require the admitting transaction runtime");
             assert!(
                 error
                     .to_string()

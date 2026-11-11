@@ -13,7 +13,7 @@ pub(crate) mod attempts;
 pub(crate) mod capture_nonobjects;
 mod carriers;
 pub(super) mod inventory;
-pub(crate) use inventory::PhysicalInventory;
+pub(crate) use inventory::{ObservedCaptureEndpoint, PhysicalInventory};
 pub(crate) mod semantic;
 pub(crate) use carriers::GC_CARRIER_STREAM;
 

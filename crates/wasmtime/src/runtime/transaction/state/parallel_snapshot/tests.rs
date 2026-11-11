@@ -61,6 +61,12 @@ fn parallel_gc_workers_overlap_commits_and_recover_the_latest_graph() -> Result<
 
 #[test]
 #[cfg(not(feature = "transaction-gc-offset-moving"))]
+fn parallel_gc_held_workers_allow_more_than_ten_thousand_zero_work_polls() -> Result<()> {
+    verify_overlapping_workers(TraceEnd::HeldPolls)
+}
+
+#[test]
+#[cfg(not(feature = "transaction-gc-offset-moving"))]
 fn parallel_gc_dropping_store_joins_workers_before_reopen() -> Result<()> {
     verify_overlapping_workers(TraceEnd::Drop)
 }
@@ -75,6 +81,7 @@ fn parallel_gc_rejects_prepared_marks_from_another_manifest() -> Result<()> {
 #[derive(Clone, Copy, Eq, PartialEq)]
 enum TraceEnd {
     Apply,
+    HeldPolls,
     Drop,
     Stale,
 }
@@ -135,6 +142,49 @@ fn verify_overlapping_workers(end: TraceEnd) -> Result<()> {
             "two marker jobs never overlapped"
         );
         thread::yield_now();
+    }
+    if end == TraceEnd::HeldPolls {
+        let expected_epoch = store
+            .transaction_state()
+            .paged_gc
+            .as_ref()
+            .unwrap()
+            .collector
+            .epoch();
+        let deadline = Instant::now() + Duration::from_secs(30);
+        for poll in 0..10001 {
+            let progress = store.transaction_persistent_gc(gc)?;
+            assert_eq!(
+                progress.epoch, expected_epoch,
+                "held worker changed cycle at poll {poll}"
+            );
+            assert!(!progress.complete, "held worker completed at poll {poll}");
+            assert_eq!(
+                progress.slices, 0,
+                "held worker spent slices at poll {poll}"
+            );
+            assert_eq!(progress.durable_batches, 0);
+            assert!(progress.transactions_allowed);
+            assert!(
+                store
+                    .transaction_state()
+                    .parallel_trace_waiting_report(gc)
+                    .is_some()
+            );
+            assert!(
+                store
+                    .transaction_state()
+                    .shared_region_runtime_for_publication()
+                    .unwrap()
+                    .begin_user_transaction_region()
+                    .is_ok()
+            );
+            ensure!(
+                Instant::now() < deadline,
+                "held worker poll deadline at {poll}"
+            );
+            thread::yield_now();
+        }
     }
     let progress = store.transaction_persistent_gc(gc)?;
     assert!(progress.transactions_allowed);

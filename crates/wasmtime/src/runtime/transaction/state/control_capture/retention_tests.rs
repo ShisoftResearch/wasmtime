@@ -1,6 +1,7 @@
 //! Public Store/State completion must perform resident cleanup after both
 //! optional-forget outcomes. Keep one Store and Instance across every round.
 use super::*;
+use crate::runtime::transaction::gc_test_support::GcTestPollBudget;
 use crate::{Config, Engine, Instance, Module, Store};
 
 const GRAPH: &str = r#"
@@ -59,25 +60,77 @@ fn public_same_store_gc_completes_resident_sweep_after_forget_and_defer() -> Res
         }
         let mut forgotten = 0;
         let mut complete = false;
-        for _ in 0..1000 {
+        let mut polls = GcTestPollBudget::new(
+            format!("resident sweep round {round}"),
+            1000,
+            std::time::Duration::from_secs(10),
+        );
+        while !complete {
             let report = store.transaction_persistent_gc(gc_config)?;
             forgotten += report.control_forget_batches;
-            if report.complete {
-                complete = true;
-                break;
+            let finished = report.complete;
+            if !finished {
+                // Admission stays closed on every incomplete poll, including
+                // zero-slice waits and the last productive call before failure.
+                assert!(
+                    store
+                        .transaction_state()
+                        .shared_region_runtime_for_publication()
+                        .unwrap()
+                        .begin_user_transaction_region()
+                        .is_err()
+                );
             }
-            // No user mutation may slip between installed control authority and
-            // the remaining resident sweep, including across MAX_SLICES calls.
-            assert!(
-                store
-                    .transaction_state()
-                    .shared_region_runtime_for_publication()
-                    .unwrap()
-                    .begin_user_transaction_region()
-                    .is_err()
-            );
+            polls.observe(report).with_context(|| {
+                format!(
+                    "resident sweep round {round}, phase={}",
+                    store.transaction_state().durable_gc_phase()
+                )
+            })?;
+            complete = finished;
+            if !complete {
+                polls.pending().with_context(|| {
+                    format!(
+                        "resident sweep round {round}, phase={}, committed_progress={:?}",
+                        store.transaction_state().durable_gc_phase(),
+                        store.transaction_state().committed_gc_progress_for_test()
+                    )
+                })?;
+            }
         }
-        assert!(complete);
+        assert!(
+            complete,
+            "round={round}, forgotten={forgotten}, polls={polls:?}, \
+             phase={}, parallel_waiting={:?}, committed_progress={:?}, \
+             paged_status(postmark,finalized,cleanup_done,resident_done,control_finalizing)={:?}",
+            store.transaction_state().durable_gc_phase(),
+            {
+                #[cfg(feature = "transaction-gc-parallel")]
+                {
+                    Some(
+                        store
+                            .transaction_state()
+                            .parallel_trace_waiting_report(gc_config)
+                            .is_some(),
+                    )
+                }
+                #[cfg(not(feature = "transaction-gc-parallel"))]
+                {
+                    None::<bool>
+                }
+            },
+            store.transaction_state().committed_gc_progress_for_test(),
+            store.transaction_state().paged_gc.as_ref().map(|cycle| (
+                cycle.postmark,
+                cycle.finalized,
+                cycle.cleanup_done,
+                cycle.resident_done,
+                cycle
+                    .control
+                    .as_ref()
+                    .map(|control| control.is_finalizing()),
+            )),
+        );
         if forgotten == 0 {
             without_forget += 1;
         } else {

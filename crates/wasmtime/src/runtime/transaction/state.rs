@@ -6879,13 +6879,17 @@ impl TransactionState {
                         }
                     }
                     control_capture::ControlCaptureCycle::Finalizing(finalizing) => {
-                        let progress = finalizing.step(
+                        let progress = finalizing.step_budgeted(
                             &mut self.durable_log,
                             runtime,
                             permit,
                             storage_config,
                             runtime.persistent_object_allocation_frontier()?,
                             self.gc_epoch_floor,
+                            durable_gc::ReadBudget {
+                                bytes: config.slice_bytes,
+                                work: config.slice_work.min(config.metadata_work),
+                            },
                         )?;
                         report.control_capture_encoded_bytes += progress.encoded_bytes;
                         report.control_capture_encoded_records += progress.encoded_records;
@@ -8604,8 +8608,9 @@ fn persistent_root_object_id_for_table_element_snapshot(
         #[cfg(feature = "transaction-mvcc")]
         TableElementSnapshot::PersistentObjectRef(object) => Ok(Some(object)),
         #[cfg(all(feature = "transaction-address-offset", feature = "transaction-mvcc"))]
-        TableElementSnapshot::NativeExternRef(_)
-        | TableElementSnapshot::SelectedExternRef(_) => Ok(None),
+        TableElementSnapshot::NativeExternRef(_) | TableElementSnapshot::SelectedExternRef(_) => {
+            Ok(None)
+        }
         TableElementSnapshot::FuncRef(_) => Ok(None),
     }
 }

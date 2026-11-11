@@ -111,8 +111,7 @@ impl ControlAttemptMetadata {
         let mut carrier_floor = 1;
         if let Some(bundle) = selected {
             let floors = bundle
-                .floors()
-                .find(|f| f.scope == self.scope)
+                .floor(self.scope)
                 .context("selected bundle lacks attempt scope floors")?;
             serial = serial.max(floors.next_control_serial);
             nonce = nonce.max(floors.next_attempt_nonce);
@@ -132,20 +131,23 @@ impl ControlAttemptMetadata {
                         .context("control nonce exhausted")?,
                 );
             }
-            for s in bundle.streams().filter(|s| s.scope == self.scope) {
-                if s.stream == GC_CONTROL_STREAM {
-                    control_floor = control_floor.max(s.state.next_txid_floor());
-                }
-                if s.stream == GC_CARRIER_STREAM {
-                    carrier_floor = carrier_floor.max(s.state.next_txid_floor());
-                }
-            }
-            // Captured final txids are additional maxima, never a replacement
-            // for observations erased by retirement.
-            for s in bundle.streams().filter(|s| s.scope == self.scope) {
-                if let crate::runtime::transaction::persist::gc_control::CapturedStreamState::Closed(c) = &s.state {
-                    if s.stream == GC_CONTROL_STREAM { control_txid = Some(control_txid.map_or(c.final_txid, |n| n.max(c.final_txid))); }
-                    if s.stream == GC_CARRIER_STREAM { carrier_txid = Some(carrier_txid.map_or(c.final_txid, |n| n.max(c.final_txid))); }
+            // Only these two namespaces affect attempt txid floors. The
+            // complete selected contract is strictly keyed; two lookups avoid
+            // scanning unrelated application streams in one frontier unit.
+            for stream in [GC_CONTROL_STREAM, GC_CARRIER_STREAM] {
+                let key = (self.scope, stream);
+                let streams = &bundle.contract().streams;
+                if let Ok(at) = streams.binary_search_by_key(&key, |s| (s.scope, s.stream)) {
+                    let s = &streams[at];
+                    let (floor, maximum) = if stream == GC_CONTROL_STREAM {
+                        (&mut control_floor, &mut control_txid)
+                    } else {
+                        (&mut carrier_floor, &mut carrier_txid)
+                    };
+                    *floor = (*floor).max(s.state.next_txid_floor());
+                    if let crate::runtime::transaction::persist::gc_control::CapturedStreamState::Closed(c) = &s.state {
+                        *maximum = Some(maximum.map_or(c.final_txid, |n| n.max(c.final_txid)));
+                    }
                 }
             }
         }
@@ -188,10 +190,19 @@ pub(crate) struct ControlAttemptCursor {
     observed: ObservedAttempts,
     control: Vec<AttemptEntry>,
     carriers: Vec<AttemptEntry>,
+    allocation_only: bool,
     done: bool,
     poisoned: bool,
 }
 impl ControlAttemptCursor {
+    /// Read the same validated metadata/maxima without retaining LP vectors
+    /// that an allocation-only consumer would otherwise destroy at finish.
+    pub(crate) fn allocation_only() -> Self {
+        Self {
+            allocation_only: true,
+            ..Self::default()
+        }
+    }
     /// Reuses the complete immutable inventory. One unit reads/revalidates a
     /// header and at most one LP. Keep inventory and mapped views stable through
     /// finish; this is not a concurrent snapshot protocol.

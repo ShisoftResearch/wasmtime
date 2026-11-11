@@ -671,4 +671,6 @@ fn normalize(logical: u64) -> Result<Option<Key>> {
 mod tests;
 
 mod validation;
-pub(crate) use validation::{FramedRecordCursor, FramedRecordHeader, NonobjectValidationCursor};
+pub(crate) use validation::{
+    FramedRecordCursor, FramedRecordHeader, NonobjectValidationCursor, ValidatedNonobjectFacts,
+};

@@ -34,6 +34,7 @@ pub(crate) mod committed_scan;
 pub(crate) mod control;
 pub(crate) mod control_activation;
 pub(crate) mod copy_origins;
+pub(crate) mod final_capture;
 pub(crate) mod manifests;
 pub(crate) mod nonobject_metadata;
 pub(crate) mod object_metadata;

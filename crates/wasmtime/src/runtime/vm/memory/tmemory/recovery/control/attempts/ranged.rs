@@ -275,7 +275,9 @@ impl ControlAttemptCursor {
                     .max_control_txid
                     .map_or(entry.version, |v| v.max(entry.version)),
             );
-            self.control.push(located);
+            if !self.allocation_only {
+                self.control.push(located);
+            }
         } else {
             self.observed.max_carrier_nonce = Some(
                 self.observed
@@ -287,7 +289,9 @@ impl ControlAttemptCursor {
                     .max_carrier_txid
                     .map_or(entry.version, |v| v.max(entry.version)),
             );
-            self.carriers.push(located);
+            if !self.allocation_only {
+                self.carriers.push(located);
+            }
         }
         Ok(())
     }

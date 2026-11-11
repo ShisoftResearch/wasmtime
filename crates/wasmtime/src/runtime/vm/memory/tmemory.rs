@@ -129,15 +129,29 @@ impl TMemory {
     ) -> Result<(Vec<Arc<block_region::StorageBackingPin>>, u64)> {
         let (mut region, capacity) = TMemoryRegion::open_for_capture(config, owner)?;
         let pins = region.storage_backing_pins()?;
-        ensure!(pins.iter().all(|pin| !log_backings.contains(pin.key())), "linear storage overlaps transaction-log backing");
+        ensure!(
+            pins.iter().all(|pin| !log_backings.contains(pin.key())),
+            "linear storage overlaps transaction-log backing"
+        );
         if let Some(pages) = required_pages {
-            ensure!(pages.checked_mul(WASM_PAGE_SIZE as u64).is_some_and(|bytes| bytes <= capacity as u64), "committed linear size exceeds actual durable capacity");
+            ensure!(
+                pages
+                    .checked_mul(WASM_PAGE_SIZE as u64)
+                    .is_some_and(|bytes| bytes <= capacity as u64),
+                "committed linear size exceeds actual durable capacity"
+            );
         }
         let mut selected = BTreeMap::<u64, &recovery::RecoveredTMemoryUndoRollback>::new();
         for rollback in rollbacks {
             if let Some(current) = selected.get(&rollback.logical_id) {
-                ensure!(current.version != rollback.version || current.old_granule_bytes == rollback.old_granule_bytes, "conflicting capture rollback records");
-                if current.version <= rollback.version { continue; }
+                ensure!(
+                    current.version != rollback.version
+                        || current.old_granule_bytes == rollback.old_granule_bytes,
+                    "conflicting capture rollback records"
+                );
+                if current.version <= rollback.version {
+                    continue;
+                }
             }
             selected.insert(rollback.logical_id, rollback);
         }
@@ -145,16 +159,23 @@ impl TMemory {
         for rollback in selected.into_values() {
             let (_, _, index) = unpack_tmemory_granule_id(rollback.logical_id)?;
             let range = tmemory_granule_range(usize::try_from(index)?, capacity)?;
-            ensure!(range.len() == rollback.old_granule_bytes.len(), "capture rollback length differs from actual linear extent");
+            ensure!(
+                range.len() == rollback.old_granule_bytes.len(),
+                "capture rollback length differs from actual linear extent"
+            );
             operations.push((range.start, rollback.old_granule_bytes.as_slice()));
         }
         let mut written = 0u64;
         for (offset, bytes) in &operations {
             region.write(*offset, bytes)?;
             region.flush(*offset, bytes.len())?;
-            written = written.checked_add(u64::try_from(bytes.len())?).context("capture rollback byte count overflow")?;
+            written = written
+                .checked_add(u64::try_from(bytes.len())?)
+                .context("capture rollback byte count overflow")?;
         }
-        if !operations.is_empty() { region.fence()?; }
+        if !operations.is_empty() {
+            region.fence()?;
+        }
         Ok((pins, written))
     }
     pub(crate) fn storage_backing_pins(&self) -> Result<Vec<Arc<block_region::StorageBackingPin>>> {
@@ -488,9 +509,13 @@ impl TMemory {
         // Reject every malformed logical extent before the first rollback write.
         for rollback in oldest_by_granule.values() {
             let (_, _, granule_index) = unpack_tmemory_granule_id(rollback.logical_id)?;
-            let granule = usize::try_from(granule_index).context("tmemory rollback granule does not fit usize")?;
+            let granule = usize::try_from(granule_index)
+                .context("tmemory rollback granule does not fit usize")?;
             let range = tmemory_granule_range(granule, self.byte_capacity())?;
-            ensure!(rollback.old_granule_bytes.len() == range.end - range.start, "tmemory rollback granule length mismatch");
+            ensure!(
+                rollback.old_granule_bytes.len() == range.end - range.start,
+                "tmemory rollback granule length mismatch"
+            );
         }
         for rollback in oldest_by_granule.into_values() {
             let (_, _, granule_index) = unpack_tmemory_granule_id(rollback.logical_id)?;

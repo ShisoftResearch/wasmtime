@@ -4,7 +4,9 @@ use crate::runtime::vm::block_region::{
     AppendPolicyRevision, AppendPolicySlot, SelectedStreamReplay, StorageExecutionOwner,
     StreamReplayKind, ValidatedControlBundle, is_application_log_stream,
 };
+mod allocator_capture;
 mod control_authority;
+pub(crate) use allocator_capture::DurableStreamAllocatorHeader;
 mod source_leases;
 pub(crate) use control_authority::PreparedControlRuntimeAuthority;
 mod recovered_install;
@@ -488,6 +490,8 @@ struct TransactionRegionRuntimeInner {
 
 #[derive(Debug)]
 struct DurableLogSegmentRegistry {
+    // A retained observation keeps its old identity alive, preventing ABA.
+    observation_epoch: Arc<()>,
     next_log_segment_stream_id: u32,
     shared_issuer: Option<Arc<DurableStreamIssuer>>,
     // Keep the canonical namespace alive across closing the last Native handle.
@@ -704,6 +708,7 @@ impl GcCoordinationState {
 impl Default for DurableLogSegmentRegistry {
     fn default() -> Self {
         Self {
+            observation_epoch: Arc::new(()),
             next_log_segment_stream_id: FIRST_DURABLE_LOG_SEGMENT_STREAM_ID,
             shared_issuer: None,
             publication_slots: Vec::new(),
@@ -745,6 +750,7 @@ impl DurableLogSegmentRegistry {
         let lease_id = NEXT_DURABLE_SEGMENT_LEASE_ID
             .try_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
             .map_err(|_| crate::format_err!("durable segment lease identity exhausted"))?;
+        self.invalidate_capture_observation();
         let stream_id = match &self.shared_issuer {
             Some(issuer) => issuer.issue_at_least(candidate)?,
             None => candidate,
@@ -1888,8 +1894,10 @@ impl TransactionRegionRuntime {
         &self,
         authority: Option<Vec<(ControlScope, AppendPolicyRevision)>>,
     ) -> Result<Option<Vec<(ControlScope, AppendPolicyRevision)>>> {
+        let mut registry = self.lock_log_segments()?;
+        registry.invalidate_capture_observation();
         Ok(core::mem::replace(
-            &mut self.lock_log_segments()?.publication_authority,
+            &mut registry.publication_authority,
             authority,
         ))
     }
@@ -2272,11 +2280,16 @@ impl TransactionRegionRuntime {
                 .is_none_or(|old| selected_floor.is_some_and(|new| new >= old)),
             "stream allocator selected authority regressed"
         );
-        issuer.advance_floor(
-            registry
-                .next_log_segment_stream_id
-                .max(selected_floor.unwrap_or(0)),
-        )?;
+        let required_floor = registry
+            .next_log_segment_stream_id
+            .max(selected_floor.unwrap_or(0));
+        if !unchanged
+            || registry.shared_issuer.is_none()
+            || issuer.next_stream_id()? < required_floor
+        {
+            registry.invalidate_capture_observation();
+        }
+        issuer.advance_floor(required_floor)?;
         registry.shared_issuer = Some(issuer);
         registry.publication_slots = slots;
         registry.publication_authority = Some(authority);
@@ -2349,6 +2362,19 @@ impl TransactionRegionRuntime {
             "stream restoration requires quiescent admission"
         );
         let mut registry = self.lock_log_segments()?;
+        let issuer_changes = registry
+            .shared_issuer
+            .as_ref()
+            .map(|issuer| issuer.next_stream_id().map(|floor| floor < next))
+            .transpose()?
+            .unwrap_or(false);
+        if registry.next_log_segment_stream_id < next
+            || issuer_changes
+            || selected_birth_floor
+                .is_some_and(|floor| registry.selected_birth_floor.is_none_or(|old| floor > old))
+        {
+            registry.invalidate_capture_observation();
+        }
         if let Some(issuer) = &registry.shared_issuer {
             issuer.advance_floor(next)?;
         }
@@ -2403,11 +2429,7 @@ impl TransactionRegionRuntime {
             ),
         }
         let segment = registry.issue_fresh()?;
-        registry
-            .assigned_log_segment_stream_ids
-            .get_mut(&segment.stream_id)
-            .unwrap()
-            .scope = Some(scope);
+        registry.set_assigned_scope(segment.stream_id, scope);
         Ok(segment)
     }
 
@@ -2461,11 +2483,7 @@ impl TransactionRegionRuntime {
             }
             replacement
         };
-        registry
-            .assigned_log_segment_stream_ids
-            .get_mut(&segment.stream_id)
-            .unwrap()
-            .scope = Some(scope);
+        registry.set_assigned_scope(segment.stream_id, scope);
         Ok(segment)
     }
 
@@ -2497,11 +2515,7 @@ impl TransactionRegionRuntime {
             "selected stream birth floor is not installed"
         );
         if let Some(replay) = plan.filter(|plan| plan.kind() == StreamReplayKind::Known) {
-            registry
-                .assigned_log_segment_stream_ids
-                .get_mut(&old.stream_id)
-                .unwrap()
-                .scope = Some(scope);
+            registry.set_assigned_scope(old.stream_id, scope);
             return Ok(DurableStreamBinding::Known {
                 segment: old,
                 replay,
@@ -2534,11 +2548,7 @@ impl TransactionRegionRuntime {
             }
             replacement
         };
-        registry
-            .assigned_log_segment_stream_ids
-            .get_mut(&segment.stream_id)
-            .unwrap()
-            .scope = Some(scope);
+        registry.set_assigned_scope(segment.stream_id, scope);
         let replay = if segment == old { plan } else { None };
         Ok(DurableStreamBinding::BornUntrimmed { segment, replay })
     }
@@ -2565,6 +2575,7 @@ impl TransactionRegionRuntime {
     ) -> Result<()> {
         let mut runtime = self.lock_log_segments()?;
         if runtime.owns(segment) {
+            runtime.invalidate_capture_observation();
             runtime
                 .assigned_log_segment_stream_ids
                 .remove(&segment.stream_id());
@@ -3951,17 +3962,30 @@ mod gc_access_tests {
         runtime.set_durable_gc_pending(true).unwrap();
         assert!(runtime.gc_preparation_authority().is_err());
         let key = super::SourceKey {
-            incarnation_high: 1, incarnation_low: 2, region: 0,
-            chunk: 10, span_blocks: 1, generation: 7,
+            incarnation_high: 1,
+            incarnation_low: 2,
+            region: 0,
+            chunk: 10,
+            span_blocks: 1,
+            generation: 7,
         };
-        for phase in [super::RetainedGcAdmission::ExclusiveTrace, super::RetainedGcAdmission::OpenTrace] {
+        for phase in [
+            super::RetainedGcAdmission::ExclusiveTrace,
+            super::RetainedGcAdmission::OpenTrace,
+        ] {
             runtime.set_retained_gc_admission(phase).unwrap();
             assert!(runtime.gc_preparation_authority().is_ok());
             assert!(runtime.begin_source_retirement(key, &gc).is_err());
         }
-        runtime.set_retained_gc_admission(super::RetainedGcAdmission::Finalized).unwrap();
+        runtime
+            .set_retained_gc_admission(super::RetainedGcAdmission::Finalized)
+            .unwrap();
         assert!(runtime.gc_preparation_authority().is_err());
-        runtime.begin_source_retirement(key, &gc).unwrap().finish_rejected().unwrap();
+        runtime
+            .begin_source_retirement(key, &gc)
+            .unwrap()
+            .finish_rejected()
+            .unwrap();
         runtime.set_durable_gc_pending(false).unwrap();
     }
 

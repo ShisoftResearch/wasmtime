@@ -13,6 +13,8 @@ use crate::runtime::transaction::persist::gc_control::ControlScope;
 
 mod cursor;
 pub(crate) use cursor::{PhysicalInventoryCursor, PhysicalInventoryProgress};
+mod endpoints;
+pub(crate) use endpoints::{FinalCaptureEndpoints, FinalCaptureEndpointsCursor};
 
 #[derive(Debug, Default)]
 pub(crate) struct PhysicalStream {

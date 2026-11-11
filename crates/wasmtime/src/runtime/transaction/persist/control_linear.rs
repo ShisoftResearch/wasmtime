@@ -7,7 +7,8 @@ use crate::runtime::transaction::region_runtime::{
     PersistentGcRegionPermit, TransactionRegionRuntime,
 };
 use crate::runtime::vm::block_region::{
-    CaptureBarrier, CaptureReadObservation, ControlPhysicalInventory, ValidatedControlBundle,
+    CaptureBarrier, CaptureReadObservation, CompleteFinalCaptureFacts, ControlPhysicalInventory,
+    ValidatedControlBundle,
 };
 use gc_control::{CapturedEndpoint, ControlScope};
 
@@ -17,6 +18,7 @@ pub(crate) struct ReconciledLinearCapture {
     endpoints: BTreeMap<(ControlScope, u32), CapturedEndpoint>,
     _linear_pins: Vec<Arc<StorageBackingPin>>,
     rollback_bytes: u64,
+    facts: Option<CompleteFinalCaptureFacts>,
 }
 
 impl ReconciledLinearCapture {
@@ -31,7 +33,33 @@ impl ReconciledLinearCapture {
     ) -> Result<()> {
         // The exact live capture excludes native metadata writers. Preparation
         // or registration permanently ends this read phase, even on I/O error.
-        self.observation.validate(barrier, reader)
+        self.observation.validate(barrier, reader)?;
+        if let Some(facts) = &self.facts {
+            facts.validate(barrier, reader)?;
+        }
+        Ok(())
+    }
+
+    /// Read-only reuse under this exact live capture. R is independent of the
+    /// callback borrow, so a borrowed facts view cannot escape as a later proof.
+    /// Check freshness after errors too; never expose partially assembled facts.
+    pub(crate) fn with_fresh<R>(
+        &self,
+        barrier: &CaptureBarrier<'_>,
+        reader: &GcPageReader,
+        f: impl for<'a> FnOnce(&'a CompleteFinalCaptureFacts) -> Result<R>,
+    ) -> Result<R> {
+        self.validate(barrier, reader)?;
+        let result = f(self
+            .facts
+            .as_ref()
+            .context("capture has no complete final facts")?);
+        self.validate(barrier, reader)?;
+        result
+    }
+
+    pub(crate) fn has_final_facts(&self) -> bool {
+        self.facts.is_some()
     }
 
     pub(crate) fn validate_application_endpoint(
@@ -41,7 +69,12 @@ impl ReconciledLinearCapture {
         endpoint: &CapturedEndpoint,
     ) -> Result<()> {
         ensure!(
-            self.endpoints.get(&(scope, stream)) == Some(endpoint),
+            self.endpoints.get(&(scope, stream)) == Some(endpoint)
+                || self
+                    .facts
+                    .as_ref()
+                    .and_then(|facts| facts.endpoints().get(&(scope, stream)))
+                    .is_some_and(|observed| &observed.endpoint == endpoint),
             "application endpoint lacks exact linear reconciliation"
         );
         Ok(())
@@ -49,6 +82,63 @@ impl ReconciledLinearCapture {
 }
 
 impl TxDurableLog {
+    /// Join fresh complete metadata with the real linear rollback operation.
+    /// The shared final-observation coordinator has completed every legacy
+    /// native validation gate before these typed facts can be supplied here.
+    pub(crate) fn reconcile_linear_from_observation(
+        &self,
+        runtime: &TransactionRegionRuntime,
+        permit: &PersistentGcRegionPermit,
+        barrier: &CaptureBarrier<'_>,
+        config: &TransactionConfig,
+        observation: CaptureReadObservation,
+        facts: CompleteFinalCaptureFacts,
+    ) -> Result<ReconciledLinearCapture> {
+        runtime.validate_capture_admission(permit)?;
+        runtime.ensure_quiescent_cleaner_admission()?;
+        let reader = self.gc_page_reader()?;
+        observation.validate(barrier, &reader)?;
+        facts.validate(barrier, &reader)?;
+        let owner = runtime.storage_execution_owner()?;
+        let mut backings = Vec::new();
+        for region in 0..reader.region_count()? {
+            reader.with_region_view(region, |view| {
+                let backing = view
+                    .mapped_region_source()
+                    .context("linear capture lacks mapped backing")?
+                    .storage_coordination_key()?;
+                owner.validate(&backing)?;
+                backings.push(backing);
+                Ok(())
+            })?;
+        }
+        observation.validate(barrier, &reader)?;
+        let max_pages = facts.max_new_pages();
+        let (linear_pins, rollback_bytes) = if !facts.rollbacks().is_empty() || max_pages.is_some()
+        {
+            runtime.with_shared_file_backed_tmemory_commit_write_lock(|| {
+                TMemory::reconcile_capture_rollbacks(
+                    config,
+                    owner.clone(),
+                    facts.rollbacks(),
+                    max_pages,
+                    &backings,
+                )
+            })?
+        } else {
+            (Vec::new(), 0)
+        };
+        let proof = ReconciledLinearCapture {
+            observation,
+            endpoints: BTreeMap::new(),
+            _linear_pins: linear_pins,
+            rollback_bytes,
+            facts: Some(facts),
+        };
+        proof.validate(barrier, &reader)?;
+        Ok(proof)
+    }
+
     /// The final barrier has revoked ordinary copy writers. Re-read all commit
     /// decisions and resolve actual loose undo against later committed versions
     /// before permitting any abandoned endpoint to enter a complete snapshot.
@@ -132,6 +222,7 @@ impl TxDurableLog {
             endpoints,
             _linear_pins: linear_pins,
             rollback_bytes,
+            facts: None,
         };
         proof.validate(barrier, &reader)?;
         Ok(proof)

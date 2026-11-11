@@ -556,7 +556,10 @@ where
         preparation: &PreparationExclusion,
         lengths: &[usize],
     ) -> Result<super::persist::direct_append::DirectRecordBatch> {
-        ensure!(self.regions.len() == 1, "moving GC requires one native region");
+        ensure!(
+            self.regions.len() == 1,
+            "moving GC requires one native region"
+        );
         TxDurableLogBackend::prepare_gc_direct_records(&mut self.regions[0], preparation, lengths)
     }
 

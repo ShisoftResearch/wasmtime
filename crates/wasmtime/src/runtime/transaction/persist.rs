@@ -3924,7 +3924,9 @@ struct RetirementFailingDurability {
 
 #[cfg(test)]
 impl DurableSink for RetirementFailingDurability {
-    fn publication_is_volatile(&self) -> bool { self.inner.publication_is_volatile() }
+    fn publication_is_volatile(&self) -> bool {
+        self.inner.publication_is_volatile()
+    }
     fn append_data_record(
         &mut self,
         record: &[u8],
@@ -3982,7 +3984,9 @@ impl DurableSink for RetirementFailingDurability {
 
 #[cfg(test)]
 impl DurableSink for RecordingDurability {
-    fn publication_is_volatile(&self) -> bool { true }
+    fn publication_is_volatile(&self) -> bool {
+        true
+    }
     fn append_data_record(
         &mut self,
         _record: &[u8],

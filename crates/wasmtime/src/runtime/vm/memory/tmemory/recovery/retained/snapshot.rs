@@ -24,7 +24,7 @@ use super::super::control::semantic::{
 };
 use super::super::control_activation::ControlRegionRecoveryInput;
 use super::super::manifests::PgcManifestValidationCursor;
-use super::super::nonobject_metadata::NonobjectValidationCursor;
+use super::super::nonobject_metadata::{NonobjectValidationCursor, ValidatedNonobjectFacts};
 use super::super::relocations::CanonicalCandidateCursor;
 use super::super::undo_recovery::UndoValidationCursor;
 use super::*;
@@ -47,6 +47,25 @@ pub(crate) struct CapturedRetainedSnapshot {
     /// Cohort input owners are also transferred; dropping a last shared
     /// registry map is not hidden in the final preparation unit.
     pub(crate) source_layouts: Vec<ControlRegionRecoveryInput>,
+}
+
+/// Complete native validation for a fresh final capture, without claiming a
+/// retained cut or publishing anything. Typed facts are produced only by the
+/// materializing gate constructors after the same all-version joins as F.
+#[derive(Debug)]
+pub(crate) struct FinalSnapshotMetadata {
+    pub(crate) selection: ControlSelection,
+    pub(crate) nonobjects: ValidatedNonobjectFacts,
+    pub(crate) undo: Vec<super::super::RecoveredTMemoryUndoRollback>,
+    // Transfer potentially large scan owners. Dropping the builder at finish
+    // must not hide input-sized destruction in the last budgeted read unit.
+    _inventory: RetainedObjectInventory,
+    _scopes: Vec<ControlScope>,
+    _cuts: BTreeMap<(u32, u32), Option<ClosedLogPosition>>,
+    _frontier: BTreeMap<u32, u64>,
+    _layouts: TypeLayoutRegistry,
+    _source_layouts: Vec<ControlRegionRecoveryInput>,
+    _mapped: Arc<dyn MappedRegionSource>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -114,6 +133,10 @@ pub(crate) struct RetainedSnapshotCursor {
     pgc: Option<PgcManifestValidationCursor>,
     encoder: Option<RetainedCutEncodingCursor>,
     result: Option<CapturedRetainedSnapshot>,
+    final_capture: bool,
+    final_nonobjects: Option<ValidatedNonobjectFacts>,
+    final_undo: Option<Vec<super::super::RecoveredTMemoryUndoRollback>>,
+    final_result: Option<FinalSnapshotMetadata>,
     poisoned: bool,
 }
 
@@ -168,8 +191,25 @@ impl RetainedSnapshotCursor {
             pgc: Some(PgcManifestValidationCursor::new()),
             encoder: None,
             result: None,
+            final_capture: false,
+            final_nonobjects: None,
+            final_undo: None,
+            final_result: None,
             poisoned: false,
         })
+    }
+
+    /// Fresh final-barrier caller only. This is the same validation coordinator,
+    /// with real typed outputs and required undo bytes; only cut encoding is
+    /// omitted. Earlier F outputs are never an input to this constructor.
+    pub(crate) fn begin_final_capture(
+        reader: GcPageReader,
+        inputs: Vec<ControlRegionRecoveryInput>,
+    ) -> Result<Self> {
+        let mut cursor = Self::begin(reader, inputs)?;
+        cursor.final_capture = true;
+        cursor.undo = Some(UndoValidationCursor::new_with_facts());
+        Ok(cursor)
     }
 
     /// Bytes account mapped ranges during scanning and encoded RAM output in
@@ -207,9 +247,12 @@ impl RetainedSnapshotCursor {
                     let p = self.selector.as_mut().unwrap().step(remaining)?;
                     if p.done {
                         self.selection = Some(self.selector.take().unwrap().finish()?);
-                        self.nonobjects = Some(NonobjectValidationCursor::new(
-                            self.selection.as_ref().unwrap().selected().cloned(),
-                        ));
+                        let selected = self.selection.as_ref().unwrap().selected().cloned();
+                        self.nonobjects = Some(if self.final_capture {
+                            NonobjectValidationCursor::new_with_facts(selected)
+                        } else {
+                            NonobjectValidationCursor::new(selected)
+                        });
                         self.phase = Phase::Regions;
                     }
                     p
@@ -275,21 +318,44 @@ impl RetainedSnapshotCursor {
                             regions: core::mem::take(&mut self.sources),
                             source: self.mapped.clone(),
                         });
-                        let baseline =
-                            self.selection
-                                .as_ref()
-                                .unwrap()
-                                .selected()
-                                .map(|c| Baseline {
-                                    id: c.id(),
-                                    digest: c.envelope().digest,
-                                });
-                        self.encoder = Some(RetainedCutEncodingCursor::new(RetainedObjectCut {
-                            regions: core::mem::take(&mut self.scopes),
-                            baseline,
-                            streams: core::mem::take(&mut self.cuts),
-                        }));
-                        self.phase = Phase::Encode;
+                        if self.final_capture {
+                            self.final_result = Some(FinalSnapshotMetadata {
+                                selection: self.selection.take().unwrap(),
+                                nonobjects: self
+                                    .final_nonobjects
+                                    .take()
+                                    .context("final capture nonobject facts incomplete")?,
+                                undo: self
+                                    .final_undo
+                                    .take()
+                                    .context("final capture undo facts incomplete")?,
+                                _inventory: self.inventory.take().unwrap(),
+                                _scopes: core::mem::take(&mut self.scopes),
+                                _cuts: core::mem::take(&mut self.cuts),
+                                _frontier: core::mem::take(&mut self.frontier),
+                                _layouts: core::mem::take(&mut self.layouts),
+                                _source_layouts: core::mem::take(&mut self.inputs),
+                                _mapped: self.mapped.take().unwrap(),
+                            });
+                            self.phase = Phase::Done;
+                        } else {
+                            let baseline =
+                                self.selection
+                                    .as_ref()
+                                    .unwrap()
+                                    .selected()
+                                    .map(|c| Baseline {
+                                        id: c.id(),
+                                        digest: c.envelope().digest,
+                                    });
+                            self.encoder =
+                                Some(RetainedCutEncodingCursor::new(RetainedObjectCut {
+                                    regions: core::mem::take(&mut self.scopes),
+                                    baseline,
+                                    streams: core::mem::take(&mut self.cuts),
+                                }));
+                            self.phase = Phase::Encode;
+                        }
                     }
                     p
                 }
@@ -310,7 +376,12 @@ impl RetainedSnapshotCursor {
                         .unwrap()
                         .step(&self.reader, remaining)?;
                     if p.done {
-                        self.nonobjects.take().unwrap().finish()?;
+                        let gate = self.nonobjects.take().unwrap();
+                        if self.final_capture {
+                            self.final_nonobjects = Some(gate.finish_facts()?);
+                        } else {
+                            gate.finish()?;
+                        }
                         self.phase = Phase::UndoGate;
                     }
                     p
@@ -327,7 +398,12 @@ impl RetainedSnapshotCursor {
                         remaining,
                     )?;
                     if p.done {
-                        self.undo.take().unwrap().finish()?;
+                        let gate = self.undo.take().unwrap();
+                        if self.final_capture {
+                            self.final_undo = Some(gate.finish_facts()?);
+                        } else {
+                            gate.finish()?;
+                        }
                         self.phase = Phase::PgcGate;
                     }
                     p
@@ -726,6 +802,7 @@ impl RetainedSnapshotCursor {
     pub(crate) fn finish(mut self) -> Result<CapturedRetainedSnapshot> {
         ensure!(
             !self.poisoned
+                && !self.final_capture
                 && matches!(self.phase, Phase::Done)
                 && self.nonobjects.is_none()
                 && self.undo.is_none()
@@ -735,6 +812,21 @@ impl RetainedSnapshotCursor {
         self.result
             .take()
             .context("retained snapshot result missing")
+    }
+
+    pub(crate) fn finish_final(mut self) -> Result<FinalSnapshotMetadata> {
+        ensure!(
+            self.final_capture
+                && !self.poisoned
+                && matches!(self.phase, Phase::Done)
+                && self.nonobjects.is_none()
+                && self.undo.is_none()
+                && self.pgc.is_none(),
+            "final capture snapshot is incomplete"
+        );
+        self.final_result
+            .take()
+            .context("final capture snapshot result missing")
     }
 }
 

@@ -9,12 +9,19 @@ pub(crate) struct RawClassifiedEntry {
     pub(crate) position: ReplayPosition,
     pub(crate) committed: bool,
 }
+/// One actual classified group. Adjacent final LPs with the same txid still
+/// produce separate boundaries. This is raw observation, not replay authority.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct RawTransactionBoundary {
+    pub(crate) txid: u32,
+    pub(crate) final_lp: Option<ReplayPosition>,
+}
 #[derive(Clone, Copy, Debug)]
 struct Output {
     read: ReadCursor,
     end: ReadCursor,
     txid: u32,
-    committed: bool,
+    final_lp: Option<ReplayPosition>,
 }
 #[derive(Clone, Copy, Debug)]
 struct Deferred {
@@ -63,7 +70,20 @@ impl RawTransactionCursor {
         budget: ReadBudget,
         emit: &mut dyn FnMut(RawClassifiedEntry) -> Result<()>,
     ) -> Result<RangedScanProgress> {
-        let result = self.advance(view, index, budget, emit);
+        self.step_ranged_with_boundary(view, index, budget, emit, &mut |_| Ok(()))
+    }
+    /// The boundary callback runs once, after every entry was emitted, before
+    /// clearing the classified group, and costs one work unit (zero bytes).
+    /// A callback error poisons the cursor, including a failed boundary callback.
+    pub(crate) fn step_ranged_with_boundary(
+        &mut self,
+        view: &BlockRegionBackendView<'_>,
+        index: &dyn RecoveryLogIndex,
+        budget: ReadBudget,
+        emit: &mut dyn FnMut(RawClassifiedEntry) -> Result<()>,
+        boundary: &mut dyn FnMut(RawTransactionBoundary) -> Result<()>,
+    ) -> Result<RangedScanProgress> {
+        let result = self.advance(view, index, budget, emit, boundary);
         if result.is_err() {
             self.poisoned = true;
         }
@@ -75,6 +95,7 @@ impl RawTransactionCursor {
         index: &dyn RecoveryLogIndex,
         budget: ReadBudget,
         emit: &mut dyn FnMut(RawClassifiedEntry) -> Result<()>,
+        boundary: &mut dyn FnMut(RawTransactionBoundary) -> Result<()>,
     ) -> Result<RangedScanProgress> {
         ensure!(
             !self.poisoned,
@@ -90,6 +111,10 @@ impl RawTransactionCursor {
         while !self.done && operations < work {
             if let Some(mut output) = self.output {
                 if output.read == output.end {
+                    boundary(RawTransactionBoundary {
+                        txid: output.txid,
+                        final_lp: output.final_lp,
+                    })?;
                     self.output = None;
                     self.pending = None;
                     operations += 1;
@@ -111,7 +136,7 @@ impl RawTransactionCursor {
                         emit(RawClassifiedEntry {
                             entry,
                             position,
-                            committed: output.committed,
+                            committed: output.final_lp.is_some(),
                         })?;
                     }
                     Some(ReadResult::BlockEnd) | None => {}
@@ -156,7 +181,7 @@ impl RawTransactionCursor {
                                     read: pending.start,
                                     end: before,
                                     txid: pending.txid,
-                                    committed: false,
+                                    final_lp: None,
                                 });
                                 self.deferred = Some(deferred);
                                 continue;
@@ -172,7 +197,7 @@ impl RawTransactionCursor {
                                 read: pending.start,
                                 end: after,
                                 txid: pending.txid,
-                                committed: false,
+                                final_lp: None,
                             });
                         }
                     }
@@ -214,7 +239,7 @@ impl RawTransactionCursor {
                 read: pending.start,
                 end: after,
                 txid: pending.txid,
-                committed: true,
+                final_lp: Some(position),
             });
         }
         Ok(())
@@ -313,3 +338,6 @@ impl PhysicalLogEntryCursor {
         result
     }
 }
+
+#[cfg(test)]
+mod tests;

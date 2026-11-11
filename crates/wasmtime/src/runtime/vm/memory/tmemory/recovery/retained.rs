@@ -23,7 +23,9 @@ mod stream;
 pub(crate) use stream::{RetainedStreamCursor, RetainedStreamMetadata};
 
 mod snapshot;
-pub(crate) use snapshot::{CapturedRetainedSnapshot, RetainedSnapshotCursor};
+pub(crate) use snapshot::{
+    CapturedRetainedSnapshot, FinalSnapshotMetadata, RetainedSnapshotCursor,
+};
 
 mod layouts;
 pub(crate) use layouts::RetainedLayoutInputsCursor;

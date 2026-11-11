@@ -1,6 +1,8 @@
 //! Actual owner-backed linear rollback and typed capture proof. No mocked
 //! commit bits or decoded receipt can mint ReconciledLinearCapture here.
 use super::*;
+#[cfg(feature = "transaction-gc-offset-moving")]
+mod final_facts;
 mod pgc_tests;
 mod region_set_tests;
 use crate::runtime::transaction::region_runtime::{

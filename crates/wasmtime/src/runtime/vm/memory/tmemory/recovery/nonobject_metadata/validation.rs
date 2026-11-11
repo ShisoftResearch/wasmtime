@@ -1,4 +1,4 @@
-//! Validation-only pre-F gate. All ordinary inputs come from the existing
+//! Pre-F validation and optional final-capture decoding. All ordinary inputs come from the existing
 //! committed metadata scanner; carried inputs come only from the owned opaque
 //! selected bundle. The caller checks its preparation stamp before every slice
 //! and at exclusive handoff. Completion is not a durable omission receipt.
@@ -8,6 +8,46 @@ use crate::runtime::transaction::{SourcePreparation, durable_gc::ReadBudget};
 mod record;
 pub(crate) use record::{RecordCursor as FramedRecordCursor, RecordFrame as FramedRecordHeader};
 use record::{RecordCursor, RecordFrame};
+
+/// Complete decoded nonobject values, not a commit or retirement capability.
+/// Construction and partial values remain private to the validation cursor.
+#[derive(Debug)]
+pub(crate) struct ValidatedNonobjectFacts {
+    facts: NonobjectFacts,
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    physical_roots: Vec<crate::runtime::transaction::persist::direct_move::DirectMoveRoot>,
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    physical_roots_available: bool,
+}
+impl ValidatedNonobjectFacts {
+    pub(crate) fn facts(&self) -> &NonobjectFacts {
+        &self.facts
+    }
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    pub(crate) fn physical_roots(
+        &self,
+    ) -> Result<&[crate::runtime::transaction::persist::direct_move::DirectMoveRoot]> {
+        ensure!(
+            self.physical_roots_available,
+            "moving control requires exact physical root evidence"
+        );
+        Ok(&self.physical_roots)
+    }
+    #[cfg(not(feature = "transaction-gc-offset-moving"))]
+    pub(crate) fn into_facts(self) -> NonobjectFacts {
+        self.facts
+    }
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    pub(crate) fn into_parts(
+        self,
+    ) -> Result<(
+        NonobjectFacts,
+        Vec<crate::runtime::transaction::persist::direct_move::DirectMoveRoot>,
+    )> {
+        self.physical_roots()?;
+        Ok((self.facts, self.physical_roots))
+    }
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Observed {
@@ -30,6 +70,7 @@ enum Phase {
     UnknownRead,
     UnknownResult,
     Selected,
+    CopyCarried,
     SelectedRead,
     Payload,
     #[cfg(feature = "transaction-address-offset")]
@@ -48,6 +89,8 @@ enum Phase {
 struct DirectSlot {
     identity: crate::runtime::transaction::ObjectId,
     reference: crate::runtime::transaction::direct_address::PersistentDirectRef,
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    bytes: [u8; 16],
 }
 
 /// Private, owned all-version join plus selected ordinary root/size checks.
@@ -77,6 +120,11 @@ pub(crate) struct NonobjectValidationCursor {
     frame: Option<RecordFrame>,
     offset: usize,
     scratch: Vec<u8>,
+    output: Option<ValidatedNonobjectFacts>,
+    output_root: Option<RecoveredNonobjectRoot>,
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    output_physical: Option<crate::runtime::transaction::persist::direct_move::DirectMoveRoot>,
+    copying: Option<Observed>,
     #[cfg(feature = "transaction-address-offset")]
     direct: Option<DirectSlot>,
     #[cfg(feature = "transaction-address-offset")]
@@ -109,6 +157,11 @@ impl NonobjectValidationCursor {
             frame: None,
             offset: 0,
             scratch: Vec::new(),
+            output: None,
+            output_root: None,
+            #[cfg(feature = "transaction-gc-offset-moving")]
+            output_physical: None,
+            copying: None,
             #[cfg(feature = "transaction-address-offset")]
             direct: None,
             #[cfg(feature = "transaction-address-offset")]
@@ -117,6 +170,19 @@ impl NonobjectValidationCursor {
             target_frame: None,
             poisoned: false,
         }
+    }
+    /// Explicit materialization mode. The ordinary F gate keeps no decoded
+    /// output; final capture retains values at the same validated read steps.
+    pub(crate) fn new_with_facts(bundle: Option<Arc<ValidatedControlBundle>>) -> Self {
+        let mut cursor = Self::new(bundle);
+        cursor.output = Some(ValidatedNonobjectFacts {
+            facts: NonobjectFacts::default(),
+            #[cfg(feature = "transaction-gc-offset-moving")]
+            physical_roots: Vec::new(),
+            #[cfg(feature = "transaction-gc-offset-moving")]
+            physical_roots_available: true,
+        });
+        cursor
     }
     /// One actual CommittedStreamCursor event, charged by the outer scanner.
     /// No bare ObjectId/value or caller-supplied commit boolean is accepted.
@@ -459,6 +525,9 @@ impl NonobjectValidationCursor {
                 if let Some((key, (version, observed))) = self.selected.pop_first() {
                     match observed {
                         Observed::Ordinary(origin) => {
+                            if let Key::Root(root_key) = key {
+                                self.start_root(root_key, version, true)?;
+                            }
                             self.current = Some((key, version, origin));
                             self.offset = 0;
                             self.record = Some(RecordCursor::publication(origin, false, true));
@@ -479,6 +548,20 @@ impl NonobjectValidationCursor {
                             // The opaque selected bundle has already decoded
                             // and validated every carried ID. Reusing that proof
                             // needs no clone or scan of its variable root Vec.
+                            if self.output.is_some() {
+                                // Legacy recovery accepts logical carried
+                                // roots. Their missing physical projection is
+                                // rejected only by the post-rollback consumer.
+                                #[cfg(feature = "transaction-gc-offset-moving")]
+                                {
+                                    self.output.as_mut().unwrap().physical_roots_available = false;
+                                }
+                                let root_key = root.key();
+                                self.start_root(root_key, version, false)?;
+                                self.copying = Some(observed);
+                                self.offset = 0;
+                                self.phase = Phase::CopyCarried;
+                            }
                         }
                         Observed::CarriedSize(index) => {
                             let bundle = self
@@ -493,6 +576,14 @@ impl NonobjectValidationCursor {
                                     && version == size.version(),
                                 "carried size key mismatch"
                             );
+                            if let Some(output) = &mut self.output {
+                                output.facts.sizes.push(RecoveredTMemorySizeWinner {
+                                    owner_instance: size.instance(),
+                                    memory_index: size.memory(),
+                                    version,
+                                    new_pages: size.pages(),
+                                });
+                            }
                         }
                         #[cfg(feature = "transaction-gc-offset-moving")]
                         Observed::PhysicalRoot(index) => {
@@ -509,10 +600,63 @@ impl NonobjectValidationCursor {
                             );
                             // Selected C owns exact validated slot evidence;
                             // superseded physical targets are not reopened.
+                            if self.output.is_some() {
+                                let root_key = root.key;
+                                self.start_root(root_key, version, true)?;
+                                self.copying = Some(observed);
+                                self.offset = 0;
+                                self.phase = Phase::CopyCarried;
+                            }
                         }
                     }
                 } else {
                     self.phase = Phase::DrainRegional;
+                }
+            }
+            Phase::CopyCarried => {
+                // Exactly one owned ID or exact physical slot per charged unit.
+                let bundle = self
+                    .bundle
+                    .as_ref()
+                    .context("carried output owner missing")?;
+                match self.copying.context("carried output origin missing")? {
+                    Observed::CarriedRoot(index) => {
+                        let root = bundle
+                            .root_at(index)
+                            .context("carried output root missing")?;
+                        if let Some(&id) = root.roots().get(self.offset) {
+                            self.output_root.as_mut().unwrap().roots.push(id);
+                            self.offset += 1;
+                        } else {
+                            self.finish_selected();
+                        }
+                    }
+                    #[cfg(feature = "transaction-gc-offset-moving")]
+                    Observed::PhysicalRoot(index) => {
+                        let root = bundle
+                            .physical_root_at(index)
+                            .context("carried output physical root missing")?;
+                        if let Some(&slot) = root.slots.get(self.offset) {
+                            use crate::runtime::transaction::persist::direct_address::{
+                                DirectObjectValue, decode_direct_root_slot,
+                            };
+                            if let DirectObjectValue::Reference {
+                                identity: Some(id), ..
+                            } = decode_direct_root_slot(&slot)?
+                            {
+                                self.output_root
+                                    .as_mut()
+                                    .unwrap()
+                                    .roots
+                                    .push(id.object_index);
+                            }
+                            self.output_physical.as_mut().unwrap().slots.push(slot);
+                            self.offset += 1;
+                        } else {
+                            self.finish_selected();
+                        }
+                    }
+                    _ => bail!("invalid carried output origin"),
                 }
             }
             Phase::DrainRegional => {
@@ -577,7 +721,15 @@ impl NonobjectValidationCursor {
                     frame.part(view, 0, 8, &mut self.scratch, budget)
                 })?;
                 if let Some(bytes) = bytes {
-                    let _pages = u64::from_le_bytes(bytes.try_into().unwrap());
+                    let pages = u64::from_le_bytes(bytes.try_into().unwrap());
+                    if let Some(output) = &mut self.output {
+                        output.facts.sizes.push(RecoveredTMemorySizeWinner {
+                            owner_instance: owner,
+                            memory_index: memory,
+                            version,
+                            new_pages: pages,
+                        });
+                    }
                     self.finish_selected();
                 }
                 Ok(n)
@@ -622,6 +774,11 @@ impl NonobjectValidationCursor {
                             raw.checked_sub(1).is_none_or(|id| id < 1u64 << 60),
                             "root object ID exceeds persistent namespace"
                         );
+                        if let Some(root) = &mut self.output_root {
+                            if let Some(id) = raw.checked_sub(1) {
+                                root.roots.push(id);
+                            }
+                        }
                         self.offset += ROOT_OBJECT_REF_BYTES;
                     }
                     #[cfg(feature = "transaction-address-offset")]
@@ -638,6 +795,8 @@ impl NonobjectValidationCursor {
                             self.direct = Some(DirectSlot {
                                 identity,
                                 reference,
+                                #[cfg(feature = "transaction-gc-offset-moving")]
+                                bytes: slot.as_slice().try_into().unwrap(),
                             });
                             self.target_record = Some(RecordCursor::direct(
                                 origin.publication.final_lp.incarnation,
@@ -645,6 +804,10 @@ impl NonobjectValidationCursor {
                             )?);
                             self.phase = Phase::TargetRead;
                         } else {
+                            #[cfg(feature = "transaction-gc-offset-moving")]
+                            if let Some(root) = &mut self.output_physical {
+                                root.slots.push(slot.as_slice().try_into().unwrap());
+                            }
                             self.offset += ROOT_OBJECT_REF_BYTES;
                         }
                     }
@@ -679,13 +842,52 @@ impl NonobjectValidationCursor {
             let slot = self.direct.take().unwrap();
             let _ = slot.reference;
             validate_direct_root_object(slot.identity, frame.header, inner, frame.payload_len)?;
+            if let Some(root) = &mut self.output_root {
+                root.roots.push(slot.identity.object_index);
+            }
+            #[cfg(feature = "transaction-gc-offset-moving")]
+            if let Some(root) = &mut self.output_physical {
+                root.slots.push(slot.bytes);
+            }
             self.target_frame = None;
             self.offset += ROOT_OBJECT_REF_BYTES;
             self.phase = Phase::Payload;
         }
         Ok(n)
     }
+    fn start_root(&mut self, key: PersistentRootKey, version: u32, physical: bool) -> Result<()> {
+        if self.output.is_none() {
+            return Ok(());
+        }
+        self.output_root = Some(RecoveredNonobjectRoot {
+            logical_id: persistent_root_logical_id(key)?,
+            key,
+            version,
+            roots: Vec::new(),
+        });
+        #[cfg(feature = "transaction-gc-offset-moving")]
+        if physical {
+            self.output_physical = Some(
+                crate::runtime::transaction::persist::direct_move::DirectMoveRoot {
+                    key,
+                    version,
+                    slots: Vec::new(),
+                },
+            );
+        }
+        #[cfg(not(feature = "transaction-gc-offset-moving"))]
+        let _ = physical;
+        Ok(())
+    }
     fn finish_selected(&mut self) {
+        if let Some(root) = self.output_root.take() {
+            self.output.as_mut().unwrap().facts.roots.push(root);
+        }
+        #[cfg(feature = "transaction-gc-offset-moving")]
+        if let Some(root) = self.output_physical.take() {
+            self.output.as_mut().unwrap().physical_roots.push(root);
+        }
+        self.copying = None;
         self.current = None;
         self.frame = None;
         self.phase = Phase::Selected;
@@ -696,5 +898,15 @@ impl NonobjectValidationCursor {
             "nonobject validation incomplete or failed"
         );
         Ok(())
+    }
+    /// O(1) ownership transfer; all variable decoding/copying preceded Done.
+    pub(crate) fn finish_facts(mut self) -> Result<ValidatedNonobjectFacts> {
+        ensure!(
+            !self.poisoned && self.phase == Phase::Done,
+            "nonobject validation incomplete or failed"
+        );
+        self.output
+            .take()
+            .context("nonobject facts were not requested")
     }
 }

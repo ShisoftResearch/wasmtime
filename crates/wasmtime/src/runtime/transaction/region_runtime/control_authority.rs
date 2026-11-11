@@ -153,6 +153,7 @@ impl PreparedControlRuntimeAuthority {
 
         // All participant/runtime guards stay held until every state is moved.
         // The native closure also installs the already prepared local GC state.
+        registry.invalidate_capture_observation();
         install_native_and_local();
         *issued = next;
         registry.next_log_segment_stream_id = next;

@@ -1,6 +1,118 @@
 //! Real-file full capture and cold root tracing, using the parent test module's
 //! actual owned-file publication fixtures.
 use super::*;
+use crate::runtime::transaction::durable_gc::ReadBudget;
+
+#[test]
+fn final_capture_rejects_invalidated_observation_between_real_read_stages_without_effects()
+-> Result<()> {
+    use crate::runtime::vm::block_region::{
+        FileBackedMemoryBlockRegion, io_measurement, rewrite_same_bytes_for_capture_for_test,
+    };
+    for after_reconcile in [false, true] {
+        let directory = tempfile::tempdir()?;
+        let path = directory.path().join("cross-stage-observation");
+        let runtime = TransactionRegionRuntime::default();
+        let _attachment = runtime.attach_store();
+        let mut log = TxDurableLog::create_file_backed_for_execution(
+            &path,
+            128,
+            None,
+            runtime.storage_execution_owner()?,
+        )?;
+        seed(&mut log)?;
+        let mut objects = install(&mut log, &runtime)?;
+        let mut alias = FileBackedMemoryBlockRegion::open_with_execution_owner(
+            &path,
+            Some(runtime.storage_execution_owner()?),
+        )?;
+        runtime.set_durable_gc_pending(true)?;
+        let permit = runtime.begin_durable_gc_for_test()?;
+        let mut prepared = PreparedControlCapture::begin(&mut log, &runtime, &permit, 1)?;
+        let mut ready = false;
+        for _ in 0..1000 {
+            if prepared.step(&mut log, &runtime, &mut objects, 64)?.ready {
+                ready = true;
+                break;
+            }
+        }
+        assert!(ready);
+        let mut finalizing =
+            FinalControlCapture::from_prepared(&mut prepared, &permit, &log.gc_page_reader()?)?;
+        let budget = ReadBudget { bytes: 7, work: 3 };
+        let mut paused = false;
+        for _ in 0..100_000 {
+            let progress = finalizing.step_budgeted(
+                &mut log,
+                &runtime,
+                &permit,
+                &TransactionConfig::default(),
+                runtime.persistent_object_allocation_frontier()?,
+                2,
+                budget,
+            )?;
+            assert!(progress.read_bytes <= budget.bytes && progress.work <= budget.work);
+            assert_eq!(progress.encoded_records, 0);
+            assert!(!progress.install_ready);
+            if after_reconcile {
+                paused = finalizing.reconciled_for_test();
+            } else if progress.work > 0 {
+                assert!(!finalizing.reconciled_for_test());
+                paused = true;
+            }
+            if paused {
+                break;
+            }
+        }
+        assert!(paused, "did not reach requested observation boundary");
+        let image = std::fs::read(&path)?;
+        // The actual native write path permanently ends read reuse even
+        // though every file byte, scope and storage incarnation stays equal.
+        rewrite_same_bytes_for_capture_for_test(
+            &mut alias,
+            finalizing.capture_barrier_for_test()?,
+        )?;
+        assert_eq!(std::fs::read(&path)?, image);
+        let measurement = io_measurement::begin();
+        let error = finalizing
+            .step_budgeted(
+                &mut log,
+                &runtime,
+                &permit,
+                &TransactionConfig::default(),
+                runtime.persistent_object_allocation_frontier()?,
+                2,
+                budget,
+            )
+            .unwrap_err();
+        let io = io_measurement::snapshot();
+        drop(measurement);
+        assert!(
+            format!("{error:#}").contains(
+                "capture read observation invalidated by preparation or control registration"
+            ),
+            "{error:#}"
+        );
+        assert_eq!(io.write_attempted_calls, 0);
+        assert_eq!(io.flush_attempted_calls, 0);
+        assert_eq!(
+            io.fence_data_attempted_calls + io.fence_all_attempted_calls,
+            0
+        );
+        assert_eq!(std::fs::read(&path)?, image);
+        assert!(finalizing.verified.is_none());
+        assert!(
+            crate::runtime::vm::block_region::ValidatedControlBundle::read_selected(
+                &log.gc_page_reader()?,
+                0,
+            )?
+            .is_none()
+        );
+        assert!(runtime.begin_user_transaction_region().is_err());
+        assert!(log.prepare_publication_target(&runtime).is_err());
+    }
+    Ok(())
+}
 
 /// Inspect the physical LP payloads as well as the flattened recovery view:
 /// two certificates in RAM alone would not prove grouped publication.
@@ -390,30 +502,44 @@ fn real_full_capture_installs_then_cold_scan_keeps_only_durable_roots() -> Resul
             FinalControlCapture::from_prepared(&mut prepared, &permit, &log.gc_page_reader()?)?;
         let mut ready = false;
         let mut encoded = 0;
-        // Read-only reconciliation and metadata observation now return
-        // separately, retaining the same capture exclusion across calls.
-        for _ in 0..2 {
-            let progress = finalizing.step(
+        // The observation has as many slices as the actual records require.
+        // An invalid floor must fail before encoding/reservation, independent
+        // of how many bounded read-only stages precede publication planning.
+        let before_invalid_floor = std::fs::read(&path)?;
+        let measurement = crate::runtime::vm::block_region::io_measurement::begin();
+        let mut refused = None;
+        let budget = ReadBudget { bytes: 7, work: 3 };
+        for _ in 0..100_000 {
+            match finalizing.step_budgeted(
                 &mut log,
                 &runtime,
                 &permit,
                 &TransactionConfig::default(),
                 0,
                 2,
-            )?;
-            assert_eq!(progress.encoded_records, 0);
-            assert!(!progress.install_ready);
+                budget,
+            ) {
+                Ok(progress) => {
+                    assert!(progress.read_bytes <= budget.bytes && progress.work <= budget.work);
+                    assert_eq!(progress.encoded_records, 0);
+                    assert!(!progress.install_ready);
+                }
+                Err(error) => {
+                    refused = Some(error);
+                    break;
+                }
+            }
         }
-        let error = finalizing
-            .step(
-                &mut log,
-                &runtime,
-                &permit,
-                &TransactionConfig::default(),
-                0,
-                2,
-            )
-            .unwrap_err();
+        let io = crate::runtime::vm::block_region::io_measurement::snapshot();
+        drop(measurement);
+        assert_eq!(io.write_attempted_calls, 0);
+        assert_eq!(io.flush_attempted_calls, 0);
+        assert_eq!(
+            io.fence_data_attempted_calls + io.fence_all_attempted_calls,
+            0
+        );
+        assert_eq!(std::fs::read(&path)?, before_invalid_floor);
+        let error = refused.context("invalid floor was not rejected after bounded observation")?;
         assert!(
             error
                 .to_string()

@@ -25,6 +25,8 @@ pub(crate) mod direct_address;
 mod direct_gc;
 pub(crate) mod durable_gc;
 mod durable_ref;
+#[cfg(test)]
+pub(crate) mod gc_test_support;
 mod granule;
 mod ids;
 #[cfg(feature = "transaction-mvcc")]
@@ -204,8 +206,6 @@ use type_layout::TypeLayoutId;
 use type_layout::{PersistentTypeKind, PersistentTypeLayout, TraceSlotKind, TypeLayoutRegistry};
 
 pub(crate) use state::PersistentRootKey;
-#[cfg(feature = "transaction-address-offset")]
-pub(crate) use state::{NativeExternRoot, PreparedDirectCommit};
 #[cfg(feature = "transaction-gc-offset-moving")]
 pub(crate) use state::{DirectMovingAdmission, moving_test_crash};
 pub(crate) use state::{
@@ -213,6 +213,8 @@ pub(crate) use state::{
 };
 #[cfg(feature = "transaction-mvcc")]
 pub(crate) use state::{MvccTerminalCommitState, MvccTerminalDecision};
+#[cfg(feature = "transaction-address-offset")]
+pub(crate) use state::{NativeExternRoot, PreparedDirectCommit};
 pub use state::{TransactionPersistentGcConfig, TransactionPersistentGcReport};
 
 pub(crate) fn combine_operation_and_cleanup_results<T>(
