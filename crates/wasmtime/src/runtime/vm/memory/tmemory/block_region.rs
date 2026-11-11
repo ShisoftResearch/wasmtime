@@ -10670,13 +10670,44 @@ mod tests {
         let path = root.join("dax-pmem-mapping.tmemory");
         let _ = std::fs::remove_file(&path);
 
-        let mut mapping = DaxPmemMapping::new_fsdax_path(path.clone(), 4096).unwrap();
-        mapping.write(128, b"dax!").unwrap();
-        mapping.flush(128, 4).unwrap();
-        mapping.fence().unwrap();
+        let mapping_len = 4096;
+        let mut mapping = DaxPmemMapping::new_fsdax_path(path.clone(), mapping_len).unwrap();
+        assert_eq!(mapping.persist.mode(), PersistenceMode::RequireDaxPmem);
+        let flush_kind = mapping.persist.flush_kind;
+        #[cfg(target_arch = "x86_64")]
+        assert_eq!(flush_kind, PersistFlushKind::X86Clwb);
+        let mut expected = vec![0u8; mapping_len];
+        let writes = [
+            (128, b"dax!".to_vec()),
+            (PMEM_CACHE_LINE_SIZE - 1, vec![0x11, 0x22, 0x33]),
+            (
+                mapping_len - PMEM_CACHE_LINE_SIZE - 1,
+                (0..=PMEM_CACHE_LINE_SIZE).map(|i| i as u8 ^ 0xa5).collect(),
+            ),
+        ];
+        for (offset, bytes) in &writes {
+            mapping.write(*offset, bytes).unwrap();
+            mapping.flush(*offset, bytes.len()).unwrap();
+            mapping.fence().unwrap();
+            expected[*offset..*offset + bytes.len()].copy_from_slice(bytes);
+        }
         drop(mapping);
 
-        assert_eq!(&std::fs::read(&path).unwrap()[128..132], b"dax!");
+        let reopened = DaxPmemMapping::open_existing_fsdax_path(path.clone()).unwrap();
+        assert_eq!(reopened.persist.mode(), PersistenceMode::RequireDaxPmem);
+        assert_eq!(reopened.persist.flush_kind, flush_kind);
+        assert_eq!(reopened.read(0, mapping_len).unwrap(), expected);
+        drop(reopened);
+        assert_eq!(std::fs::read(&path).unwrap(), expected);
+        println!(
+            "dax_pmem_flush_boundary_witness mode={:?} flush_kind={flush_kind:?} cache_line_bytes={} mapping_bytes={mapping_len} ranges={:?} reopened_exact_bytes=true",
+            PersistenceMode::RequireDaxPmem,
+            PMEM_CACHE_LINE_SIZE,
+            writes
+                .iter()
+                .map(|(offset, bytes)| (*offset, bytes.len()))
+                .collect::<Vec<_>>(),
+        );
         let _ = std::fs::remove_file(path);
     }
 

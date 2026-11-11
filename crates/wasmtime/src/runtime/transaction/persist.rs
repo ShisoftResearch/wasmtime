@@ -5593,6 +5593,25 @@ mod tests {
     }
 
     #[cfg(target_os = "linux")]
+    fn recover_published_stress_objects(
+        recovered: &crate::runtime::vm::RecoveredRegion,
+        roots: impl IntoIterator<Item = (usize, usize)>,
+    ) -> Result<Vec<RecoveredObjectWinner>> {
+        // Each successful stress writer publishes ordinals 1..=object_count.
+        // Use that expected inventory, not recovered keys or sampled IDs, so
+        // missing publications still fail the count and payload oracles.
+        let mut ids = Vec::new();
+        for (root_index, object_count) in roots {
+            ids.try_reserve(object_count)?;
+            let count = u64::try_from(object_count).context("stress object count exceeds u64")?;
+            for ordinal in 1..=count {
+                ids.push(dax_stress_object_id(root_index, ordinal)?);
+            }
+        }
+        recovered.materialize_selected_object_records(&ids)
+    }
+
+    #[cfg(target_os = "linux")]
     fn dax_stress_existing_file_len(path: &Path) -> Result<usize> {
         let len = std::fs::metadata(path)
             .with_context(|| format!("reading metadata for {}", path.display()))?
@@ -5694,7 +5713,12 @@ mod tests {
             timing.region_worker_nodes.len(),
             regions.len()
         );
-        let recovered_winners = recovered.materialize_selected_object_records(&[41])?;
+        let recovered_winners = recover_published_stress_objects(
+            &recovered,
+            regions
+                .iter()
+                .map(|region| (region.root_index, region.object_count)),
+        )?;
         let expected_object_count = regions
             .iter()
             .map(|region| region.object_count)
@@ -6044,7 +6068,8 @@ mod tests {
         let recovered = log
             .recover_region_snapshot()?
             .context("expected DAX PMEM durable log recovery snapshot")?;
-        let recovered_winners = recovered.materialize_selected_object_records(&[41])?;
+        let recovered_winners =
+            recover_published_stress_objects(&recovered, [(root_index, object_count)])?;
         let recovered_object_count = recovered_winners.len();
         let recovery_workers = crate::runtime::vm::recovery_worker_count_for_test(
             crate::runtime::vm::RecoveryOptions::default(),
@@ -7117,6 +7142,67 @@ total_recovery_mibps={:.1} total_recovered={}MiB total_recovery_elapsed={:.3}s",
         assert_eq!(configs[1].numa_node, Some(1));
         assert!(configs[0].address_base < configs[1].address_base);
         assert!(configs[0].address_base + configs[0].reserved_len <= configs[1].address_base);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn dax_stress_recovery_selects_all_published_ids_and_validates_samples() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let mut log = TxDurableLog::create_file_backed(&temp.path().join("objects.log"), 32)?;
+        log.ensure_type_layout(&stress_array_type_layout())?;
+        let roots = [(0usize, 3usize), (2, 2)];
+        let seed = STRESS_DEFAULT_SEED;
+        let mut samples = Vec::new();
+        for (root_index, count) in roots {
+            let mut publications = Vec::new();
+            for ordinal in 1..=count {
+                let object_id = dax_stress_object_id(root_index, ordinal as u64)?;
+                let requested_logical_bytes = 32 + ordinal as u64 * 8;
+                let payload =
+                    deterministic_array_payload(seed, object_id, requested_logical_bytes)?;
+                let record = encode_object_record_for_test(
+                    object_id,
+                    1,
+                    STRESS_ARRAY_TYPE_LAYOUT_ID,
+                    &payload,
+                )?;
+                publications.push(PendingPublication::persistent_object_for_test(
+                    PackedGranuleDomain::TArray,
+                    object_id,
+                    1,
+                    STRESS_ARRAY_TYPE_LAYOUT_ID,
+                    &record,
+                ));
+                samples.push(ObjectRecoverySample {
+                    object_id,
+                    requested_logical_bytes,
+                });
+            }
+            publish_object_batch(&mut log, root_index, 1, &publications)?;
+        }
+        let recovered = log
+            .recover_region_snapshot()?
+            .context("stress regression snapshot missing")?;
+        let single = recover_published_stress_objects(&recovered, [(0, 3)])?;
+        assert_eq!(
+            single.iter().map(|w| w.object_id).collect::<Vec<_>>(),
+            [1, 2, 3]
+        );
+        let winners = recover_published_stress_objects(&recovered, roots)?;
+        assert_eq!(winners.len(), 5);
+        let by_id = winners
+            .iter()
+            .map(|w| (w.object_id, w))
+            .collect::<BTreeMap<_, _>>();
+        assert!(!by_id.contains_key(&41));
+        let source = recovered
+            .mapped_region_source()
+            .context("stress regression source missing")?;
+        validate_recovered_object_samples(seed, &samples, &by_id, source)?;
+        // A missing expected publication must stay an error, rather than being
+        // hidden by selecting whatever happened to survive recovery.
+        assert!(recover_published_stress_objects(&recovered, [(0, 4)]).is_err());
+        Ok(())
     }
 
     #[cfg(target_os = "linux")]

@@ -1,7 +1,8 @@
 # Native PMem backend qualification after the GC comparison
 
-2026-11-11. This is a read-only source inventory and deferred execution protocol.
-No build, ignored test, stress workload, or benchmark was run to prepare it.
+2026-11-11. This records the initial read-only inventory, a prepared test-only
+follow-up, and deferred execution commands. No build, test, stress workload, or
+benchmark was run to prepare or qualify the follow-up.
 The parent owns execution after the ongoing GC comparison finishes.
 
 The existing checked public `FileBacked` adapter used by the three-collector GC
@@ -91,7 +92,7 @@ checked public storage adapter. Names are complete libtest paths.
 
 | Test | Oracle |
 | --- | --- |
-| `runtime::vm::memory::tmemory::block_region::tests::dax_pmem_mapping_accepts_real_fsdax_path` | Create real 4-KiB mapping, write `dax!` at offset 128, flush four bytes, fence, drop mapping, read exact bytes from file. |
+| `runtime::vm::memory::tmemory::block_region::tests::dax_pmem_mapping_accepts_real_fsdax_path` | Prepared test-only revision asserts real mode and x86 CLWB; writes/flushes/fences ranges `(128,4)`, `(63,3)`, `(4031,65)`, reopens and compares all 4096 bytes, including untouched bytes. Native execution pending. |
 | `runtime::vm::memory::tmemory::tests::dax_pmem_fsdax_commit_survives_reopen` | Commit a granule containing `0x5a`, reopen and compare bytes, retain at least 16 Wasm pages of capacity and verify subsequent growth. |
 | `runtime::vm::memory::tmemory::tests::dax_pmem_fsdax_growth_survives_reopen` | Grow to nine Wasm pages, preserve values before and beyond the native block boundary across reopen. |
 | `runtime::vm::memory::tmemory::tests::dax_pmem_fsdax_zero_capacity_grows_after_reopen` | Reopen a zero-capacity region, grow, commit bytes, reopen again and compare. |
@@ -229,7 +230,7 @@ gdb -q -nx -batch -x "$PMEM_LOG_DIR/flush-witness.gdb" \
   > "$PMEM_LOG_DIR/flush-witness.log" 2>&1
 ```
 
-This is a function-entry witness tied to the checked nonzero four-byte flush and
+This is a function-entry witness tied to the checked nonzero flush ranges and
 completion oracle, not a hardware persistence counter. For an instruction-level
 witness, use the disassembled CLWB/SFENCE addresses in that same binary and
 single-step those sites; record the instructions and PC transitions. Do not
@@ -243,32 +244,49 @@ and this execution witness were not tested during this read-only inventory.
 mapped-file flush/fence counters cannot be used as native PMem instruction counts.
 `strace` of `fsync`/`msync` likewise cannot observe user-space CLWB or SFENCE.
 
-## Sized stress: current source blocker and deferred commands
+## Sized stress: source fix prepared, native execution pending
 
-**Do not report the existing stress test as qualified on the inventoried source.**
-In `transaction/persist.rs`, both `run_dax_object_stress` and
-`run_multi_region_dax_object_recovery_for_test` call:
+The initial inventory found two stress recovery paths selecting only `[41]`
+while checking the count and samples of all published objects. That source
+blocker is now resolved in a **parent-reviewed, test-only local patch**; it has
+not been built or executed. The qualified GC comparison revision `8795edc61a`
+and its remote measurement source remain unchanged. The parent will commit and
+qualify these tests separately after the performance matrix.
 
-```rust
-recovered.materialize_selected_object_records(&[41])?
+Both paths now use `recover_published_stress_objects` to select every expected
+ID from each writer's `(root_index, object_count)` inventory, using the same
+root-partitioned ordinals 1..N that the writer publishes. Exact recovered counts
+and all existing sample-byte checks remain intact. A new regular, nonhardware
+regression publishes five actual file-backed array records across two root
+partitions, checks single-root and combined recovery, validates every fixture
+sample, and requires a missing expected publication to remain an error:
+
+```text
+runtime::transaction::persist::tests::dax_stress_recovery_selects_all_published_ids_and_validates_samples
 ```
 
-The selected-record API explicitly materializes only requested IDs, while these
-helpers compare its count against *all* published stress objects and then
-validate samples spanning many IDs. Stress IDs are generated as 1..N within a
-root-specific partition; 41 is not a request for the complete inventory. A run
-will fail for a normal many-object workload, or fail if 41 is absent. This is a
-static source finding, not a result of executing the test. The parent must fix
-selection to include the complete explicitly intended stress-ID inventory while
-retaining the count and sampled-byte oracles. Do not weaken those checks, select
-one object, or treat unrooted test publications as reachable application roots.
-No native source was edited for this protocol.
+After building the separate test-only revision, run this regression first
+(without `--ignored`), followed by the five real-fsdax tests and then sized stress:
 
-After that repair is reviewed and qualified, the existing ignored test is:
+```sh
+"$PMEM_TEST_BINARY" --exact \
+  runtime::transaction::persist::tests::dax_stress_recovery_selects_all_published_ids_and_validates_samples \
+  --nocapture --test-threads=1
+```
+
+The existing ignored stress test remains:
 
 ```text
 runtime::transaction::persist::tests::dax_pmem_fsdax_persistent_data_stress
 ```
+
+The mapping-test follow-up also asserts `RequireDaxPmem` and `X86Clwb` on x86,
+checks unaligned cache-line crossings and a write ending exactly at the mapping
+boundary, then compares every byte after reopening. Its strict stdout witness is
+`dax_pmem_flush_boundary_witness`, including mode, flush kind, ranges and
+`reopened_exact_bytes=true`. This strengthens the hardware-test oracle without
+changing the production `PersistEngine`, adding a fallback, or claiming an
+instruction counter. Execution remains pending with the parent.
 
 Its supported environment and meaning:
 
@@ -288,7 +306,8 @@ last generated record can overshoot the target. Encoded records use 20-byte
 scalar slots for logical eight-byte array elements; logical and encoded bytes
 are different metrics. Allow additional space for durable log/allocator metadata.
 
-Deferred one-root commands, after fixing the oracle and after GC measurements:
+Deferred one-root commands, after qualifying the prepared patch and finishing
+the GC measurements:
 
 ```sh
 unset WASMTIME_DAX_STRESS_DIRS
@@ -334,6 +353,18 @@ concurrent parent work possible. The source SHA-256 values actually read were:
 | `vm/memory/tmemory/block_region.rs` | `1770b3aa5bea89ffc865dc2c92acf014aca408801d299db3f15ddc65e3718202` |
 | `transaction/persist.rs` | `41448927604dac1d81ddd8774197729f8e2017f63020682e902f3bdbb970e398` |
 | `vm/memory/tmemory/recovery.rs` | `ed290622c1b0bc6a5b5b241ff26b5fbadab047fbfb08e16c6420bc43364c2a8d` |
+
+The later prepared test-only patch has these source hashes, distinct from the
+original inventory above:
+
+| File under `crates/wasmtime/src/runtime/` | Prepared SHA-256 |
+| --- | --- |
+| `transaction/persist.rs` | `dba3b5630b1e1075fb25d2e406b4d3e5a9f03fdd70aefc87651805a0bc8da828` |
+| `vm/memory/tmemory/block_region.rs` | `c6fee77682a0c6bc5028298feb896b7dcfa5c1222d45880e7251aa98a1cf780b` |
+
+Only cfg(test) helpers/regression and the existing ignored mapping-test body
+changed. Production source was checked unchanged. Scoped formatting and diff
+checks passed; those checks are not native qualification.
 
 Record the eventual tested revision, dirty status, toolchain, binary hash,
 namespace/mount/file-DAX evidence, CPU binding, environment, exact test match,
