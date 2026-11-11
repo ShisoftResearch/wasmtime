@@ -1,0 +1,131 @@
+[
+  {
+    "name": "safe-budget-1",
+    "module": "FinalObservation.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "safe-budget-2",
+    "module": "FinalObservation.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "safe-budget-3",
+    "module": "FinalObservation.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "safe-no-undo",
+    "module": "FinalObservation.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "reject-class-1",
+    "module": "FinalObservation.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "reject-class-2",
+    "module": "FinalObservation.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "reject-class-3",
+    "module": "FinalObservation.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "reject-class-4",
+    "module": "FinalObservation.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "reject-class-5",
+    "module": "FinalObservation.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "fault-IgnoreFreshness",
+    "module": "FinalObservation.tla",
+    "expect": "violate",
+    "invariant": "SafeReuse"
+  },
+  {
+    "name": "fault-PartialFacts",
+    "module": "FinalObservation.tla",
+    "expect": "violate",
+    "invariant": "SafeReuse"
+  },
+  {
+    "name": "fault-SkipObjectGate",
+    "module": "FinalObservation.tla",
+    "expect": "violate",
+    "invariant": "SafeReuse"
+  },
+  {
+    "name": "fault-SkipUndo",
+    "module": "FinalObservation.tla",
+    "expect": "violate",
+    "invariant": "SafeReuse"
+  },
+  {
+    "name": "fault-ReuseAfterReserve",
+    "module": "FinalObservation.tla",
+    "expect": "violate",
+    "invariant": "SafeReuse"
+  },
+  {
+    "name": "fault-HiddenBulk",
+    "module": "FinalObservation.tla",
+    "expect": "violate",
+    "invariant": "Budgeted"
+  },
+  {
+    "name": "witness-Reuse",
+    "module": "FinalObservation.tla",
+    "expect": "violate",
+    "invariant": "NotWitness"
+  },
+  {
+    "name": "witness-Undo",
+    "module": "FinalObservation.tla",
+    "expect": "violate",
+    "invariant": "NotWitness"
+  },
+  {
+    "name": "witness-RejectBad",
+    "module": "FinalObservation.tla",
+    "expect": "violate",
+    "invariant": "NotWitness"
+  },
+  {
+    "name": "witness-RejectStale",
+    "module": "FinalObservation.tla",
+    "expect": "violate",
+    "invariant": "NotWitness"
+  },
+  {
+    "name": "witness-CrashBefore",
+    "module": "FinalObservation.tla",
+    "expect": "violate",
+    "invariant": "NotWitness"
+  },
+  {
+    "name": "witness-CrashAfter",
+    "module": "FinalObservation.tla",
+    "expect": "violate",
+    "invariant": "NotWitness"
+  },
+  {
+    "name": "witness-RetryPreflight",
+    "module": "FinalObservation.tla",
+    "expect": "violate",
+    "invariant": "NotWitness"
+  },
+  {
+    "name": "witness-RejectReserveError",
+    "module": "FinalObservation.tla",
+    "expect": "violate",
+    "invariant": "NotWitness"
+  }
+]

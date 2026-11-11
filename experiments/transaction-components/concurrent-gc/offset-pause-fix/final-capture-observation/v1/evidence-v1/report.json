@@ -1,0 +1,858 @@
+{
+  "matched": true,
+  "frozen_inputs_unchanged": true,
+  "checks": [
+    {
+      "name": "safe-no-undo",
+      "module": "FinalObservation.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "79",
+        "77",
+        "0"
+      ],
+      "depth": 16,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.5649655945599079,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/safe-no-undo/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/safe-no-undo/states",
+        "-config",
+        "/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/inputs/safe-no-undo.cfg",
+        "/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/inputs/FinalObservation.tla"
+      ],
+      "log_sha256": "5f9b9827ddbe60d168ed43fabedb0cae1f0706308b333cea6134bef4fd8ab514"
+    },
+    {
+      "name": "safe-undo",
+      "module": "FinalObservation.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "79",
+        "77",
+        "0"
+      ],
+      "depth": 16,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.5648524248972535,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/safe-undo/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/safe-undo/states",
+        "-config",
+        "/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/inputs/safe-undo.cfg",
+        "/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/inputs/FinalObservation.tla"
+      ],
+      "log_sha256": "26ad56bffc996e98fcad7c7936d398eed75262250865d3858e72720cb0efc76a"
+    },
+    {
+      "name": "reject-class-1",
+      "module": "FinalObservation.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "9",
+        "9",
+        "0"
+      ],
+      "depth": 5,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.5647999849170446,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/reject-class-1/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/reject-class-1/states",
+        "-config",
+        "/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/inputs/reject-class-1.cfg",
+        "/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/inputs/FinalObservation.tla"
+      ],
+      "log_sha256": "bf3a944e70055849a33f1fb5e79a06f7a1a6906dae5663b0f5ee7437251b81b8"
+    },
+    {
+      "name": "reject-class-2",
+      "module": "FinalObservation.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "16",
+        "16",
+        "0"
+      ],
+      "depth": 6,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.5647702757269144,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/reject-class-2/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/reject-class-2/states",
+        "-config",
+        "/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/inputs/reject-class-2.cfg",
+        "/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/inputs/FinalObservation.tla"
+      ],
+      "log_sha256": "9bd2b6a90aea62a84dc73fed16da7fbce6d093af34e531fe71c63c03f7dbe63d"
+    },
+    {
+      "name": "reject-class-3",
+      "module": "FinalObservation.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "23",
+        "23",
+        "0"
+      ],
+      "depth": 7,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.5648035053163767,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/reject-class-3/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/reject-class-3/states",
+        "-config",
+        "/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/inputs/reject-class-3.cfg",
+        "/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/inputs/FinalObservation.tla"
+      ],
+      "log_sha256": "bbdb9058d413b47ba93b9c03d7aea64f613cbac03d3926d4d5bc21b1fce1412c"
+    },
+    {
+      "name": "reject-class-4",
+      "module": "FinalObservation.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "30",
+        "30",
+        "0"
+      ],
+      "depth": 8,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.5647205952554941,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/reject-class-4/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/reject-class-4/states",
+        "-config",
+        "/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/inputs/reject-class-4.cfg",
+        "/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/inputs/FinalObservation.tla"
+      ],
+      "log_sha256": "38b250de8450841cc0fef3e55bc0c7af708da719efd67ab07520bc7963332ef4"
+    },
+    {
+      "name": "reject-class-5",
+      "module": "FinalObservation.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "37",
+        "37",
+        "0"
+      ],
+      "depth": 9,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.5648090047761798,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/reject-class-5/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/reject-class-5/states",
+        "-config",
+        "/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/inputs/reject-class-5.cfg",
+        "/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/inputs/FinalObservation.tla"
+      ],
+      "log_sha256": "727b58cf597151fa4ca5d40950ff7817e2773cb3321992dff764a0608c39f37f"
+    },
+    {
+      "name": "fault-IgnoreFreshness",
+      "module": "FinalObservation.tla",
+      "expect": "violate",
+      "invariant": "SafeReuse",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "9",
+        "9",
+        "4"
+      ],
+      "depth": 4,
+      "violations": [
+        "SafeReuse"
+      ],
+      "errors": [
+        "Invariant SafeReuse is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Observe line 18, col 12 to line 19, col 69 of module FinalObservation",
+        "Change line 48, col 11 to line 49, col 48 of module FinalObservation",
+        "Gate line 20, col 9 to line 26, col 27 of module FinalObservation"
+      ],
+      "seconds": 0.5646024346351624,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/fault-IgnoreFreshness/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/fault-IgnoreFreshness/states",
+        "-config",
+        "/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/inputs/fault-IgnoreFreshness.cfg",
+        "/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/inputs/FinalObservation.tla"
+      ],
+      "log_sha256": "43580d33f7163f46196636f09f9af0db23e36e737055520f07e4e22b3b6fa733"
+    },
+    {
+      "name": "fault-PartialFacts",
+      "module": "FinalObservation.tla",
+      "expect": "violate",
+      "invariant": "SafeReuse",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "13",
+        "13",
+        "6"
+      ],
+      "depth": 5,
+      "violations": [
+        "SafeReuse"
+      ],
+      "errors": [
+        "Invariant SafeReuse is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Observe line 18, col 12 to line 19, col 69 of module FinalObservation",
+        "Gate line 20, col 9 to line 26, col 27 of module FinalObservation",
+        "Gate line 20, col 9 to line 26, col 27 of module FinalObservation",
+        "Finish line 27, col 11 to line 31, col 42 of module FinalObservation"
+      ],
+      "seconds": 0.5647555552423,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/fault-PartialFacts/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/fault-PartialFacts/states",
+        "-config",
+        "/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/inputs/fault-PartialFacts.cfg",
+        "/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/inputs/FinalObservation.tla"
+      ],
+      "log_sha256": "8edb98ce272fbc093370d9bc04332c2bd0b1a00765a9f5cba505caf5bb7d6ca7"
+    },
+    {
+      "name": "fault-SkipObjectGate",
+      "module": "FinalObservation.tla",
+      "expect": "violate",
+      "invariant": "SafeReuse",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "33",
+        "33",
+        "6"
+      ],
+      "depth": 8,
+      "violations": [
+        "SafeReuse"
+      ],
+      "errors": [
+        "Invariant SafeReuse is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Observe line 18, col 12 to line 19, col 69 of module FinalObservation",
+        "Gate line 20, col 9 to line 26, col 27 of module FinalObservation",
+        "Gate line 20, col 9 to line 26, col 27 of module FinalObservation",
+        "Gate line 20, col 9 to line 26, col 27 of module FinalObservation",
+        "Gate line 20, col 9 to line 26, col 27 of module FinalObservation",
+        "Gate line 20, col 9 to line 26, col 27 of module FinalObservation",
+        "Finish line 27, col 11 to line 31, col 42 of module FinalObservation"
+      ],
+      "seconds": 0.5647825552150607,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/fault-SkipObjectGate/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/fault-SkipObjectGate/states",
+        "-config",
+        "/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/inputs/fault-SkipObjectGate.cfg",
+        "/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/inputs/FinalObservation.tla"
+      ],
+      "log_sha256": "765c780185c4e6920e44b4e2efa22f6029da3633e4897bf07eed10b46c442244"
+    },
+    {
+      "name": "fault-SkipUndo",
+      "module": "FinalObservation.tla",
+      "expect": "violate",
+      "invariant": "SafeReuse",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "59",
+        "57",
+        "5"
+      ],
+      "depth": 12,
+      "violations": [
+        "SafeReuse"
+      ],
+      "errors": [
+        "Invariant SafeReuse is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Observe line 18, col 12 to line 19, col 69 of module FinalObservation",
+        "Gate line 20, col 9 to line 26, col 27 of module FinalObservation",
+        "Gate line 20, col 9 to line 26, col 27 of module FinalObservation",
+        "Gate line 20, col 9 to line 26, col 27 of module FinalObservation",
+        "Gate line 20, col 9 to line 26, col 27 of module FinalObservation",
+        "Gate line 20, col 9 to line 26, col 27 of module FinalObservation",
+        "Finish line 27, col 11 to line 31, col 42 of module FinalObservation",
+        "Use line 32, col 8 to line 36, col 42 of module FinalObservation",
+        "Use line 32, col 8 to line 36, col 42 of module FinalObservation",
+        "Use line 32, col 8 to line 36, col 42 of module FinalObservation",
+        "Reserve line 37, col 12 to line 41, col 42 of module FinalObservation"
+      ],
+      "seconds": 0.5648007253184915,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/fault-SkipUndo/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/fault-SkipUndo/states",
+        "-config",
+        "/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/inputs/fault-SkipUndo.cfg",
+        "/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/inputs/FinalObservation.tla"
+      ],
+      "log_sha256": "a6eaa9d69de3968b593f70d222c58b76c5c5fc000b0da7379ceab1c5a3d1a063"
+    },
+    {
+      "name": "fault-ReuseAfterReserve",
+      "module": "FinalObservation.tla",
+      "expect": "violate",
+      "invariant": "SafeReuse",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "9",
+        "9",
+        "4"
+      ],
+      "depth": 4,
+      "violations": [
+        "SafeReuse"
+      ],
+      "errors": [
+        "Invariant SafeReuse is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Observe line 18, col 12 to line 19, col 69 of module FinalObservation",
+        "Change line 48, col 11 to line 49, col 48 of module FinalObservation",
+        "Gate line 20, col 9 to line 26, col 27 of module FinalObservation"
+      ],
+      "seconds": 0.5648750653490424,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/fault-ReuseAfterReserve/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/fault-ReuseAfterReserve/states",
+        "-config",
+        "/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/inputs/fault-ReuseAfterReserve.cfg",
+        "/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/inputs/FinalObservation.tla"
+      ],
+      "log_sha256": "77e62887f5a0d34c4ec9c175c56d4d14fecf1e43b7d834ec0f2300f1176ae77a"
+    },
+    {
+      "name": "witness-Reuse",
+      "module": "FinalObservation.tla",
+      "expect": "violate",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "76",
+        "74",
+        "3"
+      ],
+      "depth": 15,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Observe line 18, col 12 to line 19, col 69 of module FinalObservation",
+        "Gate line 20, col 9 to line 26, col 27 of module FinalObservation",
+        "Gate line 20, col 9 to line 26, col 27 of module FinalObservation",
+        "Gate line 20, col 9 to line 26, col 27 of module FinalObservation",
+        "Gate line 20, col 9 to line 26, col 27 of module FinalObservation",
+        "Gate line 20, col 9 to line 26, col 27 of module FinalObservation",
+        "Finish line 27, col 11 to line 31, col 42 of module FinalObservation",
+        "Use line 32, col 8 to line 36, col 42 of module FinalObservation",
+        "Use line 32, col 8 to line 36, col 42 of module FinalObservation",
+        "Use line 32, col 8 to line 36, col 42 of module FinalObservation",
+        "Reserve line 37, col 12 to line 41, col 42 of module FinalObservation",
+        "Write line 42, col 10 to line 45, col 22 of module FinalObservation",
+        "Seal line 46, col 9 to line 46, col 74 of module FinalObservation",
+        "Retire line 47, col 11 to line 47, col 77 of module FinalObservation"
+      ],
+      "seconds": 0.5648333951830864,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/witness-Reuse/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/witness-Reuse/states",
+        "-config",
+        "/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/inputs/witness-Reuse.cfg",
+        "/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/inputs/FinalObservation.tla"
+      ],
+      "log_sha256": "beab568bcbd065641b9f39d61aab5d03cb5fb50fdb50b61d2805ef02aaa2aacd"
+    },
+    {
+      "name": "witness-Undo",
+      "module": "FinalObservation.tla",
+      "expect": "violate",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "76",
+        "74",
+        "3"
+      ],
+      "depth": 15,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Observe line 18, col 12 to line 19, col 69 of module FinalObservation",
+        "Gate line 20, col 9 to line 26, col 27 of module FinalObservation",
+        "Gate line 20, col 9 to line 26, col 27 of module FinalObservation",
+        "Gate line 20, col 9 to line 26, col 27 of module FinalObservation",
+        "Gate line 20, col 9 to line 26, col 27 of module FinalObservation",
+        "Gate line 20, col 9 to line 26, col 27 of module FinalObservation",
+        "Finish line 27, col 11 to line 31, col 42 of module FinalObservation",
+        "Use line 32, col 8 to line 36, col 42 of module FinalObservation",
+        "Use line 32, col 8 to line 36, col 42 of module FinalObservation",
+        "Use line 32, col 8 to line 36, col 42 of module FinalObservation",
+        "Reserve line 37, col 12 to line 41, col 42 of module FinalObservation",
+        "Write line 42, col 10 to line 45, col 22 of module FinalObservation",
+        "Seal line 46, col 9 to line 46, col 74 of module FinalObservation",
+        "Retire line 47, col 11 to line 47, col 77 of module FinalObservation"
+      ],
+      "seconds": 0.5648233061656356,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/witness-Undo/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/witness-Undo/states",
+        "-config",
+        "/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/inputs/witness-Undo.cfg",
+        "/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/inputs/FinalObservation.tla"
+      ],
+      "log_sha256": "c0dd3dd05c052728e1a6950f6a6b47654dee1d8a6aae808f81c46ef17998ef2e"
+    },
+    {
+      "name": "witness-RejectBad",
+      "module": "FinalObservation.tla",
+      "expect": "violate",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "6",
+        "6",
+        "2"
+      ],
+      "depth": 4,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Observe line 18, col 12 to line 19, col 69 of module FinalObservation",
+        "Gate line 20, col 9 to line 26, col 27 of module FinalObservation",
+        "Gate line 20, col 9 to line 26, col 27 of module FinalObservation"
+      ],
+      "seconds": 0.5646663755178452,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/witness-RejectBad/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/witness-RejectBad/states",
+        "-config",
+        "/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/inputs/witness-RejectBad.cfg",
+        "/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/inputs/FinalObservation.tla"
+      ],
+      "log_sha256": "6a0a5fe787f52fce448b7945450cbca594f916a416f5d461d98659b515d981cb"
+    },
+    {
+      "name": "witness-RejectStale",
+      "module": "FinalObservation.tla",
+      "expect": "violate",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "9",
+        "9",
+        "4"
+      ],
+      "depth": 4,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Observe line 18, col 12 to line 19, col 69 of module FinalObservation",
+        "Change line 48, col 11 to line 49, col 48 of module FinalObservation",
+        "Gate line 20, col 9 to line 26, col 27 of module FinalObservation"
+      ],
+      "seconds": 0.5644825752824545,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/witness-RejectStale/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/witness-RejectStale/states",
+        "-config",
+        "/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/inputs/witness-RejectStale.cfg",
+        "/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/inputs/FinalObservation.tla"
+      ],
+      "log_sha256": "d3cd816767acede72b0ea1ca0ce508719fe2dfd9fb36a003da003274669029f6"
+    },
+    {
+      "name": "witness-CrashBefore",
+      "module": "FinalObservation.tla",
+      "expect": "violate",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "11",
+        "11",
+        "5"
+      ],
+      "depth": 4,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Observe line 18, col 12 to line 19, col 69 of module FinalObservation",
+        "Crash line 50, col 10 to line 52, col 37 of module FinalObservation",
+        "Recover line 53, col 12 to line 54, col 52 of module FinalObservation"
+      ],
+      "seconds": 0.5648310650140047,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/witness-CrashBefore/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/witness-CrashBefore/states",
+        "-config",
+        "/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/inputs/witness-CrashBefore.cfg",
+        "/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/inputs/FinalObservation.tla"
+      ],
+      "log_sha256": "6b2970175e17667e92e5eeb27f67167f1865fbceaa084c6df38d55a2c9c93e09"
+    },
+    {
+      "name": "witness-CrashAfter",
+      "module": "FinalObservation.tla",
+      "expect": "violate",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "79",
+        "77",
+        "1"
+      ],
+      "depth": 16,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Observe line 18, col 12 to line 19, col 69 of module FinalObservation",
+        "Gate line 20, col 9 to line 26, col 27 of module FinalObservation",
+        "Gate line 20, col 9 to line 26, col 27 of module FinalObservation",
+        "Gate line 20, col 9 to line 26, col 27 of module FinalObservation",
+        "Gate line 20, col 9 to line 26, col 27 of module FinalObservation",
+        "Gate line 20, col 9 to line 26, col 27 of module FinalObservation",
+        "Finish line 27, col 11 to line 31, col 42 of module FinalObservation",
+        "Use line 32, col 8 to line 36, col 42 of module FinalObservation",
+        "Use line 32, col 8 to line 36, col 42 of module FinalObservation",
+        "Use line 32, col 8 to line 36, col 42 of module FinalObservation",
+        "Reserve line 37, col 12 to line 41, col 42 of module FinalObservation",
+        "Write line 42, col 10 to line 45, col 22 of module FinalObservation",
+        "Seal line 46, col 9 to line 46, col 74 of module FinalObservation",
+        "Crash line 50, col 10 to line 52, col 37 of module FinalObservation",
+        "Recover line 53, col 12 to line 54, col 52 of module FinalObservation"
+      ],
+      "seconds": 0.5647808955982327,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/witness-CrashAfter/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/witness-CrashAfter/states",
+        "-config",
+        "/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/inputs/witness-CrashAfter.cfg",
+        "/tmp/wasmtime-final-observation-model-20261111-v1/evidence-v1/inputs/FinalObservation.tla"
+      ],
+      "log_sha256": "7f8415e9cd024276e34e5b24c8ef1cfc9891d0dabd19767cb6265e164aa5de96"
+    }
+  ]
+}

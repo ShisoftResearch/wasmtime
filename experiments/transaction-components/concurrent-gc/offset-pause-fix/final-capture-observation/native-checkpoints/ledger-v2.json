@@ -1,0 +1,70 @@
+{
+  "schema_version": 1,
+  "status": "KNOWN_FAIL",
+  "candidate_full_suite_qualification": "FAILED; not green",
+  "raw_report_path": "/tmp/wasmtime-final-capture-full12-v2/report.json",
+  "raw_report_head": "6e3a9cd8c637fa970601e687e76f4ce8ffe2e007",
+  "raw_report_status": "failed",
+  "candidate_root": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-final-capture-2026-11-11",
+  "created_utc_from_raw_report": "2026-11-11T15:11:36.528538+00:00",
+  "completed_utc_from_raw_report": "2026-11-11T15:22:59.749891+00:00",
+  "source_inputs_sha256": "a62207ccad598c49580640f7d61d2aeb8b5a3810b3f67d2f703fcdc6e96d1913",
+  "source_input_entries": 2735,
+  "input_scope_verbatim": "All git-visible workspace Rust sources, Cargo.toml/Cargo.lock, and .py/.jsonl files under tests/transaction_gc_scan_oracle; deleted files are null. Includes both compiled-in adapter fixture sets and Python oracle dependencies, not unrelated JSON evidence or a complete dependency/toolchain manifest.",
+  "source_unchanged_all_profiles": true,
+  "all24_before_after_manifests_byte_equal_initial": true,
+  "full_unfiltered_profiles": 12,
+  "profile_status_counts": {
+    "failed": 2,
+    "passed": 10
+  },
+  "aggregate_test_executions": {
+    "passed": 28742,
+    "failed": 2,
+    "ignored": 253,
+    "filtered_out": 0
+  },
+  "unique_failed_names": 2,
+  "failure_observations": 2,
+  "failures": [
+    {
+      "profile": "parallel-without-reference",
+      "test": "runtime::transaction::durable_gc_integration_tests::durable_gc_public_prepublication_capture_restarts_after_reopen",
+      "owner": "Parent coordinates owning lane",
+      "failure_kind": "one-slice collection failed to finish; parent diagnosis pending",
+      "verification_status": "KNOWN_FAIL in full12-v2",
+      "repair_status": "no repair or subsequent native pass claimed",
+      "raw_log": "/tmp/wasmtime-final-capture-full12-v2/logs/parallel-without-reference.log",
+      "raw_failure_body": "Error: one-slice collection failed to finish"
+    },
+    {
+      "profile": "moving-reference-mvcc",
+      "test": "runtime::transaction::tests::mvcc_serializable_disjoint_writers_overlap_terminal_publication",
+      "owner": "Parent coordinates owning lane",
+      "failure_kind": "cold writer restoration requires idle nonquarantined cohort; parent diagnosis pending",
+      "verification_status": "KNOWN_FAIL in full12-v2",
+      "repair_status": "no repair or subsequent native pass claimed",
+      "raw_log": "/tmp/wasmtime-final-capture-full12-v2/logs/moving-reference-mvcc.log",
+      "raw_failure_body": "thread 'runtime::transaction::tests::mvcc_serializable_disjoint_writers_overlap_terminal_publication' (3335177) panicked at crates/wasmtime/src/runtime/store.rs:1246:53:\ncalled `Result::unwrap()` on an `Err` value: cold writer restoration requires idle nonquarantined cohort"
+    }
+  ],
+  "v1_failure_reconciliation": {
+    "prior_observations": 49,
+    "exact_profile_and_name_v2_ok": 49,
+    "absent_or_nonpassing": 0,
+    "evidence": "v1-to-v2-native-observations.csv",
+    "scope": "49 exact test observations passed; full12-v2 still failed two different tests."
+  },
+  "artifact_count": 39,
+  "raw_report_sha256": "9f69572023696dbd9bc4b7c82c225aa7e3a7926e4612d12a7710cdabca55aa5e",
+  "artifacts_index": "artifacts-v2.json",
+  "profile_counts": "full12-v2-profile-counts.csv",
+  "failure_ledger": "full12-v2-failure-observations.csv",
+  "scope_notes": [
+    "Original report, all12 logs, initial and24 pre/post inventories plus progress preserved byte-for-byte; raw HEAD and timestamps unchanged.",
+    "Source-unchanged applies to captured run inputs, not later source changes or external dependencies.",
+    "Ten profiles passed and two failed. Neither49 prior repaired observations nor a successful compilation makes this checkpoint green.",
+    "Compile-v1/v2 logs and full12-v1 evidence remain in their separate original archive and ledgers.",
+    "No Cargo, native/source/oracle/runner edits or remote execution performed for this archive."
+  ]
+}

@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "status": "PASSED",
+  "candidate_full_suite_qualification": "PASSED; all12 full regular --lib profiles unfiltered",
+  "raw_report_path": "/tmp/wasmtime-final-capture-full12-v3/report.json",
+  "raw_report_head": "6e3a9cd8c637fa970601e687e76f4ce8ffe2e007",
+  "raw_report_status": "passed",
+  "candidate_root": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-final-capture-2026-11-11",
+  "created_utc_from_raw_report": "2026-11-11T15:27:14.542691+00:00",
+  "completed_utc_from_raw_report": "2026-11-11T15:39:48.810014+00:00",
+  "source_inputs_sha256": "7cf381bd4548643e41231f01f13ea776cf145a773b7bc534450a0f519246ddd3",
+  "source_input_entries": 2736,
+  "input_scope_verbatim": "All git-visible workspace Rust sources, Cargo.toml/Cargo.lock, and .py/.jsonl files under tests/transaction_gc_scan_oracle; deleted files are null. Includes both compiled-in adapter fixture sets and Python oracle dependencies, not unrelated JSON evidence or a complete dependency/toolchain manifest.",
+  "source_unchanged_all_profiles": true,
+  "all24_before_after_manifests_byte_equal_initial": true,
+  "full_unfiltered_profiles": 12,
+  "aggregate_test_executions": {
+    "passed": 28792,
+    "failed": 0,
+    "ignored": 253,
+    "filtered_out": 0
+  },
+  "artifact_count": 39,
+  "raw_report_sha256": "60aba6156e3f73ad10ad9a5a0f93cde335d5626589d555c51d7437c9c8ffe766",
+  "source_commit": "fabbd9be5ff652cb6cb39999f14ce5a233c1ffbb",
+  "source_commit_mapping": "commit-input-match-v3.json; all2736 Git blobs and working files independently SHA256-equal to captured inputs",
+  "artifacts_index": "artifacts-v3.json",
+  "profile_counts": "full12-v3-profile-counts.csv",
+  "prior_failed_observations": {
+    "v1": 49,
+    "v2": 2,
+    "exact_profile_and_name_v3_ok": 51,
+    "absent_or_nonpassing": 0,
+    "evidence": "v1-v2-to-v3-native-observations.csv"
+  },
+  "parent_receipts_without_saved_raw_logs": {
+    "python_checks": {
+      "benchmark": 39,
+      "qualifier": 13,
+      "scan_oracle": 35,
+      "total_passed": 87
+    },
+    "format_check": "passed",
+    "scope": "Actual parent tool receipts, separate from native counts; no synthetic raw logs."
+  },
+  "scope_notes": [
+    "Raw report retains original6e3a9cd8c637fa970601e687e76f4ce8ffe2e007 HEAD and exact timestamps/paths; subsequentfabbd9be5f commit is separately mapped, not substituted into report.",
+    "V1 and v2 remain failed historical checkpoints with unchanged raw evidence/ledgers.",
+    "Passing executions are not distinct tests;253 ignored entries were not executed.",
+    "Captured native inputs are not a complete external dependency/toolchain or whole Git-visible source freeze.",
+    "Functional qualification is not an isolated pause, Optane benchmark, DAX instruction-PC or power-loss durability result.",
+    "No Cargo, native/source/oracle/runner edits or remote execution performed for this archive."
+  ]
+}

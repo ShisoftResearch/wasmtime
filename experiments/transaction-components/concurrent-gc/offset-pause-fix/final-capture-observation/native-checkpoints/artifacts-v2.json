@@ -1,0 +1,318 @@
+{
+  "schema_version": 1,
+  "compression": "gzip level6 mtime0; decompression verified byte-for-byte",
+  "artifacts": [
+    {
+      "source_path": "/tmp/wasmtime-final-capture-full12-v2/report.json",
+      "archive_path": "raw/full12-v2/report.json.gz",
+      "raw_bytes": 3708137,
+      "raw_sha256": "9f69572023696dbd9bc4b7c82c225aa7e3a7926e4612d12a7710cdabca55aa5e",
+      "gzip_bytes": 568926,
+      "gzip_sha256": "e33246b3643e5cae61a80618d83579821539233fb9f641b2bfbd40ef9612a5bf"
+    },
+    {
+      "source_path": "/tmp/wasmtime-final-capture-full12-v2/inputs.json",
+      "archive_path": "raw/full12-v2/inputs.json.gz",
+      "raw_bytes": 334395,
+      "raw_sha256": "a62207ccad598c49580640f7d61d2aeb8b5a3810b3f67d2f703fcdc6e96d1913",
+      "gzip_bytes": 129897,
+      "gzip_sha256": "da40bdeeb66d1dd822ec6eddb43f512b5cc076c5cd218e8fb19be719557e9cad"
+    },
+    {
+      "source_path": "/tmp/wasmtime-final-capture-full12-v2/logs/parallel-without-reference.log",
+      "archive_path": "raw/full12-v2/logs/parallel-without-reference.log.gz",
+      "raw_bytes": 316439,
+      "raw_sha256": "c856f614b5165ac76af2fe7a3f566dacff76d02404f10bdf73a798dab6d166a5",
+      "gzip_bytes": 50989,
+      "gzip_sha256": "deb825e1bbb72a50eddc507ca6986d12dbf57a1e8b7fbe53394fb2b7b66da36d"
+    },
+    {
+      "source_path": "/tmp/wasmtime-final-capture-full12-v2/parallel-without-reference.inputs.before.json",
+      "archive_path": "raw/full12-v2/parallel-without-reference.inputs.before.json.gz",
+      "raw_bytes": 334395,
+      "raw_sha256": "a62207ccad598c49580640f7d61d2aeb8b5a3810b3f67d2f703fcdc6e96d1913",
+      "gzip_bytes": 129897,
+      "gzip_sha256": "da40bdeeb66d1dd822ec6eddb43f512b5cc076c5cd218e8fb19be719557e9cad"
+    },
+    {
+      "source_path": "/tmp/wasmtime-final-capture-full12-v2/parallel-without-reference.inputs.after.json",
+      "archive_path": "raw/full12-v2/parallel-without-reference.inputs.after.json.gz",
+      "raw_bytes": 334395,
+      "raw_sha256": "a62207ccad598c49580640f7d61d2aeb8b5a3810b3f67d2f703fcdc6e96d1913",
+      "gzip_bytes": 129897,
+      "gzip_sha256": "da40bdeeb66d1dd822ec6eddb43f512b5cc076c5cd218e8fb19be719557e9cad"
+    },
+    {
+      "source_path": "/tmp/wasmtime-final-capture-full12-v2/logs/moving-reference-mvcc.log",
+      "archive_path": "raw/full12-v2/logs/moving-reference-mvcc.log.gz",
+      "raw_bytes": 343079,
+      "raw_sha256": "ef23dbcb9de148f8d11dc749a9c9fab3be4f1176f21bb681c2c6068ed659a8ad",
+      "gzip_bytes": 55770,
+      "gzip_sha256": "0df6cc8caf04cba20f168aba7aa30bf02ca283cc40e2dd48f554467bfa4c0e7e"
+    },
+    {
+      "source_path": "/tmp/wasmtime-final-capture-full12-v2/moving-reference-mvcc.inputs.before.json",
+      "archive_path": "raw/full12-v2/moving-reference-mvcc.inputs.before.json.gz",
+      "raw_bytes": 334395,
+      "raw_sha256": "a62207ccad598c49580640f7d61d2aeb8b5a3810b3f67d2f703fcdc6e96d1913",
+      "gzip_bytes": 129897,
+      "gzip_sha256": "da40bdeeb66d1dd822ec6eddb43f512b5cc076c5cd218e8fb19be719557e9cad"
+    },
+    {
+      "source_path": "/tmp/wasmtime-final-capture-full12-v2/moving-reference-mvcc.inputs.after.json",
+      "archive_path": "raw/full12-v2/moving-reference-mvcc.inputs.after.json.gz",
+      "raw_bytes": 334395,
+      "raw_sha256": "a62207ccad598c49580640f7d61d2aeb8b5a3810b3f67d2f703fcdc6e96d1913",
+      "gzip_bytes": 129897,
+      "gzip_sha256": "da40bdeeb66d1dd822ec6eddb43f512b5cc076c5cd218e8fb19be719557e9cad"
+    },
+    {
+      "source_path": "/tmp/wasmtime-final-capture-full12-v2/logs/moving-reference.log",
+      "archive_path": "raw/full12-v2/logs/moving-reference.log.gz",
+      "raw_bytes": 325666,
+      "raw_sha256": "2ee0c4fcd708f2a016bd1103d58513c222c7480f61b58bcf9eae72c0eb0d09c2",
+      "gzip_bytes": 52694,
+      "gzip_sha256": "4182f344aa290f004a3d73f58f9053a0a0cf648571dc469cc77c531a3a8eb7d6"
+    },
+    {
+      "source_path": "/tmp/wasmtime-final-capture-full12-v2/moving-reference.inputs.before.json",
+      "archive_path": "raw/full12-v2/moving-reference.inputs.before.json.gz",
+      "raw_bytes": 334395,
+      "raw_sha256": "a62207ccad598c49580640f7d61d2aeb8b5a3810b3f67d2f703fcdc6e96d1913",
+      "gzip_bytes": 129897,
+      "gzip_sha256": "da40bdeeb66d1dd822ec6eddb43f512b5cc076c5cd218e8fb19be719557e9cad"
+    },
+    {
+      "source_path": "/tmp/wasmtime-final-capture-full12-v2/moving-reference.inputs.after.json",
+      "archive_path": "raw/full12-v2/moving-reference.inputs.after.json.gz",
+      "raw_bytes": 334395,
+      "raw_sha256": "a62207ccad598c49580640f7d61d2aeb8b5a3810b3f67d2f703fcdc6e96d1913",
+      "gzip_bytes": 129897,
+      "gzip_sha256": "da40bdeeb66d1dd822ec6eddb43f512b5cc076c5cd218e8fb19be719557e9cad"
+    },
+    {
+      "source_path": "/tmp/wasmtime-final-capture-full12-v2/logs/all-offset-mvcc.log",
+      "archive_path": "raw/full12-v2/logs/all-offset-mvcc.log.gz",
+      "raw_bytes": 337579,
+      "raw_sha256": "5a083bd2a2885e1ebdfc023e635edbc4e8b4fb6d3ef0fba78e05ab29cafcaf3f",
+      "gzip_bytes": 54670,
+      "gzip_sha256": "6e0c36be12760a82cb04aaa520e00df7b22586dbfc0747f7c5c942b68b70325a"
+    },
+    {
+      "source_path": "/tmp/wasmtime-final-capture-full12-v2/all-offset-mvcc.inputs.before.json",
+      "archive_path": "raw/full12-v2/all-offset-mvcc.inputs.before.json.gz",
+      "raw_bytes": 334395,
+      "raw_sha256": "a62207ccad598c49580640f7d61d2aeb8b5a3810b3f67d2f703fcdc6e96d1913",
+      "gzip_bytes": 129897,
+      "gzip_sha256": "da40bdeeb66d1dd822ec6eddb43f512b5cc076c5cd218e8fb19be719557e9cad"
+    },
+    {
+      "source_path": "/tmp/wasmtime-final-capture-full12-v2/all-offset-mvcc.inputs.after.json",
+      "archive_path": "raw/full12-v2/all-offset-mvcc.inputs.after.json.gz",
+      "raw_bytes": 334395,
+      "raw_sha256": "a62207ccad598c49580640f7d61d2aeb8b5a3810b3f67d2f703fcdc6e96d1913",
+      "gzip_bytes": 129897,
+      "gzip_sha256": "da40bdeeb66d1dd822ec6eddb43f512b5cc076c5cd218e8fb19be719557e9cad"
+    },
+    {
+      "source_path": "/tmp/wasmtime-final-capture-full12-v2/logs/all-offset.log",
+      "archive_path": "raw/full12-v2/logs/all-offset.log.gz",
+      "raw_bytes": 320334,
+      "raw_sha256": "4a0461fb20d31a2e56abc52f73bac971c28939eee5645d5a4bf88cbdbc9461a1",
+      "gzip_bytes": 51718,
+      "gzip_sha256": "39617a28c5e83ab997a3123a2997229f4128540e5bdbfa2ff98341fb2b5e24bb"
+    },
+    {
+      "source_path": "/tmp/wasmtime-final-capture-full12-v2/all-offset.inputs.before.json",
+      "archive_path": "raw/full12-v2/all-offset.inputs.before.json.gz",
+      "raw_bytes": 334395,
+      "raw_sha256": "a62207ccad598c49580640f7d61d2aeb8b5a3810b3f67d2f703fcdc6e96d1913",
+      "gzip_bytes": 129897,
+      "gzip_sha256": "da40bdeeb66d1dd822ec6eddb43f512b5cc076c5cd218e8fb19be719557e9cad"
+    },
+    {
+      "source_path": "/tmp/wasmtime-final-capture-full12-v2/all-offset.inputs.after.json",
+      "archive_path": "raw/full12-v2/all-offset.inputs.after.json.gz",
+      "raw_bytes": 334395,
+      "raw_sha256": "a62207ccad598c49580640f7d61d2aeb8b5a3810b3f67d2f703fcdc6e96d1913",
+      "gzip_bytes": 129897,
+      "gzip_sha256": "da40bdeeb66d1dd822ec6eddb43f512b5cc076c5cd218e8fb19be719557e9cad"
+    },
+    {
+      "source_path": "/tmp/wasmtime-final-capture-full12-v2/logs/all-table-mvcc.log",
+      "archive_path": "raw/full12-v2/logs/all-table-mvcc.log.gz",
+      "raw_bytes": 319469,
+      "raw_sha256": "3d1052ac605dbb66e5d9f60c0dab288fafe44facafc88156b0b0f3a212c25076",
+      "gzip_bytes": 51719,
+      "gzip_sha256": "2f9cb073c68d4fb28c9982a2848e72dd85e2a32778963a3cb519508a32ab65b4"
+    },
+    {
+      "source_path": "/tmp/wasmtime-final-capture-full12-v2/all-table-mvcc.inputs.before.json",
+      "archive_path": "raw/full12-v2/all-table-mvcc.inputs.before.json.gz",
+      "raw_bytes": 334395,
+      "raw_sha256": "a62207ccad598c49580640f7d61d2aeb8b5a3810b3f67d2f703fcdc6e96d1913",
+      "gzip_bytes": 129897,
+      "gzip_sha256": "da40bdeeb66d1dd822ec6eddb43f512b5cc076c5cd218e8fb19be719557e9cad"
+    },
+    {
+      "source_path": "/tmp/wasmtime-final-capture-full12-v2/all-table-mvcc.inputs.after.json",
+      "archive_path": "raw/full12-v2/all-table-mvcc.inputs.after.json.gz",
+      "raw_bytes": 334395,
+      "raw_sha256": "a62207ccad598c49580640f7d61d2aeb8b5a3810b3f67d2f703fcdc6e96d1913",
+      "gzip_bytes": 129897,
+      "gzip_sha256": "da40bdeeb66d1dd822ec6eddb43f512b5cc076c5cd218e8fb19be719557e9cad"
+    },
+    {
+      "source_path": "/tmp/wasmtime-final-capture-full12-v2/logs/all-table.log",
+      "archive_path": "raw/full12-v2/logs/all-table.log.gz",
+      "raw_bytes": 302860,
+      "raw_sha256": "6e9662181cc84b128edc304322b9b1ea00b54927ae5bf978299a7f33d66ee184",
+      "gzip_bytes": 48921,
+      "gzip_sha256": "97bf1d97e22083c06e1a97198f04d0bf2e0dc5c12d1c8737cb5997c480489130"
+    },
+    {
+      "source_path": "/tmp/wasmtime-final-capture-full12-v2/all-table.inputs.before.json",
+      "archive_path": "raw/full12-v2/all-table.inputs.before.json.gz",
+      "raw_bytes": 334395,
+      "raw_sha256": "a62207ccad598c49580640f7d61d2aeb8b5a3810b3f67d2f703fcdc6e96d1913",
+      "gzip_bytes": 129897,
+      "gzip_sha256": "da40bdeeb66d1dd822ec6eddb43f512b5cc076c5cd218e8fb19be719557e9cad"
+    },
+    {
+      "source_path": "/tmp/wasmtime-final-capture-full12-v2/all-table.inputs.after.json",
+      "archive_path": "raw/full12-v2/all-table.inputs.after.json.gz",
+      "raw_bytes": 334395,
+      "raw_sha256": "a62207ccad598c49580640f7d61d2aeb8b5a3810b3f67d2f703fcdc6e96d1913",
+      "gzip_bytes": 129897,
+      "gzip_sha256": "da40bdeeb66d1dd822ec6eddb43f512b5cc076c5cd218e8fb19be719557e9cad"
+    },
+    {
+      "source_path": "/tmp/wasmtime-final-capture-full12-v2/logs/reference-offset.log",
+      "archive_path": "raw/full12-v2/logs/reference-offset.log.gz",
+      "raw_bytes": 315284,
+      "raw_sha256": "a234b87301689bf3bc8e990a93a9ca8892975eafa7587644b0775000d7b78d3e",
+      "gzip_bytes": 50831,
+      "gzip_sha256": "f2d0402ba2a546b6fe39cf2df57789130c993274285e990b77d444498b66dd8b"
+    },
+    {
+      "source_path": "/tmp/wasmtime-final-capture-full12-v2/reference-offset.inputs.before.json",
+      "archive_path": "raw/full12-v2/reference-offset.inputs.before.json.gz",
+      "raw_bytes": 334395,
+      "raw_sha256": "a62207ccad598c49580640f7d61d2aeb8b5a3810b3f67d2f703fcdc6e96d1913",
+      "gzip_bytes": 129897,
+      "gzip_sha256": "da40bdeeb66d1dd822ec6eddb43f512b5cc076c5cd218e8fb19be719557e9cad"
+    },
+    {
+      "source_path": "/tmp/wasmtime-final-capture-full12-v2/reference-offset.inputs.after.json",
+      "archive_path": "raw/full12-v2/reference-offset.inputs.after.json.gz",
+      "raw_bytes": 334395,
+      "raw_sha256": "a62207ccad598c49580640f7d61d2aeb8b5a3810b3f67d2f703fcdc6e96d1913",
+      "gzip_bytes": 129897,
+      "gzip_sha256": "da40bdeeb66d1dd822ec6eddb43f512b5cc076c5cd218e8fb19be719557e9cad"
+    },
+    {
+      "source_path": "/tmp/wasmtime-final-capture-full12-v2/logs/reference-offset-mvcc.log",
+      "archive_path": "raw/full12-v2/logs/reference-offset-mvcc.log.gz",
+      "raw_bytes": 332847,
+      "raw_sha256": "a89dcbc83fc6f0c901129f39e4a4da5f9820dce45081bfbdbde1d1a44e6777e4",
+      "gzip_bytes": 53875,
+      "gzip_sha256": "5317b570759a9aeeba420af3d60770c7bd160e3885383ed7fde5f1adab3218ca"
+    },
+    {
+      "source_path": "/tmp/wasmtime-final-capture-full12-v2/reference-offset-mvcc.inputs.before.json",
+      "archive_path": "raw/full12-v2/reference-offset-mvcc.inputs.before.json.gz",
+      "raw_bytes": 334395,
+      "raw_sha256": "a62207ccad598c49580640f7d61d2aeb8b5a3810b3f67d2f703fcdc6e96d1913",
+      "gzip_bytes": 129897,
+      "gzip_sha256": "da40bdeeb66d1dd822ec6eddb43f512b5cc076c5cd218e8fb19be719557e9cad"
+    },
+    {
+      "source_path": "/tmp/wasmtime-final-capture-full12-v2/reference-offset-mvcc.inputs.after.json",
+      "archive_path": "raw/full12-v2/reference-offset-mvcc.inputs.after.json.gz",
+      "raw_bytes": 334395,
+      "raw_sha256": "a62207ccad598c49580640f7d61d2aeb8b5a3810b3f67d2f703fcdc6e96d1913",
+      "gzip_bytes": 129897,
+      "gzip_sha256": "da40bdeeb66d1dd822ec6eddb43f512b5cc076c5cd218e8fb19be719557e9cad"
+    },
+    {
+      "source_path": "/tmp/wasmtime-final-capture-full12-v2/logs/reference-table.log",
+      "archive_path": "raw/full12-v2/logs/reference-table.log.gz",
+      "raw_bytes": 297915,
+      "raw_sha256": "f58608ffb40aa2cf8f0ba7bbd6f4b76c0536d19d62fb7ccfeb88dae32179f570",
+      "gzip_bytes": 48111,
+      "gzip_sha256": "458ef3ca0fb39f24ab738fb9727ab5291fcde80a037430cefbb6ac16aa65b218"
+    },
+    {
+      "source_path": "/tmp/wasmtime-final-capture-full12-v2/reference-table.inputs.before.json",
+      "archive_path": "raw/full12-v2/reference-table.inputs.before.json.gz",
+      "raw_bytes": 334395,
+      "raw_sha256": "a62207ccad598c49580640f7d61d2aeb8b5a3810b3f67d2f703fcdc6e96d1913",
+      "gzip_bytes": 129897,
+      "gzip_sha256": "da40bdeeb66d1dd822ec6eddb43f512b5cc076c5cd218e8fb19be719557e9cad"
+    },
+    {
+      "source_path": "/tmp/wasmtime-final-capture-full12-v2/reference-table.inputs.after.json",
+      "archive_path": "raw/full12-v2/reference-table.inputs.after.json.gz",
+      "raw_bytes": 334395,
+      "raw_sha256": "a62207ccad598c49580640f7d61d2aeb8b5a3810b3f67d2f703fcdc6e96d1913",
+      "gzip_bytes": 129897,
+      "gzip_sha256": "da40bdeeb66d1dd822ec6eddb43f512b5cc076c5cd218e8fb19be719557e9cad"
+    },
+    {
+      "source_path": "/tmp/wasmtime-final-capture-full12-v2/logs/reference-table-mvcc.log",
+      "archive_path": "raw/full12-v2/logs/reference-table-mvcc.log.gz",
+      "raw_bytes": 314790,
+      "raw_sha256": "a72278df8728686c4f8a9527034a1512bc7734b50f92c2158da46e85aac12b78",
+      "gzip_bytes": 50978,
+      "gzip_sha256": "bb88f4ab97b44d4e8a1078b6b7a31fda4e71ef10b789a25d425611cd22786bd2"
+    },
+    {
+      "source_path": "/tmp/wasmtime-final-capture-full12-v2/reference-table-mvcc.inputs.before.json",
+      "archive_path": "raw/full12-v2/reference-table-mvcc.inputs.before.json.gz",
+      "raw_bytes": 334395,
+      "raw_sha256": "a62207ccad598c49580640f7d61d2aeb8b5a3810b3f67d2f703fcdc6e96d1913",
+      "gzip_bytes": 129897,
+      "gzip_sha256": "da40bdeeb66d1dd822ec6eddb43f512b5cc076c5cd218e8fb19be719557e9cad"
+    },
+    {
+      "source_path": "/tmp/wasmtime-final-capture-full12-v2/reference-table-mvcc.inputs.after.json",
+      "archive_path": "raw/full12-v2/reference-table-mvcc.inputs.after.json.gz",
+      "raw_bytes": 334395,
+      "raw_sha256": "a62207ccad598c49580640f7d61d2aeb8b5a3810b3f67d2f703fcdc6e96d1913",
+      "gzip_bytes": 129897,
+      "gzip_sha256": "da40bdeeb66d1dd822ec6eddb43f512b5cc076c5cd218e8fb19be719557e9cad"
+    },
+    {
+      "source_path": "/tmp/wasmtime-final-capture-full12-v2/logs/retained-without-reference.log",
+      "archive_path": "raw/full12-v2/logs/retained-without-reference.log.gz",
+      "raw_bytes": 297696,
+      "raw_sha256": "b07091e8a2f61845566769fb0e0db1a58d33adc98ef7dbd02216e455fa8f6726",
+      "gzip_bytes": 47947,
+      "gzip_sha256": "95417aa90655d94dcff7212ab3a55f10055a8929b589f744aea178e5b04975ec"
+    },
+    {
+      "source_path": "/tmp/wasmtime-final-capture-full12-v2/retained-without-reference.inputs.before.json",
+      "archive_path": "raw/full12-v2/retained-without-reference.inputs.before.json.gz",
+      "raw_bytes": 334395,
+      "raw_sha256": "a62207ccad598c49580640f7d61d2aeb8b5a3810b3f67d2f703fcdc6e96d1913",
+      "gzip_bytes": 129897,
+      "gzip_sha256": "da40bdeeb66d1dd822ec6eddb43f512b5cc076c5cd218e8fb19be719557e9cad"
+    },
+    {
+      "source_path": "/tmp/wasmtime-final-capture-full12-v2/retained-without-reference.inputs.after.json",
+      "archive_path": "raw/full12-v2/retained-without-reference.inputs.after.json.gz",
+      "raw_bytes": 334395,
+      "raw_sha256": "a62207ccad598c49580640f7d61d2aeb8b5a3810b3f67d2f703fcdc6e96d1913",
+      "gzip_bytes": 129897,
+      "gzip_sha256": "da40bdeeb66d1dd822ec6eddb43f512b5cc076c5cd218e8fb19be719557e9cad"
+    },
+    {
+      "source_path": "/tmp/wasmtime-final-capture-full12-v2-progress.log",
+      "archive_path": "raw/full12-v2/progress.log.gz",
+      "raw_bytes": 1390,
+      "raw_sha256": "a7d7bc55ec807208f9ee92c80a5e2837626032e179b55f11d71b7587eea007c1",
+      "gzip_bytes": 281,
+      "gzip_sha256": "df2c3a9c1bf9f4425b4b56c6e8dc0e387889b19c123b5d412aca1f38a1e0a9e5"
+    }
+  ]
+}

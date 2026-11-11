@@ -1,0 +1,71 @@
+{
+  "status": "repair-source-and-receipts-only; no full12-v3 outcome claimed",
+  "artifacts": [
+    {
+      "source_path": "/tmp/sol-endpoints-fixture-fixes.patch",
+      "archive_path": "raw/repair-proposals/endpoint-fixtures.patch.gz",
+      "raw_sha256": "cf650191c94586f4c15a2af30dc6e69619e6687597f9da4714a8d37aa26c77d2",
+      "raw_bytes": 2545,
+      "gzip_sha256": "29a5652fb48127f64a96e0fdecee46ae91ce632a0947543ba0daa819d8f6750d",
+      "gzip_bytes": 1069
+    },
+    {
+      "source_path": "/tmp/wasmtime-mvcc-disjoint-writer-fixture-order.patch",
+      "archive_path": "raw/repair-proposals/mvcc-fixture-order.patch.gz",
+      "raw_sha256": "7d7ca4e5bc94ee9f3c998324b4346a90a846209a9b40c231f4223de532737f5d",
+      "raw_bytes": 1826,
+      "gzip_sha256": "1fede0c8401d8ee23951c63c0d780d134bb0465a23b9f567bd6b52677e5a3960",
+      "gzip_bytes": 644
+    },
+    {
+      "source_path": "/tmp/gc-shared-poll-helper-v1/proposal.patch",
+      "archive_path": "raw/repair-proposals/shared-poll-helper.patch.gz",
+      "raw_sha256": "29deb2ce0c5c17aa50a8bd7399f91db96b5f526b028cd8c0fba8094093915a86",
+      "raw_bytes": 16879,
+      "gzip_sha256": "e4107dcfb2960a0f48825d4437729ca1df37a2699d3ebfee24b4cfc2bfada70d",
+      "gzip_bytes": 3815
+    },
+    {
+      "source_path": "/tmp/gc-shared-poll-helper-v1/inputs.json",
+      "archive_path": "raw/repair-proposals/shared-poll-inputs.json.gz",
+      "raw_sha256": "fab74d811bab5143ac3caf961a23fca53867670ca8ad4a4e8f34f08b0236f52a",
+      "raw_bytes": 1642,
+      "gzip_sha256": "9be2d6d592c8f71dd2579e60fa6d8589bc6ce935c7f22c797db7c2766fe9b3fc",
+      "gzip_bytes": 632
+    }
+  ],
+  "v3_initial_input_manifest": {
+    "path": "/tmp/wasmtime-final-capture-full12-v3/inputs.json",
+    "sha256": "7cf381bd4548643e41231f01f13ea776cf145a773b7bc534450a0f519246ddd3",
+    "entries": 2736,
+    "scope": "initial captured native input identity only; final v3 archive awaits full completion"
+  },
+  "v3_captured_repair_files": {
+    "crates/wasmtime/src/runtime/transaction/tests.rs": "75079237f4f556396b0924e3d53f441e94cdc282d93ed5ab6f1f74c37f6edd7e",
+    "crates/wasmtime/src/runtime/transaction/gc_test_support.rs": "491af9614568f4a83c5d96848cd627d5b3c6bb749d7edf86bd5d240573b13e5c",
+    "crates/wasmtime/src/runtime/transaction/durable_gc_integration_tests.rs": "90d9f9e6393b9d13a22e281d099b7b1d297bcd2e051c3c25f60e6ba739ef483c",
+    "crates/wasmtime/src/runtime/transaction/durable_gc_integration_tests/pending_publication.rs": "aa6fc5e1cfbb30b62f11b4a56133a68ed22fe8f197ec5ec6df6d6f1ac20e8372",
+    "crates/wasmtime/src/runtime/transaction/state/control_capture/retention_tests.rs": "f4640d38326c745724fc708ba09012ed71fe21e5b1fcc059c7652897fb7307b9"
+  },
+  "parent_receipts_without_saved_raw_logs": {
+    "python_validation": {
+      "passed": 87,
+      "breakdown": {
+        "benchmark": 39,
+        "qualifier": 13,
+        "scan_oracle": 35
+      }
+    },
+    "format_check": "passed",
+    "scope": "Parent actual tool receipts; separate from native executions; no synthetic raw logs produced."
+  },
+  "v3_parent_native_receipt": {
+    "profile": "parallel-without-reference",
+    "passed": 2366,
+    "failed": 0,
+    "ignored": 21,
+    "filtered_out": 0,
+    "prepublication_restart_test": "actual ok",
+    "scope": "first profile only; full matrix pending; raw archive deferred until completion"
+  }
+}

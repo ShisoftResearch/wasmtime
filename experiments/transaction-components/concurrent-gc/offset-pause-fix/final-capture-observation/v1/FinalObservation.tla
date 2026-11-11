@@ -1,0 +1,69 @@
+---------------- MODULE FinalObservation ----------------
+EXTENDS Integers, FiniteSets
+CONSTANTS Fault, Goal, BadClass, NeedsUndo
+VARIABLE s
+vars == <<s>>
+Classes == 1..5
+(* Ordered initial gates: authority, all-version objects, typed nonobjects,
+   undo obligations, maintenance. Reuse changes neither gate nor error order.
+   These are abstract complete gates, NOT bounded native operations. *)
+Init == s = [phase |-> "Observe", revision |-> 0, saved |-> -1,
+  held |-> TRUE, readOnly |-> TRUE, cursor |-> 1, passed |-> {},
+  scans |-> 0, facts |-> FALSE, uses |-> 0, rolled |-> FALSE,
+  plan |-> FALSE, sealed |-> FALSE, retired |-> FALSE,
+  failed |-> 0, stale |-> FALSE, unsafe |-> FALSE, crash |-> FALSE,
+  changed |-> FALSE]
+Fresh == s.held /\ s.readOnly /\ s.saved=s.revision
+Check == Fresh \/ Fault="IgnoreFreshness" \/ Fault="ReuseAfterReserve"
+Observe == /\ s.phase="Observe"
+ /\ s'=[s EXCEPT !.phase="Validate", !.saved=s.revision, !.scans=@+1]
+Gate == /\ s.phase="Validate" /\ s.cursor<=5
+ /\ IF ~Check THEN s'=[s EXCEPT !.phase="Rejected"]
+     ELSE IF s.cursor=BadClass /\ ~(Fault="SkipObjectGate" /\ s.cursor=2)
+     THEN s'=[s EXCEPT !.phase="Rejected", !.failed=s.cursor]
+     ELSE s'=[s EXCEPT !.cursor=@+1,
+       !.passed=IF Fault="SkipObjectGate" /\ s.cursor=2 THEN @ ELSE @ \cup {s.cursor},
+       !.stale=@ \/ ~Fresh]
+Finish == /\ s.phase="Validate"
+ /\ (s.cursor=6 \/ (Fault="PartialFacts" /\ s.cursor=3))
+ /\ IF Check THEN s'=[s EXCEPT !.phase="Use", !.facts=TRUE,
+        !.unsafe=@ \/ s.passed#Classes, !.stale=@ \/ ~Fresh]
+     ELSE s'=[s EXCEPT !.phase="Rejected"]
+Use == /\ s.phase="Use" /\ s.uses<3
+ /\ IF Check /\ s.facts THEN s'=[s EXCEPT !.uses=@+1,
+       !.rolled=IF s.uses=0 /\ Fault#"SkipUndo" THEN TRUE ELSE @,
+       !.stale=@ \/ ~Fresh]
+     ELSE s'=[s EXCEPT !.phase="Rejected"]
+Reserve == /\ s.phase="Use" /\ s.uses=3
+ /\ IF Check THEN s'=[s EXCEPT !.phase="Write", !.plan=TRUE,
+      !.readOnly=FALSE, !.stale=@ \/ ~Fresh,
+      !.unsafe=@ \/ (NeedsUndo /\ ~s.rolled)]
+     ELSE s'=[s EXCEPT !.phase="Rejected"]
+Write == /\ s.phase="Write"
+ /\ s'=[s EXCEPT !.phase=IF Fault="ReuseAfterReserve" THEN "Use" ELSE "Seal",
+     !.revision=@+1, !.uses=IF Fault="ReuseAfterReserve" THEN 2 ELSE @,
+     !.readOnly=FALSE]
+Seal == /\ s.phase="Seal" /\ s'=[s EXCEPT !.phase="Retire", !.sealed=TRUE]
+Retire == /\ s.phase="Retire" /\ s'=[s EXCEPT !.phase="Done", !.retired=TRUE]
+Change == /\ s.phase \in {"Validate","Use"} /\ ~s.changed
+ /\ s'=[s EXCEPT !.revision=@+1, !.changed=TRUE]
+Crash == /\ s.phase \in {"Validate","Use","Write","Seal","Retire"} /\ ~s.crash
+ /\ s'=[s EXCEPT !.phase="Recovery", !.facts=FALSE, !.held=FALSE,
+      !.readOnly=FALSE, !.crash=TRUE]
+Recover == /\ s.phase="Recovery"
+ /\ s'=[s EXCEPT !.phase="Done", !.retired=s.sealed]
+Next == Observe \/ Gate \/ Finish \/ Use \/ Reserve \/ Write \/ Seal \/ Retire \/ Change \/ Crash \/ Recover
+Spec == Init /\ [][Next]_vars
+SafeReuse == ~s.stale /\ ~s.unsafe
+SingleScan == s.scans<=1
+ErrorBeforeEffect == s.failed#0 => (~s.plan /\ s.failed=BadClass)
+DurableAuthority == s.retired => s.sealed
+Witness == CASE Goal="Reuse" -> s.phase="Done" /\ ~s.crash /\ s.uses=3
+ [] Goal="Undo" -> s.phase="Done" /\ ~s.crash /\ NeedsUndo /\ s.rolled
+ [] Goal="RejectBad" -> s.failed=BadClass /\ BadClass#0
+ [] Goal="RejectStale" -> s.changed /\ s.phase="Rejected"
+ [] Goal="CrashBefore" -> s.phase="Done" /\ s.crash /\ ~s.sealed /\ ~s.retired
+ [] Goal="CrashAfter" -> s.phase="Done" /\ s.crash /\ s.sealed /\ s.retired
+ [] OTHER -> FALSE
+NotWitness == ~Witness
+=============================================================

@@ -1,0 +1,79 @@
+{
+  "schema_version": 1,
+  "status": "KNOWN_FAIL",
+  "candidate_full_suite_qualification": "FAILED; not green",
+  "candidate_root": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-final-capture-2026-11-11",
+  "raw_report_head": "6e3a9cd8c637fa970601e687e76f4ce8ffe2e007",
+  "raw_report_status": "failed",
+  "created_utc_from_raw_report": "2026-11-11T14:34:41.229461+00:00",
+  "completed_utc_from_raw_report": "2026-11-11T14:50:30.373977+00:00",
+  "source_inputs_sha256": "e4cab14c55dc513c39b6895bac0b2c42b10d58f72afc001e760882ff4c82239c",
+  "source_input_entries": 2735,
+  "input_scope_verbatim": "All git-visible workspace Rust sources, Cargo.toml/Cargo.lock, and .py/.jsonl files under tests/transaction_gc_scan_oracle; deleted files are null. Includes both compiled-in adapter fixture sets and Python oracle dependencies, not unrelated JSON evidence or a complete dependency/toolchain manifest.",
+  "source_unchanged_all_profiles": true,
+  "all24_before_after_manifests_byte_equal_initial": true,
+  "full_unfiltered_profiles": 12,
+  "profile_status_counts": {
+    "failed": 12
+  },
+  "aggregate_test_executions": {
+    "passed": 28690,
+    "failed": 49,
+    "ignored": 253,
+    "filtered_out": 0
+  },
+  "unique_failed_names": 5,
+  "failure_observations": 49,
+  "failure_distribution": {
+    "runtime::vm::memory::tmemory::recovery::control::inventory::endpoints::tests::capture_endpoint_coordinator_matches_actual_attempt_frontiers_at_one_byte": 12,
+    "runtime::vm::memory::tmemory::recovery::control::inventory::endpoints::tests::selected_closed_cut_counts_only_uncovered_commits_and_pending_attempt": 12,
+    "runtime::vm::memory::tmemory::recovery::control::inventory::endpoints::tests::selected_maintenance_prefix_uses_actual_ranged_resume_start": 12,
+    "runtime::vm::memory::tmemory::recovery::nonobject_metadata::tests::staged_validation::typed_nonobject_carried_ids_copy_one_per_work_without_rereading_storage": 12,
+    "runtime::transaction::state::control_capture::tests::retention::public_same_store_gc_completes_resident_sweep_after_forget_and_defer": 1
+  },
+  "compilation_checkpoints": [
+    {
+      "id": "compile-v1",
+      "kind": "cargo --no-run",
+      "status": "failed",
+      "exit_code": 101,
+      "exit_code_evidence": "parent actual process receipt; matching terminal raw log preserved",
+      "compiler_diagnostic_counts": {
+        "E0432": 1,
+        "E0425": 12,
+        "E0433": 4,
+        "E0603": 1
+      },
+      "test_executions": 0,
+      "reported_build_seconds": null,
+      "raw_log": "/tmp/gc-final-capture-candidate-build-v1.log",
+      "timestamps": "No separate raw command timestamps supplied; none reconstructed."
+    },
+    {
+      "id": "compile-v2",
+      "kind": "cargo --no-run",
+      "status": "passed",
+      "exit_code": 0,
+      "exit_code_evidence": "parent actual process receipt; matching terminal raw log preserved",
+      "compiler_diagnostic_counts": {},
+      "test_executions": 0,
+      "reported_build_seconds": 45.29,
+      "raw_log": "/tmp/gc-final-capture-candidate-build-v2.log",
+      "timestamps": "No separate raw command timestamps supplied; none reconstructed."
+    }
+  ],
+  "artifact_count": 41,
+  "raw_report_sha256": "92954e4a809771279838486a07c1544b39a94c3a47d8dcbf9cd50b130ed86aa4",
+  "artifacts_index": "artifacts.json",
+  "profile_counts": "full12-v1-profile-counts.csv",
+  "failure_ledger": "full12-v1-failure-observations.csv",
+  "scope_notes": [
+    "The complete original report, all12 logs, initial input inventory and all24 pre/post inventories are preserved without rewriting raw HEAD or timestamps.",
+    "source_unchanged refers to each completed run, not current source after subsequently approved fixture patches.",
+    "49 failures are test executions across12 profiles: four fixture names each failed12 times, plus one parallel-only retention observation.",
+    "18 compile diagnostics in compile-v1 are build failures, not executed test failures. Compile-v2 no-run success executes zero tests.",
+    "Later source-only fixture fixes are not native passes. A fresh native run is required.",
+    "Prior old-worktree full12 green and remote9aff archive are separate historical evidence, unchanged by this candidate checkpoint.",
+    "No Cargo, runtime/source/oracle/qualifier edits, remote activity or reconstructed timestamps performed for archiving."
+  ]
+}
