@@ -1298,55 +1298,63 @@ impl StoreOpaque {
         &mut self,
         config: crate::TransactionPersistentGcConfig,
     ) -> Result<crate::TransactionPersistentGcReport> {
-        config.validate()?;
-        self.ensure_persistent_transaction_gc_ready()?;
-        #[cfg(feature = "transaction-gc-parallel")]
-        if let Some(report) = self
-            .transaction_state()
-            .parallel_trace_waiting_report(config)
-        {
-            return Ok(report);
-        }
-        let mut handles: alloc::vec::Vec<wasmtime_environ::TransactionRefBits> =
-            alloc::vec::Vec::new();
-        let needs_roots = self
-            .transaction_state()
-            .durable_gc_needs_root_handles(config);
-        let root_start = std::time::Instant::now();
-        if needs_roots {
-            handles = self.gc_roots_mut().transaction_root_handles();
-            self.for_each_global(|store, global| {
-                if let Some(handle) = global.transaction_root_handle(store) {
-                    handles.push(handle);
-                }
-            });
-            self.for_each_table(|store, table| {
-                handles.extend(table.transaction_root_handles(store))
-            });
-            for (_, instance) in &mut self.instances {
-                handles.extend(instance.handle.get_mut().transaction_element_root_handles());
+        let store_started = std::time::Instant::now();
+        let mut result = (|| {
+            config.validate()?;
+            self.ensure_persistent_transaction_gc_ready()?;
+            #[cfg(feature = "transaction-gc-parallel")]
+            if let Some(report) = self
+                .transaction_state()
+                .parallel_trace_waiting_report(config)
+            {
+                return Ok(report);
             }
+            let mut handles: alloc::vec::Vec<wasmtime_environ::TransactionRefBits> =
+                alloc::vec::Vec::new();
+            let needs_roots = self
+                .transaction_state()
+                .durable_gc_needs_root_handles(config);
+            let root_start = std::time::Instant::now();
+            if needs_roots {
+                handles = self.gc_roots_mut().transaction_root_handles();
+                self.for_each_global(|store, global| {
+                    if let Some(handle) = global.transaction_root_handle(store) {
+                        handles.push(handle);
+                    }
+                });
+                self.for_each_table(|store, table| {
+                    handles.extend(table.transaction_root_handles(store))
+                });
+                for (_, instance) in &mut self.instances {
+                    handles.extend(instance.handle.get_mut().transaction_element_root_handles());
+                }
+            }
+            let root_enumeration_nanos = if needs_roots {
+                u64::try_from(root_start.elapsed().as_nanos()).unwrap_or(u64::MAX)
+            } else {
+                0
+            };
+            let root_handles = u64::try_from(handles.len()).unwrap_or(u64::MAX);
+            let storage_config = self.transaction_config.clone();
+            let collector = self.selected_persistent_collector();
+            let (state, objects) = self.transaction_state_and_object_table_mut();
+            let mut report = state.durable_persistent_gc_with_collector(
+                objects,
+                handles,
+                config,
+                &storage_config,
+                collector,
+            )?;
+            report.root_inventories = u64::from(needs_roots);
+            report.root_handles = root_handles;
+            report.root_enumeration_nanos = root_enumeration_nanos;
+            Ok(report)
+        })();
+        if let Ok(report) = &mut result {
+            report.measurement_store_nanos =
+                u64::try_from(store_started.elapsed().as_nanos()).unwrap_or(u64::MAX);
         }
-        let root_enumeration_nanos = if needs_roots {
-            u64::try_from(root_start.elapsed().as_nanos()).unwrap_or(u64::MAX)
-        } else {
-            0
-        };
-        let root_handles = u64::try_from(handles.len()).unwrap_or(u64::MAX);
-        let storage_config = self.transaction_config.clone();
-        let collector = self.selected_persistent_collector();
-        let (state, objects) = self.transaction_state_and_object_table_mut();
-        let mut report = state.durable_persistent_gc_with_collector(
-            objects,
-            handles,
-            config,
-            &storage_config,
-            collector,
-        )?;
-        report.root_inventories = u64::from(needs_roots);
-        report.root_handles = root_handles;
-        report.root_enumeration_nanos = root_enumeration_nanos;
-        Ok(report)
+        result
     }
 
     #[inline]

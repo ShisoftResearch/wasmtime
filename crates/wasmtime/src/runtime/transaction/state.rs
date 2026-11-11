@@ -133,6 +133,10 @@ impl TransactionPersistentGcConfig {
     }
 }
 
+fn gc_measurement_nanos(start: std::time::Instant) -> u64 {
+    u64::try_from(start.elapsed().as_nanos()).unwrap_or(u64::MAX)
+}
+
 /// Progress and physical reclamation performed by persistent collection.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct TransactionPersistentGcReport {
@@ -149,6 +153,32 @@ pub struct TransactionPersistentGcReport {
     pub root_handles: u64,
     /// Store root enumeration time, outside the scan slice budget.
     pub root_enumeration_nanos: u64,
+    /// Inclusive Store adapter time; contains state time and root enumeration. Diagnostic wall time, not an admission-wait measurement.
+    pub measurement_store_nanos: u64,
+    /// Inclusive state entry through admission-wrapper return, including teardown. Diagnostic wall time, not an admission-wait measurement.
+    pub measurement_state_nanos: u64,
+    /// Whole admission callback, including its local destructors. Diagnostic wall time, not an admission-wait measurement.
+    pub measurement_operation_nanos: u64,
+    /// Typed root authentication inside the admission callback. Diagnostic wall time, not an admission-wait measurement.
+    pub measurement_root_auth_nanos: u64,
+    /// Initial history stabilization, snapshot/cut, and optional manifest recovery. Diagnostic wall time, not an admission-wait measurement.
+    pub measurement_entry_probe_nanos: u64,
+    /// Child of entry probe: log-history stabilization. Diagnostic wall time, not an admission-wait measurement.
+    pub measurement_stabilize_nanos: u64,
+    /// Child of entry probe: entire recovered-snapshot call, callback and destruction. Diagnostic wall time, not an admission-wait measurement.
+    pub measurement_snapshot_nanos: u64,
+    /// Child of entry probe: manifest recovery when present. Diagnostic wall time, not an admission-wait measurement.
+    pub measurement_manifest_recovery_nanos: u64,
+    /// Capture construction, including synchronous physical epoch observation. Diagnostic wall time, not an admission-wait measurement.
+    pub measurement_capture_begin_nanos: u64,
+    /// Capture advancement, excluding capture construction. Diagnostic wall time, not an admission-wait measurement.
+    pub measurement_capture_step_nanos: u64,
+    /// Child of control preparation: initialization constructor. Diagnostic wall time, not an admission-wait measurement.
+    pub measurement_control_init_begin_nanos: u64,
+    /// Child of control preparation: guarded initialization step. Diagnostic wall time, not an admission-wait measurement.
+    pub measurement_control_init_step_nanos: u64,
+    /// Child of control preparation: completed initialization handoff. Diagnostic wall time, not an admission-wait measurement.
+    pub measurement_control_init_finish_nanos: u64,
     /// Paged mark manifest publications committed by this invocation.
     pub durable_batches: u64,
     /// Mark, context, and manifest payload bytes appended, excluding framing
@@ -6123,6 +6153,7 @@ impl TransactionState {
         storage_config: &TransactionConfig,
         algorithm: TransactionPersistentCollector,
     ) -> Result<TransactionPersistentGcReport> {
+        let state_started = std::time::Instant::now();
         algorithm.validate_gc(config)?;
         ensure!(
             self.can_collect_volatile_objects(),
@@ -6135,29 +6166,38 @@ impl TransactionState {
         } else {
             GcAdmissionMode::Durable
         };
-        self.with_persistent_gc_admission(objects, admission, |_, _, permit, state, objects| {
-            if let Some(runtime) = &state.shared_region_runtime {
-                runtime.close_retained_gc_admission()?;
-            }
-            // Resolve typed root words under the actual GC permit. A physical
-            // root that cannot be authenticated must stop collection, including
-            // at closed F handoff where ordinary user admission is unavailable.
-            let mut collector_handles = Vec::with_capacity(handles.len());
-            let mut successfully_normalized = BTreeSet::<TransactionRefBits>::new();
-            for handle in handles {
-                if successfully_normalized.contains(&handle) {
-                    continue;
-                }
-                #[cfg(feature = "transaction-address-offset")]
-                let object = match super::direct_address::DirectRef::decode(handle) {
-                    Ok(super::direct_address::DirectRef::Persistent(reference)) => {
-                        let runtime = state
-                            .shared_region_runtime
-                            .as_ref()
-                            .context("persistent GC root requires shared runtime")?;
-                        let permit = permit.context("persistent GC root requires GC admission")?;
-                        let space = state.durable_log.direct_address_space(runtime.clone())?;
-                        Some(
+        let mut measurements = [0u64; 8];
+        let mut result = self.with_persistent_gc_admission(
+            objects,
+            admission,
+            |_, _, permit, state, objects| {
+                let operation_started = std::time::Instant::now();
+                let operation_result = (|| {
+                    if let Some(runtime) = &state.shared_region_runtime {
+                        runtime.close_retained_gc_admission()?;
+                    }
+                    // Resolve typed root words under the actual GC permit. A physical
+                    // root that cannot be authenticated must stop collection, including
+                    // at closed F handoff where ordinary user admission is unavailable.
+                    let root_auth_started = std::time::Instant::now();
+                    let mut collector_handles = Vec::with_capacity(handles.len());
+                    let mut successfully_normalized = BTreeSet::<TransactionRefBits>::new();
+                    for handle in handles {
+                        if successfully_normalized.contains(&handle) {
+                            continue;
+                        }
+                        #[cfg(feature = "transaction-address-offset")]
+                        let object = match super::direct_address::DirectRef::decode(handle) {
+                            Ok(super::direct_address::DirectRef::Persistent(reference)) => {
+                                let runtime = state
+                                    .shared_region_runtime
+                                    .as_ref()
+                                    .context("persistent GC root requires shared runtime")?;
+                                let permit =
+                                    permit.context("persistent GC root requires GC admission")?;
+                                let space =
+                                    state.durable_log.direct_address_space(runtime.clone())?;
+                                Some(
                             space
                                 .resolve(
                                     reference,
@@ -6170,171 +6210,211 @@ impl TransactionState {
                                 })?
                                 .identity(),
                         )
-                    }
-                    _ => state.known_object_id_for_transaction_ref_handle(objects, handle),
-                };
-                #[cfg(not(feature = "transaction-address-offset"))]
-                let object = state.known_object_id_for_transaction_ref_handle(objects, handle);
-                if let Some(object) = object {
-                    collector_handles.push(objects.transaction_ref_handle_for_object_id(object)?);
-                    // Keep full bits and input order. Unknown nonobjects remain
-                    // retryable; canonical conversion errors propagate above.
-                    successfully_normalized.insert(handle);
-                }
-            }
-            let handles = collector_handles;
-            let mut report = TransactionPersistentGcReport {
-                recovery_retraced: state.durable_gc_recovery_retraced,
-                ..Default::default()
-            };
-            let mut prepared_capture = None;
-            if state.paged_gc.is_none() && state.gc_capture.is_none() {
-                state.durable_log.stabilize_gc_log_history()?;
-                let mut reference = None;
-                let mut frontier = BTreeMap::new();
-                let mut anonymous = 0;
-
-                state
-                    .durable_log
-                    .with_recovered_region_snapshot(&mut |recovered, mapped| {
-                        ensure!(
-                            !recovered
-                                .gc_records
-                                .iter()
-                                .any(|r| r.stream_id == 0x1fff_fffe),
-                            "unsupported retired durable GC format"
-                        );
-                        reference = recovered.gc_manifest;
-                        if reference.is_some() {
-                            frontier = recovered.application_frontier.clone();
-                            anonymous = recovered.forgotten_application_commits;
-                        } else if !state.gc_maintenance_replay {
-                            // Use the same recovered authority under this permit. Defer
-                            // capture errors until the no-manifest pending reset below.
-                            prepared_capture =
-                                Some(state.durable_log.gc_page_reader().and_then(|reader| {
-                                    PreparedCaptureCut::new(recovered, mapped.is_some(), &reader)
-                                }));
+                            }
+                            _ => state.known_object_id_for_transaction_ref_handle(objects, handle),
+                        };
+                        #[cfg(not(feature = "transaction-address-offset"))]
+                        let object =
+                            state.known_object_id_for_transaction_ref_handle(objects, handle);
+                        if let Some(object) = object {
+                            collector_handles
+                                .push(objects.transaction_ref_handle_for_object_id(object)?);
+                            // Keep full bits and input order. Unknown nonobjects remain
+                            // retryable; canonical conversion errors propagate above.
+                            successfully_normalized.insert(handle);
                         }
-                        Ok(())
-                    })?;
-                if let Some(reference) = reference {
-                    state
-                        .recover_paged_gc_from(reference, &frontier, anonymous, None, algorithm)?;
-                } else {
-                    ensure!(
-                        !state.gc_maintenance_replay,
-                        "maintenance recovery lost its completed GC proof"
-                    );
-                    if let Some(runtime) = &state.shared_region_runtime {
-                        runtime.set_durable_gc_pending(false)?;
                     }
-                }
-            }
-            report.recovery_retraced = state.durable_gc_recovery_retraced;
-            if state.gc_maintenance_replay {
-                state.recover_gc_maintenance_objects(objects)?;
-            }
-            if state.gc_capture.is_none()
-                && state
-                    .paged_gc
-                    .as_ref()
-                    .is_none_or(|cycle| cycle.collector.complete() && cycle.cleanup_done)
-            {
-                state.start_paged_gc_capture(
-                    objects,
-                    handles.clone(),
-                    config.interleave_transactions,
-                    prepared_capture.transpose()?,
-                )?;
-            }
-            if state.gc_capture.is_some() {
-                state.advance_gc_capture(objects, config, &mut report, algorithm)?;
-                if state.paged_gc.is_none() {
-                    return Ok(report);
-                }
-            }
-            let mut cycle = state.paged_gc.take().context("paged GC cycle missing")?;
-            if cycle.interleave {
-                state
-                    .shared_region_runtime
-                    .as_ref()
-                    .context("retained GC requires shared runtime")?
-                    .set_retained_gc_admission(if cycle.finalized {
-                        region_runtime::RetainedGcAdmission::Finalized
-                    } else {
-                        region_runtime::RetainedGcAdmission::ExclusiveTrace
-                    })?;
-            }
-            report.epoch = cycle.collector.epoch();
-            while let Err(error) = cycle.collector.set_config(paged_gc_config(config)?) {
-                let progress = cycle.collector.report();
-                if !progress.checkpoint_active
-                    && progress.dirty_pages == 0
-                    && progress.buffered_work == 0
-                {
-                    state.paged_gc = Some(cycle);
-                    return Err(error);
-                }
-                if config
-                    .max_slices
-                    .is_some_and(|maximum| report.slices >= maximum)
-                {
-                    report.marked_objects = progress.discovered;
-                    state.paged_gc = Some(cycle);
-                    return Ok(report);
-                }
-                Self::flush_paged_gc(&mut state.durable_log, &mut cycle, &mut report)?;
-            }
-            let result = state.advance_paged_gc_cycle(
-                objects,
-                config,
-                storage_config,
-                &mut cycle,
-                &mut report,
-                permit,
-                &handles,
-                algorithm,
-                admission == GcAdmissionMode::RetainedTrace,
-            );
-            // Any uncertain operation must rediscover the durable publication.
-            if result.is_err() && cycle.collector.complete() && cycle.finalized {
-                if cycle
-                    .control
-                    .as_ref()
-                    .is_some_and(|capture| capture.is_finalizing())
-                    || matches!(
-                        cycle.postmark,
-                        PagedPostmark::ControlRetire
-                            | PagedPostmark::ForgetControl
-                            | PagedPostmark::Complete
-                    )
-                {
-                    state.paged_gc = Some(cycle);
-                    return result.map(|_| report);
-                }
-                state.gc_maintenance_replay = true;
-            }
-            result?;
-            if !report.complete
-                && cycle.interleave
-                && (!cycle.collector.complete()
-                    || cycle
-                        .closing
-                        .as_ref()
-                        .is_some_and(RetainedClosing::can_interleave))
-            {
-                state
-                    .shared_region_runtime
-                    .as_ref()
-                    .context("retained GC requires shared runtime")?
-                    .set_retained_gc_admission(region_runtime::RetainedGcAdmission::OpenTrace)?;
-                report.transactions_allowed = true;
-            }
-            report.transactions_allowed |= report.complete;
-            state.paged_gc = if report.complete { None } else { Some(cycle) };
-            Ok(report)
-        })
+                    measurements[0] = gc_measurement_nanos(root_auth_started);
+                    let handles = collector_handles;
+                    let mut report = TransactionPersistentGcReport {
+                        recovery_retraced: state.durable_gc_recovery_retraced,
+                        ..Default::default()
+                    };
+                    let mut prepared_capture = None;
+                    if state.paged_gc.is_none() && state.gc_capture.is_none() {
+                        let probe_started = std::time::Instant::now();
+                        let stabilize_started = std::time::Instant::now();
+                        state.durable_log.stabilize_gc_log_history()?;
+                        measurements[2] = gc_measurement_nanos(stabilize_started);
+                        let mut reference = None;
+                        let mut frontier = BTreeMap::new();
+                        let mut anonymous = 0;
+
+                        let snapshot_started = std::time::Instant::now();
+                        state.durable_log.with_recovered_region_snapshot(
+                            &mut |recovered, mapped| {
+                                ensure!(
+                                    !recovered
+                                        .gc_records
+                                        .iter()
+                                        .any(|r| r.stream_id == 0x1fff_fffe),
+                                    "unsupported retired durable GC format"
+                                );
+                                reference = recovered.gc_manifest;
+                                if reference.is_some() {
+                                    frontier = recovered.application_frontier.clone();
+                                    anonymous = recovered.forgotten_application_commits;
+                                } else if !state.gc_maintenance_replay {
+                                    // Use the same recovered authority under this permit. Defer
+                                    // capture errors until the no-manifest pending reset below.
+                                    prepared_capture = Some(
+                                        state.durable_log.gc_page_reader().and_then(|reader| {
+                                            PreparedCaptureCut::new(
+                                                recovered,
+                                                mapped.is_some(),
+                                                &reader,
+                                            )
+                                        }),
+                                    );
+                                }
+                                Ok(())
+                            },
+                        )?;
+                        measurements[3] = gc_measurement_nanos(snapshot_started);
+                        if let Some(reference) = reference {
+                            let recovery_started = std::time::Instant::now();
+                            state.recover_paged_gc_from(
+                                reference, &frontier, anonymous, None, algorithm,
+                            )?;
+                            measurements[4] = gc_measurement_nanos(recovery_started);
+                        } else {
+                            ensure!(
+                                !state.gc_maintenance_replay,
+                                "maintenance recovery lost its completed GC proof"
+                            );
+                            if let Some(runtime) = &state.shared_region_runtime {
+                                runtime.set_durable_gc_pending(false)?;
+                            }
+                        }
+                        measurements[1] = gc_measurement_nanos(probe_started);
+                    }
+                    report.recovery_retraced = state.durable_gc_recovery_retraced;
+                    if state.gc_maintenance_replay {
+                        state.recover_gc_maintenance_objects(objects)?;
+                    }
+                    if state.gc_capture.is_none()
+                        && state
+                            .paged_gc
+                            .as_ref()
+                            .is_none_or(|cycle| cycle.collector.complete() && cycle.cleanup_done)
+                    {
+                        let capture_started = std::time::Instant::now();
+                        state.start_paged_gc_capture(
+                            objects,
+                            handles.clone(),
+                            config.interleave_transactions,
+                            prepared_capture.transpose()?,
+                        )?;
+                        measurements[5] = gc_measurement_nanos(capture_started);
+                    }
+                    if state.gc_capture.is_some() {
+                        let capture_started = std::time::Instant::now();
+                        state.advance_gc_capture(objects, config, &mut report, algorithm)?;
+                        measurements[6] = gc_measurement_nanos(capture_started);
+                        if state.paged_gc.is_none() {
+                            return Ok(report);
+                        }
+                    }
+                    let mut cycle = state.paged_gc.take().context("paged GC cycle missing")?;
+                    if cycle.interleave {
+                        state
+                            .shared_region_runtime
+                            .as_ref()
+                            .context("retained GC requires shared runtime")?
+                            .set_retained_gc_admission(if cycle.finalized {
+                                region_runtime::RetainedGcAdmission::Finalized
+                            } else {
+                                region_runtime::RetainedGcAdmission::ExclusiveTrace
+                            })?;
+                    }
+                    report.epoch = cycle.collector.epoch();
+                    while let Err(error) = cycle.collector.set_config(paged_gc_config(config)?) {
+                        let progress = cycle.collector.report();
+                        if !progress.checkpoint_active
+                            && progress.dirty_pages == 0
+                            && progress.buffered_work == 0
+                        {
+                            state.paged_gc = Some(cycle);
+                            return Err(error);
+                        }
+                        if config
+                            .max_slices
+                            .is_some_and(|maximum| report.slices >= maximum)
+                        {
+                            report.marked_objects = progress.discovered;
+                            state.paged_gc = Some(cycle);
+                            return Ok(report);
+                        }
+                        Self::flush_paged_gc(&mut state.durable_log, &mut cycle, &mut report)?;
+                    }
+                    let result = state.advance_paged_gc_cycle(
+                        objects,
+                        config,
+                        storage_config,
+                        &mut cycle,
+                        &mut report,
+                        permit,
+                        &handles,
+                        algorithm,
+                        admission == GcAdmissionMode::RetainedTrace,
+                    );
+                    // Any uncertain operation must rediscover the durable publication.
+                    if result.is_err() && cycle.collector.complete() && cycle.finalized {
+                        if cycle
+                            .control
+                            .as_ref()
+                            .is_some_and(|capture| capture.is_finalizing())
+                            || matches!(
+                                cycle.postmark,
+                                PagedPostmark::ControlRetire
+                                    | PagedPostmark::ForgetControl
+                                    | PagedPostmark::Complete
+                            )
+                        {
+                            state.paged_gc = Some(cycle);
+                            return result.map(|_| report);
+                        }
+                        state.gc_maintenance_replay = true;
+                    }
+                    result?;
+                    if !report.complete
+                        && cycle.interleave
+                        && (!cycle.collector.complete()
+                            || cycle
+                                .closing
+                                .as_ref()
+                                .is_some_and(RetainedClosing::can_interleave))
+                    {
+                        state
+                            .shared_region_runtime
+                            .as_ref()
+                            .context("retained GC requires shared runtime")?
+                            .set_retained_gc_admission(
+                                region_runtime::RetainedGcAdmission::OpenTrace,
+                            )?;
+                        report.transactions_allowed = true;
+                    }
+                    report.transactions_allowed |= report.complete;
+                    state.paged_gc = if report.complete { None } else { Some(cycle) };
+                    Ok(report)
+                })();
+                measurements[7] = gc_measurement_nanos(operation_started);
+                operation_result
+            },
+        );
+        let state_nanos = gc_measurement_nanos(state_started);
+        if let Ok(report) = &mut result {
+            report.measurement_state_nanos = state_nanos;
+            report.measurement_operation_nanos = measurements[7];
+            report.measurement_root_auth_nanos = measurements[0];
+            report.measurement_entry_probe_nanos = measurements[1];
+            report.measurement_stabilize_nanos = measurements[2];
+            report.measurement_snapshot_nanos = measurements[3];
+            report.measurement_manifest_recovery_nanos = measurements[4];
+            report.measurement_capture_begin_nanos = measurements[5];
+            report.measurement_capture_step_nanos = measurements[6];
+        }
+        result
     }
 
     fn recover_gc_maintenance_objects(&mut self, objects: &mut ObjectTable) -> Result<()> {
@@ -6805,6 +6885,7 @@ impl TransactionState {
                 cycle.collector.epoch() > 0,
                 "control copy preparation needs a GC epoch"
             );
+            let initialization_started = std::time::Instant::now();
             cycle.control = Some(control_capture::ControlCaptureCycle::Initializing(
                 persist::ControlInitializationCursor::begin(
                     &mut self.durable_log,
@@ -6812,6 +6893,9 @@ impl TransactionState {
                     permit.context("control preparation requires GC permit")?,
                 )?,
             ));
+            report.measurement_control_init_begin_nanos = report
+                .measurement_control_init_begin_nanos
+                .saturating_add(gc_measurement_nanos(initialization_started));
             report.slices += 1;
             return Ok(false);
         }
@@ -6819,6 +6903,7 @@ impl TransactionState {
             cycle.control.as_mut()
         {
             let permit = permit.context("control initialization requires GC permit")?;
+            let initialization_started = std::time::Instant::now();
             let result = initializing.step(
                 permit,
                 durable_gc::ReadBudget {
@@ -6826,6 +6911,9 @@ impl TransactionState {
                     work: config.slice_work.min(config.metadata_work),
                 },
             );
+            report.measurement_control_init_step_nanos = report
+                .measurement_control_init_step_nanos
+                .saturating_add(gc_measurement_nanos(initialization_started));
             let (calls, nanos) = initializing.take_unbounded_selection_progress();
             report.control_prepare_unbounded_calls =
                 report.control_prepare_unbounded_calls.saturating_add(calls);
@@ -6838,6 +6926,7 @@ impl TransactionState {
                 else {
                     unreachable!("initializing control changed while borrowed");
                 };
+                let initialization_started = std::time::Instant::now();
                 let initialized = initializing.finish(&mut self.durable_log, permit)?;
                 cycle.control = Some(control_capture::ControlCaptureCycle::Preparing(
                     control_capture::PreparedControlCapture::from_initialized(
@@ -6845,6 +6934,9 @@ impl TransactionState {
                         cycle.collector.epoch(),
                     ),
                 ));
+                report.measurement_control_init_finish_nanos = report
+                    .measurement_control_init_finish_nanos
+                    .saturating_add(gc_measurement_nanos(initialization_started));
             }
             // Neither WholeDead/Mixed nor copy allocation can see partial
             // bootstrap or provenance, even when this call completed the core.

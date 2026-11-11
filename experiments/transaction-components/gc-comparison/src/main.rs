@@ -1,3 +1,6 @@
+mod measurement;
+use measurement::{Window, Windows};
+
 use anyhow::{Context, Result, bail, ensure};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -287,19 +290,6 @@ fn process() -> Result<Process> {
 fn cpu_delta(before: &Process, after: &Process) -> Value {
     json!({"user_ns": after.user_ns - before.user_ns, "sys_ns": after.sys_ns - before.sys_ns})
 }
-#[derive(Default, Serialize)]
-struct Windows {
-    count: u64,
-    total_ns: u128,
-    max_ns: u128,
-}
-impl Windows {
-    fn add(&mut self, ns: u128) {
-        self.count += 1;
-        self.total_ns += ns;
-        self.max_ns = self.max_ns.max(ns);
-    }
-}
 fn latency(samples: &mut [u128]) -> Value {
     if samples.is_empty() {
         return json!({"count": 0, "total_ns": 0, "p50_ns": null, "p95_ns": null, "max_ns": null});
@@ -322,8 +312,8 @@ fn profile(
     config.persistent_collector = collector;
     config
 }
-fn counters(totals: &mut BTreeMap<&'static str, u64>, r: &GcReport) {
-    for (name, amount) in [
+fn counter_entries(r: &GcReport) -> [(&'static str, u64); 27] {
+    [
         ("slices", r.slices),
         ("durable_batches", r.durable_batches),
         ("metadata_payload_bytes", r.durable_metadata_bytes),
@@ -360,8 +350,165 @@ fn counters(totals: &mut BTreeMap<&'static str, u64>, r: &GcReport) {
             r.control_capture_synchronous_nanos,
         ),
         ("reclaimed_chunk_entries", r.reclaimed_chunks.len() as u64),
-    ] {
+    ]
+}
+fn counters(totals: &mut BTreeMap<&'static str, u64>, r: &GcReport) {
+    for (name, amount) in counter_entries(r) {
         *totals.entry(name).or_default() += amount;
+    }
+}
+
+const TIMING_NAMES: [&str; 24] = [
+    "store_inclusive_ns",
+    "state_inclusive_ns",
+    "operation_inclusive_ns",
+    "root_auth_ns",
+    "entry_probe_ns",
+    "probe_stabilize_child_ns",
+    "probe_snapshot_call_child_ns",
+    "probe_manifest_recovery_child_ns",
+    "capture_begin_ns",
+    "capture_step_ns",
+    "control_init_constructor_child_ns",
+    "control_init_step_child_ns",
+    "control_init_finish_child_ns",
+    "root_enumeration_ns",
+    "retained_close_ns",
+    "resident_cleanup_ns",
+    "whole_dead_ns",
+    "mixed_clean_ns",
+    "control_prepare_ns",
+    "control_finalize_ns",
+    "control_retire_ns",
+    "forget_control_ns",
+    "capture_synchronous_child_ns",
+    "control_prepare_unbounded_child_ns",
+];
+const PHASE_NAMES: [&str; 12] = [
+    "entry_probe",
+    "capture_begin",
+    "capture_step",
+    "retained_close",
+    "resident_cleanup",
+    "whole_dead",
+    "mixed_clean",
+    "control_prepare",
+    "control_finalize",
+    "control_retire",
+    "forget_control",
+    "other_or_trace",
+];
+fn timings(r: &GcReport) -> [u128; 24] {
+    [
+        r.measurement_store_nanos,
+        r.measurement_state_nanos,
+        r.measurement_operation_nanos,
+        r.measurement_root_auth_nanos,
+        r.measurement_entry_probe_nanos,
+        r.measurement_stabilize_nanos,
+        r.measurement_snapshot_nanos,
+        r.measurement_manifest_recovery_nanos,
+        r.measurement_capture_begin_nanos,
+        r.measurement_capture_step_nanos,
+        r.measurement_control_init_begin_nanos,
+        r.measurement_control_init_step_nanos,
+        r.measurement_control_init_finish_nanos,
+        r.root_enumeration_nanos,
+        r.retained_close_nanos,
+        r.resident_cleanup_nanos,
+        r.whole_dead_nanos,
+        r.mixed_clean_nanos,
+        r.control_prepare_nanos,
+        r.control_finalize_nanos,
+        r.control_retire_nanos,
+        r.forget_control_nanos,
+        r.control_capture_synchronous_nanos,
+        r.control_prepare_unbounded_nanos,
+    ]
+    .map(u128::from)
+}
+fn phase_mask(t: &[u128; 24]) -> u16 {
+    let mut mask = 0;
+    for (bit, index) in [4, 8, 9, 14, 15, 16, 17, 18, 19, 20, 21]
+        .into_iter()
+        .enumerate()
+    {
+        if t[index] > 0 {
+            mask |= 1 << bit;
+        }
+    }
+    if mask == 0 {
+        mask = 1 << 11;
+    }
+    mask
+}
+fn timing_details(t: &[u128; 24], api_ns: u128) -> Value {
+    let raw = TIMING_NAMES
+        .into_iter()
+        .zip(t.iter().copied())
+        .collect::<BTreeMap<_, _>>();
+    // Only diagnostic validation derives residuals; native execution never
+    // changes its errors or branches based on timing arithmetic.
+    let boundary = t[1].checked_sub(t[2]);
+    let adapter = t[0].checked_sub(t[1] + t[13]);
+    let public = api_ns.checked_sub(t[0]);
+    let operation = t[2].checked_sub(t[3] + t[4] + t[8] + t[9] + t[14..22].iter().sum::<u128>());
+    let probe = t[4].checked_sub(t[5] + t[6] + t[7]);
+    let initialization = t[18].checked_sub(t[10] + t[11] + t[12]);
+    json!({"raw": raw, "residuals": {
+        "state_outside_operation_prelude_maintenance_mvcc_guard_teardown_ns": boundary,
+        "store_adapter_outside_state_and_root_ns": adapter,
+        "public_outside_in_place_adapter_ns": public,
+        "operation_outside_named_disjoint_work_ns": operation,
+        "entry_probe_outside_children_ns": probe,
+        "control_prepare_outside_initialization_children_ns": initialization},
+        "residuals_valid": [boundary, adapter, public, operation, probe, initialization].iter().all(Option::is_some),
+        "scope": "inclusive wrappers and explicit child timers are not additive; null residual means invalid timing attribution; public outside adapter includes moving wrappers when compiled"})
+}
+fn window_details(w: &Window<24>) -> Value {
+    let phase_calls = PHASE_NAMES
+        .into_iter()
+        .zip(w.phase_calls)
+        .collect::<BTreeMap<_, _>>();
+    let phase_entries = PHASE_NAMES
+        .into_iter()
+        .zip(w.phase_entries)
+        .collect::<BTreeMap<_, _>>();
+    json!({"first_call": w.first_call, "last_call": w.last_call, "calls": w.calls,
+        "zero_slice_calls": w.zero_slice_calls, "wall_ns": w.wall_ns(), "api_time_sum_ns": w.api_ns,
+        "outside_api_ns": w.outside_api_ns(), "max_public_call_ns": w.max_api_ns,
+        "phase_call_counts": phase_calls, "phase_entry_counts": phase_entries,
+        "phase_mask_changes": w.phase_mask_changes, "timing": timing_details(&w.timings, w.api_ns),
+        "scope": "host unavailability envelope including terminal open-returning API call; outside API includes driver bookkeeping, scheduling and yield; phase counts describe timed branch activity, not exact native lock transitions"})
+}
+// Fixed-size scalar snapshot: never clone reclaimed chunk owners in a closed interval.
+struct CallSnapshot {
+    call: u64,
+    duration_ns: u128,
+    transactions_allowed: bool,
+    complete: bool,
+    marked_objects: u64,
+    counters: [(&'static str, u64); 27],
+    timings: [u128; 24],
+}
+impl CallSnapshot {
+    fn new(call: u64, duration_ns: u128, report: &GcReport) -> Self {
+        Self {
+            call,
+            duration_ns,
+            transactions_allowed: report.transactions_allowed,
+            complete: report.complete,
+            marked_objects: report.marked_objects,
+            counters: counter_entries(report),
+            timings: timings(report),
+        }
+    }
+    fn details(&self) -> Value {
+        let counters = self.counters.into_iter().collect::<BTreeMap<_, _>>();
+        json!({"call": self.call, "duration_ns": self.duration_ns,
+            "transactions_allowed": self.transactions_allowed, "complete": self.complete,
+            "marked_objects": self.marked_objects, "counters": counters,
+            "timing": timing_details(&self.timings, self.duration_ns)})
     }
 }
 
@@ -420,13 +567,14 @@ fn main() -> Result<()> {
     let mut during_latencies = Vec::new();
     let mut after_latencies = Vec::new();
     let mut totals = BTreeMap::new();
-    let mut windows = Windows::default();
-    let mut window_start = None;
+    let mut windows = Windows::<24>::default();
+    let mut timing_totals = [0u128; 24];
     let mut calls = 0u64;
     let mut open_returns = 0u64;
     let mut gc_api_ns = 0u128;
     let mut max_call_ns = 0;
-    let mut peak_call_details = Value::Null;
+    let mut peak_call = None;
+    let mut first_report = None;
     let mut first_call_ns = None;
     let process_before = process()?;
     let matched_start = Instant::now();
@@ -437,24 +585,30 @@ fn main() -> Result<()> {
         let ns = finished.duration_since(started).as_nanos();
         if calls == 0 {
             first_call_ns = Some(ns);
+            first_report = Some(CallSnapshot::new(1, ns, &report));
         }
-        window_start.get_or_insert(started);
         calls += 1;
         gc_api_ns += ns;
         if ns > max_call_ns {
             max_call_ns = ns;
-            let mut phases = BTreeMap::new();
-            counters(&mut phases, &report);
-            peak_call_details = json!({"call": calls, "duration_ns": ns,
-                "transactions_allowed": report.transactions_allowed, "complete": report.complete,
-                "marked_objects": report.marked_objects, "counters": phases});
+            peak_call = Some(CallSnapshot::new(calls, ns, &report));
         }
         open_returns += u64::from(report.transactions_allowed);
-        if !report.transactions_allowed {
-            window_start.get_or_insert(started);
-        } else if let Some(start) = window_start.take() {
-            windows.add(finished.duration_since(start).as_nanos());
+        let measured = timings(&report);
+        for (sum, amount) in timing_totals.iter_mut().zip(measured) {
+            *sum += amount;
         }
+        windows
+            .observe(
+                calls,
+                started.duration_since(matched_start).as_nanos(),
+                finished.duration_since(matched_start).as_nanos(),
+                report.transactions_allowed,
+                report.slices,
+                measured,
+                phase_mask(&measured),
+            )
+            .map_err(anyhow::Error::msg)?;
         counters(&mut totals, &report);
         if report.complete {
             ensure!(
@@ -477,6 +631,10 @@ fn main() -> Result<()> {
     ensure!(
         windows.max_ns >= max_call_ns && windows.total_ns >= gc_api_ns,
         "unavailable windows omitted GC API time"
+    );
+    ensure!(
+        windows.is_open(),
+        "completed collector left an unfinished measured window"
     );
     let process_after_gc = process()?;
     let during = done;
@@ -535,11 +693,16 @@ fn main() -> Result<()> {
     let transactions = json!({"requested_commits": wanted, "commits_argument": args.commits, "performed_commits": done,
         "during_gc": during, "after_gc": done - during, "all": latency(&mut all_latencies),
         "during_gc_latency": latency(&mut during_latencies), "after_gc_latency": latency(&mut after_latencies)});
+    let peak_call_details = peak_call.as_ref().map(CallSnapshot::details);
+    let first_call_details = first_report.as_ref().map(CallSnapshot::details);
+    let winning_window = windows.winning.as_ref().map(window_details);
+    let window_summary = json!({"count": windows.count, "total_ns": windows.total_ns, "max_ns": windows.max_ns,
+        "winning_interval": winning_window});
     let gc = json!({"wall_interval_ns": gc_finished.duration_since(matched_start).as_nanos(), "api_time_sum_ns": gc_api_ns,
         "max_public_call_ns": max_call_ns, "peak_call_details": peak_call_details,
-        "first_public_call_ns": first_call_ns, "calls": calls,
+        "first_public_call_ns": first_call_ns, "first_call_details": first_call_details, "calls": calls,
         "open_admission_returns": open_returns, "closed_admission_returns": calls - open_returns,
-        "application_unavailable_windows": windows, "marked_objects": final_report.marked_objects, "graph_live_objects": graph_live,
+        "application_unavailable_windows": window_summary, "timing": timing_details(&timing_totals, gc_api_ns), "marked_objects": final_report.marked_objects, "graph_live_objects": graph_live,
         "conservative_marked_excess": final_report.marked_objects - graph_live, "marked_fixture_upper": marked_upper,
         "counters": totals});
     let processes = json!({"before_gc": process_before, "after_gc": process_after_gc, "after_all_transactions": process_after_matched,
@@ -572,4 +735,41 @@ fn main() -> Result<()> {
         "counter_scope": "reported payload/control/record counters; no device-traffic or persistence-latency attribution"})
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod timing_tests {
+    use super::*;
+    #[test]
+    fn nested_children_are_not_double_counted_and_negative_residual_is_explicit() {
+        let mut t = [0u128; 24];
+        t[0] = 100;
+        t[1] = 90;
+        t[2] = 70;
+        t[13] = 5;
+        t[3] = 5;
+        t[4] = 30;
+        t[5] = 3;
+        t[6] = 25;
+        t[18] = 20;
+        t[10] = 2;
+        t[11] = 10;
+        t[12] = 3;
+        t[22] = 15;
+        t[23] = 10; // Nested diagnostics are never subtracted as siblings.
+        let result = timing_details(&t, 110);
+        assert_eq!(result["residuals_valid"], true);
+        assert_eq!(
+            result["residuals"]["operation_outside_named_disjoint_work_ns"],
+            15
+        );
+        assert_eq!(
+            result["residuals"]["state_outside_operation_prelude_maintenance_mvcc_guard_teardown_ns"],
+            20
+        );
+        t[2] = 91;
+        let invalid = timing_details(&t, 110);
+        assert_eq!(invalid["residuals_valid"], false);
+        assert!(invalid["residuals"]["state_outside_operation_prelude_maintenance_mvcc_guard_teardown_ns"].is_null());
+    }
 }
