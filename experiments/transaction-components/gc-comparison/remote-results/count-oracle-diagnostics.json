@@ -1,0 +1,65 @@
+[
+  {
+    "command": [
+      "numactl",
+      "--physcpubind=0-7",
+      "--membind=0",
+      "/home/shisoft/.cache/wasmtime-gc-comparison/target/release/wasmtime-gc-compare",
+      "--collector",
+      "retained",
+      "--shape",
+      "alias",
+      "--nodes",
+      "128",
+      "--mode",
+      "quiescent",
+      "--data-dir",
+      "/mnt/wasmtime-optane-gc/wasmtime-gc-comparison-shisoft"
+    ],
+    "exit_code": 0,
+    "stdout": "{\"counter_scope\":\"reported payload/control/record counters; no device-traffic or persistence-latency attribution\",\"gc\":{\"api_time_sum_ns\":7784504,\"application_unavailable_windows\":{\"count\":22,\"max_ns\":4462496,\"total_ns\":7840458},\"calls\":86,\"closed_admission_returns\":64,\"counters\":{\"closing_retries\":0,\"control_capture_synchronous_ns\":2195945,\"control_encoded_bytes\":3028,\"control_encoded_records\":2,\"control_finalize_ns\":2734843,\"control_forget_batches\":0,\"control_prepare_ns\":290196,\"control_retire_ns\":744311,\"control_retired_bytes\":11010048,\"copied_objects\":0,\"copied_record_bytes\":0,\"durable_batches\":3,\"forget_control_ns\":247398,\"metadata_payload_bytes\":28338,\"mixed_clean_ns\":885,\"reclaimed_chunk_entries\":10,\"resident_cleanup_ns\":128172,\"retained_close_ns\":993378,\"root_enumeration_ns\":6926,\"root_handles\":9,\"root_inventories\":3,\"slices\":86,\"source_preparation_bytes\":272,\"source_preparation_work\":9,\"whole_dead_ns\":59353},\"first_public_call_ns\":2043434,\"marked_objects\":3,\"max_public_call_ns\":2043434,\"open_admission_returns\":22,\"wall_interval_ns\":7857436},\"gc_plus_all_transactions_wall_ns\":7904881,\"outputs\":{\"after\":{\"array_checksum\":10752,\"cycle_closed\":1,\"node_checksum\":91,\"node_count\":2,\"root_aliases\":128,\"scalar\":84},\"before\":{\"array_checksum\":10752,\"cycle_closed\":1,\"node_checksum\":91,\"node_count\":2,\"root_aliases\":128,\"scalar\":84},\"expected_final\":{\"array_checksum\":10752,\"cycle_closed\":1,\"node_checksum\":91,\"node_count\":2,\"root_aliases\":128,\"scalar\":84},\"reopened\":{\"array_checksum\":10752,\"cycle_closed\":1,\"node_checksum\":91,\"node_count\":2,\"root_aliases\":128,\"scalar\":84}},\"parameters\":{\"collector\":\"retained\",\"data_dir\":\"/mnt/wasmtime-optane-gc/wasmtime-gc-comparison-shisoft\",\"interleave_transactions\":true,\"log_blocks\":256,\"max_slices\":1,\"metadata_cache_bytes\":null,\"metadata_work\":16384,\"mode\":\"quiescent\",\"mvcc\":false,\"nodes_argument\":128,\"offsets\":true,\"scheduling\":\"natural\",\"setup_garbage_allocations\":8,\"setup_root_rewrites\":8,\"shape\":\"alias\",\"slice_bytes\":4096,\"slice_work\":128,\"slices_per_batch\":8,\"trial\":1},\"process\":{\"after_all_transactions\":{\"lifetime_maxrss_kib\":17920,\"lifetime_vmhwm_bytes\":23814144,\"sys_ns\":37080000,\"user_ns\":25395000,\"vmrss_bytes\":23814144},\"after_gc\":{\"lifetime_maxrss_kib\":17920,\"lifetime_vmhwm_bytes\":23814144,\"sys_ns\":37034000,\"user_ns\":25395000,\"vmrss_bytes\":23814144},\"before_gc\":{\"lifetime_maxrss_kib\":17920,\"lifetime_vmhwm_bytes\":23212032,\"sys_ns\":31363000,\"user_ns\":20548000,\"vmrss_bytes\":23212032},\"gc_interval_cpu\":{\"sys_ns\":5671000,\"user_ns\":4847000},\"matched_interval_cpu\":{\"sys_ns\":5717000,\"user_ns\":4847000},\"scope\":\"process-wide CPU includes driver and interleaved transactions; RSS/HWM include compilation/setup and are not a GC-exclusive peak\"},\"reopen\":{\"combined_ns\":1503558,\"configure_ns\":1451040,\"instantiate_ns\":52295,\"scope\":\"fresh Store; same precompiled Engine/Module; OS/device caches not evicted\"},\"schema_version\":1,\"source_preparation_counter_coverage\":\"native adapter preparation accounting\",\"storage_backend\":\"common FileBacked storage on caller-selected filesystem; fsdax when mounted there; not raw DaxPmem\",\"transactions\":{\"after_gc\":0,\"after_gc_latency\":{\"count\":0,\"max_ns\":null,\"p50_ns\":null,\"p95_ns\":null,\"total_ns\":0},\"all\":{\"count\":0,\"max_ns\":null,\"p50_ns\":null,\"p95_ns\":null,\"total_ns\":0},\"commits_argument\":64,\"during_gc\":0,\"during_gc_latency\":{\"count\":0,\"max_ns\":null,\"p50_ns\":null,\"p95_ns\":null,\"total_ns\":0},\"performed_commits\":0,\"requested_commits\":0}}\n",
+    "stderr": ""
+  },
+  {
+    "command": [
+      "numactl",
+      "--physcpubind=0-7",
+      "--membind=0",
+      "/home/shisoft/.cache/wasmtime-gc-comparison/target/release/wasmtime-gc-compare",
+      "--collector",
+      "parallel",
+      "--shape",
+      "alias",
+      "--nodes",
+      "128",
+      "--mode",
+      "quiescent",
+      "--data-dir",
+      "/mnt/wasmtime-optane-gc/wasmtime-gc-comparison-shisoft"
+    ],
+    "exit_code": 0,
+    "stdout": "{\"counter_scope\":\"reported payload/control/record counters; no device-traffic or persistence-latency attribution\",\"gc\":{\"api_time_sum_ns\":7019914,\"application_unavailable_windows\":{\"count\":244,\"max_ns\":4188663,\"total_ns\":7069887},\"calls\":308,\"closed_admission_returns\":64,\"counters\":{\"closing_retries\":0,\"control_capture_synchronous_ns\":1984327,\"control_encoded_bytes\":3028,\"control_encoded_records\":2,\"control_finalize_ns\":2482178,\"control_forget_batches\":0,\"control_prepare_ns\":263705,\"control_retire_ns\":708920,\"control_retired_bytes\":11010048,\"copied_objects\":0,\"copied_record_bytes\":0,\"durable_batches\":3,\"forget_control_ns\":264261,\"metadata_payload_bytes\":28338,\"mixed_clean_ns\":545,\"reclaimed_chunk_entries\":10,\"resident_cleanup_ns\":141614,\"retained_close_ns\":732060,\"root_enumeration_ns\":5278,\"root_handles\":9,\"root_inventories\":3,\"slices\":73,\"source_preparation_bytes\":0,\"source_preparation_work\":0,\"whole_dead_ns\":77755},\"first_public_call_ns\":1815556,\"marked_objects\":3,\"max_public_call_ns\":1815556,\"open_admission_returns\":244,\"wall_interval_ns\":7289229},\"gc_plus_all_transactions_wall_ns\":7323268,\"outputs\":{\"after\":{\"array_checksum\":10752,\"cycle_closed\":1,\"node_checksum\":91,\"node_count\":2,\"root_aliases\":128,\"scalar\":84},\"before\":{\"array_checksum\":10752,\"cycle_closed\":1,\"node_checksum\":91,\"node_count\":2,\"root_aliases\":128,\"scalar\":84},\"expected_final\":{\"array_checksum\":10752,\"cycle_closed\":1,\"node_checksum\":91,\"node_count\":2,\"root_aliases\":128,\"scalar\":84},\"reopened\":{\"array_checksum\":10752,\"cycle_closed\":1,\"node_checksum\":91,\"node_count\":2,\"root_aliases\":128,\"scalar\":84}},\"parameters\":{\"collector\":\"parallel\",\"data_dir\":\"/mnt/wasmtime-optane-gc/wasmtime-gc-comparison-shisoft\",\"interleave_transactions\":true,\"log_blocks\":256,\"max_slices\":1,\"metadata_cache_bytes\":null,\"metadata_work\":16384,\"mode\":\"quiescent\",\"mvcc\":false,\"nodes_argument\":128,\"offsets\":true,\"scheduling\":\"natural\",\"setup_garbage_allocations\":8,\"setup_root_rewrites\":8,\"shape\":\"alias\",\"slice_bytes\":4096,\"slice_work\":128,\"slices_per_batch\":8,\"trial\":1},\"process\":{\"after_all_transactions\":{\"lifetime_maxrss_kib\":17024,\"lifetime_vmhwm_bytes\":23703552,\"sys_ns\":26101000,\"user_ns\":27189000,\"vmrss_bytes\":23703552},\"after_gc\":{\"lifetime_maxrss_kib\":17024,\"lifetime_vmhwm_bytes\":23703552,\"sys_ns\":26086000,\"user_ns\":27172000,\"vmrss_bytes\":23703552},\"before_gc\":{\"lifetime_maxrss_kib\":17024,\"lifetime_vmhwm_bytes\":23060480,\"sys_ns\":22652000,\"user_ns\":20387000,\"vmrss_bytes\":23060480},\"gc_interval_cpu\":{\"sys_ns\":3434000,\"user_ns\":6785000},\"matched_interval_cpu\":{\"sys_ns\":3449000,\"user_ns\":6802000},\"scope\":\"process-wide CPU includes driver and interleaved transactions; RSS/HWM include compilation/setup and are not a GC-exclusive peak\"},\"reopen\":{\"combined_ns\":1436113,\"configure_ns\":1392631,\"instantiate_ns\":43327,\"scope\":\"fresh Store; same precompiled Engine/Module; OS/device caches not evicted\"},\"schema_version\":1,\"source_preparation_counter_coverage\":\"unavailable: worker preparation totals are not exported; zero is not zero reads\",\"storage_backend\":\"common FileBacked storage on caller-selected filesystem; fsdax when mounted there; not raw DaxPmem\",\"transactions\":{\"after_gc\":0,\"after_gc_latency\":{\"count\":0,\"max_ns\":null,\"p50_ns\":null,\"p95_ns\":null,\"total_ns\":0},\"all\":{\"count\":0,\"max_ns\":null,\"p50_ns\":null,\"p95_ns\":null,\"total_ns\":0},\"commits_argument\":64,\"during_gc\":0,\"during_gc_latency\":{\"count\":0,\"max_ns\":null,\"p50_ns\":null,\"p95_ns\":null,\"total_ns\":0},\"performed_commits\":0,\"requested_commits\":0}}\n",
+    "stderr": ""
+  },
+  {
+    "command": [
+      "numactl",
+      "--physcpubind=0-7",
+      "--membind=0",
+      "/home/shisoft/.cache/wasmtime-gc-comparison/target/release/wasmtime-gc-compare",
+      "--collector",
+      "parallel",
+      "--shape",
+      "alias",
+      "--nodes",
+      "128",
+      "--mode",
+      "mutating",
+      "--data-dir",
+      "/mnt/wasmtime-optane-gc/wasmtime-gc-comparison-shisoft"
+    ],
+    "exit_code": 1,
+    "stdout": "",
+    "stderr": "Error: unexpected marked count: actual=11 graph_live=3 offsets=true interleave=true commits_during=29\n"
+  }
+]

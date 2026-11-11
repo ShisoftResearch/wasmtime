@@ -1,0 +1,5 @@
+Error: error while executing at wasm backtrace:
+    0:    0x10b - <unknown>!<wasm function 3>
+
+Caused by:
+    transactional FileBackedMemory block region is out of contiguous chunks

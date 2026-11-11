@@ -1,0 +1,1208 @@
+[
+  {
+    "index": 0,
+    "command": [
+      "numactl",
+      "--physcpubind=0-7",
+      "--membind=0",
+      "/home/shisoft/.cache/wasmtime-gc-comparison/bin/table",
+      "--collector",
+      "reference",
+      "--shape",
+      "alias",
+      "--nodes",
+      "32768",
+      "--scheduling",
+      "natural",
+      "--mode",
+      "mutating",
+      "--commits",
+      "64",
+      "--trial",
+      "1",
+      "--data-dir",
+      "/mnt/wasmtime-optane-gc/wasmtime-gc-comparison-shisoft",
+      "--log-blocks",
+      "256"
+    ],
+    "process_wall_seconds": 1.577948476999154,
+    "exit_code": 0,
+    "stdout_sha256": "06600b3a65dbc4e000da817b23cf3631abf9308940dd2b5de0dd2e2e1d354a73",
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "result": {
+      "counter_scope": "reported payload/control/record counters; no device-traffic or persistence-latency attribution",
+      "gc": {
+        "api_time_sum_ns": 12319505,
+        "application_unavailable_windows": {
+          "count": 1,
+          "max_ns": 12319505,
+          "total_ns": 12319505
+        },
+        "calls": 1,
+        "closed_admission_returns": 0,
+        "counters": {
+          "closing_retries": 0,
+          "control_capture_synchronous_ns": 1214633,
+          "control_encoded_bytes": 3212,
+          "control_encoded_records": 2,
+          "control_finalize_ns": 2441752,
+          "control_forget_batches": 0,
+          "control_prepare_ns": 3093907,
+          "control_retire_ns": 725721,
+          "control_retired_bytes": 13107200,
+          "copied_objects": 3,
+          "copied_record_bytes": 655616,
+          "durable_batches": 2,
+          "forget_control_ns": 258017,
+          "metadata_payload_bytes": 26758,
+          "mixed_clean_ns": 1129473,
+          "reclaimed_chunk_entries": 13,
+          "resident_cleanup_ns": 129648,
+          "retained_close_ns": 0,
+          "root_enumeration_ns": 3608,
+          "root_handles": 3,
+          "root_inventories": 1,
+          "slices": 851,
+          "source_preparation_bytes": 272,
+          "source_preparation_work": 10,
+          "whole_dead_ns": 55964
+        },
+        "first_public_call_ns": 12319505,
+        "marked_objects": 3,
+        "max_public_call_ns": 12319505,
+        "open_admission_returns": 1,
+        "wall_interval_ns": 12319558
+      },
+      "gc_plus_all_transactions_wall_ns": 90427001,
+      "outputs": {
+        "after": {
+          "array_checksum": 4849664,
+          "cycle_closed": 1,
+          "node_checksum": 155,
+          "node_count": 2,
+          "root_aliases": 32768,
+          "scalar": 148
+        },
+        "before": {
+          "array_checksum": 2752512,
+          "cycle_closed": 1,
+          "node_checksum": 91,
+          "node_count": 2,
+          "root_aliases": 32768,
+          "scalar": 84
+        },
+        "expected_final": {
+          "array_checksum": 4849664,
+          "cycle_closed": 1,
+          "node_checksum": 155,
+          "node_count": 2,
+          "root_aliases": 32768,
+          "scalar": 148
+        },
+        "reopened": {
+          "array_checksum": 4849664,
+          "cycle_closed": 1,
+          "node_checksum": 155,
+          "node_count": 2,
+          "root_aliases": 32768,
+          "scalar": 148
+        }
+      },
+      "parameters": {
+        "collector": "reference",
+        "data_dir": "/mnt/wasmtime-optane-gc/wasmtime-gc-comparison-shisoft",
+        "interleave_transactions": false,
+        "log_blocks": 256,
+        "max_slices": null,
+        "metadata_cache_bytes": null,
+        "metadata_work": 16384,
+        "mode": "mutating",
+        "mvcc": false,
+        "nodes_argument": 32768,
+        "offsets": false,
+        "scheduling": "natural",
+        "setup_garbage_allocations": 8,
+        "setup_root_rewrites": 8,
+        "shape": "alias",
+        "slice_bytes": 4096,
+        "slice_work": 128,
+        "slices_per_batch": 8,
+        "trial": 1
+      },
+      "process": {
+        "after_all_transactions": {
+          "lifetime_maxrss_kib": 45912,
+          "lifetime_vmhwm_bytes": 23498752,
+          "sys_ns": 424814000,
+          "user_ns": 214917000,
+          "vmrss_bytes": 23498752
+        },
+        "after_gc": {
+          "lifetime_maxrss_kib": 45912,
+          "lifetime_vmhwm_bytes": 23175168,
+          "sys_ns": 400810000,
+          "user_ns": 163330000,
+          "vmrss_bytes": 23175168
+        },
+        "before_gc": {
+          "lifetime_maxrss_kib": 45912,
+          "lifetime_vmhwm_bytes": 22679552,
+          "sys_ns": 396257000,
+          "user_ns": 153099000,
+          "vmrss_bytes": 22679552
+        },
+        "gc_interval_cpu": {
+          "sys_ns": 4553000,
+          "user_ns": 10231000
+        },
+        "matched_interval_cpu": {
+          "sys_ns": 28557000,
+          "user_ns": 61818000
+        },
+        "scope": "process-wide CPU includes driver and interleaved transactions; RSS/HWM include compilation/setup and are not a GC-exclusive peak"
+      },
+      "reopen": {
+        "combined_ns": 4477344,
+        "configure_ns": 4448258,
+        "instantiate_ns": 28966,
+        "scope": "fresh Store; same precompiled Engine/Module; OS/device caches not evicted"
+      },
+      "schema_version": 1,
+      "source_preparation_counter_coverage": "native adapter preparation accounting",
+      "storage_backend": "common FileBacked storage on caller-selected filesystem; fsdax when mounted there; not raw DaxPmem",
+      "transactions": {
+        "after_gc": 64,
+        "after_gc_latency": {
+          "count": 64,
+          "max_ns": 1908353,
+          "p50_ns": 1207309,
+          "p95_ns": 1830932,
+          "total_ns": 78058712
+        },
+        "all": {
+          "count": 64,
+          "max_ns": 1908353,
+          "p50_ns": 1207309,
+          "p95_ns": 1830932,
+          "total_ns": 78058712
+        },
+        "commits_argument": 64,
+        "during_gc": 0,
+        "during_gc_latency": {
+          "count": 0,
+          "max_ns": null,
+          "p50_ns": null,
+          "p95_ns": null,
+          "total_ns": 0
+        },
+        "performed_commits": 64,
+        "requested_commits": 64
+      }
+    }
+  },
+  {
+    "index": 1,
+    "command": [
+      "numactl",
+      "--physcpubind=0-7",
+      "--membind=0",
+      "/home/shisoft/.cache/wasmtime-gc-comparison/bin/table",
+      "--collector",
+      "retained",
+      "--shape",
+      "alias",
+      "--nodes",
+      "32768",
+      "--scheduling",
+      "natural",
+      "--mode",
+      "mutating",
+      "--commits",
+      "64",
+      "--trial",
+      "1",
+      "--data-dir",
+      "/mnt/wasmtime-optane-gc/wasmtime-gc-comparison-shisoft",
+      "--log-blocks",
+      "256"
+    ],
+    "process_wall_seconds": 2.8448938460005593,
+    "exit_code": 0,
+    "stdout_sha256": "32b251a03b02602cc8116a176ccffa22d3a29d196bdf524cc4549a7acfdfb5c4",
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "result": {
+      "counter_scope": "reported payload/control/record counters; no device-traffic or persistence-latency attribution",
+      "gc": {
+        "api_time_sum_ns": 1306499309,
+        "application_unavailable_windows": {
+          "count": 280,
+          "max_ns": 18241358,
+          "total_ns": 1307643044
+        },
+        "calls": 1214,
+        "closed_admission_returns": 934,
+        "counters": {
+          "closing_retries": 0,
+          "control_capture_synchronous_ns": 4586466,
+          "control_encoded_bytes": 9612,
+          "control_encoded_records": 2,
+          "control_finalize_ns": 3774082,
+          "control_forget_batches": 0,
+          "control_prepare_ns": 4474018,
+          "control_retire_ns": 3176873,
+          "control_retired_bytes": 80216064,
+          "copied_objects": 3,
+          "copied_record_bytes": 655616,
+          "durable_batches": 5,
+          "forget_control_ns": 420587,
+          "metadata_payload_bytes": 84422,
+          "mixed_clean_ns": 1917240,
+          "reclaimed_chunk_entries": 77,
+          "resident_cleanup_ns": 184743,
+          "retained_close_ns": 2816868,
+          "root_enumeration_ns": 8697,
+          "root_handles": 9,
+          "root_inventories": 3,
+          "slices": 1214,
+          "source_preparation_bytes": 272,
+          "source_preparation_work": 10,
+          "whole_dead_ns": 264972
+        },
+        "first_public_call_ns": 1236290,
+        "marked_objects": 3,
+        "max_public_call_ns": 10116083,
+        "open_admission_returns": 280,
+        "wall_interval_ns": 1365059246
+      },
+      "gc_plus_all_transactions_wall_ns": 1365101204,
+      "outputs": {
+        "after": {
+          "array_checksum": 4849664,
+          "cycle_closed": 1,
+          "node_checksum": 155,
+          "node_count": 2,
+          "root_aliases": 32768,
+          "scalar": 148
+        },
+        "before": {
+          "array_checksum": 2752512,
+          "cycle_closed": 1,
+          "node_checksum": 91,
+          "node_count": 2,
+          "root_aliases": 32768,
+          "scalar": 84
+        },
+        "expected_final": {
+          "array_checksum": 4849664,
+          "cycle_closed": 1,
+          "node_checksum": 155,
+          "node_count": 2,
+          "root_aliases": 32768,
+          "scalar": 148
+        },
+        "reopened": {
+          "array_checksum": 4849664,
+          "cycle_closed": 1,
+          "node_checksum": 155,
+          "node_count": 2,
+          "root_aliases": 32768,
+          "scalar": 148
+        }
+      },
+      "parameters": {
+        "collector": "retained",
+        "data_dir": "/mnt/wasmtime-optane-gc/wasmtime-gc-comparison-shisoft",
+        "interleave_transactions": true,
+        "log_blocks": 256,
+        "max_slices": 1,
+        "metadata_cache_bytes": null,
+        "metadata_work": 16384,
+        "mode": "mutating",
+        "mvcc": false,
+        "nodes_argument": 32768,
+        "offsets": false,
+        "scheduling": "natural",
+        "setup_garbage_allocations": 8,
+        "setup_root_rewrites": 8,
+        "shape": "alias",
+        "slice_bytes": 4096,
+        "slice_work": 128,
+        "slices_per_batch": 8,
+        "trial": 1
+      },
+      "process": {
+        "after_all_transactions": {
+          "lifetime_maxrss_kib": 45912,
+          "lifetime_vmhwm_bytes": 23896064,
+          "sys_ns": 389086000,
+          "user_ns": 1518336000,
+          "vmrss_bytes": 23896064
+        },
+        "after_gc": {
+          "lifetime_maxrss_kib": 45912,
+          "lifetime_vmhwm_bytes": 23896064,
+          "sys_ns": 389077000,
+          "user_ns": 1518304000,
+          "vmrss_bytes": 23896064
+        },
+        "before_gc": {
+          "lifetime_maxrss_kib": 45912,
+          "lifetime_vmhwm_bytes": 22933504,
+          "sys_ns": 352001000,
+          "user_ns": 188536000,
+          "vmrss_bytes": 22933504
+        },
+        "gc_interval_cpu": {
+          "sys_ns": 37076000,
+          "user_ns": 1329768000
+        },
+        "matched_interval_cpu": {
+          "sys_ns": 37085000,
+          "user_ns": 1329800000
+        },
+        "scope": "process-wide CPU includes driver and interleaved transactions; RSS/HWM include compilation/setup and are not a GC-exclusive peak"
+      },
+      "reopen": {
+        "combined_ns": 3800244,
+        "configure_ns": 3773744,
+        "instantiate_ns": 26328,
+        "scope": "fresh Store; same precompiled Engine/Module; OS/device caches not evicted"
+      },
+      "schema_version": 1,
+      "source_preparation_counter_coverage": "native adapter preparation accounting",
+      "storage_backend": "common FileBacked storage on caller-selected filesystem; fsdax when mounted there; not raw DaxPmem",
+      "transactions": {
+        "after_gc": 0,
+        "after_gc_latency": {
+          "count": 0,
+          "max_ns": null,
+          "p50_ns": null,
+          "p95_ns": null,
+          "total_ns": 0
+        },
+        "all": {
+          "count": 64,
+          "max_ns": 1306277,
+          "p50_ns": 687670,
+          "p95_ns": 1299636,
+          "total_ns": 57145269
+        },
+        "commits_argument": 64,
+        "during_gc": 64,
+        "during_gc_latency": {
+          "count": 64,
+          "max_ns": 1306277,
+          "p50_ns": 687670,
+          "p95_ns": 1299636,
+          "total_ns": 57145269
+        },
+        "performed_commits": 64,
+        "requested_commits": 64
+      }
+    }
+  },
+  {
+    "index": 2,
+    "command": [
+      "numactl",
+      "--physcpubind=0-7",
+      "--membind=0",
+      "/home/shisoft/.cache/wasmtime-gc-comparison/bin/table",
+      "--collector",
+      "parallel",
+      "--shape",
+      "alias",
+      "--nodes",
+      "32768",
+      "--scheduling",
+      "natural",
+      "--mode",
+      "mutating",
+      "--commits",
+      "64",
+      "--trial",
+      "1",
+      "--data-dir",
+      "/mnt/wasmtime-optane-gc/wasmtime-gc-comparison-shisoft",
+      "--log-blocks",
+      "256"
+    ],
+    "process_wall_seconds": 1.5630181950000406,
+    "exit_code": 0,
+    "stdout_sha256": "29c0d6169d9836fd84615a1e4a9ade1fd3dd98ea62053e10fdfae3444f407f92",
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "result": {
+      "counter_scope": "reported payload/control/record counters; no device-traffic or persistence-latency attribution",
+      "gc": {
+        "api_time_sum_ns": 14391061,
+        "application_unavailable_windows": {
+          "count": 19,
+          "max_ns": 11866865,
+          "total_ns": 15049723
+        },
+        "calls": 908,
+        "closed_admission_returns": 889,
+        "counters": {
+          "closing_retries": 2,
+          "control_capture_synchronous_ns": 4120735,
+          "control_encoded_bytes": 5012,
+          "control_encoded_records": 2,
+          "control_finalize_ns": 2715736,
+          "control_forget_batches": 0,
+          "control_prepare_ns": 3179353,
+          "control_retire_ns": 1311320,
+          "control_retired_bytes": 31981568,
+          "copied_objects": 3,
+          "copied_record_bytes": 655616,
+          "durable_batches": 3,
+          "forget_control_ns": 306028,
+          "metadata_payload_bytes": 29922,
+          "mixed_clean_ns": 1207397,
+          "reclaimed_chunk_entries": 31,
+          "resident_cleanup_ns": 126509,
+          "retained_close_ns": 2853149,
+          "root_enumeration_ns": 9443,
+          "root_handles": 12,
+          "root_inventories": 4,
+          "slices": 903,
+          "source_preparation_bytes": 0,
+          "source_preparation_work": 0,
+          "whole_dead_ns": 58028
+        },
+        "first_public_call_ns": 1221537,
+        "marked_objects": 3,
+        "max_public_call_ns": 1439008,
+        "open_admission_returns": 19,
+        "wall_interval_ns": 34873606
+      },
+      "gc_plus_all_transactions_wall_ns": 86341500,
+      "outputs": {
+        "after": {
+          "array_checksum": 4849664,
+          "cycle_closed": 1,
+          "node_checksum": 155,
+          "node_count": 2,
+          "root_aliases": 32768,
+          "scalar": 148
+        },
+        "before": {
+          "array_checksum": 2752512,
+          "cycle_closed": 1,
+          "node_checksum": 91,
+          "node_count": 2,
+          "root_aliases": 32768,
+          "scalar": 84
+        },
+        "expected_final": {
+          "array_checksum": 4849664,
+          "cycle_closed": 1,
+          "node_checksum": 155,
+          "node_count": 2,
+          "root_aliases": 32768,
+          "scalar": 148
+        },
+        "reopened": {
+          "array_checksum": 4849664,
+          "cycle_closed": 1,
+          "node_checksum": 155,
+          "node_count": 2,
+          "root_aliases": 32768,
+          "scalar": 148
+        }
+      },
+      "parameters": {
+        "collector": "parallel",
+        "data_dir": "/mnt/wasmtime-optane-gc/wasmtime-gc-comparison-shisoft",
+        "interleave_transactions": true,
+        "log_blocks": 256,
+        "max_slices": 1,
+        "metadata_cache_bytes": null,
+        "metadata_work": 16384,
+        "mode": "mutating",
+        "mvcc": false,
+        "nodes_argument": 32768,
+        "offsets": false,
+        "scheduling": "natural",
+        "setup_garbage_allocations": 8,
+        "setup_root_rewrites": 8,
+        "shape": "alias",
+        "slice_bytes": 4096,
+        "slice_work": 128,
+        "slices_per_batch": 8,
+        "trial": 1
+      },
+      "process": {
+        "after_all_transactions": {
+          "lifetime_maxrss_kib": 45912,
+          "lifetime_vmhwm_bytes": 23896064,
+          "sys_ns": 393146000,
+          "user_ns": 244090000,
+          "vmrss_bytes": 23896064
+        },
+        "after_gc": {
+          "lifetime_maxrss_kib": 45912,
+          "lifetime_vmhwm_bytes": 23777280,
+          "sys_ns": 382424000,
+          "user_ns": 204226000,
+          "vmrss_bytes": 23777280
+        },
+        "before_gc": {
+          "lifetime_maxrss_kib": 45912,
+          "lifetime_vmhwm_bytes": 23003136,
+          "sys_ns": 368517000,
+          "user_ns": 173243000,
+          "vmrss_bytes": 23003136
+        },
+        "gc_interval_cpu": {
+          "sys_ns": 13907000,
+          "user_ns": 30983000
+        },
+        "matched_interval_cpu": {
+          "sys_ns": 24629000,
+          "user_ns": 70847000
+        },
+        "scope": "process-wide CPU includes driver and interleaved transactions; RSS/HWM include compilation/setup and are not a GC-exclusive peak"
+      },
+      "reopen": {
+        "combined_ns": 4142568,
+        "configure_ns": 4115494,
+        "instantiate_ns": 26941,
+        "scope": "fresh Store; same precompiled Engine/Module; OS/device caches not evicted"
+      },
+      "schema_version": 1,
+      "source_preparation_counter_coverage": "unavailable: worker preparation totals are not exported; zero is not zero reads",
+      "storage_backend": "common FileBacked storage on caller-selected filesystem; fsdax when mounted there; not raw DaxPmem",
+      "transactions": {
+        "after_gc": 46,
+        "after_gc_latency": {
+          "count": 46,
+          "max_ns": 1846745,
+          "p50_ns": 955883,
+          "p95_ns": 1778616,
+          "total_ns": 51424171
+        },
+        "all": {
+          "count": 64,
+          "max_ns": 1886769,
+          "p50_ns": 957529,
+          "p95_ns": 1807095,
+          "total_ns": 71200267
+        },
+        "commits_argument": 64,
+        "during_gc": 18,
+        "during_gc_latency": {
+          "count": 18,
+          "max_ns": 1886769,
+          "p50_ns": 1139997,
+          "p95_ns": 1886769,
+          "total_ns": 19776096
+        },
+        "performed_commits": 64,
+        "requested_commits": 64
+      }
+    }
+  },
+  {
+    "index": 3,
+    "command": [
+      "numactl",
+      "--physcpubind=0-7",
+      "--membind=0",
+      "/home/shisoft/.cache/wasmtime-gc-comparison/bin/table",
+      "--collector",
+      "reference",
+      "--shape",
+      "distinct",
+      "--nodes",
+      "4096",
+      "--scheduling",
+      "natural",
+      "--mode",
+      "mutating",
+      "--commits",
+      "64",
+      "--trial",
+      "1",
+      "--data-dir",
+      "/mnt/wasmtime-optane-gc/wasmtime-gc-comparison-shisoft",
+      "--log-blocks",
+      "256"
+    ],
+    "process_wall_seconds": 2.9351862280000205,
+    "exit_code": 0,
+    "stdout_sha256": "9ebf04e2c4a33e36bcac3b8f05b771a9c7d55eab7a279980bb1d758b65d360ff",
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "result": {
+      "counter_scope": "reported payload/control/record counters; no device-traffic or persistence-latency attribution",
+      "gc": {
+        "api_time_sum_ns": 250795735,
+        "application_unavailable_windows": {
+          "count": 1,
+          "max_ns": 250795735,
+          "total_ns": 250795735
+        },
+        "calls": 1,
+        "closed_admission_returns": 0,
+        "counters": {
+          "closing_retries": 0,
+          "control_capture_synchronous_ns": 40774497,
+          "control_encoded_bytes": 1346844,
+          "control_encoded_records": 22,
+          "control_finalize_ns": 58763930,
+          "control_forget_batches": 0,
+          "control_prepare_ns": 86550752,
+          "control_retire_ns": 53231115,
+          "control_retired_bytes": 13631488,
+          "copied_objects": 4097,
+          "copied_record_bytes": 475200,
+          "durable_batches": 2,
+          "forget_control_ns": 24066912,
+          "metadata_payload_bytes": 419878,
+          "mixed_clean_ns": 70275,
+          "reclaimed_chunk_entries": 14,
+          "resident_cleanup_ns": 4493896,
+          "retained_close_ns": 0,
+          "root_enumeration_ns": 7336,
+          "root_handles": 3,
+          "root_inventories": 1,
+          "slices": 38072,
+          "source_preparation_bytes": 360544,
+          "source_preparation_work": 12291,
+          "whole_dead_ns": 67075
+        },
+        "first_public_call_ns": 250795735,
+        "marked_objects": 4097,
+        "max_public_call_ns": 250795735,
+        "open_admission_returns": 1,
+        "wall_interval_ns": 250795795
+      },
+      "gc_plus_all_transactions_wall_ns": 1868687606,
+      "outputs": {
+        "after": {
+          "array_checksum": 8386708,
+          "cycle_closed": 1,
+          "node_checksum": 8386708,
+          "node_count": 4096,
+          "root_aliases": 1,
+          "scalar": 148
+        },
+        "before": {
+          "array_checksum": 8386644,
+          "cycle_closed": 1,
+          "node_checksum": 8386644,
+          "node_count": 4096,
+          "root_aliases": 1,
+          "scalar": 84
+        },
+        "expected_final": {
+          "array_checksum": 8386708,
+          "cycle_closed": 1,
+          "node_checksum": 8386708,
+          "node_count": 4096,
+          "root_aliases": 1,
+          "scalar": 148
+        },
+        "reopened": {
+          "array_checksum": 8386708,
+          "cycle_closed": 1,
+          "node_checksum": 8386708,
+          "node_count": 4096,
+          "root_aliases": 1,
+          "scalar": 148
+        }
+      },
+      "parameters": {
+        "collector": "reference",
+        "data_dir": "/mnt/wasmtime-optane-gc/wasmtime-gc-comparison-shisoft",
+        "interleave_transactions": false,
+        "log_blocks": 256,
+        "max_slices": null,
+        "metadata_cache_bytes": null,
+        "metadata_work": 16384,
+        "mode": "mutating",
+        "mvcc": false,
+        "nodes_argument": 4096,
+        "offsets": false,
+        "scheduling": "natural",
+        "setup_garbage_allocations": 8,
+        "setup_root_rewrites": 8,
+        "shape": "distinct",
+        "slice_bytes": 4096,
+        "slice_work": 128,
+        "slices_per_batch": 8,
+        "trial": 1
+      },
+      "process": {
+        "after_all_transactions": {
+          "lifetime_maxrss_kib": 45912,
+          "lifetime_vmhwm_bytes": 48017408,
+          "sys_ns": 301978000,
+          "user_ns": 2022855000,
+          "vmrss_bytes": 48017408
+        },
+        "after_gc": {
+          "lifetime_maxrss_kib": 45912,
+          "lifetime_vmhwm_bytes": 48017408,
+          "sys_ns": 282148000,
+          "user_ns": 427225000,
+          "vmrss_bytes": 48017408
+        },
+        "before_gc": {
+          "lifetime_maxrss_kib": 45912,
+          "lifetime_vmhwm_bytes": 28254208,
+          "sys_ns": 223081000,
+          "user_ns": 231083000,
+          "vmrss_bytes": 28254208
+        },
+        "gc_interval_cpu": {
+          "sys_ns": 59067000,
+          "user_ns": 196142000
+        },
+        "matched_interval_cpu": {
+          "sys_ns": 78897000,
+          "user_ns": 1791772000
+        },
+        "scope": "process-wide CPU includes driver and interleaved transactions; RSS/HWM include compilation/setup and are not a GC-exclusive peak"
+      },
+      "reopen": {
+        "combined_ns": 65633342,
+        "configure_ns": 65538801,
+        "instantiate_ns": 94425,
+        "scope": "fresh Store; same precompiled Engine/Module; OS/device caches not evicted"
+      },
+      "schema_version": 1,
+      "source_preparation_counter_coverage": "native adapter preparation accounting",
+      "storage_backend": "common FileBacked storage on caller-selected filesystem; fsdax when mounted there; not raw DaxPmem",
+      "transactions": {
+        "after_gc": 64,
+        "after_gc_latency": {
+          "count": 64,
+          "max_ns": 26038683,
+          "p50_ns": 25296753,
+          "p95_ns": 25944530,
+          "total_ns": 1617833249
+        },
+        "all": {
+          "count": 64,
+          "max_ns": 26038683,
+          "p50_ns": 25296753,
+          "p95_ns": 25944530,
+          "total_ns": 1617833249
+        },
+        "commits_argument": 64,
+        "during_gc": 0,
+        "during_gc_latency": {
+          "count": 0,
+          "max_ns": null,
+          "p50_ns": null,
+          "p95_ns": null,
+          "total_ns": 0
+        },
+        "performed_commits": 64,
+        "requested_commits": 64
+      }
+    }
+  },
+  {
+    "index": 4,
+    "command": [
+      "numactl",
+      "--physcpubind=0-7",
+      "--membind=0",
+      "/home/shisoft/.cache/wasmtime-gc-comparison/bin/table",
+      "--collector",
+      "retained",
+      "--shape",
+      "distinct",
+      "--nodes",
+      "4096",
+      "--scheduling",
+      "natural",
+      "--mode",
+      "mutating",
+      "--commits",
+      "64",
+      "--trial",
+      "1",
+      "--data-dir",
+      "/mnt/wasmtime-optane-gc/wasmtime-gc-comparison-shisoft",
+      "--log-blocks",
+      "256"
+    ],
+    "process_wall_seconds": 1.5581963479999104,
+    "exit_code": 0,
+    "stdout_sha256": "e695c1d55479fc0736a7ef59090037e930493347d3b3ce09db82a8778ecce7d2",
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "result": {
+      "counter_scope": "reported payload/control/record counters; no device-traffic or persistence-latency attribution",
+      "gc": {
+        "api_time_sum_ns": 405022606,
+        "application_unavailable_windows": {
+          "count": 20557,
+          "max_ns": 335116110,
+          "total_ns": 433091269
+        },
+        "calls": 62773,
+        "closed_admission_returns": 42216,
+        "counters": {
+          "closing_retries": 0,
+          "control_capture_synchronous_ns": 66249058,
+          "control_encoded_bytes": 1353244,
+          "control_encoded_records": 22,
+          "control_finalize_ns": 59731340,
+          "control_forget_batches": 0,
+          "control_prepare_ns": 86635425,
+          "control_retire_ns": 79440232,
+          "control_retired_bytes": 80740352,
+          "copied_objects": 4097,
+          "copied_record_bytes": 475200,
+          "durable_batches": 4,
+          "forget_control_ns": 24337556,
+          "metadata_payload_bytes": 452436,
+          "mixed_clean_ns": 104910,
+          "reclaimed_chunk_entries": 78,
+          "resident_cleanup_ns": 4423757,
+          "retained_close_ns": 28604005,
+          "root_enumeration_ns": 8150,
+          "root_handles": 9,
+          "root_inventories": 3,
+          "slices": 62773,
+          "source_preparation_bytes": 360544,
+          "source_preparation_work": 12291,
+          "whole_dead_ns": 159465
+        },
+        "first_public_call_ns": 11981475,
+        "marked_objects": 4097,
+        "max_public_call_ns": 41395657,
+        "open_admission_returns": 20557,
+        "wall_interval_ns": 504190578
+      },
+      "gc_plus_all_transactions_wall_ns": 504231881,
+      "outputs": {
+        "after": {
+          "array_checksum": 8386708,
+          "cycle_closed": 1,
+          "node_checksum": 8386708,
+          "node_count": 4096,
+          "root_aliases": 1,
+          "scalar": 148
+        },
+        "before": {
+          "array_checksum": 8386644,
+          "cycle_closed": 1,
+          "node_checksum": 8386644,
+          "node_count": 4096,
+          "root_aliases": 1,
+          "scalar": 84
+        },
+        "expected_final": {
+          "array_checksum": 8386708,
+          "cycle_closed": 1,
+          "node_checksum": 8386708,
+          "node_count": 4096,
+          "root_aliases": 1,
+          "scalar": 148
+        },
+        "reopened": {
+          "array_checksum": 8386708,
+          "cycle_closed": 1,
+          "node_checksum": 8386708,
+          "node_count": 4096,
+          "root_aliases": 1,
+          "scalar": 148
+        }
+      },
+      "parameters": {
+        "collector": "retained",
+        "data_dir": "/mnt/wasmtime-optane-gc/wasmtime-gc-comparison-shisoft",
+        "interleave_transactions": true,
+        "log_blocks": 256,
+        "max_slices": 1,
+        "metadata_cache_bytes": null,
+        "metadata_work": 16384,
+        "mode": "mutating",
+        "mvcc": false,
+        "nodes_argument": 4096,
+        "offsets": false,
+        "scheduling": "natural",
+        "setup_garbage_allocations": 8,
+        "setup_root_rewrites": 8,
+        "shape": "distinct",
+        "slice_bytes": 4096,
+        "slice_work": 128,
+        "slices_per_batch": 8,
+        "trial": 1
+      },
+      "process": {
+        "after_all_transactions": {
+          "lifetime_maxrss_kib": 45912,
+          "lifetime_vmhwm_bytes": 43761664,
+          "sys_ns": 327437000,
+          "user_ns": 617939000,
+          "vmrss_bytes": 43761664
+        },
+        "after_gc": {
+          "lifetime_maxrss_kib": 45912,
+          "lifetime_vmhwm_bytes": 43761664,
+          "sys_ns": 327424000,
+          "user_ns": 617913000,
+          "vmrss_bytes": 43761664
+        },
+        "before_gc": {
+          "lifetime_maxrss_kib": 45912,
+          "lifetime_vmhwm_bytes": 28512256,
+          "sys_ns": 233040000,
+          "user_ns": 205273000,
+          "vmrss_bytes": 28512256
+        },
+        "gc_interval_cpu": {
+          "sys_ns": 94384000,
+          "user_ns": 412640000
+        },
+        "matched_interval_cpu": {
+          "sys_ns": 94397000,
+          "user_ns": 412666000
+        },
+        "scope": "process-wide CPU includes driver and interleaved transactions; RSS/HWM include compilation/setup and are not a GC-exclusive peak"
+      },
+      "reopen": {
+        "combined_ns": 65972369,
+        "configure_ns": 65887479,
+        "instantiate_ns": 84756,
+        "scope": "fresh Store; same precompiled Engine/Module; OS/device caches not evicted"
+      },
+      "schema_version": 1,
+      "source_preparation_counter_coverage": "native adapter preparation accounting",
+      "storage_backend": "common FileBacked storage on caller-selected filesystem; fsdax when mounted there; not raw DaxPmem",
+      "transactions": {
+        "after_gc": 0,
+        "after_gc_latency": {
+          "count": 0,
+          "max_ns": null,
+          "p50_ns": null,
+          "p95_ns": null,
+          "total_ns": 0
+        },
+        "all": {
+          "count": 64,
+          "max_ns": 1335790,
+          "p50_ns": 701576,
+          "p95_ns": 1310447,
+          "total_ns": 57326406
+        },
+        "commits_argument": 64,
+        "during_gc": 64,
+        "during_gc_latency": {
+          "count": 64,
+          "max_ns": 1335790,
+          "p50_ns": 701576,
+          "p95_ns": 1310447,
+          "total_ns": 57326406
+        },
+        "performed_commits": 64,
+        "requested_commits": 64
+      }
+    }
+  },
+  {
+    "index": 5,
+    "command": [
+      "numactl",
+      "--physcpubind=0-7",
+      "--membind=0",
+      "/home/shisoft/.cache/wasmtime-gc-comparison/bin/table",
+      "--collector",
+      "parallel",
+      "--shape",
+      "distinct",
+      "--nodes",
+      "4096",
+      "--scheduling",
+      "natural",
+      "--mode",
+      "mutating",
+      "--commits",
+      "64",
+      "--trial",
+      "1",
+      "--data-dir",
+      "/mnt/wasmtime-optane-gc/wasmtime-gc-comparison-shisoft",
+      "--log-blocks",
+      "256"
+    ],
+    "process_wall_seconds": 1.515062446000229,
+    "exit_code": 0,
+    "stdout_sha256": "5cd023af9c0da751542ae31add53063e45361fd821bcc3c1c827fe4b04dd4e68",
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "result": {
+      "counter_scope": "reported payload/control/record counters; no device-traffic or persistence-latency attribution",
+      "gc": {
+        "api_time_sum_ns": 364681896,
+        "application_unavailable_windows": {
+          "count": 8241,
+          "max_ns": 332835782,
+          "total_ns": 392918867
+        },
+        "calls": 50457,
+        "closed_admission_returns": 42216,
+        "counters": {
+          "closing_retries": 1,
+          "control_capture_synchronous_ns": 82128617,
+          "control_encoded_bytes": 1353244,
+          "control_encoded_records": 22,
+          "control_finalize_ns": 59015621,
+          "control_forget_batches": 0,
+          "control_prepare_ns": 85902339,
+          "control_retire_ns": 78520929,
+          "control_retired_bytes": 80740352,
+          "copied_objects": 4097,
+          "copied_record_bytes": 475200,
+          "durable_batches": 3,
+          "forget_control_ns": 24042996,
+          "metadata_payload_bytes": 427330,
+          "mixed_clean_ns": 107560,
+          "reclaimed_chunk_entries": 78,
+          "resident_cleanup_ns": 4463436,
+          "retained_close_ns": 44300097,
+          "root_enumeration_ns": 11093,
+          "root_handles": 12,
+          "root_inventories": 4,
+          "slices": 50451,
+          "source_preparation_bytes": 0,
+          "source_preparation_work": 0,
+          "whole_dead_ns": 162730
+        },
+        "first_public_call_ns": 11521626,
+        "marked_objects": 4097,
+        "max_public_call_ns": 40666337,
+        "open_admission_returns": 8241,
+        "wall_interval_ns": 466165298
+      },
+      "gc_plus_all_transactions_wall_ns": 466206120,
+      "outputs": {
+        "after": {
+          "array_checksum": 8386708,
+          "cycle_closed": 1,
+          "node_checksum": 8386708,
+          "node_count": 4096,
+          "root_aliases": 1,
+          "scalar": 148
+        },
+        "before": {
+          "array_checksum": 8386644,
+          "cycle_closed": 1,
+          "node_checksum": 8386644,
+          "node_count": 4096,
+          "root_aliases": 1,
+          "scalar": 84
+        },
+        "expected_final": {
+          "array_checksum": 8386708,
+          "cycle_closed": 1,
+          "node_checksum": 8386708,
+          "node_count": 4096,
+          "root_aliases": 1,
+          "scalar": 148
+        },
+        "reopened": {
+          "array_checksum": 8386708,
+          "cycle_closed": 1,
+          "node_checksum": 8386708,
+          "node_count": 4096,
+          "root_aliases": 1,
+          "scalar": 148
+        }
+      },
+      "parameters": {
+        "collector": "parallel",
+        "data_dir": "/mnt/wasmtime-optane-gc/wasmtime-gc-comparison-shisoft",
+        "interleave_transactions": true,
+        "log_blocks": 256,
+        "max_slices": 1,
+        "metadata_cache_bytes": null,
+        "metadata_work": 16384,
+        "mode": "mutating",
+        "mvcc": false,
+        "nodes_argument": 4096,
+        "offsets": false,
+        "scheduling": "natural",
+        "setup_garbage_allocations": 8,
+        "setup_root_rewrites": 8,
+        "shape": "distinct",
+        "slice_bytes": 4096,
+        "slice_work": 128,
+        "slices_per_batch": 8,
+        "trial": 1
+      },
+      "process": {
+        "after_all_transactions": {
+          "lifetime_maxrss_kib": 45912,
+          "lifetime_vmhwm_bytes": 43614208,
+          "sys_ns": 331547000,
+          "user_ns": 619892000,
+          "vmrss_bytes": 43614208
+        },
+        "after_gc": {
+          "lifetime_maxrss_kib": 45912,
+          "lifetime_vmhwm_bytes": 43614208,
+          "sys_ns": 331533000,
+          "user_ns": 619867000,
+          "vmrss_bytes": 43614208
+        },
+        "before_gc": {
+          "lifetime_maxrss_kib": 45912,
+          "lifetime_vmhwm_bytes": 28323840,
+          "sys_ns": 221885000,
+          "user_ns": 211800000,
+          "vmrss_bytes": 28323840
+        },
+        "gc_interval_cpu": {
+          "sys_ns": 109648000,
+          "user_ns": 408067000
+        },
+        "matched_interval_cpu": {
+          "sys_ns": 109662000,
+          "user_ns": 408092000
+        },
+        "scope": "process-wide CPU includes driver and interleaved transactions; RSS/HWM include compilation/setup and are not a GC-exclusive peak"
+      },
+      "reopen": {
+        "combined_ns": 65554616,
+        "configure_ns": 65466332,
+        "instantiate_ns": 88030,
+        "scope": "fresh Store; same precompiled Engine/Module; OS/device caches not evicted"
+      },
+      "schema_version": 1,
+      "source_preparation_counter_coverage": "unavailable: worker preparation totals are not exported; zero is not zero reads",
+      "storage_backend": "common FileBacked storage on caller-selected filesystem; fsdax when mounted there; not raw DaxPmem",
+      "transactions": {
+        "after_gc": 0,
+        "after_gc_latency": {
+          "count": 0,
+          "max_ns": null,
+          "p50_ns": null,
+          "p95_ns": null,
+          "total_ns": 0
+        },
+        "all": {
+          "count": 64,
+          "max_ns": 2839187,
+          "p50_ns": 1135707,
+          "p95_ns": 1998316,
+          "total_ns": 67422642
+        },
+        "commits_argument": 64,
+        "during_gc": 64,
+        "during_gc_latency": {
+          "count": 64,
+          "max_ns": 2839187,
+          "p50_ns": 1135707,
+          "p95_ns": 1998316,
+          "total_ns": 67422642
+        },
+        "performed_commits": 64,
+        "requested_commits": 64
+      }
+    }
+  }
+]
