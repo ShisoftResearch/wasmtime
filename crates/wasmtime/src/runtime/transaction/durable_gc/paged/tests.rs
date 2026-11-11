@@ -771,6 +771,17 @@ fn completed_mark_read_session_reuses_a_leaf_and_keeps_sparse_order() {
     assert!(store.reads - start + 3 * (LEVELS + 1) <= uncached_reads);
 
     let mut cursor = LiveCursor::default();
+    {
+        let mut marks = gc.completed_mark_reads(&mut store).unwrap();
+        assert!(marks.contains_live(10_000).unwrap());
+        assert!(!marks.contains_live(9_999).unwrap());
+        assert_eq!(marks.next_live(&mut cursor).unwrap(), Some(0));
+        assert!(marks.contains_live(0).unwrap());
+        assert!(!marks.contains_live(2).unwrap());
+        assert_eq!(marks.next_live(&mut cursor).unwrap(), Some(1));
+    }
+
+    let mut cursor = LiveCursor::default();
     let pages = core::mem::take(&mut store.pages);
     assert!(
         gc.completed_mark_reads(&mut store)

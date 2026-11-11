@@ -6472,6 +6472,7 @@ impl TransactionState {
         }
         match cycle.postmark {
             PagedPostmark::WholeDead => {
+                let mut marks = cycle.collector.completed_mark_reads(&mut reader)?;
                 let authority = runtime.source_retirement_authority(
                     permit.context("whole-dead retirement requires GC permit")?,
                 )?;
@@ -6480,7 +6481,7 @@ impl TransactionState {
                     work,
                     &mut |id| {
                         Ok(id >= cycle.collector.view().birth_frontier
-                            || cycle.collector.contains_live(&mut reader, id)?)
+                            || marks.contains_live(id)?)
                     },
                     &authority,
                 )?;
@@ -6491,6 +6492,7 @@ impl TransactionState {
                 }
             }
             PagedPostmark::Mixed => {
+                let mut marks = cycle.collector.completed_mark_reads(&mut reader)?;
                 let cleaned = cycle.cleaner.step(
                     &mut self.durable_log,
                     objects,
@@ -6505,7 +6507,7 @@ impl TransactionState {
                     usize::try_from(config.slice_bytes).unwrap_or(usize::MAX),
                     &mut |_, id| {
                         Ok(id >= cycle.collector.view().birth_frontier
-                            || cycle.collector.contains_live(&mut reader, id)?)
+                            || marks.contains_live(id)?)
                     },
                 )?;
                 report.copied_objects += cleaned.copied_objects;
@@ -6757,6 +6759,7 @@ impl TransactionState {
                         .as_ref()
                         .context("GC requires shared resident metadata")?;
                     let mut reader = self.durable_log.gc_page_reader()?;
+                    let mut marks = cycle.collector.completed_mark_reads(&mut reader)?;
                     for _ in 0..config.slice_work {
                         let Some((object, entry)) =
                             runtime.next_persistent_directory_candidate(cycle.resident_cursor)?
@@ -6766,9 +6769,7 @@ impl TransactionState {
                         };
                         if entry.is_some()
                             && object.object_index < cycle.collector.view().birth_frontier
-                            && !cycle
-                                .collector
-                                .contains_live(&mut reader, object.object_index)?
+                            && !marks.contains_live(object.object_index)?
                         {
                             runtime.forget_gc_collected_persistent_object(
                                 permit.context("GC metadata cleanup requires a region permit")?,
@@ -6845,14 +6846,13 @@ impl TransactionState {
                     cycle.next_sequence,
                     cycle.next_txid,
                 )?;
+                let mut marks = cycle.collector.completed_mark_reads(&mut store)?;
                 let cleanup = objects.persistent_gc_cleanup_step(
                     &mut cycle.cleanup,
                     usize::try_from(config.slice_work).unwrap_or(usize::MAX),
                     |object| {
                         let live = object.object_index >= cycle.collector.view().birth_frontier
-                            || cycle
-                                .collector
-                                .contains_live(&mut store, object.object_index)?;
+                            || marks.contains_live(object.object_index)?;
                         if !live {
                             if let Some(runtime) = &self.shared_region_runtime {
                                 runtime.forget_gc_collected_persistent_object(

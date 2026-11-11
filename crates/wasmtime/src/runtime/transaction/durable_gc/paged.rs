@@ -367,6 +367,17 @@ pub(crate) struct CompletedMarkReads<'a, S> {
 }
 
 impl<S: GcPageStore> CompletedMarkReads<'_, S> {
+    pub(crate) fn contains_live(&mut self, id: u64) -> Result<bool> {
+        let key = id >> 8;
+        let leaf = if let Some(leaf) = self.leaf.as_ref().filter(|leaf| leaf.key == key) {
+            leaf
+        } else {
+            self.leaf
+                .insert(load_leaf(self.store, self.collector.committed.root, key)?)
+        };
+        Ok(leaf.entries[id as usize & 255].seen())
+    }
+
     pub(crate) fn next_live(&mut self, cursor: &mut LiveCursor) -> Result<Option<u64>> {
         let Some(start) = cursor.next else {
             return Ok(None);

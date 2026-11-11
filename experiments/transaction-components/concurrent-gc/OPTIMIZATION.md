@@ -59,3 +59,16 @@ The ordered live cursor reuses one validated leaf within an exclusive host slice
 | offset | distinct | 1591.9 | 422.5 | 1168.3 | 273,983 | 955,590 | 1,069 |
 
 [Raw step1 measurements](optimization-step1.json)
+
+## Step 2 · Reuse mark leaves for membership checks
+
+Resident cleanup and the whole-dead and mixed-chunk checks borrow the same slice-local reader. Reclamation reads fell by 153,690 on both distinct workloads. Closing reads stayed identical to Step 1.
+
+| Addressing | Workload | Final pause (ms) | Seal work (ms) | Reclaim work (ms) | Seal reads | Reclaim reads | Seal calls |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| table | alias | 328.3 | 14.8 | 313.2 | 5,329 | 55,663 | 21 |
+| table | distinct | 2605.4 | 61.0 | 2539.4 | 54,622 | 246,281 | 1,061 |
+| offset | alias | 98.5 | 19.5 | 79.3 | 6,634 | 54,465 | 21 |
+| offset | distinct | 1181.9 | 422.4 | 746.5 | 273,983 | 801,900 | 1,069 |
+
+[Raw step2 measurements](optimization-step2.json)
