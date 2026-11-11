@@ -1,0 +1,29 @@
+{
+  "affinity": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15
+  ],
+  "membind_nodes": [
+    0
+  ],
+  "memory_policy": "bind",
+  "numactl_show": {
+    "exit_code": 0,
+    "stderr": "",
+    "stdout": "policy: bind\npreferred node: 0\nphyscpubind: 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 \ncpubind: 0 \nnodebind: 0 \nmembind: 0 \npreferred: 0 \n"
+  }
+}

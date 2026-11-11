@@ -1,0 +1,45 @@
+{
+  "phase": "green-wound-wait-causal",
+  "command": [
+    "cargo",
+    "test",
+    "--offline",
+    "--locked",
+    "--release",
+    "-j4",
+    "--target-dir",
+    "/home/shisoft/.cache/wasmtime-other-component-modules/target",
+    "-p",
+    "wasmtime",
+    "--no-default-features",
+    "--features",
+    "anyhow,async,backtrace,cache,gc,gc-copying,gc-drc,gc-null,wat,profiling,parallel-compilation,cranelift,pooling-allocator,demangle,addr2line,coredump,debug-builtins,runtime,component-model,component-model-async,threads,stack-switching,std,debug,compile-time-builtins,wit-parser,transaction-cc-wound-wait",
+    "--lib",
+    "runtime::transaction::benchmark::runner::tests::write_skew_oracle_reuses_open_state_during_another_pair_publication",
+    "--",
+    "--exact",
+    "--nocapture",
+    "--test-threads=8"
+  ],
+  "cwd": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-cold-writer-cohort-2026-11-11",
+  "head": "b943b087a7a0e5e5c16d4bb03efb93f0407fb235",
+  "source_before": {
+    "crates/wasmtime/src/runtime/transaction/benchmark/runner.rs": "8be970d3457771dd7812d87cf4cd2bbda401cc05ab1b93474cd93bb9752478a5",
+    "crates/wasmtime/src/runtime/transaction/benchmark/workload.rs": "35e93d8080d7e5d0cdccbd1d6f8c9f5b8b02f79e53238df9c7f12fcd95cf85f0"
+  },
+  "diff_sha256": "950925a2dc601e8fdffca98d7daeadcd5282f0b56c6e8b9952990c85b45eb18c",
+  "started_utc": "2026-11-11T20:31:39.274621+00:00",
+  "expected_test": "runtime::transaction::benchmark::runner::tests::write_skew_oracle_reuses_open_state_during_another_pair_publication",
+  "exit_code": 0,
+  "wall_seconds": 64.36114354804158,
+  "source_after": {
+    "crates/wasmtime/src/runtime/transaction/benchmark/runner.rs": "8be970d3457771dd7812d87cf4cd2bbda401cc05ab1b93474cd93bb9752478a5",
+    "crates/wasmtime/src/runtime/transaction/benchmark/workload.rs": "35e93d8080d7e5d0cdccbd1d6f8c9f5b8b02f79e53238df9c7f12fcd95cf85f0"
+  },
+  "stdout_sha256": "02e22db3e3b0db62775aed8c7c70c292dd0524338ee602864b3f5690c04fa98f",
+  "stderr_sha256": "637c8933398d49fd27aca9a10c5d6be1edf8deaf9e4f1d8fad9fb47149490ba8",
+  "source_unchanged": true,
+  "one_exact_test_passed": true,
+  "binary_path": "/home/shisoft/.cache/wasmtime-other-component-modules/target/release/build/wasmtime/f3c18f41eebd2b3c/out/wasmtime-f3c18f41eebd2b3c",
+  "binary_sha256": "16dd65aa83aa50712eaadf152838457a8e0c023f824c011a72495ca17bdcf878"
+}

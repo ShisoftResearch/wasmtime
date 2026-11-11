@@ -122,9 +122,10 @@ pub(super) fn write_skew_addresses(pair: usize) -> Result<[u64; 2]> {
 
 pub(super) fn read_committed_u64s(
     storage: &BenchmarkStorage,
+    state: &mut TransactionState,
     addresses: [u64; 2],
 ) -> Result<[u64; 2]> {
-    let values = read_values(storage, addresses)?;
+    let values = read_values_in_state(storage, state, addresses)?;
     values
         .try_into()
         .map_err(|_| crate::format_err!("write-skew pair read returned the wrong value count"))
@@ -380,12 +381,20 @@ fn read_values(
     addresses: impl IntoIterator<Item = u64>,
 ) -> Result<Vec<u64>> {
     let mut state = storage.new_transaction_state()?;
-    storage.begin(&mut state)?;
+    read_values_in_state(storage, &mut state, addresses)
+}
+
+fn read_values_in_state(
+    storage: &BenchmarkStorage,
+    state: &mut TransactionState,
+    addresses: impl IntoIterator<Item = u64>,
+) -> Result<Vec<u64>> {
+    storage.begin(state)?;
     let result = addresses
         .into_iter()
-        .map(|addr| storage.read_u64(&mut state, addr))
+        .map(|addr| storage.read_u64(state, addr))
         .collect::<Result<Vec<_>>>();
-    match storage.finish_attempt(&mut state, result)? {
+    match storage.finish_attempt(state, result)? {
         AttemptOutcome::Committed(values) => Ok(values),
         AttemptOutcome::Conflict => bail!("benchmark committed-state read conflicted"),
     }

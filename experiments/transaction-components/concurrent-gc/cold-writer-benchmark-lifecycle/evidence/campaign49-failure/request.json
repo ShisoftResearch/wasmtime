@@ -1,0 +1,19 @@
+{
+  "backends": [
+    "file-backed"
+  ],
+  "expected_policy": "wound-wait",
+  "gc_commit_interval": 4096,
+  "include_tfunc_control": false,
+  "measure_ms": 500,
+  "repetitions": 1,
+  "schema_version": 2,
+  "seed": 6840227784558420254,
+  "warmup_ms": 100,
+  "workers": [
+    16
+  ],
+  "workloads": [
+    "write-skew"
+  ]
+}

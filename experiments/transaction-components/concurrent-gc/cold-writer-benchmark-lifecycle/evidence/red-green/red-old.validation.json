@@ -1,0 +1,13 @@
+{
+  "status": "expected-old-path-failure-proven",
+  "native_exit": 101,
+  "passed": 0,
+  "failed": 1,
+  "ignored": 0,
+  "fixture_sha256": "c620b6eeeea6744d8e14907252940423c3f4e7c299067e9e1a48820ec976fdf4",
+  "source_unchanged": true,
+  "binary_path": "/home/shisoft/.cache/wasmtime-other-component-modules/target/release/build/wasmtime/f3c18f41eebd2b3c/out/wasmtime-f3c18f41eebd2b3c",
+  "binary_sha256": "f139a444df960b449e86297e88e802227e3d781576d1f04ad01ade020c68154c",
+  "test_seconds": 0.02,
+  "reason": "exact cold-writer restoration gate; peer already released/joined before oracle unwrap"
+}

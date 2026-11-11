@@ -1,0 +1,11 @@
+
+running 1 test
+test runtime::transaction::benchmark::transaction_cc_benchmark_driver ... FAILED
+
+failures:
+
+failures:
+    runtime::transaction::benchmark::transaction_cc_benchmark_driver
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2270 filtered out; finished in 0.28s
+

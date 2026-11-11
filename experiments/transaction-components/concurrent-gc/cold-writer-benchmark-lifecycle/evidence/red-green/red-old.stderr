@@ -1,0 +1,667 @@
+   Compiling proc-macro2 v1.0.107
+   Compiling unicode-ident v1.0.24
+   Compiling quote v1.0.47
+   Compiling serde_core v1.0.229
+   Compiling libc v0.2.189
+   Compiling serde v1.0.229
+   Compiling cfg-if v1.0.4
+   Compiling foldhash v0.2.0
+   Compiling libm v0.2.16
+   Compiling memchr v2.8.3
+   Compiling syn v3.0.4
+   Compiling syn v2.0.119
+   Compiling anyhow v1.0.104
+   Compiling jobserver v0.1.35
+   Compiling bitflags v2.13.1
+   Compiling hashbrown v0.17.1
+   Compiling find-msvc-tools v0.1.11
+   Compiling shlex v2.0.1
+   Compiling cc v1.4.4
+   Compiling equivalent v1.0.2
+   Compiling indexmap v2.14.1
+   Compiling serde_derive v1.0.229
+   Compiling version_check v0.9.5
+   Compiling wasmtime-internal-core v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-cold-writer-cohort-2026-11-11/crates/core)
+   Compiling log v0.4.34
+   Compiling generic-array v0.14.7
+   Compiling typenum v1.20.1
+   Compiling semver v1.0.28
+   Compiling thiserror v2.0.20
+   Compiling heck v0.5.0
+   Compiling fnv v1.0.7
+   Compiling thiserror-impl v2.0.20
+   Compiling zmij v1.0.23
+   Compiling cranelift-srcgen v0.136.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-cold-writer-cohort-2026-11-11/cranelift/srcgen)
+   Compiling cranelift-assembler-x64-meta v0.136.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-cold-writer-cohort-2026-11-11/cranelift/assembler-x64/meta)
+   Compiling wasmparser v0.258.0 (/home/shisoft/Dropbox/Code/Research/wasm-tools-transaction/crates/wasmparser)
+   Compiling cranelift-bitset v0.136.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-cold-writer-cohort-2026-11-11/cranelift/bitset)
+   Compiling smallvec v1.16.0
+   Compiling crypto-common v0.1.7
+   Compiling block-buffer v0.10.4
+   Compiling hashbrown v0.16.1
+   Compiling target-lexicon v0.13.5
+   Compiling digest v0.10.7
+   Compiling cranelift-entity v0.136.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-cold-writer-cohort-2026-11-11/cranelift/entity)
+   Compiling gimli v0.33.0
+   Compiling cobs v0.3.0
+   Compiling pulley-macros v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-cold-writer-cohort-2026-11-11/pulley/macros)
+   Compiling serde_json v1.0.151
+   Compiling leb128fmt v0.1.0
+   Compiling allocator-api2 v0.2.21
+   Compiling cpufeatures v0.2.17
+   Compiling crc32fast v1.5.1
+   Compiling bumpalo v3.20.3
+   Compiling sha2 v0.10.9
+   Compiling postcard v1.1.3
+   Compiling cranelift-bforest v0.136.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-cold-writer-cohort-2026-11-11/cranelift/bforest)
+   Compiling wasmtime-internal-versioned-export-macros v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-cold-writer-cohort-2026-11-11/crates/versioned-export-macros)
+   Compiling rustix v1.1.4
+   Compiling cranelift-isle v0.136.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-cold-writer-cohort-2026-11-11/cranelift/isle/isle)
+   Compiling pulley-interpreter v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-cold-writer-cohort-2026-11-11/pulley)
+   Compiling linux-raw-sys v0.12.1
+   Compiling cpp_demangle v0.5.1
+   Compiling cranelift-codegen-shared v0.136.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-cold-writer-cohort-2026-11-11/cranelift/codegen/shared)
+   Compiling cranelift-codegen-meta v0.136.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-cold-writer-cohort-2026-11-11/cranelift/codegen/meta)
+   Compiling wasm-encoder v0.258.0 (/home/shisoft/Dropbox/Code/Research/wasm-tools-transaction/crates/wasm-encoder)
+   Compiling object v0.40.0
+   Compiling cranelift-assembler-x64 v0.136.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-cold-writer-cohort-2026-11-11/cranelift/assembler-x64)
+   Compiling getrandom v0.3.4
+   Compiling termcolor v1.4.1
+   Compiling rustc-hash v2.1.3
+   Compiling pkg-config v0.3.34
+   Compiling zstd-sys v2.0.16+zstd.1.5.7
+   Compiling cranelift-codegen v0.136.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-cold-writer-cohort-2026-11-11/cranelift/codegen)
+   Compiling wasmprinter v0.258.0 (/home/shisoft/Dropbox/Code/Research/wasm-tools-transaction/crates/wasmprinter)
+   Compiling arbitrary v1.4.2
+   Compiling wasmtime-internal-component-util v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-cold-writer-cohort-2026-11-11/crates/component-util)
+   Compiling getrandom v0.4.3
+   Compiling crossbeam-utils v0.8.22
+   Compiling rustc-demangle v0.1.28
+   Compiling rand_core v0.10.1
+   Compiling utf8parse v0.2.2
+   Compiling anstyle-parse v1.0.0
+   Compiling wasmtime-environ v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-cold-writer-cohort-2026-11-11/crates/environ)
+   Compiling cranelift-control v0.136.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-cold-writer-cohort-2026-11-11/cranelift/control)
+   Compiling regalloc2 v0.15.2
+   Compiling zerocopy v0.8.56
+   Compiling regex-syntax v0.8.11
+   Compiling anstyle-query v1.1.5
+   Compiling is_terminal_polyfill v1.70.2
+   Compiling colorchoice v1.0.5
+   Compiling crossbeam-epoch v0.9.20
+   Compiling itoa v1.0.18
+   Compiling anstyle v1.0.14
+   Compiling anstream v1.0.0
+   Compiling rand_core v0.9.5
+   Compiling aho-corasick v1.1.5
+   Compiling crossbeam-deque v0.8.7
+   Compiling zstd-safe v7.2.4
+   Compiling id-arena v2.3.0
+   Compiling autocfg v1.5.1
+   Compiling num-traits v0.2.19
+   Compiling wit-parser v0.258.0 (/home/shisoft/Dropbox/Code/Research/wasm-tools-transaction/crates/wit-parser)
+   Compiling regex-automata v0.4.18
+   Compiling wasm-metadata v0.258.0 (/home/shisoft/Dropbox/Code/Research/wasm-tools-transaction/crates/wasm-metadata)
+   Compiling ittapi-sys v0.4.0
+   Compiling futures-sink v0.3.34
+   Compiling fastrand v2.5.0
+   Compiling strsim v0.11.1
+   Compiling futures-core v0.3.34
+   Compiling unicode-width v0.2.2
+   Compiling pin-project-lite v0.2.17
+   Compiling either v1.18.0
+   Compiling wasmtime-internal-unwinder v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-cold-writer-cohort-2026-11-11/crates/unwinder)
+   Compiling clap_lex v1.1.0
+   Compiling winnow v1.0.4
+   Compiling rayon-core v1.13.0
+   Compiling once_cell v1.21.4
+   Compiling tempfile v3.27.0
+   Compiling toml_parser v1.1.3+spec-1.1.0
+   Compiling clap_builder v4.6.6
+   Compiling wast v258.0.0 (/home/shisoft/Dropbox/Code/Research/wasm-tools-transaction/crates/wast)
+   Compiling futures-channel v0.3.34
+   Compiling wit-component v0.258.0 (/home/shisoft/Dropbox/Code/Research/wasm-tools-transaction/crates/wit-component)
+   Compiling ppv-lite86 v0.2.21
+   Compiling regex v1.13.1
+   Compiling wasmtime-internal-fiber v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-cold-writer-cohort-2026-11-11/crates/fiber)
+   Compiling wasmtime-internal-jit-debug v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-cold-writer-cohort-2026-11-11/crates/jit-debug)
+   Compiling clap_derive v4.6.4
+   Compiling dirs-sys-next v0.1.2
+   Compiling wait-timeout v0.2.1
+   Compiling serde_spanned v1.1.1
+   Compiling toml_datetime v1.1.1+spec-1.1.0
+   Compiling wasmtime-internal-component-macro v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-cold-writer-cohort-2026-11-11/crates/component-macro)
+   Compiling futures-io v0.3.34
+   Compiling jiff-core v0.1.0
+   Compiling wasmtime-internal-cache v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-cold-writer-cohort-2026-11-11/crates/cache)
+   Compiling fixedbitset v0.4.2
+   Compiling uuid v1.26.0
+   Compiling cpufeatures v0.3.1
+   Compiling slab v0.4.12
+   Compiling futures-task v0.3.34
+   Compiling bit-vec v0.8.0
+   Compiling quick-error v1.2.3
+   Compiling wasmtime-internal-cranelift v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-cold-writer-cohort-2026-11-11/crates/cranelift)
+   Compiling toml_writer v1.1.2+spec-1.1.0
+   Compiling toml v1.1.4+spec-1.1.0
+   Compiling rusty-fork v0.3.1
+   Compiling bit-set v0.8.0
+   Compiling futures-util v0.3.34
+   Compiling chacha20 v0.10.2
+   Compiling jiff v0.2.35
+   Compiling debugid v0.8.0
+   Compiling petgraph v0.6.5
+   Compiling clap v4.6.6
+   Compiling directories-next v2.0.0
+   Compiling env_filter v2.0.0
+   Compiling rand_chacha v0.9.0
+   Compiling wasmtime-internal-wit-bindgen v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-cold-writer-cohort-2026-11-11/crates/wit-bindgen)
+   Compiling wat v1.258.0 (/home/shisoft/Dropbox/Code/Research/wasm-tools-transaction/crates/wat)
+   Compiling cranelift-native v0.136.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-cold-writer-cohort-2026-11-11/cranelift/native)
+   Compiling cranelift-frontend v0.136.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-cold-writer-cohort-2026-11-11/cranelift/frontend)
+   Compiling zstd v0.13.3
+   Compiling itertools v0.14.0
+   Compiling rand v0.9.5
+   Compiling rand_xorshift v0.4.0
+   Compiling wasmtime v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-cold-writer-cohort-2026-11-11/crates/wasmtime)
+   Compiling tokio-macros v2.7.2
+   Compiling unarray v0.1.4
+   Compiling escape8259 v0.5.3
+   Compiling base64 v0.22.1
+   Compiling wasm-compose v0.258.0
+   Compiling libtest-mimic v0.8.2
+   Compiling proptest v1.11.0
+   Compiling tokio v1.53.1
+   Compiling ittapi v0.4.0
+   Compiling rayon v1.12.0
+warning: methods `translate_transaction_ttable_read_range`, `translate_transaction_ttable_write_range`, and `translate_transaction_ttable_range` are never used
+    --> crates/cranelift/src/func_environ.rs:7024:8
+     |
+2769 | impl FuncEnvironment<'_> {
+     | ------------------------ methods in this implementation
+...
+7024 |     fn translate_transaction_ttable_read_range(
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+7040 |     fn translate_transaction_ttable_write_range(
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+7056 |     fn translate_transaction_ttable_range(
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+   Compiling env_logger v0.11.11
+   Compiling fxprof-processed-profile v0.8.1
+   Compiling rand v0.10.2
+   Compiling futures v0.3.34
+   Compiling wasmtime-test-util v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-cold-writer-cohort-2026-11-11/crates/test-util)
+   Compiling memfd v0.6.6
+   Compiling addr2line v0.26.1
+   Compiling wasmtime-internal-jit-icache-coherence v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-cold-writer-cohort-2026-11-11/crates/jit-icache-coherence)
+   Compiling async-trait v0.1.92
+   Compiling encoding_rs v0.8.35
+warning: `wasmtime-internal-cranelift` (lib) generated 1 warning
+warning: unused import: `vec`
+ --> crates/wasmtime/src/runtime/transaction/durable_gc/paged/validation_tests.rs:4:36
+  |
+4 | use alloc::{collections::BTreeMap, vec};
+  |                                    ^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `crate::runtime::transaction::gc_test_support::GcTestPollBudget`
+ --> crates/wasmtime/src/runtime/transaction/durable_gc_integration_tests.rs:2:5
+  |
+2 | use crate::runtime::transaction::gc_test_support::GcTestPollBudget;
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `super::*`
+ --> crates/wasmtime/src/runtime/transaction/durable_gc_integration_tests/pending_publication.rs:2:5
+  |
+2 | use super::*;
+  |     ^^^^^^^^
+
+warning: unused import: `crate::runtime::transaction::gc_test_support::GcTestPollBudget`
+ --> crates/wasmtime/src/runtime/transaction/durable_gc_integration_tests/pending_publication.rs:3:5
+  |
+3 | use crate::runtime::transaction::gc_test_support::GcTestPollBudget;
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused imports: `MappingIoFaultKind`, `MappingIoFaultTiming`, `StorageBackingPin`, `inject_mapping_io_fault`, and `io_measurement`
+ --> crates/wasmtime/src/runtime/transaction/durable_gc_integration_tests/pending_publication.rs:5:5
+  |
+5 |     MappingIoFaultKind, MappingIoFaultTiming, StorageBackingPin, inject_mapping_io_fault,
+  |     ^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^
+6 |     io_measurement,
+  |     ^^^^^^^^^^^^^^
+
+warning: unused import: `TransactionPersistentGcConfig`
+   --> crates/wasmtime/src/runtime/transaction/durable_gc_interruption_measurement_tests/protection_capture.rs:481:51
+    |
+481 |     use crate::{Config, Engine, Instance, Module, TransactionPersistentGcConfig};
+    |                                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused imports: `multi_store` and `route`
+  --> crates/wasmtime/src/runtime/transaction/durable_gc_measurement_tests.rs:24:35
+   |
+24 | pub(super) use physical::stress::{multi_store, route};
+   |                                   ^^^^^^^^^^^  ^^^^^
+
+warning: unused import: `alloc::collections::BTreeMap`
+  --> crates/wasmtime/src/runtime/transaction/object_heap.rs:10:5
+   |
+10 | use alloc::collections::BTreeMap;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `certificate::selected_certificate_for_test`
+  --> crates/wasmtime/src/runtime/transaction/persist/gc_copy.rs:19:16
+   |
+19 | pub(crate) use certificate::selected_certificate_for_test;
+   |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `PersistentGcRegion`
+ --> crates/wasmtime/src/runtime/transaction/persist/gc_copy/initialization/tests.rs:7:25
+  |
+7 |     MappedRegionSource, PersistentGcRegion, RecoveredGcRecord, RegionChunk, StorageCoordinationKey,
+  |                         ^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `CapturedCopyContext`
+  --> crates/wasmtime/src/runtime/transaction/persist/gc_copy.rs:22:26
+   |
+22 | pub(crate) use context::{CapturedCopyContext, GcCopyContext, GcCopyContextCaptureCursor};
+   |                          ^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `ControlRetirementReport`
+  --> crates/wasmtime/src/runtime/transaction/persist.rs:66:55
+   |
+66 |     ControlRetirementCursor, ControlRetirementExtent, ControlRetirementReport,
+   |                                                       ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `RawControlInitializationParts`
+  --> crates/wasmtime/src/runtime/transaction/persist.rs:76:56
+   |
+76 | pub(crate) use publication_binding::{BoundPublication, RawControlInitializationParts};
+   |                                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `recovered_install::PreparedRecoveredRuntimeInstall`
+  --> crates/wasmtime/src/runtime/transaction/region_runtime.rs:13:16
+   |
+13 | pub(crate) use recovered_install::PreparedRecoveredRuntimeInstall;
+   |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `RecoveryLogIndex`
+ --> crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs:5:73
+  |
+5 | pub(crate) use super::recovery::committed_scan::{CommittedStreamCursor, RecoveryLogIndex};
+  |                                                                         ^^^^^^^^^^^^^^^^
+
+warning: unused import: `super::recovery::nonobject_metadata::ValidatedNonobjectFacts`
+  --> crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs:14:16
+   |
+14 | pub(crate) use super::recovery::nonobject_metadata::ValidatedNonobjectFacts;
+   |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `ActivatedRecovery`
+  --> crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs:23:5
+   |
+23 |     ActivatedRecovery, ControlRegionRecoveryInput, ProtectedUncoveredLps, SelectedCopyMetadata,
+   |     ^^^^^^^^^^^^^^^^^
+
+warning: unused import: `MappingIoFaultGuard`
+  --> crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs:36:5
+   |
+36 |     MappingIoFaultGuard, MappingIoFaultKind, MappingIoFaultTiming, inject_mapping_io_fault,
+   |     ^^^^^^^^^^^^^^^^^^^
+
+warning: unused imports: `PendingControlRecovery` and `PendingRecoveryAdoption`
+  --> crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs:46:5
+   |
+46 |     PendingControlRecovery, PendingRecoveryAdoption, PreparationExclusion, PreparedControlInstall,
+   |     ^^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `ControlSpaceDeficit`
+  --> crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs:57:5
+   |
+57 |     ControlSpaceDeficit, ControlSuccessorRequest, PendingNativeRegion, VerifiedControlPublication,
+   |     ^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `PhysicalInventoryProgress`
+  --> crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/inventory.rs:15:50
+   |
+15 | pub(crate) use cursor::{PhysicalInventoryCursor, PhysicalInventoryProgress};
+   |                                                  ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `record::candidate_ref_parts`
+   --> crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/manifests.rs:125:16
+    |
+125 | pub(crate) use record::candidate_ref_parts;
+    |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `PersistentGcRegion`
+ --> crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/manifests/tests.rs:6:69
+  |
+6 | use crate::runtime::vm::block_region::{FileBackedMemoryBlockRegion, PersistentGcRegion};
+  |                                                                     ^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `crate::runtime::vm::block_region::PersistentGcRegion`
+ --> crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/nonobject_metadata/validation/tests.rs:5:5
+  |
+5 | use crate::runtime::vm::block_region::PersistentGcRegion;
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `PersistentGcRegion`
+ --> crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/undo_recovery/validation/tests.rs:3:69
+  |
+3 | use crate::runtime::vm::block_region::{FileBackedMemoryBlockRegion, PersistentGcRegion};
+  |                                                                     ^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `PersistentGcRegion`
+ --> crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/undo_recovery/tests.rs:9:69
+  |
+9 | use crate::runtime::vm::block_region::{FileBackedMemoryBlockRegion, PersistentGcRegion};
+  |                                                                     ^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `crate::runtime::transaction::durable_gc::page_store::GcPageStore`
+ --> crates/wasmtime/src/runtime/transaction/persist/control_linear/tests/pgc_tests.rs:5:5
+  |
+5 | use crate::runtime::transaction::durable_gc::page_store::GcPageStore;
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: variable does not need to be mutable
+    --> crates/wasmtime/src/runtime/func.rs:1710:9
+     |
+1710 |     let mut unwind_guard = WasmCallUnwindGuard {
+     |         ----^^^^^^^^^^^^
+     |         |
+     |         help: remove this `mut`
+     |
+     = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+    --> crates/wasmtime/src/runtime/store/gc.rs:1249:13
+     |
+1249 |         let mut report = self.collect_persistent_transaction_objects_in_place(config)?;
+     |             ----^^^^^^
+     |             |
+     |             help: remove this `mut`
+
+warning: unreachable pattern
+   --> crates/wasmtime/src/runtime/transaction/durable_gc_interruption_measurement_tests.rs:329:13
+    |
+329 |             _ => bail!("unexpected object kind"),
+    |             ^ no value can reach this
+    |
+note: multiple earlier patterns match some of the same values
+   --> crates/wasmtime/src/runtime/transaction/durable_gc_interruption_measurement_tests.rs:329:13
+    |
+318 |             ObjectPayload::Struct(fields) => {
+    |             ----------------------------- matches some of the same values
+...
+328 |             ObjectPayload::Array(slots) => arrays.push((id.object_index, slots)),
+    |             --------------------------- matches some of the same values
+329 |             _ => bail!("unexpected object kind"),
+    |             ^ collectively making this unreachable
+    = note: `#[warn(unreachable_patterns)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+   --> crates/wasmtime/src/runtime/transaction/persist/control_linear/tests/pgc_tests.rs:187:13
+    |
+187 |         let mut reader = GcPageReader::from_region_view(&native.view())?;
+    |             ----^^^^^^
+    |             |
+    |             help: remove this `mut`
+
+warning: variable does not need to be mutable
+   --> crates/wasmtime/src/runtime/transaction/persist.rs:444:13
+    |
+444 |         let mut region =
+    |             ----^^^^^^
+    |             |
+    |             help: remove this `mut`
+
+warning: variable does not need to be mutable
+    --> crates/wasmtime/src/runtime/transaction/persist_region_set.rs:1843:13
+     |
+1843 |         let mut log = TxDurableLog::with_backend(backend);
+     |             ----^^^
+     |             |
+     |             help: remove this `mut`
+
+warning: variable does not need to be mutable
+    --> crates/wasmtime/src/runtime/transaction/persist_region_set.rs:1860:13
+     |
+1860 |         let mut log = TxDurableLog::with_backend(backend);
+     |             ----^^^
+     |             |
+     |             help: remove this `mut`
+
+warning: variable does not need to be mutable
+    --> crates/wasmtime/src/runtime/transaction/persist_region_set.rs:1981:13
+     |
+1981 |         let mut log = TxDurableLog::with_backend(backend);
+     |             ----^^^
+     |             |
+     |             help: remove this `mut`
+
+warning: variable does not need to be mutable
+   --> crates/wasmtime/src/runtime/transaction/state/control_capture/pipeline_tests.rs:718:9
+    |
+718 |     let mut reopened =
+    |         ----^^^^^^^^
+    |         |
+    |         help: remove this `mut`
+
+warning: variable does not need to be mutable
+   --> crates/wasmtime/src/runtime/transaction/state/control_capture/reuse_tests.rs:273:9
+    |
+273 |     let mut reopened =
+    |         ----^^^^^^^^
+    |         |
+    |         help: remove this `mut`
+
+warning: variable does not need to be mutable
+   --> crates/wasmtime/src/runtime/transaction/state/control_capture/forget_tests.rs:205:9
+    |
+205 |     let mut reopened =
+    |         ----^^^^^^^^
+    |         |
+    |         help: remove this `mut`
+
+warning: variable does not need to be mutable
+   --> crates/wasmtime/src/runtime/transaction/state/control_capture/tests.rs:205:9
+    |
+205 |     let mut cold = TxDurableLog::open_file_backed(&path)?;
+    |         ----^^^^
+    |         |
+    |         help: remove this `mut`
+
+warning: variable does not need to be mutable
+     --> crates/wasmtime/src/runtime/transaction/tests.rs:26538:9
+      |
+26538 |     let mut root_delta = state.staged_persistent_root_delta(objects)?;
+      |         ----^^^^^^^^^^
+      |         |
+      |         help: remove this `mut`
+
+warning: variable does not need to be mutable
+    --> crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/control_reservation.rs:936:21
+     |
+ 936 |                 let mut state = self.streams.get(&claim.stream).copied().unwrap_or_default();
+     |                     ----^^^^^
+     |                     |
+     |                     help: remove this `mut`
+...
+1106 | reserved_native_io!(FileBackedMemoryBlockRegion);
+     | ------------------------------------------------ in this macro invocation
+     |
+     = note: this warning originates in the macro `reserved_native_io` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: variable does not need to be mutable
+    --> crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/control_reservation.rs:936:21
+     |
+ 936 |                 let mut state = self.streams.get(&claim.stream).copied().unwrap_or_default();
+     |                     ----^^^^^
+     |                     |
+     |                     help: remove this `mut`
+...
+1107 | reserved_native_io!(DaxPmemBlockRegion);
+     | --------------------------------------- in this macro invocation
+     |
+     = note: this warning originates in the macro `reserved_native_io` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: variable does not need to be mutable
+   --> crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/certificates/ranged/tests.rs:258:9
+    |
+258 |     let mut certificates = group(&region, 1);
+    |         ----^^^^^^^^^^^^
+    |         |
+    |         help: remove this `mut`
+
+warning: variable does not need to be mutable
+ --> crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/retained/snapshot/tests.rs:8:9
+  |
+8 |     let mut inner = encode_object_record_for_test(
+  |         ----^^^^^
+  |         |
+  |         help: remove this `mut`
+
+warning: variable does not need to be mutable
+ --> crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/test_support.rs:9:9
+  |
+9 |     let mut bytes = bytes.to_vec();
+  |         ----^^^^^
+  |         |
+  |         help: remove this `mut`
+
+warning: variable does not need to be mutable
+    --> crates/wasmtime/src/runtime/vm/libcalls.rs:1327:13
+     |
+1327 |         let mut root_delta = state.staged_persistent_root_delta(&*object_table)?;
+     |             ----^^^^^^^^^^
+     |             |
+     |             help: remove this `mut`
+
+warning: unused variable: `state`
+    --> crates/wasmtime/src/runtime/vm/libcalls.rs:6099:24
+     |
+6099 |     let (durable_refs, state, object_table) =
+     |                        ^^^^^ help: if this is intentional, prefix it with an underscore: `_state`
+     |
+     = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: trait `transaction::persist::DurableRegionStorage` is more private than the item `publish_raw_region_publications_for_test`
+    --> crates/wasmtime/src/runtime/transaction/persist/test_support.rs:180:1
+     |
+ 180 | / pub(crate) fn publish_raw_region_publications_for_test<R: DurableRegionStorage>(
+ 181 | |     region: &mut DurableRegionLog<R>,
+ 182 | |     stream: u32,
+ 183 | |     txid: u32,
+ 184 | |     drafts: &[PendingPublication],
+ 185 | | ) -> Result<Vec<PendingCommitLogEntry>> {
+     | |_______________________________________^ function `publish_raw_region_publications_for_test` is reachable at visibility `pub(crate)`
+     |
+note: but trait `transaction::persist::DurableRegionStorage` is only usable at visibility `pub(in crate::runtime::transaction)`
+    --> crates/wasmtime/src/runtime/transaction/persist.rs:1117:1
+     |
+1117 | pub(super) trait DurableRegionStorage: core::fmt::Debug + Send + Sync {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: `#[warn(private_bounds)]` on by default
+
+warning: type `transaction::persist::DurableRegionLog<R>` is more private than the item `publish_raw_region_publications_for_test`
+    --> crates/wasmtime/src/runtime/transaction/persist/test_support.rs:180:1
+     |
+ 180 | / pub(crate) fn publish_raw_region_publications_for_test<R: DurableRegionStorage>(
+ 181 | |     region: &mut DurableRegionLog<R>,
+ 182 | |     stream: u32,
+ 183 | |     txid: u32,
+ 184 | |     drafts: &[PendingPublication],
+ 185 | | ) -> Result<Vec<PendingCommitLogEntry>> {
+     | |_______________________________________^ function `publish_raw_region_publications_for_test` is reachable at visibility `pub(crate)`
+     |
+note: but type `transaction::persist::DurableRegionLog<R>` is only usable at visibility `pub(in crate::runtime::transaction)`
+    --> crates/wasmtime/src/runtime/transaction/persist.rs:1274:1
+     |
+1274 | pub(super) struct DurableRegionLog<R> {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: `#[warn(private_interfaces)]` on by default
+
+warning: type `ClosingPreparation` is more private than the item `retained_closing::RetainedClosing::Capturing::0`
+  --> crates/wasmtime/src/runtime/transaction/state/retained_closing.rs:31:15
+   |
+31 |     Capturing(ClosingPreparation),
+   |               ^^^^^^^^^^^^^^^^^^ field `retained_closing::RetainedClosing::Capturing::0` is reachable at visibility `pub(in crate::runtime::transaction::state)`
+   |
+note: but type `ClosingPreparation` is only usable at visibility `pub(in crate::runtime::transaction::state::retained_closing)`
+  --> crates/wasmtime/src/runtime/transaction/state/retained_closing/preparation.rs:35:1
+   |
+35 | pub(super) struct ClosingPreparation {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: type `retained_closing::ReadyClosing` is more private than the item `retained_closing::RetainedClosing::Ready::0`
+   --> crates/wasmtime/src/runtime/transaction/state/retained_closing.rs:32:11
+    |
+ 32 |     Ready(ReadyClosing),
+    |           ^^^^^^^^^^^^ field `retained_closing::RetainedClosing::Ready::0` is reachable at visibility `pub(in crate::runtime::transaction::state)`
+    |
+note: but type `retained_closing::ReadyClosing` is only usable at visibility `pub(self)`
+   --> crates/wasmtime/src/runtime/transaction/state/retained_closing.rs:191:1
+    |
+191 | struct ReadyClosing {
+    | ^^^^^^^^^^^^^^^^^^^
+
+warning: method `transaction_root_slot` is never used
+   --> crates/wasmtime/src/runtime/externals/global.rs:402:26
+    |
+ 66 | impl Global {
+    | ----------- method in this implementation
+...
+402 |     pub(crate) unsafe fn transaction_root_slot(
+    |                          ^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: method `transaction_root_slots` is never used
+   --> crates/wasmtime/src/runtime/externals/table.rs:348:26
+    |
+ 65 | impl Table {
+    | ---------- method in this implementation
+...
+348 |     pub(crate) unsafe fn transaction_root_slots(
+    |                          ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `transaction_durable_refs_and_object_table_mut` is never used
+    --> crates/wasmtime/src/runtime/store.rs:2450:19
+     |
+2040 | impl StoreOpaque {
+     | ---------------- method in this implementation
+...
+2450 |     pub(crate) fn transaction_durable_refs_and_object_table_mut(
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `transaction_native_gc_root_count_for_test` is never used
+    --> crates/wasmtime/src/runtime/store/gc.rs:1123:19
+     |
+ 327 | impl StoreOpaque {
+     | ---------------- method in this implementation
+...
+1123 |     pub(super) fn transaction_native_gc_root_count_for_test(&mut self) -> usize {
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `transaction_element_root_slots` is never used
+   --> crates/wasmtime/src/runtime/vm/instance.rs:493:26
+    |
+167 | impl Instance {
+    | ------------- method in this implementation
+...
+493 |     pub(crate) unsafe fn transaction_element_root_slots(
+    |                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `wasmtime` (lib test) generated 56 warnings (run `cargo fix --lib -p wasmtime --tests` to apply 45 suggestions)
+    Finished `release` profile [optimized] target(s) in 2m 19s
+     Running unittests src/lib.rs (/home/shisoft/.cache/wasmtime-other-component-modules/target/release/build/wasmtime/f3c18f41eebd2b3c/out/wasmtime-f3c18f41eebd2b3c)
+
+thread 'runtime::transaction::benchmark::runner::tests::write_skew_oracle_reuses_open_state_during_another_pair_publication' (4181502) panicked at crates/wasmtime/src/runtime/transaction/benchmark/runner.rs:1639:16:
+called `Result::unwrap()` on an `Err` value: cold writer restoration requires idle nonquarantined cohort
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+error: test failed, to rerun pass `-p wasmtime --lib`

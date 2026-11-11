@@ -1,0 +1,49 @@
+{
+  "phase": "red-old",
+  "command": [
+    "cargo",
+    "test",
+    "--offline",
+    "--locked",
+    "--release",
+    "-j4",
+    "--target-dir",
+    "/home/shisoft/.cache/wasmtime-other-component-modules/target",
+    "-p",
+    "wasmtime",
+    "--no-default-features",
+    "--features",
+    "anyhow,async,backtrace,cache,gc,gc-copying,gc-drc,gc-null,wat,profiling,parallel-compilation,cranelift,pooling-allocator,demangle,addr2line,coredump,debug-builtins,runtime,component-model,component-model-async,threads,stack-switching,std,debug,compile-time-builtins,wit-parser,transaction-cc-wound-wait",
+    "--lib",
+    "runtime::transaction::benchmark::runner::tests::write_skew_oracle_reuses_open_state_during_another_pair_publication",
+    "--",
+    "--exact",
+    "--nocapture",
+    "--test-threads=8"
+  ],
+  "cwd": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-cold-writer-cohort-2026-11-11",
+  "head": "b943b087a7a0e5e5c16d4bb03efb93f0407fb235",
+  "source_before": {
+    "crates/wasmtime/src/runtime/transaction/benchmark/runner.rs": "189dbbdad5bfead7f2dc96608797b9ce9836b2e7826f0ba1b891f8a56b75f989",
+    "crates/wasmtime/src/runtime/transaction/benchmark/workload.rs": "c992c0769e3e765cb67039bcf7c8506c37c4486153106fb45890916b91aa308e"
+  },
+  "diff_sha256": "3a87c4acbd510ba50b9a5e495d5f61abbce948c0df2643cff3cbf87f7290ad39",
+  "fixture_sha256": "c620b6eeeea6744d8e14907252940423c3f4e7c299067e9e1a48820ec976fdf4",
+  "started_utc": "2026-11-11T20:28:05.602452+00:00",
+  "expected": "one test fails with exact cold-restoration gate",
+  "environment": {
+    "RUSTFLAGS": null,
+    "CARGO_ENCODED_RUSTFLAGS": null,
+    "RUSTC_WRAPPER": null,
+    "CARGO_INCREMENTAL": null
+  },
+  "exit_code": 101,
+  "wall_seconds": 139.050824502483,
+  "source_after": {
+    "crates/wasmtime/src/runtime/transaction/benchmark/runner.rs": "189dbbdad5bfead7f2dc96608797b9ce9836b2e7826f0ba1b891f8a56b75f989",
+    "crates/wasmtime/src/runtime/transaction/benchmark/workload.rs": "c992c0769e3e765cb67039bcf7c8506c37c4486153106fb45890916b91aa308e"
+  },
+  "stdout_sha256": "a7066aea5c5cdca31023decc818d2257e125f55915c950065260d376f3f51eab",
+  "stderr_sha256": "98800f71796a0195b31ab5e272ed1aafab069f803a0ed13a8e511ce02a06a288",
+  "source_unchanged": true
+}

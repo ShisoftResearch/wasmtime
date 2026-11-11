@@ -1,0 +1,5 @@
+# Keep execution evidence and exact patches byte-for-byte in Git.
+evidence/** -text
+evidence/**/*.stdout -diff
+evidence/**/*.stderr -diff
+evidence/**/*.patch -diff

@@ -1,0 +1,90 @@
+{
+  "binary": {
+    "path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-staged-ABC-v1/build/bin/cc-wound-wait--wasmtime",
+    "sha256": "849764dc47e9c1fe42cdef262f507c225a1ff299ec2304697fd04fbb81511938",
+    "target": "wasmtime"
+  },
+  "case_id": "cc--wound-wait-file-optane-write-skew-w16-r2",
+  "commands": [
+    [
+      "numactl",
+      "--physcpubind=0-15",
+      "--membind=0",
+      "/usr/bin/python3",
+      "/home/shisoft/.cache/wasmtime-early-gc-20261111-staged-ABC-v1/source/wasmtime/experiments/transaction-components/gc-comparison/remote_all_components.py",
+      "exec-placed",
+      "--record",
+      "/home/shisoft/.cache/wasmtime-early-gc-20261111-staged-ABC-v1/campaign-full8836-v1/attempts/cc--wound-wait-file-optane-write-skew-w16-r2/000001/main.placement.json",
+      "--",
+      "/home/shisoft/.cache/wasmtime-early-gc-20261111-staged-ABC-v1/build/bin/cc-wound-wait--wasmtime",
+      "--exact",
+      "runtime::transaction::benchmark::transaction_cc_benchmark_driver",
+      "--ignored",
+      "--nocapture",
+      "--test-threads=1"
+    ]
+  ],
+  "completed_utc": "2026-11-11T19:30:05Z",
+  "environment": {
+    "TMPDIR": "/mnt/wasmtime-optane-gc/wasmtime-gc-comparison-shisoft/all-components-8fe4e5dac68b8f48/cc--wound-wait-file-optane-write-skew-w16-r2/000001/tmp",
+    "WASMTIME_TRANSACTION_BENCH_OUTPUT": "/home/shisoft/.cache/wasmtime-early-gc-20261111-staged-ABC-v1/campaign-full8836-v1/attempts/cc--wound-wait-file-optane-write-skew-w16-r2/000001/driver.jsonl",
+    "WASMTIME_TRANSACTION_BENCH_REQUEST": "/home/shisoft/.cache/wasmtime-early-gc-20261111-staged-ABC-v1/campaign-full8836-v1/attempts/cc--wound-wait-file-optane-write-skew-w16-r2/000001/request.json"
+  },
+  "error": "main: process failed or timed out",
+  "placement": [
+    "numactl",
+    "--physcpubind=0-15",
+    "--membind=0"
+  ],
+  "raw": [
+    {
+      "exit_code": 101,
+      "label": "main",
+      "placement": {
+        "observed": {
+          "affinity": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15
+          ],
+          "membind_nodes": [
+            0
+          ],
+          "memory_policy": "bind",
+          "numactl_show": {
+            "exit_code": 0,
+            "stderr": "",
+            "stdout": "policy: bind\npreferred node: 0\nphyscpubind: 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 \ncpubind: 0 \nnodebind: 0 \nmembind: 0 \npreferred: 0 \n"
+          }
+        },
+        "path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-staged-ABC-v1/campaign-full8836-v1/attempts/cc--wound-wait-file-optane-write-skew-w16-r2/000001/main.placement.json",
+        "sha256": "e641c8b0c8f57799163551f95c50a4ac1db617b566590ebbcb50d36f5183a200"
+      },
+      "stderr": {
+        "path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-staged-ABC-v1/campaign-full8836-v1/attempts/cc--wound-wait-file-optane-write-skew-w16-r2/000001/main.stderr",
+        "sha256": "948dab9eb3202f48529839435bdf658acd39ccdd5a795d88b83c49175d46314b"
+      },
+      "stdout": {
+        "path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-staged-ABC-v1/campaign-full8836-v1/attempts/cc--wound-wait-file-optane-write-skew-w16-r2/000001/main.stdout",
+        "sha256": "4e81ae61d3e2adfdaf96fa837d29d32423905b4eeea0d25aa29d1e7fcdfe49b9"
+      },
+      "timed_out": false,
+      "wall_seconds": 0.36600008999812417
+    }
+  ],
+  "started_utc": "2026-11-11T19:30:04Z",
+  "status": "failed"
+}

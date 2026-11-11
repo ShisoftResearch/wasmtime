@@ -1,0 +1,181 @@
+diff --git a/crates/wasmtime/src/runtime/transaction/benchmark/runner.rs b/crates/wasmtime/src/runtime/transaction/benchmark/runner.rs
+index 2ea6bdf283..e0ba579d62 100644
+--- a/crates/wasmtime/src/runtime/transaction/benchmark/runner.rs
++++ b/crates/wasmtime/src/runtime/transaction/benchmark/runner.rs
+@@ -987,11 +987,14 @@ fn run_write_skew_control_phase(
+ 
+ fn read_pair_with_gate(
+     pair: &WriteSkewPair,
+-    worker: &WorkerContext,
++    worker: &mut WorkerContext,
+     maintenance: &MaintenanceGate,
+ ) -> Result<[u64; 2]> {
+     let _attempt_guard = maintenance.attempt_guard()?;
+-    read_committed_u64s(&worker.storage, pair.addresses)
++    // Other pairs can still publish under this shared gate. Cold-opening a
++    // file-backed log would require the entire cohort to be idle, so use the
++    // worker's already-open log with a fresh ordinary read transaction.
++    read_committed_u64s(&worker.storage, &mut worker.state, pair.addresses)
+ }
+ 
+ fn merge_report(target: &mut WorkerReport, source: WorkerReport) -> Result<()> {
+@@ -1563,6 +1566,119 @@ mod tests {
+         validate_write_skew_pair(1, 0).unwrap();
+     }
+ 
++    #[test]
++    fn write_skew_oracle_reuses_open_state_during_another_pair_publication() {
++        use crate::runtime::transaction::current_thread_transaction_for_test;
++        use std::sync::mpsc::channel;
++
++        let _cleanup = clear_current_thread_transaction_on_drop_for_test();
++        let mut cell = spec(WorkloadKind::WriteSkew, 4);
++        cell.backend = BackendKind::FileBacked;
++        let storage = BenchmarkStorage::new(cell.backend).unwrap();
++        let _workload = WorkloadState::initialize(&storage, &cell).unwrap();
++        let maintenance = Arc::new(MaintenanceGate::new(storage.clone(), 1_000_000).unwrap());
++        let pairs = make_write_skew_pairs(4, &Arc::new(AtomicBool::new(false))).unwrap();
++        let mut observer = WorkerContext::new(&storage, cell.seed, 0).unwrap();
++        storage.begin(&mut observer.state).unwrap();
++        storage
++            .stage_u64(&mut observer.state, pairs[0].addresses[0], 0)
++            .unwrap();
++        assert!(matches!(
++            storage.finish_attempt(&mut observer.state, Ok(())).unwrap(),
++            AttemptOutcome::Committed(())
++        ));
++
++        let (ready_tx, ready_rx) = channel();
++        let (release_tx, release_rx) = channel();
++        let peer_storage = storage.clone();
++        let peer_maintenance = maintenance.clone();
++        let peer_pair = pairs[1].clone();
++        let peer = thread::spawn(move || -> Result<()> {
++            let _cleanup = clear_current_thread_transaction_on_drop_for_test();
++            let mut worker = WorkerContext::new(&peer_storage, cell.seed, 2)?;
++            let _attempt_guard = peer_maintenance.attempt_guard()?;
++            peer_storage.begin(&mut worker.state)?;
++            let staged = (|| {
++                peer_storage.stage_u64(&mut worker.state, peer_pair.addresses[0], 0)?;
++                worker.state.prepare_active_publication()?;
++                ready_tx.send(())?;
++                release_rx.recv()?;
++                Ok(())
++            })();
++            ensure!(matches!(
++                peer_storage.finish_attempt(&mut worker.state, staged)?,
++                AttemptOutcome::Committed(())
++            ));
++            ensure!(worker.state.active_transaction().is_none());
++            ensure!(current_thread_transaction_for_test().is_none());
++            Ok(())
++        });
++        ready_rx.recv_timeout(Duration::from_secs(5)).unwrap();
++
++        // Pin the exact old failure condition without scheduler timing: the
++        // other pair owns a real publication lease until explicitly released.
++        let cold_error = storage
++            .new_transaction_state()
++            .err()
++            .map(|error| format!("{error:#}"));
++        let oracle = (|| -> Result<()> {
++            ensure!(cold_error.as_deref().is_some_and(|error| {
++                error.contains("cold writer restoration requires idle nonquarantined cohort")
++            }));
++            ensure!(read_pair_with_gate(&pairs[0], &mut observer, &maintenance)? == [0, 1]);
++            ensure!(observer.state.active_transaction().is_none());
++            ensure!(current_thread_transaction_for_test().is_none());
++            ensure!(matches!(
++                run_restore_attempt(&pairs[0], &mut observer)?,
++                AttemptOutcome::Committed(_)
++            ));
++            ensure!(read_pair_with_gate(&pairs[0], &mut observer, &maintenance)? == [1, 1]);
++            ensure!(observer.state.can_collect_volatile_objects());
++            Ok(())
++        })();
++        // An old-path failure must not strand the deliberately paused writer.
++        release_tx.send(()).unwrap();
++        peer.join().unwrap().unwrap();
++        oracle.unwrap();
++        assert!(observer.state.active_transaction().is_none());
++        assert!(current_thread_transaction_for_test().is_none());
++        // Successful cold restoration now proves the writer lease was released.
++        assert!(
++            storage
++                .new_transaction_state()
++                .unwrap()
++                .can_collect_volatile_objects()
++        );
++        storage.validate_lifecycle().unwrap();
++    }
++
++    #[test]
++    fn file_backed_sixteen_worker_write_skew_preserves_invariant() {
++        let mut cell = spec(WorkloadKind::WriteSkew, 16);
++        cell.backend = BackendKind::FileBacked;
++        let outcome = run_fixed_write_skew_cell(&request(1_000_000), &cell, 4).unwrap();
++
++        assert_eq!(outcome.record.metrics.counts.committed_operations, 64);
++        assert_eq!(outcome.schedules, 32);
++        assert_eq!(outcome.observed_pairs.len(), 32);
++        assert_eq!(outcome.final_pairs.len(), 32);
++        for pair in outcome.observed_pairs {
++            validate_write_skew_pair(pair[0], pair[1]).unwrap();
++        }
++        assert!(outcome.final_pairs.iter().all(|pair| *pair == [1, 1]));
++        assert_eq!(
++            outcome
++                .record
++                .metrics
++                .restore
++                .as_ref()
++                .unwrap()
++                .counts
++                .committed_operations,
++            32
++        );
++    }
++
+     #[test]
+     fn version_counter_deltas_are_checked_and_keep_final_residency() {
+         let start = VersionCounterSnapshot {
+diff --git a/crates/wasmtime/src/runtime/transaction/benchmark/workload.rs b/crates/wasmtime/src/runtime/transaction/benchmark/workload.rs
+index f9fa4161ed..0bb12fe0c6 100644
+--- a/crates/wasmtime/src/runtime/transaction/benchmark/workload.rs
++++ b/crates/wasmtime/src/runtime/transaction/benchmark/workload.rs
+@@ -122,9 +122,10 @@ pub(super) fn write_skew_addresses(pair: usize) -> Result<[u64; 2]> {
+ 
+ pub(super) fn read_committed_u64s(
+     storage: &BenchmarkStorage,
++    state: &mut TransactionState,
+     addresses: [u64; 2],
+ ) -> Result<[u64; 2]> {
+-    let values = read_values(storage, addresses)?;
++    let values = read_values_in_state(storage, state, addresses)?;
+     values
+         .try_into()
+         .map_err(|_| crate::format_err!("write-skew pair read returned the wrong value count"))
+@@ -380,12 +381,20 @@ fn read_values(
+     addresses: impl IntoIterator<Item = u64>,
+ ) -> Result<Vec<u64>> {
+     let mut state = storage.new_transaction_state()?;
+-    storage.begin(&mut state)?;
++    read_values_in_state(storage, &mut state, addresses)
++}
++
++fn read_values_in_state(
++    storage: &BenchmarkStorage,
++    state: &mut TransactionState,
++    addresses: impl IntoIterator<Item = u64>,
++) -> Result<Vec<u64>> {
++    storage.begin(state)?;
+     let result = addresses
+         .into_iter()
+-        .map(|addr| storage.read_u64(&mut state, addr))
++        .map(|addr| storage.read_u64(state, addr))
+         .collect::<Result<Vec<_>>>();
+-    match storage.finish_attempt(&mut state, result)? {
++    match storage.finish_attempt(state, result)? {
+         AttemptOutcome::Committed(values) => Ok(values),
+         AttemptOutcome::Conflict => bail!("benchmark committed-state read conflicted"),
+     }
