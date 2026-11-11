@@ -1,0 +1,22 @@
+{
+  "head": "a267a1275c61a235f9a799f402cbe0820b6db277",
+  "utc": "2026-11-11T05:17:01.255008+00:00",
+  "verdict": "Final bounded source GO: exact context enum resolves prior selection alias; recovery/import shape guards retained.",
+  "scope": "Read-only current source/fixtures review; no native edits, Cargo/tests, staging or commits. Qualification remains parent/worker-owned.",
+  "files": {
+    "crates/wasmtime/src/runtime/transaction/collector.rs": "8127f0ac170f61ca39fd0535297a2e3312122d27aeb9e07fbfadcef3ef010bad",
+    "crates/wasmtime/src/runtime/transaction/mod.rs": "b76cda766373aeb00269ffd537ec9a3729a6d064738c263ff7ca58eee5310503",
+    "crates/wasmtime/src/runtime/transaction/state.rs": "15ee83c4cb13f119b41cd6c2cefc9eb79ed18a53bc6338b047070e01074d3357",
+    "crates/wasmtime/src/runtime/transaction/state/retained_closing.rs": "1c7e2e3506c3b19e32eb5f1ac57ffcecd5bfc19b3af75d331e6b1135dea772cc",
+    "crates/wasmtime/src/runtime/transaction/state/reference.rs": "b5d30f9372a84dc82a0147dd682eacf110656d33ae09bd908a9605ddc833c932",
+    "crates/wasmtime/src/runtime/transaction/state/reference/tests.rs": "ef8ee63a5003ab76559db5274593e4508e229907828666121b64537d2aad1a8a",
+    "crates/wasmtime/src/runtime/transaction/durable_gc/reference.rs": "b61b6037ee767226fe0e0e82dfcf030df77762947c04e9051e6c873284a60ddd",
+    "crates/wasmtime/src/runtime/transaction/durable_gc/paged/completed_import.rs": "03e4363281fa978fcdefe18c60bf14af0354a0f1aabfff025ed13cc96dbad4fa",
+    "crates/wasmtime/src/runtime/transaction/durable_gc_interruption_measurement_tests/history.rs": "a83a1375995e0b8f0e69d4c57aa06e7edc2db77f057d933fa7ebbbc770c9d17b",
+    "crates/wasmtime/src/runtime/transaction/persist/direct_trace_rebind.rs": "c645796405d4235bc3c58c4db43021b4fcff66b2697ce353b49ed9fcaa17b435",
+    "crates/wasmtime/src/runtime/store.rs": "544179f2e23ccfc07d2881af15000366ce1547994799cc397c04f0ef40a3ddb8",
+    "crates/wasmtime/src/runtime/transaction/reopen.rs": "e6303dc83f5bcce3676b79bcdf4973f6e5fc6eb05d5174b0dff6e8b90568d743",
+    "crates/wasmtime/src/runtime/transaction/durable_gc_measurement_tests/physical/stress.rs": "9f536899758a7612f79c2bb301324d9f96abc09dca6fbf309066f3ad372bfe01",
+    "crates/wasmtime/src/runtime/transaction/durable_gc_integration_tests/reference.rs": "23da3a42a5dfa01ce44d69cf6e872ca26e15e09e39222b2adc3ba36001e2e53d"
+  }
+}

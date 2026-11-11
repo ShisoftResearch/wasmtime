@@ -1,0 +1,18 @@
+{
+  "head": "a267a1275c61a235f9a799f402cbe0820b6db277",
+  "utc": "2026-11-11T05:04:04.449750+00:00",
+  "verdict": "GO: Reference recovered-state guard gap closed in source; no additional blocker found.",
+  "scope": "Read-only extraction/call-site/guard review; no Cargo/test execution, runtime edits, staging or commits. Qualification remains parent-owned.",
+  "files": {
+    "crates/wasmtime/src/runtime/transaction/collector.rs": "2e206651a2b7fd8d4cddda37a1c16cbf62edf0aae61abfbd8a8d89ffb4b09469",
+    "crates/wasmtime/src/runtime/transaction/mod.rs": "bd3a2f4c138e77d895486c7d9195defa66d9fb977529caf05707cf3df3bb075e",
+    "crates/wasmtime/src/runtime/transaction/components.rs": "4d1e26a6c8414a2748fa38062fba7c7c2cdc9a485a5d8d001515eb7c050355a0",
+    "crates/wasmtime/src/runtime/transaction/state.rs": "2c1213fac77bf17748838f28c6c08c69c1e36ccce03e51786b89674f0130cbc4",
+    "crates/wasmtime/src/runtime/store.rs": "544179f2e23ccfc07d2881af15000366ce1547994799cc397c04f0ef40a3ddb8",
+    "crates/wasmtime/src/runtime/transaction/durable_gc_measurement_tests/physical/stress.rs": "b4dca86b629378f417bd9720e96af42fc3cdbc975495ee1ed8e5a54169ba2014",
+    "crates/wasmtime/src/runtime/transaction/state/reference.rs": "7e285c2efc725f02b75ba4a04495842952d1e39eaf12d1cc66e4c73e66a7cec9",
+    "crates/wasmtime/src/runtime/transaction/durable_gc/reference.rs": "b61b6037ee767226fe0e0e82dfcf030df77762947c04e9051e6c873284a60ddd",
+    "crates/wasmtime/src/runtime/transaction/durable_gc/paged/completed_import.rs": "03e4363281fa978fcdefe18c60bf14af0354a0f1aabfff025ed13cc96dbad4fa",
+    "crates/wasmtime/src/runtime/store/transaction_gc_schedule.rs": "0f1fe68f8a1955d96a262bc94183fac9b668c54afa89803db780b1d132f9763a"
+  }
+}

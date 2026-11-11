@@ -1,0 +1,12 @@
+{
+  "head": "a267a1275c61a235f9a799f402cbe0820b6db277",
+  "utc": "2026-11-11T05:10:01.735657+00:00",
+  "scope": "Read-only selection design source receipt; parent may begin native marker patch after17GO. Not final integration approval.",
+  "files": {
+    "crates/wasmtime/src/runtime/transaction/collector.rs": "8127f0ac170f61ca39fd0535297a2e3312122d27aeb9e07fbfadcef3ef010bad",
+    "crates/wasmtime/src/runtime/transaction/state.rs": "74ffcf2a820b872f183175e2ebe22f26201b0577568b60b697c199949476d938",
+    "crates/wasmtime/src/runtime/transaction/state/retained_closing.rs": "bd3828fdc9215be2496b8d5e804ec22f8783b733e90338d1a8349210d0650720",
+    "crates/wasmtime/src/runtime/transaction/durable_gc_interruption_measurement_tests/history.rs": "588299026df86eed7b9b291587ec64909c2c97a93f737fdf2399f3984993c1a2",
+    "crates/wasmtime/src/runtime/transaction/persist/direct_trace_rebind.rs": "c645796405d4235bc3c58c4db43021b4fcff66b2697ce353b49ed9fcaa17b435"
+  }
+}

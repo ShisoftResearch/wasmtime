@@ -1,0 +1,40 @@
+{
+  "head": "a267a1275c61a235f9a799f402cbe0820b6db277",
+  "utc": "2026-11-11T04:54:28.093533+00:00",
+  "scope": "Design-review source receipt finalized while parent began implementation. Present-file hashes describe current working tree, NOT final native integration approval; original import path renamed by parent after22GO. No native edits or Cargo by this lane.",
+  "files": {
+    "crates/wasmtime/src/runtime/transaction/components.rs": {
+      "sha256": "429c9129fcaeb7c6452b4d5986a7ccfb7867c7bdc3e8b1a774b56baa95b6ca2b"
+    },
+    "crates/wasmtime/src/runtime/transaction/durable_gc.rs": {
+      "sha256": "ebc17208cfa9811dffae440b7a4d155870df25b0b4cee1e3db0bd50d944cc232"
+    },
+    "crates/wasmtime/src/runtime/transaction/durable_gc/paged.rs": {
+      "sha256": "630236a3f1839b30cfa5cbaca049a62354899bd14e3022a500c310ce4aed6fea"
+    },
+    "crates/wasmtime/src/runtime/transaction/durable_gc/paged/parallel.rs": {
+      "status": "absent at receipt finalization; parent implementation in progress"
+    },
+    "crates/wasmtime/src/runtime/transaction/state.rs": {
+      "sha256": "95ffff0c68cfd2e40b43df70f2a218e89021cec3a0e7202271c2addf524c8858"
+    },
+    "crates/wasmtime/src/runtime/transaction/state/parallel_snapshot.rs": {
+      "sha256": "7ef81a42241c170897ec4664ef262de8637923397a686d1faf6a01ead60ab105"
+    },
+    "crates/wasmtime/src/runtime/transaction/state/retained_graph.rs": {
+      "sha256": "b6e108eafc676cd9cb1ec7b7d61a37ab48559608ff3061fb29cd29974761bc1f"
+    },
+    "crates/wasmtime/src/runtime/transaction/retained_view.rs": {
+      "sha256": "d1af49ef57dbf2e74d339ca7653dc31c818070123cdc61e5d794bd804c84e9b8"
+    },
+    "crates/wasmtime/src/runtime/transaction/reopen.rs": {
+      "sha256": "e6303dc83f5bcce3676b79bcdf4973f6e5fc6eb05d5174b0dff6e8b90568d743"
+    },
+    "crates/wasmtime/src/runtime/store/gc.rs": {
+      "sha256": "7d44b62a5138b86502a3959a8c22ddc43e801fe00e29c19c2e6827337a77d211"
+    },
+    "crates/wasmtime/src/runtime/store/transaction_gc_schedule.rs": {
+      "sha256": "9426efc9c56f0214ab695110006786b110efb38b2efb9290aab6192c4f82c7b6"
+    }
+  }
+}

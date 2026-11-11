@@ -1,0 +1,897 @@
+{
+  "matched": true,
+  "frozen_inputs_unchanged": true,
+  "checks": [
+    {
+      "name": "SafeThreeKinds",
+      "module": "CollectorSelection.tla",
+      "kind": "safe",
+      "expect": "pass",
+      "invariant": null,
+      "constants": {
+        "Fault": "None",
+        "Scenario": "Normal",
+        "Scope": "All",
+        "Goal": "None"
+      },
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "1008",
+        "864",
+        "0"
+      ],
+      "depth": 4,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.6158206630498171,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/SafeThreeKinds/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/SafeThreeKinds/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/inputs/SafeThreeKinds.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/inputs/CollectorSelection.tla"
+      ],
+      "log_sha256": "5a406c77a325955c91192d0fc46fc414f65ca7b0beed5edaeebee3ec06e69e35"
+    },
+    {
+      "name": "SafeComplete",
+      "module": "CollectorSelection.tla",
+      "kind": "safe",
+      "expect": "pass",
+      "invariant": null,
+      "constants": {
+        "Fault": "None",
+        "Scenario": "Normal",
+        "Scope": "Complete",
+        "Goal": "None"
+      },
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "336",
+        "288",
+        "0"
+      ],
+      "depth": 4,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.6157022034749389,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/SafeComplete/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/SafeComplete/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/inputs/SafeComplete.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/inputs/CollectorSelection.tla"
+      ],
+      "log_sha256": "932daf9817d26c5985240e5c78bef79ccf45b63061b279f42248977a42307d6d"
+    },
+    {
+      "name": "SafeIncomplete",
+      "module": "CollectorSelection.tla",
+      "kind": "safe",
+      "expect": "pass",
+      "invariant": null,
+      "constants": {
+        "Fault": "None",
+        "Scenario": "Normal",
+        "Scope": "Incomplete",
+        "Goal": "None"
+      },
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "672",
+        "576",
+        "0"
+      ],
+      "depth": 4,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.6155010629445314,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/SafeIncomplete/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/SafeIncomplete/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/inputs/SafeIncomplete.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/inputs/CollectorSelection.tla"
+      ],
+      "log_sha256": "d802d3b971dae075866ab5a888f9401b5d022f746599f20ca76dac6f2fb5e708"
+    },
+    {
+      "name": "SafeUnknownByte",
+      "module": "CollectorSelection.tla",
+      "kind": "safe",
+      "expect": "pass",
+      "invariant": null,
+      "constants": {
+        "Fault": "None",
+        "Scenario": "Invalid",
+        "Scope": "All",
+        "Goal": "None"
+      },
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "1008",
+        "864",
+        "0"
+      ],
+      "depth": 4,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.6153057236224413,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/SafeUnknownByte/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/SafeUnknownByte/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/inputs/SafeUnknownByte.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/inputs/CollectorSelection.tla"
+      ],
+      "log_sha256": "328e9d50e8463d6d4c5c41baa514b158d6e0db1a3c3eb86cffd846675c1e4b03"
+    },
+    {
+      "name": "FaultBoolCollapse",
+      "module": "CollectorSelection.tla",
+      "kind": "fault",
+      "expect": "violate",
+      "invariant": "ExactOrigin",
+      "constants": {
+        "Fault": "BoolCollapse",
+        "Scenario": "Normal",
+        "Scope": "All",
+        "Goal": "None"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "364",
+        "364",
+        "289"
+      ],
+      "depth": 3,
+      "violations": [
+        "ExactOrigin"
+      ],
+      "errors": [
+        "Invariant ExactOrigin is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Tamper line 18, col 11 to line 20, col 80 of module CollectorSelection",
+        "Open line 29, col 9 to line 38, col 111 of module CollectorSelection"
+      ],
+      "seconds": 0.6151688424870372,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/FaultBoolCollapse/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/FaultBoolCollapse/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/inputs/FaultBoolCollapse.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/inputs/CollectorSelection.tla"
+      ],
+      "log_sha256": "2d79b665d16d7d88c654cc91f312f5ed4c014c1e8002fb95e91ae7c266e78d3c"
+    },
+    {
+      "name": "FaultIgnoreMarker",
+      "module": "CollectorSelection.tla",
+      "kind": "fault",
+      "expect": "violate",
+      "invariant": "ExactOrigin",
+      "constants": {
+        "Fault": "IgnoreMarker",
+        "Scenario": "Normal",
+        "Scope": "All",
+        "Goal": "None"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "362",
+        "362",
+        "288"
+      ],
+      "depth": 3,
+      "violations": [
+        "ExactOrigin"
+      ],
+      "errors": [
+        "Invariant ExactOrigin is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Tamper line 18, col 11 to line 20, col 80 of module CollectorSelection",
+        "Open line 29, col 9 to line 38, col 111 of module CollectorSelection"
+      ],
+      "seconds": 0.6148305619135499,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/FaultIgnoreMarker/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/FaultIgnoreMarker/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/inputs/FaultIgnoreMarker.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/inputs/CollectorSelection.tla"
+      ],
+      "log_sha256": "9e0013e781b6a8b250ec8dea0e18fe429a556d418db1574d9e430634bcde7d84"
+    },
+    {
+      "name": "FaultLegacyReference0",
+      "module": "CollectorSelection.tla",
+      "kind": "fault",
+      "expect": "violate",
+      "invariant": "ExactOrigin",
+      "constants": {
+        "Fault": "LegacyRef0",
+        "Scenario": "Normal",
+        "Scope": "All",
+        "Goal": "None"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "364",
+        "364",
+        "289"
+      ],
+      "depth": 3,
+      "violations": [
+        "ExactOrigin"
+      ],
+      "errors": [
+        "Invariant ExactOrigin is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Tamper line 18, col 11 to line 20, col 80 of module CollectorSelection",
+        "Open line 29, col 9 to line 38, col 111 of module CollectorSelection"
+      ],
+      "seconds": 0.615410222671926,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/FaultLegacyReference0/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/FaultLegacyReference0/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/inputs/FaultLegacyReference0.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/inputs/CollectorSelection.tla"
+      ],
+      "log_sha256": "4d9a7058f2e0019cf0e1d73931e219db71141ac4d3a7e064b8c701e96d5933f8"
+    },
+    {
+      "name": "FaultReferenceShape",
+      "module": "CollectorSelection.tla",
+      "kind": "fault",
+      "expect": "violate",
+      "invariant": "ImportedShape",
+      "constants": {
+        "Fault": "SkipReferenceShape",
+        "Scenario": "Normal",
+        "Scope": "All",
+        "Goal": "None"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "108",
+        "108",
+        "98"
+      ],
+      "depth": 2,
+      "violations": [
+        "ImportedShape"
+      ],
+      "errors": [
+        "Invariant ImportedShape is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Open line 29, col 9 to line 38, col 111 of module CollectorSelection"
+      ],
+      "seconds": 0.6150357918813825,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/FaultReferenceShape/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/FaultReferenceShape/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/inputs/FaultReferenceShape.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/inputs/CollectorSelection.tla"
+      ],
+      "log_sha256": "b5eef55875cef69b27840de349dd220894db8a19b2784c1442260656dbd7bc62"
+    },
+    {
+      "name": "FaultCompleteReferenceInterleave",
+      "module": "CollectorSelection.tla",
+      "kind": "fault",
+      "expect": "violate",
+      "invariant": "ReferenceExclusive",
+      "constants": {
+        "Fault": "SkipCompleteExclusive",
+        "Scenario": "Normal",
+        "Scope": "All",
+        "Goal": "None"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "120",
+        "120",
+        "107"
+      ],
+      "depth": 2,
+      "violations": [
+        "ReferenceExclusive"
+      ],
+      "errors": [
+        "Invariant ReferenceExclusive is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Open line 29, col 9 to line 38, col 111 of module CollectorSelection"
+      ],
+      "seconds": 0.6155454320833087,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/FaultCompleteReferenceInterleave/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/FaultCompleteReferenceInterleave/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/inputs/FaultCompleteReferenceInterleave.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/inputs/CollectorSelection.tla"
+      ],
+      "log_sha256": "4af4a1b3ba03ba2c4e9d4104865c90a040ded702b42c3a653f0e989b97c967e1"
+    },
+    {
+      "name": "FaultOldBooleanCeiling",
+      "module": "CollectorSelection.tla",
+      "kind": "fault",
+      "expect": "violate",
+      "invariant": "AcceptValid",
+      "constants": {
+        "Fault": "OldCeiling",
+        "Scenario": "Normal",
+        "Scope": "All",
+        "Goal": "None"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "84",
+        "84",
+        "80"
+      ],
+      "depth": 2,
+      "violations": [
+        "AcceptValid"
+      ],
+      "errors": [
+        "Invariant AcceptValid is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Open line 29, col 9 to line 38, col 111 of module CollectorSelection"
+      ],
+      "seconds": 0.6152346627786756,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/FaultOldBooleanCeiling/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/FaultOldBooleanCeiling/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/inputs/FaultOldBooleanCeiling.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/inputs/CollectorSelection.tla"
+      ],
+      "log_sha256": "d1453224dc7b1577ec9aa32af2204333a6289ea970820f60171ccb4df4eee079"
+    },
+    {
+      "name": "FaultClosingDropsKind",
+      "module": "CollectorSelection.tla",
+      "kind": "fault",
+      "expect": "violate",
+      "invariant": "RewritePreservesKind",
+      "constants": {
+        "Fault": "DropKindAtClose",
+        "Scenario": "Normal",
+        "Scope": "All",
+        "Goal": "None"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "79",
+        "79",
+        "76"
+      ],
+      "depth": 2,
+      "violations": [
+        "RewritePreservesKind"
+      ],
+      "errors": [
+        "Invariant RewritePreservesKind is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Rewrite line 21, col 12 to line 23, col 70 of module CollectorSelection"
+      ],
+      "seconds": 0.5654670149087906,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/FaultClosingDropsKind/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/FaultClosingDropsKind/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/inputs/FaultClosingDropsKind.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/inputs/CollectorSelection.tla"
+      ],
+      "log_sha256": "01c5be9c8d81a57a68c9d65b8cb08ffae4b510c57f7f0ebe21f9a89201af0d11"
+    },
+    {
+      "name": "WitnessReferenceComplete",
+      "module": "CollectorSelection.tla",
+      "kind": "witness",
+      "expect": "violate",
+      "invariant": "NotWitness",
+      "constants": {
+        "Fault": "None",
+        "Scenario": "Normal",
+        "Scope": "All",
+        "Goal": "ReferenceComplete"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "84",
+        "84",
+        "80"
+      ],
+      "depth": 2,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Open line 29, col 9 to line 38, col 111 of module CollectorSelection"
+      ],
+      "seconds": 0.6152096036821604,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/WitnessReferenceComplete/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/WitnessReferenceComplete/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/inputs/WitnessReferenceComplete.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/inputs/CollectorSelection.tla"
+      ],
+      "log_sha256": "b6f510756ffec7a3f2f1d834514d3caf1615f7a7ab5eb4d2f34a909db6dd8e45"
+    },
+    {
+      "name": "WitnessReferencePartial",
+      "module": "CollectorSelection.tla",
+      "kind": "witness",
+      "expect": "violate",
+      "invariant": "NotWitness",
+      "constants": {
+        "Fault": "None",
+        "Scenario": "Normal",
+        "Scope": "All",
+        "Goal": "ReferencePartial"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "96",
+        "96",
+        "89"
+      ],
+      "depth": 2,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Open line 29, col 9 to line 38, col 111 of module CollectorSelection"
+      ],
+      "seconds": 0.6150320917367935,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/WitnessReferencePartial/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/WitnessReferencePartial/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/inputs/WitnessReferencePartial.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/inputs/CollectorSelection.tla"
+      ],
+      "log_sha256": "dfc6dce6ba1e88cad1c034a9cafe3e3b50e574b4deb4d42f7d3e05e31e415c0f"
+    },
+    {
+      "name": "WitnessParallelPartial",
+      "module": "CollectorSelection.tla",
+      "kind": "witness",
+      "expect": "violate",
+      "invariant": "NotWitness",
+      "constants": {
+        "Fault": "None",
+        "Scenario": "Normal",
+        "Scope": "All",
+        "Goal": "ParallelPartial"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "92",
+        "92",
+        "86"
+      ],
+      "depth": 2,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Open line 29, col 9 to line 38, col 111 of module CollectorSelection"
+      ],
+      "seconds": 0.6151946224272251,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/WitnessParallelPartial/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/WitnessParallelPartial/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/inputs/WitnessParallelPartial.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/inputs/CollectorSelection.tla"
+      ],
+      "log_sha256": "eb4274db45444c77fb2b90ad4c88a94bea948776b00b1389df8aadde41815556"
+    },
+    {
+      "name": "WitnessRetainedCursor",
+      "module": "CollectorSelection.tla",
+      "kind": "witness",
+      "expect": "violate",
+      "invariant": "NotWitness",
+      "constants": {
+        "Fault": "None",
+        "Scenario": "Normal",
+        "Scope": "All",
+        "Goal": "RetainedCursor"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "316",
+        "316",
+        "254"
+      ],
+      "depth": 2,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Open line 29, col 9 to line 38, col 111 of module CollectorSelection"
+      ],
+      "seconds": 0.5650084652006626,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/WitnessRetainedCursor/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/WitnessRetainedCursor/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/inputs/WitnessRetainedCursor.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/inputs/CollectorSelection.tla"
+      ],
+      "log_sha256": "36c70a2bedcb7935a159cffdb82ec8f67174af02b8d91678a4753243821a283d"
+    },
+    {
+      "name": "WitnessTamperRejected",
+      "module": "CollectorSelection.tla",
+      "kind": "witness",
+      "expect": "violate",
+      "invariant": "NotWitness",
+      "constants": {
+        "Fault": "None",
+        "Scenario": "Normal",
+        "Scope": "All",
+        "Goal": "TamperRejected"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "362",
+        "362",
+        "288"
+      ],
+      "depth": 3,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Tamper line 18, col 11 to line 20, col 80 of module CollectorSelection",
+        "Open line 29, col 9 to line 38, col 111 of module CollectorSelection"
+      ],
+      "seconds": 0.6149855721741915,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/WitnessTamperRejected/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/WitnessTamperRejected/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/inputs/WitnessTamperRejected.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/inputs/CollectorSelection.tla"
+      ],
+      "log_sha256": "7bfb3db14e639df594f8f5fbdd5c135dea3d8adffd22e954dc1f1ebe8720e271"
+    },
+    {
+      "name": "WitnessRewriteReference",
+      "module": "CollectorSelection.tla",
+      "kind": "witness",
+      "expect": "violate",
+      "invariant": "NotWitness",
+      "constants": {
+        "Fault": "None",
+        "Scenario": "Normal",
+        "Scope": "All",
+        "Goal": "RewriteReference"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "381",
+        "375",
+        "291"
+      ],
+      "depth": 3,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Rewrite line 21, col 12 to line 23, col 70 of module CollectorSelection",
+        "Open line 29, col 9 to line 38, col 111 of module CollectorSelection"
+      ],
+      "seconds": 0.5648871948942542,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/WitnessRewriteReference/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/WitnessRewriteReference/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/inputs/WitnessRewriteReference.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/selection/evidence/inputs/CollectorSelection.tla"
+      ],
+      "log_sha256": "aff5cc13029285910e9f4aade086c238c1f342ccfb174f7bd2e24dcdb1c7b2a7"
+    }
+  ]
+}

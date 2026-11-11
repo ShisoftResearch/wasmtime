@@ -1,0 +1,33 @@
+{
+  "inputs": {
+    "CollectorSelection.tla": "6a2fc5c51c0f4004cedb9c3b330f5c25d9b381147e96dc58e71b54317209b7b9",
+    "FaultBoolCollapse.cfg": "950989acf064ff185f6a46b10c5883744ac9698c1adcc56b94669132f7b7b7ca",
+    "FaultClosingDropsKind.cfg": "76da860704c23df2ec9142e5f9d56906a2c63e75129712a19647a2ca8692e3eb",
+    "FaultCompleteReferenceInterleave.cfg": "bd97a9a0b9384caa8c3471e96aac8738904960867e771fd6e6e8838274fb3c2d",
+    "FaultIgnoreMarker.cfg": "45960d7f1fc8aab2f55464309ba234d5cd76361c8f8639ab689aa6f681a8bc90",
+    "FaultLegacyReference0.cfg": "74deb6b9ce43a85768a8f081474dba4106863d3caeaeb7ed0756baa77ef121c4",
+    "FaultOldBooleanCeiling.cfg": "f6c2bec97d88bf12f8f9c5ee84e1cab092cca4ac86c42aa1401fc2cbeb34b38f",
+    "FaultReferenceShape.cfg": "346741cfe6fd618516a94aa7f8354195a55b113e27b77bb5e24bbe08254078e7",
+    "SafeComplete.cfg": "b3eb2cb442cd75019e1157dc30c1844e47cd194e43f7964b88b6a079d832d5da",
+    "SafeIncomplete.cfg": "ef4853cadcf1061ebf6a8e289cb9b849d9adcc318a04c035068ab700a6918c8c",
+    "SafeThreeKinds.cfg": "4339abd3aa63321b07e3b98b2da7e782e33f7cf77228330667b0efe6d2e9dc27",
+    "SafeUnknownByte.cfg": "2be9719fff95259c9a7ac115cb9a1e7744a41506f1ce7cbd48607d295ed71096",
+    "WitnessParallelPartial.cfg": "17b4d06a9a6f55097bc48791d20389d6e27e8deade8dc84fe83a18556ea8c817",
+    "WitnessReferenceComplete.cfg": "ab4731bf201c15c1f174d683d36ac29f9e2236517cf6b0763e75908b9ac8668b",
+    "WitnessReferencePartial.cfg": "c847c9a67366ff5399953cdae96121e2f5d4fe53ff29177b474880025cfd908d",
+    "WitnessRetainedCursor.cfg": "f8104f5b923642b178227352dcba34899c59089d41ff45cc8f4cd059ffa5d610",
+    "WitnessRewriteReference.cfg": "805201953acaee1cce507115fb2b97b6520f80fd7ac7e05ff790582e00e914d9",
+    "WitnessTamperRejected.cfg": "eea515eaee411fac0154693e01b4e7faa9f2f59ff113ea2e3d395b994ce5c368",
+    "check.py": "1c5337c6a5c70547b5d70cb6177eea82207b2a05a3ae684ff24f849d9d1de973",
+    "checks.json": "0eeebaa24fc880ab2058f9c0e653591f88ad7d8ccf7174bc66dbdce0f3043d50"
+  },
+  "jar": "/home/shisoft/.local/lib/tla2tools.jar",
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "java": "openjdk version \"25.0.5.0.3\" 2026-10-24\nOpenJDK Runtime Environment (build 25.0.5.0.3+1-1-26.04.1-Ubuntu)\nOpenJDK 64-Bit Server VM (build 25.0.5.0.3+1-1-26.04.1-Ubuntu, mixed mode, sharing)\n",
+  "platform": "Linux-7.0.0-30-generic-x86_64-with-glibc2.43",
+  "python": "3.14.4",
+  "git_head": "a267a1275c61a235f9a799f402cbe0820b6db277",
+  "workers_per_case": 1,
+  "seed": 1,
+  "fingerprint_index": 0
+}

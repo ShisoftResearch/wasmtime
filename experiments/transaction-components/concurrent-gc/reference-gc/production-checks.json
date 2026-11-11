@@ -1,0 +1,61 @@
+[
+  {
+    "name": "all-moving-production",
+    "command": [
+      "cargo",
+      "check",
+      "--offline",
+      "--locked",
+      "-j4",
+      "--target-dir",
+      "/home/shisoft/.cache/wasmtime-other-component-modules/target",
+      "-p",
+      "wasmtime",
+      "--lib",
+      "--features",
+      "transaction-gc-reference,transaction-gc-parallel,transaction-gc-offset-moving,transaction-mvcc"
+    ],
+    "exit_code": 0,
+    "sha256": "53ed603be972c87c64f7090a3cf86b9e7a93760c6cc5aafe424422e2c5616be8"
+  },
+  {
+    "name": "reference-production",
+    "command": [
+      "cargo",
+      "check",
+      "--offline",
+      "--locked",
+      "-j4",
+      "--target-dir",
+      "/home/shisoft/.cache/wasmtime-other-component-modules/target",
+      "-p",
+      "wasmtime",
+      "--lib",
+      "--no-default-features",
+      "--features",
+      "anyhow,async,backtrace,cache,gc,gc-copying,gc-drc,gc-null,wat,profiling,parallel-compilation,cranelift,pooling-allocator,demangle,addr2line,coredump,debug-builtins,runtime,component-model,component-model-async,threads,stack-switching,std,debug,compile-time-builtins,wit-parser,transaction-cc-lockbased,transaction-gc-reference,transaction-address-offset,transaction-mvcc"
+    ],
+    "exit_code": 0,
+    "sha256": "67b84d7f662fb79aa837d6f1a1124304bb2c1b959b5ef3bf999449e4aa0bc40b"
+  },
+  {
+    "name": "no-transaction-production",
+    "command": [
+      "cargo",
+      "check",
+      "--offline",
+      "--locked",
+      "-j4",
+      "--target-dir",
+      "/home/shisoft/.cache/wasmtime-other-component-modules/target",
+      "-p",
+      "wasmtime",
+      "--lib",
+      "--no-default-features",
+      "--features",
+      "anyhow,async,backtrace,cache,gc,gc-copying,gc-drc,gc-null,wat,profiling,parallel-compilation,cranelift,pooling-allocator,demangle,addr2line,coredump,debug-builtins,runtime,component-model,component-model-async,threads,stack-switching,std,debug,compile-time-builtins,wit-parser"
+    ],
+    "exit_code": 0,
+    "sha256": "60e78a10f8f455027d1f9de3ff1ea82d756d81e558f9ee4977b4ed125583a567"
+  }
+]

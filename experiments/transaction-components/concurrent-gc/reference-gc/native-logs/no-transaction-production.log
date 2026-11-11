@@ -1,0 +1,182 @@
+    Checking wasmtime-environ v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/crates/environ)
+   Compiling wasmtime v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/crates/wasmtime)
+    Checking wasmtime-internal-unwinder v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/crates/unwinder)
+    Checking wasmtime-internal-cache v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/crates/cache)
+    Checking wasmtime-internal-fiber v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/crates/fiber)
+    Checking wasmtime-internal-cranelift v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/crates/cranelift)
+warning: methods `translate_transaction_ttable_read_range`, `translate_transaction_ttable_write_range`, and `translate_transaction_ttable_range` are never used
+    --> crates/cranelift/src/func_environ.rs:7024:8
+     |
+2769 | impl FuncEnvironment<'_> {
+     | ------------------------ methods in this implementation
+...
+7024 |     fn translate_transaction_ttable_read_range(
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+7040 |     fn translate_transaction_ttable_write_range(
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+7056 |     fn translate_transaction_ttable_range(
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `wasmtime-internal-cranelift` (lib) generated 1 warning
+warning: unused import: `HeapTopType`
+ --> crates/wasmtime/src/runtime/externals/global.rs:4:75
+  |
+4 |     AnyRef, AsContext, AsContextMut, ExnRef, ExternRef, Func, GlobalType, HeapTopType, HeapType,
+  |                                                                           ^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `collector::TransactionPersistentCollector`
+  --> crates/wasmtime/src/runtime/transaction/mod.rs:19:9
+   |
+19 | pub use collector::TransactionPersistentCollector;
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `fmt`
+  --> crates/wasmtime/src/runtime/transaction/durable_gc/paged.rs:19:12
+   |
+19 | use core::{fmt, mem};
+   |            ^^^
+
+warning: unused import: `alloc::collections::BTreeMap`
+  --> crates/wasmtime/src/runtime/transaction/object_heap.rs:10:5
+   |
+10 | use alloc::collections::BTreeMap;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `ForgetDeferred`
+  --> crates/wasmtime/src/runtime/transaction/persist.rs:58:29
+   |
+58 |     AutomaticForgetControl, ForgetDeferred, ForgetProgress, ForgetStart,
+   |                             ^^^^^^^^^^^^^^
+
+warning: unused import: `ControlRetirementReport`
+  --> crates/wasmtime/src/runtime/transaction/persist.rs:62:55
+   |
+62 |     ControlRetirementCursor, ControlRetirementExtent, ControlRetirementReport,
+   |                                                       ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused imports: `GcCopyCertificate`, `GcObjectRecordRef`, `GcPublicationOrigin`, and `read_gc_object_ref_in_view`
+  --> crates/wasmtime/src/runtime/transaction/mod.rs:58:43
+   |
+58 |     GC_COPY_STREAM, GC_RELOCATION_STREAM, GcCopyCertificate, GcManifestScanCursor,
+   |                                           ^^^^^^^^^^^^^^^^^
+59 |     GcObjectRecordRef, GcPageRef, GcPublicationOrigin, PAGED_GC_STREAM, read_gc_object_ref_in_view,
+   |     ^^^^^^^^^^^^^^^^^             ^^^^^^^^^^^^^^^^^^^                   ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `recovered_install::PreparedRecoveredRuntimeInstall`
+  --> crates/wasmtime/src/runtime/transaction/region_runtime.rs:11:16
+   |
+11 | pub(crate) use recovered_install::PreparedRecoveredRuntimeInstall;
+   |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused imports: `TransactionPersistentGcConfig` and `TransactionPersistentGcReport`
+   --> crates/wasmtime/src/runtime/transaction/mod.rs:213:17
+    |
+213 | pub use state::{TransactionPersistentGcConfig, TransactionPersistentGcReport};
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `ActivatedRecovery`
+ --> crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs:9:5
+  |
+9 |     ActivatedRecovery, ControlRegionRecoveryInput, ProtectedUncoveredLps, SelectedCopyMetadata,
+  |     ^^^^^^^^^^^^^^^^^
+
+warning: unused import: `append_policy::NativeMutationGuard`
+  --> crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs:23:16
+   |
+23 | pub(crate) use append_policy::NativeMutationGuard;
+   |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused imports: `PendingControlRecovery`, `PendingRecoveryAdoption`, and `lookup_pending_control_cohort`
+  --> crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs:26:5
+   |
+26 |     PendingControlRecovery, PendingRecoveryAdoption, PreparationExclusion, PreparedControlInstall,
+   |     ^^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^
+27 |     lookup_pending_control_cohort, restore_control_cohort,
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `ControlSpaceDeficit`
+  --> crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs:37:5
+   |
+37 |     ControlSpaceDeficit, ControlSuccessorRequest, PendingNativeRegion, VerifiedControlPublication,
+   |     ^^^^^^^^^^^^^^^^^^^
+
+warning: variable does not need to be mutable
+   --> crates/wasmtime/src/runtime/transaction/persist.rs:438:13
+    |
+438 |         let mut region =
+    |             ----^^^^^^
+    |             |
+    |             help: remove this `mut`
+    |
+    = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+    --> crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/control_reservation.rs:936:21
+     |
+ 936 |                 let mut state = self.streams.get(&claim.stream).copied().unwrap_or_default();
+     |                     ----^^^^^
+     |                     |
+     |                     help: remove this `mut`
+...
+1106 | reserved_native_io!(FileBackedMemoryBlockRegion);
+     | ------------------------------------------------ in this macro invocation
+     |
+     = note: this warning originates in the macro `reserved_native_io` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: variable does not need to be mutable
+    --> crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/control_reservation.rs:936:21
+     |
+ 936 |                 let mut state = self.streams.get(&claim.stream).copied().unwrap_or_default();
+     |                     ----^^^^^
+     |                     |
+     |                     help: remove this `mut`
+...
+1107 | reserved_native_io!(DaxPmemBlockRegion);
+     | --------------------------------------- in this macro invocation
+     |
+     = note: this warning originates in the macro `reserved_native_io` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: variable does not need to be mutable
+    --> crates/wasmtime/src/runtime/vm/libcalls.rs:1289:13
+     |
+1289 |         let mut root_delta = state.staged_persistent_root_delta(&*object_table)?;
+     |             ----^^^^^^^^^^
+     |             |
+     |             help: remove this `mut`
+
+warning: unused variable: `state`
+    --> crates/wasmtime/src/runtime/vm/libcalls.rs:5554:24
+     |
+5554 |     let (durable_refs, state, object_table) =
+     |                        ^^^^^ help: if this is intentional, prefix it with an underscore: `_state`
+     |
+     = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: method `transaction_durable_refs_and_object_table_mut` is never used
+    --> crates/wasmtime/src/runtime/store.rs:2450:19
+     |
+2040 | impl StoreOpaque {
+     | ---------------- method in this implementation
+...
+2450 |     pub(crate) fn transaction_durable_refs_and_object_table_mut(
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: associated function `new_transactional` is never used
+   --> crates/wasmtime/src/runtime/types.rs:550:19
+    |
+442 | impl RefType {
+    | ------------ associated function in this implementation
+...
+550 |     pub(crate) fn new_transactional(is_nullable: bool, heap_type: HeapType) -> RefType {
+    |                   ^^^^^^^^^^^^^^^^^
+
+warning: `wasmtime` (lib) generated 20 warnings (run `cargo fix --lib -p wasmtime` to apply 18 suggestions)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 15.63s

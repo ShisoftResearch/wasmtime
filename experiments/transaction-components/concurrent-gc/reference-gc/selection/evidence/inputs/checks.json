@@ -1,0 +1,223 @@
+[
+  {
+    "name": "SafeThreeKinds",
+    "module": "CollectorSelection.tla",
+    "kind": "safe",
+    "expect": "pass",
+    "invariant": null,
+    "constants": {
+      "Fault": "None",
+      "Scenario": "Normal",
+      "Scope": "All",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "SafeComplete",
+    "module": "CollectorSelection.tla",
+    "kind": "safe",
+    "expect": "pass",
+    "invariant": null,
+    "constants": {
+      "Fault": "None",
+      "Scenario": "Normal",
+      "Scope": "Complete",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "SafeIncomplete",
+    "module": "CollectorSelection.tla",
+    "kind": "safe",
+    "expect": "pass",
+    "invariant": null,
+    "constants": {
+      "Fault": "None",
+      "Scenario": "Normal",
+      "Scope": "Incomplete",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "SafeUnknownByte",
+    "module": "CollectorSelection.tla",
+    "kind": "safe",
+    "expect": "pass",
+    "invariant": null,
+    "constants": {
+      "Fault": "None",
+      "Scenario": "Invalid",
+      "Scope": "All",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultBoolCollapse",
+    "module": "CollectorSelection.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "ExactOrigin",
+    "constants": {
+      "Fault": "BoolCollapse",
+      "Scenario": "Normal",
+      "Scope": "All",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultIgnoreMarker",
+    "module": "CollectorSelection.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "ExactOrigin",
+    "constants": {
+      "Fault": "IgnoreMarker",
+      "Scenario": "Normal",
+      "Scope": "All",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultLegacyReference0",
+    "module": "CollectorSelection.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "ExactOrigin",
+    "constants": {
+      "Fault": "LegacyRef0",
+      "Scenario": "Normal",
+      "Scope": "All",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultReferenceShape",
+    "module": "CollectorSelection.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "ImportedShape",
+    "constants": {
+      "Fault": "SkipReferenceShape",
+      "Scenario": "Normal",
+      "Scope": "All",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultCompleteReferenceInterleave",
+    "module": "CollectorSelection.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "ReferenceExclusive",
+    "constants": {
+      "Fault": "SkipCompleteExclusive",
+      "Scenario": "Normal",
+      "Scope": "All",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultOldBooleanCeiling",
+    "module": "CollectorSelection.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "AcceptValid",
+    "constants": {
+      "Fault": "OldCeiling",
+      "Scenario": "Normal",
+      "Scope": "All",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultClosingDropsKind",
+    "module": "CollectorSelection.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "RewritePreservesKind",
+    "constants": {
+      "Fault": "DropKindAtClose",
+      "Scenario": "Normal",
+      "Scope": "All",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "WitnessReferenceComplete",
+    "module": "CollectorSelection.tla",
+    "kind": "witness",
+    "expect": "violate",
+    "invariant": "NotWitness",
+    "constants": {
+      "Fault": "None",
+      "Scenario": "Normal",
+      "Scope": "All",
+      "Goal": "ReferenceComplete"
+    }
+  },
+  {
+    "name": "WitnessReferencePartial",
+    "module": "CollectorSelection.tla",
+    "kind": "witness",
+    "expect": "violate",
+    "invariant": "NotWitness",
+    "constants": {
+      "Fault": "None",
+      "Scenario": "Normal",
+      "Scope": "All",
+      "Goal": "ReferencePartial"
+    }
+  },
+  {
+    "name": "WitnessParallelPartial",
+    "module": "CollectorSelection.tla",
+    "kind": "witness",
+    "expect": "violate",
+    "invariant": "NotWitness",
+    "constants": {
+      "Fault": "None",
+      "Scenario": "Normal",
+      "Scope": "All",
+      "Goal": "ParallelPartial"
+    }
+  },
+  {
+    "name": "WitnessRetainedCursor",
+    "module": "CollectorSelection.tla",
+    "kind": "witness",
+    "expect": "violate",
+    "invariant": "NotWitness",
+    "constants": {
+      "Fault": "None",
+      "Scenario": "Normal",
+      "Scope": "All",
+      "Goal": "RetainedCursor"
+    }
+  },
+  {
+    "name": "WitnessTamperRejected",
+    "module": "CollectorSelection.tla",
+    "kind": "witness",
+    "expect": "violate",
+    "invariant": "NotWitness",
+    "constants": {
+      "Fault": "None",
+      "Scenario": "Normal",
+      "Scope": "All",
+      "Goal": "TamperRejected"
+    }
+  },
+  {
+    "name": "WitnessRewriteReference",
+    "module": "CollectorSelection.tla",
+    "kind": "witness",
+    "expect": "violate",
+    "invariant": "NotWitness",
+    "constants": {
+      "Fault": "None",
+      "Scenario": "Normal",
+      "Scope": "All",
+      "Goal": "RewriteReference"
+    }
+  }
+]

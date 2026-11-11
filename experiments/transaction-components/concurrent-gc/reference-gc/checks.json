@@ -1,0 +1,354 @@
+[
+  {
+    "name": "SafeTableCycle",
+    "module": "ReferenceGC.tla",
+    "kind": "safe",
+    "expect": "pass",
+    "invariant": null,
+    "constants": {
+      "Profile": "Cycle",
+      "Addressing": "Table",
+      "IoErrors": false,
+      "Bounded": false,
+      "Interleave": false,
+      "Fault": "None",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "SafeOffsetCycle",
+    "module": "ReferenceGC.tla",
+    "kind": "safe",
+    "expect": "pass",
+    "invariant": null,
+    "constants": {
+      "Profile": "Cycle",
+      "Addressing": "Offset",
+      "IoErrors": false,
+      "Bounded": false,
+      "Interleave": false,
+      "Fault": "None",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "SafeNullOnly",
+    "module": "ReferenceGC.tla",
+    "kind": "safe",
+    "expect": "pass",
+    "invariant": null,
+    "constants": {
+      "Profile": "Empty",
+      "Addressing": "Table",
+      "IoErrors": false,
+      "Bounded": false,
+      "Interleave": false,
+      "Fault": "None",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "SafeDanglingEdge",
+    "module": "ReferenceGC.tla",
+    "kind": "safe",
+    "expect": "pass",
+    "invariant": null,
+    "constants": {
+      "Profile": "BadEdge",
+      "Addressing": "Table",
+      "IoErrors": false,
+      "Bounded": false,
+      "Interleave": false,
+      "Fault": "None",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "SafeDanglingRoot",
+    "module": "ReferenceGC.tla",
+    "kind": "safe",
+    "expect": "pass",
+    "invariant": null,
+    "constants": {
+      "Profile": "BadRoot",
+      "Addressing": "Table",
+      "IoErrors": false,
+      "Bounded": false,
+      "Interleave": false,
+      "Fault": "None",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "SafeSourceErrors",
+    "module": "ReferenceGC.tla",
+    "kind": "safe",
+    "expect": "pass",
+    "invariant": null,
+    "constants": {
+      "Profile": "Cycle",
+      "Addressing": "Table",
+      "IoErrors": true,
+      "Bounded": false,
+      "Interleave": false,
+      "Fault": "None",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "SafeRejectBounded",
+    "module": "ReferenceGC.tla",
+    "kind": "safe",
+    "expect": "pass",
+    "invariant": null,
+    "constants": {
+      "Profile": "Cycle",
+      "Addressing": "Table",
+      "IoErrors": false,
+      "Bounded": true,
+      "Interleave": false,
+      "Fault": "None",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "SafeRejectInterleave",
+    "module": "ReferenceGC.tla",
+    "kind": "safe",
+    "expect": "pass",
+    "invariant": null,
+    "constants": {
+      "Profile": "Cycle",
+      "Addressing": "Table",
+      "IoErrors": false,
+      "Bounded": false,
+      "Interleave": true,
+      "Fault": "None",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultEarlyTrace",
+    "module": "ReferenceGC.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "CompletedClosure",
+    "constants": {
+      "Profile": "Cycle",
+      "Addressing": "Table",
+      "IoErrors": false,
+      "Bounded": false,
+      "Interleave": false,
+      "Fault": "EarlyTraceDone",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultFinishPartial",
+    "module": "ReferenceGC.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "CompletedClosure",
+    "constants": {
+      "Profile": "Cycle",
+      "Addressing": "Table",
+      "IoErrors": false,
+      "Bounded": false,
+      "Interleave": false,
+      "Fault": "FinishPartial",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultReusePartial",
+    "module": "ReferenceGC.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "CompletedClosure",
+    "constants": {
+      "Profile": "Cycle",
+      "Addressing": "Table",
+      "IoErrors": false,
+      "Bounded": false,
+      "Interleave": false,
+      "Fault": "ReusePartial",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultAdmitApplication",
+    "module": "ReferenceGC.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "LiveSafe",
+    "constants": {
+      "Profile": "Cycle",
+      "Addressing": "Table",
+      "IoErrors": false,
+      "Bounded": false,
+      "Interleave": false,
+      "Fault": "AdmitApplication",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultFreeBeforeComplete",
+    "module": "ReferenceGC.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "ReclaimAuthority",
+    "constants": {
+      "Profile": "Cycle",
+      "Addressing": "Table",
+      "IoErrors": false,
+      "Bounded": false,
+      "Interleave": false,
+      "Fault": "FreeBeforeComplete",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultSkipDangling",
+    "module": "ReferenceGC.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "CompletedClosure",
+    "constants": {
+      "Profile": "BadEdge",
+      "Addressing": "Table",
+      "IoErrors": false,
+      "Bounded": false,
+      "Interleave": false,
+      "Fault": "SkipDangling",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultArtificialHold",
+    "module": "ReferenceGC.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "NoArtificialHold",
+    "constants": {
+      "Profile": "Cycle",
+      "Addressing": "Table",
+      "IoErrors": false,
+      "Bounded": false,
+      "Interleave": false,
+      "Fault": "HoldAfterDone",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultAcceptBounded",
+    "module": "ReferenceGC.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "RejectUnsupported",
+    "constants": {
+      "Profile": "Cycle",
+      "Addressing": "Table",
+      "IoErrors": false,
+      "Bounded": true,
+      "Interleave": false,
+      "Fault": "AcceptUnsupported",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "WitnessCycleDone",
+    "module": "ReferenceGC.tla",
+    "kind": "witness",
+    "expect": "violate",
+    "invariant": "NotWitness",
+    "constants": {
+      "Profile": "Cycle",
+      "Addressing": "Table",
+      "IoErrors": false,
+      "Bounded": false,
+      "Interleave": false,
+      "Fault": "None",
+      "Goal": "CycleDone"
+    }
+  },
+  {
+    "name": "WitnessPartialRetrace",
+    "module": "ReferenceGC.tla",
+    "kind": "witness",
+    "expect": "violate",
+    "invariant": "NotWitness",
+    "constants": {
+      "Profile": "Cycle",
+      "Addressing": "Table",
+      "IoErrors": false,
+      "Bounded": false,
+      "Interleave": false,
+      "Fault": "None",
+      "Goal": "PartialRetrace"
+    }
+  },
+  {
+    "name": "WitnessSourceAbort",
+    "module": "ReferenceGC.tla",
+    "kind": "witness",
+    "expect": "violate",
+    "invariant": "NotWitness",
+    "constants": {
+      "Profile": "Cycle",
+      "Addressing": "Table",
+      "IoErrors": true,
+      "Bounded": false,
+      "Interleave": false,
+      "Fault": "None",
+      "Goal": "SourceAbort"
+    }
+  },
+  {
+    "name": "WitnessDeadFreed",
+    "module": "ReferenceGC.tla",
+    "kind": "witness",
+    "expect": "violate",
+    "invariant": "NotWitness",
+    "constants": {
+      "Profile": "Cycle",
+      "Addressing": "Table",
+      "IoErrors": false,
+      "Bounded": false,
+      "Interleave": false,
+      "Fault": "None",
+      "Goal": "DeadFreed"
+    }
+  },
+  {
+    "name": "WitnessRelease",
+    "module": "ReferenceGC.tla",
+    "kind": "witness",
+    "expect": "violate",
+    "invariant": "NotWitness",
+    "constants": {
+      "Profile": "Cycle",
+      "Addressing": "Table",
+      "IoErrors": false,
+      "Bounded": false,
+      "Interleave": false,
+      "Fault": "None",
+      "Goal": "Release"
+    }
+  },
+  {
+    "name": "WitnessNullOnly",
+    "module": "ReferenceGC.tla",
+    "kind": "witness",
+    "expect": "violate",
+    "invariant": "NotWitness",
+    "constants": {
+      "Profile": "Empty",
+      "Addressing": "Table",
+      "IoErrors": false,
+      "Bounded": false,
+      "Interleave": false,
+      "Fault": "None",
+      "Goal": "NullOnly"
+    }
+  }
+]

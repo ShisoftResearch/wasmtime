@@ -1,0 +1,23 @@
+{
+  "head": "a267a1275c61a235f9a799f402cbe0820b6db277",
+  "utc": "2026-11-11T04:59:35.049912+00:00",
+  "scope": "Read-only integrated Reference native audit. No runtime edits, Cargo, staging or commit.",
+  "verdict": "No normal importer/sequence/root-closure error found. Reference-specific recovered-state validation remains incomplete in this snapshot.",
+  "files": {
+    "crates/wasmtime/src/runtime/transaction/durable_gc/reference.rs": "b61b6037ee767226fe0e0e82dfcf030df77762947c04e9051e6c873284a60ddd",
+    "crates/wasmtime/src/runtime/transaction/state/reference.rs": "7e285c2efc725f02b75ba4a04495842952d1e39eaf12d1cc66e4c73e66a7cec9",
+    "crates/wasmtime/src/runtime/transaction/durable_gc/paged/completed_import.rs": "03e4363281fa978fcdefe18c60bf14af0354a0f1aabfff025ed13cc96dbad4fa",
+    "crates/wasmtime/src/runtime/transaction/durable_gc/paged.rs": "b8b93ce2ad6307da51a5f87dc6771fd49c186d1fdb32bf7b38e3ef561c1121cc",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_pages.rs": "3fcff2d66f4e42c3bc649d9f7662033b1436110453eefdd25633ac8d306f1afc",
+    "crates/wasmtime/src/runtime/transaction/state.rs": "c95cebd965e8f721b30afa83ad9de0397008d8c4491f19e2fb65fa670277ac29",
+    "crates/wasmtime/src/runtime/transaction/retained_view.rs": "39df12db2bc8167e4460719562caed6f6d179b2b9a7e99a78311728b78fabb12",
+    "crates/wasmtime/src/runtime/transaction/components.rs": "429c9129fcaeb7c6452b4d5986a7ccfb7867c7bdc3e8b1a774b56baa95b6ca2b",
+    "crates/wasmtime/src/runtime/store/transaction_gc_schedule.rs": "0f1fe68f8a1955d96a262bc94183fac9b668c54afa89803db780b1d132f9763a",
+    "crates/wasmtime/src/runtime/store/gc.rs": "7d44b62a5138b86502a3959a8c22ddc43e801fe00e29c19c2e6827337a77d211",
+    "crates/wasmtime/src/runtime/store.rs": "dbbb9e2c40dc15a6358f46c1d6c5bef05c8e3c6ce671984e3554fe7b8503b3f2",
+    "crates/wasmtime/src/runtime/transaction/reopen.rs": "e6303dc83f5bcce3676b79bcdf4973f6e5fc6eb05d5174b0dff6e8b90568d743",
+    "crates/wasmtime/src/runtime/transaction/durable_gc/reference/tests.rs": "3493c8e7fcbfdbf33c251c7194741060c1d2baf3aefb14a0f38815eaea848342",
+    "crates/wasmtime/src/runtime/transaction/durable_gc_integration_tests/reference.rs": "6c6dea951ad851e4462366aedf89f79d34ff47a74acc6dfbc579f4785be14914",
+    "crates/wasmtime/Cargo.toml": "c9a42dfc895e7050c72c0627fa4e597dd040b36c632aaf3eddcded06fb98dc77"
+  }
+}

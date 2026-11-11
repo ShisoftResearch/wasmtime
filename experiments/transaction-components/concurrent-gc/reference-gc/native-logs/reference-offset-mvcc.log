@@ -1,0 +1,287 @@
+   Compiling wasmtime v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/crates/wasmtime)
+warning: methods `translate_transaction_ttable_read_range`, `translate_transaction_ttable_write_range`, and `translate_transaction_ttable_range` are never used
+    --> crates/cranelift/src/func_environ.rs:7024:8
+     |
+2769 | impl FuncEnvironment<'_> {
+     | ------------------------ methods in this implementation
+...
+7024 |     fn translate_transaction_ttable_read_range(
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+7040 |     fn translate_transaction_ttable_write_range(
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+7056 |     fn translate_transaction_ttable_range(
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `wasmtime-internal-cranelift` (lib) generated 1 warning
+warning: unused import: `vec`
+ --> crates/wasmtime/src/runtime/transaction/durable_gc/paged/validation_tests.rs:4:36
+  |
+4 | use alloc::{collections::BTreeMap, vec};
+  |                                    ^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `visibility::MvccVisibility`
+  --> crates/wasmtime/src/runtime/transaction/mvcc/mod.rs:13:16
+   |
+13 | pub(crate) use visibility::MvccVisibility;
+   |                ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused imports: `multi_store` and `route`
+  --> crates/wasmtime/src/runtime/transaction/durable_gc_measurement_tests.rs:24:35
+   |
+24 | pub(super) use physical::stress::{multi_store, route};
+   |                                   ^^^^^^^^^^^  ^^^^^
+
+warning: unused import: `alloc::collections::BTreeMap`
+  --> crates/wasmtime/src/runtime/transaction/object_heap.rs:10:5
+   |
+10 | use alloc::collections::BTreeMap;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `ControlRetirementReport`
+  --> crates/wasmtime/src/runtime/transaction/persist.rs:62:55
+   |
+62 |     ControlRetirementCursor, ControlRetirementExtent, ControlRetirementReport,
+   |                                                       ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `recovered_install::PreparedRecoveredRuntimeInstall`
+  --> crates/wasmtime/src/runtime/transaction/region_runtime.rs:11:16
+   |
+11 | pub(crate) use recovered_install::PreparedRecoveredRuntimeInstall;
+   |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `ActivatedRecovery`
+ --> crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs:9:5
+  |
+9 |     ActivatedRecovery, ControlRegionRecoveryInput, ProtectedUncoveredLps, SelectedCopyMetadata,
+  |     ^^^^^^^^^^^^^^^^^
+
+warning: unused import: `MappingIoFaultGuard`
+  --> crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs:17:5
+   |
+17 |     MappingIoFaultGuard, MappingIoFaultKind, MappingIoFaultTiming, inject_mapping_io_fault,
+   |     ^^^^^^^^^^^^^^^^^^^
+
+warning: unused imports: `PendingControlRecovery` and `PendingRecoveryAdoption`
+  --> crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs:26:5
+   |
+26 |     PendingControlRecovery, PendingRecoveryAdoption, PreparationExclusion, PreparedControlInstall,
+   |     ^^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: trivial numeric cast: `i32` as `i32`
+   --> crates/wasmtime/src/runtime/transaction/durable_gc_integration_tests/reference.rs:559:69
+    |
+559 |         assert_eq!(value(&mut reopened, &instance, "value")?, 501 + cut as i32);
+    |                                                                     ^^^^^^^^^^
+    |
+    = help: cast can be replaced by coercion; this might require a temporary variable
+    = note: requested on the command line with `-W trivial-numeric-casts`
+
+warning: trivial numeric cast: `i32` as `i32`
+   --> crates/wasmtime/src/runtime/transaction/durable_gc_integration_tests/reference.rs:561:47
+    |
+561 |         write(&mut reopened, &instance, 601 + cut as i32)?;
+    |                                               ^^^^^^^^^^
+    |
+    = help: cast can be replaced by coercion; this might require a temporary variable
+
+warning: trivial numeric cast: `i32` as `i32`
+   --> crates/wasmtime/src/runtime/transaction/durable_gc_integration_tests/reference.rs:562:69
+    |
+562 |         assert_eq!(value(&mut reopened, &instance, "value")?, 601 + cut as i32);
+    |                                                                     ^^^^^^^^^^
+    |
+    = help: cast can be replaced by coercion; this might require a temporary variable
+
+warning: unused import: `crate::runtime::transaction::durable_gc::page_store::GcPageStore`
+ --> crates/wasmtime/src/runtime/transaction/persist/control_linear/tests/pgc_tests.rs:5:5
+  |
+5 | use crate::runtime::transaction::durable_gc::page_store::GcPageStore;
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: variable does not need to be mutable
+    --> crates/wasmtime/src/runtime/store/gc.rs:1249:13
+     |
+1249 |         let mut report = self.collect_persistent_transaction_objects_in_place(config)?;
+     |             ----^^^^^^
+     |             |
+     |             help: remove this `mut`
+     |
+     = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: unreachable pattern
+   --> crates/wasmtime/src/runtime/transaction/durable_gc_interruption_measurement_tests.rs:329:13
+    |
+329 |             _ => bail!("unexpected object kind"),
+    |             ^ no value can reach this
+    |
+note: multiple earlier patterns match some of the same values
+   --> crates/wasmtime/src/runtime/transaction/durable_gc_interruption_measurement_tests.rs:329:13
+    |
+318 |             ObjectPayload::Struct(fields) => {
+    |             ----------------------------- matches some of the same values
+...
+328 |             ObjectPayload::Array(slots) => arrays.push((id.object_index, slots)),
+    |             --------------------------- matches some of the same values
+329 |             _ => bail!("unexpected object kind"),
+    |             ^ collectively making this unreachable
+    = note: `#[warn(unreachable_patterns)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+   --> crates/wasmtime/src/runtime/transaction/persist/control_linear/tests/pgc_tests.rs:187:13
+    |
+187 |         let mut reader = GcPageReader::from_region_view(&native.view())?;
+    |             ----^^^^^^
+    |             |
+    |             help: remove this `mut`
+
+warning: variable does not need to be mutable
+   --> crates/wasmtime/src/runtime/transaction/persist.rs:438:13
+    |
+438 |         let mut region =
+    |             ----^^^^^^
+    |             |
+    |             help: remove this `mut`
+
+warning: variable does not need to be mutable
+   --> crates/wasmtime/src/runtime/transaction/state/control_capture/pipeline_tests.rs:460:9
+    |
+460 |     let mut reopened =
+    |         ----^^^^^^^^
+    |         |
+    |         help: remove this `mut`
+
+warning: variable does not need to be mutable
+   --> crates/wasmtime/src/runtime/transaction/state/control_capture/reuse_tests.rs:249:9
+    |
+249 |     let mut reopened =
+    |         ----^^^^^^^^
+    |         |
+    |         help: remove this `mut`
+
+warning: variable does not need to be mutable
+   --> crates/wasmtime/src/runtime/transaction/state/control_capture/forget_tests.rs:205:9
+    |
+205 |     let mut reopened =
+    |         ----^^^^^^^^
+    |         |
+    |         help: remove this `mut`
+
+warning: variable does not need to be mutable
+   --> crates/wasmtime/src/runtime/transaction/state/control_capture/space_tests.rs:293:9
+    |
+293 |     let mut cold_objects = install(&mut reopened, &runtime)?;
+    |         ----^^^^^^^^^^^^
+    |         |
+    |         help: remove this `mut`
+
+warning: variable does not need to be mutable
+    --> crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/control_reservation.rs:936:21
+     |
+ 936 |                 let mut state = self.streams.get(&claim.stream).copied().unwrap_or_default();
+     |                     ----^^^^^
+     |                     |
+     |                     help: remove this `mut`
+...
+1106 | reserved_native_io!(FileBackedMemoryBlockRegion);
+     | ------------------------------------------------ in this macro invocation
+     |
+     = note: this warning originates in the macro `reserved_native_io` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: variable does not need to be mutable
+    --> crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/control_reservation.rs:936:21
+     |
+ 936 |                 let mut state = self.streams.get(&claim.stream).copied().unwrap_or_default();
+     |                     ----^^^^^
+     |                     |
+     |                     help: remove this `mut`
+...
+1107 | reserved_native_io!(DaxPmemBlockRegion);
+     | --------------------------------------- in this macro invocation
+     |
+     = note: this warning originates in the macro `reserved_native_io` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: unused variable: `state`
+    --> crates/wasmtime/src/runtime/vm/libcalls.rs:5554:24
+     |
+5554 |     let (durable_refs, state, object_table) =
+     |                        ^^^^^ help: if this is intentional, prefix it with an underscore: `_state`
+     |
+     = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: method `transaction_durable_refs_and_object_table_mut` is never used
+    --> crates/wasmtime/src/runtime/store.rs:2450:19
+     |
+2040 | impl StoreOpaque {
+     | ---------------- method in this implementation
+...
+2450 |     pub(crate) fn transaction_durable_refs_and_object_table_mut(
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `live_transaction_gc_ref_for_read` is never used
+    --> crates/wasmtime/src/runtime/vm/libcalls.rs:3645:4
+     |
+3645 | fn live_transaction_gc_ref_for_read(store: &mut dyn VMStore, gc_ref: u32) -> Result<u32> {
+     |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: calls to `std::mem::drop` with a value that implements `Copy` does nothing
+   --> crates/wasmtime/src/runtime/store/transaction_host_roots.rs:410:9
+    |
+410 |         drop(sentinel);
+    |         ^^^^^--------^
+    |              |
+    |              argument has type `rooting::Rooted<runtime::gc::enabled::externref::ExternRef>`
+    |
+    = note: `#[warn(dropping_copy_types)]` on by default
+help: use `let _ = ...` to ignore the expression or result
+    |
+410 -         drop(sentinel);
+410 +         let _ = sentinel;
+    |
+
+warning: `wasmtime` (lib test) generated 27 warnings (run `cargo fix --lib -p wasmtime --tests` to apply 19 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 43.97s
+     Running unittests src/lib.rs (/home/shisoft/.cache/wasmtime-other-component-modules/target/debug/build/wasmtime/f268bc0bff4b52a8/out/wasmtime-f268bc0bff4b52a8)
+
+running 31 tests
+test runtime::store::transaction_gc_schedule::pressure_tests::automatic_gc_default_matches_compiled_collector_capabilities ... ok
+test runtime::transaction::components::tests::embedding::retained_graph_interleaving_matches_selected_addressing ... ok
+test runtime::transaction::components::tests::embedding::open_never_creates_and_zero_capacity_never_writes ... ok
+test runtime::transaction::components::tests::file_storage_requires_a_compiled_compatible_collector ... ok
+test runtime::transaction::components::tests::requirements_reject_other_builds_without_silent_substitution ... ok
+test runtime::transaction::components::tests::volatile_storage_does_not_claim_durable_maintenance ... ok
+test runtime::transaction::durable_gc::reference::tests::dangling_roots_and_edges_propagate_adapter_errors ... ok
+test runtime::transaction::components::tests::embedding::volatile_profile_keeps_normal_module_support_and_rejects_late_setup ... ok
+test runtime::transaction::durable_gc::reference::tests::new_trace_and_view_do_not_reuse_prior_marks_or_cursors ... ok
+test runtime::transaction::durable_gc::reference::tests::source_and_progress_failures_after_partial_reads_never_return_marks ... ok
+test runtime::transaction::durable_gc::reference::tests::sparse_full_width_ids_aliases_nulls_and_shared_graph_interface ... ok
+test runtime::transaction::components::tests::embedding::incompatible_profiles_fail_before_files_and_leave_store_retryable ... ok
+test runtime::transaction::components::tests::embedding::configured_file_store_reopens_and_collects_with_same_values ... ok
+test runtime::transaction::durable_gc_integration_tests::reference::reference_gc_io_fault_exit_child ... ignored, subprocess helper; requires a test-scoped directory and I/O cut
+test runtime::transaction::durable_gc_integration_tests::reference::reference_gc_automatic_calls_complete_without_artificial_deferral ... ok
+test runtime::transaction::durable_gc_integration_tests::reference::reference_gc_offset_keeps_current_addresses_even_with_moving_compiled ... ok
+test runtime::transaction::durable_gc_integration_tests::reference::reference_gc_rejects_incremental_contracts_before_storage_and_preserves_values ... ok
+test runtime::transaction::durable_gc_integration_tests::reference::reference_gc_cycles_aliases_dead_nodes_post_gc_write_and_immediate_reopen ... ok
+test runtime::transaction::durable_gc_integration_tests::reference::reference_gc_rejects_other_collector_tags_and_swapped_sidecars ... ok
+test runtime::transaction::state::recovery_snapshot_tests::completed_snapshot_checks_metadata_without_requiring_old_host_bodies ... ok
+test runtime::transaction::state::recovery_snapshot_tests::completed_uncertain_maintenance_keeps_host_and_bridge_roots_until_reconciled ... ok
+test runtime::transaction::state::recovery_snapshot_tests::corrupt_deep_completed_snapshot_is_rejected_before_fresh_body_trace ... ok
+test runtime::transaction::state::recovery_snapshot_tests::unfinished_snapshot_keeps_host_and_bridge_roots_before_resume_cursor ... ok
+test runtime::transaction::state::recovery_snapshot_tests::unfinished_snapshot_rejects_changed_anonymous_frontier ... ok
+test runtime::transaction::state::reference::tests::reference_recovery_accepts_partial_import_and_keeps_every_captured_root ... ok
+test runtime::transaction::durable_gc_integration_tests::reference::reference_gc_volatile_bridge_and_owned_host_root_keep_cycles_alive ... ok
+test runtime::transaction::state::reference::tests::reference_recovery_rejects_other_collectors_partial_import_tags ... ok
+test runtime::transaction::state::reference::tests::reference_recovery_rejects_retained_scan_and_completed_interleave ... ok
+test runtime::transaction::state::reference::tests::reference_reopen_retraces_real_graph_after_acknowledged_partial_import ... ok
+test runtime::transaction::durable_gc_integration_tests::reference::reference_gc_real_io_fault_process_exit_and_cold_recovery ... ok
+test runtime::transaction::durable_gc::reference::tests::exhaustive_graphs_through_four_nodes_and_every_root_subset ... ok
+
+test result: ok. 30 passed; 0 failed; 1 ignored; 0 measured; 2342 filtered out; finished in 3.18s
+

@@ -1,0 +1,28 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 0 and seed 1 with 1 worker on 32 cores with 736MB heap and 64MB offheap memory [pid: 1371321] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/evidence/inputs/ReferenceGC.tla
+***Parse Error***
+Was expecting "= or ,"
+Encountered "=<" at line 75, column 20 and token "queue" 
+
+Residual stack trace follows:
+Except Spec starting at line 75, column 13.
+Some [] Form starting at line 73, column 16.
+ExtendableExpr starting at line 73, column 16.
+ExtendableExpr starting at line 73, column 13.
+Expression starting at line 73, column 13.
+
+
+Fatal errors while parsing TLA+ spec in file ReferenceGC
+
+tla2sany.semantic.AbortException
+*** Abort messages: 1
+
+In module ReferenceGC
+
+Could not parse module ReferenceGC from file ReferenceGC.tla
+
+
+Starting... (2026-11-10 23:51:02)
+Error: Parsing or semantic analysis failed.
+Finished in 00s at (2026-11-10 23:51:02)
