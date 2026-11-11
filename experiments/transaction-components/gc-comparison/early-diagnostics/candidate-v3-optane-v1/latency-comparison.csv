@@ -1,0 +1,7 @@
+case_id,addressing,collector,old_max_api_ns,new_max_api_ns,old_max_window_ns,new_max_window_ns,old_calls,new_calls
+gc--lockbased-single-version-offset-parallel-file-optane-original-distinct-4096-natural-mutating-r1,offset,parallel,511814152,214460699,2654404611,3695770305,65618,111632
+gc--lockbased-single-version-offset-reference-file-optane-original-distinct-4096-natural-mutating-r1,offset,reference,528072916,618488759,528072916,618488759,1,1
+gc--lockbased-single-version-offset-retained-file-optane-original-distinct-4096-natural-mutating-r1,offset,retained,833599119,340960072,2157162763,3472277881,101647,172484
+gc--lockbased-single-version-table-parallel-file-optane-original-distinct-4096-natural-mutating-r1,table,parallel,46371671,46558507,515754251,662765422,51231,52818
+gc--lockbased-single-version-table-reference-file-optane-original-distinct-4096-natural-mutating-r1,table,reference,278064781,285166853,278064781,285166853,1,1
+gc--lockbased-single-version-table-retained-file-optane-original-distinct-4096-natural-mutating-r1,table,retained,46835344,46907587,478122033,622296378,67663,69264

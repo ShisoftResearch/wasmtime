@@ -1,0 +1,7 @@
+case_id,collector,addressing,peak_call_ns,peak_control_prepare_ns,peak_capture_synchronous_ns,aggregate_control_prepare_ns,aggregate_capture_synchronous_ns,api_time_sum_ns,calls,aggregate_source_preparation_bytes,aggregate_source_preparation_work
+gc--lockbased-single-version-offset-parallel-file-optane-original-distinct-4096-natural-mutating-r1,parallel,offset,214460699,214432578,0,278832914,2007947652,3760022709,111632,0,0
+gc--lockbased-single-version-offset-reference-file-optane-original-distinct-4096-natural-mutating-r1,reference,offset,618488759,99330781,227644244,99330781,227644244,618488759,1,360544,12291
+gc--lockbased-single-version-offset-retained-file-optane-original-distinct-4096-natural-mutating-r1,retained,offset,340960072,340932384,0,406728285,3147807388,5643541922,172484,360544,12291
+gc--lockbased-single-version-table-parallel-file-optane-original-distinct-4096-natural-mutating-r1,parallel,table,46558507,0,0,89003518,76939194,650556251,52818,0,0
+gc--lockbased-single-version-table-reference-file-optane-original-distinct-4096-natural-mutating-r1,reference,table,285166853,89604813,46096721,89604813,46096721,285166853,1,360544,12291
+gc--lockbased-single-version-table-retained-file-optane-original-distinct-4096-natural-mutating-r1,retained,table,46907587,0,0,89942643,77250108,816667483,69264,360544,12291

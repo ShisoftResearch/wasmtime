@@ -1,0 +1,723 @@
+{
+  "status": "PERFORMANCE_UNRESOLVED",
+  "full_campaign": "HOLD",
+  "final_qualified": false,
+  "diagnostic_correctness": {
+    "status": "diagnostic-correctness-passed",
+    "cases_passed": 12,
+    "warmups": 6,
+    "measured": 6,
+    "repetitions_per_measured_case": 1,
+    "source_verified_after_cases": true
+  },
+  "source_freeze_sha256": "00fc0cc7f33028db29b615b483d31defcf64d289a50ecdacb34d9eafeb8b80eb",
+  "source_revision": "7deef7c41dd57af337a896c867b7f8d5324e210b",
+  "external_wasm_tools_revision": "048b5f89b4a1801ce24a7c2b470cc15d48d9ec2c",
+  "native12_prerequisite": {
+    "status": "passed",
+    "profiles": 12,
+    "passed_test_executions": 28792,
+    "failed": 0,
+    "ignored": 253,
+    "filtered_out": 0,
+    "input_entries": 2736,
+    "inputs_sha256": "7cf381bd4548643e41231f01f13ea776cf145a773b7bc534450a0f519246ddd3",
+    "report_sha256": "60aba6156e3f73ad10ad9a5a0f93cde335d5626589d555c51d7437c9c8ffe766",
+    "inputs_equal_recorded_source_freeze": true,
+    "scope": "Existing completed native qualification prerequisite, not a newly executed native suite."
+  },
+  "diagnostic_report_sha256": "3ed7a798ddbfeddd40f944a3844f0f1a1ce049fbc8f1f375329c02b3e97f4a7b",
+  "comparison_sha256": "6c472e544dd92a167294edc7a12f43db871ebd4749391b35e6cc800d36e3a324",
+  "builds": {
+    "jobs": 2,
+    "manifest_sha256": "23d38e22eb08f816c9b99cd1f15ac5b75290be8f05cef40eb77699f18febb413",
+    "source_verified_before": true,
+    "source_verified_after": true,
+    "binaries": [
+      {
+        "job": "gc-lockbased-single-version-table",
+        "path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-candidate-v3-v1/diagnostic/build/bin/gc-lockbased-single-version-table--wasmtime-gc-compare",
+        "sha256": "4fd4f2d958bb238acd44db2aefd18b53194186e94fa23544d0645741c2ff4696"
+      },
+      {
+        "job": "gc-lockbased-single-version-offset",
+        "path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-candidate-v3-v1/diagnostic/build/bin/gc-lockbased-single-version-offset--wasmtime-gc-compare",
+        "sha256": "767487f8f533ead51689b25600ad0f26f109305a909dd2cb63d47247ac47e33d"
+      }
+    ],
+    "binary_proof": "Kepler actual remote verification receipt preserved; no binaries copied or independently rehashed locally."
+  },
+  "media": {
+    "device": 66311,
+    "devices": {
+      "blockdevices": [
+        {
+          "model": null,
+          "name": "pmem0",
+          "path": "/dev/pmem0",
+          "tran": null,
+          "type": "disk"
+        }
+      ]
+    },
+    "mount": {
+      "fstype": "xfs",
+      "options": "rw,relatime,attr2,dax=always,inode64,logbufs=8,logbsize=32k,noquota",
+      "source": "/dev/pmem0",
+      "target": "/mnt/wasmtime-optane-gc",
+      "uuid": "3c9eeb99-3f24-46f3-b5ef-9bb69d7315f0"
+    },
+    "path": "/mnt/wasmtime-optane-gc/wasmtime-gc-comparison-shisoft"
+  },
+  "placement": {
+    "cpus": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "membind": [
+      0
+    ],
+    "policy": "bind",
+    "all12_raw_placement_records_checked": true
+  },
+  "final_gates_not_satisfied": [
+    "all-70-builds",
+    "new-source NativePMem13",
+    "final parent release"
+  ],
+  "latency_comparison": "latency-comparison.csv",
+  "counter_scopes": "counter-scopes.csv",
+  "artifact_count": 189,
+  "raw_sources": {
+    "candidate": "/home/shisoft/.cache/wasmtime-early-gc-20261111-candidate-v3-v1",
+    "previous_probe": "/home/shisoft/.cache/wasmtime-gc-latency-probe-20261111-v1"
+  },
+  "case_evidence": [
+    {
+      "id": "gc-warmup--lockbased-single-version-table-reference-file-optane-original-distinct",
+      "phase": "gc-warmup",
+      "status": "passed",
+      "binary": {
+        "path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-candidate-v3-v1/diagnostic/build/bin/gc-lockbased-single-version-table--wasmtime-gc-compare",
+        "sha256": "4fd4f2d958bb238acd44db2aefd18b53194186e94fa23544d0645741c2ff4696",
+        "target": "wasmtime-gc-compare"
+      },
+      "raw": [
+        {
+          "exit_code": 0,
+          "label": "main",
+          "placement": {
+            "observed": {
+              "affinity": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "membind_nodes": [
+                0
+              ],
+              "memory_policy": "bind",
+              "numactl_show": {
+                "exit_code": 0,
+                "stderr": "",
+                "stdout": "policy: bind\npreferred node: 0\nphyscpubind: 0 1 2 3 4 5 6 7 \ncpubind: 0 \nnodebind: 0 \nmembind: 0 \npreferred: 0 \n"
+              }
+            },
+            "path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-candidate-v3-v1/diagnostic/results/attempts/gc-warmup--lockbased-single-version-table-reference-file-optane-original-distinct/000001/main.placement.json",
+            "sha256": "ff5f2be4b555a9c25014f880953267d351c227cf2a5b5e42887541fbbb9ad011"
+          },
+          "stderr": {
+            "path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-candidate-v3-v1/diagnostic/results/attempts/gc-warmup--lockbased-single-version-table-reference-file-optane-original-distinct/000001/main.stderr",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "stdout": {
+            "path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-candidate-v3-v1/diagnostic/results/attempts/gc-warmup--lockbased-single-version-table-reference-file-optane-original-distinct/000001/main.stdout",
+            "sha256": "86ec6a92e4171e31dbf1d3fc30e15b9e48edcdb42070bdb8586a35a06c6fe464"
+          },
+          "timed_out": false,
+          "wall_seconds": 0.46575717400264693
+        }
+      ]
+    },
+    {
+      "id": "gc-warmup--lockbased-single-version-table-parallel-file-optane-original-distinct",
+      "phase": "gc-warmup",
+      "status": "passed",
+      "binary": {
+        "path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-candidate-v3-v1/diagnostic/build/bin/gc-lockbased-single-version-table--wasmtime-gc-compare",
+        "sha256": "4fd4f2d958bb238acd44db2aefd18b53194186e94fa23544d0645741c2ff4696",
+        "target": "wasmtime-gc-compare"
+      },
+      "raw": [
+        {
+          "exit_code": 0,
+          "label": "main",
+          "placement": {
+            "observed": {
+              "affinity": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "membind_nodes": [
+                0
+              ],
+              "memory_policy": "bind",
+              "numactl_show": {
+                "exit_code": 0,
+                "stderr": "",
+                "stdout": "policy: bind\npreferred node: 0\nphyscpubind: 0 1 2 3 4 5 6 7 \ncpubind: 0 \nnodebind: 0 \nmembind: 0 \npreferred: 0 \n"
+              }
+            },
+            "path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-candidate-v3-v1/diagnostic/results/attempts/gc-warmup--lockbased-single-version-table-parallel-file-optane-original-distinct/000001/main.placement.json",
+            "sha256": "ff5f2be4b555a9c25014f880953267d351c227cf2a5b5e42887541fbbb9ad011"
+          },
+          "stderr": {
+            "path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-candidate-v3-v1/diagnostic/results/attempts/gc-warmup--lockbased-single-version-table-parallel-file-optane-original-distinct/000001/main.stderr",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "stdout": {
+            "path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-candidate-v3-v1/diagnostic/results/attempts/gc-warmup--lockbased-single-version-table-parallel-file-optane-original-distinct/000001/main.stdout",
+            "sha256": "5ef23136725b70584d683b6a611eabfb4d35c9d95f561aeee66cb18b8cfa5ed4"
+          },
+          "timed_out": false,
+          "wall_seconds": 0.5157535830003326
+        }
+      ]
+    },
+    {
+      "id": "gc-warmup--lockbased-single-version-table-retained-file-optane-original-distinct",
+      "phase": "gc-warmup",
+      "status": "passed",
+      "binary": {
+        "path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-candidate-v3-v1/diagnostic/build/bin/gc-lockbased-single-version-table--wasmtime-gc-compare",
+        "sha256": "4fd4f2d958bb238acd44db2aefd18b53194186e94fa23544d0645741c2ff4696",
+        "target": "wasmtime-gc-compare"
+      },
+      "raw": [
+        {
+          "exit_code": 0,
+          "label": "main",
+          "placement": {
+            "observed": {
+              "affinity": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "membind_nodes": [
+                0
+              ],
+              "memory_policy": "bind",
+              "numactl_show": {
+                "exit_code": 0,
+                "stderr": "",
+                "stdout": "policy: bind\npreferred node: 0\nphyscpubind: 0 1 2 3 4 5 6 7 \ncpubind: 0 \nnodebind: 0 \nmembind: 0 \npreferred: 0 \n"
+              }
+            },
+            "path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-candidate-v3-v1/diagnostic/results/attempts/gc-warmup--lockbased-single-version-table-retained-file-optane-original-distinct/000001/main.placement.json",
+            "sha256": "ff5f2be4b555a9c25014f880953267d351c227cf2a5b5e42887541fbbb9ad011"
+          },
+          "stderr": {
+            "path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-candidate-v3-v1/diagnostic/results/attempts/gc-warmup--lockbased-single-version-table-retained-file-optane-original-distinct/000001/main.stderr",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "stdout": {
+            "path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-candidate-v3-v1/diagnostic/results/attempts/gc-warmup--lockbased-single-version-table-retained-file-optane-original-distinct/000001/main.stdout",
+            "sha256": "73695ad7d82a5e187dfec25c30fbe36484878b92f02c63c1a341550e10e95d70"
+          },
+          "timed_out": false,
+          "wall_seconds": 0.4157380850010668
+        }
+      ]
+    },
+    {
+      "id": "gc-warmup--lockbased-single-version-offset-reference-file-optane-original-distinct",
+      "phase": "gc-warmup",
+      "status": "passed",
+      "binary": {
+        "path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-candidate-v3-v1/diagnostic/build/bin/gc-lockbased-single-version-offset--wasmtime-gc-compare",
+        "sha256": "767487f8f533ead51689b25600ad0f26f109305a909dd2cb63d47247ac47e33d",
+        "target": "wasmtime-gc-compare"
+      },
+      "raw": [
+        {
+          "exit_code": 0,
+          "label": "main",
+          "placement": {
+            "observed": {
+              "affinity": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "membind_nodes": [
+                0
+              ],
+              "memory_policy": "bind",
+              "numactl_show": {
+                "exit_code": 0,
+                "stderr": "",
+                "stdout": "policy: bind\npreferred node: 0\nphyscpubind: 0 1 2 3 4 5 6 7 \ncpubind: 0 \nnodebind: 0 \nmembind: 0 \npreferred: 0 \n"
+              }
+            },
+            "path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-candidate-v3-v1/diagnostic/results/attempts/gc-warmup--lockbased-single-version-offset-reference-file-optane-original-distinct/000001/main.placement.json",
+            "sha256": "ff5f2be4b555a9c25014f880953267d351c227cf2a5b5e42887541fbbb9ad011"
+          },
+          "stderr": {
+            "path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-candidate-v3-v1/diagnostic/results/attempts/gc-warmup--lockbased-single-version-offset-reference-file-optane-original-distinct/000001/main.stderr",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "stdout": {
+            "path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-candidate-v3-v1/diagnostic/results/attempts/gc-warmup--lockbased-single-version-offset-reference-file-optane-original-distinct/000001/main.stdout",
+            "sha256": "52448b1b14e58e60413ff8264663204cc8e281d75ecee86b5a18bcb66c5936a2"
+          },
+          "timed_out": false,
+          "wall_seconds": 1.1180578880012035
+        }
+      ]
+    },
+    {
+      "id": "gc-warmup--lockbased-single-version-offset-parallel-file-optane-original-distinct",
+      "phase": "gc-warmup",
+      "status": "passed",
+      "binary": {
+        "path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-candidate-v3-v1/diagnostic/build/bin/gc-lockbased-single-version-offset--wasmtime-gc-compare",
+        "sha256": "767487f8f533ead51689b25600ad0f26f109305a909dd2cb63d47247ac47e33d",
+        "target": "wasmtime-gc-compare"
+      },
+      "raw": [
+        {
+          "exit_code": 0,
+          "label": "main",
+          "placement": {
+            "observed": {
+              "affinity": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "membind_nodes": [
+                0
+              ],
+              "memory_policy": "bind",
+              "numactl_show": {
+                "exit_code": 0,
+                "stderr": "",
+                "stdout": "policy: bind\npreferred node: 0\nphyscpubind: 0 1 2 3 4 5 6 7 \ncpubind: 0 \nnodebind: 0 \nmembind: 0 \npreferred: 0 \n"
+              }
+            },
+            "path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-candidate-v3-v1/diagnostic/results/attempts/gc-warmup--lockbased-single-version-offset-parallel-file-optane-original-distinct/000001/main.placement.json",
+            "sha256": "ff5f2be4b555a9c25014f880953267d351c227cf2a5b5e42887541fbbb9ad011"
+          },
+          "stderr": {
+            "path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-candidate-v3-v1/diagnostic/results/attempts/gc-warmup--lockbased-single-version-offset-parallel-file-optane-original-distinct/000001/main.stderr",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "stdout": {
+            "path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-candidate-v3-v1/diagnostic/results/attempts/gc-warmup--lockbased-single-version-offset-parallel-file-optane-original-distinct/000001/main.stdout",
+            "sha256": "fe7f7ec4ae994a5d5378950cc9acfd26f370fcc5e90b7b199894c52f8a12489e"
+          },
+          "timed_out": false,
+          "wall_seconds": 1.2687956230001873
+        }
+      ]
+    },
+    {
+      "id": "gc-warmup--lockbased-single-version-offset-retained-file-optane-original-distinct",
+      "phase": "gc-warmup",
+      "status": "passed",
+      "binary": {
+        "path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-candidate-v3-v1/diagnostic/build/bin/gc-lockbased-single-version-offset--wasmtime-gc-compare",
+        "sha256": "767487f8f533ead51689b25600ad0f26f109305a909dd2cb63d47247ac47e33d",
+        "target": "wasmtime-gc-compare"
+      },
+      "raw": [
+        {
+          "exit_code": 0,
+          "label": "main",
+          "placement": {
+            "observed": {
+              "affinity": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "membind_nodes": [
+                0
+              ],
+              "memory_policy": "bind",
+              "numactl_show": {
+                "exit_code": 0,
+                "stderr": "",
+                "stdout": "policy: bind\npreferred node: 0\nphyscpubind: 0 1 2 3 4 5 6 7 \ncpubind: 0 \nnodebind: 0 \nmembind: 0 \npreferred: 0 \n"
+              }
+            },
+            "path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-candidate-v3-v1/diagnostic/results/attempts/gc-warmup--lockbased-single-version-offset-retained-file-optane-original-distinct/000001/main.placement.json",
+            "sha256": "ff5f2be4b555a9c25014f880953267d351c227cf2a5b5e42887541fbbb9ad011"
+          },
+          "stderr": {
+            "path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-candidate-v3-v1/diagnostic/results/attempts/gc-warmup--lockbased-single-version-offset-retained-file-optane-original-distinct/000001/main.stderr",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "stdout": {
+            "path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-candidate-v3-v1/diagnostic/results/attempts/gc-warmup--lockbased-single-version-offset-retained-file-optane-original-distinct/000001/main.stdout",
+            "sha256": "446e10d21ee1a82efd100e2948503cb081a36ccd27488fcb620902e0e3da42f4"
+          },
+          "timed_out": false,
+          "wall_seconds": 0.9176246229981189
+        }
+      ]
+    },
+    {
+      "id": "gc--lockbased-single-version-offset-reference-file-optane-original-distinct-4096-natural-mutating-r1",
+      "phase": "gc",
+      "status": "passed",
+      "binary": {
+        "path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-candidate-v3-v1/diagnostic/build/bin/gc-lockbased-single-version-offset--wasmtime-gc-compare",
+        "sha256": "767487f8f533ead51689b25600ad0f26f109305a909dd2cb63d47247ac47e33d",
+        "target": "wasmtime-gc-compare"
+      },
+      "raw": [
+        {
+          "exit_code": 0,
+          "label": "main",
+          "placement": {
+            "observed": {
+              "affinity": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "membind_nodes": [
+                0
+              ],
+              "memory_policy": "bind",
+              "numactl_show": {
+                "exit_code": 0,
+                "stderr": "",
+                "stdout": "policy: bind\npreferred node: 0\nphyscpubind: 0 1 2 3 4 5 6 7 \ncpubind: 0 \nnodebind: 0 \nmembind: 0 \npreferred: 0 \n"
+              }
+            },
+            "path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-candidate-v3-v1/diagnostic/results/attempts/gc--lockbased-single-version-offset-reference-file-optane-original-distinct-4096-natural-mutating-r1/000001/main.placement.json",
+            "sha256": "ff5f2be4b555a9c25014f880953267d351c227cf2a5b5e42887541fbbb9ad011"
+          },
+          "stderr": {
+            "path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-candidate-v3-v1/diagnostic/results/attempts/gc--lockbased-single-version-offset-reference-file-optane-original-distinct-4096-natural-mutating-r1/000001/main.stderr",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "stdout": {
+            "path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-candidate-v3-v1/diagnostic/results/attempts/gc--lockbased-single-version-offset-reference-file-optane-original-distinct-4096-natural-mutating-r1/000001/main.stdout",
+            "sha256": "df8cf0a7993960be75bbbe7aa02fa3161d1c3d4073868db0a180f840c977b3b9"
+          },
+          "timed_out": false,
+          "wall_seconds": 28.31149190299766
+        }
+      ]
+    },
+    {
+      "id": "gc--lockbased-single-version-table-retained-file-optane-original-distinct-4096-natural-mutating-r1",
+      "phase": "gc",
+      "status": "passed",
+      "binary": {
+        "path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-candidate-v3-v1/diagnostic/build/bin/gc-lockbased-single-version-table--wasmtime-gc-compare",
+        "sha256": "4fd4f2d958bb238acd44db2aefd18b53194186e94fa23544d0645741c2ff4696",
+        "target": "wasmtime-gc-compare"
+      },
+      "raw": [
+        {
+          "exit_code": 0,
+          "label": "main",
+          "placement": {
+            "observed": {
+              "affinity": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "membind_nodes": [
+                0
+              ],
+              "memory_policy": "bind",
+              "numactl_show": {
+                "exit_code": 0,
+                "stderr": "",
+                "stdout": "policy: bind\npreferred node: 0\nphyscpubind: 0 1 2 3 4 5 6 7 \ncpubind: 0 \nnodebind: 0 \nmembind: 0 \npreferred: 0 \n"
+              }
+            },
+            "path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-candidate-v3-v1/diagnostic/results/attempts/gc--lockbased-single-version-table-retained-file-optane-original-distinct-4096-natural-mutating-r1/000001/main.placement.json",
+            "sha256": "ff5f2be4b555a9c25014f880953267d351c227cf2a5b5e42887541fbbb9ad011"
+          },
+          "stderr": {
+            "path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-candidate-v3-v1/diagnostic/results/attempts/gc--lockbased-single-version-table-retained-file-optane-original-distinct-4096-natural-mutating-r1/000001/main.stderr",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "stdout": {
+            "path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-candidate-v3-v1/diagnostic/results/attempts/gc--lockbased-single-version-table-retained-file-optane-original-distinct-4096-natural-mutating-r1/000001/main.stdout",
+            "sha256": "54b5751d3c7b54f9e636ae151ec3242587a1d9e7451581fdeebe504b622d32d7"
+          },
+          "timed_out": false,
+          "wall_seconds": 2.2218398969998816
+        }
+      ]
+    },
+    {
+      "id": "gc--lockbased-single-version-table-parallel-file-optane-original-distinct-4096-natural-mutating-r1",
+      "phase": "gc",
+      "status": "passed",
+      "binary": {
+        "path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-candidate-v3-v1/diagnostic/build/bin/gc-lockbased-single-version-table--wasmtime-gc-compare",
+        "sha256": "4fd4f2d958bb238acd44db2aefd18b53194186e94fa23544d0645741c2ff4696",
+        "target": "wasmtime-gc-compare"
+      },
+      "raw": [
+        {
+          "exit_code": 0,
+          "label": "main",
+          "placement": {
+            "observed": {
+              "affinity": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "membind_nodes": [
+                0
+              ],
+              "memory_policy": "bind",
+              "numactl_show": {
+                "exit_code": 0,
+                "stderr": "",
+                "stdout": "policy: bind\npreferred node: 0\nphyscpubind: 0 1 2 3 4 5 6 7 \ncpubind: 0 \nnodebind: 0 \nmembind: 0 \npreferred: 0 \n"
+              }
+            },
+            "path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-candidate-v3-v1/diagnostic/results/attempts/gc--lockbased-single-version-table-parallel-file-optane-original-distinct-4096-natural-mutating-r1/000001/main.placement.json",
+            "sha256": "ff5f2be4b555a9c25014f880953267d351c227cf2a5b5e42887541fbbb9ad011"
+          },
+          "stderr": {
+            "path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-candidate-v3-v1/diagnostic/results/attempts/gc--lockbased-single-version-table-parallel-file-optane-original-distinct-4096-natural-mutating-r1/000001/main.stderr",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "stdout": {
+            "path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-candidate-v3-v1/diagnostic/results/attempts/gc--lockbased-single-version-table-parallel-file-optane-original-distinct-4096-natural-mutating-r1/000001/main.stdout",
+            "sha256": "499c6d9b1a40150c04bfdcef905fb36314f23e76e0d8db83ba699ff27e0b0b18"
+          },
+          "timed_out": false,
+          "wall_seconds": 2.8235929899965413
+        }
+      ]
+    },
+    {
+      "id": "gc--lockbased-single-version-offset-parallel-file-optane-original-distinct-4096-natural-mutating-r1",
+      "phase": "gc",
+      "status": "passed",
+      "binary": {
+        "path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-candidate-v3-v1/diagnostic/build/bin/gc-lockbased-single-version-offset--wasmtime-gc-compare",
+        "sha256": "767487f8f533ead51689b25600ad0f26f109305a909dd2cb63d47247ac47e33d",
+        "target": "wasmtime-gc-compare"
+      },
+      "raw": [
+        {
+          "exit_code": 0,
+          "label": "main",
+          "placement": {
+            "observed": {
+              "affinity": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "membind_nodes": [
+                0
+              ],
+              "memory_policy": "bind",
+              "numactl_show": {
+                "exit_code": 0,
+                "stderr": "",
+                "stdout": "policy: bind\npreferred node: 0\nphyscpubind: 0 1 2 3 4 5 6 7 \ncpubind: 0 \nnodebind: 0 \nmembind: 0 \npreferred: 0 \n"
+              }
+            },
+            "path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-candidate-v3-v1/diagnostic/results/attempts/gc--lockbased-single-version-offset-parallel-file-optane-original-distinct-4096-natural-mutating-r1/000001/main.placement.json",
+            "sha256": "ff5f2be4b555a9c25014f880953267d351c227cf2a5b5e42887541fbbb9ad011"
+          },
+          "stderr": {
+            "path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-candidate-v3-v1/diagnostic/results/attempts/gc--lockbased-single-version-offset-parallel-file-optane-original-distinct-4096-natural-mutating-r1/000001/main.stderr",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "stdout": {
+            "path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-candidate-v3-v1/diagnostic/results/attempts/gc--lockbased-single-version-offset-parallel-file-optane-original-distinct-4096-natural-mutating-r1/000001/main.stdout",
+            "sha256": "05336ccbd86639dfe9f49b7fbcc749aedd18f9f43d5f6b4907c83f393b8fb2d5"
+          },
+          "timed_out": false,
+          "wall_seconds": 18.576271051999356
+        }
+      ]
+    },
+    {
+      "id": "gc--lockbased-single-version-offset-retained-file-optane-original-distinct-4096-natural-mutating-r1",
+      "phase": "gc",
+      "status": "passed",
+      "binary": {
+        "path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-candidate-v3-v1/diagnostic/build/bin/gc-lockbased-single-version-offset--wasmtime-gc-compare",
+        "sha256": "767487f8f533ead51689b25600ad0f26f109305a909dd2cb63d47247ac47e33d",
+        "target": "wasmtime-gc-compare"
+      },
+      "raw": [
+        {
+          "exit_code": 0,
+          "label": "main",
+          "placement": {
+            "observed": {
+              "affinity": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "membind_nodes": [
+                0
+              ],
+              "memory_policy": "bind",
+              "numactl_show": {
+                "exit_code": 0,
+                "stderr": "",
+                "stdout": "policy: bind\npreferred node: 0\nphyscpubind: 0 1 2 3 4 5 6 7 \ncpubind: 0 \nnodebind: 0 \nmembind: 0 \npreferred: 0 \n"
+              }
+            },
+            "path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-candidate-v3-v1/diagnostic/results/attempts/gc--lockbased-single-version-offset-retained-file-optane-original-distinct-4096-natural-mutating-r1/000001/main.placement.json",
+            "sha256": "ff5f2be4b555a9c25014f880953267d351c227cf2a5b5e42887541fbbb9ad011"
+          },
+          "stderr": {
+            "path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-candidate-v3-v1/diagnostic/results/attempts/gc--lockbased-single-version-offset-retained-file-optane-original-distinct-4096-natural-mutating-r1/000001/main.stderr",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "stdout": {
+            "path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-candidate-v3-v1/diagnostic/results/attempts/gc--lockbased-single-version-offset-retained-file-optane-original-distinct-4096-natural-mutating-r1/000001/main.stdout",
+            "sha256": "8a4ba2a9ce1216edb6cd23bb849b645374c6e073dccfcae25f733f62f40331f1"
+          },
+          "timed_out": false,
+          "wall_seconds": 18.57495960399683
+        }
+      ]
+    },
+    {
+      "id": "gc--lockbased-single-version-table-reference-file-optane-original-distinct-4096-natural-mutating-r1",
+      "phase": "gc",
+      "status": "passed",
+      "binary": {
+        "path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-candidate-v3-v1/diagnostic/build/bin/gc-lockbased-single-version-table--wasmtime-gc-compare",
+        "sha256": "4fd4f2d958bb238acd44db2aefd18b53194186e94fa23544d0645741c2ff4696",
+        "target": "wasmtime-gc-compare"
+      },
+      "raw": [
+        {
+          "exit_code": 0,
+          "label": "main",
+          "placement": {
+            "observed": {
+              "affinity": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "membind_nodes": [
+                0
+              ],
+              "memory_policy": "bind",
+              "numactl_show": {
+                "exit_code": 0,
+                "stderr": "",
+                "stdout": "policy: bind\npreferred node: 0\nphyscpubind: 0 1 2 3 4 5 6 7 \ncpubind: 0 \nnodebind: 0 \nmembind: 0 \npreferred: 0 \n"
+              }
+            },
+            "path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-candidate-v3-v1/diagnostic/results/attempts/gc--lockbased-single-version-table-reference-file-optane-original-distinct-4096-natural-mutating-r1/000001/main.placement.json",
+            "sha256": "ff5f2be4b555a9c25014f880953267d351c227cf2a5b5e42887541fbbb9ad011"
+          },
+          "stderr": {
+            "path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-candidate-v3-v1/diagnostic/results/attempts/gc--lockbased-single-version-table-reference-file-optane-original-distinct-4096-natural-mutating-r1/000001/main.stderr",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "stdout": {
+            "path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-candidate-v3-v1/diagnostic/results/attempts/gc--lockbased-single-version-table-reference-file-optane-original-distinct-4096-natural-mutating-r1/000001/main.stdout",
+            "sha256": "0c8502fad99544aed67dff3776e47ed3afc404dad21b38ac0899288ad65317a1"
+          },
+          "timed_out": false,
+          "wall_seconds": 3.575922305994027
+        }
+      ]
+    }
+  ],
+  "limits": [
+    "This early diagnostic has6separate128-node warmups and6measured distinct4096 mutating natural cases, one repetition each; not the8836-case campaign or three-repetition comparison.",
+    "Table/offset lockbased single-version only; no MVCC or moving inference.",
+    "File-backed XFS DAX on pmem0 is not native RequireDaxPmem qualification or a CLWB/SFENCE execution/power-loss proof.",
+    "Offset Retained/Parallel maximum public API calls decreased, but maximum application-unavailable windows increased; table Retained/Parallel windows also increased.",
+    "Peak-call counter deltas and aggregate cycle counters are different scopes. Capture-synchronous is zero on the offset Retained/Parallel peak calls, but nonzero over the cycle; timing counters may overlap and must not be summed into contiguous pauses.",
+    "No new measurements, remote commands, Cargo, native/source/model/qualifier edits or full source rehash performed for this archive. Original raw paths/timestamps/HEADs retained."
+  ]
+}
