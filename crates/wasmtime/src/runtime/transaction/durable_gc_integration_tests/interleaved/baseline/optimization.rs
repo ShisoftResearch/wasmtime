@@ -1,4 +1,5 @@
 use super::*;
+use crate::runtime::transaction::persist::copy_measurement;
 use std::time::Duration;
 
 const ALIAS_ARRAY: &str =
@@ -81,7 +82,10 @@ fn measure_trial(
     let mut open_at = None;
     let mut closed_at = None;
     let mut guest = Vec::new();
+    let mut maintenance_nanos = [0; 8];
+    let mut control_prepare_calls = 0;
     let _measure = io_measurement::begin();
+    let copy_run = copy_measurement::begin();
     let cycle_start = Instant::now();
     loop {
         let phase = store.transaction_state().durable_gc_phase();
@@ -91,6 +95,19 @@ fn measure_trial(
         let finished = Instant::now();
         let elapsed = finished.duration_since(step);
         let reads = io_measurement::snapshot().read_successful_calls - reads_before;
+        for (total, nanos) in maintenance_nanos.iter_mut().zip([
+            report.retained_close_nanos,
+            report.resident_cleanup_nanos,
+            report.whole_dead_nanos,
+            report.mixed_clean_nanos,
+            report.control_prepare_nanos,
+            report.control_finalize_nanos,
+            report.control_retire_nanos,
+            report.forget_control_nanos,
+        ]) {
+            *total += nanos;
+        }
+        control_prepare_calls += report.control_prepare_calls;
         if open_at.is_none() {
             capture.observe(elapsed, reads);
             if report.transactions_allowed {
@@ -109,6 +126,28 @@ fn measure_trial(
         if report.complete {
             assert_eq!(guest.len(), 8);
             assert_eq!(result(&mut store, &instance, "value")?, 107);
+            let mut copy_primitives = serde_json::Map::new();
+            for (phase, sample) in copy_measurement::PHASES.into_iter().zip(copy_run.finish()) {
+                ensure!(sample.valid, "invalid GC copy measurement");
+                copy_primitives.insert(
+                    phase.name().to_owned(),
+                    serde_json::json!({
+                        "calls": sample.calls, "nanos": sample.nanos,
+                        "read_bytes": sample.read_bytes, "write_bytes": sample.write_bytes,
+                        "flush_calls": sample.flush_calls, "fences": sample.fences,
+                    }),
+                );
+            }
+            let [
+                close,
+                resident,
+                whole_dead,
+                mixed,
+                prepare,
+                finalize,
+                retire,
+                forget,
+            ] = maintenance_nanos;
             println!(
                 "parallel_gc_optimization {}",
                 serde_json::json!({
@@ -118,6 +157,13 @@ fn measure_trial(
                     "guest_nanos": percentiles(&mut guest),
                     "capture": capture, "marking": marking, "seal": seal, "reclaim": reclaim,
                     "marked_objects": report.marked_objects,
+                    "maintenance_nanos": {
+                        "close": close, "resident": resident, "whole_dead": whole_dead,
+                        "mixed": mixed, "prepare": prepare, "finalize": finalize,
+                        "retire": retire, "forget": forget,
+                    },
+                    "control_prepare_calls": control_prepare_calls,
+                    "copy_primitives": copy_primitives,
                 })
             );
             return Ok(());

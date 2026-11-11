@@ -234,3 +234,20 @@ a collection exhausted its poll budget. One additional direct-offset test
 exhausted its poll budget on the baseline and passed in the optimized run.
 The exact-manifest handoff tests and the parallel partial-import and
 repeated-crash recovery tests passed in both profiles.
+
+## Step 7 · Attribute the final pause
+
+The benchmark now collects the existing runtime phase timings and test-only
+copy primitive counters. The table reports medians across three runs on the
+same fixtures as Step 6. Phase times measure work inside the named runtime
+operations. The full pause also includes admission, scheduling, and time
+between calls. Fences are successful allocator, copy, and finish requests.
+
+| Addressing | Workload | Final pause (ms) | F closing (ms) | Control preparation (ms) | Finalization (ms) | Control retirement (ms) | Copy-related fences |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| table | alias | 331.3 | 9.6 | 203.8 | 49.3 | 23.6 | 174 |
+| table | distinct | 2670.2 | 45.1 | 2143.1 | 154.8 | 81.5 | 3,090 |
+| offset | alias | 100.6 | 15.1 | 3.2 | 43.2 | 28.1 | 0 |
+| offset | distinct | 1139.7 | 397.8 | 108.7 | 392.8 | 155.3 | 0 |
+
+[Raw phase measurements](optimization-step7baseline.json)
