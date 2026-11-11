@@ -1,0 +1,2 @@
+# Preserve the byte hashes of exported diagnostic CSV evidence.
+**/*.csv -text whitespace=cr-at-eol
