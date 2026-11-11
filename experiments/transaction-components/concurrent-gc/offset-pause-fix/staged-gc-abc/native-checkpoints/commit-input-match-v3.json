@@ -1,0 +1,12 @@
+{
+  "source_commit": "356843f2e4bde3a240a21ad6bc07ad3fddbfd80a",
+  "raw_report_head": "6db563d46e3d735406c7575bbf5cc20c78fc9bd0",
+  "input_manifest_sha256": "00e06c699e9d0c216219f6c4c38fe0b7ccf8c80d10850990d62a30683b90b578",
+  "input_entries": 2746,
+  "native_input_git_blobs_verified": 2746,
+  "qualifier_runner_git_blobs_verified": 2,
+  "total_git_blobs_verified": 2748,
+  "matched_absent_entries": 0,
+  "mismatch_count": 0,
+  "method": "git cat-file --batch commit:path; SHA256 raw Git blob bytes compared with all captured native inputs and recorded qualifier runner hashes; no raw report rewriting."
+}

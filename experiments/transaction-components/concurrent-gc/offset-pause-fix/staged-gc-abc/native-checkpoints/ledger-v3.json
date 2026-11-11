@@ -1,0 +1,40 @@
+{
+  "status": "PASSED",
+  "scope": "Combined A+B+C full regular --lib native qualification; all12 profiles unfiltered",
+  "aggregate_test_executions": {
+    "passed": 29212,
+    "failed": 0,
+    "ignored": 253,
+    "filtered_out": 0
+  },
+  "profiles": 12,
+  "source_unchanged_all_profiles": true,
+  "all24_pre_post_manifests_byte_equal_initial": true,
+  "raw_report_head": "6db563d46e3d735406c7575bbf5cc20c78fc9bd0",
+  "raw_report_sha256": "9083ed7e22cc2b55654db4e5f4df66ba3bf84ec466e2637ddc6da8344b379738",
+  "raw_report_path": "/tmp/wasmtime-staged-GC-ABC-full12-v3/report.json",
+  "created_utc": "2026-11-11T17:22:21.941893+00:00",
+  "completed_utc": "2026-11-11T17:33:50.463674+00:00",
+  "input_manifest_sha256": "00e06c699e9d0c216219f6c4c38fe0b7ccf8c80d10850990d62a30683b90b578",
+  "input_entries": 2746,
+  "input_scope_verbatim": "All git-visible workspace Rust sources, Cargo.toml/Cargo.lock, and .py/.jsonl files under tests/transaction_gc_scan_oracle; deleted files are null. Includes both compiled-in adapter fixture sets and Python oracle dependencies, not unrelated JSON evidence or a complete dependency/toolchain manifest.",
+  "source_commit": "356843f2e4bde3a240a21ad6bc07ad3fddbfd80a",
+  "source_commit_mapping": "commit-input-match-v3.json;2746native input Git blobs+2recorded runner Git blobs, zero mismatches",
+  "prior_failure_reconciliation": {
+    "exact_profile_name_observations_v3_ok": 7,
+    "completed_prior_footer_failures": 5,
+    "prior_interrupted_observations_without_completed_counts": 2,
+    "evidence": "prior-to-v3-observations.csv"
+  },
+  "artifact_count": 39,
+  "artifacts_index": "artifacts-v3.json",
+  "historical_ledgers": "ledger.json and allv1/v2raws remain unchanged and red; compile-v1 process exit remains UNRECORDED",
+  "limits": [
+    "Functional native qualification does not establish isolated pause, strict moving bound, Optane ranking, final70builds or NativePMem13.",
+    "Passing execution totals are not distinct tests;253ignored entries did not execute.",
+    "Historical fixed-window VMA occupant remains unknown. Source review finding no retained MapPin does not retrospectively prove the occupant.",
+    "No raw report HEAD, timestamp, path or prior failed/interrupted status was rewritten.",
+    "Source mapping checks recorded native/runner inputs against actual Git blobs, not an entire external dependency or whole-Git-visible freeze.",
+    "No native edits,Cargo or remote execution for this archive."
+  ]
+}

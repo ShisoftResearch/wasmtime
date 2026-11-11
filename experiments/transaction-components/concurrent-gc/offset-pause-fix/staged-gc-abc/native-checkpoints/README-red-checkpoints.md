@@ -1,0 +1,20 @@
+# Staged GC A+B+C — native checkpoints remain red
+
+| Checkpoint | Actual outcome | Executed test counts |
+| --- | --- | --- |
+| B+A compile-v1 | Failed with99 compiler diagnostics; process exit code **UNRECORDED** | No tests |
+| B+A compile-v2 | Recorded exit0, source unchanged;48.811s elapsed, no-run | No tests |
+| ABC full12-v1 | Known red, deliberately interrupted by owned-group SIGINT; actual code130 | Three complete profiles:7,440passed/4failed/70ignored/0filtered; interrupted fourth has **no final counts**, eight unrun |
+| ABC full12-v2 | All12 complete, source unchanged, **known red** |29,211passed/1failed/253ignored/0filtered |
+
+[The ledger](ledger.json), [profile table](profile-checkpoints.csv) and [failure observations](failure-observations.csv) distinguish completed failures from observations before interruption. V1's interrupted `all-offset-mvcc` log observed two failed names, but this is not a completed two-failure profile total. Its original operator note and all raw report states remain unchanged. No101 process exit was invented for compile-v1.
+
+Raw compile heads remain `b4c4a4bb4c743bde9cbea5cab03f30fa299a496d`; ABC reports retain `6db563d46e3d735406c7575bbf5cc20c78fc9bd0`. These are B'scheckpoint/Amerge plus recorded fixes, not relabeled snapshots of a later commit. Compile-v2's input maps match; every captured started-profile pre/post manifest matches its run's initial manifest. V1 and v2 have distinct native input identities (`377359e4…` and `a93ab030…`). This records actual captured inputs, not an audit of current frozen B files or a complete external dependency freeze.
+
+Two exact reviewed fixture fixes followed the stopped v1 run: [pipeline actual-read boundary](raw/reviewed-fixes/pipeline-actual-read-boundary.patch.gz) `c27604e6…` waits for physical read bytes rather than disposal-only work before invalidating the observation; [selected-byte accounting](raw/reviewed-fixes/selected-owned-byte-accounting.patch.gz) `beee24dc…` includes charged canonical decoding/hashing of owned selected bytes while retaining byte/work bounds and exact mapped-byte equality in other phases. No runtime or filtered qualification change was made by these fixture repairs. The separately applied [C live-file-key patch](raw/reviewed-fixes/C-live-file-key.patch.gz) `e6c73ca5…` retains its parent-reported9-case model/SourceGO context; compile-v2 preceded that application.
+
+V2's sole failure was the existing fixed-window source-pin lifetime case in moving+MVCC: “failed to reserve fixed file-backed tmemory address window,” caused by EEXIST. **The historical occupant is unknown.** A source review finding no retained mapping pin does not establish what occupied that VMA during the run. After v2 ended, parent applied the exact reviewed [process-isolation fixture patch](raw/reviewed-fixes/fixed-window-exact-child.patch.gz) `060f276f…`. Its original body and all same-window/pin/drop/file-byte oracles remain; one exact child invocation checks successful status, exact test name and one-test footer. No exemption, retry or alternative address converts EEXIST into a pass. Original proposal notes saying `applied:false` are preserved as proposal-time raw evidence; later parent application is recorded separately.
+
+ABCv3 is running. Parent reports its first Parallel profile passed2,401/0failed, but **no full12-v3 green claim is made**. Neither a successful compilation nor these reviewed fixes qualifies the pending matrix. Old red runs and their failure bodies remain intact.
+
+[Artifact index](artifacts.json) preserves exact raw paths, byte counts and SHA256 for compiler logs/receipts/input maps, both full-suite reports/logs/input captures/progress, interruption note and exact repair references. Gzip/mtime0 decompression and checksums were verified. Scoped attributes preserve CSV bytes; current Git filter output was checked, while actual index/blob verification is required after parent staging. Only docs/evidence were written; no Rust/Cargo/oracle/runner changes, worker Cargo or additional profiling/remote execution occurred.
