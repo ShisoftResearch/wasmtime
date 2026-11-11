@@ -23,6 +23,12 @@
     "invariant": "ExactInstall"
   },
   {
+    "name": "IgnoredRuntimeRoots",
+    "module": "PreparedMaintenance.tla",
+    "expect": "counterexample",
+    "invariant": "ExactInstall"
+  },
+  {
     "name": "EarlyUnpin",
     "module": "PreparedMaintenance.tla",
     "expect": "counterexample",

@@ -9,14 +9,14 @@
       "matched": true,
       "returncode": 0,
       "counts": [
-        "13836",
-        "5881",
+        "30699",
+        "9597",
         "0"
       ],
       "depth": 20,
       "violations": [],
       "trace": [],
-      "seconds": 0.7152425106614828,
+      "seconds": 0.8165586097165942,
       "command": [
         "java",
         "-Xmx512m",
@@ -31,12 +31,12 @@
         "-fp",
         "0",
         "-metadir",
-        "/tmp/parallel-gc-prepared-final.D9U1Xu/Safe/states",
+        "/tmp/parallel-gc-prepared-roots.q7SLrO/Safe/states",
         "-config",
-        "/tmp/parallel-gc-prepared-final.D9U1Xu/inputs/Safe.cfg",
-        "/tmp/parallel-gc-prepared-final.D9U1Xu/inputs/PreparedMaintenance.tla"
+        "/tmp/parallel-gc-prepared-roots.q7SLrO/inputs/Safe.cfg",
+        "/tmp/parallel-gc-prepared-roots.q7SLrO/inputs/PreparedMaintenance.tla"
       ],
-      "log_sha256": "79a30d63ad869d55cb22b1688e87652d578c93ed51030b1857a090c240577bab"
+      "log_sha256": "f6eb4d742cf2ab6abb773e0a2143d7952c8a40ee3678a72e170369df51085681"
     },
     {
       "name": "IgnoredStore",
@@ -46,11 +46,11 @@
       "matched": true,
       "returncode": 12,
       "counts": [
-        "956",
-        "507",
-        "263"
+        "2857",
+        "1284",
+        "639"
       ],
-      "depth": 7,
+      "depth": 8,
       "violations": [
         "ExactInstall"
       ],
@@ -60,10 +60,11 @@
         "ReadOne line 17, col 12 to line 19, col 52 of module PreparedMaintenance",
         "ReadOne line 17, col 12 to line 19, col 52 of module PreparedMaintenance",
         "Finish line 20, col 11 to line 21, col 46 of module PreparedMaintenance",
-        "ChangeStore line 29, col 16 to line 30, col 61 of module PreparedMaintenance",
-        "Install line 36, col 12 to line 37, col 51 of module PreparedMaintenance"
+        "ChangeStore line 34, col 16 to line 35, col 61 of module PreparedMaintenance",
+        "DropHostRoot line 30, col 17 to line 31, col 47 of module PreparedMaintenance",
+        "Install line 42, col 12 to line 43, col 51 of module PreparedMaintenance"
       ],
-      "seconds": 0.6154934959486127,
+      "seconds": 0.715864572674036,
       "command": [
         "java",
         "-Xmx512m",
@@ -78,12 +79,12 @@
         "-fp",
         "0",
         "-metadir",
-        "/tmp/parallel-gc-prepared-final.D9U1Xu/IgnoredStore/states",
+        "/tmp/parallel-gc-prepared-roots.q7SLrO/IgnoredStore/states",
         "-config",
-        "/tmp/parallel-gc-prepared-final.D9U1Xu/inputs/IgnoredStore.cfg",
-        "/tmp/parallel-gc-prepared-final.D9U1Xu/inputs/PreparedMaintenance.tla"
+        "/tmp/parallel-gc-prepared-roots.q7SLrO/inputs/IgnoredStore.cfg",
+        "/tmp/parallel-gc-prepared-roots.q7SLrO/inputs/PreparedMaintenance.tla"
       ],
-      "log_sha256": "87ff49eb3dbcf297d8556ab087df16cb28c34481d2b65303068b655ac230f94d"
+      "log_sha256": "4762589b2451f65b5b90f478588c83d6debceb9f93de82cdf47164388500fc71"
     },
     {
       "name": "IgnoredFrontier",
@@ -93,9 +94,9 @@
       "matched": true,
       "returncode": 12,
       "counts": [
-        "693",
-        "379",
-        "217"
+        "1942",
+        "926",
+        "512"
       ],
       "depth": 7,
       "violations": [
@@ -105,12 +106,12 @@
         "Initial predicate",
         "Begin line 14, col 10 to line 16, col 69 of module PreparedMaintenance",
         "ReadOne line 17, col 12 to line 19, col 52 of module PreparedMaintenance",
-        "Commit line 22, col 11 to line 26, col 62 of module PreparedMaintenance",
         "ReadOne line 17, col 12 to line 19, col 52 of module PreparedMaintenance",
         "Finish line 20, col 11 to line 21, col 46 of module PreparedMaintenance",
-        "Install line 36, col 12 to line 37, col 51 of module PreparedMaintenance"
+        "Commit line 22, col 11 to line 26, col 62 of module PreparedMaintenance",
+        "Install line 42, col 12 to line 43, col 51 of module PreparedMaintenance"
       ],
-      "seconds": 0.6154413362964988,
+      "seconds": 0.7171735027804971,
       "command": [
         "java",
         "-Xmx512m",
@@ -125,12 +126,12 @@
         "-fp",
         "0",
         "-metadir",
-        "/tmp/parallel-gc-prepared-final.D9U1Xu/IgnoredFrontier/states",
+        "/tmp/parallel-gc-prepared-roots.q7SLrO/IgnoredFrontier/states",
         "-config",
-        "/tmp/parallel-gc-prepared-final.D9U1Xu/inputs/IgnoredFrontier.cfg",
-        "/tmp/parallel-gc-prepared-final.D9U1Xu/inputs/PreparedMaintenance.tla"
+        "/tmp/parallel-gc-prepared-roots.q7SLrO/inputs/IgnoredFrontier.cfg",
+        "/tmp/parallel-gc-prepared-roots.q7SLrO/inputs/PreparedMaintenance.tla"
       ],
-      "log_sha256": "139c7c0b5941b7be8769fa955337164c664674d3b2cfb0ca3b6a82f7536d2358"
+      "log_sha256": "f2de237c1016a873222b59afc9e608168ceb68489e7d773d2dfd882038ce41aa"
     },
     {
       "name": "IgnoredAuthority",
@@ -140,9 +141,9 @@
       "matched": true,
       "returncode": 12,
       "counts": [
-        "1125",
-        "605",
-        "309"
+        "1386",
+        "657",
+        "362"
       ],
       "depth": 7,
       "violations": [
@@ -154,10 +155,10 @@
         "ReadOne line 17, col 12 to line 19, col 52 of module PreparedMaintenance",
         "ReadOne line 17, col 12 to line 19, col 52 of module PreparedMaintenance",
         "Finish line 20, col 11 to line 21, col 46 of module PreparedMaintenance",
-        "ChangeAuthority line 27, col 20 to line 28, col 53 of module PreparedMaintenance",
-        "Install line 36, col 12 to line 37, col 51 of module PreparedMaintenance"
+        "ChangeAuthority line 32, col 20 to line 33, col 53 of module PreparedMaintenance",
+        "Install line 42, col 12 to line 43, col 51 of module PreparedMaintenance"
       ],
-      "seconds": 0.6147889858111739,
+      "seconds": 0.7157895024865866,
       "command": [
         "java",
         "-Xmx512m",
@@ -172,12 +173,59 @@
         "-fp",
         "0",
         "-metadir",
-        "/tmp/parallel-gc-prepared-final.D9U1Xu/IgnoredAuthority/states",
+        "/tmp/parallel-gc-prepared-roots.q7SLrO/IgnoredAuthority/states",
         "-config",
-        "/tmp/parallel-gc-prepared-final.D9U1Xu/inputs/IgnoredAuthority.cfg",
-        "/tmp/parallel-gc-prepared-final.D9U1Xu/inputs/PreparedMaintenance.tla"
+        "/tmp/parallel-gc-prepared-roots.q7SLrO/inputs/IgnoredAuthority.cfg",
+        "/tmp/parallel-gc-prepared-roots.q7SLrO/inputs/PreparedMaintenance.tla"
       ],
-      "log_sha256": "00c0839b984d27be31113636fc3b46c3da0c5c59ddb61b19763ff818a0a0fd79"
+      "log_sha256": "3a8a46de05f532ee0d162842c606a164ab65a61303b3af017744d0b25361f1e6"
+    },
+    {
+      "name": "IgnoredRuntimeRoots",
+      "module": "PreparedMaintenance.tla",
+      "expect": "counterexample",
+      "invariant": "ExactInstall",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "1633",
+        "765",
+        "410"
+      ],
+      "depth": 7,
+      "violations": [
+        "ExactInstall"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Begin line 14, col 10 to line 16, col 69 of module PreparedMaintenance",
+        "ReadOne line 17, col 12 to line 19, col 52 of module PreparedMaintenance",
+        "ReadOne line 17, col 12 to line 19, col 52 of module PreparedMaintenance",
+        "Finish line 20, col 11 to line 21, col 46 of module PreparedMaintenance",
+        "ExposeHostRoot line 28, col 19 to line 29, col 51 of module PreparedMaintenance",
+        "Install line 42, col 12 to line 43, col 51 of module PreparedMaintenance"
+      ],
+      "seconds": 0.6659288173541427,
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-moving-epoch-tla-frozen/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/parallel-gc-prepared-roots.q7SLrO/IgnoredRuntimeRoots/states",
+        "-config",
+        "/tmp/parallel-gc-prepared-roots.q7SLrO/inputs/IgnoredRuntimeRoots.cfg",
+        "/tmp/parallel-gc-prepared-roots.q7SLrO/inputs/PreparedMaintenance.tla"
+      ],
+      "log_sha256": "fadb342c1d88bd86e817e75f959db20c880f902f4f80c2a7794722eacfd0064c"
     },
     {
       "name": "EarlyUnpin",
@@ -187,9 +235,9 @@
       "matched": true,
       "returncode": 12,
       "counts": [
-        "21",
-        "21",
-        "16"
+        "24",
+        "24",
+        "19"
       ],
       "depth": 4,
       "violations": [
@@ -198,9 +246,9 @@
       "trace": [
         "Initial predicate",
         "Begin line 14, col 10 to line 16, col 69 of module PreparedMaintenance",
-        "EarlyRelease line 31, col 17 to line 32, col 51 of module PreparedMaintenance"
+        "EarlyRelease line 36, col 17 to line 37, col 51 of module PreparedMaintenance"
       ],
-      "seconds": 0.6149694453924894,
+      "seconds": 0.6660145381465554,
       "command": [
         "java",
         "-Xmx512m",
@@ -215,12 +263,12 @@
         "-fp",
         "0",
         "-metadir",
-        "/tmp/parallel-gc-prepared-final.D9U1Xu/EarlyUnpin/states",
+        "/tmp/parallel-gc-prepared-roots.q7SLrO/EarlyUnpin/states",
         "-config",
-        "/tmp/parallel-gc-prepared-final.D9U1Xu/inputs/EarlyUnpin.cfg",
-        "/tmp/parallel-gc-prepared-final.D9U1Xu/inputs/PreparedMaintenance.tla"
+        "/tmp/parallel-gc-prepared-roots.q7SLrO/inputs/EarlyUnpin.cfg",
+        "/tmp/parallel-gc-prepared-roots.q7SLrO/inputs/PreparedMaintenance.tla"
       ],
-      "log_sha256": "16fe196ac623b32f22497966e01b4d1c7ed5c27dea986acfc5c1381f3314fd1d"
+      "log_sha256": "c7ce73d7103d9c2e40afc5eb4c76588679c21ff2ab1a5e0733a55c99639ab720"
     },
     {
       "name": "CommitAfterCheck",
@@ -230,9 +278,9 @@
       "matched": true,
       "returncode": 12,
       "counts": [
-        "1054",
-        "574",
-        "297"
+        "1554",
+        "724",
+        "386"
       ],
       "depth": 7,
       "violations": [
@@ -244,10 +292,10 @@
         "ReadOne line 17, col 12 to line 19, col 52 of module PreparedMaintenance",
         "ReadOne line 17, col 12 to line 19, col 52 of module PreparedMaintenance",
         "Finish line 20, col 11 to line 21, col 46 of module PreparedMaintenance",
-        "Install line 36, col 12 to line 37, col 51 of module PreparedMaintenance",
+        "Install line 42, col 12 to line 43, col 51 of module PreparedMaintenance",
         "Commit line 22, col 11 to line 26, col 62 of module PreparedMaintenance"
       ],
-      "seconds": 0.6147072343155742,
+      "seconds": 0.6649134680628777,
       "command": [
         "java",
         "-Xmx512m",
@@ -262,12 +310,12 @@
         "-fp",
         "0",
         "-metadir",
-        "/tmp/parallel-gc-prepared-final.D9U1Xu/CommitAfterCheck/states",
+        "/tmp/parallel-gc-prepared-roots.q7SLrO/CommitAfterCheck/states",
         "-config",
-        "/tmp/parallel-gc-prepared-final.D9U1Xu/inputs/CommitAfterCheck.cfg",
-        "/tmp/parallel-gc-prepared-final.D9U1Xu/inputs/PreparedMaintenance.tla"
+        "/tmp/parallel-gc-prepared-roots.q7SLrO/inputs/CommitAfterCheck.cfg",
+        "/tmp/parallel-gc-prepared-roots.q7SLrO/inputs/PreparedMaintenance.tla"
       ],
-      "log_sha256": "28eec7dfe901bbcb1243ee1c59ca922f0deba229cc986bf739e9b173d1a5b6f5"
+      "log_sha256": "f234fca6fbff2e2bebeda7c1b8049ed42ede2a1046d1e3995fac1f9a454e6116"
     },
     {
       "name": "EarlyRetire",
@@ -277,9 +325,9 @@
       "matched": true,
       "returncode": 12,
       "counts": [
-        "1003",
-        "538",
-        "281"
+        "1793",
+        "847",
+        "456"
       ],
       "depth": 7,
       "violations": [
@@ -291,10 +339,10 @@
         "ReadOne line 17, col 12 to line 19, col 52 of module PreparedMaintenance",
         "ReadOne line 17, col 12 to line 19, col 52 of module PreparedMaintenance",
         "Finish line 20, col 11 to line 21, col 46 of module PreparedMaintenance",
-        "Install line 36, col 12 to line 37, col 51 of module PreparedMaintenance",
-        "Reclaim line 44, col 12 to line 47, col 57 of module PreparedMaintenance"
+        "Install line 42, col 12 to line 43, col 51 of module PreparedMaintenance",
+        "Reclaim line 50, col 12 to line 53, col 57 of module PreparedMaintenance"
       ],
-      "seconds": 0.6152079151943326,
+      "seconds": 0.6658464092761278,
       "command": [
         "java",
         "-Xmx512m",
@@ -309,12 +357,12 @@
         "-fp",
         "0",
         "-metadir",
-        "/tmp/parallel-gc-prepared-final.D9U1Xu/EarlyRetire/states",
+        "/tmp/parallel-gc-prepared-roots.q7SLrO/EarlyRetire/states",
         "-config",
-        "/tmp/parallel-gc-prepared-final.D9U1Xu/inputs/EarlyRetire.cfg",
-        "/tmp/parallel-gc-prepared-final.D9U1Xu/inputs/PreparedMaintenance.tla"
+        "/tmp/parallel-gc-prepared-roots.q7SLrO/inputs/EarlyRetire.cfg",
+        "/tmp/parallel-gc-prepared-roots.q7SLrO/inputs/PreparedMaintenance.tla"
       ],
-      "log_sha256": "85e2d1e3aac16dc7b6d951661a1ecf2893df3eab071835daf6408bd55d3dc4dc"
+      "log_sha256": "fdc7cd384d9ef6ba940e116fc4f2317c5e757ca8b0b64dec89cf1e2a13df8bd7"
     },
     {
       "name": "Overlap",
@@ -324,9 +372,9 @@
       "matched": true,
       "returncode": 12,
       "counts": [
-        "13",
-        "13",
-        "8"
+        "14",
+        "14",
+        "9"
       ],
       "depth": 4,
       "violations": [
@@ -337,7 +385,7 @@
         "Begin line 14, col 10 to line 16, col 69 of module PreparedMaintenance",
         "Commit line 22, col 11 to line 26, col 62 of module PreparedMaintenance"
       ],
-      "seconds": 0.6150758359581232,
+      "seconds": 0.6652627186849713,
       "command": [
         "java",
         "-Xmx512m",
@@ -352,12 +400,12 @@
         "-fp",
         "0",
         "-metadir",
-        "/tmp/parallel-gc-prepared-final.D9U1Xu/Overlap/states",
+        "/tmp/parallel-gc-prepared-roots.q7SLrO/Overlap/states",
         "-config",
-        "/tmp/parallel-gc-prepared-final.D9U1Xu/inputs/Overlap.cfg",
-        "/tmp/parallel-gc-prepared-final.D9U1Xu/inputs/PreparedMaintenance.tla"
+        "/tmp/parallel-gc-prepared-roots.q7SLrO/inputs/Overlap.cfg",
+        "/tmp/parallel-gc-prepared-roots.q7SLrO/inputs/PreparedMaintenance.tla"
       ],
-      "log_sha256": "39c340a13762b6f4864b1fb27879117e7c0278b5aa5af3bf5081ce77716ce074"
+      "log_sha256": "5e11fe86ed8e4c66f28288793fd8d70e4c59e3bb51585853e8b2ccd09eddd903"
     },
     {
       "name": "StaleRejected",
@@ -367,9 +415,9 @@
       "matched": true,
       "returncode": 12,
       "counts": [
-        "663",
-        "367",
-        "211"
+        "966",
+        "468",
+        "276"
       ],
       "depth": 7,
       "violations": [
@@ -382,9 +430,9 @@
         "ReadOne line 17, col 12 to line 19, col 52 of module PreparedMaintenance",
         "Finish line 20, col 11 to line 21, col 46 of module PreparedMaintenance",
         "Commit line 22, col 11 to line 26, col 62 of module PreparedMaintenance",
-        "Reject line 38, col 11 to line 40, col 57 of module PreparedMaintenance"
+        "Reject line 44, col 11 to line 46, col 57 of module PreparedMaintenance"
       ],
-      "seconds": 0.5647439584136009,
+      "seconds": 0.6652269493788481,
       "command": [
         "java",
         "-Xmx512m",
@@ -399,12 +447,12 @@
         "-fp",
         "0",
         "-metadir",
-        "/tmp/parallel-gc-prepared-final.D9U1Xu/StaleRejected/states",
+        "/tmp/parallel-gc-prepared-roots.q7SLrO/StaleRejected/states",
         "-config",
-        "/tmp/parallel-gc-prepared-final.D9U1Xu/inputs/StaleRejected.cfg",
-        "/tmp/parallel-gc-prepared-final.D9U1Xu/inputs/PreparedMaintenance.tla"
+        "/tmp/parallel-gc-prepared-roots.q7SLrO/inputs/StaleRejected.cfg",
+        "/tmp/parallel-gc-prepared-roots.q7SLrO/inputs/PreparedMaintenance.tla"
       ],
-      "log_sha256": "7dd264fb4cfa4f3b09b9492bf9beff08be614131c30ae54c5d084cfc3874bc03"
+      "log_sha256": "2e638791b9cbed9c4ba9c65366612f71cc95726a6a8f51c6404d86183db759ea"
     },
     {
       "name": "RecoverRetire",
@@ -414,9 +462,9 @@
       "matched": true,
       "returncode": 12,
       "counts": [
-        "4612",
-        "2217",
-        "803"
+        "8912",
+        "3455",
+        "1222"
       ],
       "depth": 10,
       "violations": [
@@ -428,13 +476,13 @@
         "ReadOne line 17, col 12 to line 19, col 52 of module PreparedMaintenance",
         "ReadOne line 17, col 12 to line 19, col 52 of module PreparedMaintenance",
         "Finish line 20, col 11 to line 21, col 46 of module PreparedMaintenance",
-        "Install line 36, col 12 to line 37, col 51 of module PreparedMaintenance",
-        "Seal line 41, col 9 to line 43, col 36 of module PreparedMaintenance",
-        "Reclaim line 44, col 12 to line 47, col 57 of module PreparedMaintenance",
-        "Crash line 48, col 10 to line 50, col 84 of module PreparedMaintenance",
-        "Recover line 51, col 12 to line 53, col 63 of module PreparedMaintenance"
+        "Install line 42, col 12 to line 43, col 51 of module PreparedMaintenance",
+        "Seal line 47, col 9 to line 49, col 36 of module PreparedMaintenance",
+        "Reclaim line 50, col 12 to line 53, col 57 of module PreparedMaintenance",
+        "Crash line 54, col 10 to line 56, col 84 of module PreparedMaintenance",
+        "Recover line 57, col 12 to line 59, col 63 of module PreparedMaintenance"
       ],
-      "seconds": 0.614873206242919,
+      "seconds": 0.665109159424901,
       "command": [
         "java",
         "-Xmx512m",
@@ -449,12 +497,12 @@
         "-fp",
         "0",
         "-metadir",
-        "/tmp/parallel-gc-prepared-final.D9U1Xu/RecoverRetire/states",
+        "/tmp/parallel-gc-prepared-roots.q7SLrO/RecoverRetire/states",
         "-config",
-        "/tmp/parallel-gc-prepared-final.D9U1Xu/inputs/RecoverRetire.cfg",
-        "/tmp/parallel-gc-prepared-final.D9U1Xu/inputs/PreparedMaintenance.tla"
+        "/tmp/parallel-gc-prepared-roots.q7SLrO/inputs/RecoverRetire.cfg",
+        "/tmp/parallel-gc-prepared-roots.q7SLrO/inputs/PreparedMaintenance.tla"
       ],
-      "log_sha256": "ca9c4f18fb4e7714cb1819df4ced5542d6242492a434b8c14f1615737751db21"
+      "log_sha256": "14c4c10910ddf61a8c3e1ebdff62198b6242851bc9a5ab40e51be7b94d957e76"
     }
   ]
 }

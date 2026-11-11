@@ -12,8 +12,10 @@ apply_if_current(prepared plan, exclusive admission) → stale | applied
 ```
 
 The cut must bind the storage incarnation, the exact accepted publication
-frontier, and the selected control authority. The prepared plan owns its
-read-side lifetime until the worker finishes. Application writes remain
+frontier, and the selected control authority. At installation the coordinator
+also rechecks current host and volatile roots against the prepared live set.
+Those roots can change without an accepted publication. The plan retains source protection while any reader relies on the captured
+generations. Application writes remain
 admitted while workers prepare. A stale plan is discarded. An exclusive
 fallback after a bounded number of stale attempts would let maintenance
 progress on a continuously writing Store.
@@ -30,8 +32,8 @@ authority.
 The finite model abstracts three identities, two accepted commits, one
 authority change, one Store change, and one crash. Preparation chooses
 candidates from a pinned cut. An independent check compares the selected
-proof with current liveness. TLC matched all ten outcomes. It found failures
-when the protocol ignored any authority stamp field, allowed a commit after
+proof with current liveness. TLC matched all eleven outcomes. It found failures
+when the protocol ignored a stamp field or a newly exposed host root, allowed a commit after
 validation, unpinned a worker's view early, or retired a source before the
 seal. Witnesses cover overlapping preparation and commit, stale-plan
 rejection, and reclaim after recovering a selected seal.

@@ -24,6 +24,11 @@ Commit == /\ (Open \/ (Fault = "CommitAfterCheck" /\ s.phase = "Exclusive"))
           /\ \E live \in {{1}, {1,2}, {1,3}} :
               s' = [s EXCEPT !.frontier = @ + 1, !.live = live,
                        !.overlap = @ \/ s.phase = "Preparing"]
+(* Host and volatile roots can change without an accepted publication. *)
+ExposeHostRoot == /\ Open /\ s.live = {1}
+                  /\ s' = [s EXCEPT !.live = {1,2}]
+DropHostRoot == /\ Open /\ s.live = {1,2}
+                /\ s' = [s EXCEPT !.live = {1}]
 ChangeAuthority == /\ Open /\ s.authority = 0
                    /\ s' = [s EXCEPT !.authority = 1]
 ChangeStore == /\ s.phase \in {"Idle","Ready"} /\ s.store = 1
@@ -33,6 +38,7 @@ EarlyRelease == /\ Fault = "Unpin" /\ s.phase = "Preparing" /\ s.pinned
 CanInstall == /\ (s.cut[1] = s.store \/ Fault = "IgnoreStore")
               /\ (s.cut[2] = s.frontier \/ Fault = "IgnoreFrontier")
               /\ (s.cut[3] = s.authority \/ Fault = "IgnoreAuthority")
+              /\ (s.live \subseteq s.cutLive \/ Fault = "IgnoreRuntimeRoots")
 Install == /\ s.phase = "Ready" /\ CanInstall
            /\ s' = [s EXCEPT !.phase = "Exclusive"]
 Reject == /\ s.phase = "Ready" /\ ~CanInstall
@@ -52,10 +58,11 @@ Recover == /\ s.phase \in {"RecoverSeal","RecoverIdle"}
            /\ s' = [s EXCEPT !.phase = IF @ = "RecoverSeal" THEN "Sealed" ELSE "Idle",
                        !.recovered = (s.phase = "RecoverSeal")]
 Next == Begin \/ ReadOne \/ Finish \/ Commit \/ ChangeAuthority \/ ChangeStore
+        \/ ExposeHostRoot \/ DropHostRoot
         \/ EarlyRelease \/ Install \/ Reject \/ Seal \/ Reclaim \/ Crash \/ Recover
 Spec == Init /\ [][Next]_vars
 WorkerProtected == s.phase = "Preparing" => s.pinned
-ExactInstall == s.phase = "Exclusive" => s.cut = Stamp
+ExactInstall == s.phase = "Exclusive" => s.cut = Stamp /\ s.live \subseteq s.cutLive
 SealSound == s.proof \cap s.live = {}
 RetirementAuthorized == s.reclaimed \subseteq s.proof
 NoOverlap == ~s.overlap

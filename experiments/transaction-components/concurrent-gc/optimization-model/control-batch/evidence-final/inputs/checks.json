@@ -1,0 +1,223 @@
+[
+  {
+    "name": "SafeCopy",
+    "module": "ControlBatch.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeReuse",
+    "module": "ControlBatch.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeMinimum",
+    "module": "ControlBatch.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "FaultCounter",
+    "module": "ControlBatch.tla",
+    "expect": "violation",
+    "invariant": "Accounting"
+  },
+  {
+    "name": "FaultRollbackCounters",
+    "module": "ControlBatch.tla",
+    "expect": "violation",
+    "invariant": "Accounting"
+  },
+  {
+    "name": "FaultAdmission",
+    "module": "ControlBatch.tla",
+    "expect": "violation",
+    "invariant": "Admission"
+  },
+  {
+    "name": "FaultPhase",
+    "module": "ControlBatch.tla",
+    "expect": "violation",
+    "invariant": "NoCrossPhase"
+  },
+  {
+    "name": "FaultCopiedOnly",
+    "module": "ControlBatch.tla",
+    "expect": "violation",
+    "invariant": "Boundaries"
+  },
+  {
+    "name": "FaultCount",
+    "module": "ControlBatch.tla",
+    "expect": "violation",
+    "invariant": "Bounds"
+  },
+  {
+    "name": "FaultBytes",
+    "module": "ControlBatch.tla",
+    "expect": "violation",
+    "invariant": "Bounds"
+  },
+  {
+    "name": "WitnessBatch",
+    "module": "ControlBatch.tla",
+    "expect": "violation",
+    "invariant": "NoBatchWitness"
+  },
+  {
+    "name": "WitnessByte",
+    "module": "ControlBatch.tla",
+    "expect": "violation",
+    "invariant": "NoByteWitness"
+  },
+  {
+    "name": "WitnessCount",
+    "module": "ControlBatch.tla",
+    "expect": "violation",
+    "invariant": "NoCountWitness"
+  },
+  {
+    "name": "WitnessPhase",
+    "module": "ControlBatch.tla",
+    "expect": "violation",
+    "invariant": "NoPhaseWitness"
+  },
+  {
+    "name": "WitnessPublication",
+    "module": "ControlBatch.tla",
+    "expect": "violation",
+    "invariant": "NoPublicationWitness"
+  },
+  {
+    "name": "WitnessHidden",
+    "module": "ControlBatch.tla",
+    "expect": "violation",
+    "invariant": "NoHiddenWitness"
+  },
+  {
+    "name": "WitnessErrorPrefix",
+    "module": "ControlBatch.tla",
+    "expect": "violation",
+    "invariant": "NoErrorPrefixWitness"
+  },
+  {
+    "name": "WitnessAckLoss",
+    "module": "ControlBatch.tla",
+    "expect": "violation",
+    "invariant": "NoAckLossWitness"
+  },
+  {
+    "name": "WitnessReady",
+    "module": "ControlBatch.tla",
+    "expect": "violation",
+    "invariant": "NoReadyWitness"
+  },
+  {
+    "name": "FaultRetry",
+    "module": "ControlBatch.tla",
+    "expect": "violation",
+    "invariant": "FailureStops"
+  },
+  {
+    "name": "FaultAckCounters",
+    "module": "ControlBatch.tla",
+    "expect": "violation",
+    "invariant": "Accounting"
+  },
+  {
+    "name": "FaultSlices",
+    "module": "ControlBatch.tla",
+    "expect": "violation",
+    "invariant": "Slices"
+  },
+  {
+    "name": "WitnessPartialInstall",
+    "module": "ControlBatch.tla",
+    "expect": "violation",
+    "invariant": "NoPartialInstallWitness"
+  },
+  {
+    "name": "WitnessRawError",
+    "module": "ControlBatch.tla",
+    "expect": "violation",
+    "invariant": "NoRawErrorWitness"
+  },
+  {
+    "name": "SafeB2T1",
+    "module": "ControlBatch.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeB2T2",
+    "module": "ControlBatch.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeB2T4",
+    "module": "ControlBatch.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeB3T1",
+    "module": "ControlBatch.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeB3T2",
+    "module": "ControlBatch.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeB3T4",
+    "module": "ControlBatch.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeB4T1",
+    "module": "ControlBatch.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeB4T2",
+    "module": "ControlBatch.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeB4T4",
+    "module": "ControlBatch.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeB5T1",
+    "module": "ControlBatch.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeB5T2",
+    "module": "ControlBatch.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeB5T4",
+    "module": "ControlBatch.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeB6T1",
+    "module": "ControlBatch.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeB6T2",
+    "module": "ControlBatch.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeB6T4",
+    "module": "ControlBatch.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeInPlace",
+    "module": "ControlBatch.tla",
+    "expect": "pass"
+  }
+]

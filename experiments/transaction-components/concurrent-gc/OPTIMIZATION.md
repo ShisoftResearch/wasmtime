@@ -42,7 +42,9 @@ cargo test -p wasmtime --features transaction-gc-parallel,transaction-address-of
 | offset | alias | 17.9 | 105.5 | 7,054 | 56,700 |
 | offset | distinct | 59.1 | 1841.3 | 381,083 | 955,590 |
 
-Values are medians of three trials. The distinct workload exposes the cost
+Values are medians of three trials. The baseline was rerun after correcting
+the end timestamp to exclude the first post-reopen guest read. The distinct
+workload exposes the cost
 of repeatedly reading the same durable mark leaves during exclusive
 maintenance. The alias workload controls for changes when liveness is small.
 [Raw baseline measurements](optimization-baseline.json)
@@ -98,3 +100,57 @@ ParallelSnapshot grouped up to sixteen transitions within one read-only validati
 | offset | distinct | 1132.3 | 422.0 | 718.4 | 273,983 | 799,908 | 1,069 |
 
 [Raw step4 measurements](optimization-step4.json)
+
+## Retained result and next interface experiment
+
+The production path keeps Steps 1 and 2. On the distinct workload the
+measured final pause went from 3,303 ms to 2,605 ms with the object table,
+and from 1,841 ms to 1,182 ms with in-place offsets. The alias workload
+showed smaller gains. Seal and reclaim reads provide a deterministic check
+alongside timing, which varies across runs.
+
+The next design moves read-only preparation across admitted transactions.
+A disposable plan would bind its immutable cut to the store incarnation,
+accepted publication frontier, and control authority. The shared
+coordinator would validate all three and recheck current runtime roots under
+exclusive admission before installing anything. RetainedGraph can prepare and apply in one exclusive
+interval. ParallelSnapshot can prepare earlier and discard a stale plan.
+The abstract model passed. Native snapshot construction, source pinning,
+and measurement of stale-plan frequency remain integration work.
+[Prepared-maintenance design and model](prepared-maintenance/README.md)
+
+The cache and reconciliation trials used Astra's model before runtime
+changes. The final archive records 37 expected results across safety,
+fault, and execution-witness checks.
+[Cache and reconciliation evidence](optimization-model/RESULTS.md)
+
+The control-preparation trial matched all 40 TLC expectations, including
+copy publication, a lost acknowledgment, and a partially installed copy
+batch. [Control-batch evidence](optimization-model/control-batch/RESULTS.md)
+
+| Step | Measured revision | Outcome |
+| --- | --- | --- |
+| Corrected baseline | `315d0fa03f` | Full blocking intervals recorded |
+| Gather cache | `de667aef4d` | Kept |
+| Membership cache | `49e122040c` | Kept |
+| F reconciliation batch | `126ee989d0` | Trial reverted in `c1b4fc73e6` |
+| Control preparation batch | `bcd2c28625` | Trial reverted in `d5c546a266` |
+
+## Compatibility verification
+
+| Profile | Selected tests passed |
+| --- | ---: |
+| Retained only, object table | 25 |
+| Retained, moving offsets | 35 |
+| Retained, moving offsets with MVCC | 27 |
+| Both collectors, object table | 28 |
+| Both collectors, object table with MVCC | 28 |
+| Both collectors, in-place offsets | 28 |
+| Both collectors, in-place offsets with MVCC | 28 |
+| Parallel-only build | 5 |
+
+
+The paged storage suite separately passed 27 tests. Production checks passed
+for a transactional build without a persistent collector and a parallel-only
+direct-offset build. The retained changes use the existing public interface,
+manifest and mark formats, admission rules, and feature combinations.

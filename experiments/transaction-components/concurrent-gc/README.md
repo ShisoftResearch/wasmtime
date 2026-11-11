@@ -23,6 +23,7 @@ moving-offset feature.
 - [Astra’s design and shared lifecycle](DESIGN.md)
 - [TLA+ evidence and reproduction command](RESULTS.md)
 - [Model](ParallelSnapshot.tla) and [machine-readable check results](evidence-final/report.json)
+- [Optimization ledger and full transaction-blocking intervals](OPTIMIZATION.md)
 
 ## Latency comparison
 
