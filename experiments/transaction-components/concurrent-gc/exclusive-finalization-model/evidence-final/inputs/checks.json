@@ -1,0 +1,170 @@
+[
+  {
+    "name": "SafeInventory2",
+    "module": "InventoryProjection.tla",
+    "expect": "pass",
+    "invariant": null
+  },
+  {
+    "name": "SafeInventory3",
+    "module": "InventoryProjection.tla",
+    "expect": "pass",
+    "invariant": null
+  },
+  {
+    "name": "SafeInventory4",
+    "module": "InventoryProjection.tla",
+    "expect": "pass",
+    "invariant": null
+  },
+  {
+    "name": "FaultInventorySubstitution",
+    "module": "InventoryProjection.tla",
+    "expect": "violation",
+    "invariant": "ProjectionSound"
+  },
+  {
+    "name": "WitnessDataRejected",
+    "module": "InventoryProjection.tla",
+    "expect": "violation",
+    "invariant": "WitnessDataRejected"
+  },
+  {
+    "name": "WitnessSpan",
+    "module": "InventoryProjection.tla",
+    "expect": "violation",
+    "invariant": "WitnessSpan"
+  },
+  {
+    "name": "SafeProtocol",
+    "module": "Finalization.tla",
+    "expect": "pass",
+    "invariant": null
+  },
+  {
+    "name": "FaultPosition",
+    "module": "Finalization.tla",
+    "expect": "violation",
+    "invariant": "Equivalence"
+  },
+  {
+    "name": "FaultLP",
+    "module": "Finalization.tla",
+    "expect": "violation",
+    "invariant": "Equivalence"
+  },
+  {
+    "name": "FaultEnvelope",
+    "module": "Finalization.tla",
+    "expect": "violation",
+    "invariant": "Equivalence"
+  },
+  {
+    "name": "FaultReceiptCurrent",
+    "module": "Finalization.tla",
+    "expect": "violation",
+    "invariant": "Equivalence"
+  },
+  {
+    "name": "FaultReceiptMatch",
+    "module": "Finalization.tla",
+    "expect": "violation",
+    "invariant": "Equivalence"
+  },
+  {
+    "name": "FaultMissingReceipt",
+    "module": "Finalization.tla",
+    "expect": "violation",
+    "invariant": "Equivalence"
+  },
+  {
+    "name": "FaultLostAck",
+    "module": "Finalization.tla",
+    "expect": "violation",
+    "invariant": "Equivalence"
+  },
+  {
+    "name": "FaultFullInventory",
+    "module": "Finalization.tla",
+    "expect": "violation",
+    "invariant": "Equivalence"
+  },
+  {
+    "name": "FaultFallback",
+    "module": "Finalization.tla",
+    "expect": "violation",
+    "invariant": "Equivalence"
+  },
+  {
+    "name": "FaultBarrier",
+    "module": "Finalization.tla",
+    "expect": "violation",
+    "invariant": "Equivalence"
+  },
+  {
+    "name": "FaultErrorSlot",
+    "module": "Finalization.tla",
+    "expect": "violation",
+    "invariant": "Retention"
+  },
+  {
+    "name": "FaultRetirement",
+    "module": "Finalization.tla",
+    "expect": "violation",
+    "invariant": "RetirementOrder"
+  },
+  {
+    "name": "FaultPending",
+    "module": "Finalization.tla",
+    "expect": "violation",
+    "invariant": "PendingOrder"
+  },
+  {
+    "name": "WitnessAck",
+    "module": "Finalization.tla",
+    "expect": "violation",
+    "invariant": "WitnessAck"
+  },
+  {
+    "name": "WitnessLost",
+    "module": "Finalization.tla",
+    "expect": "violation",
+    "invariant": "WitnessLost"
+  },
+  {
+    "name": "WitnessUnstable",
+    "module": "Finalization.tla",
+    "expect": "violation",
+    "invariant": "WitnessUnstable"
+  },
+  {
+    "name": "WitnessCorruptHead",
+    "module": "Finalization.tla",
+    "expect": "violation",
+    "invariant": "WitnessCorruptHead"
+  },
+  {
+    "name": "WitnessProvisional",
+    "module": "Finalization.tla",
+    "expect": "violation",
+    "invariant": "WitnessProvisional"
+  },
+  {
+    "name": "WitnessInventoryReject",
+    "module": "Finalization.tla",
+    "expect": "violation",
+    "invariant": "WitnessInventoryReject"
+  },
+  {
+    "name": "WitnessRetire",
+    "module": "Finalization.tla",
+    "expect": "violation",
+    "invariant": "WitnessRetire"
+  },
+  {
+    "name": "WitnessCrash",
+    "module": "Finalization.tla",
+    "expect": "violation",
+    "invariant": "WitnessCrash"
+  }
+]

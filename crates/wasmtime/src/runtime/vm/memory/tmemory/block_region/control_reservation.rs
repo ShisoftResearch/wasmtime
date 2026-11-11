@@ -1164,64 +1164,49 @@ impl<'gc> ControlReservation<'gc> {
         expected.set_role(lp.role());
         expected.set_data_block_generation(data.generation)?;
         expected.seal_crc32();
-        reservation.reader.with_region_view(publisher, |view| {
-            let inventory =
-                super::super::recovery::control::PhysicalInventory::scan(view, publisher)?;
-            let mut cursor =
-                super::super::recovery::control::attempts::ControlAttemptCursor::default();
-            while !cursor.step(view, &inventory, 256)? {}
-            let mut seals =
-                super::super::recovery::control::ControlSealCursor::from_attempts(cursor.finish()?);
-            while !seals.step(view, publisher, 256)? {}
-            let seal = seals
-                .latest()?
-                .context("expected final control seal is not selected")?;
-            let position = seal.position();
-            ensure!(
-                position.block == log.start
-                    && position.generation == log.generation
-                    && position.sequence == log.sequence
-                    && position.entry == at.log_entry
-                    && position.stream == log.stream
-                    && seal.entry() == expected,
-                "selected final control LP differs from reserved physical plan"
-            );
-            ensure!(
-                seal.read_envelope(view, publisher)? == *reservation.publication().envelope(),
-                "selected control envelope differs from expected publication"
-            );
-            if !reservation.failed
-                && reservation.next_record == reservation.publication().records().len()
-            {
-                let receipt = reservation
-                    .last_receipt
-                    .context("acknowledged seal lacks actual append receipt")?;
-                receipt.validate_current(view)?;
-                ensure!(
-                    receipt.block() == position.block
-                        && receipt.generation() == position.generation
-                        && receipt.sequence() == position.sequence
-                        && receipt.entry() == position.entry
-                        && receipt.stream() == position.stream
-                        && receipt.preimage() == expected,
-                    "actual final append receipt differs from selected control LP"
-                );
-            }
-            Ok(())
-        })?;
-        let selected = Arc::new(
-            ValidatedControlBundle::read_selected(&reservation.reader, publisher)?
-                .context("expected control publication absent from readback")?,
+        // Semantic readback already selects the committed head and validates
+        // the full physical inventory under this same capture barrier.
+        let selected = ValidatedControlBundle::read_selected(&reservation.reader, publisher)?
+            .context("expected control publication absent from readback")?;
+        let seal = selected.selected_seal();
+        let position = seal.position();
+        ensure!(
+            position.block == log.start
+                && position.generation == log.generation
+                && position.sequence == log.sequence
+                && position.entry == at.log_entry
+                && position.stream == log.stream
+                && seal.entry() == expected,
+            "selected final control LP differs from reserved physical plan"
         );
         ensure!(
             selected.envelope() == reservation.publication().envelope(),
-            "semantic selected envelope changed"
+            "selected control envelope differs from expected publication"
         );
+        if !reservation.failed
+            && reservation.next_record == reservation.publication().records().len()
+        {
+            let receipt = reservation
+                .last_receipt
+                .context("acknowledged seal lacks actual append receipt")?;
+            reservation
+                .reader
+                .with_region_view(publisher, |view| receipt.validate_current(view))?;
+            ensure!(
+                receipt.block() == position.block
+                    && receipt.generation() == position.generation
+                    && receipt.sequence() == position.sequence
+                    && receipt.entry() == position.entry
+                    && receipt.stream() == position.stream
+                    && receipt.preimage() == expected,
+                "actual final append receipt differs from selected control LP"
+            );
+        }
         Ok(VerifiedControlPublication {
             reservation: slot
                 .take()
                 .expect("validated reservation must remain present"),
-            selected,
+            selected: Arc::new(selected),
         })
     }
 }

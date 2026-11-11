@@ -283,3 +283,31 @@ Both addressing profiles passed all seven focused GC and recovery tests.
 The file-backed object-table suite passed 25 copy and recovery tests,
 including failures before and after the copy flush, a partial large copy,
 an uncertain group install, and source retirement followed by reopen.
+
+## Step 9 · Verify the reserved seal in one semantic readback
+
+The control reservation compares its exact LP and full envelope against the
+seal retained by the semantic readback. This removes the preliminary
+publisher inventory and attempt scan. The semantic reader still validates
+all mapped inventories. The coordinator still checks the current append
+receipt or requires stabilization after an uncertain acknowledgement.
+Astra matched all 28 TLC expectations before editing Rust.
+[Model and evidence](exclusive-finalization-model/README.md)
+
+Every trial issued fewer reclaim reads. The two distinct workloads spent
+less time in control finalization. Full-pause timings varied.
+A malformed store can surface a different error first because semantic
+validation runs before the reserved-seal comparison.
+
+| Addressing | Workload | Final pause (ms) | Control finalization (ms) | Reclaim reads |
+| --- | --- | ---: | ---: | ---: |
+| table | alias | 319.2 → 347.3 | 52.4 → 58.6 | 55,663 → 54,496 |
+| table | distinct | 2693.1 → 2946.2 | 172.0 → 162.0 | 246,281 → 245,092 |
+| offset | alias | 116.3 → 132.3 | 50.4 → 53.9 | 54,465 → 53,289 |
+| offset | distinct | 1280.2 → 1234.1 | 428.9 → 410.9 | 801,900 → 800,726 |
+
+[Raw Step 9 measurements](optimization-step9.json)
+
+Both addressing profiles passed seven focused GC tests. Sixteen additional
+offset tests covered exact readback, lost acknowledgements, rejected
+receipts, retirement, interleaving, and repeated crash recovery.

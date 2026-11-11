@@ -235,6 +235,10 @@ pub(crate) struct ValidatedControlBundle {
     selected_carriers: Vec<super::attempts::AttemptEntry>,
 }
 impl ValidatedControlBundle {
+    pub(crate) fn selected_seal(&self) -> ControlSeal {
+        self.selected_seal
+    }
+
     /// Observation-only selected control closure. Each tuple identifies the
     /// publisher region, exact committed LP, and its data record pointer.
     /// This exposes existing selection; it grants no new recovery authority.
