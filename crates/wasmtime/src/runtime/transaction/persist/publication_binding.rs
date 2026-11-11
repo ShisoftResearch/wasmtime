@@ -100,9 +100,10 @@ impl TxDurableLog {
                 &region.operation,
             )?;
             reader.with_region_view(region.scope.region, |view| {
+                let described = BlockRegionBackendView::new(&region.mapped);
                 ensure!(
-                    view.block_size() == region.mapped.block_size()
-                        && view.num_blocks() == region.mapped.num_blocks(),
+                    view.block_size() == described.block_size()
+                        && view.num_blocks() == described.num_blocks(),
                     "initialization descriptor geometry changed before capture"
                 );
                 Ok(())

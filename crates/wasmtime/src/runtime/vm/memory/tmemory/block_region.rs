@@ -4,7 +4,7 @@
 
 pub(crate) use super::recovery::committed_scan::{CommittedStreamCursor, RecoveryLogIndex};
 pub(crate) use super::recovery::control::capture_nonobjects::CapturedNonobjects;
-pub(crate) use super::recovery::control::inventory::PhysicalStream as ControlPhysicalStream;
+pub(crate) use super::recovery::control::PhysicalStream as ControlPhysicalStream;
 pub(crate) use super::recovery::control::semantic::{
     SelectedControlCursor, SelectedReplayPreparation,
 };

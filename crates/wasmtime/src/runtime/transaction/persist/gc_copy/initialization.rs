@@ -32,6 +32,7 @@ enum Phase {
 }
 
 #[cfg(test)]
+#[path = "initialization/tests.rs"]
 mod tests;
 
 /// Only the completed, unpoisoned cursor can construct this owner. Its native
