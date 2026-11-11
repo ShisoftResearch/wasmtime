@@ -137,11 +137,17 @@ def validate_result(case, code, stdout, stderr):
     require(SOFT_SKIP.search(text) is None, 'native PMem test returned through a skip/configuration path')
     observed = {}
     if case['test'] == HARDWARE[0]:
-        witnesses = [line for line in text.splitlines() if line.startswith('dax_pmem_flush_boundary_witness ')]
-        require(len(witnesses) == 1, 'missing or repeated native mapping mode witness')
-        require('mode=RequireDaxPmem flush_kind=X86Clwb' in witnesses[0] and 'reopened_exact_bytes=true' in witnesses[0],
+        marker = 'dax_pmem_flush_boundary_witness '
+        witnesses = [line for line in text.splitlines() if marker in line]
+        require(len(witnesses) == 1 and text.count(marker) == 1, 'missing or repeated native mapping mode witness')
+        witness = witnesses[0]
+        prefix = 'test ' + case['test'] + ' ... '
+        if witness.startswith(prefix + marker):
+            witness = witness[len(prefix):]
+        require(witness.startswith(marker), 'unexpected native mapping witness prefix')
+        require('mode=RequireDaxPmem flush_kind=X86Clwb' in witness and 'reopened_exact_bytes=true' in witness,
                 'mapping mode/flush/reopen oracle mismatch')
-        observed['mapping_witness'] = witnesses[0]
+        observed['mapping_witness'] = witness
     if case['stress']:
         summaries = [line for line in text.splitlines() if line.startswith('dax-stress root[')]
         require(len(summaries) == 1 and summaries[0].startswith('dax-stress root[0] '), 'expected one root[0] stress summary')

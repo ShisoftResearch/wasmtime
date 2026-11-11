@@ -58,6 +58,38 @@ class Contracts(unittest.TestCase):
         self.assertEqual(value['WASMTIME_DAX_STRESS_BYTES'], '4GiB')
         self.assertEqual(value['WASMTIME_DAX_STRESS_OBJECT_ONLY'], '0')
 
+    def test_mapping_witness_accepts_bare_and_exact_inline_libtest_prefix(self):
+        case = runner.cases()[2]
+        bare = good(case)
+        witness = next(line for line in bare.splitlines() if line.startswith('dax_pmem_flush_boundary_witness '))
+        inline = bare.replace('test ' + case['test'] + ' ... ok\n' + witness + '\n',
+                              'test ' + case['test'] + ' ... ' + witness + '\nok\n')
+        for output in (bare, inline):
+            with self.subTest(output=output):
+                self.assertEqual(runner.validate_result(case, 0, output, '')['mapping_witness'], witness)
+
+    def test_mapping_witness_rejects_wrong_prefix_duplicates_and_bad_oracles(self):
+        case = runner.cases()[2]
+        bare = good(case)
+        marker = 'dax_pmem_flush_boundary_witness '
+        witness = next(line for line in bare.splitlines() if line.startswith(marker))
+        prefix = 'test ' + case['test'] + ' ... '
+        inline = bare.replace(prefix + 'ok\n' + witness + '\n', prefix + witness + '\nok\n')
+        invalid = {
+            'wrong test prefix': bare.replace(witness, 'test ' + runner.HARDWARE[1] + ' ... ' + witness),
+            'arbitrary prefix': bare.replace(witness, 'unexpected ' + witness),
+            'repeated inline prefix': inline.replace(prefix + witness, prefix + prefix + witness),
+            'missing witness': bare.replace(witness + '\n', ''),
+            'two witness lines': inline + witness + '\n',
+            'two markers on one line': inline.replace(witness, witness + ' ' + witness),
+            'wrong mapping mode': inline.replace('RequireDaxPmem', 'FileBackedMemory'),
+            'wrong flush mode': inline.replace('X86Clwb', 'Msync'),
+            'reopen mismatch': inline.replace('reopened_exact_bytes=true', 'reopened_exact_bytes=false'),
+        }
+        for label, output in invalid.items():
+            with self.subTest(label=label):
+                with self.assertRaises(ValueError): runner.validate_result(case, 0, output, '')
+
     def test_actual_placement_is_mandatory(self):
         value = dict(affinity=list(range(8)), membind_nodes=[0], memory_policy='bind', numactl_show=dict(exit_code=0))
         runner.validate_placement(value)
