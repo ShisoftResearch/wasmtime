@@ -88,12 +88,13 @@ fn measure_trial(
         let reads_before = io_measurement::snapshot().read_successful_calls;
         let step = Instant::now();
         let report = store.transaction_persistent_gc(config)?;
-        let elapsed = step.elapsed();
+        let finished = Instant::now();
+        let elapsed = finished.duration_since(step);
         let reads = io_measurement::snapshot().read_successful_calls - reads_before;
         if open_at.is_none() {
             capture.observe(elapsed, reads);
             if report.transactions_allowed {
-                open_at = Some(Instant::now());
+                open_at = Some(finished);
             }
         } else if closed_at.is_none() && report.transactions_allowed && !report.complete {
             marking.observe(elapsed, reads);
@@ -113,7 +114,7 @@ fn measure_trial(
                 serde_json::json!({
                     "workload": workload, "elements": elements, "trial": trial,
                     "initial_pause_nanos": open_at.context("no open marking")?.duration_since(cycle_start).as_nanos(),
-                    "final_pause_nanos": closed_at.context("no final closing")?.elapsed().as_nanos(),
+                    "final_pause_nanos": finished.duration_since(closed_at.context("no final closing")?).as_nanos(),
                     "guest_nanos": percentiles(&mut guest),
                     "capture": capture, "marking": marking, "seal": seal, "reclaim": reclaim,
                     "marked_objects": report.marked_objects,

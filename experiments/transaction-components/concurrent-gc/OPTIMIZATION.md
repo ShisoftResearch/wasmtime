@@ -37,10 +37,10 @@ cargo test -p wasmtime --features transaction-gc-parallel,transaction-address-of
 
 | Addressing | Workload | Initial pause (ms) | Final pause (ms) | Seal reads | Reclaim reads |
 | --- | --- | ---: | ---: | ---: | ---: |
-| table | alias | 17.3 | 374.9 | 5,749 | 57,058 |
-| table | distinct | 58.9 | 3338.5 | 161,722 | 399,971 |
-| offset | alias | 17.2 | 143.9 | 7,054 | 56,700 |
-| offset | distinct | 58.2 | 1846.1 | 381,083 | 955,590 |
+| table | alias | 17.5 | 342.4 | 5,749 | 57,058 |
+| table | distinct | 55.8 | 3303.2 | 161,722 | 399,971 |
+| offset | alias | 17.9 | 105.5 | 7,054 | 56,700 |
+| offset | distinct | 59.1 | 1841.3 | 381,083 | 955,590 |
 
 Values are medians of three trials. The distinct workload exposes the cost
 of repeatedly reading the same durable mark leaves during exclusive
