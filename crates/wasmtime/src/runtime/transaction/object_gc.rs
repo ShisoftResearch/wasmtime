@@ -14,13 +14,13 @@ pub struct TransactionGcReport {
     pub live_objects: usize,
     /// Unreachable nonpersistent objects removed from this Store.
     pub reclaimed_objects: usize,
-    /// Current backing records retained after compaction.
+    /// Current backing records retained after collection.
     pub retained_records: usize,
-    /// Obsolete or unreachable backing records removed during compaction.
+    /// Obsolete or unreachable backing records released during collection.
     pub reclaimed_records: usize,
     /// Serialized bytes occupied by retained volatile records.
     pub volatile_record_bytes: u64,
-    /// Capacity in bytes of the compacted volatile record allocator.
+    /// Volatile arena capacity, including reusable free space.
     pub volatile_capacity_bytes: usize,
     /// Compact identity tombstone intervals retained to prevent stale handle reuse.
     pub retired_handle_ranges: usize,

@@ -383,10 +383,22 @@ impl BoundPublication {
     }
 }
 impl TxDurableLog {
+    pub(crate) fn publication_observation(&self) -> (u64, u64) {
+        (
+            self.publication_instance,
+            self.publication_revision.load(Ordering::Acquire),
+        )
+    }
+
     pub(crate) fn prepare_publication_target(
         &self,
         runtime: &TransactionRegionRuntime,
     ) -> Result<PreparedTarget> {
+        self.publication_revision
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |revision| {
+                revision.checked_add(1)
+            })
+            .map_err(|_| crate::format_err!("publication revision exhausted"))?;
         self.bootstrap_publication_allocator(runtime)?;
         let permit = runtime.begin_user_transaction_region()?;
         let regions = self.storage.prepare_publication_regions()?;

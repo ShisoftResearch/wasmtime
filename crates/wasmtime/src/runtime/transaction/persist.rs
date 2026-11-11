@@ -747,6 +747,7 @@ pub(crate) struct TxDurableLog {
     storage: Box<dyn TxDurableLogBackend>,
     cleanup_identity: DurableLogCleanupIdentity,
     publication_instance: u64,
+    publication_revision: AtomicU64,
 }
 
 /// Storage backend for the transaction-owned durable log.
@@ -1342,6 +1343,7 @@ impl TxDurableLog {
             storage: Box::new(backend),
             cleanup_identity: DurableLogCleanupIdentity::unique_instance(),
             publication_instance: publication_binding::next_instance(),
+            publication_revision: AtomicU64::new(0),
         }
     }
 

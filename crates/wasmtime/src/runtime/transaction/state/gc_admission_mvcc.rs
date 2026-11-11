@@ -1,4 +1,4 @@
-//! MVCC persistent GC admission and full rebase ordering.
+//! MVCC persistent GC admission and private immutable preparation.
 
 use super::*;
 
@@ -6,7 +6,7 @@ impl TransactionState {
     pub(super) fn with_persistent_gc_admission<T>(
         &mut self,
         objects: &mut ObjectTable,
-        durable: bool,
+        mode: GcAdmissionMode,
         operation: impl FnOnce(
             &dyn TransactionPersistentGc,
             Option<&dyn TransactionMvccGcView>,
@@ -29,10 +29,10 @@ impl TransactionState {
         let shared_admission = shared_runtime
             .as_ref()
             .map(|runtime| {
-                if durable {
-                    runtime.begin_durable_gc_with_policy()
-                } else {
+                if mode == GcAdmissionMode::Exclusive {
                     runtime.begin_persistent_gc_with_policy()
+                } else {
+                    runtime.begin_durable_gc_with_policy()
                 }
             })
             .transpose()?;
@@ -48,14 +48,28 @@ impl TransactionState {
             (None, Some(policy)) => policy.as_ref(),
             _ => unreachable!("persistent GC policy authority must be selected exactly once"),
         };
-        let rebase = visibility.runtime().prepare_full_rebase(&mvcc_permit)?;
-        let validated = rebase.validate_current_objects(objects)?;
-        let metadata = visibility
-            .runtime()
-            .complete_full_rebase(&mvcc_permit, validated)?;
-        let mvcc: Option<&dyn TransactionMvccGcView> = match policy.mvcc_mode() {
-            GcMvccMode::CurrentStateOnly => None,
-            GcMvccMode::MvccCompliant => Some(&metadata),
+        // RetainedTrace yields before F. RetainedPreparation executes only one
+        // private Gather/Prepare step and cannot execute Handoff in that call.
+        // Both retain the barriers and supply no rebased MVCC view. Handoff,
+        // recovery, fallback and larger preparation calls use full admission.
+        let metadata = if matches!(
+            mode,
+            GcAdmissionMode::RetainedTrace | GcAdmissionMode::RetainedPreparation
+        ) {
+            None
+        } else {
+            let rebase = visibility.runtime().prepare_full_rebase(&mvcc_permit)?;
+            let validated = rebase.validate_current_objects(objects)?;
+            Some(
+                visibility
+                    .runtime()
+                    .complete_full_rebase(&mvcc_permit, validated)?,
+            )
+        };
+        let mvcc: Option<&dyn TransactionMvccGcView> = match (policy.mvcc_mode(), metadata.as_ref())
+        {
+            (GcMvccMode::MvccCompliant, Some(metadata)) => Some(metadata),
+            _ => None,
         };
         operation(
             policy,

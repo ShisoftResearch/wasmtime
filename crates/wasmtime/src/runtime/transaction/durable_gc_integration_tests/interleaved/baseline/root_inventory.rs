@@ -1,0 +1,61 @@
+use super::*;
+use std::time::Duration;
+
+#[test]
+fn interleaved_gc_reuses_frozen_root_inventories() -> Result<()> {
+    let (engine, module) = engine()?;
+    let directory = tempfile::tempdir()?;
+    let mut store = Store::new(&engine, ());
+    store.configure_transaction_components(
+        &module,
+        &file_profile(
+            directory.path(),
+            TransactionStorageMode::Create { log_blocks: 128 },
+        ),
+    )?;
+    let instance = Instance::new(&mut store, &module, &[])?;
+    instance
+        .get_typed_func::<i32, ()>(&mut store, "seed")?
+        .call(&mut store, 64)?;
+    let config = TransactionPersistentGcConfig {
+        interleave_transactions: true,
+        max_slices: Some(1),
+        slice_work: 8,
+        ..Default::default()
+    };
+    let started = Instant::now();
+    let mut reused_capture = false;
+    let mut reused_trace = false;
+    let mut reused_close = false;
+    let mut reused_private_preparation = false;
+    loop {
+        let state = store.transaction_state();
+        let phase = state.durable_gc_phase();
+        let needs_roots = state.durable_gc_needs_root_handles(config);
+        let report = store.transaction_persistent_gc(config)?;
+        assert_eq!(report.root_inventories, u64::from(needs_roots));
+        if !needs_roots {
+            assert_eq!(report.root_handles, 0);
+            assert_eq!(report.root_enumeration_nanos, 0);
+            reused_capture |= phase == "capture";
+            reused_trace |= phase == "mark";
+            reused_close |= phase == "seal";
+            reused_private_preparation |= phase == "seal" && report.transactions_allowed;
+        }
+        if report.complete {
+            break;
+        }
+        ensure!(started.elapsed() < Duration::from_secs(60));
+    }
+    assert!(reused_capture && reused_trace && reused_close && reused_private_preparation);
+    assert_eq!(result(&mut store, &instance, "value")?, 10);
+    drop(store);
+    let mut reopened = Store::new(&engine, ());
+    reopened.configure_transaction_components(
+        &module,
+        &file_profile(directory.path(), TransactionStorageMode::Open),
+    )?;
+    let instance = Instance::new(&mut reopened, &module, &[])?;
+    assert_eq!(result(&mut reopened, &instance, "value")?, 10);
+    Ok(())
+}

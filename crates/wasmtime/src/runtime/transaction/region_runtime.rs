@@ -2299,6 +2299,20 @@ impl TransactionRegionRuntime {
         Ok(())
     }
 
+    pub(super) fn gc_preparation_authority(
+        &self,
+    ) -> Result<Option<Vec<(ControlScope, AppendPolicyRevision)>>> {
+        let admission = self.lock_gc_state()?;
+        ensure!(
+            admission.gc_active
+                && admission.durable_gc_pending
+                && admission.attached_stores == 1
+                && admission.active_user_commits == 0,
+            "GC preparation observation requires exclusive pending admission"
+        );
+        Ok(self.lock_log_segments()?.publication_authority.clone())
+    }
+
     /// Caller supplies the maximum selected scoped floor and the normalized
     /// ordinary names from ALL authenticated region inventories, before admission.
     /// Scalars only advance allocation; they grant no captured/replay authority.

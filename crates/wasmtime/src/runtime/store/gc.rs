@@ -1305,10 +1305,11 @@ impl StoreOpaque {
         }
         let mut handles: alloc::vec::Vec<wasmtime_environ::TransactionRefBits> =
             alloc::vec::Vec::new();
-        if cfg!(feature = "transaction-address-offset")
-            || config.interleave_transactions
-            || self.transaction_state().durable_gc_needs_root_handles()
-        {
+        let needs_roots = self
+            .transaction_state()
+            .durable_gc_needs_root_handles(config);
+        let root_start = std::time::Instant::now();
+        if needs_roots {
             handles = self.gc_roots_mut().transaction_root_handles();
             self.for_each_global(|store, global| {
                 if let Some(handle) = global.transaction_root_handle(store) {
@@ -1322,16 +1323,26 @@ impl StoreOpaque {
                 handles.extend(instance.handle.get_mut().transaction_element_root_handles());
             }
         }
+        let root_enumeration_nanos = if needs_roots {
+            u64::try_from(root_start.elapsed().as_nanos()).unwrap_or(u64::MAX)
+        } else {
+            0
+        };
+        let root_handles = u64::try_from(handles.len()).unwrap_or(u64::MAX);
         let storage_config = self.transaction_config.clone();
         let collector = self.selected_persistent_collector();
         let (state, objects) = self.transaction_state_and_object_table_mut();
-        state.durable_persistent_gc_with_collector(
+        let mut report = state.durable_persistent_gc_with_collector(
             objects,
             handles,
             config,
             &storage_config,
             collector,
-        )
+        )?;
+        report.root_inventories = u64::from(needs_roots);
+        report.root_handles = root_handles;
+        report.root_enumeration_nanos = root_enumeration_nanos;
+        Ok(report)
     }
 
     #[inline]

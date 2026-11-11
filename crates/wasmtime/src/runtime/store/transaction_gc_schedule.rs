@@ -5,6 +5,9 @@ use crate::prelude::*;
 use crate::{TransactionPersistentGcConfig, TransactionPersistentGcReport};
 use std::time::Instant;
 
+mod pressure;
+use pressure::{PressureSampler, PressureScan};
+
 /// Automatic persistent maintenance at outer typed/untyped function-call
 /// boundaries. Unsafe raw calls do not automatically collect their raw values.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -14,7 +17,7 @@ pub struct TransactionPersistentGcSchedule {
     /// Completed outer calls between cycles; zero selects pressure/request only.
     pub interval_calls: u64,
     /// Host entry/poll attempts between optional metadata samples, including
-    /// refused entries. Must be positive.
+    /// refused entries. A started sample advances at every attempt. Must be positive.
     pub pressure_check_calls: u64,
     /// Start/drain maintenance if any region's sampled free blocks are at or
     /// below this watermark. This is advisory headroom, not reserved capacity:
@@ -28,8 +31,8 @@ impl Default for TransactionPersistentGcSchedule {
     fn default() -> Self {
         Self {
             gc: TransactionPersistentGcConfig {
-                // Preserve the default scheduling policy for each addressing mode.
-                interleave_transactions: !cfg!(feature = "transaction-address-offset"),
+                // Both collectors support transactions during tracing.
+                interleave_transactions: true,
                 max_slices: Some(8),
                 ..Default::default()
             },
@@ -55,8 +58,10 @@ impl TransactionPersistentGcSchedule {
     }
 }
 
-/// Last sampled storage geometry. Free/contiguous counts describe whole native
-/// blocks, not unused tails of active chunks, mapped bytes or a reservation.
+/// Last completed rolling observation of storage geometry. Blocks may be read
+/// at different host boundaries while transactions run; this is not an atomic
+/// snapshot. Free/contiguous counts describe sampled whole native blocks, not
+/// unused tails of active chunks, mapped bytes or a reservation.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct TransactionPersistentGcSpace {
     /// Scoped region slot.
@@ -65,7 +70,7 @@ pub struct TransactionPersistentGcSpace {
     pub total_blocks: u64,
     /// Free blocks outside reserved metadata.
     pub free_blocks: u64,
-    /// Largest observed contiguous free run.
+    /// Largest run of adjacent blocks sampled free, possibly at different times.
     pub largest_free_run: u64,
 }
 
@@ -129,7 +134,7 @@ pub struct TransactionPersistentGcStatus {
     pub last_error: Option<String>,
     /// Last successful invocation, including its byte/work and copy counters.
     pub last_report: Option<TransactionPersistentGcReport>,
-    /// Last sampled per-region whole-block geometry.
+    /// Last completed per-region rolling whole-block observation.
     pub space: Vec<TransactionPersistentGcSpace>,
 }
 
@@ -141,6 +146,7 @@ pub(super) struct AutomaticGc {
     since_probe: u64,
     running: bool,
     observation_failed: bool,
+    pressure_sampler: PressureSampler,
 }
 
 impl<T> Store<T> {
@@ -154,8 +160,17 @@ impl<T> Store<T> {
     /// the next call advances it and can return TransactionPersistentGcBackpressure
     /// before executing the guest. Retry then advances another bounded step.
     ///
-    /// Budgets do not impose a wall-clock/RAM bound. Pressure probes scan block
-    /// metadata only at the configured attempt interval or after pressured completion.
+    /// Budgets do not impose a wall-clock/RAM bound. Pressure probes read at
+    /// most 1024 block metadata entries per batch. A probe starts at the
+    /// configured attempt interval and continues at each host attempt. The
+    /// initial observation defers execution until complete or a single batch
+    /// observes more than the watermark of free blocks in every region. This
+    /// headroom witness permits entry without publishing partial geometry.
+    /// Failed probes and post-collection refreshes still require completion.
+    /// Later probes may span calls while pressure is clear; their geometry is a
+    /// rolling observation, not an atomic snapshot or capacity reservation.
+    /// A pressured completion discards any partial probe and starts a fresh
+    /// one while execution remains deferred.
     /// An unmet watermark after completion holds entries without repeating GC
     /// until a probe observes changed geometry, or the host requests/reconfigures.
     /// Scheduling is process-local: re-enable it after reopening storage; an
@@ -204,6 +219,10 @@ impl<T> Store<T> {
         );
         self.inner.transaction_gc_schedule.status.requested = true;
         self.inner.transaction_gc_schedule.status.pressure_hold = false;
+        self.inner
+            .transaction_gc_schedule
+            .pressure_sampler
+            .after_collection = false;
         Ok(())
     }
 
@@ -239,13 +258,23 @@ impl<T> Store<T> {
             .saturating_add(1);
         if config.free_block_watermark.is_some()
             && (self.inner.transaction_gc_schedule.since_probe >= config.pressure_check_calls
-                || self.inner.transaction_gc_schedule.observation_failed)
+                || self.inner.transaction_gc_schedule.observation_failed
+                || self
+                    .inner
+                    .transaction_gc_schedule
+                    .pressure_sampler
+                    .pending())
         {
             if let Err(error) = self.inner.transaction_gc_sample_space() {
                 self.inner.transaction_gc_schedule.status.last_error = Some(format!("{error:#}"));
                 self.inner.transaction_gc_schedule.observation_failed = true;
                 return Ok(self.inner.transaction_gc_status());
             }
+        }
+        if self.inner.transaction_gc_sampling_blocks_admission()
+            || self.inner.transaction_gc_schedule.observation_failed
+        {
+            return Ok(self.inner.transaction_gc_status());
         }
         if self.inner.transaction_gc_schedule.status.pressure
             && !self.inner.transaction_gc_schedule.status.pressure_hold
@@ -279,7 +308,8 @@ impl StoreOpaque {
         status.transactions_allowed = self.transaction_gc_admission_open()
             && !status.pressure
             && !status.requested
-            && !self.transaction_gc_schedule.observation_failed;
+            && !self.transaction_gc_schedule.observation_failed
+            && !self.transaction_gc_sampling_blocks_admission();
         status
     }
 
@@ -290,6 +320,16 @@ impl StoreOpaque {
             && self.transaction_state().can_collect_volatile_objects()
     }
 
+    fn transaction_gc_sampling_blocks_admission(&self) -> bool {
+        self.transaction_gc_schedule
+            .config
+            .is_some_and(|c| c.free_block_watermark.is_some())
+            && self
+                .transaction_gc_schedule
+                .pressure_sampler
+                .blocks_admission()
+    }
+
     fn transaction_gc_sample_space(&mut self) -> Result<()> {
         let start = Instant::now();
         let runtime = self
@@ -297,50 +337,66 @@ impl StoreOpaque {
             .shared_region_runtime_for_publication()
             .context("pressure sampling requires shared runtime")?
             .clone();
-        let (spaces, sampled) = runtime.with_gc_observation(|| {
-            let reader = self.transaction_state().durable_gc_page_reader()?;
-            let mut spaces = Vec::new();
-            let mut sampled = 0u64;
-            for region in 0..reader.region_count()? {
-                spaces.push(reader.with_region_view(region, |view| {
-                    let mut space = TransactionPersistentGcSpace {
-                        region,
-                        total_blocks: u64::try_from(view.num_blocks())?,
-                        ..Default::default()
-                    };
-                    let mut run = 0;
-                    for block in 0..view.num_blocks() {
-                        let meta = view.block_meta(u32::try_from(block)?)?;
-                        // Free is the native persistent allocation-state encoding.
-                        if meta.state()? as u8 == 0 && meta.kind()? as u8 != 4 {
-                            space.free_blocks += 1;
-                            run += 1;
-                            space.largest_free_run = space.largest_free_run.max(run);
-                        } else {
-                            run = 0;
-                        }
-                    }
-                    Ok(space)
-                })?);
-                sampled += spaces.last().unwrap().total_blocks;
+        let watermark = self
+            .transaction_gc_schedule
+            .config
+            .and_then(|c| c.free_block_watermark);
+        let mut sampled = 0;
+        let result = runtime.with_gc_observation(|| {
+            if self.transaction_gc_schedule.pressure_sampler.scan.is_none() {
+                let reader = self.transaction_state().durable_gc_page_reader()?;
+                self.transaction_gc_schedule.pressure_sampler.scan =
+                    Some(PressureScan::new(reader)?);
             }
-            Ok((spaces, sampled))
-        })?;
+            self.transaction_gc_schedule
+                .pressure_sampler
+                .scan
+                .as_mut()
+                .unwrap()
+                .step(&mut sampled, watermark)
+        });
         let scheduler = &mut self.transaction_gc_schedule;
+        scheduler.status.sampled_blocks = scheduler.status.sampled_blocks.saturating_add(sampled);
+        scheduler.status.sampling_nanos =
+            scheduler.status.sampling_nanos.saturating_add(nanos(start));
+        let spaces = match result {
+            Ok((Some(spaces), _)) => spaces,
+            Ok((None, headroom)) => {
+                // Only initial admission can use a current-batch lower bound.
+                // Errors, pressure holds, and post-GC refreshes need a complete
+                // observation. The rolling public geometry stays untouched.
+                if headroom
+                    && !scheduler.pressure_sampler.initialized
+                    && !scheduler.observation_failed
+                    && !scheduler.pressure_sampler.after_collection
+                    && !scheduler.status.pressure
+                    && !scheduler.status.pressure_hold
+                {
+                    scheduler.pressure_sampler.initialized = true;
+                }
+                return Ok(());
+            }
+            Err(error) => {
+                // Failed batches never leave a partially trusted cursor behind.
+                scheduler.pressure_sampler.scan = None;
+                return Err(error);
+            }
+        };
+        scheduler.pressure_sampler.scan = None;
+        scheduler.pressure_sampler.initialized = true;
         if scheduler.observation_failed {
             scheduler.status.last_error = None;
         }
         scheduler.observation_failed = false;
-        let watermark = scheduler.config.and_then(|c| c.free_block_watermark);
         scheduler.status.pressure =
             watermark.is_some_and(|floor| spaces.iter().any(|s| s.free_blocks <= floor));
-        if !scheduler.status.pressure || scheduler.status.space != spaces {
+        if scheduler.pressure_sampler.after_collection {
+            scheduler.status.pressure_hold = scheduler.status.pressure;
+            scheduler.pressure_sampler.after_collection = false;
+        } else if !scheduler.status.pressure || scheduler.status.space != spaces {
             scheduler.status.pressure_hold = false;
         }
         scheduler.status.space = spaces;
-        scheduler.status.sampled_blocks = scheduler.status.sampled_blocks.saturating_add(sampled);
-        scheduler.status.sampling_nanos =
-            scheduler.status.sampling_nanos.saturating_add(nanos(start));
         scheduler.since_probe = 0;
         Ok(())
     }
@@ -352,6 +408,11 @@ impl StoreOpaque {
         let active = self.transaction_state().durable_gc_phase() != "idle";
         if !active && !self.transaction_gc_schedule.status.requested {
             return;
+        }
+        // Clear-pressure observations are advisory and can include maintenance
+        // churn. Keep their cursor so repeated GC ticks cannot starve a probe.
+        if self.transaction_gc_schedule.status.pressure {
+            self.transaction_gc_schedule.pressure_sampler.scan = None;
         }
         self.transaction_gc_schedule.running = true;
         let start = Instant::now();
@@ -386,12 +447,13 @@ impl StoreOpaque {
                 let reprobe = report.complete && scheduler.status.pressure;
                 scheduler.status.last_report = Some(report);
                 if reprobe {
+                    self.transaction_gc_schedule.pressure_sampler.scan = None;
+                    self.transaction_gc_schedule
+                        .pressure_sampler
+                        .after_collection = true;
                     if let Err(error) = self.transaction_gc_sample_space() {
                         self.transaction_gc_schedule.status.last_error = Some(format!("{error:#}"));
                         self.transaction_gc_schedule.observation_failed = true;
-                    } else {
-                        self.transaction_gc_schedule.status.pressure_hold =
-                            self.transaction_gc_schedule.status.pressure;
                     }
                 }
             }
@@ -438,13 +500,20 @@ impl StoreOpaque {
             self.transaction_gc_schedule.since_probe.saturating_add(1);
         if config.free_block_watermark.is_some()
             && (self.transaction_gc_schedule.since_probe >= config.pressure_check_calls
-                || self.transaction_gc_schedule.observation_failed)
+                || self.transaction_gc_schedule.observation_failed
+                || self.transaction_gc_schedule.pressure_sampler.pending())
         {
             if let Err(error) = self.transaction_gc_sample_space() {
                 self.transaction_gc_schedule.status.last_error = Some(format!("{error:#}"));
                 self.transaction_gc_schedule.observation_failed = true;
                 return self.transaction_gc_defer("storage pressure observation failed");
             }
+        }
+        if self.transaction_gc_sampling_blocks_admission()
+            || self.transaction_gc_schedule.observation_failed
+        {
+            return self
+                .transaction_gc_defer("storage pressure observation needs another host boundary");
         }
         if self.transaction_gc_schedule.status.pressure_hold {
             return self.transaction_gc_defer("watermark remains unmet after collection; waiting for changed storage geometry, an explicit request, or reconfiguration");
@@ -461,6 +530,8 @@ impl StoreOpaque {
         if !self.transaction_gc_admission_open()
             || self.transaction_gc_schedule.status.pressure
             || self.transaction_gc_schedule.status.requested
+            || self.transaction_gc_sampling_blocks_admission()
+            || self.transaction_gc_schedule.observation_failed
         {
             return self.transaction_gc_defer(
                 "maintenance needs another host boundary; inspect transaction_persistent_gc_status",
@@ -502,3 +573,6 @@ fn nanos(start: Instant) -> u64 {
 
 #[cfg(all(test, feature = "cranelift", feature = "wat", unix))]
 mod tests;
+
+#[cfg(all(test, feature = "cranelift", feature = "wat", unix))]
+mod pressure_tests;

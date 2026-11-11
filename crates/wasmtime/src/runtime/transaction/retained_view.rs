@@ -107,6 +107,22 @@ impl RetainedGraphView {
         }
     }
 
+    /// Capture an E view inside the same fresh, write-free recovery callback
+    /// under exclusive source-retirement admission. Every committed candidate
+    /// belongs to this current cut. Saved E recovery uses `new` below.
+    pub(super) fn capture_current(
+        recovered: &RecoveredRegion,
+        reader: &GcPageReader,
+    ) -> Result<(RetainedObjectCut, Self)> {
+        let cut = RetainedObjectCut::capture_current_snapshot(recovered, reader)?;
+        let view = Self::from_inventory(
+            retained::current_inventory(recovered)?,
+            recovered.type_layouts.clone(),
+            recovered.cloned_mapped_region_source(),
+        )?;
+        Ok((cut, view))
+    }
+
     pub(crate) fn new(
         recovered: &RecoveredRegion,
         cut: &RetainedObjectCut,

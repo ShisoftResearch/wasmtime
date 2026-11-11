@@ -31,7 +31,6 @@ pub(super) struct RecordCells<T> {
     occupied: usize,
     disabled: usize,
     first_generation: u32,
-    highest_generation: u32,
 }
 
 impl<T> RecordCells<T> {
@@ -51,7 +50,6 @@ impl<T> RecordCells<T> {
             occupied: 0,
             disabled: 0,
             first_generation,
-            highest_generation: first_generation,
         })
     }
 
@@ -64,12 +62,6 @@ impl<T> RecordCells<T> {
             capacity: self.cells.capacity(),
             bytes: self.cells.capacity() * size_of::<Cell<T>>(),
         }
-    }
-
-    pub fn next_generation_floor(&self) -> Result<u32> {
-        self.highest_generation
-            .checked_add(1)
-            .context("record cell generation exhausted")
     }
 
     fn growth_capacity(&self) -> Result<usize> {
@@ -177,7 +169,6 @@ impl<T> RecordCells<T> {
         match cell.generation.checked_add(1) {
             Some(next) => {
                 cell.generation = next;
-                self.highest_generation = self.highest_generation.max(next);
                 cell.next_free = self.free;
                 self.free = Some(index);
             }

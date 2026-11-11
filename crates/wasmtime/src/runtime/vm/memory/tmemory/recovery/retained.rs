@@ -37,9 +37,9 @@ impl RetainedObjectCut {
         scan_cut(recovered, reader, None, false).map(|(cut, _)| cut)
     }
 
-    /// Capture F inside the same exclusive, write-free recovery callback.
+    /// Capture the current cut inside a fresh, exclusive recovery callback.
     /// Only this call can use the just-scanned suffix observations.
-    pub(crate) fn capture_f_snapshot(
+    pub(crate) fn capture_current_snapshot(
         recovered: &RecoveredRegion,
         reader: &GcPageReader,
     ) -> Result<Self> {

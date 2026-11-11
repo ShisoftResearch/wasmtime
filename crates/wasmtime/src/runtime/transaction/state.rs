@@ -87,6 +87,14 @@ pub struct TransactionPersistentGcConfig {
     pub max_slices: Option<u64>,
 }
 
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum GcAdmissionMode {
+    Exclusive,
+    Durable,
+    RetainedTrace,
+    RetainedPreparation,
+}
+
 impl Default for TransactionPersistentGcConfig {
     fn default() -> Self {
         Self {
@@ -125,6 +133,12 @@ pub struct TransactionPersistentGcReport {
     pub epoch: u64,
     /// Preparation, scan, checkpoint, and cleanup steps performed by this invocation.
     pub slices: u64,
+    /// Complete Store root inventories enumerated by this invocation.
+    pub root_inventories: u64,
+    /// Registered, global, table and passive-element handles in those inventories.
+    pub root_handles: u64,
+    /// Store root enumeration time, outside the scan slice budget.
+    pub root_enumeration_nanos: u64,
     /// Paged mark manifest publications committed by this invocation.
     pub durable_batches: u64,
     /// Mark, context, and manifest payload bytes appended, excluding framing
@@ -169,6 +183,8 @@ pub struct TransactionPersistentGcReport {
     pub control_forget_batches: u64,
     /// Wall time spent sealing the retained E/PostE union at F in this call.
     pub retained_close_nanos: u64,
+    /// Private F preparations discarded after an intervening publication.
+    pub closing_retries: u64,
     /// Wall time removing dead object slots and resident metadata in this call.
     pub resident_cleanup_nanos: u64,
     /// Wall time inspecting/retiring whole dead object chunks in this call.
@@ -403,9 +419,8 @@ impl PreparedCaptureCut {
     ) -> Result<Self> {
         ensure!(mapped, "persistent GC requires mapped durable storage");
         recovered.total_application_commits()?;
-        let cut = RetainedObjectCut::capture(recovered, reader)?;
+        let (cut, retained_view) = RetainedGraphView::capture_current(recovered, reader)?;
         let view_bytes = cut.encode()?;
-        let retained_view = RetainedGraphView::new(recovered, &cut, reader)?;
         Ok(Self {
             frontier: recovered.application_frontier.clone(),
             anonymous_frontier: recovered.forgotten_application_commits,
@@ -3431,6 +3446,16 @@ impl TransactionState {
         !self.staged_objects.is_empty()
     }
 
+    #[cfg(not(feature = "transaction-mvcc"))]
+    pub(crate) fn can_commit_without_publication(&self) -> Result<bool> {
+        self.ensure_active()?;
+        Ok(self.write_granules.is_empty()
+            && self.staged_objects.is_empty()
+            && self.allocated_objects.is_empty()
+            && self.active_publication.is_none()
+            && self.staged_records()?.is_empty())
+    }
+
     pub(crate) fn finalize_transaction_local_objects_after_promotion(
         &mut self,
         object_table: &mut ObjectTable,
@@ -5837,19 +5862,51 @@ impl TransactionState {
         }
     }
 
-    pub(crate) fn durable_gc_needs_root_handles(&self) -> bool {
-        if self
-            .paged_gc
-            .as_ref()
-            .is_some_and(|cycle| cycle.interleave && !cycle.finalized)
-        {
-            return true;
-        }
+    fn owns_retained_trace(&self) -> bool {
         self.gc_capture.is_none()
-            && self
-                .paged_gc
-                .as_ref()
-                .is_none_or(|cycle| cycle.cleanup_done)
+            && !self.gc_maintenance_replay
+            && self.paged_gc.as_ref().is_some_and(|cycle| {
+                cycle.retained_view.is_some()
+                    && !cycle.collector.complete()
+                    && !cycle.finalized
+                    && !cycle.cleanup_done
+                    && cycle.closing.is_none()
+            })
+    }
+
+    pub(crate) fn owns_retained_preparation(&self, config: TransactionPersistentGcConfig) -> bool {
+        config.max_slices == Some(1)
+            && self.gc_capture.is_none()
+            && !self.gc_maintenance_replay
+            && self.paged_gc.as_ref().is_some_and(|cycle| {
+                cycle.interleave
+                    && cycle.collector.complete()
+                    && !cycle.finalized
+                    && !cycle.cleanup_done
+                    && cycle
+                        .closing
+                        .as_ref()
+                        .is_some_and(RetainedClosing::is_private_preparation)
+            })
+    }
+
+    pub(crate) fn durable_gc_needs_root_handles(
+        &self,
+        config: TransactionPersistentGcConfig,
+    ) -> bool {
+        if self.gc_capture.is_some() || (config.max_slices.is_some() && self.owns_retained_trace())
+        {
+            return false;
+        }
+        self.paged_gc.as_ref().is_none_or(|cycle| {
+            cycle.cleanup_done
+                || (cycle.interleave
+                    && !cycle.finalized
+                    && cycle
+                        .closing
+                        .as_ref()
+                        .is_none_or(|closing| closing.needs_root_handles(config)))
+        })
     }
 
     #[cfg(all(test, feature = "transaction"))]
@@ -5884,19 +5941,61 @@ impl TransactionState {
             self.can_collect_volatile_objects(),
             "persistent collection requires quiescent transaction state"
         );
-        // Collector metadata identifies objects; this temporary translation is
-        // not the persistent address-resolution path.
-        let mut collector_handles = Vec::with_capacity(handles.len());
-        for handle in handles {
-            if let Some(object) = self.known_object_id_for_transaction_ref_handle(objects, handle) {
-                collector_handles.push(objects.transaction_ref_handle_for_object_id(object)?);
-            }
-        }
-        let handles = collector_handles;
-        self.with_persistent_gc_admission(objects, true, |_, _, permit, state, objects| {
+        let admission = if config.max_slices.is_some() && self.owns_retained_trace() {
+            GcAdmissionMode::RetainedTrace
+        } else if self.owns_retained_preparation(config) {
+            GcAdmissionMode::RetainedPreparation
+        } else {
+            GcAdmissionMode::Durable
+        };
+        self.with_persistent_gc_admission(objects, admission, |_, _, permit, state, objects| {
             if let Some(runtime) = &state.shared_region_runtime {
                 runtime.close_retained_gc_admission()?;
             }
+            // Resolve typed root words under the actual GC permit. A physical
+            // root that cannot be authenticated must stop collection, including
+            // at closed F handoff where ordinary user admission is unavailable.
+            let mut collector_handles = Vec::with_capacity(handles.len());
+            let mut successfully_normalized = BTreeSet::<TransactionRefBits>::new();
+            for handle in handles {
+                if successfully_normalized.contains(&handle) {
+                    continue;
+                }
+                #[cfg(feature = "transaction-address-offset")]
+                let object = match super::direct_address::DirectRef::decode(handle) {
+                    Ok(super::direct_address::DirectRef::Persistent(reference)) => {
+                        let runtime = state
+                            .shared_region_runtime
+                            .as_ref()
+                            .context("persistent GC root requires shared runtime")?;
+                        let permit = permit.context("persistent GC root requires GC admission")?;
+                        let space = state.durable_log.direct_address_space(runtime.clone())?;
+                        Some(
+                            space
+                                .resolve(
+                                    reference,
+                                    super::persist::direct_address::DirectSourceAdmission::Gc(
+                                        permit,
+                                    ),
+                                )
+                                .with_context(|| {
+                                    format!("cannot authenticate persistent GC root {handle:#x}")
+                                })?
+                                .identity(),
+                        )
+                    }
+                    _ => state.known_object_id_for_transaction_ref_handle(objects, handle),
+                };
+                #[cfg(not(feature = "transaction-address-offset"))]
+                let object = state.known_object_id_for_transaction_ref_handle(objects, handle);
+                if let Some(object) = object {
+                    collector_handles.push(objects.transaction_ref_handle_for_object_id(object)?);
+                    // Keep full bits and input order. Unknown nonobjects remain
+                    // retryable; canonical conversion errors propagate above.
+                    successfully_normalized.insert(handle);
+                }
+            }
+            let handles = collector_handles;
             let mut report = TransactionPersistentGcReport {
                 recovery_retraced: state.durable_gc_recovery_retraced,
                 ..Default::default()
@@ -6008,6 +6107,7 @@ impl TransactionState {
                 permit,
                 &handles,
                 algorithm,
+                admission == GcAdmissionMode::RetainedTrace,
             );
             // Any uncertain operation must rediscover the durable publication.
             if result.is_err() && cycle.collector.complete() && cycle.finalized {
@@ -6028,7 +6128,14 @@ impl TransactionState {
                 state.gc_maintenance_replay = true;
             }
             result?;
-            if !report.complete && cycle.interleave && !cycle.collector.complete() {
+            if !report.complete
+                && cycle.interleave
+                && (!cycle.collector.complete()
+                    || cycle
+                        .closing
+                        .as_ref()
+                        .is_some_and(RetainedClosing::can_interleave))
+            {
                 state
                     .shared_region_runtime
                     .as_ref()
@@ -6771,6 +6878,7 @@ impl TransactionState {
         permit: Option<&region_runtime::PersistentGcRegionPermit>,
         handles: &[u32],
         algorithm: TransactionPersistentCollector,
+        trace_only: bool,
     ) -> Result<()> {
         report.epoch = cycle.collector.epoch();
         let mut batch_slices = 0;
@@ -6782,6 +6890,10 @@ impl TransactionState {
                 break;
             }
             if cycle.collector.complete() {
+                if trace_only {
+                    // Current-state work re-enters with a full MVCC rebase.
+                    break;
+                }
                 if cycle.interleave && !cycle.finalized {
                     let started = std::time::Instant::now();
                     let finalized =
@@ -6999,9 +7111,11 @@ impl TransactionState {
             &mut ObjectTable,
         ) -> Result<T>,
     ) -> Result<T> {
-        self.with_persistent_gc_admission(objects, false, |policy, mvcc, _, state, objects| {
-            operation(policy, mvcc, state, objects)
-        })
+        self.with_persistent_gc_admission(
+            objects,
+            GcAdmissionMode::Exclusive,
+            |policy, mvcc, _, state, objects| operation(policy, mvcc, state, objects),
+        )
     }
 
     pub(crate) fn persistent_mark_sweep_collect(
@@ -7161,9 +7275,19 @@ impl TransactionState {
         self.ensure_persistent_gc_inactive(
             "persistent object compaction cannot run while a transaction is active or suspended",
         )?;
-        self.with_persistent_gc_admission(objects, false, |policy, mvcc, permit, state, objects| {
-            policy.compact_persistent_object_chunks(mvcc, state, objects, recovery_report, permit)
-        })
+        self.with_persistent_gc_admission(
+            objects,
+            GcAdmissionMode::Exclusive,
+            |policy, mvcc, permit, state, objects| {
+                policy.compact_persistent_object_chunks(
+                    mvcc,
+                    state,
+                    objects,
+                    recovery_report,
+                    permit,
+                )
+            },
+        )
     }
 
     pub(super) fn compact_persistent_object_chunks_uncoordinated(
@@ -9300,7 +9424,7 @@ mod recovery_snapshot_tests {
             3
         );
         assert_eq!(state.durable_gc_recovery_required_roots()?, CAPTURED);
-        assert!(!state.durable_gc_needs_root_handles());
+        assert!(!state.durable_gc_needs_root_handles(TransactionPersistentGcConfig::default()));
         Ok(())
     }
 
@@ -9328,7 +9452,7 @@ mod recovery_snapshot_tests {
         assert!(cycle.cleanup_done);
         assert!(cycle.anchor.is_none());
         assert!(cycle.control.is_none());
-        assert!(state.durable_gc_needs_root_handles());
+        assert!(state.durable_gc_needs_root_handles(TransactionPersistentGcConfig::default()));
         Ok(())
     }
 

@@ -59,7 +59,6 @@ fn record_cells_exhausted_generations_disable_without_wrapping_or_replacement_gr
     assert_eq!((before.cells, before.disabled, before.free), (1, 1, 0));
     assert!(cells.prepare_bytes().is_err());
     assert!(cells.prepare().is_err());
-    assert!(cells.next_generation_floor().is_err());
     assert_eq!(cells.usage(), before);
     assert!(cells.get(old).is_none());
     assert!(cells.get(final_handle).is_none());
@@ -101,17 +100,18 @@ fn record_cells_sparse_holes_and_candidate_cursors_are_bounded_by_cells() {
 }
 
 #[test]
-fn record_cells_compaction_generation_floor_covers_all_old_cells_including_holes() {
-    let mut source = RecordCells::new(2, 2 * size_of::<Cell<u64>>(), 1).unwrap();
-    let old = insert(&mut source, 11);
-    source.remove(old);
-    let newer = insert(&mut source, 22);
-    source.remove(newer);
-    let floor = source.next_generation_floor().unwrap();
-    assert!(floor > parts(newer).unwrap().1);
-    let mut replacement = RecordCells::new(2, 2 * size_of::<Cell<u64>>(), floor).unwrap();
-    let current = insert(&mut replacement, 33);
-    assert!(replacement.get(old).is_none());
-    assert!(replacement.remove(newer).is_none());
-    assert_eq!(replacement.get(current), Some(&33));
+fn record_cells_nonmoving_hole_reuse_preserves_survivor_generation() {
+    let mut cells = RecordCells::new(2, 2 * size_of::<Cell<u64>>(), 1).unwrap();
+    let live = insert(&mut cells, 11);
+    let old = insert(&mut cells, 22);
+    assert_eq!(cells.remove(old), Some(22));
+    let replacement = insert(&mut cells, 33);
+    assert_eq!(parts(old).unwrap().0, parts(replacement).unwrap().0);
+    assert_ne!(parts(old).unwrap().1, parts(replacement).unwrap().1);
+    assert!(cells.get(old).is_none());
+    assert!(cells.remove(old).is_none());
+    assert_eq!(cells.get(replacement), Some(&33));
+    assert_eq!(cells.get(live), Some(&11));
+    assert_eq!(parts(live).unwrap().1, 1);
+    assert_eq!(cells.usage().cells, 2);
 }

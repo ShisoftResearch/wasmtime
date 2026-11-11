@@ -1183,10 +1183,16 @@ fn transaction_commit_single_version_impl(
         state.finalize_transaction_local_objects_after_promotion(object_table)?;
     }
 
-    store
-        .store_opaque_mut()
-        .transaction_state_mut()
-        .ensure_publication_allocator_initialized()?;
+    if !store
+        .store_opaque()
+        .transaction_state()
+        .can_commit_without_publication()?
+    {
+        store
+            .store_opaque_mut()
+            .transaction_state_mut()
+            .ensure_publication_allocator_initialized()?;
+    }
 
     let _user_transaction_region_permit = {
         let state = store.store_opaque_mut().transaction_state_mut();
@@ -1242,6 +1248,18 @@ fn transaction_commit_single_version_certified(
             .store_opaque_mut()
             .transaction_state_mut()
             .validate_active_write(granule, current_version)?;
+    }
+
+    if store
+        .store_opaque()
+        .transaction_state()
+        .can_commit_without_publication()?
+    {
+        let (state, objects) = store
+            .store_opaque_mut()
+            .transaction_state_and_object_table_mut();
+        state.begin_terminal_commit_with_object_cleanup(objects)?;
+        return state.complete_commit();
     }
 
     let (stream_id, txid) = store

@@ -26,7 +26,6 @@ mod arena_heap_tests;
 #[path = "object_heap/cells/heap_tests.rs"]
 mod cell_heap_tests;
 
-const DEFAULT_OBJECT_HEAP_BLOCKS: usize = 4;
 const OBJECT_RECORD_ALIGN: usize = 8;
 const OBJECT_VALUE_RECORD_LEN: usize = 20;
 const TX_DATA_RECORD_ROLE_OBJECT_PUBLICATION: u16 = 0;
@@ -581,39 +580,14 @@ impl ObjectHeap {
         self.records.insert_prepared(record)
     }
 
-    pub(crate) fn compact_records(
-        &self,
-        live: impl IntoIterator<Item = TxRecordHandle>,
-    ) -> Result<(Self, BTreeMap<TxRecordHandle, TxRecordHandle>)> {
-        // Explicit legacy API only. A fresh floor also invalidates old handles
-        // when a retained record moves to a different cell index.
-        let mut compacted =
-            Self::with_generation_floor(self.limits, self.records.next_generation_floor()?)?;
-        let mut remap = BTreeMap::new();
-        for handle in live {
-            if remap.contains_key(&handle) {
-                continue;
-            }
-            let record = self.record(handle)?;
-            let replacement = match &record.storage {
-                ObjectRecordStorage::Volatile { payload, .. } => compacted.allocate_record(
-                    ObjectId {
-                        object_index: record.header.object_id,
-                    },
-                    record.header.version,
-                    super::object_value::object_kind_from_u16(record.header.kind)?,
-                    record.header.flags,
-                    record.header.type_layout_id,
-                    payload,
-                )?,
-                ObjectRecordStorage::PersistentMapped { .. } => {
-                    compacted.prepare_record()?;
-                    compacted.commit_record(record.clone())
-                }
-            };
-            remap.insert(handle, replacement);
+    /// Drop the free arena only when no volatile record owns a span. Keep
+    /// generation cells and mapped records intact; partial arenas retain their
+    /// free pools for reuse instead of copying surviving encoded records.
+    pub(crate) fn release_empty_volatile_arena(&mut self) -> Result<()> {
+        if self.volatile_records == 0 && self.volatile_capacity_bytes() != 0 {
+            self.region = ObjectHeapRegion::new(self.limits.arena_policy())?;
         }
-        Ok((compacted, remap))
+        Ok(())
     }
 
     pub(crate) fn record_count(&self) -> usize {
@@ -1339,19 +1313,34 @@ impl ObjectHeap {
     pub(crate) fn trace_object_ids(&self, handle: TxRecordHandle) -> Result<Vec<ObjectId>> {
         let record = self.record(handle)?;
         let elements = record_payload_elements(record)?;
+        let per_element = match record.storage {
+            ObjectRecordStorage::Volatile { .. } => size_of::<ObjectId>(),
+            ObjectRecordStorage::PersistentMapped { .. } => {
+                size_of::<ObjectValue>() + size_of::<ObjectId>()
+            }
+        };
         let _reservation = self.transient.reserve(
             elements
-                .checked_mul(size_of::<ObjectValue>() + size_of::<ObjectId>())
+                .checked_mul(per_element)
                 .context("trace reference scratch overflow")?,
         )?;
-        let payload = self.load_payload(handle)?;
+        let mapped_payload;
+        let payload = match &record.storage {
+            // The shared borrow keeps the authoritative payload stable for this
+            // trace. Only child IDs need scratch; no owned payload is copied.
+            ObjectRecordStorage::Volatile { payload, .. } => payload,
+            ObjectRecordStorage::PersistentMapped { .. } => {
+                mapped_payload = self.load_payload(handle)?;
+                &mapped_payload
+            }
+        };
         let mut children = Vec::new();
         children.try_reserve_exact(elements)?;
         ensure!(
             children.capacity() == elements,
             "trace allocator exceeded reserved capacity"
         );
-        for value in payload_values(&payload) {
+        for value in payload_values(payload) {
             if let ObjectValue::Ref(Some(child)) = value {
                 children.push(*child);
             }
@@ -2798,3 +2787,7 @@ mod tests {
 #[cfg(test)]
 #[path = "object_heap/projection_tests.rs"]
 mod projection_tests;
+
+#[cfg(test)]
+#[path = "object_heap/volatile_gc_tests.rs"]
+mod volatile_gc_tests;

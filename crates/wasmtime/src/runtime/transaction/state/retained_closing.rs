@@ -5,14 +5,20 @@
 //! containing the entire union, F cut and F frontier discharges this stage.
 //! C/publication/layout dependencies remain protected until final C authority.
 
+use super::super::persist::gc_control::ControlScope;
+use super::super::type_layout::TypeLayoutRegistry;
 use super::*;
 use crate::runtime::vm::retained::{self, RetainedObjectInventory};
+use crate::runtime::vm::{RecoveredObjectWinner, block_region::AppendPolicyRevision};
+use alloc::collections::VecDeque;
 use core::ops::Bound::{Excluded, Unbounded};
 use std::time::Instant;
 
 #[derive(Clone, Copy, Debug)]
 enum Phase {
     Gather,
+    Prepare,
+    Handoff,
     Reconcile,
     DurableRoots,
     Handles,
@@ -28,6 +34,40 @@ enum Phase {
     Seal,
 }
 
+#[derive(Debug)]
+struct PreparationStamp {
+    publication: (u64, u64),
+    runtime: TransactionRegionRuntime,
+    authority: Vec<(ControlScope, AppendPolicyRevision)>,
+}
+
+impl PreparationStamp {
+    fn capture(state: &TransactionState) -> Result<Option<Self>> {
+        let runtime = state
+            .shared_region_runtime
+            .as_ref()
+            .context("F preparation requires shared runtime")?;
+        let Some(authority) = runtime.gc_preparation_authority()? else {
+            return Ok(None);
+        };
+        Ok(Some(Self {
+            publication: state.durable_log.publication_observation(),
+            runtime: runtime.clone(),
+            authority,
+        }))
+    }
+
+    fn is_current(&self, state: &TransactionState) -> Result<bool> {
+        let runtime = state
+            .shared_region_runtime
+            .as_ref()
+            .context("F handoff requires shared runtime")?;
+        Ok(self.runtime.is_shared_with(runtime)
+            && self.publication == state.durable_log.publication_observation()
+            && runtime.gc_preparation_authority()?.as_ref() == Some(&self.authority))
+    }
+}
+
 /// Entirely owned restartable process-local preparation. Before the F seal,
 /// recovery rederives this from committed E and a fresh F snapshot. No borrowed
 /// Store, source view, or log writer survives a call.
@@ -39,7 +79,11 @@ pub(super) struct RetainedClosing {
     live: durable_gc::paged::LiveCursor,
     delta: BTreeSet<u64>,
     added_delta: Option<u64>,
-    reconciled: Option<u64>,
+    prepared_through: Option<u64>,
+    prepared: VecDeque<RecoveredObjectWinner>,
+    layouts: TypeLayoutRegistry,
+    stamp: Option<PreparationStamp>,
+    retries: u8,
     roots: alloc::collections::btree_set::IntoIter<ObjectId>,
     handles: alloc::vec::IntoIter<u32>,
     bridge: Option<u32>,
@@ -79,6 +123,8 @@ impl core::fmt::Debug for RetainedClosing {
             .field("marked_e", &self.marked_e.len())
             .field("delta", &self.delta.len())
             .field("added_delta", &self.added_delta)
+            .field("prepared", &self.prepared.len())
+            .field("retries", &self.retries)
             .field("view_cursor", &self.view_cursor)
             .field("frontier_cursor", &self.frontier_cursor)
             .field("flush_pending", &self.flush_pending)
@@ -103,7 +149,8 @@ impl RetainedClosing {
             + self.roots.len() * core::mem::size_of::<ObjectId>()
             + self.handles.len() * core::mem::size_of::<u32>()
             + self.view_bytes.len()
-            + self.frontier_bytes.len();
+            + self.frontier_bytes.len()
+            + self.prepared.len() * core::mem::size_of::<RecoveredObjectWinner>();
         (
             inventory.object_entries,
             self.marked_e.union(&self.delta).count(),
@@ -116,12 +163,28 @@ impl RetainedClosing {
         matches!(self.phase, Phase::Gather)
     }
 
+    pub(super) fn can_interleave(&self) -> bool {
+        self.stamp.is_some()
+            && matches!(self.phase, Phase::Gather | Phase::Prepare | Phase::Handoff)
+    }
+
+    pub(super) fn is_private_preparation(&self) -> bool {
+        self.stamp.is_some() && matches!(self.phase, Phase::Gather | Phase::Prepare)
+    }
+
+    pub(super) fn needs_root_handles(&self, config: TransactionPersistentGcConfig) -> bool {
+        // One step can enter Handoff but cannot execute it. Larger calls may
+        // execute Handoff immediately and therefore need fresh entry roots.
+        self.can_interleave() && !(config.max_slices == Some(1) && self.is_private_preparation())
+    }
+
     fn capture(
         state: &mut TransactionState,
-        objects: &mut ObjectTable,
         handles: &[u32],
         cycle: &mut RuntimePagedGc,
+        marks: Option<BTreeSet<u64>>,
     ) -> Result<Self> {
+        let stamp = PreparationStamp::capture(state)?;
         ensure!(
             decode_final_view_ref(cycle.collector.context())?.is_none(),
             "unfinalized closing already has a durable F descriptor"
@@ -147,7 +210,7 @@ impl RetainedClosing {
                 let mapped = inventory.mapped_source()?;
                 #[cfg(test)]
                 let cut_start = Instant::now();
-                let cut = RetainedObjectCut::capture_f_snapshot(recovered, &reader)?;
+                let cut = RetainedObjectCut::capture_current_snapshot(recovered, &reader)?;
                 #[cfg(test)]
                 {
                     reconciliation_timing.snapshot_nanos =
@@ -164,23 +227,31 @@ impl RetainedClosing {
                     recovered.forgotten_application_commits,
                 )?;
                 let bytes = cut.encode()?;
-                objects.merge_recovered_type_layouts(&recovered.type_layouts)?;
-                captured = Some((inventory, delta, mapped, bytes, frontier));
+                captured = Some((
+                    inventory,
+                    delta,
+                    mapped,
+                    bytes,
+                    frontier,
+                    recovered.type_layouts.clone(),
+                ));
                 Ok(())
             })?;
         ensure!(supported, "F closing requires mapped recovery inventory");
-        let (inventory, delta, mapped, view_bytes, frontier_bytes) =
+        let (inventory, delta, mapped, view_bytes, frontier_bytes, layouts) =
             captured.context("F snapshot missing")?;
         let roots = state.persistent_root_ids()?.into_iter();
         #[cfg(feature = "transaction-gc-parallel")]
-        let prepared = cycle
-            .parallel_trace
-            .take()
-            .and_then(|trace| trace.take_prepared_marks(cycle.collector.manifest_ref()));
+        let prepared = marks.or_else(|| {
+            cycle
+                .parallel_trace
+                .take()
+                .and_then(|trace| trace.take_prepared_marks(cycle.collector.manifest_ref()))
+        });
         #[cfg(not(feature = "transaction-gc-parallel"))]
-        let prepared = None;
+        let prepared = marks;
         let (phase, marked_e) = match prepared {
-            Some(marks) => (Phase::Reconcile, marks),
+            Some(marks) => (Phase::Prepare, marks),
             None => (Phase::Gather, BTreeSet::new()),
         };
         Ok(Self {
@@ -191,7 +262,11 @@ impl RetainedClosing {
             live: Default::default(),
             delta,
             added_delta: None,
-            reconciled: None,
+            prepared_through: None,
+            prepared: VecDeque::new(),
+            layouts,
+            stamp,
+            retries: 0,
             roots,
             handles: handles.to_vec().into_iter(),
             bridge: None,
@@ -364,13 +439,17 @@ impl TransactionState {
             return Ok(false);
         }
         if cycle.closing.is_none() {
-            // Synchronous unfiltered metadata scan/encoding and RAM layout
-            // merge happen before ANY F-stage page/manifest writes. These
+            // Synchronous unfiltered metadata scan/encoding happens before
+            // ANY F-stage page/manifest writes. Layout merge waits for handoff. These
             // costs are explicit, not claimed to fit the payload byte budget.
             let start = Instant::now();
-            let captured = RetainedClosing::capture(self, objects, handles, cycle);
+            let captured = RetainedClosing::capture(self, handles, cycle, None);
             charge_sync(report, start);
-            cycle.closing = Some(captured?);
+            let mut captured = captured?;
+            if config.max_slices.is_none() {
+                captured.stamp = None;
+            }
+            cycle.closing = Some(captured);
             report.slices += 1;
         }
         let mut closing = cycle.closing.take().context("F closing state missing")?;
@@ -381,8 +460,14 @@ impl TransactionState {
                     closing.flush_pending = cycle.collector.needs_flush();
                     continue;
                 }
-                let sealed =
-                    self.retained_closing_step(objects, config, cycle, &mut closing, report)?;
+                let sealed = self.retained_closing_step(
+                    objects,
+                    handles,
+                    config,
+                    cycle,
+                    &mut closing,
+                    report,
+                )?;
                 report.slices += 1;
                 if sealed {
                     return Ok(true);
@@ -405,6 +490,7 @@ impl TransactionState {
     fn retained_closing_step(
         &mut self,
         objects: &mut ObjectTable,
+        handles: &[u32],
         config: TransactionPersistentGcConfig,
         cycle: &mut RuntimePagedGc,
         closing: &mut RetainedClosing,
@@ -418,24 +504,61 @@ impl TransactionState {
                     if let Some(id) = marks.next_live(&mut closing.live)? {
                         closing.marked_e.insert(id);
                     } else {
-                        closing.phase = Phase::Reconcile;
+                        closing.phase = Phase::Prepare;
                         break;
                     }
                 }
             }
-            Phase::Reconcile => {
-                let bound = closing.reconciled.map_or(Unbounded, Excluded);
+            Phase::Prepare => {
+                let bound = closing.prepared_through.map_or(Unbounded, Excluded);
                 let next_e = closing.marked_e.range((bound, Unbounded)).next();
                 let next_delta = closing.delta.range((bound, Unbounded)).next();
                 if let Some(&object) = next_e.into_iter().chain(next_delta).min() {
-                    // One source per step. materialize and ObjectTable mapped
-                    // admission can synchronously validate the full record;
-                    // charge wall time, not a fictitious bounded byte count.
+                    let start = Instant::now();
+                    let winner = closing.inventory.materialize(object);
+                    #[cfg(test)]
+                    {
+                        closing.reconciliation_timing.materialize_nanos +=
+                            start.elapsed().as_nanos();
+                    }
+                    charge_sync(report, start);
+                    closing.prepared.push_back(winner?);
+                    closing.prepared_through = Some(object);
+                } else {
+                    closing.phase = Phase::Handoff;
+                }
+            }
+            Phase::Handoff => {
+                if let Some(stamp) = &closing.stamp {
+                    if !stamp.is_current(self)? {
+                        report.closing_retries += 1;
+                        let start = Instant::now();
+                        let marks = core::mem::take(&mut closing.marked_e);
+                        let retries = closing.retries + 1;
+                        let replacement =
+                            RetainedClosing::capture(self, handles, cycle, Some(marks));
+                        charge_sync(report, start);
+                        let mut replacement = replacement?;
+                        replacement.retries = retries;
+                        if retries >= 2 || config.max_slices.is_none() {
+                            replacement.stamp = None;
+                        }
+                        *closing = replacement;
+                        return Ok(false);
+                    }
+                    closing.roots = self.persistent_root_ids()?.into_iter();
+                    closing.handles = handles.to_vec().into_iter();
+                }
+                // Stamp validation and the first install share one exclusive
+                // admission interval. The tail keeps admission closed.
+                closing.stamp = None;
+                objects.merge_recovered_type_layouts(&closing.layouts)?;
+                closing.phase = Phase::Reconcile;
+            }
+            Phase::Reconcile => {
+                if let Some(winner) = closing.prepared.pop_front() {
                     let start = Instant::now();
                     let reconciled: Result<()> = (|| {
-                        let winner = closing.inventory.materialize(object)?;
-                        #[cfg(test)]
-                        let materialized = Instant::now();
                         let runtime = self
                             .shared_region_runtime
                             .as_ref()
@@ -457,17 +580,13 @@ impl TransactionState {
                         {
                             let timing = &mut closing.reconciliation_timing;
                             timing.objects += 1;
-                            timing.materialize_nanos +=
-                                materialized.duration_since(start).as_nanos();
-                            timing.reconcile_nanos +=
-                                installed_at.duration_since(materialized).as_nanos();
+                            timing.reconcile_nanos += installed_at.duration_since(start).as_nanos();
                             timing.install_nanos += installed_at.elapsed().as_nanos();
                         }
                         Ok(())
                     })();
                     charge_sync(report, start);
                     reconciled?;
-                    closing.reconciled = Some(object);
                 } else {
                     closing.visit = Some(objects.begin_gc_visit_epoch()?);
                     closing.phase = Phase::DurableRoots;

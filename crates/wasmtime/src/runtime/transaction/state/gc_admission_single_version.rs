@@ -6,7 +6,7 @@ impl TransactionState {
     pub(super) fn with_persistent_gc_admission<T>(
         &mut self,
         objects: &mut ObjectTable,
-        durable: bool,
+        mode: GcAdmissionMode,
         operation: impl FnOnce(
             &dyn TransactionPersistentGc,
             Option<&dyn TransactionMvccGcView>,
@@ -19,10 +19,10 @@ impl TransactionState {
         let shared_admission = shared_runtime
             .as_ref()
             .map(|runtime| {
-                if durable {
-                    runtime.begin_durable_gc_with_policy()
-                } else {
+                if mode == GcAdmissionMode::Exclusive {
                     runtime.begin_persistent_gc_with_policy()
+                } else {
+                    runtime.begin_durable_gc_with_policy()
                 }
             })
             .transpose()?;

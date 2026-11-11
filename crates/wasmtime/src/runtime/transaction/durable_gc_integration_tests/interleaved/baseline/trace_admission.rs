@@ -1,0 +1,231 @@
+//! Owned-E polls preserve MVCC history; F must re-enter full admission.
+use super::*;
+use crate::AsContextMut;
+use crate::runtime::transaction::visibility::TransactionVisibility;
+use std::time::Duration;
+
+#[test]
+fn interleaved_gc_trace_admission_preserves_history_until_full_f_admission() -> Result<()> {
+    let (engine, module) = engine()?;
+    let directory = tempfile::tempdir()?;
+    let mut profile = file_profile(
+        directory.path(),
+        TransactionStorageMode::Create { log_blocks: 128 },
+    );
+    profile.persistent_collector = TransactionPersistentCollector::RetainedGraph;
+    let mut store = Store::new(&engine, ());
+    store.configure_transaction_components(&module, &profile)?;
+    let instance = Instance::new(&mut store, &module, &[])?;
+    instance
+        .get_typed_func::<i32, ()>(&mut store, "seed")?
+        .call(&mut store, 1024)?;
+    drive_open(&mut store)?;
+    let visibility = store
+        .as_context_mut()
+        .0
+        .transaction_region_runtime()
+        .visibility();
+    let runtime = visibility.runtime().clone();
+    let write = instance.get_typed_func::<i32, ()>(&mut store, "set")?;
+    write.call(&mut store, 100)?;
+    write.call(&mut store, 101)?;
+    assert!(
+        instance
+            .get_typed_func::<(), ()>(&mut store, "abort")?
+            .call(&mut store, ())
+            .is_err()
+    );
+    assert_eq!(result(&mut store, &instance, "value")?, 101);
+    assert_eq!(store.transaction_state().durable_gc_phase(), "mark");
+
+    let before = runtime.coordinator_metadata_for_test()?;
+    let history = runtime.total_version_count_for_test()?;
+    assert!(history > 0);
+    assert!(before.visible_timestamp > before.baseline_timestamp);
+
+    // Even E-only admission must refuse live snapshots and pending commits.
+    // Finish registrations directly so these checks do not prune any history.
+    let snapshot = visibility.begin_snapshot()?;
+    let error = store.transaction_persistent_gc(increments()).unwrap_err();
+    assert!(error.to_string().contains("MVCC snapshots are active"));
+    snapshot.finish()?;
+    let (_commit, mut pending) = runtime.begin_pending_commit()?;
+    let error = store.transaction_persistent_gc(increments()).unwrap_err();
+    assert!(error.to_string().contains("MVCC commits are pending"));
+    pending.abort()?;
+    assert_eq!(runtime.coordinator_metadata_for_test()?, before);
+    assert_eq!(runtime.total_version_count_for_test()?, history);
+
+    let started = Instant::now();
+    let mut preserved_polls = 0;
+    loop {
+        let report = store.transaction_persistent_gc(increments())?;
+        let metadata = runtime.coordinator_metadata_for_test()?;
+        assert_eq!(metadata, before);
+        assert_eq!(runtime.total_version_count_for_test()?, history);
+        preserved_polls += 1;
+        assert!(!report.complete);
+        assert_eq!(report.retained_close_nanos, 0);
+        assert_eq!(report.resident_cleanup_nanos, 0);
+        assert_eq!(report.whole_dead_nanos, 0);
+        assert_eq!(report.mixed_clean_nanos, 0);
+        assert_eq!(report.control_prepare_calls, 0);
+        if store.transaction_state().durable_gc_phase() == "seal" {
+            // E completed, but the trace-only invocation must stop before
+            // creating F closing state, publishing its seal, or cleaning up.
+            assert_eq!(
+                store.transaction_state().retained_gc_closing_for_test(),
+                (false, false)
+            );
+            break;
+        }
+        assert_eq!(store.transaction_state().durable_gc_phase(), "mark");
+        ensure!(
+            started.elapsed() < Duration::from_secs(60),
+            "owned-E trace stalled"
+        );
+    }
+    assert!(
+        preserved_polls > 1,
+        "fixture must exercise repeated E admission"
+    );
+
+    let first_f = store.transaction_persistent_gc(increments())?;
+    let rebased = runtime.coordinator_metadata_for_test()?;
+    assert_eq!(rebased.visible_timestamp, before.visible_timestamp);
+    assert_eq!(rebased.baseline_timestamp, before.visible_timestamp);
+    assert_eq!(runtime.total_version_count_for_test()?, 0);
+    assert_eq!(runtime.total_version_chain_count_for_test()?, 0);
+
+    // An unbounded full admission still completes the remainder in one call.
+    if !first_f.complete {
+        let report = store.transaction_persistent_gc(TransactionPersistentGcConfig {
+            interleave_transactions: true,
+            ..Default::default()
+        })?;
+        assert!(report.complete);
+    }
+    assert_eq!(result(&mut store, &instance, "value")?, 101);
+    assert_eq!(result(&mut store, &instance, "alias")?, 1);
+    drop(store);
+
+    let mut reopened = Store::new(&engine, ());
+    reopened.configure_transaction_components(
+        &module,
+        &file_profile(directory.path(), TransactionStorageMode::Open),
+    )?;
+    let instance = Instance::new(&mut reopened, &module, &[])?;
+    assert_eq!(result(&mut reopened, &instance, "value")?, 101);
+    assert_eq!(result(&mut reopened, &instance, "alias")?, 1);
+    Ok(())
+}
+
+#[test]
+fn interleaved_gc_private_f_preparation_preserves_history_until_handoff() -> Result<()> {
+    for collector in [
+        TransactionPersistentCollector::RetainedGraph,
+        TransactionPersistentCollector::ParallelSnapshot,
+    ] {
+        if !collector.is_available() {
+            continue;
+        }
+        let (engine, module) = engine()?;
+        let directory = tempfile::tempdir()?;
+        let mut profile = file_profile(
+            directory.path(),
+            TransactionStorageMode::Create { log_blocks: 128 },
+        );
+        profile.persistent_collector = collector;
+        let mut store = Store::new(&engine, ());
+        store.configure_transaction_components(&module, &profile)?;
+        let instance = Instance::new(&mut store, &module, &[])?;
+        instance
+            .get_typed_func::<i32, ()>(&mut store, "seed")?
+            .call(&mut store, 64)?;
+        let write = instance.get_typed_func::<i32, ()>(&mut store, "set")?;
+        let runtime = store
+            .as_context_mut()
+            .0
+            .transaction_region_runtime()
+            .visibility()
+            .runtime()
+            .clone();
+        for (round, limit) in [(0, 1), (1, 2)] {
+            let started = Instant::now();
+            while !store
+                .transaction_state()
+                .owns_retained_preparation(increments())
+            {
+                let report = store.transaction_persistent_gc(increments())?;
+                assert!(!report.complete);
+                ensure!(started.elapsed() < Duration::from_secs(60));
+            }
+            write.call(&mut store, 300 + round * 10)?;
+            write.call(&mut store, 301 + round * 10)?;
+            let before = runtime.coordinator_metadata_for_test()?;
+            let history = runtime.total_version_count_for_test()?;
+            assert!(history > 0);
+            assert!(before.visible_timestamp > before.baseline_timestamp);
+            let visibility = store
+                .as_context_mut()
+                .0
+                .transaction_region_runtime()
+                .visibility();
+            let snapshot = visibility.begin_snapshot()?;
+            assert!(store.transaction_persistent_gc(increments()).is_err());
+            snapshot.finish()?;
+            let (_, mut pending) = runtime.begin_pending_commit()?;
+            assert!(store.transaction_persistent_gc(increments()).is_err());
+            pending.abort()?;
+            assert_eq!(runtime.coordinator_metadata_for_test()?, before);
+
+            if limit == 1 {
+                let mut polls = 0;
+                while store
+                    .transaction_state()
+                    .owns_retained_preparation(increments())
+                {
+                    let report = store.transaction_persistent_gc(increments())?;
+                    assert_eq!(runtime.coordinator_metadata_for_test()?, before);
+                    assert_eq!(runtime.total_version_count_for_test()?, history);
+                    assert_eq!(report.root_inventories, 0);
+                    assert_eq!(report.control_prepare_calls, 0);
+                    assert!(!report.complete && report.transactions_allowed);
+                    polls += 1;
+                    ensure!(started.elapsed() < Duration::from_secs(60));
+                }
+                assert!(polls > 1);
+            }
+            // Handoff and multi-slice preparation both require fresh roots and
+            // full rebase, even though one-slice private preparation did not.
+            let report = store.transaction_persistent_gc(TransactionPersistentGcConfig {
+                max_slices: Some(limit),
+                ..increments()
+            })?;
+            assert_eq!(report.root_inventories, 1);
+            let rebased = runtime.coordinator_metadata_for_test()?;
+            assert_eq!(rebased.baseline_timestamp, before.visible_timestamp);
+            assert_eq!(runtime.total_version_count_for_test()?, 0);
+            if !report.complete {
+                assert!(
+                    store
+                        .transaction_persistent_gc(TransactionPersistentGcConfig {
+                            interleave_transactions: true,
+                            ..Default::default()
+                        })?
+                        .complete
+                );
+            }
+            assert_eq!(result(&mut store, &instance, "value")?, 301 + round * 10);
+            assert_eq!(result(&mut store, &instance, "alias")?, 1);
+        }
+        drop(store);
+        profile.storage = file_profile(directory.path(), TransactionStorageMode::Open).storage;
+        let mut reopened = Store::new(&engine, ());
+        reopened.configure_transaction_components(&module, &profile)?;
+        let instance = Instance::new(&mut reopened, &module, &[])?;
+        assert_eq!(result(&mut reopened, &instance, "value")?, 311);
+        assert_eq!(result(&mut reopened, &instance, "alias")?, 1);
+    }
+    Ok(())
+}

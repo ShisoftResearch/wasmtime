@@ -2,6 +2,15 @@ use super::*;
 use crate::runtime::vm::block_region::{BLOCK_SIZE, io_measurement};
 use std::time::Instant;
 
+mod pause_audit;
+
+#[cfg(all(
+    feature = "transaction-mvcc",
+    feature = "transaction-gc-retained",
+    not(feature = "transaction-gc-offset-moving")
+))]
+mod trace_admission;
+
 #[test]
 #[ignore = "manual file-backed collector baseline"]
 fn retained_collector_baseline() -> Result<()> {
@@ -219,3 +228,8 @@ fn parallel_gc_latency_comparison() -> Result<()> {
     not(feature = "transaction-gc-offset-moving")
 ))]
 mod optimization;
+
+mod root_inventory;
+mod root_source;
+
+mod closing_preparation;

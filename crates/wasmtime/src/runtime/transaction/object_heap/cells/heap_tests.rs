@@ -416,28 +416,31 @@ fn bounded_heap_large_mapped_payload_decode_rejects_before_read_but_slot_trace_f
 }
 
 #[test]
-fn bounded_heap_explicit_compaction_preserves_caps_and_invalidates_old_generations() {
+fn bounded_heap_nonmoving_reclamation_preserves_caps_and_current_generations() {
     let mut heap = ObjectHeap::with_limits(limits(3)).unwrap();
     let hole = allocate(&mut heap, 1).unwrap();
     let live = allocate(&mut heap, 2).unwrap();
+    let location = heap.record_location(live).unwrap();
     heap.discard_unreferenced_record(hole).unwrap();
-    let (mut compacted, remap) = heap.compact_records([live, live]).unwrap();
-    assert_eq!(compacted.limits(), heap.limits());
-    assert_eq!(remap.len(), 1);
-    let replacement = remap[&live];
-    assert_ne!(replacement, live);
-    assert!(compacted.header(live).is_err());
-    assert!(compacted.header(hole).is_err());
-    assert!(!compacted.discard_unreferenced_record(hole).unwrap());
+    assert_eq!(heap.limits(), limits(3));
+    assert_eq!(heap.record_location(live).unwrap(), location);
+    assert!(heap.header(hole).is_err());
+    assert!(!heap.discard_unreferenced_record(hole).unwrap());
     assert_eq!(
-        compacted.payload(replacement).unwrap(),
+        heap.payload(live).unwrap(),
         ObjectPayload::Struct(vec![ObjectValue::I32(2)])
     );
-    assert_eq!(compacted.record_count(), 1);
-    let (mut empty, _) = compacted.compact_records([]).unwrap();
-    let newest = allocate(&mut empty, 3).unwrap();
+    let replacement = allocate(&mut heap, 3).unwrap();
+    assert_ne!(replacement, hole);
+    assert_eq!(heap.record_location(live).unwrap(), location);
+    heap.discard_unreferenced_record(replacement).unwrap();
+    heap.discard_unreferenced_record(live).unwrap();
+    heap.release_empty_volatile_arena().unwrap();
+    assert_eq!(heap.volatile_capacity_bytes(), 0);
+    let newest = allocate(&mut heap, 4).unwrap();
     assert_ne!(newest, replacement);
-    assert!(empty.header(replacement).is_err());
+    assert!(heap.header(replacement).is_err());
+    assert!(heap.header(live).is_err());
 }
 
 #[test]
@@ -454,7 +457,9 @@ fn bounded_heap_generation_exhaustion_never_grows_replacements_or_wraps() {
     );
     assert!(heap.header(old).is_err());
     assert!(heap.header(final_handle).is_err());
-    assert!(heap.compact_records([]).is_err());
+    heap.release_empty_volatile_arena().unwrap();
+    assert_eq!(heap.volatile_capacity_bytes(), 0);
+    assert!(allocate(&mut heap, 4).is_err());
 }
 
 #[test]

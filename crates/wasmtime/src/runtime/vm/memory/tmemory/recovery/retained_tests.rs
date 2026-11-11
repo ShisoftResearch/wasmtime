@@ -5,6 +5,26 @@ use crate::runtime::transaction::persist::{GcObjectRecordRef, GcPageReader};
 use crate::runtime::transaction::{ObjectPayload, ObjectValue, encode_object_record_for_test};
 use crate::runtime::vm::block_region::{FileBackedMemoryBlockRegion, PersistentGcRegion};
 
+fn scalar_record(id: u64, version: u32, layout: u32, value: i32) -> Vec<u8> {
+    let bytes = encode_object_record_for_test(
+        id,
+        version,
+        layout,
+        &ObjectPayload::Struct(vec![ObjectValue::I32(value)]),
+    )
+    .unwrap();
+    #[cfg(feature = "transaction-address-offset")]
+    {
+        let mut bytes = bytes;
+        let mut header = TxObjectHeader::read_from_prefix(&bytes).unwrap();
+        header.flags |= crate::runtime::transaction::direct_address::DIRECT_OBJECT_RECORD_FLAG;
+        bytes[..size_of::<TxObjectHeader>()].copy_from_slice(&header.as_bytes());
+        bytes
+    }
+    #[cfg(not(feature = "transaction-address-offset"))]
+    bytes
+}
+
 fn object(
     region: &mut FileBackedMemoryBlockRegion,
     stream: u32,
@@ -15,13 +35,7 @@ fn object(
     committed: bool,
 ) -> GcObjectRecordRef {
     let layout = TypeLayoutId::DEFAULT_STRUCT.get();
-    let inner = encode_object_record_for_test(
-        id,
-        version,
-        layout,
-        &ObjectPayload::Struct(vec![ObjectValue::I32(value)]),
-    )
-    .unwrap();
+    let inner = scalar_record(id, version, layout, value);
     let logical =
         crate::runtime::vm::pack_object_granule_id(PackedGranuleDomain::TStruct, id).unwrap();
     let bytes = TMemory::encode_publication_data_record(
@@ -122,7 +136,7 @@ fn retained_cut_selects_old_committed_version_and_ignores_aborted_reservations()
     );
     let cut = RetainedObjectCut::capture(&recovered, &reader(&region)).unwrap();
     assert_eq!(
-        RetainedObjectCut::capture_f_snapshot(&recovered, &reader(&region)).unwrap(),
+        RetainedObjectCut::capture_current_snapshot(&recovered, &reader(&region)).unwrap(),
         cut
     );
     let encoded = cut.encode().unwrap();
@@ -174,7 +188,7 @@ fn retained_cut_composite_scopes_and_fresh_streams_are_independent() {
     let mapped = GcPageReader::from_region_views_for_test(&[first.view(), second.view()]).unwrap();
     let cut = RetainedObjectCut::capture(&recovered, &mapped).unwrap();
     assert_eq!(
-        RetainedObjectCut::capture_f_snapshot(&recovered, &mapped).unwrap(),
+        RetainedObjectCut::capture_current_snapshot(&recovered, &mapped).unwrap(),
         cut
     );
     object(&mut second, 7, 2, 2, 2, 33, true);
@@ -306,13 +320,7 @@ fn retained_carried_baseline_without_original_lp_and_no_suffix_then_fresh_stream
         region: 0,
     };
     let layout = TypeLayoutId::DEFAULT_STRUCT.get();
-    let inner = encode_object_record_for_test(
-        41,
-        3,
-        layout,
-        &ObjectPayload::Struct(vec![ObjectValue::I32(17)]),
-    )
-    .unwrap();
+    let inner = scalar_record(41, 3, layout, 17);
     let logical =
         crate::runtime::vm::pack_object_granule_id(PackedGranuleDomain::TStruct, 41).unwrap();
     let bytes = TMemory::encode_publication_data_record(
@@ -323,7 +331,12 @@ fn retained_carried_baseline_without_original_lp_and_no_suffix_then_fresh_stream
         &inner,
     )
     .unwrap();
-    let data = region.stream_cursor(0x4000_0000 | GC_COPY_STREAM);
+    let source_stream = if cfg!(feature = "transaction-address-offset") {
+        7
+    } else {
+        GC_COPY_STREAM
+    };
+    let data = region.stream_cursor(0x4000_0000 | source_stream);
     let at = region.append_data_record(data, &bytes).unwrap();
     let replacement = GcObjectRecordRef {
         incarnation_high: inc.high,
@@ -339,8 +352,11 @@ fn retained_carried_baseline_without_original_lp_and_no_suffix_then_fresh_stream
         layout,
         checksum: crc32fast::hash(&bytes),
     };
-    // C is the authenticated authority for a prefix whose original LP and body
-    // are absent. Only the carried destination is present in this real image.
+    // C authenticates the retired original LP. Table mode carries a copied
+    // destination; direct mode carries the original in-place survivor.
+    #[cfg(feature = "transaction-address-offset")]
+    let initial = replacement;
+    #[cfg(not(feature = "transaction-address-offset"))]
     let initial = GcObjectRecordRef {
         chunk: 90,
         block: 90,
@@ -473,7 +489,7 @@ fn retained_carried_baseline_without_original_lp_and_no_suffix_then_fresh_stream
     let recovered = recover(&region);
     let cut = RetainedObjectCut::capture(&recovered, &reader(&region)).unwrap();
     assert_eq!(
-        RetainedObjectCut::capture_f_snapshot(&recovered, &reader(&region)).unwrap(),
+        RetainedObjectCut::capture_current_snapshot(&recovered, &reader(&region)).unwrap(),
         cut
     );
     assert_eq!(
@@ -488,7 +504,7 @@ fn retained_carried_baseline_without_original_lp_and_no_suffix_then_fresh_stream
     object(&mut region, 8, 1, 41, 4, 29, true);
     let recovered = recover(&region);
     assert_eq!(
-        RetainedObjectCut::capture_f_snapshot(&recovered, &reader(&region)).unwrap(),
+        RetainedObjectCut::capture_current_snapshot(&recovered, &reader(&region)).unwrap(),
         RetainedObjectCut::capture(&recovered, &reader(&region)).unwrap()
     );
     let old = inventory_at(&recovered, &cut).unwrap();
@@ -522,7 +538,7 @@ fn retained_f_capture_keeps_last_commit_before_pending_tail() {
     let mapped = reader(&region);
     let expected = RetainedObjectCut::capture(&recovered, &mapped).unwrap();
     assert_eq!(
-        RetainedObjectCut::capture_f_snapshot(&recovered, &mapped).unwrap(),
+        RetainedObjectCut::capture_current_snapshot(&recovered, &mapped).unwrap(),
         expected
     );
     assert_eq!(

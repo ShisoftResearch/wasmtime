@@ -444,3 +444,50 @@ fn retained_store_reopen_inventory_includes_unrooted_post_e_publication() -> Res
     assert_eq!(targets(&mut latest, extra)?, vec![ids.root]);
     Ok(())
 }
+
+#[test]
+fn retained_fresh_factory_matches_replayed_current_sources() -> Result<()> {
+    let directory = tempfile::tempdir()?;
+    let (engine, module) = engine_module()?;
+    let mut store = Store::new(&engine, ());
+    store.create_transaction_storage(
+        &module,
+        &directory.path().join("memory"),
+        &directory.path().join("log"),
+        96,
+    )?;
+    let instance = Instance::new(&mut store, &module, &[])?;
+    for action in ["seed", "mutate", "abort_change", "publish_extra"] {
+        let result = instance
+            .get_typed_func::<(), ()>(&mut store, action)?
+            .call(&mut store, ());
+        if action == "abort_change" {
+            assert!(result.is_err());
+        } else {
+            result?;
+        }
+        let log = &store.transaction_state().durable_log;
+        let reader = log.gc_page_reader()?;
+        assert!(log.with_recovered_region_snapshot(&mut |recovered, _| {
+            let (fresh_cut, fresh) = RetainedGraphView::capture_current(recovered, &reader)?;
+            let replayed_cut = RetainedObjectCut::capture(recovered, &reader)?;
+            assert_eq!(fresh_cut, replayed_cut);
+            let replayed = RetainedGraphView::new(recovered, &replayed_cut, &reader)?;
+            assert_eq!(fresh.inventory.versions(), replayed.inventory.versions());
+            for &object in fresh.inventory.versions().keys() {
+                assert_eq!(
+                    fresh.inventory.materialize(object)?,
+                    replayed.inventory.materialize(object)?
+                );
+            }
+            Ok(())
+        })?);
+    }
+    assert_eq!(
+        instance
+            .get_typed_func::<(), i32>(&mut store, "value")?
+            .call(&mut store, ())?,
+        77
+    );
+    Ok(())
+}

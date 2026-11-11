@@ -257,30 +257,32 @@ impl ObjectTable {
             })
             .collect::<Vec<_>>();
         let old_records = self.heap.record_count();
-        let survivors = self
-            .slots
-            .indexed()
-            .filter_map(|(index, slot)| {
-                let object = ObjectId {
-                    object_index: index as u64,
-                };
-                let slot = slot.as_ref()?;
-                (slot.persistent || reachable.contains(&object)).then_some(slot.current_record)
-            })
-            .collect::<Vec<_>>();
-        let (compacted, remap) = self.heap.compact_records(survivors)?;
+        // Retire unreachable aliases before any fallible free. If an arena
+        // rejects a later span, surviving slots still reference the same live
+        // cells and failed records remain charged for a future collection.
         for object in &garbage {
             self.clear_live_slot_for_volatile_gc(*object)?;
         }
-        for slot in self.slots.iter_mut().flatten() {
-            slot.current_record = remap[&slot.current_record];
-        }
-        self.heap = compacted;
         self.rebuild_free_list_holes()?;
         let unused = core::mem::take(&mut self.reserved_transaction_ref_handles);
         for handle in unused {
             self.retire_transaction_ref_handle(handle);
         }
+        let mut cursor = 0;
+        while let Some(candidate) = self.heap.record_candidate(cursor) {
+            if let Some((handle, header, _)) = candidate {
+                let current = self
+                    .live_slot(ObjectId {
+                        object_index: header.object_id,
+                    })
+                    .is_ok_and(|slot| slot.current_record == handle);
+                if !current {
+                    self.heap.discard_unreferenced_record(handle)?;
+                }
+            }
+            cursor += 1;
+        }
+        self.heap.release_empty_volatile_arena()?;
         Ok(super::TransactionGcReport {
             deferred: false,
             live_objects: self.live_count,
@@ -4371,3 +4373,6 @@ mod bounded_trace_tests {
         assert!(table.trace_persistent_slot(object, 0, 20).is_err());
     }
 }
+
+#[cfg(test)]
+mod volatile_gc_tests;
