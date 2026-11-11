@@ -12,6 +12,10 @@ def capture(cmd):
 meta=dict(phase=a.phase,utc=time.strftime('%Y-%m-%dT%H:%M:%SZ',time.gmtime()),platform=platform.platform(),affinity=sorted(os.sched_getaffinity(0)),load_before=Path('/proc/loadavg').read_text(),seed=20261111,
  mount=capture(['findmnt','-T',str(data),'-o','TARGET,SOURCE,FSTYPE,OPTIONS,UUID']),
  numa=capture(['numactl','--hardware']),binaries={p:hashlib.sha256((w/'bin'/p).read_bytes()).hexdigest() for p in profiles})
+meta['runner_sha256']=hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+meta['runtime_commit']='8795edc61a'
+meta['driver_source_sha256']=hashlib.sha256((w/'src/experiments/transaction-components/gc-comparison/src/main.rs').read_bytes()).hexdigest()
+meta['log_blocks']=4096
 (out/'metadata.json').write_text(json.dumps(meta,indent=2)+'\n')
 cases=[]
 if a.phase=='warmup':
@@ -23,7 +27,7 @@ elif a.phase=='calibrate':
   for c in collectors:cases.append(('table',shape,nodes,'natural','mutating',c,1))
 else:
  for profile in profiles:
-  for shape,scales in [('alias',[4096,65536]),('distinct',[128,4096])]:
+  for shape,scales in [('alias',[4096,32768]),('distinct',[128,4096])]:
    if a.phase=='full':scales=scales[-1:]
    for nodes in scales:
     for mode in (['quiescent'] if a.phase=='full' else ['quiescent','mutating']):
@@ -33,7 +37,7 @@ else:
 (out/'planned-cases.json').write_text(json.dumps(cases,indent=2)+'\n')
 summary=[]
 for i,(profile,shape,nodes,scheduling,mode,c,trial) in enumerate(cases):
- cmd=['numactl','--physcpubind=0-7','--membind=0',str(w/'bin'/profile),'--collector',c,'--shape',shape,'--nodes',str(nodes),'--scheduling',scheduling,'--mode',mode,'--commits','64','--trial',str(trial),'--data-dir',str(data),'--log-blocks','256']
+ cmd=['numactl','--physcpubind=0-7','--membind=0',str(w/'bin'/profile),'--collector',c,'--shape',shape,'--nodes',str(nodes),'--scheduling',scheduling,'--mode',mode,'--commits','64','--trial',str(trial),'--data-dir',str(data),'--log-blocks','4096']
  start=time.monotonic();p=subprocess.run(cmd,capture_output=True,text=True,timeout=240,env=dict(os.environ,TMPDIR=str(data/'tmp')))
  stem=f'{i:04d}-{profile}-{shape}-{nodes}-{mode}-{c}-t{trial}'
  (out/(stem+'.stdout')).write_text(p.stdout);(out/(stem+'.stderr')).write_text(p.stderr)

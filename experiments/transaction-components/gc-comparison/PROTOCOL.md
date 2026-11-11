@@ -47,3 +47,16 @@ cache drops, CPU-governor changes, namespace changes or unrelated-workload edits
 Cold reopen means a fresh Store/recovery object, not cold hardware caches or a
 power-loss test. Debug correctness/model results complement optimized timing;
 they do not prove hardware failure durability or production latency guarantees.
+
+## Calibration choices
+
+The initial 128-MiB log failed at 65,536 alias slots with offset interleaving:
+publication required more contiguous chunks while E sources remained retained.
+The same workload passed with a 2-GiB log. Retain the failed run and successful
+capacity calibration separately; neither enters repeated timing summaries.
+All final measured groups use 4,096 log blocks (2 GiB), including small cases.
+Final alias scales are 4,096 and 32,768 slots; distinct scales are 128 and 4,096
+nodes. The 65,536-slot offset graph spends substantial time in untimed graph
+verification; 32,768 keeps the repeated matrix practical while still exposing
+the large-alias traversal cost. Both sizes are part of the retained experiment
+history, and no 65,536-slot measurement is silently relabeled as 32,768.
