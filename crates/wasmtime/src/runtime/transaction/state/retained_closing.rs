@@ -63,6 +63,9 @@ pub(super) struct RetainedClosing {
 #[cfg(test)]
 #[derive(Clone, Copy, Debug, Default, serde::Serialize)]
 pub(in crate::runtime::transaction) struct ReconciliationTiming {
+    snapshot_nanos: u128,
+    inventory_nanos: u128,
+    cut_nanos: u128,
     objects: u64,
     materialize_nanos: u128,
     reconcile_nanos: u128,
@@ -129,14 +132,30 @@ impl RetainedClosing {
             .as_ref()
             .context("F closing lost its retained E inventory")?;
         let mut captured = None;
+        #[cfg(test)]
+        let capture_start = Instant::now();
+        #[cfg(test)]
+        let mut reconciliation_timing = ReconciliationTiming::default();
         let supported = state
             .durable_log
             .with_recovered_region_snapshot(&mut |recovered, _| {
                 ensure!(captured.is_none(), "F snapshot callback repeated");
+                #[cfg(test)]
+                let inventory_start = Instant::now();
                 let inventory = retained::current_inventory(recovered)?;
                 let delta = e.changed_versions(inventory.versions())?;
                 let mapped = inventory.mapped_source()?;
+                #[cfg(test)]
+                let cut_start = Instant::now();
                 let cut = RetainedObjectCut::capture(recovered, &reader)?;
+                #[cfg(test)]
+                {
+                    reconciliation_timing.snapshot_nanos =
+                        inventory_start.duration_since(capture_start).as_nanos();
+                    reconciliation_timing.inventory_nanos =
+                        cut_start.duration_since(inventory_start).as_nanos();
+                    reconciliation_timing.cut_nanos = cut_start.elapsed().as_nanos();
+                }
                 // Counts and anonymous history come from this same F scan. Birth
                 // remains E's frontier because the collector GcView is unchanged.
                 let frontier = frontier::encode(
@@ -190,7 +209,7 @@ impl RetainedClosing {
             flush_pending: false,
             before_seal: None,
             #[cfg(test)]
-            reconciliation_timing: ReconciliationTiming::default(),
+            reconciliation_timing,
         })
     }
 

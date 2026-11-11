@@ -217,6 +217,54 @@ fn selected_epoch_floor_survives_pgc_reset_and_never_wraps() {
     assert!(fresh_gc_epoch(0, u64::MAX).is_err());
 }
 
+#[cfg(not(feature = "transaction-address-offset"))]
+#[test]
+fn small_control_capture_finishes_after_slice_budget_shrinks() -> Result<()> {
+    let directory = tempfile::tempdir()?;
+    let runtime = TransactionRegionRuntime::default();
+    let _attachment = runtime.attach_store();
+    let mut log = TxDurableLog::create_file_backed_for_execution(
+        &directory.path().join("small-budget"),
+        128,
+        None,
+        runtime.storage_execution_owner()?,
+    )?;
+    seed(&mut log)?;
+    let mut objects = install(&mut log, &runtime)?;
+    runtime.set_durable_gc_pending(true)?;
+    let permit = runtime.begin_durable_gc_for_test()?;
+    let mut preparation = PreparedControlCapture::begin(&mut log, &runtime, &permit, 1)?;
+    let mut shrunk = false;
+    let mut complete = false;
+    let mut copied = 0;
+    for _ in 0..128 {
+        shrunk |= matches!(preparation.phase, CopyPhase::SmallCopies);
+        let budget = if shrunk { 56 } else { 4096 };
+        let progress = preparation.step(&mut log, &runtime, &mut objects, budget)?;
+        assert!(progress.bytes <= budget);
+        copied += progress.copied_objects;
+        if progress.ready {
+            complete = true;
+            break;
+        }
+    }
+    assert!(shrunk && complete);
+    assert_eq!(copied, 2);
+    let (barrier, certificates) = preparation.into_captured_objects(&permit)?;
+    assert_eq!(certificates.len(), 2);
+    assert_eq!(
+        certificates[0].replacement.block as usize * crate::runtime::vm::block_region::BLOCK_SIZE
+            + certificates[0].replacement.offset as usize
+            + certificates[0].replacement.len as usize,
+        certificates[1].replacement.block as usize * crate::runtime::vm::block_region::BLOCK_SIZE
+            + certificates[1].replacement.offset as usize,
+    );
+    drop(barrier);
+    drop(preparation);
+    runtime.set_durable_gc_pending(false)?;
+    Ok(())
+}
+
 #[test]
 fn pgc_epoch_observation_includes_provisional_attempt_without_body_or_manifest() -> Result<()> {
     use crate::runtime::vm::TxLogEntry;

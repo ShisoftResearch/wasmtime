@@ -31,14 +31,16 @@ impl GcSmallCopyBatch {
         );
         let first = *records.first().context("empty raw copy batch")?;
         let scope = GcCopyScope::of(first);
-        let mut bytes = 0;
+        let mut bytes = 0usize;
         for record in &records {
             record.validate()?;
             ensure!(
                 GcCopyScope::of(*record) == scope,
                 "raw copy batch spans regions"
             );
-            bytes += record.len as usize;
+            bytes = bytes
+                .checked_add(usize::try_from(record.len)?)
+                .context("raw copy batch length overflow")?;
             ensure!(
                 bytes <= MAX_GC_COPY_INCREMENT,
                 "raw copy batch exceeds 4 KiB"
@@ -221,8 +223,11 @@ impl TxDurableLog {
         buffer: &mut Vec<u8>,
     ) -> Result<()> {
         let reference = source.reference();
+        let len = usize::try_from(reference.len)?;
         ensure!(
-            !source.unpublished && buffer.len() + reference.len as usize <= MAX_GC_COPY_INCREMENT,
+            !source.unpublished
+                && len <= MAX_GC_COPY_INCREMENT
+                && buffer.len() <= MAX_GC_COPY_INCREMENT - len,
             "small raw copy source exceeds buffer"
         );
         self.gc_page_reader()?
