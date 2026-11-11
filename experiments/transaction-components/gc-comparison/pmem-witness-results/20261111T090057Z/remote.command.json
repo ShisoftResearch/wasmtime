@@ -1,0 +1,12 @@
+{
+  "command": [
+    "ssh",
+    "-o",
+    "BatchMode=yes",
+    "-o",
+    "ConnectTimeout=10",
+    "shisoft@192.168.89.253",
+    "python3 /home/shisoft/.cache/wasmtime-gc-comparison/pmem-witness-results/20261111T090057Z/remote_pmem_witness.py --remote --remote-work /home/shisoft/.cache/wasmtime-gc-comparison --remote-run /home/shisoft/.cache/wasmtime-gc-comparison/pmem-witness-results/20261111T090057Z"
+  ],
+  "exit_code": 0
+}

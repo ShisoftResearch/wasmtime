@@ -23,6 +23,7 @@ libc = "0.2"
 [features]
 default = ["cc-lockbased"]
 offsets = ["wasmtime/transaction-address-offset"]
+moving-offsets = ["offsets", "wasmtime/transaction-gc-offset-moving"]
 mvcc = ["wasmtime/transaction-mvcc"]
 cc-lockbased = ["wasmtime/transaction-cc-lockbased"]
 cc-nowait-abort = ["wasmtime/transaction-cc-nowait-abort"]

@@ -1,0 +1,10 @@
+{
+  "status": "SOURCE GO narrow checked admission; native v13 pending",
+  "source": {
+    "transaction/reopen.rs": "b7fcd21881cdb1a8971210d82c17fb9a1d733afcaf2ff776de27af3feb9be626"
+  },
+  "model": "go.json",
+  "review": "Only persistent-global predicate extended with nullable Extern heap-top disjunct under transactional-ref condition; Any unchanged. Table/import/nonnullableExtern/scalar/function gates, fullWasm manifest, layout rebinding, codec and diagnostic unchanged.",
+  "prior_13_runtime_files_changed": {},
+  "native": "No native tests run by Astra; parent full matrix required"
+}

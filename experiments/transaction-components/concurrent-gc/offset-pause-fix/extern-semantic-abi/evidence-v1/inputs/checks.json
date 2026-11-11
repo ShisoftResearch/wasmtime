@@ -1,0 +1,80 @@
+[
+  {
+    "name": "safe-False-global",
+    "module": "ExternSemanticABI.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "safe-False-table",
+    "module": "ExternSemanticABI.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "safe-True-global",
+    "module": "ExternSemanticABI.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "safe-True-table",
+    "module": "ExternSemanticABI.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "safe-source-unbound",
+    "module": "ExternSemanticABI.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "safe-target-unbound",
+    "module": "ExternSemanticABI.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "fault-bridge-collision",
+    "module": "ExternSemanticABI.tla",
+    "expect": "fail",
+    "invariant": "IdentityCorrect"
+  },
+  {
+    "name": "fault-local-history",
+    "module": "ExternSemanticABI.tla",
+    "expect": "fail",
+    "invariant": "NoLocalHistory"
+  },
+  {
+    "name": "fault-any-width",
+    "module": "ExternSemanticABI.tla",
+    "expect": "fail",
+    "invariant": "PresentationCorrect"
+  },
+  {
+    "name": "fault-exact-width",
+    "module": "ExternSemanticABI.tla",
+    "expect": "fail",
+    "invariant": "PresentationCorrect"
+  },
+  {
+    "name": "fault-fake-binding",
+    "module": "ExternSemanticABI.tla",
+    "expect": "fail",
+    "invariant": "RegistrationStrict"
+  },
+  {
+    "name": "witness-any-portable",
+    "module": "ExternSemanticABI.tla",
+    "expect": "fail",
+    "invariant": "NotWitness"
+  },
+  {
+    "name": "witness-exact-portable",
+    "module": "ExternSemanticABI.tla",
+    "expect": "fail",
+    "invariant": "NotWitness"
+  },
+  {
+    "name": "witness-missing-binding",
+    "module": "ExternSemanticABI.tla",
+    "expect": "fail",
+    "invariant": "NotWitness"
+  }
+]

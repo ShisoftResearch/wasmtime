@@ -1,0 +1,79 @@
+[
+  {
+    "name": "safe-False-0",
+    "module": "CommitRetry.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "safe-False-1",
+    "module": "CommitRetry.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "safe-False-2",
+    "module": "CommitRetry.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "safe-True-0",
+    "module": "CommitRetry.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "safe-True-1",
+    "module": "CommitRetry.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "safe-True-2",
+    "module": "CommitRetry.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "fault-repeatlp",
+    "module": "CommitRetry.tla",
+    "expect": "fail",
+    "invariant": "NoDuplicate"
+  },
+  {
+    "name": "fault-duplicate",
+    "module": "CommitRetry.tla",
+    "expect": "fail",
+    "invariant": "NoDuplicate"
+  },
+  {
+    "name": "fault-dropguard",
+    "module": "CommitRetry.tla",
+    "expect": "fail",
+    "invariant": "GuardHeld"
+  },
+  {
+    "name": "fault-rejectcomplete",
+    "module": "CommitRetry.tla",
+    "expect": "fail",
+    "invariant": "CompleteAccepted"
+  },
+  {
+    "name": "witness-False",
+    "module": "CommitRetry.tla",
+    "expect": "fail",
+    "invariant": "NotWitness"
+  },
+  {
+    "name": "witness-True",
+    "module": "CommitRetry.tla",
+    "expect": "fail",
+    "invariant": "NotWitness"
+  },
+  {
+    "name": "safe-native-partial",
+    "module": "CommitRetry.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "witness-native-partial",
+    "module": "CommitRetry.tla",
+    "expect": "fail",
+    "invariant": "NotWitness"
+  }
+]

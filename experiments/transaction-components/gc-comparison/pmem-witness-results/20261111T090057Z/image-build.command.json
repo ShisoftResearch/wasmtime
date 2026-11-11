@@ -1,0 +1,11 @@
+{
+  "command": [
+    "docker",
+    "build",
+    "--pull",
+    "--tag",
+    "wasmtime-pmem-witness-debugger:a1c2c7661a9fbfb8",
+    "/home/shisoft/.cache/wasmtime-gc-comparison/pmem-witness-results/20261111T090057Z/image-build"
+  ],
+  "exit_code": 0
+}

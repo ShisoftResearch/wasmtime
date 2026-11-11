@@ -1,0 +1,111 @@
+[
+  {
+    "name": "safe-ordinary",
+    "module": "StagedExtern.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "safe-externalized",
+    "module": "StagedExtern.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "safe-unregistered",
+    "module": "StagedExtern.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "fault-raw-ordinary",
+    "module": "StagedExtern.tla",
+    "expect": "fail",
+    "invariant": "FreshReads"
+  },
+  {
+    "name": "fault-raw-wrapper",
+    "module": "StagedExtern.tla",
+    "expect": "fail",
+    "invariant": "FreshReads"
+  },
+  {
+    "name": "fault-omit-inner",
+    "module": "StagedExtern.tla",
+    "expect": "fail",
+    "invariant": "InnerKept"
+  },
+  {
+    "name": "fault-omit-visitor",
+    "module": "StagedExtern.tla",
+    "expect": "fail",
+    "invariant": "RootsKept"
+  },
+  {
+    "name": "fault-identity",
+    "module": "StagedExtern.tla",
+    "expect": "fail",
+    "invariant": "IdentityGate"
+  },
+  {
+    "name": "witness-ordinary-moved",
+    "module": "StagedExtern.tla",
+    "expect": "fail",
+    "invariant": "NotWitness"
+  },
+  {
+    "name": "witness-wrapper-moved",
+    "module": "StagedExtern.tla",
+    "expect": "fail",
+    "invariant": "NotWitness"
+  },
+  {
+    "name": "witness-refusal",
+    "module": "StagedExtern.tla",
+    "expect": "fail",
+    "invariant": "NotWitness"
+  },
+  {
+    "name": "safe-owner",
+    "module": "ExternOwner.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "fault-owner",
+    "module": "ExternOwner.tla",
+    "expect": "fail",
+    "invariant": "NoForeignAlias"
+  },
+  {
+    "name": "witness-foreign-owner",
+    "module": "ExternOwner.tla",
+    "expect": "fail",
+    "invariant": "NotWitness"
+  },
+  {
+    "name": "witness-local-owner",
+    "module": "ExternOwner.tla",
+    "expect": "fail",
+    "invariant": "NotWitness"
+  },
+  {
+    "name": "safe-history-heads",
+    "module": "ExternHistory.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "fault-omit-heads",
+    "module": "ExternHistory.tla",
+    "expect": "fail",
+    "invariant": "HeadRooted"
+  },
+  {
+    "name": "witness-head-retained",
+    "module": "ExternHistory.tla",
+    "expect": "fail",
+    "invariant": "NotWitness"
+  },
+  {
+    "name": "witness-history-reclaimed",
+    "module": "ExternHistory.tla",
+    "expect": "fail",
+    "invariant": "NotWitness"
+  }
+]

@@ -1,0 +1,28 @@
+{
+  "inputs": {
+    "NativeExternRoot.tla": "884973eb2566284b98e106a96e25bec0a4ca5b3211d44e82d55d62afba22d464",
+    "check.py": "1c5337c6a5c70547b5d70cb6177eea82207b2a05a3ae684ff24f849d9d1de973",
+    "checks.json": "5e5c5cbda4cc759bee8bb96b2bda6c882cb2ca35ff546d68180293ba051e9639",
+    "fault-late-guard.cfg": "d196783bfdd2882138c24ce360e9d99bdc164074218b81010cef20722d9cc00f",
+    "fault-silent-null.cfg": "964c5d9e9c5bbe1b34f6e18dd1efb9feb5a8a4180b1bec5a3790ceb9025f5763",
+    "fault-trust-inner-some.cfg": "1c8d43ac0bada486016b4cfb947fd7bf2672b4821a7abfb39e078ed274fe5b99",
+    "safe-native-nonpersistent.cfg": "f316da15073177926788746885881abf279ed6f9947bc8a2e07d3473c6302931",
+    "safe-native-object-wrapper.cfg": "5e0afae2de2baf6bca6ec3d9f0b3fd7013de230c6de0a6bdae28d5798aba0bbf",
+    "safe-native-plain-root.cfg": "afaed4f0d0f6681e32cddc9840d235c8df10f8f2939f7094a2f366d8f30b52f3",
+    "safe-native-wrapped-scalar.cfg": "12e325056ff5309a6e8f29d181b7ed2c9cfbcba9ff2f0d1a70cc7fc7d6f6582b",
+    "safe-volatile-plain.cfg": "d7fde9fc31bfa5c22cd4707b102738004b2d28b6ae2eb643bb2c9f924254d070",
+    "witness-native-refusal.cfg": "590dfeb189df000dace54c23e658a2b77966c57761ebc369bcceb92e4f9a6492",
+    "witness-object-positive.cfg": "d25f48017d6d1cfca3c8a7faffd0447a90e88fe8d42e6870087fbc5a71154f8a",
+    "witness-volatile-positive.cfg": "d58b5fbdac87b61dff5f3752faa412201f1d2bace9c54c74db3432a60fa49b69",
+    "witness-wrapped-scalar-refusal.cfg": "d30b63e27ad2f22a47b28c5fd452c486e933297a63ebaeaf2522ca8bb21479b2"
+  },
+  "jar": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "java": "openjdk version \"25.0.5.0.3\" 2026-10-24\nOpenJDK Runtime Environment (build 25.0.5.0.3+1-1-26.04.1-Ubuntu)\nOpenJDK 64-Bit Server VM (build 25.0.5.0.3+1-1-26.04.1-Ubuntu, mixed mode, sharing)\n",
+  "platform": "Linux-7.0.0-30-generic-x86_64-with-glibc2.43",
+  "python": "3.14.4",
+  "git_head": "704bf5a25d992577d5014398acbc0ed7c75d5bd8",
+  "workers_per_case": 1,
+  "seed": 1,
+  "fingerprint_index": 0
+}

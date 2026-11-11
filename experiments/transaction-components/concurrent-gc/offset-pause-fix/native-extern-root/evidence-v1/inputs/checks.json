@@ -1,0 +1,52 @@
+[
+  {
+    "name": "safe-native-plain-root",
+    "module": "NativeExternRoot.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "safe-volatile-plain",
+    "module": "NativeExternRoot.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "safe-native-object-wrapper",
+    "module": "NativeExternRoot.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "safe-native-nonpersistent",
+    "module": "NativeExternRoot.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "fault-silent-null",
+    "module": "NativeExternRoot.tla",
+    "expect": "fail",
+    "invariant": "NoSilentNull"
+  },
+  {
+    "name": "fault-late-guard",
+    "module": "NativeExternRoot.tla",
+    "expect": "fail",
+    "invariant": "RefusalBeforeEffects"
+  },
+  {
+    "name": "witness-native-refusal",
+    "module": "NativeExternRoot.tla",
+    "expect": "fail",
+    "invariant": "NotWitness"
+  },
+  {
+    "name": "witness-volatile-positive",
+    "module": "NativeExternRoot.tla",
+    "expect": "fail",
+    "invariant": "NotWitness"
+  },
+  {
+    "name": "witness-object-positive",
+    "module": "NativeExternRoot.tla",
+    "expect": "fail",
+    "invariant": "NotWitness"
+  }
+]

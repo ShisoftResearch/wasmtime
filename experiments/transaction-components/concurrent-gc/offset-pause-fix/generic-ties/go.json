@@ -1,0 +1,23 @@
+{
+  "status": "GO implementation rule only",
+  "utc": "2026-11-11T08:12:29.142497+00:00",
+  "authorization": "Parent explicitly authorized deterministic strengthening among regional latest candidates; no native edits",
+  "checks": 13,
+  "matched": true,
+  "safe_distinct_states_sum": 29370,
+  "exhaustive_input_assignments": 1332,
+  "scope": "two keys, two versions, three regions, three slots, all six slot permutations",
+  "artifacts": {
+    "generic-ties/GO.md": "06291cd73588eeb21dfc9f81e12d392e949a0093d62a873bd19ca0ac913fad73",
+    "generic-ties/GenericTies.tla": "b8d70e7e5036afe8bc959b94bc5e58b5d272ec24573d6ed38dc5bc4dd73abe7a",
+    "generic-ties/checks.json": "c245069c72dbd83fbfad228bbf4a5c7b6d3533b13590a489ebaa29e7d85a52fd",
+    "generic-ties/evidence-v1/freeze.json": "21a0d677c1e87542c67fffe991341c554cd63797d589a2ced0f18e663cfffd53",
+    "generic-ties/evidence-v1/report.json": "b620bbbcf2f478edd2ed7c35e6e79a892c9e8a1ab82bab0b6fb885b311d22756"
+  },
+  "limits": [
+    "Not native implementation qualification",
+    "No arbitrary-cardinality or timing proof",
+    "Regional all-version validation and checked rebasing are prerequisites",
+    "Same outer SlicedCut stamp and source pin required"
+  ]
+}

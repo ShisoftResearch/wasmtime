@@ -1,0 +1,7 @@
+# Owner-qualified locator extension GO
+
+All 15 finite TLC outcomes match in evidence-v3: previous 11 local-lifetime checks plus owner-safe exploration, foreign collision fault, foreign refusal witness and same-owner success witness. ExternOwner deliberately gives two Stores the same numeric bridge ID with different meanings.
+
+The additional authorized representation is a typed Store-qualified native-root locator (owner identity, stable bridge). Check the owner before bridge lookup, native dereference, registration, root visit or effects. Foreign owners return an explicit error; do not reinterpret a coincident numeric bridge. Ordinary shared extern snapshots still use existing portable DurableExternIdentity. Externalized semantic snapshots may carry this qualified local wrapper locator plus semantic ObjectId, preserving the wrapper in its original Store; they do not gain cross-Store wrapper migration. Local root visitors preserve wrapper and inner, and source-owner history remains rooted until existing history-quiescence policy allows pruning. No permanent retention of every bridge.
+
+This models refusal safety, NOT portable reconstruction of foreign externalized wrapper identity. Add an explicit two-Store colliding-handle refusal regression, same-owner moved-wrapper success, history root retention/pruning, and prior local tests. Source review must prove owner identity cannot be reused during a locator lifetime and that every consumer checks it. No original Wasmtime GC algorithm changes.

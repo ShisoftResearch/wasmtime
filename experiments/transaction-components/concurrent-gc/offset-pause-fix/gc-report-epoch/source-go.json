@@ -1,0 +1,8 @@
+{
+  "status": "Applied source GO; native pending v3",
+  "model": "go.json",
+  "source": {
+    "crates/wasmtime/src/runtime/store/transaction_direct_gc.rs": "1427eb5b0ff4b5a7c5d6f19cb35451280424b131c160938aa36300b1b2c517f1"
+  },
+  "batch_receipt": "../moving-repair-batch-source-go-v3.json"
+}

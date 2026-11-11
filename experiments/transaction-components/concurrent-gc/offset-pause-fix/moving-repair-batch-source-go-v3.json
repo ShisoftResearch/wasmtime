@@ -1,0 +1,51 @@
+{
+  "status": "FINAL SOURCE GO for reviewed moving repair batch; actual v3 native qualification pending",
+  "source_hashes": {
+    "crates/wasmtime/src/runtime/transaction/persist/direct_move_graph.rs": "30c878806212fff9ef51f333e198bac9b3b2a20732037e6c4ea6333a2eae2be0",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/semantic/direct_move.rs": "40264e5f768591edf76c2569b39510aa8da4f8210cd34990ec8d9bdb83de06eb",
+    "crates/wasmtime/src/runtime/store/transaction_direct_gc.rs": "1427eb5b0ff4b5a7c5d6f19cb35451280424b131c160938aa36300b1b2c517f1",
+    "crates/wasmtime/src/runtime/transaction/durable_gc_integration_tests.rs": "1a0dddcec500b307d15e1c845a144053bd82a8fa4b503f1360d29aa6fb6531fb",
+    "crates/wasmtime/src/runtime/transaction/durable_gc_integration_tests/interleaved.rs": "93c9e5fc81de4938a172412284005e781337ba79f7cba185ce207df75f12564a",
+    "crates/wasmtime/src/runtime/transaction/durable_gc_integration_tests/pending_publication.rs": "ce14b3c9e9f753271c489e2962584631dd91499041dc80d844822be9440caa20",
+    "crates/wasmtime/src/runtime/transaction/durable_gc_integration_tests/moving_epoch_report_regression.rs": "841dcb062cee91e17bef71a95a412043e84e36bf0328e0301815d2e200afd1ce",
+    "crates/wasmtime/src/runtime/transaction/direct_gc.rs": "989be5aa2e7fcc983e3dfa61a00300b15ebd65afbab0e3147650b575b09171a4",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/capture_nonobjects/tests.rs": "a4b47b071e8e040d525296669f224d74d5523f07a6b8205da0ad9dd3e8af70d5",
+    "crates/wasmtime/src/runtime/transaction/state/control_capture/pipeline_tests.rs": "5796194bd32594327442f9b635f76b7e737cf403fd331d46ebe6ac0de60e34bd",
+    "crates/wasmtime/src/runtime/transaction/persist_region_set.rs": "ce6e99091a356963914ea23cdcd6e8d1b2e578fb334306f1a1e542916afd3ea8",
+    "crates/wasmtime/src/runtime/vm/libcalls.rs": "45012049f10917d03fe9fa6f1bce5f68ccbc9bb1c410b0256fb1c745d00f84d0"
+  },
+  "models": {
+    "catalog-reuse": {
+      "go": "catalog-reuse/go.json",
+      "go_sha256": "38397862a53429ef10d4ab0791029030a1b1e18dc01992a4eef30c1563f0be45",
+      "report": "catalog-reuse/evidence-v4/report.json",
+      "report_sha256": "087466b7f4ff2275e2ccf30cbe56d9af994b323500fae6cb2c39df39f81539a2",
+      "matched_expected_outcomes": 13
+    },
+    "gc-report-epoch": {
+      "go": "gc-report-epoch/go.json",
+      "go_sha256": "c35d8731179da6843786e5c1e7e867595e9462070bc3f9802ee609cf6b8f371e",
+      "report": "gc-report-epoch/evidence-v1/report.json",
+      "report_sha256": "729e0be81b5e5650badf042f31f6bd686e9ce1ee8207571b7f6bf1e31b5feffb",
+      "matched_expected_outcomes": 7
+    },
+    "single-region-direct-adapter": {
+      "go": "single-region-direct-adapter/go.json",
+      "go_sha256": "f88fc05916e857001d7a3d9be71e8fd1defa21f9bc508aa7ba16d6bab620094e",
+      "report": "single-region-direct-adapter/evidence-v1/report.json",
+      "report_sha256": "896494a030259176c069c8da5bfcc8009317ddaf5b8a73cc2c63f298a8b56e66",
+      "matched_expected_outcomes": 10
+    }
+  },
+  "scopes": [
+    "Immutable local lazy Catalog reuse; unchanged first-digest/error/closure/source/root/digest semantics",
+    "Public report epoch retains trace identity; internal movement epochs/floors unchanged",
+    "Exact single-region direct backend forwarding retains native guards and bound batches",
+    "Native-GcRef versus selected-reference preflight dispatch; capability rules unchanged",
+    "Reference capability-specific fixtures retain shared full collection and real cold/fault counterparts",
+    "Moving physical root fixtures assert exact input-derived slots online/cold; no corruption checks weakened"
+  ],
+  "native_status": "Parent launching frozen full12 v3 moving-first, full --lib, no filters; no outcome yet",
+  "performance_status": "No improvement claim; previous perf diagnostic is unqualified interrupted debug attempt; unchanged 8200-root test must complete",
+  "review_lane_actions": "Read-only native source; only model/evidence/docs written; no Cargo/native runs"
+}

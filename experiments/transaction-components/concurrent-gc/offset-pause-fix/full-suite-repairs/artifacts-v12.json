@@ -1,0 +1,65 @@
+{
+  "all_harness_summaries": [
+    {
+      "failed": 7,
+      "filtered_out": 0,
+      "ignored": 25,
+      "log_line": 3154,
+      "measured": 0,
+      "passed": 2484,
+      "result": "FAILED",
+      "seconds": 37.69
+    }
+  ],
+  "artifacts": [
+    {
+      "artifact": "raw/offset-mvcc-v12.log.gz",
+      "command": null,
+      "executed_source_manifest": null,
+      "filesystem_mtime_ns": 1794393866967200334,
+      "gzip_bytes": 53753,
+      "gzip_mtime": 0,
+      "gzip_sha256": "20fd9d251d27aaa75894a69030c826777d0be9f6e832bb15008f3b180621d05e",
+      "kind": "test-run",
+      "mtime_scope": "filesystem observation only",
+      "original_path": "/tmp/gc-offset-pause-full-repair-offset-mvcc-v12.log",
+      "profile": "offset-mvcc",
+      "raw_bytes": 333930,
+      "raw_sha256": "0da85846aedcc630deddc24cc1440a92dda67d1700a7d45be9046b36ba9e9523",
+      "source_freeze_claim": false
+    },
+    {
+      "artifact": "raw/v12-failures.json.gz",
+      "command": null,
+      "executed_source_manifest": null,
+      "filesystem_mtime_ns": 1794393894116134051,
+      "gzip_bytes": 542,
+      "gzip_mtime": 0,
+      "gzip_sha256": "b6ca5ae05f9c4a10c90e13902d43fb795fadf4b2065cd529c017a27c7f4b3a16",
+      "kind": "failure-extraction",
+      "mtime_scope": "filesystem observation only",
+      "original_path": "/tmp/gc-offset-pause-full-repair-v12-failures.json",
+      "profile": "offset-mvcc",
+      "raw_bytes": 2090,
+      "raw_sha256": "304b568ee826303020ea3d3db845ffc9fa0c62f60c3b8d1f6324a1c5c0bbd618",
+      "source_freeze_claim": false
+    }
+  ],
+  "recorded_utc": "2026-11-11T10:55:30.258546+00:00",
+  "registered_test_counts": [
+    2516
+  ],
+  "schema_version": 1,
+  "selected_parent_summary": {
+    "failed": 7,
+    "filtered_out": 0,
+    "ignored": 25,
+    "log_line": 3154,
+    "measured": 0,
+    "passed": 2484,
+    "result": "FAILED",
+    "seconds": 37.69
+  },
+  "selected_parent_summary_index": 0,
+  "source_freeze_claim": false
+}

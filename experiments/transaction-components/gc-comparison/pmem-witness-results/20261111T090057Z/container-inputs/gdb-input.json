@@ -1,0 +1,42 @@
+{
+  "binary": "/home/shisoft/.cache/wasmtime-gc-comparison/target/release/deps/wasmtime-20cc805facdb62c7",
+  "binary_sha256": "9d7aa7689ef02c3a8ac97b031e94318261f19b6c9c337c141a78befc14d35846",
+  "sites": [
+    {
+      "symbol": "0000000000a49cb0 <<wasmtime::runtime::vm::memory::tmemory::block_region::DaxPmemBlockRegion>::flush_for_capture::{closure#0}>:",
+      "instruction": "a49d00:\tclwb   (%rsi)"
+    },
+    {
+      "symbol": "0000000000a4d740 <<wasmtime::runtime::vm::memory::tmemory::block_region::DaxPmemMapping as wasmtime::runtime::vm::memory::tmemory::block_region::DurableMappedBytes>::flush::{closure#0}>:",
+      "instruction": "a4d790:\tclwb   (%rsi)"
+    },
+    {
+      "symbol": "0000000000a6d900 <<wasmtime::runtime::vm::memory::tmemory::block_region::DaxPmemBlockRegion>::fence_for_capture>:",
+      "instruction": "a6d93a:\tsfence"
+    },
+    {
+      "symbol": "0000000000a83ec0 <<wasmtime::runtime::vm::memory::tmemory::block_region::DaxPmemBlockRegion>::fence>:",
+      "instruction": "a83f35:\tsfence"
+    },
+    {
+      "symbol": "0000000000af3fd0 <<wasmtime::runtime::vm::memory::tmemory::block_region::tests::dax_pmem_mapping_accepts_real_fsdax_path::{closure#0} as core::ops::function::FnOnce<()>>::call_once>:",
+      "instruction": "af43d2:\tsfence"
+    },
+    {
+      "symbol": "0000000000af3fd0 <<wasmtime::runtime::vm::memory::tmemory::block_region::tests::dax_pmem_mapping_accepts_real_fsdax_path::{closure#0} as core::ops::function::FnOnce<()>>::call_once>:",
+      "instruction": "af44e3:\tsfence"
+    },
+    {
+      "symbol": "0000000000af3fd0 <<wasmtime::runtime::vm::memory::tmemory::block_region::tests::dax_pmem_mapping_accepts_real_fsdax_path::{closure#0} as core::ops::function::FnOnce<()>>::call_once>:",
+      "instruction": "af45f6:\tsfence"
+    },
+    {
+      "symbol": "0000000000afc460 <<wasmtime::runtime::vm::memory::tmemory::block_region::tests::dax_pmem_mapping_research_temp_allows_non_dax_storage::{closure#0} as core::ops::function::FnOnce<()>>::call_once>:",
+      "instruction": "afc5cb:\tsfence"
+    },
+    {
+      "symbol": "0000000000afd480 <<wasmtime::runtime::vm::memory::tmemory::block_region::tests::io_measurement_tracks_clones_threads_and_excludes_dax::{closure#0} as core::ops::function::FnOnce<()>>::call_once>:",
+      "instruction": "afd8b0:\tsfence"
+    }
+  ]
+}

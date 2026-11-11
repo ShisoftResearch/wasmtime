@@ -1,0 +1,4 @@
+warning: Missing auto-load script at offset 0 in section .debug_gdb_scripts
+of file /home/shisoft/.cache/wasmtime-gc-comparison/target/release/deps/wasmtime-20cc805facdb62c7.
+Use `info auto-load python-scripts [REGEXP]' to list them.
+warning: 898	/rustc/c397dae808f70caebab1fc4e11b3edf7e59f58c7/library/core/src/num/uint_macros.rs: No such file or directory

@@ -1,0 +1,334 @@
+{
+  "matched": true,
+  "frozen_inputs_unchanged": true,
+  "checks": [
+    {
+      "name": "safe",
+      "module": "ReportEpoch.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "159",
+        "84",
+        "0"
+      ],
+      "depth": 10,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.6151312720030546,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/gc-report-epoch/evidence-v1/safe/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/gc-report-epoch/evidence-v1/safe/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/gc-report-epoch/evidence-v1/inputs/safe.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/gc-report-epoch/evidence-v1/inputs/ReportEpoch.tla"
+      ],
+      "log_sha256": "7cd9c9d87b7054eca70d75d2dcbe91212784119c6915269a3b9bcc421be40795"
+    },
+    {
+      "name": "fault-completion",
+      "module": "ReportEpoch.tla",
+      "expect": "fail",
+      "invariant": "CycleIdentity",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "6",
+        "5",
+        "2"
+      ],
+      "depth": 3,
+      "violations": [
+        "CycleIdentity"
+      ],
+      "errors": [
+        "Invariant CycleIdentity is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "TraceDone line 10, col 14 to line 11, col 78 of module ReportEpoch",
+        "Relocate line 12, col 13 to line 17, col 42 of module ReportEpoch"
+      ],
+      "seconds": 0.615111512131989,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/gc-report-epoch/evidence-v1/fault-completion/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/gc-report-epoch/evidence-v1/fault-completion/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/gc-report-epoch/evidence-v1/inputs/fault-completion.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/gc-report-epoch/evidence-v1/inputs/ReportEpoch.tla"
+      ],
+      "log_sha256": "cebaa91663e6a90226078e6296437b60971d3b29213ec6288c5e202bce0ee24c"
+    },
+    {
+      "name": "fault-recovery",
+      "module": "ReportEpoch.tla",
+      "expect": "fail",
+      "invariant": "CycleIdentity",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "22",
+        "16",
+        "6"
+      ],
+      "depth": 4,
+      "violations": [
+        "CycleIdentity"
+      ],
+      "errors": [
+        "Invariant CycleIdentity is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Relocate line 12, col 13 to line 17, col 42 of module ReportEpoch",
+        "Crash line 20, col 10 to line 21, col 89 of module ReportEpoch",
+        "Recover line 22, col 12 to line 24, col 67 of module ReportEpoch"
+      ],
+      "seconds": 0.61495366320014,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/gc-report-epoch/evidence-v1/fault-recovery/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/gc-report-epoch/evidence-v1/fault-recovery/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/gc-report-epoch/evidence-v1/inputs/fault-recovery.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/gc-report-epoch/evidence-v1/inputs/ReportEpoch.tla"
+      ],
+      "log_sha256": "d889f574901426a942666e9e50eea187cd2f39f13af0a729a64ea9f9da54814a"
+    },
+    {
+      "name": "fault-nextcycle",
+      "module": "ReportEpoch.tla",
+      "expect": "fail",
+      "invariant": "NoReuse",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "13",
+        "11",
+        "5"
+      ],
+      "depth": 4,
+      "violations": [
+        "NoReuse"
+      ],
+      "errors": [
+        "Invariant NoReuse is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "TraceDone line 10, col 14 to line 11, col 78 of module ReportEpoch",
+        "Relocate line 12, col 13 to line 17, col 42 of module ReportEpoch",
+        "NextCycle line 25, col 14 to line 28, col 42 of module ReportEpoch"
+      ],
+      "seconds": 0.5646733343601227,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/gc-report-epoch/evidence-v1/fault-nextcycle/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/gc-report-epoch/evidence-v1/fault-nextcycle/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/gc-report-epoch/evidence-v1/inputs/fault-nextcycle.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/gc-report-epoch/evidence-v1/inputs/ReportEpoch.tla"
+      ],
+      "log_sha256": "2e64eaf4e72e540dc8849be0bf215c989388e2cd1eeb5365b6a175badca3e844"
+    },
+    {
+      "name": "witness-auto",
+      "module": "ReportEpoch.tla",
+      "expect": "fail",
+      "invariant": "NoAutomaticWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "6",
+        "5",
+        "2"
+      ],
+      "depth": 3,
+      "violations": [
+        "NoAutomaticWitness"
+      ],
+      "errors": [
+        "Invariant NoAutomaticWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "TraceDone line 10, col 14 to line 11, col 78 of module ReportEpoch",
+        "Relocate line 12, col 13 to line 17, col 42 of module ReportEpoch"
+      ],
+      "seconds": 0.6149177420884371,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/gc-report-epoch/evidence-v1/witness-auto/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/gc-report-epoch/evidence-v1/witness-auto/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/gc-report-epoch/evidence-v1/inputs/witness-auto.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/gc-report-epoch/evidence-v1/inputs/ReportEpoch.tla"
+      ],
+      "log_sha256": "86495707032063baeccc9e5eaa59238121b66f1527c12db2d45ebdd31308fca8"
+    },
+    {
+      "name": "witness-tracing",
+      "module": "ReportEpoch.tla",
+      "expect": "fail",
+      "invariant": "NoTracingMoveWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "4",
+        "3",
+        "1"
+      ],
+      "depth": 2,
+      "violations": [
+        "NoTracingMoveWitness"
+      ],
+      "errors": [
+        "Invariant NoTracingMoveWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Relocate line 12, col 13 to line 17, col 42 of module ReportEpoch"
+      ],
+      "seconds": 0.6146379122510552,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/gc-report-epoch/evidence-v1/witness-tracing/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/gc-report-epoch/evidence-v1/witness-tracing/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/gc-report-epoch/evidence-v1/inputs/witness-tracing.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/gc-report-epoch/evidence-v1/inputs/ReportEpoch.tla"
+      ],
+      "log_sha256": "333b2be10348ab7166b78691bed29d805a2a561d955299938ce75ccaa80c12aa"
+    },
+    {
+      "name": "witness-recovery",
+      "module": "ReportEpoch.tla",
+      "expect": "fail",
+      "invariant": "NoRecoveryWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "22",
+        "16",
+        "6"
+      ],
+      "depth": 4,
+      "violations": [
+        "NoRecoveryWitness"
+      ],
+      "errors": [
+        "Invariant NoRecoveryWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Relocate line 12, col 13 to line 17, col 42 of module ReportEpoch",
+        "Crash line 20, col 10 to line 21, col 89 of module ReportEpoch",
+        "Recover line 22, col 12 to line 24, col 67 of module ReportEpoch"
+      ],
+      "seconds": 0.5647809440270066,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/gc-report-epoch/evidence-v1/witness-recovery/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/gc-report-epoch/evidence-v1/witness-recovery/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/gc-report-epoch/evidence-v1/inputs/witness-recovery.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/gc-report-epoch/evidence-v1/inputs/ReportEpoch.tla"
+      ],
+      "log_sha256": "7c01b43c411c93cfe3e463c0f41224668d9dccd550223d95944d763b5f5e34b0"
+    }
+  ]
+}

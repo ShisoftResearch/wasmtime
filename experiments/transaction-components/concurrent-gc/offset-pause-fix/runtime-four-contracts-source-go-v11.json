@@ -1,0 +1,50 @@
+{
+  "status": "FINAL-SOURCE-GO-v11-frozen-qualification-checkpoint",
+  "production_files": {
+    "vm/libcalls.rs": "94206294447736cfefd0a9712ca395c63007b6764ec12165955357eb5fae371b",
+    "vm/libcalls/single_version_commit.rs": "21cef797c06ee5c61fcc2a9914fd49bc58e84cb71440b61b41dbb07ba104385d",
+    "transaction/state.rs": "f043c8ac0560fa5526746b167324570565a9e7230ba87b8acc4a939aefe6a1b0",
+    "transaction/state/direct_refs.rs": "45b1f3d324637a4ea4bea399e0811da498ec81d197ed3ec34abc38724afaae18",
+    "transaction/promotion.rs": "1a535fe1e0a1f724c82bd94ccd2fab45b2d8e42aac06805f47245a19ee6a12c6",
+    "transaction/mod.rs": "6625952c9090d5decdf7c804aa393056c8e5faa9e933c5321adf17e1a9474471",
+    "transaction/mvcc/domains.rs": "3d069088f4f2675e40b422105742cb65889e96c94fee1fccddc2eeb90991a993",
+    "transaction/mvcc/coordinator.rs": "69fd766ce307fa29610d6f20a1c653769fa9f605bc39e7066bca378f40b23cec",
+    "transaction/mvcc/visibility.rs": "e21963e290ebeaf9ded3701ec0b5f0507e811da71500f65b84b63c1b648a535e",
+    "transaction/mvcc/version_chain.rs": "94724effde7616374c1d75cef5116e5aa0812f42123d5f0fdbab762ba91ca42d",
+    "store/direct_extern_roots.rs": "6e2aa781951ce32f78599f4542237c65c19715c2582bb2f21744441d06a5182a",
+    "store/transaction_stack_roots.rs": "58aeb8e756d15872a0bc8e1ca30e28198fd50edfb91175d852ada3f2cf0ad698",
+    "store.rs": "117159023d1a26393b27f7b2264cad527106612b256e15622d9e5388a130ce92"
+  },
+  "contracts": {
+    "staged_local_and_owner": "staged-extern/owner-go.json",
+    "current_visible_heads": "staged-extern/head-go.json",
+    "persistent_extern_root_capability": "native-extern-root/root-class-go.json",
+    "actual_any_extern_scope": "native-extern-root/ANY-TAG-SOURCE-SCOPE.md",
+    "typed_cold_object_wrapper": "recovered-extern-root/go.json",
+    "portable_any_exact_semantics": "extern-semantic-abi/go.json"
+  },
+  "reviewed_properties": [
+    "stable owner-qualified local native wrapper locators, unchanged inner reachability/offset rewriting",
+    "exact extern materializes native32; selected Any extern uses explicit durable identity and rematerializes selected64",
+    "source/target durable binding mandatory, owner checks before local wrapper lookup, raw Store bridge rejected in MVCC domain snapshots",
+    "same coordinator quiescence+visible timestamp lock followed by domains current-visible-head observation; no epoch/history mutation; nonquiescent pruning defers",
+    "native persistent actual extern leaves rejected before admission/undo/LP/current installation for pglobal and ttable, both address policies; classification uses actual ObjectId or actual extern tag, preserving object/null/nonpersistent/volatile/field behavior",
+    "recovered exact extern null/object type materialized using existing conversion then immediate no-safepoint barriered write; complete binding after installation; no disk-format change"
+  ],
+  "source_limits": [
+    "private promotion precedes capability guard; abort cleanup must preserve current/persistent state in native regression tests",
+    "new exact staged/native-file tests source-reviewed; final frozen test registration/build receipt belongs to parent",
+    "no original Wasmtime copying/DRC algorithms modified; no native tests/remote runs performed by review lane"
+  ],
+  "known_native_checkpoint": "parent v10 old/full offsetMVCC 2481pass2fixturefail25ignored; these subsequent four-contract additions require new full profiles",
+  "tests": {
+    "vm/libcalls/portable_extern_tests.rs": "e9b9a40c4f47c3b6b537a12e0af77c1d48f39ad6e507337681654ef16401a265",
+    "vm/libcalls/staged_extern_tests.rs": "221a918ea94bdffc22e2476886f2205e5c0a8a337c3b96d957ce1c0296097cf2",
+    "transaction/durable_gc_integration_tests/native_extern_root_tests.rs": "02ac061156f2d09739cb4c176e35bb8812f80f74ba91ca627c5d6cd211a42584",
+    "transaction/state/unwind/tests.rs": "65508198e78871dbc37523de44680bd2ce2df58c9a09c729eb88d4aeefd45f3b",
+    "vm/libcalls/commit_retry_tests.rs": "b83252a984fb10850b9708a61f6e6396e4b4cc4ae15c5ddb31966c98fa94e8c6"
+  },
+  "refinement": "formatting/registered tests and approved portable fixture pglobal keyword; shared volatile backend needed because tglobal domains intentionally Store-local",
+  "portable_test_review": "actual shared volatile Runtime, two Stores identical module/instance IDs, matching explicit VALUE durable binding, B local DECOY shares numeric bridge with A VALUE, two nativeGCs while staged and two while Any local live, actual global/table reads must ref_eq VALUE not DECOY",
+  "native_status": "parent v11 full offsetMVCC compiling; subsequent full12-profile qualification pending; no source review is a native pass"
+}

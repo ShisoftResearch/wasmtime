@@ -88,6 +88,8 @@ def plan():
         "moving_offsets": {
             "status": "not-yet-qualified", "collector": "retained",
             "extra_feature": "wasmtime/transaction-gc-offset-moving",
+            "candidate_component_media_cells": 28,
+            "candidate_measured_trials": 840,
             "restrictions": [
                 "Parallel is unavailable in offset-moving builds",
                 "Reference does not move direct offsets",
@@ -132,4 +134,5 @@ if __name__ == "__main__":
     with args.output.open("x") as output:
         json.dump(result, output, indent=2)
         output.write("\n")
-    print(f"28 native builds; 168 candidate measured cells; {result['native_gc_candidate_measured_trials']} GC trials")
+    print(f"28 nonmoving builds; 168 candidate cells; {result['native_gc_candidate_measured_trials']} trials; "
+          "14 moving builds and 840 additional trials require separate qualification")

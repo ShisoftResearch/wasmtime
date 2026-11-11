@@ -1,0 +1,584 @@
+{
+  "checked_module_source_scope_reported": "Parent reports an Astra9 modeled minimal predicate admitting nullable exact-extern roots only; two new static no-I/O rejection tests are registered for subsequent qualification. Those source/model facts do not establish native behavior or a v12 pass.",
+  "continued_native_regression_passes": [
+    {
+      "checkpoint": "v12",
+      "profile": "offset-mvcc",
+      "scope": "actual native pass for executed v12 binary; post-compile source fixes remain unqualified",
+      "status": "ok",
+      "test": "runtime::vm::memory::tmemory::recovery::scan_oracle_tests::scan_oracle_real_file_ordinary_histories"
+    },
+    {
+      "checkpoint": "v12",
+      "profile": "offset-mvcc",
+      "scope": "actual native pass for executed v12 binary; post-compile source fixes remain unqualified",
+      "status": "ok",
+      "test": "runtime::vm::memory::tmemory::recovery::selection_tests::selection_newer_ordinary_skips_missing_obsolete_copy_destination"
+    },
+    {
+      "checkpoint": "v12",
+      "profile": "offset-mvcc",
+      "scope": "actual native pass for executed v12 binary; post-compile source fixes remain unqualified",
+      "status": "ok",
+      "test": "runtime::transaction::tests::transaction_external_scope_is_unwind_safe_for_dynamic_and_typed_calls"
+    },
+    {
+      "checkpoint": "v12",
+      "profile": "offset-mvcc",
+      "scope": "actual native pass for executed v12 binary; post-compile source fixes remain unqualified",
+      "status": "ok",
+      "test": "runtime::transaction::tests::mvcc_commit_fault_retained_terminal_freezes_staging_until_retry"
+    },
+    {
+      "checkpoint": "v12",
+      "profile": "offset-mvcc",
+      "scope": "actual native pass for executed v12 binary; post-compile source fixes remain unqualified",
+      "status": "ok",
+      "test": "runtime::transaction::tests::transaction_external_exact_global_is_a_real_gc_root::pglobal"
+    },
+    {
+      "checkpoint": "v12",
+      "profile": "offset-mvcc",
+      "scope": "actual native pass for executed v12 binary; post-compile source fixes remain unqualified",
+      "status": "ok",
+      "test": "runtime::transaction::tests::transaction_external_exact_global_is_a_real_gc_root::tglobal"
+    },
+    {
+      "checkpoint": "v12",
+      "profile": "offset-mvcc",
+      "scope": "actual native pass for executed v12 binary; post-compile source fixes remain unqualified",
+      "status": "ok",
+      "test": "runtime::vm::libcalls::commit_retry_tests::native_force_commit_retry_keeps_accepted_publication_and_lp_unchanged"
+    },
+    {
+      "checkpoint": "v12",
+      "profile": "offset-mvcc",
+      "scope": "actual native pass for executed v12 binary; post-compile source fixes remain unqualified",
+      "status": "ok",
+      "test": "runtime::vm::libcalls::commit_retry_tests::markerless_force_commit_retry_completes_without_creating_an_lp"
+    },
+    {
+      "checkpoint": "v12",
+      "profile": "offset-mvcc",
+      "scope": "actual native pass for executed v12 binary; post-compile source fixes remain unqualified",
+      "status": "ok",
+      "test": "runtime::vm::memory::tmemory::recovery::selection_tests::selection_missing_latest_copy_destination_errors_without_ordinary_fallback"
+    },
+    {
+      "checkpoint": "v12",
+      "profile": "offset-mvcc",
+      "scope": "actual native pass for executed v12 binary; post-compile source fixes remain unqualified",
+      "status": "ok",
+      "test": "runtime::transaction::state::unwind::tests::active_and_suspended_publication_outcomes_retain_exact_ownership"
+    },
+    {
+      "checkpoint": "v12",
+      "profile": "offset-mvcc",
+      "scope": "actual native pass for executed v12 binary; post-compile source fixes remain unqualified",
+      "status": "ok",
+      "test": "runtime::transaction::state::unwind::tests::cleanup_error_poison_blocks_begin_enter_restore_and_further_collection"
+    },
+    {
+      "checkpoint": "v12",
+      "profile": "offset-mvcc",
+      "scope": "actual native pass for executed v12 binary; post-compile source fixes remain unqualified",
+      "status": "ok",
+      "test": "runtime::transaction::state::unwind::tests::completed_entry_is_not_recreated_or_restored_into_tls"
+    },
+    {
+      "checkpoint": "v12",
+      "profile": "offset-mvcc",
+      "scope": "actual native pass for executed v12 binary; post-compile source fixes remain unqualified",
+      "status": "ok",
+      "test": "runtime::transaction::state::unwind::tests::foreign_store_tls_is_restored_without_touching_foreign_workspace"
+    },
+    {
+      "checkpoint": "v12",
+      "profile": "offset-mvcc",
+      "scope": "actual native pass for executed v12 binary; post-compile source fixes remain unqualified",
+      "status": "ok",
+      "test": "runtime::transaction::state::unwind::tests::global_terminal_recovery_and_shared_cleanup_holds_are_not_aborted"
+    },
+    {
+      "checkpoint": "v12",
+      "profile": "offset-mvcc",
+      "scope": "actual native pass for executed v12 binary; post-compile source fixes remain unqualified",
+      "status": "ok",
+      "test": "runtime::transaction::state::unwind::tests::nested_checkpoints_preserve_old_a_b_and_clean_only_their_new_children"
+    },
+    {
+      "checkpoint": "v12",
+      "profile": "offset-mvcc",
+      "scope": "actual native pass for executed v12 binary; post-compile source fixes remain unqualified",
+      "status": "ok",
+      "test": "runtime::transaction::state::unwind::tests::outer_unwind_cleans_new_active_and_suspended_allocations"
+    },
+    {
+      "checkpoint": "v12",
+      "profile": "offset-mvcc",
+      "scope": "actual native pass for executed v12 binary; post-compile source fixes remain unqualified",
+      "status": "ok",
+      "test": "runtime::transaction::state::unwind::tests::retained_and_temporarily_taken_mvcc_terminals_keep_allocations_and_snapshots"
+    }
+  ],
+  "executed_source_manifest": null,
+  "failure_kind_counts": {
+    "CheckedModule storage setup rejects the module before root-capability oracles": 3,
+    "old raw bridge-history fixture conflicts with canonical MVCC SelectedExtern identity": 1,
+    "typed function fixture expects nonnullable extern result but module returns nullable extern": 3
+  },
+  "failures_v12": [
+    {
+      "current_source_verification": "pending; subsequent source correction is not a native pass",
+      "evidence": {
+        "artifact": "raw/v12-failures.json.gz",
+        "log": "raw/offset-mvcc-v12.log.gz",
+        "zero_based_index": 0
+      },
+      "failure_body_sha256": "1dcbed465e5fc9c495ce6906f8ec27393912c50f2f08dbb02ba57852d12b1466",
+      "failure_kind": "CheckedModule storage setup rejects the module before root-capability oracles",
+      "observed_native_status": "FAILED in offset+MVCC v12",
+      "owner": "Carver (tests) / Boyle (CheckedModule predicate)",
+      "owner_basis": "parent explicitly confirmed current v12 routing",
+      "repair_status": "parent reports minimal nullable exact-extern admission predicate corrected under Astra9; native verification pending",
+      "test": "runtime::transaction::durable_gc_integration_tests::native_extern_root_tests::native_persistent_object_extern_wrapper_reads_real_object_after_gc_and_cold_reopen"
+    },
+    {
+      "current_source_verification": "pending; subsequent source correction is not a native pass",
+      "evidence": {
+        "artifact": "raw/v12-failures.json.gz",
+        "log": "raw/offset-mvcc-v12.log.gz",
+        "zero_based_index": 1
+      },
+      "failure_body_sha256": "1dcbed465e5fc9c495ce6906f8ec27393912c50f2f08dbb02ba57852d12b1466",
+      "failure_kind": "CheckedModule storage setup rejects the module before root-capability oracles",
+      "observed_native_status": "FAILED in offset+MVCC v12",
+      "owner": "Carver (tests) / Boyle (CheckedModule predicate)",
+      "owner_basis": "parent explicitly confirmed current v12 routing",
+      "repair_status": "parent reports minimal nullable exact-extern admission predicate corrected under Astra9; native verification pending",
+      "test": "runtime::transaction::durable_gc_integration_tests::native_extern_root_tests::native_persistent_plain_extern_rejection_preserves_mixed_transaction_and_cold_roots"
+    },
+    {
+      "current_source_verification": "pending; subsequent source correction is not a native pass",
+      "evidence": {
+        "artifact": "raw/v12-failures.json.gz",
+        "log": "raw/offset-mvcc-v12.log.gz",
+        "zero_based_index": 2
+      },
+      "failure_body_sha256": "1dcbed465e5fc9c495ce6906f8ec27393912c50f2f08dbb02ba57852d12b1466",
+      "failure_kind": "CheckedModule storage setup rejects the module before root-capability oracles",
+      "observed_native_status": "FAILED in offset+MVCC v12",
+      "owner": "Carver (tests) / Boyle (CheckedModule predicate)",
+      "owner_basis": "parent explicitly confirmed current v12 routing",
+      "repair_status": "parent reports minimal nullable exact-extern admission predicate corrected under Astra9; native verification pending",
+      "test": "runtime::transaction::durable_gc_integration_tests::native_extern_root_tests::native_persistent_wrapped_i31_rejection_preserves_mixed_transaction_and_cold_roots"
+    },
+    {
+      "current_source_verification": "pending; subsequent source correction is not a native pass",
+      "evidence": {
+        "artifact": "raw/v12-failures.json.gz",
+        "log": "raw/offset-mvcc-v12.log.gz",
+        "zero_based_index": 3
+      },
+      "failure_body_sha256": "49963a4577abe0ed123c77487304602de8917acd166c9a52b1ab07e6277fe455",
+      "failure_kind": "old raw bridge-history fixture conflicts with canonical MVCC SelectedExtern identity",
+      "observed_native_status": "FAILED in offset+MVCC v12",
+      "owner": "Parent",
+      "owner_basis": "parent explicitly confirmed current v12 routing",
+      "repair_status": "parent reports canonical SelectedExtern identity correction applied; native verification pending",
+      "test": "runtime::transaction::tests::direct_extern_history_pins_bridge_until_mvcc_snapshot_finishes"
+    },
+    {
+      "current_source_verification": "pending; subsequent source correction is not a native pass",
+      "evidence": {
+        "artifact": "raw/v12-failures.json.gz",
+        "log": "raw/offset-mvcc-v12.log.gz",
+        "zero_based_index": 4
+      },
+      "failure_body_sha256": "7e0ecc9af94c1127039a63fc58b209d2b2d33ca2b37e945761791f832eeb1488",
+      "failure_kind": "typed function fixture expects nonnullable extern result but module returns nullable extern",
+      "observed_native_status": "FAILED in offset+MVCC v12",
+      "owner": "Kepler",
+      "owner_basis": "parent explicitly confirmed current v12 routing",
+      "repair_status": "parent reports Option-valued function fixture correction applied; native verification pending",
+      "test": "runtime::vm::libcalls::portable_extern_tests::mvcc_any_global_extern_rebinds_identity_before_colliding_bridge_lookup"
+    },
+    {
+      "current_source_verification": "pending; subsequent source correction is not a native pass",
+      "evidence": {
+        "artifact": "raw/v12-failures.json.gz",
+        "log": "raw/offset-mvcc-v12.log.gz",
+        "zero_based_index": 5
+      },
+      "failure_body_sha256": "1cfd0cc5a4e9b4c9c1e949a7291cded64c0296f257f19af4a85444d87e1357e9",
+      "failure_kind": "typed function fixture expects nonnullable extern result but module returns nullable extern",
+      "observed_native_status": "FAILED in offset+MVCC v12",
+      "owner": "Kepler",
+      "owner_basis": "parent explicitly confirmed current v12 routing",
+      "repair_status": "parent reports Option-valued function fixture correction applied; native verification pending",
+      "test": "runtime::vm::libcalls::portable_extern_tests::mvcc_any_table_extern_rebinds_identity_before_colliding_bridge_lookup"
+    },
+    {
+      "current_source_verification": "pending; subsequent source correction is not a native pass",
+      "evidence": {
+        "artifact": "raw/v12-failures.json.gz",
+        "log": "raw/offset-mvcc-v12.log.gz",
+        "zero_based_index": 6
+      },
+      "failure_body_sha256": "e0aba7823edf880d05032ace5e0eabed67381007404edb6e3138dfcbba467c1a",
+      "failure_kind": "typed function fixture expects nonnullable extern result but module returns nullable extern",
+      "observed_native_status": "FAILED in offset+MVCC v12",
+      "owner": "Boyle",
+      "owner_basis": "parent explicitly confirmed current v12 routing",
+      "repair_status": "parent reports Option-valued function fixture correction applied; native verification pending",
+      "test": "runtime::vm::libcalls::staged_extern_tests::staged_exact_extern_globals_and_table_survive_two_native_collections"
+    }
+  ],
+  "latest_profile_evidence": {
+    "offset_mvcc": "v12:2484pass/7fail/25ignored/0filtered/37.69s; latest native result remains failed",
+    "offset_single": "v6:2320pass/5fail/23ignored; later source qualification pending",
+    "reference_table": "v7:2204pass/31fail/20ignored; later source qualification pending",
+    "table": "v5:2239pass/0fail/23ignored; earlier passing checkpoint",
+    "table_mvcc": "v8:2391pass/0fail/25ignored; passing source checkpoint"
+  },
+  "parent_source_status": "Parent reports all seven source corrections applied; v13 full offset+MVCC compiling now. Source freeze remains in force. No v13 result is claimed.",
+  "parser_validation": {
+    "parent_summary_and_seven_names_match_raw_json": true,
+    "path": "experiments/transaction-components/concurrent-gc/offset-pause-fix/native_qualify.py",
+    "sha256_observed_now": "9425a3278105aba83d3cb27bae09743345a6f494ced2ee0734df28f2647013eb"
+  },
+  "previous_v10_failures_actual_native_pass": [
+    {
+      "profile": "offset-mvcc",
+      "scope": "actual native exact-name pass in v12; no exclusions, no final source-freeze claim",
+      "test": "runtime::vm::memory::tmemory::recovery::scan_oracle_tests::scan_oracle_real_file_ordinary_histories",
+      "v10": "FAILED",
+      "v12": "ok"
+    },
+    {
+      "profile": "offset-mvcc",
+      "scope": "actual native exact-name pass in v12; no exclusions, no final source-freeze claim",
+      "test": "runtime::vm::memory::tmemory::recovery::selection_tests::selection_newer_ordinary_skips_missing_obsolete_copy_destination",
+      "v10": "FAILED",
+      "v12": "ok"
+    }
+  ],
+  "profile": "offset-mvcc",
+  "recorded_utc": "2026-11-11T10:55:30.258546+00:00",
+  "schema_version": 1,
+  "source_freeze_claim": false,
+  "status": "OPEN \u2014 latest offset+MVCC native v12 has seven failures; source repairs await v13 and final matrix",
+  "summary": {
+    "failed": 7,
+    "filtered_out": 0,
+    "ignored": 25,
+    "log_line": 3154,
+    "measured": 0,
+    "passed": 2484,
+    "result": "FAILED",
+    "seconds": 37.69
+  },
+  "v3_to_v12_exact_name_observations": [
+    {
+      "owner_at_v3": "Boyle",
+      "scope": "evolving test universe; absent/renamed names are not passes",
+      "test": "runtime::transaction::durable_gc_integration_tests::durable_gc_public_requires_checked_persistent_storage",
+      "v12_exact_name_observation": "ok",
+      "v3": "FAILED"
+    },
+    {
+      "owner_at_v3": "Sol",
+      "scope": "evolving test universe; absent/renamed names are not passes",
+      "test": "runtime::transaction::persist::gc_copy::tests::gc_copy_backend_relocation_replays_after_source_retired_and_reused",
+      "v12_exact_name_observation": "ok",
+      "v3": "FAILED"
+    },
+    {
+      "owner_at_v3": "Sol",
+      "scope": "evolving test universe; absent/renamed names are not passes",
+      "test": "runtime::transaction::persist::gc_retirement::tests::whole_dead_full_collection_reports_incomplete_while_pinned_then_completes",
+      "v12_exact_name_observation": "ok",
+      "v3": "FAILED"
+    },
+    {
+      "owner_at_v3": "Sol",
+      "scope": "evolving test universe; absent/renamed names are not passes",
+      "test": "runtime::transaction::persist::gc_retirement::tests::whole_dead_backend_failure_quarantines_exclusion_through_refresh_and_reuse",
+      "v12_exact_name_observation": "ok",
+      "v3": "FAILED"
+    },
+    {
+      "owner_at_v3": "Sol",
+      "scope": "evolving test universe; absent/renamed names are not passes",
+      "test": "runtime::transaction::persist::gc_retirement::tests::whole_dead_refused_writable_tail_releases_intent_and_authority_rejects_wrong_permit",
+      "v12_exact_name_observation": "ok",
+      "v3": "FAILED"
+    },
+    {
+      "owner_at_v3": "Sol",
+      "scope": "evolving test universe; absent/renamed names are not passes",
+      "test": "runtime::transaction::persist::gc_retirement::tests::whole_dead_standalone_pin_stalls_incremental_cursor_then_release_retires",
+      "v12_exact_name_observation": "ok",
+      "v3": "FAILED"
+    },
+    {
+      "owner_at_v3": "Sol",
+      "scope": "evolving test universe; absent/renamed names are not passes",
+      "test": "runtime::transaction::persist::gc_retirement::tests::whole_dead_two_files_same_local_extent_other_region_pin_does_not_block",
+      "v12_exact_name_observation": "ok",
+      "v3": "FAILED"
+    },
+    {
+      "owner_at_v3": "Darwin",
+      "scope": "evolving test universe; absent/renamed names are not passes",
+      "test": "runtime::transaction::persist::publication_binding::bootstrap_tests::bootstrap_selected_policy_accepts_two_successive_born_publications",
+      "v12_exact_name_observation": "ok",
+      "v3": "FAILED"
+    },
+    {
+      "owner_at_v3": "Darwin",
+      "scope": "evolving test universe; absent/renamed names are not passes",
+      "test": "runtime::transaction::persist::tests::file_backed_durable_log_selected_objects_validate_retired_chunk_reuse_after_reopen",
+      "v12_exact_name_observation": "ok",
+      "v3": "FAILED"
+    },
+    {
+      "owner_at_v3": "Darwin",
+      "scope": "evolving test universe; absent/renamed names are not passes",
+      "test": "runtime::transaction::persist::tests::gc_cleaner_preserves_null_roots_and_size_metadata_after_mapped_restart",
+      "v12_exact_name_observation": "ok",
+      "v3": "FAILED"
+    },
+    {
+      "owner_at_v3": "Darwin",
+      "scope": "evolving test universe; absent/renamed names are not passes",
+      "test": "runtime::transaction::persist::tests::gc_cleaner_reclaims_chunk_with_superseded_root_metadata",
+      "v12_exact_name_observation": "ok",
+      "v3": "FAILED"
+    },
+    {
+      "owner_at_v3": "Darwin",
+      "scope": "evolving test universe; absent/renamed names are not passes",
+      "test": "runtime::transaction::persist::tests::gc_dax_cleaner_preserves_null_root_metadata",
+      "v12_exact_name_observation": "ok",
+      "v3": "FAILED"
+    },
+    {
+      "owner_at_v3": "Darwin",
+      "scope": "evolving test universe; absent/renamed names are not passes",
+      "test": "runtime::transaction::persist::tests::gc_file_backed_mixed_log_survives_cleaning_and_mapped_restart",
+      "v12_exact_name_observation": "ok",
+      "v3": "FAILED"
+    },
+    {
+      "owner_at_v3": "Darwin",
+      "scope": "evolving test universe; absent/renamed names are not passes",
+      "test": "runtime::transaction::persist::tests::file_backed_recovery_handles_many_large_object_records_without_materializing_bytes",
+      "v12_exact_name_observation": "ok",
+      "v3": "FAILED"
+    },
+    {
+      "owner_at_v3": "Boyle",
+      "scope": "evolving test universe; absent/renamed names are not passes",
+      "test": "runtime::transaction::state::retained_closing::tests::native_seams::closing_restart_preserves_partial_storage_gather_ids_and_live_cursor",
+      "v12_exact_name_observation": "ok",
+      "v3": "FAILED"
+    },
+    {
+      "owner_at_v3": "Parent",
+      "scope": "evolving test universe; absent/renamed names are not passes",
+      "test": "runtime::transaction::tests::file_backed_object_layout_recovery::file_backed_persistent_gc_retires_whole_dead_object_chunk",
+      "v12_exact_name_observation": "ok",
+      "v3": "FAILED"
+    },
+    {
+      "owner_at_v3": "Boyle / Astra",
+      "scope": "evolving test universe; absent/renamed names are not passes",
+      "test": "runtime::transaction::tests::mvcc_commit_fault_retained_terminal_freezes_staging_until_retry",
+      "v12_exact_name_observation": "ok",
+      "v3": "FAILED"
+    },
+    {
+      "owner_at_v3": "Parent",
+      "scope": "evolving test universe; absent/renamed names are not passes",
+      "test": "runtime::transaction::tests::mvcc_gc_policy_rebases_before_callback_and_sees_only_current_object_slots",
+      "v12_exact_name_observation": "ok",
+      "v3": "FAILED"
+    },
+    {
+      "owner_at_v3": "Parent",
+      "scope": "evolving test universe; absent/renamed names are not passes",
+      "test": "runtime::transaction::tests::mvcc_visibility_ttable_historical_gc_ref_becomes_usable_transaction_handle",
+      "v12_exact_name_observation": "ok",
+      "v3": "FAILED"
+    },
+    {
+      "owner_at_v3": "Boyle / Astra",
+      "scope": "evolving test universe; absent/renamed names are not passes",
+      "test": "runtime::transaction::tests::transaction_external_exact_global_is_a_real_gc_root::pglobal",
+      "v12_exact_name_observation": "ok",
+      "v3": "FAILED"
+    },
+    {
+      "owner_at_v3": "Boyle / Astra",
+      "scope": "evolving test universe; absent/renamed names are not passes",
+      "test": "runtime::transaction::tests::transaction_external_exact_global_is_a_real_gc_root::tglobal",
+      "v12_exact_name_observation": "ok",
+      "v3": "FAILED"
+    },
+    {
+      "owner_at_v3": "Parent",
+      "scope": "evolving test universe; absent/renamed names are not passes",
+      "test": "runtime::transaction::tests::transaction_external_global_write_uses_gc_barriers::tglobal",
+      "v12_exact_name_observation": "ok",
+      "v3": "FAILED"
+    },
+    {
+      "owner_at_v3": "Parent",
+      "scope": "evolving test universe; absent/renamed names are not passes",
+      "test": "runtime::transaction::tests::transaction_external_global_write_uses_gc_barriers::pglobal",
+      "v12_exact_name_observation": "ok",
+      "v3": "FAILED"
+    },
+    {
+      "owner_at_v3": "Parent / Astra",
+      "scope": "evolving test universe; absent/renamed names are not passes",
+      "test": "runtime::transaction::tests::transaction_external_scope_is_unwind_safe_for_dynamic_and_typed_calls",
+      "v12_exact_name_observation": "ok",
+      "v3": "FAILED"
+    },
+    {
+      "owner_at_v3": "Kepler",
+      "scope": "evolving test universe; absent/renamed names are not passes",
+      "test": "runtime::vm::libcalls::tests::object_value_abi_roundtrips_recovered_persistent_object_ref_without_gc_ref",
+      "v12_exact_name_observation": "ok",
+      "v3": "FAILED"
+    },
+    {
+      "owner_at_v3": "Kepler",
+      "scope": "evolving test universe; absent/renamed names are not passes",
+      "test": "runtime::vm::libcalls::tests::object_value_abi_roundtrips_transaction_handle_for_large_object_id",
+      "v12_exact_name_observation": "ok",
+      "v3": "FAILED"
+    },
+    {
+      "owner_at_v3": "Kepler",
+      "scope": "evolving test universe; absent/renamed names are not passes",
+      "test": "runtime::vm::memory::tmemory::block_region::control_reservation::tests::control_reservation_geometry_generation_exhaustion_cannot_wrap",
+      "v12_exact_name_observation": "ok",
+      "v3": "FAILED"
+    },
+    {
+      "owner_at_v3": "Darwin",
+      "scope": "evolving test universe; absent/renamed names are not passes",
+      "test": "runtime::vm::memory::tmemory::block_region::gc_retirement_recovery_tests::retirement_reopen_17_block_persisted_write_and_flush_cuts",
+      "v12_exact_name_observation": "ok",
+      "v3": "FAILED"
+    },
+    {
+      "owner_at_v3": "Darwin",
+      "scope": "evolving test universe; absent/renamed names are not passes",
+      "test": "runtime::vm::memory::tmemory::block_region::gc_retirement_recovery_tests::retirement_reopen_suffix_only_marker_repairs_before_rebuild",
+      "v12_exact_name_observation": "ok",
+      "v3": "FAILED"
+    },
+    {
+      "owner_at_v3": "Darwin",
+      "scope": "evolving test universe; absent/renamed names are not passes",
+      "test": "runtime::vm::memory::tmemory::block_region::gc_retirement_recovery_tests::retirement_repair_survives_second_crash_and_suffix_anchor",
+      "v12_exact_name_observation": "ok",
+      "v3": "FAILED"
+    },
+    {
+      "owner_at_v3": "Carver",
+      "scope": "evolving test universe; absent/renamed names are not passes",
+      "test": "runtime::vm::memory::tmemory::recovery::certificates::tests::certificate_group_recovery_has_no_producer_cap_and_checks_later_blocks_or_offset_selected_in_place",
+      "v12_exact_name_observation": "ok",
+      "v3": "FAILED"
+    },
+    {
+      "owner_at_v3": "Carver",
+      "scope": "evolving test universe; absent/renamed names are not passes",
+      "test": "runtime::vm::memory::tmemory::recovery::certificates::tests::certificates_file_backed_order_duplicates_multiblock_and_incomplete_tail_or_offset_selected_in_place",
+      "v12_exact_name_observation": "ok",
+      "v3": "FAILED"
+    },
+    {
+      "owner_at_v3": "Carver",
+      "scope": "evolving test universe; absent/renamed names are not passes",
+      "test": "runtime::vm::memory::tmemory::recovery::object_metadata::carried_tests::selected_recovery_joins_table_suffix_certificate_or_refuses_offset_relocation_suffix",
+      "v12_exact_name_observation": "ok",
+      "v3": "FAILED"
+    },
+    {
+      "owner_at_v3": "Carver",
+      "scope": "evolving test universe; absent/renamed names are not passes",
+      "test": "runtime::vm::memory::tmemory::recovery::paged_tests::relocation_chain_recovers_before_reading_retired_original_or_intermediate",
+      "v12_exact_name_observation": "not observed under exact name",
+      "v3": "FAILED"
+    },
+    {
+      "owner_at_v3": "Carver",
+      "scope": "evolving test universe; absent/renamed names are not passes",
+      "test": "runtime::vm::memory::tmemory::recovery::paged_tests::relocation_missing_final_destination_is_corruption_not_dead",
+      "v12_exact_name_observation": "not observed under exact name",
+      "v3": "FAILED"
+    },
+    {
+      "owner_at_v3": "Carver",
+      "scope": "evolving test universe; absent/renamed names are not passes",
+      "test": "runtime::vm::memory::tmemory::recovery::paged_tests::relocation_rejects_forged_origin_and_kind_before_destination_read",
+      "v12_exact_name_observation": "not observed under exact name",
+      "v3": "FAILED"
+    },
+    {
+      "owner_at_v3": "Carver",
+      "scope": "evolving test universe; absent/renamed names are not passes",
+      "test": "runtime::vm::memory::tmemory::recovery::object_metadata::tests::metadata_root_trace_merges_regions_or_refuses_offset_cross_region_and_traces_local_cycle",
+      "v12_exact_name_observation": "ok",
+      "v3": "FAILED"
+    },
+    {
+      "owner_at_v3": "Carver",
+      "scope": "evolving test universe; absent/renamed names are not passes",
+      "test": "runtime::vm::memory::tmemory::recovery::paged_tests::relocation_rejects_stale_expected_source_and_keeps_duplicate_policy",
+      "v12_exact_name_observation": "not observed under exact name",
+      "v3": "FAILED"
+    },
+    {
+      "owner_at_v3": "Carver",
+      "scope": "evolving test universe; absent/renamed names are not passes",
+      "test": "runtime::vm::memory::tmemory::recovery::scan_oracle_tests::scan_oracle_real_file_ordinary_histories",
+      "v12_exact_name_observation": "ok",
+      "v3": "FAILED"
+    },
+    {
+      "owner_at_v3": "Sol",
+      "scope": "evolving test universe; absent/renamed names are not passes",
+      "test": "runtime::vm::memory::tmemory::recovery::selection_tests::selection_missing_latest_copy_destination_errors_without_ordinary_fallback",
+      "v12_exact_name_observation": "ok",
+      "v3": "FAILED"
+    },
+    {
+      "owner_at_v3": "Sol",
+      "scope": "evolving test universe; absent/renamed names are not passes",
+      "test": "runtime::vm::memory::tmemory::recovery::selection_tests::selection_newer_ordinary_skips_missing_obsolete_copy_destination",
+      "v12_exact_name_observation": "ok",
+      "v3": "FAILED"
+    },
+    {
+      "owner_at_v3": "Carver",
+      "scope": "evolving test universe; absent/renamed names are not passes",
+      "test": "runtime::vm::memory::tmemory::recovery::tests::merged_recovered_regions_composite_mapped_source_reads_selected_winner_bytes",
+      "v12_exact_name_observation": "ok",
+      "v3": "FAILED"
+    },
+    {
+      "owner_at_v3": "Carver",
+      "scope": "evolving test universe; absent/renamed names are not passes",
+      "test": "runtime::vm::memory::tmemory::recovery::tests::merged_recovered_regions_defer_body_validation_until_root_materialization",
+      "v12_exact_name_observation": "not observed under exact name",
+      "v3": "FAILED"
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "status": "GO-for-scoped-implementation",
+  "matched": 14,
+  "report_sha256": "93371e717060dd18ab9ce33ea5ad4d91acd3d6f064799787dad525a65309bb8f",
+  "contract_sha256": "2cfa8e19ce78f070c61f95937fda93d85adfc1246e50d75d6b32ece1366ec4ca",
+  "safe_states": 77
+}

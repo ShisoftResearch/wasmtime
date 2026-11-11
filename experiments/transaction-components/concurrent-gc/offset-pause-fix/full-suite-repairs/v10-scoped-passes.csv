@@ -1,0 +1,16 @@
+test,status,profile,checkpoint,scope
+runtime::transaction::tests::transaction_external_scope_is_unwind_safe_for_dynamic_and_typed_calls,ok,offset-mvcc,v10,native pass for the v10 executed binary only; not final source-freeze/matrix qualification
+runtime::transaction::tests::mvcc_commit_fault_retained_terminal_freezes_staging_until_retry,ok,offset-mvcc,v10,native pass for the v10 executed binary only; not final source-freeze/matrix qualification
+runtime::transaction::tests::transaction_external_exact_global_is_a_real_gc_root::pglobal,ok,offset-mvcc,v10,native pass for the v10 executed binary only; not final source-freeze/matrix qualification
+runtime::transaction::tests::transaction_external_exact_global_is_a_real_gc_root::tglobal,ok,offset-mvcc,v10,native pass for the v10 executed binary only; not final source-freeze/matrix qualification
+runtime::vm::libcalls::commit_retry_tests::native_force_commit_retry_keeps_accepted_publication_and_lp_unchanged,ok,offset-mvcc,v10,native pass for the v10 executed binary only; not final source-freeze/matrix qualification
+runtime::vm::libcalls::commit_retry_tests::markerless_force_commit_retry_completes_without_creating_an_lp,ok,offset-mvcc,v10,native pass for the v10 executed binary only; not final source-freeze/matrix qualification
+runtime::vm::memory::tmemory::recovery::selection_tests::selection_missing_latest_copy_destination_errors_without_ordinary_fallback,ok,offset-mvcc,v10,native pass for the v10 executed binary only; not final source-freeze/matrix qualification
+runtime::transaction::state::unwind::tests::active_and_suspended_publication_outcomes_retain_exact_ownership,ok,offset-mvcc,v10,native pass for the v10 executed binary only; not final source-freeze/matrix qualification
+runtime::transaction::state::unwind::tests::cleanup_error_poison_blocks_begin_enter_restore_and_further_collection,ok,offset-mvcc,v10,native pass for the v10 executed binary only; not final source-freeze/matrix qualification
+runtime::transaction::state::unwind::tests::completed_entry_is_not_recreated_or_restored_into_tls,ok,offset-mvcc,v10,native pass for the v10 executed binary only; not final source-freeze/matrix qualification
+runtime::transaction::state::unwind::tests::foreign_store_tls_is_restored_without_touching_foreign_workspace,ok,offset-mvcc,v10,native pass for the v10 executed binary only; not final source-freeze/matrix qualification
+runtime::transaction::state::unwind::tests::global_terminal_recovery_and_shared_cleanup_holds_are_not_aborted,ok,offset-mvcc,v10,native pass for the v10 executed binary only; not final source-freeze/matrix qualification
+runtime::transaction::state::unwind::tests::nested_checkpoints_preserve_old_a_b_and_clean_only_their_new_children,ok,offset-mvcc,v10,native pass for the v10 executed binary only; not final source-freeze/matrix qualification
+runtime::transaction::state::unwind::tests::outer_unwind_cleans_new_active_and_suspended_allocations,ok,offset-mvcc,v10,native pass for the v10 executed binary only; not final source-freeze/matrix qualification
+runtime::transaction::state::unwind::tests::retained_and_temporarily_taken_mvcc_terminals_keep_allocations_and_snapshots,ok,offset-mvcc,v10,native pass for the v10 executed binary only; not final source-freeze/matrix qualification

@@ -1,0 +1,20 @@
+{
+  "status": "SOURCE-GO fixture repairs, native pending",
+  "hashes": {
+    "vm/libcalls/portable_extern_tests.rs": "2718e6f0e373614b43d205fd961ee37c83b415a904ad300752422f1eb83aff14",
+    "vm/libcalls/staged_extern_tests.rs": "4f507a6f9c3ea6abb50c7900530f9f69048f5a9bd506b35d35b3bcf9b85e99f1",
+    "transaction/durable_gc_integration_tests/native_extern_root_tests.rs": "335092c4cd76d5313d3315299a79496b4498a47c5f7f1d50175108da483b4ed8",
+    "transaction/tests.rs": "c4ee00c5d9a778fa1bcc695b429b1d8b501fd6d3faedf43a641115aaf724023c"
+  },
+  "changes": [
+    "Portable/staged nullable texterntref Rust binding uses Option and Some; WAT shared pglobal and value/decoy oracles unchanged",
+    "History uses actual registered SelectedExternRef durable identity 0x4558/197/BUILTIN_EXTERN, asserts raw Extern and same history equality/count1 then prune0",
+    "Two added table tests exercise static checked refusal only: no files, five attempted I/O counters zero, no persistent IDs; same Store/paths supported Node41 current/cold counterpart"
+  ],
+  "limits": [
+    "No public checked table recovery or runtime table leaf-guard coverage claimed",
+    "History source scope is named function; full transaction/tests.rs hash fingerprints concurrent parent-owned fixes without blanket approval",
+    "New nullable checked pglobal gate awaiting separately reviewed implementation",
+    "Native full matrix remains parent-owned"
+  ]
+}

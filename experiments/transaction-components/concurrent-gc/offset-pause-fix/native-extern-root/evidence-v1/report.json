@@ -1,0 +1,403 @@
+{
+  "matched": true,
+  "frozen_inputs_unchanged": true,
+  "checks": [
+    {
+      "name": "safe-native-plain-root",
+      "module": "NativeExternRoot.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "2",
+        "2",
+        "0"
+      ],
+      "depth": 2,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.5649280631914735,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/native-extern-root/evidence-v1/safe-native-plain-root/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/native-extern-root/evidence-v1/safe-native-plain-root/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/native-extern-root/evidence-v1/inputs/safe-native-plain-root.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/native-extern-root/evidence-v1/inputs/NativeExternRoot.tla"
+      ],
+      "log_sha256": "da1b3dc52edceac3ab6f876120a6bc4e8e1c3521fd085a368d5c7c9c4e7936b9"
+    },
+    {
+      "name": "safe-volatile-plain",
+      "module": "NativeExternRoot.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "5",
+        "5",
+        "0"
+      ],
+      "depth": 5,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.5648717125877738,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/native-extern-root/evidence-v1/safe-volatile-plain/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/native-extern-root/evidence-v1/safe-volatile-plain/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/native-extern-root/evidence-v1/inputs/safe-volatile-plain.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/native-extern-root/evidence-v1/inputs/NativeExternRoot.tla"
+      ],
+      "log_sha256": "180c4b684c07981dc60782533a46b3711abea7868ba3317c361541ec958055c6"
+    },
+    {
+      "name": "safe-native-object-wrapper",
+      "module": "NativeExternRoot.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "5",
+        "5",
+        "0"
+      ],
+      "depth": 5,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.5649293940514326,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/native-extern-root/evidence-v1/safe-native-object-wrapper/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/native-extern-root/evidence-v1/safe-native-object-wrapper/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/native-extern-root/evidence-v1/inputs/safe-native-object-wrapper.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/native-extern-root/evidence-v1/inputs/NativeExternRoot.tla"
+      ],
+      "log_sha256": "6e229375ddd5ccc09bcda35c7c04d6c771808d9b1ed98406b2b35279df486b42"
+    },
+    {
+      "name": "safe-native-nonpersistent",
+      "module": "NativeExternRoot.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "5",
+        "5",
+        "0"
+      ],
+      "depth": 5,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.5648746639490128,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/native-extern-root/evidence-v1/safe-native-nonpersistent/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/native-extern-root/evidence-v1/safe-native-nonpersistent/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/native-extern-root/evidence-v1/inputs/safe-native-nonpersistent.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/native-extern-root/evidence-v1/inputs/NativeExternRoot.tla"
+      ],
+      "log_sha256": "61a35e9139ee9614f82ba1b01514da7c259ce4174a957868adbea1c490d780aa"
+    },
+    {
+      "name": "fault-silent-null",
+      "module": "NativeExternRoot.tla",
+      "expect": "fail",
+      "invariant": "NoSilentNull",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "5",
+        "5",
+        "0"
+      ],
+      "depth": 5,
+      "violations": [
+        "NoSilentNull"
+      ],
+      "errors": [
+        "Invariant NoSilentNull is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Guard line 8, col 10 to line 11, col 37 of module NativeExternRoot",
+        "Install line 12, col 12 to line 15, col 29 of module NativeExternRoot",
+        "Publish line 16, col 12 to line 17, col 62 of module NativeExternRoot",
+        "Recover line 18, col 12 to line 19, col 36 of module NativeExternRoot"
+      ],
+      "seconds": 0.5648026429116726,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/native-extern-root/evidence-v1/fault-silent-null/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/native-extern-root/evidence-v1/fault-silent-null/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/native-extern-root/evidence-v1/inputs/fault-silent-null.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/native-extern-root/evidence-v1/inputs/NativeExternRoot.tla"
+      ],
+      "log_sha256": "01ab1786cb70383fdfb59bfc0662f93f49bdf71d8b9f6b4679733e4433307441"
+    },
+    {
+      "name": "fault-late-guard",
+      "module": "NativeExternRoot.tla",
+      "expect": "fail",
+      "invariant": "RefusalBeforeEffects",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "3",
+        "3",
+        "0"
+      ],
+      "depth": 3,
+      "violations": [
+        "RefusalBeforeEffects"
+      ],
+      "errors": [
+        "Invariant RefusalBeforeEffects is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Guard line 8, col 10 to line 11, col 37 of module NativeExternRoot",
+        "Install line 12, col 12 to line 15, col 29 of module NativeExternRoot"
+      ],
+      "seconds": 0.5647554229944944,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/native-extern-root/evidence-v1/fault-late-guard/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/native-extern-root/evidence-v1/fault-late-guard/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/native-extern-root/evidence-v1/inputs/fault-late-guard.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/native-extern-root/evidence-v1/inputs/NativeExternRoot.tla"
+      ],
+      "log_sha256": "42360272b1d111464b916cff124255216bfa740d85fa591b3108aa2ad06a3649"
+    },
+    {
+      "name": "witness-native-refusal",
+      "module": "NativeExternRoot.tla",
+      "expect": "fail",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "2",
+        "2",
+        "0"
+      ],
+      "depth": 2,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Guard line 8, col 10 to line 11, col 37 of module NativeExternRoot"
+      ],
+      "seconds": 0.5646795127540827,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/native-extern-root/evidence-v1/witness-native-refusal/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/native-extern-root/evidence-v1/witness-native-refusal/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/native-extern-root/evidence-v1/inputs/witness-native-refusal.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/native-extern-root/evidence-v1/inputs/NativeExternRoot.tla"
+      ],
+      "log_sha256": "9f264079a77ee88c5b3de640ef7c3ce0cb3216bb7746f9d9ecc675f75e05d8e9"
+    },
+    {
+      "name": "witness-volatile-positive",
+      "module": "NativeExternRoot.tla",
+      "expect": "fail",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "5",
+        "5",
+        "0"
+      ],
+      "depth": 5,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Guard line 8, col 10 to line 11, col 37 of module NativeExternRoot",
+        "Install line 12, col 12 to line 15, col 29 of module NativeExternRoot",
+        "Publish line 16, col 12 to line 17, col 62 of module NativeExternRoot",
+        "Recover line 18, col 12 to line 19, col 36 of module NativeExternRoot"
+      ],
+      "seconds": 0.564707713201642,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/native-extern-root/evidence-v1/witness-volatile-positive/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/native-extern-root/evidence-v1/witness-volatile-positive/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/native-extern-root/evidence-v1/inputs/witness-volatile-positive.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/native-extern-root/evidence-v1/inputs/NativeExternRoot.tla"
+      ],
+      "log_sha256": "97d09ebae3c65e424eb0ce8a25e205d67292b7a6464e8edda40b92c649a28ab9"
+    },
+    {
+      "name": "witness-object-positive",
+      "module": "NativeExternRoot.tla",
+      "expect": "fail",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "5",
+        "5",
+        "0"
+      ],
+      "depth": 5,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Guard line 8, col 10 to line 11, col 37 of module NativeExternRoot",
+        "Install line 12, col 12 to line 15, col 29 of module NativeExternRoot",
+        "Publish line 16, col 12 to line 17, col 62 of module NativeExternRoot",
+        "Recover line 18, col 12 to line 19, col 36 of module NativeExternRoot"
+      ],
+      "seconds": 0.5646477732807398,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/native-extern-root/evidence-v1/witness-object-positive/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/native-extern-root/evidence-v1/witness-object-positive/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/native-extern-root/evidence-v1/inputs/witness-object-positive.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/native-extern-root/evidence-v1/inputs/NativeExternRoot.tla"
+      ],
+      "log_sha256": "329b5f448b6d959c5c9ec62c95a6b005c935900098f89ed45563d0f01419369a"
+    }
+  ]
+}

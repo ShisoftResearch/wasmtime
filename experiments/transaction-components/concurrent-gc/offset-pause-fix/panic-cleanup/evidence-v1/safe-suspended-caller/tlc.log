@@ -1,0 +1,28 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 0 and seed 1 with 1 worker on 32 cores with 736MB heap and 64MB offheap memory [pid: 3586238] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v1/inputs/PanicCleanup.tla
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v1/safe-suspended-caller/tmp/Naturals.tla
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v1/safe-suspended-caller/tmp/FiniteSets.tla
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v1/safe-suspended-caller/tmp/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module PanicCleanup
+Semantic errors:
+
+*** Errors: 2
+
+line 10, col 24 to line 10, col 25 of module PanicCleanup
+
+Could not find declaration or definition of symbol '\o'.
+
+
+line 10, col 21 to line 10, col 28 of module PanicCleanup
+
+Couldn't resolve infix operator symbol `\o'.
+
+
+
+Starting... (2026-11-11 05:00:57)
+Error: Parsing or semantic analysis failed.
+Finished in 00s at (2026-11-11 05:00:57)

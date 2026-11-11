@@ -1,0 +1,22 @@
+{
+  "counts": {
+    "failed": 0,
+    "filtered_out": 0,
+    "ignored": 24,
+    "passed": 2369
+  },
+  "duration_scope": "The native suite encloses the completed test; this is not isolated per-test or GC pause time. No timed repeats required by parent.",
+  "large_root_case": "runtime::transaction::durable_gc_integration_tests::durable_gc_public_pages_large_root_snapshot_and_reopens",
+  "large_root_case_status": "actual ok",
+  "large_root_count": 8200,
+  "log_path": "/tmp/wasmtime-gc-full-suite-20261111-final-v3/logs/moving-reference.log",
+  "log_sha256": "e6c7ea9dc660d840fa80169873b01ba8cb1c214fe6ed3df9e22f8e7642de8474",
+  "matrix_status": "remaining profiles pending; no all12 pass claim",
+  "native_suite_seconds": 54.91,
+  "observed_duration_upper_bound_seconds": 54.91,
+  "profile": "moving-reference",
+  "runner_elapsed_seconds": 77.83900398761034,
+  "scope": "actual completed first-profile receipt only; read once by coordinator",
+  "source_unchanged": true,
+  "status": "passed"
+}

@@ -1,0 +1,28 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 0 and seed 1 with 1 worker on 32 cores with 736MB heap and 64MB offheap memory [pid: 3514566] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v1/inputs/StagedExtern.tla
+***Parse Error***
+
+  Precedence conflict between ops \land in block line 38, col 42 to line 38, col 43 of module StagedExtern and \lor.
+
+Residual stack trace follows:
+ExtendableExpr starting at line 38, column 45.
+ExtendableExpr starting at line 38, column 25.
+ExtendableExpr starting at line 38, column 17.
+Expression starting at line 38, column 17.
+ExtendableExpr starting at line 38, column 16.
+
+
+Fatal errors while parsing TLA+ spec in file StagedExtern
+
+tla2sany.semantic.AbortException
+*** Abort messages: 1
+
+In module StagedExtern
+
+Could not parse module StagedExtern from file StagedExtern.tla
+
+
+Starting... (2026-11-11 04:57:48)
+Error: Parsing or semantic analysis failed.
+Finished in 00s at (2026-11-11 04:57:48)

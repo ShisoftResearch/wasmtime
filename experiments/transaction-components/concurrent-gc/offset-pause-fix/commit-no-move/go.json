@@ -1,0 +1,19 @@
+{
+  "utc": "2026-11-11T09:27:42.825419+00:00",
+  "status": "GO abstract three-plan design; classifier/native source review still required",
+  "checks": 15,
+  "matched": true,
+  "safe_states_per_run": [
+    208,
+    162,
+    208,
+    64
+  ],
+  "artifacts": {
+    "GO.md": "6f6ac51a195195a7083d853c9d8a2276ccde53d0bc3d17d297616c98316ef274",
+    "CommitNoMove.tla": "0b8c9f4bfde2741e1a48a8e8c4c0f3a5b2e750073037bd59b044ce423a9149ba",
+    "checks.json": "78d14041707eabc3fd8c8f9531c832ef55867706afccbf109014d4ccc7d26d08",
+    "evidence-v1/freeze.json": "e0990cf0497192aac3bff60dd52471d47547433078110767cbe0f2c3d26e83d6",
+    "evidence-v1/report.json": "7e3cc1fd4c6e4877704b58fcc719caf0177263bf933407ef62f9cc23b57296d7"
+  }
+}

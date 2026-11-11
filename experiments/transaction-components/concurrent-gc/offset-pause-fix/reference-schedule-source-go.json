@@ -1,0 +1,9 @@
+{
+  "status": "SOURCE-GO-for-native-qualification",
+  "files": {
+    "store/transaction_gc_schedule/tests.rs": "e544a15554014e5f655f8ff7bc8fc750d6ba63e85af0815a0c00075580fe6d64",
+    "store/transaction_gc_schedule/pressure_tests.rs": "12af61f476a004c4e2cff752896b0b21166d847c024fb75aa2c324c459e892eb",
+    "store/transaction_gc_schedule/tests/reference_crash.rs": "65a60d6db89f0ec2a494958686751b25611884d568498f5ce5b69e1bda3ee269"
+  },
+  "scope": "common supported budgets preserve assertions; incremental partial-host-window cases own their feature; explicit synchronous zero-deferral/fullcompletion/rollingprobe/crashcoldreopen counterparts; subprocess ignored helper invoked explicitly"
+}

@@ -1,0 +1,62 @@
+{
+  "utc": "2026-11-11T09:12:16.328582+00:00",
+  "baseline_commit": "47b32b8a22",
+  "provenance": "Parent executed both native suites; this lane only read and classified saved logs.",
+  "inputs": {
+    "baseline": {
+      "path": "/tmp/gc-offset-pause-baseline-offset-mvcc-library.log",
+      "sha256": "abbdf33a9f9205b4ccdd60092af03b54219657d6b534f4770c5787a2cc2c41c1",
+      "archived": "baseline.log.gz",
+      "summary": "test result: FAILED. 2083 passed; 276 failed; 24 ignored; 0 measured; 0 filtered out; finished in 35.27s"
+    },
+    "current": {
+      "path": "/tmp/gc-offset-pause-library-offset-mvcc-wrapper.log",
+      "sha256": "7e529850be50053a29b032873e9cc32762d53c05b983da8ed8a59a913ba68ef2",
+      "archived": "current.log.gz",
+      "summary": "test result: FAILED. 2179 passed; 268 failed; 24 ignored; 0 measured; 0 filtered out; finished in 38.84s"
+    }
+  },
+  "baseline_failed": 276,
+  "current_failed": 268,
+  "common_failed": 266,
+  "new_failed": [
+    "runtime::vm::memory::tmemory::recovery::control::semantic::tests::selection::selected_semantic_closure_floor_namespace_and_obsolete_copy_conflicts_fail_all_budgets",
+    "runtime::vm::memory::tmemory::recovery::control::semantic::tests::selection::selected_semantic_closure_large_root_and_carried_origin_matches_legacy_all_budgets"
+  ],
+  "no_longer_failed": [
+    "runtime::transaction::state::control_capture::tests::exhaustive_capture_copies_ordinary_tail_and_reuses_host_prior_copy",
+    "runtime::transaction::state::control_capture::tests::forget::automatic_forget_after_actual_retirement_and_reuse_preserves_counts_and_cold_winner",
+    "runtime::transaction::state::control_capture::tests::forget_source_guard::automatic_forget_defers_live_current_copy_pin_without_failing_gc_completion",
+    "runtime::transaction::state::control_capture::tests::maintenance_first_use::maintenance_region_one_first_use_after_region_zero_capture_survives_cold_reopen",
+    "runtime::transaction::state::control_capture::tests::pipeline::control_copy_group_keeps_both_old_aliases_until_end_of_inventory_drain",
+    "runtime::transaction::state::control_capture::tests::pipeline::control_reuse_and_region_change_drain_copies_in_certificate_inventory_id_order",
+    "runtime::transaction::state::control_capture::tests::pipeline::real_full_capture_installs_then_cold_scan_keeps_only_durable_roots",
+    "runtime::transaction::state::control_capture::tests::resident_extent::region_one_live_leaf_and_recovered_composite_normalize_to_same_extent",
+    "runtime::transaction::state::control_capture::tests::reuse::two_large_current_certificates_reuse_across_captures_and_copy_only_updated_version",
+    "runtime::transaction::state::control_capture::tests::space::actual_state_capacity_refusal_is_zero_io_retains_cycle_and_cold_roots"
+  ],
+  "identical_first_cause_common": 260,
+  "changed_first_cause_common": [
+    "runtime::transaction::durable_gc_integration_tests::durable_gc_public_evacuates_mixed_chunk_preserving_alias_and_reopen",
+    "runtime::transaction::durable_gc_integration_tests::durable_gc_public_recovers_uncertain_relocation_without_changing_aliases",
+    "runtime::transaction::durable_gc_integration_tests::durable_gc_public_replays_entire_control_group_after_partial_alias_install",
+    "runtime::transaction::durable_gc_integration_tests::durable_gc_public_replays_entire_mixed_group_after_partial_alias_install",
+    "runtime::transaction::durable_gc_integration_tests::durable_gc_public_retries_unpublished_copy_without_changing_aliases",
+    "runtime::vm::memory::tmemory::block_region::control_reservation::tests::control_reservation_geometry_generation_exhaustion_cannot_wrap"
+  ],
+  "current_diagnostic_categories": {
+    "root encoding contract": 56,
+    "unbound direct publication": 60,
+    "requires individual diagnosis; not authorized for exclusion": 78,
+    "in-place certificate contract": 41,
+    "missing direct record flag": 22,
+    "single-region reservation contract": 5,
+    "unsupported table compaction": 6
+  },
+  "limits": [
+    "No new failure of a pre-existing test in these two executions is not a proof of no regression.",
+    "266 common failures remain failures; no blanket gating authorized.",
+    "Two new fixture corrections reported by parent/Carver; rerun results pending.",
+    "Ten missing failures are excluded table fixtures, not passing tests."
+  ]
+}

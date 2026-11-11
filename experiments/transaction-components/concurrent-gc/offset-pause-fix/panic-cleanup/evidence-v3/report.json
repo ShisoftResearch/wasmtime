@@ -1,0 +1,554 @@
+{
+  "matched": true,
+  "frozen_inputs_unchanged": true,
+  "checks": [
+    {
+      "name": "safe-empty",
+      "module": "PanicCleanup.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "1153",
+        "546",
+        "0"
+      ],
+      "depth": 10,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.6150811295956373,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v3/safe-empty/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v3/safe-empty/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v3/inputs/safe-empty.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v3/inputs/PanicCleanup.tla"
+      ],
+      "log_sha256": "9cec873980831bbf1c3f0eea43caeb8c6412fec9e95ca23603f1d5d62e8545b1"
+    },
+    {
+      "name": "safe-nested-active",
+      "module": "PanicCleanup.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "1082",
+        "499",
+        "0"
+      ],
+      "depth": 10,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.6152157606557012,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v3/safe-nested-active/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v3/safe-nested-active/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v3/inputs/safe-nested-active.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v3/inputs/PanicCleanup.tla"
+      ],
+      "log_sha256": "81bd1772c5b6345994043b33e937473db1706db953ae9631a67dfd691f4151c1"
+    },
+    {
+      "name": "safe-suspended-caller",
+      "module": "PanicCleanup.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "1038",
+        "464",
+        "0"
+      ],
+      "depth": 10,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.6150359716266394,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v3/safe-suspended-caller/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v3/safe-suspended-caller/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v3/inputs/safe-suspended-caller.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v3/inputs/PanicCleanup.tla"
+      ],
+      "log_sha256": "fbf45a698f69ae3cf7a3942a3e320a15c1a03a39318894722fb66d35a4b0ce36"
+    },
+    {
+      "name": "safe-entry-inactive-suspended",
+      "module": "PanicCleanup.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "1082",
+        "499",
+        "0"
+      ],
+      "depth": 10,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.6150827398523688,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v3/safe-entry-inactive-suspended/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v3/safe-entry-inactive-suspended/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v3/inputs/safe-entry-inactive-suspended.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v3/inputs/PanicCleanup.tla"
+      ],
+      "log_sha256": "fecd51c832c6436c81dd62bebb0cf95c4771fa3cf7a1d2f92ed0970f003486f2"
+    },
+    {
+      "name": "fault-abort-caller",
+      "module": "PanicCleanup.tla",
+      "expect": "fail",
+      "invariant": "CallerPreserved",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "40",
+        "27",
+        "19"
+      ],
+      "depth": 3,
+      "violations": [
+        "CallerPreserved"
+      ],
+      "errors": [
+        "Invariant CallerPreserved is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Panic line 23, col 10 to line 25, col 68 of module PanicCleanup",
+        "Clean line 27, col 10 to line 31, col 81 of module PanicCleanup"
+      ],
+      "seconds": 0.5648786155506968,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v3/fault-abort-caller/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v3/fault-abort-caller/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v3/inputs/fault-abort-caller.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v3/inputs/PanicCleanup.tla"
+      ],
+      "log_sha256": "5f08824701e786bc52c722199185f2ff3784d0942f577dd1d01305290774759d"
+    },
+    {
+      "name": "fault-abort-terminal",
+      "module": "PanicCleanup.tla",
+      "expect": "fail",
+      "invariant": "AuthorityPreserved",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "183",
+        "99",
+        "62"
+      ],
+      "depth": 5,
+      "violations": [
+        "AuthorityPreserved"
+      ],
+      "errors": [
+        "Invariant AuthorityPreserved is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Create line 13, col 11 to line 15, col 89 of module PanicCleanup",
+        "Protect line 19, col 12 to line 20, col 101 of module PanicCleanup",
+        "Panic line 23, col 10 to line 25, col 68 of module PanicCleanup",
+        "Clean line 27, col 10 to line 31, col 81 of module PanicCleanup"
+      ],
+      "seconds": 0.564553695730865,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v3/fault-abort-terminal/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v3/fault-abort-terminal/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v3/inputs/fault-abort-terminal.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v3/inputs/PanicCleanup.tla"
+      ],
+      "log_sha256": "098fadfe19beaafd6beaca5d536d7a2187eb2d353e1f0f72a5ee68cf313855d9"
+    },
+    {
+      "name": "fault-skipcleanup",
+      "module": "PanicCleanup.tla",
+      "expect": "fail",
+      "invariant": "OrdinaryGone",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "61",
+        "38",
+        "26"
+      ],
+      "depth": 4,
+      "violations": [
+        "OrdinaryGone"
+      ],
+      "errors": [
+        "Invariant OrdinaryGone is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Create line 13, col 11 to line 15, col 89 of module PanicCleanup",
+        "Panic line 23, col 10 to line 25, col 68 of module PanicCleanup",
+        "Finish line 32, col 11 to line 34, col 98 of module PanicCleanup"
+      ],
+      "seconds": 0.5647636754438281,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v3/fault-skipcleanup/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v3/fault-skipcleanup/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v3/inputs/fault-skipcleanup.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v3/inputs/PanicCleanup.tla"
+      ],
+      "log_sha256": "5e521589fc72e8f3c3ec8577d108e7d03a684e197b89507972ffa51873f75cf1"
+    },
+    {
+      "name": "fault-restore-terminal",
+      "module": "PanicCleanup.tla",
+      "expect": "fail",
+      "invariant": "ProtectedActive",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "253",
+        "129",
+        "75"
+      ],
+      "depth": 5,
+      "violations": [
+        "ProtectedActive"
+      ],
+      "errors": [
+        "Invariant ProtectedActive is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Create line 13, col 11 to line 15, col 89 of module PanicCleanup",
+        "Protect line 19, col 12 to line 20, col 101 of module PanicCleanup",
+        "Panic line 23, col 10 to line 25, col 68 of module PanicCleanup",
+        "Finish line 32, col 11 to line 34, col 98 of module PanicCleanup"
+      ],
+      "seconds": 0.6148494901135564,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v3/fault-restore-terminal/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v3/fault-restore-terminal/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v3/inputs/fault-restore-terminal.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v3/inputs/PanicCleanup.tla"
+      ],
+      "log_sha256": "29e7bb69088c686c0631e97cbe33c5074bb9d3697d7aae0690f49182f6bcd59b"
+    },
+    {
+      "name": "witness-reclaimed",
+      "module": "PanicCleanup.tla",
+      "expect": "fail",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "185",
+        "101",
+        "62"
+      ],
+      "depth": 5,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Create line 13, col 11 to line 15, col 89 of module PanicCleanup",
+        "Panic line 23, col 10 to line 25, col 68 of module PanicCleanup",
+        "Clean line 27, col 10 to line 31, col 81 of module PanicCleanup",
+        "Finish line 32, col 11 to line 34, col 98 of module PanicCleanup"
+      ],
+      "seconds": 0.5648045158013701,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v3/witness-reclaimed/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v3/witness-reclaimed/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v3/inputs/witness-reclaimed.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v3/inputs/PanicCleanup.tla"
+      ],
+      "log_sha256": "e186bf29b483a7b41786744580924d2f15ab0113c7ac343dd5b6e6c61a8d6b69"
+    },
+    {
+      "name": "witness-nested",
+      "module": "PanicCleanup.tla",
+      "expect": "fail",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "236",
+        "121",
+        "67"
+      ],
+      "depth": 5,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Create line 13, col 11 to line 15, col 89 of module PanicCleanup",
+        "Panic line 23, col 10 to line 25, col 68 of module PanicCleanup",
+        "Clean line 27, col 10 to line 31, col 81 of module PanicCleanup",
+        "Finish line 32, col 11 to line 34, col 98 of module PanicCleanup"
+      ],
+      "seconds": 0.5647360663861036,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v3/witness-nested/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v3/witness-nested/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v3/inputs/witness-nested.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v3/inputs/PanicCleanup.tla"
+      ],
+      "log_sha256": "497ac8305d71742775f99b3ea35c835bad281ced048a7292b3794c3a86731b78"
+    },
+    {
+      "name": "witness-protected",
+      "module": "PanicCleanup.tla",
+      "expect": "fail",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "183",
+        "99",
+        "62"
+      ],
+      "depth": 5,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Create line 13, col 11 to line 15, col 89 of module PanicCleanup",
+        "Protect line 19, col 12 to line 20, col 101 of module PanicCleanup",
+        "Panic line 23, col 10 to line 25, col 68 of module PanicCleanup",
+        "Finish line 32, col 11 to line 34, col 98 of module PanicCleanup"
+      ],
+      "seconds": 0.6147737102583051,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v3/witness-protected/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v3/witness-protected/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v3/inputs/witness-protected.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v3/inputs/PanicCleanup.tla"
+      ],
+      "log_sha256": "6be79ff16c950e9a9302c04b2341621c3eb4ceb1e8dc366ecbf60c46016e8b17"
+    },
+    {
+      "name": "fault-resurrect",
+      "module": "PanicCleanup.tla",
+      "expect": "fail",
+      "invariant": "NoResurrection",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "60",
+        "38",
+        "26"
+      ],
+      "depth": 4,
+      "violations": [
+        "NoResurrection"
+      ],
+      "errors": [
+        "Invariant NoResurrection is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "CompleteBeforePanic line 10, col 24 to line 12, col 89 of module PanicCleanup",
+        "Panic line 23, col 10 to line 25, col 68 of module PanicCleanup",
+        "Finish line 32, col 11 to line 34, col 98 of module PanicCleanup"
+      ],
+      "seconds": 0.6146180294454098,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v3/fault-resurrect/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v3/fault-resurrect/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v3/inputs/fault-resurrect.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v3/inputs/PanicCleanup.tla"
+      ],
+      "log_sha256": "d1afd381c568d51db6f9b6f0f3ea3bca3bf227b313fdd711479f5c03d1445e97"
+    }
+  ]
+}

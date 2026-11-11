@@ -1,0 +1,617 @@
+{
+  "matched": true,
+  "frozen_inputs_unchanged": true,
+  "checks": [
+    {
+      "name": "safe-False-global",
+      "module": "ExternSemanticABI.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "3",
+        "3",
+        "0"
+      ],
+      "depth": 3,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.5649710930883884,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/extern-semantic-abi/evidence-v1/safe-False-global/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/extern-semantic-abi/evidence-v1/safe-False-global/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/extern-semantic-abi/evidence-v1/inputs/safe-False-global.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/extern-semantic-abi/evidence-v1/inputs/ExternSemanticABI.tla"
+      ],
+      "log_sha256": "e0cd5fb2a3bbd8e4d5fb6829cf1e10701598e6d0d0f0d68e416ac109bfeec682"
+    },
+    {
+      "name": "safe-False-table",
+      "module": "ExternSemanticABI.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "3",
+        "3",
+        "0"
+      ],
+      "depth": 3,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.5648254528641701,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/extern-semantic-abi/evidence-v1/safe-False-table/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/extern-semantic-abi/evidence-v1/safe-False-table/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/extern-semantic-abi/evidence-v1/inputs/safe-False-table.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/extern-semantic-abi/evidence-v1/inputs/ExternSemanticABI.tla"
+      ],
+      "log_sha256": "f85de9c93f2c37a85d56e57b2f3fab793137f1cfdd1999db2ce25ed059346bf6"
+    },
+    {
+      "name": "safe-True-global",
+      "module": "ExternSemanticABI.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "3",
+        "3",
+        "0"
+      ],
+      "depth": 3,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.5646341731771827,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/extern-semantic-abi/evidence-v1/safe-True-global/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/extern-semantic-abi/evidence-v1/safe-True-global/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/extern-semantic-abi/evidence-v1/inputs/safe-True-global.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/extern-semantic-abi/evidence-v1/inputs/ExternSemanticABI.tla"
+      ],
+      "log_sha256": "52959cbbdbcf7cf73aa4ae6defe645001d7bd3fb5ed7f53015cbc3392dd95068"
+    },
+    {
+      "name": "safe-True-table",
+      "module": "ExternSemanticABI.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "3",
+        "3",
+        "0"
+      ],
+      "depth": 3,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.564649342559278,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/extern-semantic-abi/evidence-v1/safe-True-table/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/extern-semantic-abi/evidence-v1/safe-True-table/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/extern-semantic-abi/evidence-v1/inputs/safe-True-table.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/extern-semantic-abi/evidence-v1/inputs/ExternSemanticABI.tla"
+      ],
+      "log_sha256": "9fea1995c9255cabddb8cff3156663d2f3eb30870b293dd520eb42a69bc98b7f"
+    },
+    {
+      "name": "safe-source-unbound",
+      "module": "ExternSemanticABI.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "2",
+        "2",
+        "0"
+      ],
+      "depth": 2,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.5654206937178969,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/extern-semantic-abi/evidence-v1/safe-source-unbound/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/extern-semantic-abi/evidence-v1/safe-source-unbound/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/extern-semantic-abi/evidence-v1/inputs/safe-source-unbound.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/extern-semantic-abi/evidence-v1/inputs/ExternSemanticABI.tla"
+      ],
+      "log_sha256": "387e2852f56a6a8ce225b511a2118365dd6be2b7e4e82d6295e406ad055dac08"
+    },
+    {
+      "name": "safe-target-unbound",
+      "module": "ExternSemanticABI.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "3",
+        "3",
+        "0"
+      ],
+      "depth": 3,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.5652525136247277,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/extern-semantic-abi/evidence-v1/safe-target-unbound/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/extern-semantic-abi/evidence-v1/safe-target-unbound/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/extern-semantic-abi/evidence-v1/inputs/safe-target-unbound.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/extern-semantic-abi/evidence-v1/inputs/ExternSemanticABI.tla"
+      ],
+      "log_sha256": "557557f93ad817b3d088e72bd7eb56698321c5a9646adbff764bad76905f5b63"
+    },
+    {
+      "name": "fault-bridge-collision",
+      "module": "ExternSemanticABI.tla",
+      "expect": "fail",
+      "invariant": "IdentityCorrect",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "3",
+        "3",
+        "0"
+      ],
+      "depth": 3,
+      "violations": [
+        "IdentityCorrect"
+      ],
+      "errors": [
+        "Invariant IdentityCorrect is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Normalize line 9, col 14 to line 14, col 55 of module ExternSemanticABI",
+        "Materialize line 15, col 16 to line 20, col 45 of module ExternSemanticABI"
+      ],
+      "seconds": 0.5651126131415367,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/extern-semantic-abi/evidence-v1/fault-bridge-collision/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/extern-semantic-abi/evidence-v1/fault-bridge-collision/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/extern-semantic-abi/evidence-v1/inputs/fault-bridge-collision.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/extern-semantic-abi/evidence-v1/inputs/ExternSemanticABI.tla"
+      ],
+      "log_sha256": "a0ce75c85e8756c250affad3e7a44c2d598a774831ad0f72c009851b5e47e0da"
+    },
+    {
+      "name": "fault-local-history",
+      "module": "ExternSemanticABI.tla",
+      "expect": "fail",
+      "invariant": "NoLocalHistory",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "2",
+        "2",
+        "0"
+      ],
+      "depth": 2,
+      "violations": [
+        "NoLocalHistory"
+      ],
+      "errors": [
+        "Invariant NoLocalHistory is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Normalize line 9, col 14 to line 14, col 55 of module ExternSemanticABI"
+      ],
+      "seconds": 0.5649175634607673,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/extern-semantic-abi/evidence-v1/fault-local-history/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/extern-semantic-abi/evidence-v1/fault-local-history/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/extern-semantic-abi/evidence-v1/inputs/fault-local-history.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/extern-semantic-abi/evidence-v1/inputs/ExternSemanticABI.tla"
+      ],
+      "log_sha256": "37e56492ad3133d2237b588427b9185852a69aadde697ca2804369d98b66e9ed"
+    },
+    {
+      "name": "fault-any-width",
+      "module": "ExternSemanticABI.tla",
+      "expect": "fail",
+      "invariant": "PresentationCorrect",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "3",
+        "3",
+        "0"
+      ],
+      "depth": 3,
+      "violations": [
+        "PresentationCorrect"
+      ],
+      "errors": [
+        "Invariant PresentationCorrect is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Normalize line 9, col 14 to line 14, col 55 of module ExternSemanticABI",
+        "Materialize line 15, col 16 to line 20, col 45 of module ExternSemanticABI"
+      ],
+      "seconds": 0.5647883946076035,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/extern-semantic-abi/evidence-v1/fault-any-width/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/extern-semantic-abi/evidence-v1/fault-any-width/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/extern-semantic-abi/evidence-v1/inputs/fault-any-width.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/extern-semantic-abi/evidence-v1/inputs/ExternSemanticABI.tla"
+      ],
+      "log_sha256": "3a06207ce2ab5ee627ad952c9dc75b45375058a4e2413ce84cbba7153d5937fb"
+    },
+    {
+      "name": "fault-exact-width",
+      "module": "ExternSemanticABI.tla",
+      "expect": "fail",
+      "invariant": "PresentationCorrect",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "3",
+        "3",
+        "0"
+      ],
+      "depth": 3,
+      "violations": [
+        "PresentationCorrect"
+      ],
+      "errors": [
+        "Invariant PresentationCorrect is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Normalize line 9, col 14 to line 14, col 55 of module ExternSemanticABI",
+        "Materialize line 15, col 16 to line 20, col 45 of module ExternSemanticABI"
+      ],
+      "seconds": 0.5648104147985578,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/extern-semantic-abi/evidence-v1/fault-exact-width/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/extern-semantic-abi/evidence-v1/fault-exact-width/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/extern-semantic-abi/evidence-v1/inputs/fault-exact-width.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/extern-semantic-abi/evidence-v1/inputs/ExternSemanticABI.tla"
+      ],
+      "log_sha256": "8bfb2e383544cdf542ac2d207d71bb96de3421507f3fdc80343901080c2485d9"
+    },
+    {
+      "name": "fault-fake-binding",
+      "module": "ExternSemanticABI.tla",
+      "expect": "fail",
+      "invariant": "RegistrationStrict",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "3",
+        "3",
+        "0"
+      ],
+      "depth": 3,
+      "violations": [
+        "RegistrationStrict"
+      ],
+      "errors": [
+        "Invariant RegistrationStrict is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Normalize line 9, col 14 to line 14, col 55 of module ExternSemanticABI",
+        "Materialize line 15, col 16 to line 20, col 45 of module ExternSemanticABI"
+      ],
+      "seconds": 0.5648766728118062,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/extern-semantic-abi/evidence-v1/fault-fake-binding/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/extern-semantic-abi/evidence-v1/fault-fake-binding/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/extern-semantic-abi/evidence-v1/inputs/fault-fake-binding.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/extern-semantic-abi/evidence-v1/inputs/ExternSemanticABI.tla"
+      ],
+      "log_sha256": "f6f56f139af20e89ffb2793fb6bf04f52f4d5d7eae56f23f46661c3d938edda4"
+    },
+    {
+      "name": "witness-any-portable",
+      "module": "ExternSemanticABI.tla",
+      "expect": "fail",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "3",
+        "3",
+        "0"
+      ],
+      "depth": 3,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Normalize line 9, col 14 to line 14, col 55 of module ExternSemanticABI",
+        "Materialize line 15, col 16 to line 20, col 45 of module ExternSemanticABI"
+      ],
+      "seconds": 0.5648513939231634,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/extern-semantic-abi/evidence-v1/witness-any-portable/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/extern-semantic-abi/evidence-v1/witness-any-portable/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/extern-semantic-abi/evidence-v1/inputs/witness-any-portable.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/extern-semantic-abi/evidence-v1/inputs/ExternSemanticABI.tla"
+      ],
+      "log_sha256": "ffd12d57deacb1d41b96bd84e0c255551c607a7e2624c2d66222446e6e7de7bf"
+    },
+    {
+      "name": "witness-exact-portable",
+      "module": "ExternSemanticABI.tla",
+      "expect": "fail",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "3",
+        "3",
+        "0"
+      ],
+      "depth": 3,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Normalize line 9, col 14 to line 14, col 55 of module ExternSemanticABI",
+        "Materialize line 15, col 16 to line 20, col 45 of module ExternSemanticABI"
+      ],
+      "seconds": 0.5648789731785655,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/extern-semantic-abi/evidence-v1/witness-exact-portable/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/extern-semantic-abi/evidence-v1/witness-exact-portable/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/extern-semantic-abi/evidence-v1/inputs/witness-exact-portable.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/extern-semantic-abi/evidence-v1/inputs/ExternSemanticABI.tla"
+      ],
+      "log_sha256": "8140cd2ff3b1264bd97bb89c538414e6b2db39ddedac5d340c2d8edf07120673"
+    },
+    {
+      "name": "witness-missing-binding",
+      "module": "ExternSemanticABI.tla",
+      "expect": "fail",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "3",
+        "3",
+        "0"
+      ],
+      "depth": 3,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Normalize line 9, col 14 to line 14, col 55 of module ExternSemanticABI",
+        "Materialize line 15, col 16 to line 20, col 45 of module ExternSemanticABI"
+      ],
+      "seconds": 0.5648075323551893,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/extern-semantic-abi/evidence-v1/witness-missing-binding/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/extern-semantic-abi/evidence-v1/witness-missing-binding/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/extern-semantic-abi/evidence-v1/inputs/witness-missing-binding.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/extern-semantic-abi/evidence-v1/inputs/ExternSemanticABI.tla"
+      ],
+      "log_sha256": "968390759da2728360f1cca83a3f700519a47ca383d6f69732120e88d7679577"
+    }
+  ]
+}

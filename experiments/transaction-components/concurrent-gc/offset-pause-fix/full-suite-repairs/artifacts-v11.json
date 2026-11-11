@@ -1,0 +1,34 @@
+{
+  "artifacts": [
+    {
+      "artifact": "raw/offset-mvcc-v11.log.gz",
+      "command": null,
+      "executed_source_manifest": null,
+      "filesystem_mtime_ns": 1794393636455330637,
+      "gzip_bytes": 3937,
+      "gzip_mtime": 0,
+      "gzip_sha256": "dc042a55a9dee2dcd605a1cff715858d141c46906861ea2c5924d952b757a5a2",
+      "kind": "compile-attempt",
+      "mtime_scope": "filesystem observation only",
+      "original_path": "/tmp/gc-offset-pause-full-repair-offset-mvcc-v11.log",
+      "profile": "offset-mvcc",
+      "raw_bytes": 22626,
+      "raw_sha256": "16c1ee40e6700b91f6473c8dfa8f43f7a607d499e063b171ebff3481e3e88c5e",
+      "source_freeze_claim": false
+    }
+  ],
+  "compiler_error_count": 1,
+  "errors": [
+    {
+      "code": "E0308",
+      "message": "mismatched types"
+    }
+  ],
+  "recorded_utc": "2026-11-11T10:43:55.760172+00:00",
+  "repair_scope": "Parent reports native extern child fixture TransactionExternRef.get Rooted argument/API correction; source/model GO unchanged per parent. This archive makes no independent source qualification claim.",
+  "schema_version": 1,
+  "source_freeze_claim": false,
+  "status": "compile failed; parent reports fixture API type correction applied; v12 compiling, no native result claimed",
+  "test_failure_count": null,
+  "test_summary": null
+}

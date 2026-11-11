@@ -1,0 +1,540 @@
+{
+  "matched": false,
+  "frozen_inputs_unchanged": true,
+  "checks": [
+    {
+      "name": "safe-False-0",
+      "module": "CommitRetry.tla",
+      "expect": "pass",
+      "matched": false,
+      "returncode": 75,
+      "counts": [
+        "1",
+        "1",
+        "0"
+      ],
+      "depth": null,
+      "violations": [],
+      "errors": [
+        "TLC threw an unexpected exception.",
+        "The behavior up to this point is:",
+        "The error occurred when TLC was evaluating the nested"
+      ],
+      "trace": [
+        "Initial predicate"
+      ],
+      "seconds": 0.5650411387905478,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-retry/evidence-v1/safe-False-0/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-retry/evidence-v1/safe-False-0/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-retry/evidence-v1/inputs/safe-False-0.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-retry/evidence-v1/inputs/CommitRetry.tla"
+      ],
+      "log_sha256": "0d2e5963d871c50e5ce41952a917742bcff38684c8df910d39e27913df4bb6ed"
+    },
+    {
+      "name": "safe-False-1",
+      "module": "CommitRetry.tla",
+      "expect": "pass",
+      "matched": false,
+      "returncode": 75,
+      "counts": [
+        "3",
+        "2",
+        "1"
+      ],
+      "depth": 2,
+      "violations": [],
+      "errors": [
+        "Successor state is not completely specified by action Fail of the next-state relation. The following variables are not assigned: count, decision, effects, lp, refused, writes.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Fail line 22, col 9 to line 25, col 58 of module CommitRetry"
+      ],
+      "seconds": 0.5650894092395902,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-retry/evidence-v1/safe-False-1/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-retry/evidence-v1/safe-False-1/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-retry/evidence-v1/inputs/safe-False-1.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-retry/evidence-v1/inputs/CommitRetry.tla"
+      ],
+      "log_sha256": "eed2f1e03061d36cfca22e3c437555abfa4ce6f8f3699ea5aa7c5bdbc9145577"
+    },
+    {
+      "name": "safe-False-2",
+      "module": "CommitRetry.tla",
+      "expect": "pass",
+      "matched": false,
+      "returncode": 75,
+      "counts": [
+        "3",
+        "2",
+        "1"
+      ],
+      "depth": 2,
+      "violations": [],
+      "errors": [
+        "Successor state is not completely specified by action Fail of the next-state relation. The following variables are not assigned: count, decision, effects, lp, refused, writes.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Fail line 22, col 9 to line 25, col 58 of module CommitRetry"
+      ],
+      "seconds": 0.5651394184678793,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-retry/evidence-v1/safe-False-2/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-retry/evidence-v1/safe-False-2/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-retry/evidence-v1/inputs/safe-False-2.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-retry/evidence-v1/inputs/CommitRetry.tla"
+      ],
+      "log_sha256": "649bcb33647f80b4521143f99b612154d6119d3597486f64e7679bfa3f58721c"
+    },
+    {
+      "name": "safe-True-0",
+      "module": "CommitRetry.tla",
+      "expect": "pass",
+      "matched": false,
+      "returncode": 75,
+      "counts": [
+        "1",
+        "1",
+        "0"
+      ],
+      "depth": null,
+      "violations": [],
+      "errors": [
+        "TLC threw an unexpected exception.",
+        "The behavior up to this point is:",
+        "The error occurred when TLC was evaluating the nested"
+      ],
+      "trace": [
+        "Initial predicate"
+      ],
+      "seconds": 0.5652234498411417,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-retry/evidence-v1/safe-True-0/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-retry/evidence-v1/safe-True-0/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-retry/evidence-v1/inputs/safe-True-0.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-retry/evidence-v1/inputs/CommitRetry.tla"
+      ],
+      "log_sha256": "da2e574565bd0c4ad8e84bbc4757814590998671e267de44714caa6e05d03490"
+    },
+    {
+      "name": "safe-True-1",
+      "module": "CommitRetry.tla",
+      "expect": "pass",
+      "matched": false,
+      "returncode": 75,
+      "counts": [
+        "2",
+        "2",
+        "1"
+      ],
+      "depth": null,
+      "violations": [],
+      "errors": [
+        "TLC threw an unexpected exception.",
+        "The behavior up to this point is:",
+        "The error occurred when TLC was evaluating the nested"
+      ],
+      "trace": [
+        "Initial predicate"
+      ],
+      "seconds": 0.5649096695706248,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-retry/evidence-v1/safe-True-1/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-retry/evidence-v1/safe-True-1/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-retry/evidence-v1/inputs/safe-True-1.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-retry/evidence-v1/inputs/CommitRetry.tla"
+      ],
+      "log_sha256": "5f05f805976f765fbe10d2d5a4372d154ab92c5de2665228213fc9e3954aa6e4"
+    },
+    {
+      "name": "safe-True-2",
+      "module": "CommitRetry.tla",
+      "expect": "pass",
+      "matched": false,
+      "returncode": 75,
+      "counts": [
+        "2",
+        "2",
+        "1"
+      ],
+      "depth": null,
+      "violations": [],
+      "errors": [
+        "TLC threw an unexpected exception.",
+        "The behavior up to this point is:",
+        "The error occurred when TLC was evaluating the nested"
+      ],
+      "trace": [
+        "Initial predicate"
+      ],
+      "seconds": 0.5650581298395991,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-retry/evidence-v1/safe-True-2/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-retry/evidence-v1/safe-True-2/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-retry/evidence-v1/inputs/safe-True-2.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-retry/evidence-v1/inputs/CommitRetry.tla"
+      ],
+      "log_sha256": "7ca43b575cbfd45452e928583072f8baebd53a30763e572d0343b9b3481c704f"
+    },
+    {
+      "name": "fault-repeatlp",
+      "module": "CommitRetry.tla",
+      "expect": "fail",
+      "invariant": "NoDuplicate",
+      "matched": false,
+      "returncode": 75,
+      "counts": [
+        "2",
+        "2",
+        "1"
+      ],
+      "depth": null,
+      "violations": [],
+      "errors": [
+        "TLC threw an unexpected exception.",
+        "The behavior up to this point is:",
+        "The error occurred when TLC was evaluating the nested"
+      ],
+      "trace": [
+        "Initial predicate"
+      ],
+      "seconds": 0.56511071883142,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-retry/evidence-v1/fault-repeatlp/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-retry/evidence-v1/fault-repeatlp/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-retry/evidence-v1/inputs/fault-repeatlp.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-retry/evidence-v1/inputs/CommitRetry.tla"
+      ],
+      "log_sha256": "661fcc4b5a836d10ef119838acc8d1933f33f1d2b766fe73fc5eb9c5c59e5734"
+    },
+    {
+      "name": "fault-duplicate",
+      "module": "CommitRetry.tla",
+      "expect": "fail",
+      "invariant": "NoDuplicate",
+      "matched": false,
+      "returncode": 75,
+      "counts": [
+        "3",
+        "2",
+        "1"
+      ],
+      "depth": 2,
+      "violations": [],
+      "errors": [
+        "Successor state is not completely specified by action Fail of the next-state relation. The following variables are not assigned: count, decision, effects, lp, refused, writes.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Fail line 22, col 9 to line 25, col 58 of module CommitRetry"
+      ],
+      "seconds": 0.5648532388731837,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-retry/evidence-v1/fault-duplicate/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-retry/evidence-v1/fault-duplicate/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-retry/evidence-v1/inputs/fault-duplicate.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-retry/evidence-v1/inputs/CommitRetry.tla"
+      ],
+      "log_sha256": "0dd7c30ee809c2b4449f459f46ef12db66c3938c3b091a16418d68f5eb9ed6f4"
+    },
+    {
+      "name": "fault-dropguard",
+      "module": "CommitRetry.tla",
+      "expect": "fail",
+      "invariant": "GuardHeld",
+      "matched": false,
+      "returncode": 75,
+      "counts": [
+        "3",
+        "2",
+        "1"
+      ],
+      "depth": 2,
+      "violations": [],
+      "errors": [
+        "Successor state is not completely specified by action Fail of the next-state relation. The following variables are not assigned: count, decision, effects, lp, refused, writes.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Fail line 22, col 9 to line 25, col 58 of module CommitRetry"
+      ],
+      "seconds": 0.5649441704154015,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-retry/evidence-v1/fault-dropguard/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-retry/evidence-v1/fault-dropguard/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-retry/evidence-v1/inputs/fault-dropguard.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-retry/evidence-v1/inputs/CommitRetry.tla"
+      ],
+      "log_sha256": "0437dbc9ec99081494bdc8f79b06a69377a29fbc5a13c37db42caf6c0f3d92eb"
+    },
+    {
+      "name": "fault-rejectcomplete",
+      "module": "CommitRetry.tla",
+      "expect": "fail",
+      "invariant": "CompleteAccepted",
+      "matched": false,
+      "returncode": 75,
+      "counts": [
+        "2",
+        "2",
+        "1"
+      ],
+      "depth": null,
+      "violations": [],
+      "errors": [
+        "TLC threw an unexpected exception.",
+        "The behavior up to this point is:",
+        "The error occurred when TLC was evaluating the nested"
+      ],
+      "trace": [
+        "Initial predicate"
+      ],
+      "seconds": 0.564983669668436,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-retry/evidence-v1/fault-rejectcomplete/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-retry/evidence-v1/fault-rejectcomplete/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-retry/evidence-v1/inputs/fault-rejectcomplete.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-retry/evidence-v1/inputs/CommitRetry.tla"
+      ],
+      "log_sha256": "6525a5327a9926459a0f2d09489ba9cafb34a6da379b571f00298595f238e00e"
+    },
+    {
+      "name": "witness-False",
+      "module": "CommitRetry.tla",
+      "expect": "fail",
+      "invariant": "NotWitness",
+      "matched": false,
+      "returncode": 75,
+      "counts": [
+        "3",
+        "2",
+        "1"
+      ],
+      "depth": 2,
+      "violations": [],
+      "errors": [
+        "Successor state is not completely specified by action Fail of the next-state relation. The following variables are not assigned: count, decision, effects, lp, refused, writes.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Fail line 22, col 9 to line 25, col 58 of module CommitRetry"
+      ],
+      "seconds": 0.5647704191505909,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-retry/evidence-v1/witness-False/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-retry/evidence-v1/witness-False/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-retry/evidence-v1/inputs/witness-False.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-retry/evidence-v1/inputs/CommitRetry.tla"
+      ],
+      "log_sha256": "178b91b2c7245c18eee12e2d3682479e603952574cdf5eeb7e212750d9096aa8"
+    },
+    {
+      "name": "witness-True",
+      "module": "CommitRetry.tla",
+      "expect": "fail",
+      "invariant": "NotWitness",
+      "matched": false,
+      "returncode": 75,
+      "counts": [
+        "2",
+        "2",
+        "1"
+      ],
+      "depth": null,
+      "violations": [],
+      "errors": [
+        "TLC threw an unexpected exception.",
+        "The behavior up to this point is:",
+        "The error occurred when TLC was evaluating the nested"
+      ],
+      "trace": [
+        "Initial predicate"
+      ],
+      "seconds": 0.564767119474709,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-retry/evidence-v1/witness-True/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-retry/evidence-v1/witness-True/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-retry/evidence-v1/inputs/witness-True.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-retry/evidence-v1/inputs/CommitRetry.tla"
+      ],
+      "log_sha256": "676bc5b8540872ef2aaff11034da7c8be870b647e4399c7fecd8f1553a0c0c40"
+    }
+  ]
+}

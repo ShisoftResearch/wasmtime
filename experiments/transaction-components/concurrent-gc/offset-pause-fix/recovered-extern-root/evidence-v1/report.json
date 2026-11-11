@@ -1,0 +1,397 @@
+{
+  "matched": true,
+  "frozen_inputs_unchanged": true,
+  "checks": [
+    {
+      "name": "safe-False-0",
+      "module": "RecoveredRoot.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "3",
+        "3",
+        "0"
+      ],
+      "depth": 3,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.5649982234463096,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/recovered-extern-root/evidence-v1/safe-False-0/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/recovered-extern-root/evidence-v1/safe-False-0/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/recovered-extern-root/evidence-v1/inputs/safe-False-0.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/recovered-extern-root/evidence-v1/inputs/RecoveredRoot.tla"
+      ],
+      "log_sha256": "2bf4d334e1f39b9073ea828cfedc7981b14359bf37e9ca11d1541319ad9cfdab"
+    },
+    {
+      "name": "safe-False-42",
+      "module": "RecoveredRoot.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "3",
+        "3",
+        "0"
+      ],
+      "depth": 3,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.5647671530023217,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/recovered-extern-root/evidence-v1/safe-False-42/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/recovered-extern-root/evidence-v1/safe-False-42/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/recovered-extern-root/evidence-v1/inputs/safe-False-42.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/recovered-extern-root/evidence-v1/inputs/RecoveredRoot.tla"
+      ],
+      "log_sha256": "0a36f6b55301a1cc6d793a463accaf8891ca8507db933195c6efb26e98e28132"
+    },
+    {
+      "name": "safe-True-0",
+      "module": "RecoveredRoot.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "3",
+        "3",
+        "0"
+      ],
+      "depth": 3,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.5646403338760138,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/recovered-extern-root/evidence-v1/safe-True-0/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/recovered-extern-root/evidence-v1/safe-True-0/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/recovered-extern-root/evidence-v1/inputs/safe-True-0.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/recovered-extern-root/evidence-v1/inputs/RecoveredRoot.tla"
+      ],
+      "log_sha256": "71c69c6a26876f69849396703dd5859f5c0d730a6e7eac35de4c034531e2c8f1"
+    },
+    {
+      "name": "safe-True-42",
+      "module": "RecoveredRoot.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "3",
+        "3",
+        "0"
+      ],
+      "depth": 3,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.5646345438435674,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/recovered-extern-root/evidence-v1/safe-True-42/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/recovered-extern-root/evidence-v1/safe-True-42/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/recovered-extern-root/evidence-v1/inputs/safe-True-42.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/recovered-extern-root/evidence-v1/inputs/RecoveredRoot.tla"
+      ],
+      "log_sha256": "5a2cf1412d070dd3edcba71612a371be16a2ccc3609d5d4bc4a9ca3c3073ceb4"
+    },
+    {
+      "name": "fault-exact-type",
+      "module": "RecoveredRoot.tla",
+      "expect": "fail",
+      "invariant": "SupportedRecovery",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "3",
+        "3",
+        "0"
+      ],
+      "depth": 3,
+      "violations": [
+        "SupportedRecovery"
+      ],
+      "errors": [
+        "Invariant SupportedRecovery is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Materialize line 7, col 16 to line 10, col 33 of module RecoveredRoot",
+        "Install line 11, col 12 to line 13, col 37 of module RecoveredRoot"
+      ],
+      "seconds": 0.5646879132837057,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/recovered-extern-root/evidence-v1/fault-exact-type/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/recovered-extern-root/evidence-v1/fault-exact-type/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/recovered-extern-root/evidence-v1/inputs/fault-exact-type.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/recovered-extern-root/evidence-v1/inputs/RecoveredRoot.tla"
+      ],
+      "log_sha256": "28b9b6a34e25e63be55afdacf7cc6ede7711a5f60b6b60c5d57c3514ea2376ee"
+    },
+    {
+      "name": "fault-null-exact-type",
+      "module": "RecoveredRoot.tla",
+      "expect": "fail",
+      "invariant": "SupportedRecovery",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "3",
+        "3",
+        "0"
+      ],
+      "depth": 3,
+      "violations": [
+        "SupportedRecovery"
+      ],
+      "errors": [
+        "Invariant SupportedRecovery is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Materialize line 7, col 16 to line 10, col 33 of module RecoveredRoot",
+        "Install line 11, col 12 to line 13, col 37 of module RecoveredRoot"
+      ],
+      "seconds": 0.5647420426830649,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/recovered-extern-root/evidence-v1/fault-null-exact-type/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/recovered-extern-root/evidence-v1/fault-null-exact-type/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/recovered-extern-root/evidence-v1/inputs/fault-null-exact-type.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/recovered-extern-root/evidence-v1/inputs/RecoveredRoot.tla"
+      ],
+      "log_sha256": "a29db27e9410e633194165ea1f8f13e54ab22f53632d2585b5ae1a07d57d6469"
+    },
+    {
+      "name": "fault-lost-object",
+      "module": "RecoveredRoot.tla",
+      "expect": "fail",
+      "invariant": "ReferentPreserved",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "2",
+        "2",
+        "0"
+      ],
+      "depth": 2,
+      "violations": [
+        "ReferentPreserved"
+      ],
+      "errors": [
+        "Invariant ReferentPreserved is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Materialize line 7, col 16 to line 10, col 33 of module RecoveredRoot"
+      ],
+      "seconds": 0.5647951830178499,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/recovered-extern-root/evidence-v1/fault-lost-object/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/recovered-extern-root/evidence-v1/fault-lost-object/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/recovered-extern-root/evidence-v1/inputs/fault-lost-object.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/recovered-extern-root/evidence-v1/inputs/RecoveredRoot.tla"
+      ],
+      "log_sha256": "dabfd5f3e2ae1d736f524b8915e1d4974a1348a2da14c48b53a478708a0d2c74"
+    },
+    {
+      "name": "witness-object",
+      "module": "RecoveredRoot.tla",
+      "expect": "fail",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "3",
+        "3",
+        "0"
+      ],
+      "depth": 3,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Materialize line 7, col 16 to line 10, col 33 of module RecoveredRoot",
+        "Install line 11, col 12 to line 13, col 37 of module RecoveredRoot"
+      ],
+      "seconds": 0.5647318623960018,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/recovered-extern-root/evidence-v1/witness-object/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/recovered-extern-root/evidence-v1/witness-object/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/recovered-extern-root/evidence-v1/inputs/witness-object.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/recovered-extern-root/evidence-v1/inputs/RecoveredRoot.tla"
+      ],
+      "log_sha256": "23523b55db51ec3775962f4f1310485f48b9185648874ab8fcb700eb76675f02"
+    },
+    {
+      "name": "witness-null",
+      "module": "RecoveredRoot.tla",
+      "expect": "fail",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "3",
+        "3",
+        "0"
+      ],
+      "depth": 3,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Materialize line 7, col 16 to line 10, col 33 of module RecoveredRoot",
+        "Install line 11, col 12 to line 13, col 37 of module RecoveredRoot"
+      ],
+      "seconds": 0.5646509137004614,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/recovered-extern-root/evidence-v1/witness-null/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/recovered-extern-root/evidence-v1/witness-null/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/recovered-extern-root/evidence-v1/inputs/witness-null.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/recovered-extern-root/evidence-v1/inputs/RecoveredRoot.tla"
+      ],
+      "log_sha256": "da19cb087d49d613f0a51905acb8dbb1349f2846825de79bc9aa0c5a0de84aff"
+    }
+  ]
+}

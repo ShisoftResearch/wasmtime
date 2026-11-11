@@ -1,0 +1,11 @@
+{
+  "decision": "GO narrow nullable transactional Extern pglobal declaration admission",
+  "model_report": "evidence-v1/report.json",
+  "expected_outcomes": 9,
+  "matched": true,
+  "pre_patch_source": {
+    "crates/wasmtime/src/runtime/transaction/reopen.rs": "e6303dc83f5bcce3676b79bcdf4973f6e5fc6eb05d5174b0dff6e8b90568d743"
+  },
+  "native_qualification": "pending parent",
+  "scope": "CheckedModule::new predicate/diagnostic only; all other capability gates unchanged"
+}

@@ -1,0 +1,61 @@
+[
+  {
+    "name": "safe",
+    "module": "DirectAdapter.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "fault-multi",
+    "module": "DirectAdapter.tla",
+    "expect": "fail",
+    "invariant": "OnlySingle"
+  },
+  {
+    "name": "fault-early",
+    "module": "DirectAdapter.tla",
+    "expect": "fail",
+    "invariant": "OnlySingle"
+  },
+  {
+    "name": "fault-route",
+    "module": "DirectAdapter.tla",
+    "expect": "fail",
+    "invariant": "ExactForward"
+  },
+  {
+    "name": "fault-guard",
+    "module": "DirectAdapter.tla",
+    "expect": "fail",
+    "invariant": "ExactForward"
+  },
+  {
+    "name": "fault-native",
+    "module": "DirectAdapter.tla",
+    "expect": "fail",
+    "invariant": "NativePreserved"
+  },
+  {
+    "name": "witness-gc",
+    "module": "DirectAdapter.tla",
+    "expect": "fail",
+    "invariant": "NoGCWitness"
+  },
+  {
+    "name": "witness-write",
+    "module": "DirectAdapter.tla",
+    "expect": "fail",
+    "invariant": "NoWriteWitness"
+  },
+  {
+    "name": "witness-stale",
+    "module": "DirectAdapter.tla",
+    "expect": "fail",
+    "invariant": "NoGuardRefusalWitness"
+  },
+  {
+    "name": "witness-multi",
+    "module": "DirectAdapter.tla",
+    "expect": "fail",
+    "invariant": "NoMultiWitness"
+  }
+]

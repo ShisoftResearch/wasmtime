@@ -1,0 +1,52 @@
+[
+  {
+    "name": "safe-False-0",
+    "module": "RecoveredRoot.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "safe-False-42",
+    "module": "RecoveredRoot.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "safe-True-0",
+    "module": "RecoveredRoot.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "safe-True-42",
+    "module": "RecoveredRoot.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "fault-exact-type",
+    "module": "RecoveredRoot.tla",
+    "expect": "fail",
+    "invariant": "SupportedRecovery"
+  },
+  {
+    "name": "fault-null-exact-type",
+    "module": "RecoveredRoot.tla",
+    "expect": "fail",
+    "invariant": "SupportedRecovery"
+  },
+  {
+    "name": "fault-lost-object",
+    "module": "RecoveredRoot.tla",
+    "expect": "fail",
+    "invariant": "ReferentPreserved"
+  },
+  {
+    "name": "witness-object",
+    "module": "RecoveredRoot.tla",
+    "expect": "fail",
+    "invariant": "NotWitness"
+  },
+  {
+    "name": "witness-null",
+    "module": "RecoveredRoot.tla",
+    "expect": "fail",
+    "invariant": "NotWitness"
+  }
+]

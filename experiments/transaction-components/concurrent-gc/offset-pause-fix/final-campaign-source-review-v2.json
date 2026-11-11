@@ -1,0 +1,43 @@
+{
+  "status": "SOURCE GO updated campaign orchestration; native qualification separate",
+  "utc": "2026-11-11T08:55:54.725519+00:00",
+  "hashes": {
+    "experiments/transaction-components/gc-comparison/all_components_build.py": "fff8d9b4b4c22b40ada2df472794a58ea7afe51baf398d54e213cb71ecadae52",
+    "experiments/transaction-components/gc-comparison/remote_all_components.py": "92efed3c4e2f14d0697bd75b3fec5e07c7bb707742261035509d45a46f2d82b0",
+    "experiments/transaction-components/gc-comparison/remote_build_all.sh": "40cccbdf41630efa3596892ff633f9e0892a39ac003038ea48af1f28c492ed52",
+    "experiments/transaction-components/gc-comparison/component_matrix.py": "f940926bef80cd0a5518e92a9906e7d1ea12cacef8169ab9cb1faf2c8ee1d87d",
+    "experiments/transaction-components/gc-comparison/test_remote_all_components.py": "a2f1b88dab31482b9b447490634a49e9bddcc3186cd8b703528672d73b133821",
+    "experiments/transaction-components/gc-comparison/REMOTE-ALL-COMPONENTS.md": "280f3e107d801e39e18c2c58237448725a65a2e3081b9c2e12bd1e117a70fdce",
+    "experiments/transaction-components/gc-comparison/Cargo.toml": "eb6147b2858f492e83c49a6dae6d6356d3869ed22c1f157f1eefeacaef640034",
+    "experiments/transaction-components/gc-comparison/src/main.rs": "a63987ba62f2363ff536925b300aa73bc430dd5927875186409c91bfdd18a5bf",
+    "crates/wasmtime/src/runtime/transaction/collector.rs": "8127f0ac170f61ca39fd0535297a2e3312122d27aeb9e07fbfadcef3ef010bad",
+    "crates/wasmtime/src/runtime/transaction/benchmark/metrics.rs": "705c96b9c2901c72441f249e4e2ca38521e57b4614c777ebba664fe4bbf1ce44",
+    "crates/wasmtime/src/runtime/transaction/benchmark/runner.rs": "d91e38b4dd10207e40ebf10b1f892b05b7cbdc62e652dc5f28463fede64d1864",
+    "experiments/transaction-components/concurrent-gc/offset-pause-fix/FINAL-CAMPAIGN-SOURCE-REVIEW-V2.md": "65d7e3b368476cfbfddc2e5c7f3e2b916f8972955acadba95042b42324c813b3"
+  },
+  "supersedes_finding_in": "final-campaign-source-review.json",
+  "python_tests": {
+    "ran": 16,
+    "passed": 16,
+    "seconds": 0.165
+  },
+  "native_tests_run": false,
+  "remote_activity": false,
+  "runtime_edits": false,
+  "case_counts": {
+    "gc": 5040,
+    "gc_warmup": 336,
+    "gc_moving": 840,
+    "gc_moving_warmup": 56,
+    "cc": 2520,
+    "logging": 8,
+    "offset": 12,
+    "probes": 24,
+    "native_gap": 588,
+    "moving_gap": 56,
+    "pmem": 8
+  },
+  "build_jobs": 70,
+  "native_gc_builds": 42,
+  "executable_cases": 8836
+}

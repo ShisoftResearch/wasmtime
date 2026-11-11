@@ -1,0 +1,876 @@
+{
+  "matched": true,
+  "frozen_inputs_unchanged": true,
+  "checks": [
+    {
+      "name": "safe-ordinary",
+      "module": "StagedExtern.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "37",
+        "15",
+        "0"
+      ],
+      "depth": 7,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.5649649444967508,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/safe-ordinary/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/safe-ordinary/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/inputs/safe-ordinary.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/inputs/StagedExtern.tla"
+      ],
+      "log_sha256": "bf0b4acb4c91aa211172199f3942538747f5e4ccbf9f4dbe0f417d24f887b722"
+    },
+    {
+      "name": "safe-externalized",
+      "module": "StagedExtern.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "81",
+        "29",
+        "0"
+      ],
+      "depth": 8,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.5649127243086696,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/safe-externalized/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/safe-externalized/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/inputs/safe-externalized.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/inputs/StagedExtern.tla"
+      ],
+      "log_sha256": "0c8edccc24447b7ba869a12233b97a92b140e5daf754e4dadc898834b893a531"
+    },
+    {
+      "name": "safe-unregistered",
+      "module": "StagedExtern.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "21",
+        "10",
+        "0"
+      ],
+      "depth": 5,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.5648768935352564,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/safe-unregistered/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/safe-unregistered/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/inputs/safe-unregistered.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/inputs/StagedExtern.tla"
+      ],
+      "log_sha256": "c0ea83539f6172cf02bbb708ae8d9f3c37721cbf4261a24b58ff23de3af21556"
+    },
+    {
+      "name": "fault-raw-ordinary",
+      "module": "StagedExtern.tla",
+      "expect": "fail",
+      "invariant": "FreshReads",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "16",
+        "10",
+        "4"
+      ],
+      "depth": 4,
+      "violations": [
+        "FreshReads"
+      ],
+      "errors": [
+        "Invariant FreshReads is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Stage line 8, col 10 to line 9, col 93 of module StagedExtern",
+        "NativeMove line 18, col 15 to line 20, col 97 of module StagedExtern",
+        "Read line 27, col 9 to line 31, col 99 of module StagedExtern"
+      ],
+      "seconds": 0.5649250829592347,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/fault-raw-ordinary/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/fault-raw-ordinary/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/inputs/fault-raw-ordinary.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/inputs/StagedExtern.tla"
+      ],
+      "log_sha256": "cde9380a482146f52b14c3b907e0e105dc3c26a55e291df72b397183090a1d1f"
+    },
+    {
+      "name": "fault-raw-wrapper",
+      "module": "StagedExtern.tla",
+      "expect": "fail",
+      "invariant": "FreshReads",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "20",
+        "14",
+        "8"
+      ],
+      "depth": 4,
+      "violations": [
+        "FreshReads"
+      ],
+      "errors": [
+        "Invariant FreshReads is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Stage line 8, col 10 to line 9, col 93 of module StagedExtern",
+        "NativeMove line 18, col 15 to line 20, col 97 of module StagedExtern",
+        "Read line 27, col 9 to line 31, col 99 of module StagedExtern"
+      ],
+      "seconds": 0.5646524634212255,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/fault-raw-wrapper/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/fault-raw-wrapper/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/inputs/fault-raw-wrapper.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/inputs/StagedExtern.tla"
+      ],
+      "log_sha256": "04e83346048afbbfcecdf2284c350ad0ebd4f1fa342083b74270f61db43e713d"
+    },
+    {
+      "name": "fault-omit-inner",
+      "module": "StagedExtern.tla",
+      "expect": "fail",
+      "invariant": "InnerKept",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "6",
+        "6",
+        "3"
+      ],
+      "depth": 3,
+      "violations": [
+        "InnerKept"
+      ],
+      "errors": [
+        "Invariant InnerKept is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Stage line 8, col 10 to line 9, col 93 of module StagedExtern",
+        "InnerMove line 21, col 14 to line 23, col 91 of module StagedExtern"
+      ],
+      "seconds": 0.5645934734493494,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/fault-omit-inner/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/fault-omit-inner/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/inputs/fault-omit-inner.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/inputs/StagedExtern.tla"
+      ],
+      "log_sha256": "5c624d1602877c1a7c358206fcb5ee86e09e14295f7a008cf054e40950ae48ac"
+    },
+    {
+      "name": "fault-omit-visitor",
+      "module": "StagedExtern.tla",
+      "expect": "fail",
+      "invariant": "RootsKept",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "9",
+        "7",
+        "3"
+      ],
+      "depth": 4,
+      "violations": [
+        "RootsKept"
+      ],
+      "errors": [
+        "Invariant RootsKept is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Stage line 8, col 10 to line 9, col 93 of module StagedExtern",
+        "Suspend line 10, col 12 to line 11, col 112 of module StagedExtern",
+        "Prune line 24, col 10 to line 26, col 111 of module StagedExtern"
+      ],
+      "seconds": 0.5649512140080333,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/fault-omit-visitor/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/fault-omit-visitor/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/inputs/fault-omit-visitor.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/inputs/StagedExtern.tla"
+      ],
+      "log_sha256": "92a79832218a9d1395c4f2b701b18045a43afb062890836422f3bebc6fa2be06"
+    },
+    {
+      "name": "fault-identity",
+      "module": "StagedExtern.tla",
+      "expect": "fail",
+      "invariant": "IdentityGate",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "4",
+        "4",
+        "1"
+      ],
+      "depth": 3,
+      "violations": [
+        "IdentityGate"
+      ],
+      "errors": [
+        "Invariant IdentityGate is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Stage line 8, col 10 to line 9, col 93 of module StagedExtern",
+        "Prepare line 12, col 12 to line 15, col 103 of module StagedExtern"
+      ],
+      "seconds": 0.5648359144106507,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/fault-identity/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/fault-identity/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/inputs/fault-identity.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/inputs/StagedExtern.tla"
+      ],
+      "log_sha256": "401e5b779178a31c583b35d579fe775bfcf2641a15568c689b770f70a65d4e2c"
+    },
+    {
+      "name": "witness-ordinary-moved",
+      "module": "StagedExtern.tla",
+      "expect": "fail",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "31",
+        "14",
+        "2"
+      ],
+      "depth": 6,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Stage line 8, col 10 to line 9, col 93 of module StagedExtern",
+        "Prepare line 12, col 12 to line 15, col 103 of module StagedExtern",
+        "Install line 16, col 12 to line 17, col 112 of module StagedExtern",
+        "NativeMove line 18, col 15 to line 20, col 97 of module StagedExtern",
+        "Read line 27, col 9 to line 31, col 99 of module StagedExtern"
+      ],
+      "seconds": 0.5651894025504589,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/witness-ordinary-moved/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/witness-ordinary-moved/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/inputs/witness-ordinary-moved.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/inputs/StagedExtern.tla"
+      ],
+      "log_sha256": "a5d7e5fe3fa7ade7255a77b112563baae99701ed3c79992d9659e52769606cd1"
+    },
+    {
+      "name": "witness-wrapper-moved",
+      "module": "StagedExtern.tla",
+      "expect": "fail",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "56",
+        "23",
+        "6"
+      ],
+      "depth": 6,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Stage line 8, col 10 to line 9, col 93 of module StagedExtern",
+        "Prepare line 12, col 12 to line 15, col 103 of module StagedExtern",
+        "Install line 16, col 12 to line 17, col 112 of module StagedExtern",
+        "NativeMove line 18, col 15 to line 20, col 97 of module StagedExtern",
+        "Read line 27, col 9 to line 31, col 99 of module StagedExtern"
+      ],
+      "seconds": 0.5649144425988197,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/witness-wrapper-moved/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/witness-wrapper-moved/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/inputs/witness-wrapper-moved.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/inputs/StagedExtern.tla"
+      ],
+      "log_sha256": "f4d557f6c15e30ac1f69217ab248f270d15ccc5863c130d5993c89488e931998"
+    },
+    {
+      "name": "witness-refusal",
+      "module": "StagedExtern.tla",
+      "expect": "fail",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "4",
+        "4",
+        "1"
+      ],
+      "depth": 3,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Stage line 8, col 10 to line 9, col 93 of module StagedExtern",
+        "Prepare line 12, col 12 to line 15, col 103 of module StagedExtern"
+      ],
+      "seconds": 0.5651138238608837,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/witness-refusal/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/witness-refusal/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/inputs/witness-refusal.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/inputs/StagedExtern.tla"
+      ],
+      "log_sha256": "c53d468b92686fe6db9a0423375da08e3ded8a2122f58eb978fa658613355dec"
+    },
+    {
+      "name": "safe-owner",
+      "module": "ExternOwner.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "13",
+        "6",
+        "0"
+      ],
+      "depth": 4,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.5649527944624424,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/safe-owner/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/safe-owner/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/inputs/safe-owner.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/inputs/ExternOwner.tla"
+      ],
+      "log_sha256": "8e81f440276977a912bcc8822db0be811afba60ccf3bce81b9797d088275dec4"
+    },
+    {
+      "name": "fault-owner",
+      "module": "ExternOwner.tla",
+      "expect": "fail",
+      "invariant": "NoForeignAlias",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "5",
+        "4",
+        "1"
+      ],
+      "depth": 3,
+      "violations": [
+        "NoForeignAlias"
+      ],
+      "errors": [
+        "Invariant NoForeignAlias is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Switch line 7, col 11 to line 7, col 76 of module ExternOwner",
+        "Read line 8, col 9 to line 11, col 22 of module ExternOwner"
+      ],
+      "seconds": 0.5651270030066371,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/fault-owner/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/fault-owner/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/inputs/fault-owner.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/inputs/ExternOwner.tla"
+      ],
+      "log_sha256": "9e913779be8c200200e1d429677d3f8292c5f3055fa757046162ee1f8bdfa51d"
+    },
+    {
+      "name": "witness-foreign-owner",
+      "module": "ExternOwner.tla",
+      "expect": "fail",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "5",
+        "4",
+        "1"
+      ],
+      "depth": 3,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Switch line 7, col 11 to line 7, col 76 of module ExternOwner",
+        "Read line 8, col 9 to line 11, col 22 of module ExternOwner"
+      ],
+      "seconds": 0.5650295428931713,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/witness-foreign-owner/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/witness-foreign-owner/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/inputs/witness-foreign-owner.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/inputs/ExternOwner.tla"
+      ],
+      "log_sha256": "4fe032414ce3efc2106df8c120a7c9bb060003e68dda092f2dae9705007e8916"
+    },
+    {
+      "name": "witness-local-owner",
+      "module": "ExternOwner.tla",
+      "expect": "fail",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "3",
+        "3",
+        "1"
+      ],
+      "depth": 2,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Read line 8, col 9 to line 11, col 22 of module ExternOwner"
+      ],
+      "seconds": 0.5650426233187318,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/witness-local-owner/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/witness-local-owner/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/inputs/witness-local-owner.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/inputs/ExternOwner.tla"
+      ],
+      "log_sha256": "62ad6b687280194a72b71a728b53599adb638b201ffdcc913cca450717774735"
+    },
+    {
+      "name": "safe-history-heads",
+      "module": "ExternHistory.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "103",
+        "42",
+        "0"
+      ],
+      "depth": 7,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.5650014225393534,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/safe-history-heads/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/safe-history-heads/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/inputs/safe-history-heads.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/inputs/ExternHistory.tla"
+      ],
+      "log_sha256": "9e1d2f1a05b0c5999fa56f3efcf71a96f84655d68918c4f94a48e0eba7b0a413"
+    },
+    {
+      "name": "fault-omit-heads",
+      "module": "ExternHistory.tla",
+      "expect": "fail",
+      "invariant": "HeadRooted",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "6",
+        "5",
+        "3"
+      ],
+      "depth": 2,
+      "violations": [
+        "HeadRooted"
+      ],
+      "errors": [
+        "Invariant HeadRooted is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "PruneBridges line 13, col 17 to line 14, col 49 of module ExternHistory"
+      ],
+      "seconds": 0.5650715138763189,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/fault-omit-heads/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/fault-omit-heads/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/inputs/fault-omit-heads.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/inputs/ExternHistory.tla"
+      ],
+      "log_sha256": "663a7f97cfd957cb1aeb4edff2d0761fa552cd264b982e2d6a25732bc590ce61"
+    },
+    {
+      "name": "witness-head-retained",
+      "module": "ExternHistory.tla",
+      "expect": "fail",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "6",
+        "5",
+        "3"
+      ],
+      "depth": 2,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "PruneBridges line 13, col 17 to line 14, col 49 of module ExternHistory"
+      ],
+      "seconds": 0.5649425843730569,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/witness-head-retained/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/witness-head-retained/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/inputs/witness-head-retained.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/inputs/ExternHistory.tla"
+      ],
+      "log_sha256": "a2fca6c9fa33ad104ee07031f3cc0120245c1605b816235f7383caaaa1a763b1"
+    },
+    {
+      "name": "witness-history-reclaimed",
+      "module": "ExternHistory.tla",
+      "expect": "fail",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "48",
+        "27",
+        "11"
+      ],
+      "depth": 5,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Replace line 9, col 12 to line 10, col 33 of module ExternHistory",
+        "Clear line 11, col 10 to line 11, col 88 of module ExternHistory",
+        "PruneVersions line 12, col 18 to line 12, col 111 of module ExternHistory",
+        "PruneBridges line 13, col 17 to line 14, col 49 of module ExternHistory"
+      ],
+      "seconds": 0.5651227626949549,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/witness-history-reclaimed/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/witness-history-reclaimed/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/inputs/witness-history-reclaimed.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/staged-extern/evidence-v4/inputs/ExternHistory.tla"
+      ],
+      "log_sha256": "4bd42902d5b55a277af9728981ba670a07be5491d3b35288cce7749da53cd7db"
+    }
+  ]
+}

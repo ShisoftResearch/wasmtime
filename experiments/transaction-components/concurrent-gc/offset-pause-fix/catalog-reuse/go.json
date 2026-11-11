@@ -1,0 +1,10 @@
+{
+  "status": "MODEL GO; native implementation source review required",
+  "report": "evidence-v4/report.json",
+  "matched_expected_outcomes": 13,
+  "source_before": {
+    "crates/wasmtime/src/runtime/transaction/persist/direct_move_graph.rs": "80b8f2f611c0926200e9377de1fd05cc8dc29a71a48c9d03909f67e0288af4cb",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/semantic/direct_move.rs": "91149ba963fc0c45f97089c1b1b47be99cd3b24d2da6bba96a032c1c25ee40cc"
+  },
+  "api": "infallible immutable borrowed SemanticDigestBatch; lazy same Catalog::new; unchanged digest function; local pass only"
+}

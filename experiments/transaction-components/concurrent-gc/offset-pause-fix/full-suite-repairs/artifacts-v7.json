@@ -1,0 +1,113 @@
+{
+  "all_harness_summaries": [
+    {
+      "failed": 1,
+      "filtered_out": 2254,
+      "ignored": 0,
+      "log_line": 2734,
+      "measured": 0,
+      "passed": 0,
+      "result": "FAILED",
+      "seconds": 0.02
+    },
+    {
+      "failed": 1,
+      "filtered_out": 2254,
+      "ignored": 0,
+      "log_line": 2760,
+      "measured": 0,
+      "passed": 0,
+      "result": "FAILED",
+      "seconds": 0.01
+    },
+    {
+      "failed": 1,
+      "filtered_out": 2254,
+      "ignored": 0,
+      "log_line": 2789,
+      "measured": 0,
+      "passed": 0,
+      "result": "FAILED",
+      "seconds": 0.01
+    },
+    {
+      "failed": 1,
+      "filtered_out": 2254,
+      "ignored": 0,
+      "log_line": 2809,
+      "measured": 0,
+      "passed": 0,
+      "result": "FAILED",
+      "seconds": 0.01
+    },
+    {
+      "failed": 1,
+      "filtered_out": 2254,
+      "ignored": 0,
+      "log_line": 2835,
+      "measured": 0,
+      "passed": 0,
+      "result": "FAILED",
+      "seconds": 0.01
+    },
+    {
+      "failed": 31,
+      "filtered_out": 0,
+      "ignored": 20,
+      "log_line": 2907,
+      "measured": 0,
+      "passed": 2204,
+      "result": "FAILED",
+      "seconds": 32.38
+    }
+  ],
+  "artifacts": [
+    {
+      "artifact": "raw/reference-table-v7.log.gz",
+      "command": null,
+      "execution_source_manifest": null,
+      "filesystem_mtime_ns": 1794391495982086093,
+      "gzip_bytes": 48402,
+      "gzip_mtime": 0,
+      "gzip_sha256": "85240f023238e94bf33cd435d16a28621704076b7c6aeb7fa657415d73ad92d8",
+      "kind": "test-run",
+      "mtime_scope": "filesystem observation only",
+      "original_path": "/tmp/gc-offset-pause-full-repair-reference-table-v7.log",
+      "profile": "reference-table",
+      "raw_bytes": 307754,
+      "raw_sha256": "1cd74132dce561002d2a7c3e112b25c3971d590115ddcc36dcaf778e32b8f9c3",
+      "source_freeze_claim": false
+    },
+    {
+      "artifact": "raw/v7-reference-failures.json.gz",
+      "command": null,
+      "execution_source_manifest": null,
+      "filesystem_mtime_ns": 1794391541809281607,
+      "gzip_bytes": 1477,
+      "gzip_mtime": 0,
+      "gzip_sha256": "5c1b9a879a7ad0a034638c13b184c3235f3e59e5830e07da83dd4a1eb3540cdf",
+      "kind": "failure-extraction",
+      "mtime_scope": "filesystem observation only",
+      "original_path": "/tmp/gc-offset-pause-full-repair-v7-reference-failures.json",
+      "profile": "reference-table",
+      "raw_bytes": 9340,
+      "raw_sha256": "8a356299ab467bc4b77563e60b47f39adba856e6a35591d01e0f4b516a247655",
+      "source_freeze_claim": false
+    }
+  ],
+  "recorded_utc": "2026-11-11T10:17:23.905098+00:00",
+  "schema_version": 1,
+  "selected_parent_summary": {
+    "failed": 31,
+    "filtered_out": 0,
+    "ignored": 20,
+    "log_line": 2907,
+    "measured": 0,
+    "passed": 2204,
+    "result": "FAILED",
+    "seconds": 32.38
+  },
+  "selected_parent_summary_index": 5,
+  "source_freeze_claim": false,
+  "summary_selection": "LAST complete parent libtest summary, zero filtered-out; earlier filtered child summaries preserved"
+}

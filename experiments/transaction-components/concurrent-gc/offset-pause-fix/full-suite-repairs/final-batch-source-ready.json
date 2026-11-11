@@ -1,0 +1,163 @@
+{
+  "all11_final_source_files_sha256": {
+    "crates/wasmtime/src/runtime/store/transaction_direct_gc.rs": "1427eb5b0ff4b5a7c5d6f19cb35451280424b131c160938aa36300b1b2c517f1",
+    "crates/wasmtime/src/runtime/transaction/direct_gc.rs": "989be5aa2e7fcc983e3dfa61a00300b15ebd65afbab0e3147650b575b09171a4",
+    "crates/wasmtime/src/runtime/transaction/durable_gc_integration_tests.rs": "1a0dddcec500b307d15e1c845a144053bd82a8fa4b503f1360d29aa6fb6531fb",
+    "crates/wasmtime/src/runtime/transaction/durable_gc_integration_tests/interleaved.rs": "93c9e5fc81de4938a172412284005e781337ba79f7cba185ce207df75f12564a",
+    "crates/wasmtime/src/runtime/transaction/durable_gc_integration_tests/moving_epoch_report_regression.rs": "841dcb062cee91e17bef71a95a412043e84e36bf0328e0301815d2e200afd1ce",
+    "crates/wasmtime/src/runtime/transaction/durable_gc_integration_tests/pending_publication.rs": "ce14b3c9e9f753271c489e2962584631dd91499041dc80d844822be9440caa20",
+    "crates/wasmtime/src/runtime/transaction/persist/direct_move_graph.rs": "30c878806212fff9ef51f333e198bac9b3b2a20732037e6c4ea6333a2eae2be0",
+    "crates/wasmtime/src/runtime/transaction/persist_region_set.rs": "ce6e99091a356963914ea23cdcd6e8d1b2e578fb334306f1a1e542916afd3ea8",
+    "crates/wasmtime/src/runtime/transaction/state/control_capture/pipeline_tests.rs": "5796194bd32594327442f9b635f76b7e737cf403fd331d46ebe6ac0de60e34bd",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/capture_nonobjects/tests.rs": "a4b47b071e8e040d525296669f224d74d5523f07a6b8205da0ad9dd3e8af70d5",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/semantic/direct_move.rs": "40264e5f768591edf76c2569b39510aa8da4f8210cd34990ec8d9bdb83de06eb"
+  },
+  "all_model_log_hashes_verified": true,
+  "astra_consolidated_applied_source_receipt": {
+    "all_recorded_hashes_verified": true,
+    "path": "experiments/transaction-components/concurrent-gc/offset-pause-fix/moving-repair-batch-source-go-v3.json",
+    "scope": "Reviewed applied batch, including parent libcall dispatch; not whole-workspace fingerprint or all12 native pass",
+    "sha256": "b7b09f4cafd806cdaeea0233821c0203af420f159c2400ef6661e30d930f5351",
+    "source_file_count": 12,
+    "source_hashes": {
+      "crates/wasmtime/src/runtime/store/transaction_direct_gc.rs": "1427eb5b0ff4b5a7c5d6f19cb35451280424b131c160938aa36300b1b2c517f1",
+      "crates/wasmtime/src/runtime/transaction/direct_gc.rs": "989be5aa2e7fcc983e3dfa61a00300b15ebd65afbab0e3147650b575b09171a4",
+      "crates/wasmtime/src/runtime/transaction/durable_gc_integration_tests.rs": "1a0dddcec500b307d15e1c845a144053bd82a8fa4b503f1360d29aa6fb6531fb",
+      "crates/wasmtime/src/runtime/transaction/durable_gc_integration_tests/interleaved.rs": "93c9e5fc81de4938a172412284005e781337ba79f7cba185ce207df75f12564a",
+      "crates/wasmtime/src/runtime/transaction/durable_gc_integration_tests/moving_epoch_report_regression.rs": "841dcb062cee91e17bef71a95a412043e84e36bf0328e0301815d2e200afd1ce",
+      "crates/wasmtime/src/runtime/transaction/durable_gc_integration_tests/pending_publication.rs": "ce14b3c9e9f753271c489e2962584631dd91499041dc80d844822be9440caa20",
+      "crates/wasmtime/src/runtime/transaction/persist/direct_move_graph.rs": "30c878806212fff9ef51f333e198bac9b3b2a20732037e6c4ea6333a2eae2be0",
+      "crates/wasmtime/src/runtime/transaction/persist_region_set.rs": "ce6e99091a356963914ea23cdcd6e8d1b2e578fb334306f1a1e542916afd3ea8",
+      "crates/wasmtime/src/runtime/transaction/state/control_capture/pipeline_tests.rs": "5796194bd32594327442f9b635f76b7e737cf403fd331d46ebe6ac0de60e34bd",
+      "crates/wasmtime/src/runtime/vm/libcalls.rs": "45012049f10917d03fe9fa6f1bce5f68ccbc9bb1c410b0256fb1c745d00f84d0",
+      "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/capture_nonobjects/tests.rs": "a4b47b071e8e040d525296669f224d74d5523f07a6b8205da0ad9dd3e8af70d5",
+      "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/semantic/direct_move.rs": "40264e5f768591edf76c2569b39510aa8da4f8210cd34990ec8d9bdb83de06eb"
+    }
+  },
+  "final_matrix": {
+    "directory": "/tmp/wasmtime-gc-full-suite-20261111-final-v3",
+    "owner": "Parent launch/poll/diagnostics",
+    "progress": "/tmp/gc-full12-final-v3-progress.log",
+    "scope": "12full--lib profiles, no filters, moving-reference first",
+    "status": "parent launching/running; coordinator has not inferred any result"
+  },
+  "lanes": {
+    "Boyle": {
+      "all_final_hashes_match_worker_receipt": true,
+      "files": {
+        "crates/wasmtime/src/runtime/transaction/persist_region_set.rs": "ce6e99091a356963914ea23cdcd6e8d1b2e578fb334306f1a1e542916afd3ea8"
+      },
+      "model": "single-region-direct-adapter/go.json",
+      "scope": "three one-native-region direct reservation forwarding trait overrides",
+      "source_go": "Astra proposed-patch source GO; worker verified exact three-method delta and final applied hash; native pending",
+      "status": "SOURCE READY/FROZEN; native qualification pending"
+    },
+    "Carver": {
+      "all_final_hashes_match_worker_receipt": true,
+      "files": {
+        "crates/wasmtime/src/runtime/store/transaction_direct_gc.rs": "1427eb5b0ff4b5a7c5d6f19cb35451280424b131c160938aa36300b1b2c517f1",
+        "crates/wasmtime/src/runtime/transaction/direct_gc.rs": "989be5aa2e7fcc983e3dfa61a00300b15ebd65afbab0e3147650b575b09171a4",
+        "crates/wasmtime/src/runtime/transaction/durable_gc_integration_tests.rs": "1a0dddcec500b307d15e1c845a144053bd82a8fa4b503f1360d29aa6fb6531fb",
+        "crates/wasmtime/src/runtime/transaction/durable_gc_integration_tests/interleaved.rs": "93c9e5fc81de4938a172412284005e781337ba79f7cba185ce207df75f12564a",
+        "crates/wasmtime/src/runtime/transaction/durable_gc_integration_tests/moving_epoch_report_regression.rs": "841dcb062cee91e17bef71a95a412043e84e36bf0328e0301815d2e200afd1ce",
+        "crates/wasmtime/src/runtime/transaction/durable_gc_integration_tests/pending_publication.rs": "ce14b3c9e9f753271c489e2962584631dd91499041dc80d844822be9440caa20"
+      },
+      "model": "gc-report-epoch/go.json",
+      "scope": "public trace-cycle report epoch; strict two-cycle/authority/cold regression; pending adoption mutation; Reference capability fixtures",
+      "source_go": "Astra exact epoch/pending fixture source GO; worker source-ready/frozen; native pending",
+      "status": "SOURCE READY/FROZEN; native qualification pending"
+    },
+    "Darwin": {
+      "all_final_hashes_match_worker_receipt": true,
+      "files": {
+        "crates/wasmtime/src/runtime/transaction/state/control_capture/pipeline_tests.rs": "5796194bd32594327442f9b635f76b7e737cf403fd331d46ebe6ac0de60e34bd",
+        "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/capture_nonobjects/tests.rs": "a4b47b071e8e040d525296669f224d74d5523f07a6b8205da0ad9dd3e8af70d5"
+      },
+      "model": null,
+      "scope": "five selected-format moving fixture expectations and exact physical root slots",
+      "source_go": "Astra reviewed exact two test fixture patches; worker source-ready/frozen; no production semantic change; native pending",
+      "status": "SOURCE READY/FROZEN; native qualification pending"
+    },
+    "Kepler": {
+      "all_final_hashes_match_worker_receipt": true,
+      "files": {
+        "crates/wasmtime/src/runtime/transaction/persist/direct_move_graph.rs": "30c878806212fff9ef51f333e198bac9b3b2a20732037e6c4ea6333a2eae2be0",
+        "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/semantic/direct_move.rs": "40264e5f768591edf76c2569b39510aa8da4f8210cd34990ec8d9bdb83de06eb"
+      },
+      "model": "catalog-reuse/go.json",
+      "scope": "immutable lazy local SemanticDigestBatch catalog reuse",
+      "source_go": "Astra reviewed exact candidate patch and authorized apply; worker reports final source-ready/frozen; native pending",
+      "status": "SOURCE READY/FROZEN; native qualification pending"
+    }
+  },
+  "large_root_regression": {
+    "correctness_oracles": "complete collection, all8200 marked, actual file-backed reopen, exact first0/last8199 values",
+    "libtest_timing_verified_source": "/home/shisoft/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/test/src/cli.rs",
+    "max_duration_plan": "Use moving-first whole-profile elapsed only as a conservative upper bound; optional separate same-binary exact diagnostic --report-time may record per-test durations and maximum of repeated observations, with no timed assertion.",
+    "native_status": "pending actual v3",
+    "no_timing_threshold_assertion": true,
+    "roots": 8200,
+    "test": "runtime::transaction::durable_gc_integration_tests::durable_gc_public_pages_large_root_snapshot_and_reopens",
+    "timing_limits": "The full-profile elapsed includes compile/other tests and is not isolated GC pause time. Prior interrupted moving profile elapsed1318.8325709877536s is incomplete diagnostic, not completed baseline speedup evidence.",
+    "unchanged_root_count": true
+  },
+  "limits": [
+    "This is a subset source-readiness observation, not the parent whole-workspace input fingerprint or native test result.",
+    "All runtime/Cargo/oracle/qualifier/referenceprofile edits frozen by parent; coordinator performed only read/hash/model-log checks and wrote docs/evidence.",
+    "Model/source GO and Python85 do not establish native correctness or latency improvement."
+  ],
+  "models": [
+    {
+      "all_expected_outcomes_matched": true,
+      "compressed_tlc_logs_verified": 13,
+      "expected_outcomes": 13,
+      "go_path": "experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/go.json",
+      "go_sha256": "38397862a53429ef10d4ab0791029030a1b1e18dc01992a4eef30c1563f0be45",
+      "name": "catalog-reuse",
+      "native_status": "pending",
+      "report": "experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v4/report.json",
+      "report_sha256": "087466b7f4ff2275e2ccf30cbe56d9af994b323500fae6cb2c39df39f81539a2",
+      "source_review_status": "MODEL GO; native implementation source review required"
+    },
+    {
+      "all_expected_outcomes_matched": true,
+      "compressed_tlc_logs_verified": 10,
+      "expected_outcomes": 10,
+      "go_path": "experiments/transaction-components/concurrent-gc/offset-pause-fix/single-region-direct-adapter/go.json",
+      "go_sha256": "f88fc05916e857001d7a3d9be71e8fd1defa21f9bc508aa7ba16d6bab620094e",
+      "name": "single-region-direct-adapter",
+      "native_status": "pending",
+      "report": "experiments/transaction-components/concurrent-gc/offset-pause-fix/single-region-direct-adapter/evidence-v1/report.json",
+      "report_sha256": "896494a030259176c069c8da5bfcc8009317ddaf5b8a73cc2c63f298a8b56e66",
+      "source_review_status": "MODEL and proposed-patch SOURCE GO"
+    },
+    {
+      "all_expected_outcomes_matched": true,
+      "compressed_tlc_logs_verified": 7,
+      "expected_outcomes": 7,
+      "go_path": "experiments/transaction-components/concurrent-gc/offset-pause-fix/gc-report-epoch/go.json",
+      "go_sha256": "c35d8731179da6843786e5c1e7e867595e9462070bc3f9802ee609cf6b8f371e",
+      "name": "gc-report-epoch",
+      "native_status": "pending",
+      "report": "experiments/transaction-components/concurrent-gc/offset-pause-fix/gc-report-epoch/evidence-v1/report.json",
+      "report_sha256": "729e0be81b5e5650badf042f31f6bd686e9ce1ee8207571b7f6bf1e31b5feffb",
+      "source_review_status": "MODEL GO narrow reporting correction; implementation source review required"
+    }
+  ],
+  "observed_utc": "2026-11-11T11:49:51.705803+00:00",
+  "python_validation": {
+    "gc_comparison": 37,
+    "native_qualifier": 13,
+    "origin": "parent actual Python test receipts; not rerun by coordinator",
+    "scan_oracle": 35,
+    "scope": "Python-only, not a native pass",
+    "total": 85
+  },
+  "qualifier_sha256_unchanged": {
+    "experiments/transaction-components/concurrent-gc/offset-pause-fix/native_qualify.py": "6316d98200fd8e53718da28689f3e324fb310238cc2b17dd76129dc49f980cd7",
+    "experiments/transaction-components/concurrent-gc/offset-pause-fix/native_qualify_tests.py": "31b474bc10538cb526461bcc976f289deeebf0b34ddadc23e8eb5654a2b9f241"
+  },
+  "schema_version": 1,
+  "status": "SOURCE READY/FROZEN \u2014 all four implementation lanes; native outcomes pending",
+  "total_expected_model_outcomes_matched": 30
+}

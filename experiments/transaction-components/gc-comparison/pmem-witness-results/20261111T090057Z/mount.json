@@ -1,0 +1,11 @@
+{
+  "filesystems": [
+    {
+      "target": "/mnt/wasmtime-optane-gc",
+      "source": "/dev/pmem0",
+      "fstype": "xfs",
+      "options": "rw,relatime,attr2,dax=always,inode64,logbufs=8,logbsize=32k,noquota",
+      "uuid": "3c9eeb99-3f24-46f3-b5ef-9bb69d7315f0"
+    }
+  ]
+}

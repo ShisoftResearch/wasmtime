@@ -1,0 +1,49 @@
+{
+  "all_harness_summaries": [
+    {
+      "failed": 0,
+      "filtered_out": 0,
+      "ignored": 25,
+      "log_line": 3108,
+      "measured": 0,
+      "passed": 2493,
+      "result": "ok",
+      "seconds": 37.33
+    }
+  ],
+  "artifacts": [
+    {
+      "artifact": "raw/offset-mvcc-v13.log.gz",
+      "command": null,
+      "executed_source_manifest": null,
+      "filesystem_mtime_ns": 1794394530572773727,
+      "gzip_bytes": 53285,
+      "gzip_mtime": 0,
+      "gzip_sha256": "290707ec5e73932695f17be21744859187d3621c466d3d436bc1850078c5ffd7",
+      "kind": "test-run",
+      "mtime_scope": "filesystem observation only",
+      "original_path": "/tmp/gc-offset-pause-full-repair-offset-mvcc-v13.log",
+      "profile": "offset-mvcc",
+      "raw_bytes": 331287,
+      "raw_sha256": "5756d5d3331410f01ee9792cf5acb306637de6bcd01b52eaee362e2b9371a97a",
+      "source_freeze_claim": false
+    }
+  ],
+  "recorded_utc": "2026-11-11T11:01:09.566360+00:00",
+  "registered_test_counts": [
+    2518
+  ],
+  "schema_version": 1,
+  "selected_parent_summary": {
+    "failed": 0,
+    "filtered_out": 0,
+    "ignored": 25,
+    "log_line": 3108,
+    "measured": 0,
+    "passed": 2493,
+    "result": "ok",
+    "seconds": 37.33
+  },
+  "selected_parent_summary_index": 0,
+  "source_freeze_claim": false
+}

@@ -1,0 +1,70 @@
+[
+  {
+    "name": "safe-empty",
+    "module": "PanicCleanup.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "safe-nested-active",
+    "module": "PanicCleanup.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "safe-suspended-caller",
+    "module": "PanicCleanup.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "safe-entry-inactive-suspended",
+    "module": "PanicCleanup.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "fault-abort-caller",
+    "module": "PanicCleanup.tla",
+    "expect": "fail",
+    "invariant": "CallerPreserved"
+  },
+  {
+    "name": "fault-abort-terminal",
+    "module": "PanicCleanup.tla",
+    "expect": "fail",
+    "invariant": "AuthorityPreserved"
+  },
+  {
+    "name": "fault-skipcleanup",
+    "module": "PanicCleanup.tla",
+    "expect": "fail",
+    "invariant": "OrdinaryGone"
+  },
+  {
+    "name": "fault-restore-terminal",
+    "module": "PanicCleanup.tla",
+    "expect": "fail",
+    "invariant": "ProtectedActive"
+  },
+  {
+    "name": "witness-reclaimed",
+    "module": "PanicCleanup.tla",
+    "expect": "fail",
+    "invariant": "NotWitness"
+  },
+  {
+    "name": "witness-nested",
+    "module": "PanicCleanup.tla",
+    "expect": "fail",
+    "invariant": "NotWitness"
+  },
+  {
+    "name": "witness-protected",
+    "module": "PanicCleanup.tla",
+    "expect": "fail",
+    "invariant": "NotWitness"
+  },
+  {
+    "name": "fault-resurrect",
+    "module": "PanicCleanup.tla",
+    "expect": "fail",
+    "invariant": "NoResurrection"
+  }
+]

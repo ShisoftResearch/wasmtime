@@ -1,0 +1,14 @@
+{
+  "status": "SOURCE-GO-compile-fixture-and-doc-only-addendum",
+  "prior": "runtime-four-contracts-source-go-v11.json",
+  "reviewed_files": {
+    "values.rs": "f026790311c3e0ab1d9294984474acd652ee21bfa2e7bcaf257d76d0ed899631",
+    "transaction/durable_gc_integration_tests/native_extern_root_tests.rs": "4b620a2d09b6f42bc6f9cb4875cb5df5a071bbf35182576c2399107ff16ad90f"
+  },
+  "production_changes_since_v11_receipt": [],
+  "review": [
+    "native extern test Val::TransactionExternRef now receives external.get() Rooted handle of same registered reference; assertions/identity/fault scenario unchanged",
+    "new_durable docs correctly distinguish object-field durable identity from unsupported native standalone persistent-root extern leaves; volatile globals/tables remain supported"
+  ],
+  "native_status": "final qualifier pending; compile-only correction is not a test pass"
+}

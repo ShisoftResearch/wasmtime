@@ -1,0 +1,28 @@
+{
+  "status": "SCOPED-SOURCE-GO-v9-for-native-qualification",
+  "files": {
+    "vm/libcalls.rs": "4efb0cc51aa65ab545b4de1b4cba1a508cd57c0bef2b99bc0ad8e4440d139d0c",
+    "vm/libcalls/single_version_commit.rs": "21cef797c06ee5c61fcc2a9914fd49bc58e84cb71440b61b41dbb07ba104385d",
+    "transaction/state.rs": "b651256e7d079e3d9bf71f22fc86111146859758910e880dc809ed9b8319c66e",
+    "transaction/state/direct_refs.rs": "45b1f3d324637a4ea4bea399e0811da498ec81d197ed3ec34abc38724afaae18",
+    "transaction/promotion.rs": "b7c93c9467628bc3c21d8490bd395bfb5e745a3e44ebdbe1a5aa1a58711be9e9",
+    "transaction/mvcc/domains.rs": "fbda63733c67a7161e123dc5797c7b14a6c1ff6d7218cf05cef91cc30907a840",
+    "transaction/mvcc/coordinator.rs": "69fd766ce307fa29610d6f20a1c653769fa9f605bc39e7066bca378f40b23cec",
+    "transaction/mvcc/visibility.rs": "e21963e290ebeaf9ded3701ec0b5f0507e811da71500f65b84b63c1b648a535e",
+    "transaction/mvcc/version_chain.rs": "94724effde7616374c1d75cef5116e5aa0812f42123d5f0fdbab762ba91ca42d",
+    "store/direct_extern_roots.rs": "6e2aa781951ce32f78599f4542237c65c19715c2582bb2f21744441d06a5182a",
+    "store/transaction_stack_roots.rs": "58aeb8e756d15872a0bc8e1ca30e28198fd50edfb91175d852ada3f2cf0ad698"
+  },
+  "scope": [
+    "typedStorequalifiedsnapshot global/table materialization; owner checked before bridge refresh/dereference",
+    "wrapper and inner object reachability/offset visitors; ordinary semantic DurableExternIdentity remains strict",
+    "quiescent currentheads inventory under same coordinator visible timestamp lock, ownerfilter before decode; existing coord->domains order, no callbacks/epoch/rebase",
+    "commonpglobal preflight afterprivatepromotion and beforeplan/admission/undo/LP/currentinstallation, actualObjectId classification"
+  ],
+  "pending": [
+    "native regression execution and new explicit nativeGC/head-clear/owner-collision tests",
+    "ttable root capability preflight (16GO authorized not yet reviewedimplementation)",
+    "exactextern object-root cold recovery typed materialization; no coldreopen support claim until fixed",
+    "qualification across both addressing and both visibility profiles"
+  ]
+}

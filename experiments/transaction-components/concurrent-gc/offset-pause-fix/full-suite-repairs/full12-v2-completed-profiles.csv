@@ -1,0 +1,9 @@
+profile,status,exit_code,passed,failed,ignored,filtered_out,elapsed_seconds,source_unchanged,log
+all-offset-mvcc,passed,0,2493,0,25,0,37.68240151926875,True,raw/full12-final-v2/logs/all-offset-mvcc.log.gz
+all-table-mvcc,failed,101,2395,1,25,0,83.74616776779294,True,raw/full12-final-v2/logs/all-table-mvcc.log.gz
+all-offset,passed,0,2342,0,24,0,79.64535823184997,True,raw/full12-final-v2/logs/all-offset.log.gz
+all-table,failed,101,2252,1,24,0,79.78434672858566,True,raw/full12-final-v2/logs/all-table.log.gz
+reference-table,failed,101,2222,1,16,0,67.86747155804187,True,raw/full12-final-v2/logs/reference-table.log.gz
+reference-offset,failed,101,2309,3,17,0,62.290450991131365,True,raw/full12-final-v2/logs/reference-offset.log.gz
+reference-table-mvcc,failed,101,2367,1,17,0,95.34913404565305,True,raw/full12-final-v2/logs/reference-table-mvcc.log.gz
+reference-offset-mvcc,failed,101,2462,3,18,0,65.09934022743255,True,raw/full12-final-v2/logs/reference-offset-mvcc.log.gz

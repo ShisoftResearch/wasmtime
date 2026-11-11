@@ -1,0 +1,31 @@
+{
+  "inputs": {
+    "CommitNoMove.tla": "0b8c9f4bfde2741e1a48a8e8c4c0f3a5b2e750073037bd59b044ce423a9149ba",
+    "check.py": "1c5337c6a5c70547b5d70cb6177eea82207b2a05a3ae684ff24f849d9d1de973",
+    "checks.json": "78d14041707eabc3fd8c8f9531c832ef55867706afccbf109014d4ccc7d26d08",
+    "fault-backenddrift.cfg": "23a14d44267aae4baf92da2ab492d16c487a6c4f1083ca7270f39c34e25c45d8",
+    "fault-dropguard.cfg": "4619ab107e2627cdbb1d792f8f474eca8ada7f20945126c6797d43b25199a966",
+    "fault-earlyclass.cfg": "26833df8c4cf2f96f21df36cbfa1b29e8df06fc8cc618acababf45a2e9d6b4ed",
+    "fault-fakeoffset.cfg": "b8105e578227b1c5fb2c4844898f62450ce47cdff83cc4f1b6177da5a5a0c9ac",
+    "fault-resumeguard.cfg": "a108fd1e1e09e87f039e6151c2b49fd7e64dc31e5833170b4b2a4992be43c866",
+    "fault-skipguard.cfg": "e2d4acca37d97d8e859122ccd444141e813fd79d7fc0af1ad2a86c8ce977d13b",
+    "safe-multiregion-refusal.cfg": "fd8ed8ee499f015bc6f5670b3ce35f1125593bd19c5f8cddbdc5993c6ed1d817",
+    "safe-native-linear.cfg": "2c7db35101783da5af644e33cde6a1426be7c15a1e6019a8cdfe03de4ec8c910",
+    "safe-native-promoted.cfg": "5b9d2c9f5f6ba405b3ec42ff4e73bf9bb52f38dda64fd76d4819a4fba55826f5",
+    "safe-volatile-graph.cfg": "bfd17f06108b530788777d3252b8ad206eed5622eab16a25bddf4b4053e126cc",
+    "witness-durablemove.cfg": "15d59273b765723476950bfc4ba21427dc55e06ca1cf2b943cbbae602a5c11d1",
+    "witness-oldrejection.cfg": "9f74c72403e4bd4fbff4e301265ed915ccffe074aa0f2995e6f4929fb79695d3",
+    "witness-overlap.cfg": "85358da691b58d2f567bbd35b31e93e22cd1445425b6c1643a4f9021fe6d1b2d",
+    "witness-retry.cfg": "6f047c5614617a73d18df7f038e4d582e2d152097e5b791a85a9e737860308fe",
+    "witness-volatileroot.cfg": "0239b212e9c368a602f56f1a11738f6f5e8e12e035359755747d6ca44c4254de"
+  },
+  "jar": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "java": "openjdk version \"25.0.5.0.3\" 2026-10-24\nOpenJDK Runtime Environment (build 25.0.5.0.3+1-1-26.04.1-Ubuntu)\nOpenJDK 64-Bit Server VM (build 25.0.5.0.3+1-1-26.04.1-Ubuntu, mixed mode, sharing)\n",
+  "platform": "Linux-7.0.0-30-generic-x86_64-with-glibc2.43",
+  "python": "3.14.4",
+  "git_head": "704bf5a25d992577d5014398acbc0ed7c75d5bd8",
+  "workers_per_case": 1,
+  "seed": 1,
+  "fingerprint_index": 0
+}

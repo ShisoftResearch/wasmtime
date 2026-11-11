@@ -1,0 +1,45 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 0 and seed 1 with 1 worker on 32 cores with 736MB heap and 64MB offheap memory [pid: 3442703] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-retry/evidence-v1/inputs/CommitRetry.tla
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-retry/evidence-v1/safe-True-0/tmp/Naturals.tla
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-retry/evidence-v1/safe-True-0/tmp/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module CommitRetry
+Starting... (2026-11-11 04:54:43)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-11 04:54:43.
+Error: TLC threw an unexpected exception.
+This was probably caused by an error in the spec or model.
+See the User Output or TLC Console for clues to what happened.
+The exception was a java.lang.RuntimeException
+: Attempted to evaluate an expression of form P /\ Q when P was
+a string.
+line 14, col 71 to line 15, col 50 of module CommitRetry
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ lp = 0
+/\ effects = 0
+/\ refused = FALSE
+/\ guard = TRUE
+/\ decision = "abortable"
+/\ phase = "publish"
+/\ retries = 0
+/\ writes = 0
+/\ count = 0
+
+Error: The error occurred when TLC was evaluating the nested
+expressions at the following positions:
+0. Line 13, column 18 to line 16, column 64 in CommitRetry
+1. Line 13, column 18 to line 13, column 46 in CommitRetry
+2. Line 13, column 21 to line 13, column 46 in CommitRetry
+3. Line 13, column 21 to line 13, column 35 in CommitRetry
+4. Line 13, column 40 to line 13, column 46 in CommitRetry
+5. Line 14, column 5 to line 16, column 64 in CommitRetry
+6. Line 14, column 12 to line 16, column 64 in CommitRetry
+7. Line 14, column 71 to line 16, column 64 in CommitRetry
+8. Line 14, column 71 to line 15, column 50 in CommitRetry
+
+
+1 states generated, 1 distinct states found, 0 states left on queue.
+Finished in 00s at (2026-11-11 04:54:43)

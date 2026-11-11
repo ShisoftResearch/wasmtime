@@ -1,0 +1,28 @@
+# Stage 1 offset qualification: ten private fixture failures
+
+Verdict: the reported failures are invalid fixture setup for direct-offset mode, not evidence of a regression in the new read-only capture token. Restricting these existing **object-table fixtures** per test is justified. This does not prove that every general contract exercised by them has equivalent offset-specific coverage.
+
+Evidence: `/tmp/gc-offset-pause-stage1-offset-mvcc.log` reports 50 passed, ten failed, four ignored. Each of the ten failures is `direct reservation requires a bound publication`. All ten construct their first object through the private `tests.rs::publish` helper (directly, through `seed`, or through `seed_large`). That helper uses `log.stream_sink(7)` and `StreamPublisher` without a `PublicationBinding`. `persist/direct_append.rs::TxDurableLogSink::prepare_bound_direct_records` rejects the missing binding before any F/control capture or new token is reached. The new Stage 1 changes do not alter this publication requirement.
+
+The fixture also uses logical-ID roots, object-table hydration, manual table directory installation and, for copy tests, actual relocated copies/grouped GC-copy LPs. In `PreparedControlCapture::step`, the offset `Allocate` branch intentionally creates an `InPlaceSurvivorWitness` and does not enter the table copy/allocation path. Binding the initial publisher alone would therefore not make physical-copy assertions valid under offsets. Multi-region source fixtures additionally conflict with the existing direct reservation restriction to one native region.
+
+| Failing fixture | Concrete table-specific setup or expectation |
+|---|---|
+| `exhaustive_capture_copies_ordinary_tail_and_reuses_host_prior_copy` | `seed`, `install`, `prior_copy`; exactly one physical copy plus one reused relocated certificate. |
+| `automatic_forget_after_actual_retirement_and_reuse_preserves_counts_and_cold_winner` | Raw ID publications and table survivor relocation; exercises real original LP/source retirement and allocator reuse after copy capture. Its forgetting/count preservation contract also matters to offsets. |
+| `automatic_forget_defers_live_current_copy_pin_without_failing_gc_completion` | Manually creates `prior_copy`, pins its physical replacement, then verifies that exact relocated certificate is carried. |
+| `maintenance_region_one_first_use_after_region_zero_capture_survives_cold_reopen` | Initial raw publication, two native regions, direct table hydration and explicit live leaf directory entry; requires a physical copy in region one and reused old copy. The existing offset handle conversion does not make this fixture a valid direct publisher. |
+| `control_reuse_and_region_change_drain_copies_in_certificate_inventory_id_order` | Multi-region table copy/reuse sequence and expected physical grouped-copy LP inventory. |
+| `control_copy_group_keeps_both_old_aliases_until_end_of_inventory_drain` | Requires two actual copies emitted as one group and aliases redirected only when that group drains. |
+| `real_full_capture_installs_then_cold_scan_keeps_only_durable_roots` | Uses raw table `seed`/`install` and table copy preparation. Full capture/cold-root preservation itself is addressing-independent and needs separate offset coverage. |
+| `region_one_live_leaf_and_recovered_composite_normalize_to_same_extent` | Two-region raw ID fixture, manual table directory entries, object-table producer selection. It tests a useful general source-routing contract, but is not a valid direct-offset publication path. |
+| `two_large_current_certificates_reuse_across_captures_and_copy_only_updated_version` | `seed_large`; explicit copied/reused counts `(2,0)`, then `(0,2)`, then `(1,1)`, and physical replacement checks. |
+| `actual_state_capacity_refusal_is_zero_io_retains_cycle_and_cold_roots` | Table `seed`/`install`, manually held aliases and GC-copy certificate fixture. Capacity refusal/no-I/O/pending-cycle preservation is a general contract; a direct-offset version must use a valid bound/public Wasm fixture. Existing offset handle conversion does not fix its raw publisher. |
+
+Apply `#[cfg(not(feature = "transaction-address-offset"))]` to these individual tests, with a short explanation of the physical-copy/table-fixture assumption. Do not gate the whole `control_capture::tests` module: epoch tests and `retention::public_same_store_gc_completes_resident_sweep_after_forget_and_defer` are valid across addressing modes. The latter actually passed this offset+MVCC run.
+
+The same run also passed genuine compiled-Wasm offset paths: interleaved commit/abort/promotion/identity/reclamation, host handoff, late-commit F retries, repeated crash/recovery, before/after-F-seal crash recovery, final-manifest acknowledgment loss, reference offset address preservation, and immediate reopen. These reach real bound publication and the shared GC machinery. Keep them enabled.
+
+Qualification wording: “ten table-only fixtures correctly excluded from the offset profile” is supported. “ten offset runtime bugs fixed” or “all these specific offset scenarios covered” is not supported. For the broad full-capture/capacity/source-routing contracts, record explicit fixture-port coverage work unless equivalent targeted offset tests are identified. In particular, a later offset capacity-refusal regression should not be hidden behind this table fixture gate.
+
+This was a source/log audit only. No native tests/builds or production edits were performed by this lane. It does not replace a baseline execution if empirical reproduction of the same fixture failures is required.

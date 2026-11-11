@@ -1,0 +1,27 @@
+{
+  "inputs": {
+    "PanicCleanup.tla": "d1ede49c5b5562da5f6057cd8921638f74cf0ba601951f35b8661772361bea42",
+    "check.py": "1c5337c6a5c70547b5d70cb6177eea82207b2a05a3ae684ff24f849d9d1de973",
+    "checks.json": "32aa71b6f421187b44e71c2a3125de135e7f6a0195ca7666e3f1f422a6ef2d97",
+    "fault-abort-caller.cfg": "52bf7b0279984d143fe052341c6200466c95ab62e88a06722d6414d0521dc66b",
+    "fault-abort-terminal.cfg": "fb123d28362e5dd1aa848cc7dcb7b8b086d517da1f4ad18ca65a81918c9d12cf",
+    "fault-restore-terminal.cfg": "4584b3a4ccf606de9eeffb25801a74f03ae778ae18097c3d1f70b5427a43d2fd",
+    "fault-skipcleanup.cfg": "55ab2f88c0b361eb49f3e9d94484c31c89a03abb99933e2316fd8f71f52bc0e0",
+    "safe-empty.cfg": "6014f331db3ea54346f1abd0ad4f172b72992d071a3f2a0f56218c68efb114d9",
+    "safe-entry-inactive-suspended.cfg": "f99a0ba49b6654927c4b4d92e965e58717f3134682240a65dabf72fb62b1e2d9",
+    "safe-nested-active.cfg": "0346c0550383a6d1e081f4d51b81c89a30beafe6a7ab313036806e099df4cc2b",
+    "safe-suspended-caller.cfg": "ffe72eaceb5a3bfc4cfe6578491dd26a8851876e6db029f181f40416f0a431b7",
+    "witness-nested.cfg": "7606658e8eb88c2b1404231bbad5c87123b8dc8f7953223cd539b9356b20f489",
+    "witness-protected.cfg": "04dfc25d48872096327f081b6aad86b8b5cd6b191ae1096107a8b9ac3561afc6",
+    "witness-reclaimed.cfg": "7260b0e8c3bce205c10e21d08a1a858ec7bf5a8d833bf3b145508762cdc9a8e9"
+  },
+  "jar": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "java": "openjdk version \"25.0.5.0.3\" 2026-10-24\nOpenJDK Runtime Environment (build 25.0.5.0.3+1-1-26.04.1-Ubuntu)\nOpenJDK 64-Bit Server VM (build 25.0.5.0.3+1-1-26.04.1-Ubuntu, mixed mode, sharing)\n",
+  "platform": "Linux-7.0.0-30-generic-x86_64-with-glibc2.43",
+  "python": "3.14.4",
+  "git_head": "704bf5a25d992577d5014398acbc0ed7c75d5bd8",
+  "workers_per_case": 1,
+  "seed": 1,
+  "fingerprint_index": 0
+}

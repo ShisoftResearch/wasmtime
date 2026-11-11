@@ -1,0 +1,447 @@
+{
+  "failures_v6": [
+    {
+      "current_source_verification": "pending; not fixed by this checkpoint",
+      "evidence": {
+        "artifact": "raw/v6-single-failures.json.gz",
+        "log": "raw/offset-single-v6.log.gz",
+        "zero_based_index": 0
+      },
+      "failure_body_sha256": "c093b04a2cdbc8e6c97fb400ce8a2f2bb2ee7e6b05e0faf5f6a5ac2411be137f",
+      "failure_kind": "unwind/RAII admission semantics",
+      "observed_native_status": "FAILED in offset-single v6",
+      "owner": "Parent / Astra",
+      "repair_status": "model-first runtime fix pending per parent; no native pass receipt",
+      "test": "runtime::transaction::tests::transaction_external_scope_is_unwind_safe_for_dynamic_and_typed_calls"
+    },
+    {
+      "current_source_verification": "pending; not fixed by this checkpoint",
+      "evidence": {
+        "artifact": "raw/v6-single-failures.json.gz",
+        "log": "raw/offset-single-v6.log.gz",
+        "zero_based_index": 1
+      },
+      "failure_body_sha256": "a3542b130719350196b86d5236dbd98b8684649e8aa49c1da3e283501ba3c014",
+      "failure_kind": "selected append-policy installation after cold reopen; actual owner failure body retained",
+      "observed_native_status": "FAILED in offset-single v6",
+      "owner": "Carver",
+      "repair_status": "owner reports explicit selected-policy install fixture repair; native rerun pending",
+      "test": "runtime::vm::memory::tmemory::recovery::paged_tests::relocation_table_or_offset_rejects_stale_source_and_keeps_duplicate_policy"
+    },
+    {
+      "current_source_verification": "pending; not fixed by this checkpoint",
+      "evidence": {
+        "artifact": "raw/v6-single-failures.json.gz",
+        "log": "raw/offset-single-v6.log.gz",
+        "zero_based_index": 2
+      },
+      "failure_body_sha256": "8699b64bfbe758e425ea4dcbb88133990adc0d880e46d0a428dce9c2111680f2",
+      "failure_kind": "selected-format root fixture mismatch",
+      "observed_native_status": "FAILED in offset-single v6",
+      "owner": "Carver",
+      "repair_status": "fixture repair pending per parent; no native pass receipt",
+      "test": "runtime::vm::memory::tmemory::recovery::scan_oracle_tests::scan_oracle_real_file_ordinary_histories"
+    },
+    {
+      "current_source_verification": "pending; not fixed by this checkpoint",
+      "evidence": {
+        "artifact": "raw/v6-single-failures.json.gz",
+        "log": "raw/offset-single-v6.log.gz",
+        "zero_based_index": 3
+      },
+      "failure_body_sha256": "461dedf6cfbdad44dc45656cf8d8bb71ebfde572c427ac0bdbc55945c21ba6f3",
+      "failure_kind": "fixture ObjectData header uses LP namespace instead of issued physical data stream",
+      "observed_native_status": "FAILED in offset-single v6",
+      "owner": "Sol",
+      "repair_status": "post-v6 source repair written: actual data cursor 0x40000000|LP ID, separate original LP cursor; exact issued data-header identity assertion; native rerun pending",
+      "test": "runtime::vm::memory::tmemory::recovery::selection_tests::selection_missing_latest_copy_destination_errors_without_ordinary_fallback"
+    },
+    {
+      "current_source_verification": "pending; not fixed by this checkpoint",
+      "evidence": {
+        "artifact": "raw/v6-single-failures.json.gz",
+        "log": "raw/offset-single-v6.log.gz",
+        "zero_based_index": 4
+      },
+      "failure_body_sha256": "237f53b58d6faec92a862cd3ead62ae51552942eb0885d15d9bbf968d0ac6d32",
+      "failure_kind": "fixture ObjectData header uses LP namespace instead of issued physical data stream",
+      "observed_native_status": "FAILED in offset-single v6",
+      "owner": "Sol",
+      "repair_status": "post-v6 source repair written: actual data cursor 0x40000000|LP ID, separate original LP cursor; exact issued data-header identity assertion; native rerun pending",
+      "test": "runtime::vm::memory::tmemory::recovery::selection_tests::selection_newer_ordinary_skips_missing_obsolete_copy_destination"
+    }
+  ],
+  "latest_profile_evidence": {
+    "offset_mvcc": "v3:2426pass/43fail/24ignored; no later native result in this checkpoint",
+    "offset_single": "v6:2320pass/5fail/23ignored",
+    "table": "v5:2239pass/0fail/23ignored; passing earlier-source checkpoint",
+    "table_mvcc": "historical:2377pass/0fail/24ignored; current qualification pending"
+  },
+  "profile": "offset-single",
+  "provenance_limit": "No executed-source manifest supplied. Selection fixture changed after v6 compiled; current source is not qualified by this log.",
+  "recorded_utc": "2026-11-11T10:03:25.212648+00:00",
+  "schema_version": 1,
+  "scoped_repair_verification": "Six Sol copy/retirement prior failures pass in offset-single v6; MVCC rerun and current-source matrix still pending.",
+  "selection_post_v6_patch": {
+    "path": "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/selection_tests.rs",
+    "scope": "post-compile source observation only; not v6 executed source",
+    "sha256_observed_now": "72c7c4e76a363be3b45de01b1ee3b2097aa569f4a011c19b0eab938829e0cf84"
+  },
+  "source_freeze_claim": false,
+  "status": "OPEN \u2014 full current-source matrix pending",
+  "summary": {
+    "failed": 5,
+    "filtered_out": 0,
+    "ignored": 23,
+    "measured": 0,
+    "passed": 2320,
+    "result": "FAILED",
+    "seconds": 37.63
+  },
+  "v3_to_v6_exact_name_observations": [
+    {
+      "current_source_verification": "pending; single-version observation does not qualify MVCC or post-v6 source",
+      "note": "Exact-name comparison only. Renames and compile-selected test universes differ.",
+      "offset_mvcc_v3": "FAILED",
+      "offset_single_v6": "ok",
+      "owner": "Boyle",
+      "test": "runtime::transaction::durable_gc_integration_tests::durable_gc_public_requires_checked_persistent_storage"
+    },
+    {
+      "current_source_verification": "pending; single-version observation does not qualify MVCC or post-v6 source",
+      "note": "Exact-name comparison only. Renames and compile-selected test universes differ.",
+      "offset_mvcc_v3": "FAILED",
+      "offset_single_v6": "ok",
+      "owner": "Sol",
+      "test": "runtime::transaction::persist::gc_copy::tests::gc_copy_backend_relocation_replays_after_source_retired_and_reused"
+    },
+    {
+      "current_source_verification": "pending; single-version observation does not qualify MVCC or post-v6 source",
+      "note": "Exact-name comparison only. Renames and compile-selected test universes differ.",
+      "offset_mvcc_v3": "FAILED",
+      "offset_single_v6": "ok",
+      "owner": "Sol",
+      "test": "runtime::transaction::persist::gc_retirement::tests::whole_dead_full_collection_reports_incomplete_while_pinned_then_completes"
+    },
+    {
+      "current_source_verification": "pending; single-version observation does not qualify MVCC or post-v6 source",
+      "note": "Exact-name comparison only. Renames and compile-selected test universes differ.",
+      "offset_mvcc_v3": "FAILED",
+      "offset_single_v6": "ok",
+      "owner": "Sol",
+      "test": "runtime::transaction::persist::gc_retirement::tests::whole_dead_backend_failure_quarantines_exclusion_through_refresh_and_reuse"
+    },
+    {
+      "current_source_verification": "pending; single-version observation does not qualify MVCC or post-v6 source",
+      "note": "Exact-name comparison only. Renames and compile-selected test universes differ.",
+      "offset_mvcc_v3": "FAILED",
+      "offset_single_v6": "ok",
+      "owner": "Sol",
+      "test": "runtime::transaction::persist::gc_retirement::tests::whole_dead_refused_writable_tail_releases_intent_and_authority_rejects_wrong_permit"
+    },
+    {
+      "current_source_verification": "pending; single-version observation does not qualify MVCC or post-v6 source",
+      "note": "Exact-name comparison only. Renames and compile-selected test universes differ.",
+      "offset_mvcc_v3": "FAILED",
+      "offset_single_v6": "ok",
+      "owner": "Sol",
+      "test": "runtime::transaction::persist::gc_retirement::tests::whole_dead_standalone_pin_stalls_incremental_cursor_then_release_retires"
+    },
+    {
+      "current_source_verification": "pending; single-version observation does not qualify MVCC or post-v6 source",
+      "note": "Exact-name comparison only. Renames and compile-selected test universes differ.",
+      "offset_mvcc_v3": "FAILED",
+      "offset_single_v6": "ok",
+      "owner": "Sol",
+      "test": "runtime::transaction::persist::gc_retirement::tests::whole_dead_two_files_same_local_extent_other_region_pin_does_not_block"
+    },
+    {
+      "current_source_verification": "pending; single-version observation does not qualify MVCC or post-v6 source",
+      "note": "Exact-name comparison only. Renames and compile-selected test universes differ.",
+      "offset_mvcc_v3": "FAILED",
+      "offset_single_v6": "ok",
+      "owner": "Darwin",
+      "test": "runtime::transaction::persist::publication_binding::bootstrap_tests::bootstrap_selected_policy_accepts_two_successive_born_publications"
+    },
+    {
+      "current_source_verification": "pending; single-version observation does not qualify MVCC or post-v6 source",
+      "note": "Exact-name comparison only. Renames and compile-selected test universes differ.",
+      "offset_mvcc_v3": "FAILED",
+      "offset_single_v6": "ok",
+      "owner": "Darwin",
+      "test": "runtime::transaction::persist::tests::file_backed_durable_log_selected_objects_validate_retired_chunk_reuse_after_reopen"
+    },
+    {
+      "current_source_verification": "pending; single-version observation does not qualify MVCC or post-v6 source",
+      "note": "Exact-name comparison only. Renames and compile-selected test universes differ.",
+      "offset_mvcc_v3": "FAILED",
+      "offset_single_v6": "ok",
+      "owner": "Darwin",
+      "test": "runtime::transaction::persist::tests::gc_cleaner_preserves_null_roots_and_size_metadata_after_mapped_restart"
+    },
+    {
+      "current_source_verification": "pending; single-version observation does not qualify MVCC or post-v6 source",
+      "note": "Exact-name comparison only. Renames and compile-selected test universes differ.",
+      "offset_mvcc_v3": "FAILED",
+      "offset_single_v6": "ok",
+      "owner": "Darwin",
+      "test": "runtime::transaction::persist::tests::gc_cleaner_reclaims_chunk_with_superseded_root_metadata"
+    },
+    {
+      "current_source_verification": "pending; single-version observation does not qualify MVCC or post-v6 source",
+      "note": "Exact-name comparison only. Renames and compile-selected test universes differ.",
+      "offset_mvcc_v3": "FAILED",
+      "offset_single_v6": "ok",
+      "owner": "Darwin",
+      "test": "runtime::transaction::persist::tests::gc_dax_cleaner_preserves_null_root_metadata"
+    },
+    {
+      "current_source_verification": "pending; single-version observation does not qualify MVCC or post-v6 source",
+      "note": "Exact-name comparison only. Renames and compile-selected test universes differ.",
+      "offset_mvcc_v3": "FAILED",
+      "offset_single_v6": "ok",
+      "owner": "Darwin",
+      "test": "runtime::transaction::persist::tests::gc_file_backed_mixed_log_survives_cleaning_and_mapped_restart"
+    },
+    {
+      "current_source_verification": "pending; single-version observation does not qualify MVCC or post-v6 source",
+      "note": "Exact-name comparison only. Renames and compile-selected test universes differ.",
+      "offset_mvcc_v3": "FAILED",
+      "offset_single_v6": "ok",
+      "owner": "Darwin",
+      "test": "runtime::transaction::persist::tests::file_backed_recovery_handles_many_large_object_records_without_materializing_bytes"
+    },
+    {
+      "current_source_verification": "pending; single-version observation does not qualify MVCC or post-v6 source",
+      "note": "Exact-name comparison only. Renames and compile-selected test universes differ.",
+      "offset_mvcc_v3": "FAILED",
+      "offset_single_v6": "ok",
+      "owner": "Boyle",
+      "test": "runtime::transaction::state::retained_closing::tests::native_seams::closing_restart_preserves_partial_storage_gather_ids_and_live_cursor"
+    },
+    {
+      "current_source_verification": "pending; single-version observation does not qualify MVCC or post-v6 source",
+      "note": "Exact-name comparison only. Renames and compile-selected test universes differ.",
+      "offset_mvcc_v3": "FAILED",
+      "offset_single_v6": "ok",
+      "owner": "Parent",
+      "test": "runtime::transaction::tests::file_backed_object_layout_recovery::file_backed_persistent_gc_retires_whole_dead_object_chunk"
+    },
+    {
+      "current_source_verification": "pending; single-version observation does not qualify MVCC or post-v6 source",
+      "note": "Exact-name comparison only. Renames and compile-selected test universes differ.",
+      "offset_mvcc_v3": "FAILED",
+      "offset_single_v6": "not observed under exact name",
+      "owner": "Boyle / Astra",
+      "test": "runtime::transaction::tests::mvcc_commit_fault_retained_terminal_freezes_staging_until_retry"
+    },
+    {
+      "current_source_verification": "pending; single-version observation does not qualify MVCC or post-v6 source",
+      "note": "Exact-name comparison only. Renames and compile-selected test universes differ.",
+      "offset_mvcc_v3": "FAILED",
+      "offset_single_v6": "not observed under exact name",
+      "owner": "Parent",
+      "test": "runtime::transaction::tests::mvcc_gc_policy_rebases_before_callback_and_sees_only_current_object_slots"
+    },
+    {
+      "current_source_verification": "pending; single-version observation does not qualify MVCC or post-v6 source",
+      "note": "Exact-name comparison only. Renames and compile-selected test universes differ.",
+      "offset_mvcc_v3": "FAILED",
+      "offset_single_v6": "not observed under exact name",
+      "owner": "Parent",
+      "test": "runtime::transaction::tests::mvcc_visibility_ttable_historical_gc_ref_becomes_usable_transaction_handle"
+    },
+    {
+      "current_source_verification": "pending; single-version observation does not qualify MVCC or post-v6 source",
+      "note": "Exact-name comparison only. Renames and compile-selected test universes differ.",
+      "offset_mvcc_v3": "FAILED",
+      "offset_single_v6": "ok",
+      "owner": "Boyle / Astra",
+      "test": "runtime::transaction::tests::transaction_external_exact_global_is_a_real_gc_root::pglobal"
+    },
+    {
+      "current_source_verification": "pending; single-version observation does not qualify MVCC or post-v6 source",
+      "note": "Exact-name comparison only. Renames and compile-selected test universes differ.",
+      "offset_mvcc_v3": "FAILED",
+      "offset_single_v6": "ok",
+      "owner": "Boyle / Astra",
+      "test": "runtime::transaction::tests::transaction_external_exact_global_is_a_real_gc_root::tglobal"
+    },
+    {
+      "current_source_verification": "pending; single-version observation does not qualify MVCC or post-v6 source",
+      "note": "Exact-name comparison only. Renames and compile-selected test universes differ.",
+      "offset_mvcc_v3": "FAILED",
+      "offset_single_v6": "ok",
+      "owner": "Parent",
+      "test": "runtime::transaction::tests::transaction_external_global_write_uses_gc_barriers::tglobal"
+    },
+    {
+      "current_source_verification": "pending; single-version observation does not qualify MVCC or post-v6 source",
+      "note": "Exact-name comparison only. Renames and compile-selected test universes differ.",
+      "offset_mvcc_v3": "FAILED",
+      "offset_single_v6": "ok",
+      "owner": "Parent",
+      "test": "runtime::transaction::tests::transaction_external_global_write_uses_gc_barriers::pglobal"
+    },
+    {
+      "current_source_verification": "pending; single-version observation does not qualify MVCC or post-v6 source",
+      "note": "Exact-name comparison only. Renames and compile-selected test universes differ.",
+      "offset_mvcc_v3": "FAILED",
+      "offset_single_v6": "FAILED",
+      "owner": "Parent / Astra",
+      "test": "runtime::transaction::tests::transaction_external_scope_is_unwind_safe_for_dynamic_and_typed_calls"
+    },
+    {
+      "current_source_verification": "pending; single-version observation does not qualify MVCC or post-v6 source",
+      "note": "Exact-name comparison only. Renames and compile-selected test universes differ.",
+      "offset_mvcc_v3": "FAILED",
+      "offset_single_v6": "ok",
+      "owner": "Kepler",
+      "test": "runtime::vm::libcalls::tests::object_value_abi_roundtrips_recovered_persistent_object_ref_without_gc_ref"
+    },
+    {
+      "current_source_verification": "pending; single-version observation does not qualify MVCC or post-v6 source",
+      "note": "Exact-name comparison only. Renames and compile-selected test universes differ.",
+      "offset_mvcc_v3": "FAILED",
+      "offset_single_v6": "ok",
+      "owner": "Kepler",
+      "test": "runtime::vm::libcalls::tests::object_value_abi_roundtrips_transaction_handle_for_large_object_id"
+    },
+    {
+      "current_source_verification": "pending; single-version observation does not qualify MVCC or post-v6 source",
+      "note": "Exact-name comparison only. Renames and compile-selected test universes differ.",
+      "offset_mvcc_v3": "FAILED",
+      "offset_single_v6": "ok",
+      "owner": "Kepler",
+      "test": "runtime::vm::memory::tmemory::block_region::control_reservation::tests::control_reservation_geometry_generation_exhaustion_cannot_wrap"
+    },
+    {
+      "current_source_verification": "pending; single-version observation does not qualify MVCC or post-v6 source",
+      "note": "Exact-name comparison only. Renames and compile-selected test universes differ.",
+      "offset_mvcc_v3": "FAILED",
+      "offset_single_v6": "ok",
+      "owner": "Darwin",
+      "test": "runtime::vm::memory::tmemory::block_region::gc_retirement_recovery_tests::retirement_reopen_17_block_persisted_write_and_flush_cuts"
+    },
+    {
+      "current_source_verification": "pending; single-version observation does not qualify MVCC or post-v6 source",
+      "note": "Exact-name comparison only. Renames and compile-selected test universes differ.",
+      "offset_mvcc_v3": "FAILED",
+      "offset_single_v6": "ok",
+      "owner": "Darwin",
+      "test": "runtime::vm::memory::tmemory::block_region::gc_retirement_recovery_tests::retirement_reopen_suffix_only_marker_repairs_before_rebuild"
+    },
+    {
+      "current_source_verification": "pending; single-version observation does not qualify MVCC or post-v6 source",
+      "note": "Exact-name comparison only. Renames and compile-selected test universes differ.",
+      "offset_mvcc_v3": "FAILED",
+      "offset_single_v6": "ok",
+      "owner": "Darwin",
+      "test": "runtime::vm::memory::tmemory::block_region::gc_retirement_recovery_tests::retirement_repair_survives_second_crash_and_suffix_anchor"
+    },
+    {
+      "current_source_verification": "pending; single-version observation does not qualify MVCC or post-v6 source",
+      "note": "Exact-name comparison only. Renames and compile-selected test universes differ.",
+      "offset_mvcc_v3": "FAILED",
+      "offset_single_v6": "ok",
+      "owner": "Carver",
+      "test": "runtime::vm::memory::tmemory::recovery::certificates::tests::certificate_group_recovery_has_no_producer_cap_and_checks_later_blocks_or_offset_selected_in_place"
+    },
+    {
+      "current_source_verification": "pending; single-version observation does not qualify MVCC or post-v6 source",
+      "note": "Exact-name comparison only. Renames and compile-selected test universes differ.",
+      "offset_mvcc_v3": "FAILED",
+      "offset_single_v6": "ok",
+      "owner": "Carver",
+      "test": "runtime::vm::memory::tmemory::recovery::certificates::tests::certificates_file_backed_order_duplicates_multiblock_and_incomplete_tail_or_offset_selected_in_place"
+    },
+    {
+      "current_source_verification": "pending; single-version observation does not qualify MVCC or post-v6 source",
+      "note": "Exact-name comparison only. Renames and compile-selected test universes differ.",
+      "offset_mvcc_v3": "FAILED",
+      "offset_single_v6": "ok",
+      "owner": "Carver",
+      "test": "runtime::vm::memory::tmemory::recovery::object_metadata::carried_tests::selected_recovery_joins_table_suffix_certificate_or_refuses_offset_relocation_suffix"
+    },
+    {
+      "current_source_verification": "pending; single-version observation does not qualify MVCC or post-v6 source",
+      "note": "Exact-name comparison only. Renames and compile-selected test universes differ.",
+      "offset_mvcc_v3": "FAILED",
+      "offset_single_v6": "not observed under exact name",
+      "owner": "Carver",
+      "test": "runtime::vm::memory::tmemory::recovery::paged_tests::relocation_chain_recovers_before_reading_retired_original_or_intermediate"
+    },
+    {
+      "current_source_verification": "pending; single-version observation does not qualify MVCC or post-v6 source",
+      "note": "Exact-name comparison only. Renames and compile-selected test universes differ.",
+      "offset_mvcc_v3": "FAILED",
+      "offset_single_v6": "not observed under exact name",
+      "owner": "Carver",
+      "test": "runtime::vm::memory::tmemory::recovery::paged_tests::relocation_missing_final_destination_is_corruption_not_dead"
+    },
+    {
+      "current_source_verification": "pending; single-version observation does not qualify MVCC or post-v6 source",
+      "note": "Exact-name comparison only. Renames and compile-selected test universes differ.",
+      "offset_mvcc_v3": "FAILED",
+      "offset_single_v6": "not observed under exact name",
+      "owner": "Carver",
+      "test": "runtime::vm::memory::tmemory::recovery::paged_tests::relocation_rejects_forged_origin_and_kind_before_destination_read"
+    },
+    {
+      "current_source_verification": "pending; single-version observation does not qualify MVCC or post-v6 source",
+      "note": "Exact-name comparison only. Renames and compile-selected test universes differ.",
+      "offset_mvcc_v3": "FAILED",
+      "offset_single_v6": "ok",
+      "owner": "Carver",
+      "test": "runtime::vm::memory::tmemory::recovery::object_metadata::tests::metadata_root_trace_merges_regions_or_refuses_offset_cross_region_and_traces_local_cycle"
+    },
+    {
+      "current_source_verification": "pending; single-version observation does not qualify MVCC or post-v6 source",
+      "note": "Exact-name comparison only. Renames and compile-selected test universes differ.",
+      "offset_mvcc_v3": "FAILED",
+      "offset_single_v6": "not observed under exact name",
+      "owner": "Carver",
+      "test": "runtime::vm::memory::tmemory::recovery::paged_tests::relocation_rejects_stale_expected_source_and_keeps_duplicate_policy"
+    },
+    {
+      "current_source_verification": "pending; single-version observation does not qualify MVCC or post-v6 source",
+      "note": "Exact-name comparison only. Renames and compile-selected test universes differ.",
+      "offset_mvcc_v3": "FAILED",
+      "offset_single_v6": "FAILED",
+      "owner": "Carver",
+      "test": "runtime::vm::memory::tmemory::recovery::scan_oracle_tests::scan_oracle_real_file_ordinary_histories"
+    },
+    {
+      "current_source_verification": "pending; single-version observation does not qualify MVCC or post-v6 source",
+      "note": "Exact-name comparison only. Renames and compile-selected test universes differ.",
+      "offset_mvcc_v3": "FAILED",
+      "offset_single_v6": "FAILED",
+      "owner": "Sol",
+      "test": "runtime::vm::memory::tmemory::recovery::selection_tests::selection_missing_latest_copy_destination_errors_without_ordinary_fallback"
+    },
+    {
+      "current_source_verification": "pending; single-version observation does not qualify MVCC or post-v6 source",
+      "note": "Exact-name comparison only. Renames and compile-selected test universes differ.",
+      "offset_mvcc_v3": "FAILED",
+      "offset_single_v6": "FAILED",
+      "owner": "Sol",
+      "test": "runtime::vm::memory::tmemory::recovery::selection_tests::selection_newer_ordinary_skips_missing_obsolete_copy_destination"
+    },
+    {
+      "current_source_verification": "pending; single-version observation does not qualify MVCC or post-v6 source",
+      "note": "Exact-name comparison only. Renames and compile-selected test universes differ.",
+      "offset_mvcc_v3": "FAILED",
+      "offset_single_v6": "ok",
+      "owner": "Carver",
+      "test": "runtime::vm::memory::tmemory::recovery::tests::merged_recovered_regions_composite_mapped_source_reads_selected_winner_bytes"
+    },
+    {
+      "current_source_verification": "pending; single-version observation does not qualify MVCC or post-v6 source",
+      "note": "Exact-name comparison only. Renames and compile-selected test universes differ.",
+      "offset_mvcc_v3": "FAILED",
+      "offset_single_v6": "not observed under exact name",
+      "owner": "Carver",
+      "test": "runtime::vm::memory::tmemory::recovery::tests::merged_recovered_regions_defer_body_validation_until_root_materialization"
+    }
+  ]
+}

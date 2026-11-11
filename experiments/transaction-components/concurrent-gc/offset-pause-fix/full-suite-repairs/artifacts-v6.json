@@ -1,0 +1,48 @@
+{
+  "artifacts": [
+    {
+      "artifact": "raw/offset-single-v6.log.gz",
+      "command": null,
+      "execution_source_manifest": null,
+      "filesystem_mtime_ns": 1794391260034126628,
+      "gzip_bytes": 50311,
+      "gzip_mtime": 0,
+      "gzip_sha256": "8673cc6d72679af85a50cbd9a62d3bd3020c78e0a25572ec7bb48673583ff5b4",
+      "kind": "test-run",
+      "mtime_scope": "filesystem observation, not execution timestamp",
+      "original_path": "/tmp/gc-offset-pause-full-repair-offset-single-v6.log",
+      "profile": "offset-single",
+      "raw_bytes": 314010,
+      "raw_sha256": "01abe376deca9661b6ba0f2c5c43015fbe634c463c1b3d5a66f0771afa8ef506",
+      "source_freeze_claim": false
+    },
+    {
+      "artifact": "raw/v6-single-failures.json.gz",
+      "command": null,
+      "execution_source_manifest": null,
+      "filesystem_mtime_ns": 1794391276883233149,
+      "gzip_bytes": 681,
+      "gzip_mtime": 0,
+      "gzip_sha256": "4e88beb697501f8693cf9a4c5c8be4342384cc0ff61ef942779809a52eb1fa6c",
+      "kind": "failure-extraction",
+      "mtime_scope": "filesystem observation, not execution timestamp",
+      "original_path": "/tmp/gc-offset-pause-full-repair-v6-single-failures.json",
+      "profile": "offset-single",
+      "raw_bytes": 2426,
+      "raw_sha256": "221922e7942f6b166740617374887c20fb0322e76eb0c8b8baaf48cd225ccac0",
+      "source_freeze_claim": false
+    }
+  ],
+  "recorded_utc": "2026-11-11T10:03:25.212648+00:00",
+  "schema_version": 1,
+  "source_freeze_claim": false,
+  "summary": {
+    "failed": 5,
+    "filtered_out": 0,
+    "ignored": 23,
+    "measured": 0,
+    "passed": 2320,
+    "result": "FAILED",
+    "seconds": 37.63
+  }
+}

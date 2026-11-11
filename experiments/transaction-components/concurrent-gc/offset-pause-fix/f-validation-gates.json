@@ -1,0 +1,21 @@
+{
+  "status": "frozen source-audit obligations, not implementation GO",
+  "utc": "2026-11-11T08:12:29.142497+00:00",
+  "audit_sha256": "b570c7f0cfbe43a5e22b6e37e683ff102c825545982d84f62981b16f1ca14605",
+  "sources": {
+    "crates/wasmtime/src/runtime/transaction/state/retained_closing.rs": "1c7e2e3506c3b19e32eb5f1ac57ffcecd5bfc19b3af75d331e6b1135dea772cc",
+    "crates/wasmtime/src/runtime/transaction/state.rs": "a3a394887ed0a1e6f3b5e61023915036445ed4897c4441580d4d920c41ac75c9",
+    "crates/wasmtime/src/runtime/transaction/persist.rs": "2519144875130cfd74af3f616bfe20ed9f7f93c50ec427bbc4265a010be119c6",
+    "crates/wasmtime/src/runtime/transaction/persist/control_linear.rs": "4af53450ad0eaed015457cccfb90cece35b87df6a4221cb02b9028653fff6475",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery.rs": "4592dd74b86c74a01c6899308112a02f6bc9f4f1ebd6cc2b0ce2f92b3083ef2f",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control_activation.rs": "ad416b8b81d8e1fa4ee70612f54ee48a05f3cded07fe8358e80f961b4d885e12",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/nonobject_metadata.rs": "d35e2f63747939bc66602dadb893bb9d0d2836863874c94916de375bcc9b1519",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/undo_recovery.rs": "8cc264b4dd556848036f91736861b5f47f44dbc8c2f22143d9aac12caf8e7de9",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/manifests.rs": "509ed4257558e9915fdb231693d3614542e802dbdb3604794db260877faad9f2",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/resident_winners.rs": "0619f9f4f2181ae92f97db585cb09362ce8411835c83e95bb24465a6c68394c0",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/closed_cuts.rs": "037c363752fb4be2884212f23714fba515df5c132cd17d2e9d9a333c6ad556fe",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/inventory/cursor.rs": "30a3f7127bab5d0a73a2c701973f634b5a9ca88798d83120206f1b9bde207802"
+  },
+  "generic_tie_go_sha256": "f6ee7a2e084ca1e1cd1f44eb6cc505e16e8954ffa038564e5c031f928e46e94f",
+  "no_native_edits_or_tests": true
+}

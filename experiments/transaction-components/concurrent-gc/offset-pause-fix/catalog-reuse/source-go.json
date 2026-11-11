@@ -1,0 +1,9 @@
+{
+  "status": "Applied source GO; native pending v3",
+  "model": "go.json",
+  "source": {
+    "crates/wasmtime/src/runtime/transaction/persist/direct_move_graph.rs": "30c878806212fff9ef51f333e198bac9b3b2a20732037e6c4ea6333a2eae2be0",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/semantic/direct_move.rs": "40264e5f768591edf76c2569b39510aa8da4f8210cd34990ec8d9bdb83de06eb"
+  },
+  "batch_receipt": "../moving-repair-batch-source-go-v3.json"
+}

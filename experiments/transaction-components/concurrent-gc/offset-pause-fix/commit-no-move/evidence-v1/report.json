@@ -1,0 +1,723 @@
+{
+  "matched": true,
+  "frozen_inputs_unchanged": true,
+  "checks": [
+    {
+      "name": "safe-native-linear",
+      "module": "CommitNoMove.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "456",
+        "208",
+        "0"
+      ],
+      "depth": 21,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.6150766853243113,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/safe-native-linear/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/safe-native-linear/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/inputs/safe-native-linear.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/inputs/CommitNoMove.tla"
+      ],
+      "log_sha256": "8adf730f2d39ac7a695940b27eaf173734f3b947a2667e530a31f8a2851e2d7f"
+    },
+    {
+      "name": "safe-native-promoted",
+      "module": "CommitNoMove.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "276",
+        "162",
+        "0"
+      ],
+      "depth": 21,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.6149641554802656,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/safe-native-promoted/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/safe-native-promoted/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/inputs/safe-native-promoted.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/inputs/CommitNoMove.tla"
+      ],
+      "log_sha256": "ae617ab05295ebc1612bf899f0319180d79ab68f8957c882b9462ac0dd81fca8"
+    },
+    {
+      "name": "safe-volatile-graph",
+      "module": "CommitNoMove.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "456",
+        "208",
+        "0"
+      ],
+      "depth": 21,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.6149727860465646,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/safe-volatile-graph/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/safe-volatile-graph/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/inputs/safe-volatile-graph.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/inputs/CommitNoMove.tla"
+      ],
+      "log_sha256": "bbb7f4ad21549c1ee1ce58680773c27297a0455779db834d414214448610bb15"
+    },
+    {
+      "name": "safe-multiregion-refusal",
+      "module": "CommitNoMove.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "138",
+        "64",
+        "0"
+      ],
+      "depth": 15,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.6149841956794262,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/safe-multiregion-refusal/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/safe-multiregion-refusal/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/inputs/safe-multiregion-refusal.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/inputs/CommitNoMove.tla"
+      ],
+      "log_sha256": "27bf47ebcfe16bed1491ed0aa9b754e49f4434161d8b197f55e41e0b80a879c5"
+    },
+    {
+      "name": "fault-earlyclass",
+      "module": "CommitNoMove.tla",
+      "expect": "fail",
+      "invariant": "ClassSound",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "8",
+        "6",
+        "2"
+      ],
+      "depth": 3,
+      "violations": [
+        "ClassSound"
+      ],
+      "errors": [
+        "Invariant ClassSound is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Start line 21, col 13 to line 23, col 92 of module CommitNoMove",
+        "Prepare line 24, col 15 to line 32, col 81 of module CommitNoMove"
+      ],
+      "seconds": 0.5660336948931217,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/fault-earlyclass/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/fault-earlyclass/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/inputs/fault-earlyclass.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/inputs/CommitNoMove.tla"
+      ],
+      "log_sha256": "014aa2024465febcc78600c626b524a458c49d7ca55d0702063a41af3d746838"
+    },
+    {
+      "name": "fault-skipguard",
+      "module": "CommitNoMove.tla",
+      "expect": "fail",
+      "invariant": "ExclusiveMoves",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "15",
+        "10",
+        "3"
+      ],
+      "depth": 4,
+      "violations": [
+        "ExclusiveMoves"
+      ],
+      "errors": [
+        "Invariant ExclusiveMoves is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Start line 21, col 13 to line 23, col 92 of module CommitNoMove",
+        "Prepare line 24, col 15 to line 32, col 81 of module CommitNoMove",
+        "Admit line 33, col 13 to line 39, col 85 of module CommitNoMove"
+      ],
+      "seconds": 0.6150347655639052,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/fault-skipguard/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/fault-skipguard/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/inputs/fault-skipguard.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/inputs/CommitNoMove.tla"
+      ],
+      "log_sha256": "395787774fc94c665ce42e78413565c665ee072a6c1c8d0c9717e982967ae1fe"
+    },
+    {
+      "name": "fault-resumeguard",
+      "module": "CommitNoMove.tla",
+      "expect": "fail",
+      "invariant": "ExclusiveMoves",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "37",
+        "25",
+        "8"
+      ],
+      "depth": 6,
+      "violations": [
+        "ExclusiveMoves"
+      ],
+      "errors": [
+        "Invariant ExclusiveMoves is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Start line 21, col 13 to line 23, col 92 of module CommitNoMove",
+        "Prepare line 24, col 15 to line 32, col 81 of module CommitNoMove",
+        "Admit line 33, col 13 to line 39, col 85 of module CommitNoMove",
+        "Park line 59, col 12 to line 63, col 75 of module CommitNoMove",
+        "Resume line 64, col 14 to line 67, col 93 of module CommitNoMove"
+      ],
+      "seconds": 0.6148227956146002,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/fault-resumeguard/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/fault-resumeguard/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/inputs/fault-resumeguard.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/inputs/CommitNoMove.tla"
+      ],
+      "log_sha256": "b9e9fb8bbd93504ef307cf5afa7d0acabf1e0ba147391f63007d21dae4f61cca"
+    },
+    {
+      "name": "fault-dropguard",
+      "module": "CommitNoMove.tla",
+      "expect": "fail",
+      "invariant": "ExclusiveMoves",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "50",
+        "32",
+        "8"
+      ],
+      "depth": 7,
+      "violations": [
+        "ExclusiveMoves"
+      ],
+      "errors": [
+        "Invariant ExclusiveMoves is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Start line 21, col 13 to line 23, col 92 of module CommitNoMove",
+        "Prepare line 24, col 15 to line 32, col 81 of module CommitNoMove",
+        "Admit line 33, col 13 to line 39, col 85 of module CommitNoMove",
+        "Install line 44, col 15 to line 46, col 94 of module CommitNoMove",
+        "Publish line 47, col 15 to line 52, col 77 of module CommitNoMove",
+        "DropGuard line 68, col 14 to line 70, col 93 of module CommitNoMove"
+      ],
+      "seconds": 0.614960215985775,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/fault-dropguard/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/fault-dropguard/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/inputs/fault-dropguard.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/inputs/CommitNoMove.tla"
+      ],
+      "log_sha256": "d1d1814632afb507c0249fbb38df09ce8d275d2cc844fa72209e95d98104084d"
+    },
+    {
+      "name": "fault-fakeoffset",
+      "module": "CommitNoMove.tla",
+      "expect": "fail",
+      "invariant": "VolatileStable",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "38",
+        "24",
+        "8"
+      ],
+      "depth": 6,
+      "violations": [
+        "VolatileStable"
+      ],
+      "errors": [
+        "Invariant VolatileStable is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Start line 21, col 13 to line 23, col 92 of module CommitNoMove",
+        "Prepare line 24, col 15 to line 32, col 81 of module CommitNoMove",
+        "Admit line 33, col 13 to line 39, col 85 of module CommitNoMove",
+        "Install line 44, col 15 to line 46, col 94 of module CommitNoMove",
+        "Publish line 47, col 15 to line 52, col 77 of module CommitNoMove"
+      ],
+      "seconds": 0.6152920555323362,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/fault-fakeoffset/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/fault-fakeoffset/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/inputs/fault-fakeoffset.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/inputs/CommitNoMove.tla"
+      ],
+      "log_sha256": "a5ed939cacf0c460291c5e01af4030a4ef106171a1227c89335935c599886dbf"
+    },
+    {
+      "name": "fault-backenddrift",
+      "module": "CommitNoMove.tla",
+      "expect": "fail",
+      "invariant": "ClassSound",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "24",
+        "15",
+        "4"
+      ],
+      "depth": 5,
+      "violations": [
+        "ClassSound"
+      ],
+      "errors": [
+        "Invariant ClassSound is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Start line 21, col 13 to line 23, col 92 of module CommitNoMove",
+        "Prepare line 24, col 15 to line 32, col 81 of module CommitNoMove",
+        "Admit line 33, col 13 to line 39, col 85 of module CommitNoMove",
+        "ChangeBackend line 71, col 18 to line 74, col 95 of module CommitNoMove"
+      ],
+      "seconds": 0.6149078654125333,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/fault-backenddrift/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/fault-backenddrift/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/inputs/fault-backenddrift.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/inputs/CommitNoMove.tla"
+      ],
+      "log_sha256": "eccd6e7424e198167a46018ea4f64628aab03f2f73ca69a15e8b861a538ae8ae"
+    },
+    {
+      "name": "witness-overlap",
+      "module": "CommitNoMove.tla",
+      "expect": "fail",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "133",
+        "70",
+        "15"
+      ],
+      "depth": 10,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Attach line 16, col 11 to line 17, col 87 of module CommitNoMove",
+        "Start line 21, col 13 to line 23, col 92 of module CommitNoMove",
+        "Prepare line 24, col 15 to line 32, col 81 of module CommitNoMove",
+        "Admit line 33, col 13 to line 39, col 85 of module CommitNoMove",
+        "Install line 44, col 15 to line 46, col 94 of module CommitNoMove",
+        "Start line 21, col 13 to line 23, col 92 of module CommitNoMove",
+        "Prepare line 24, col 15 to line 32, col 81 of module CommitNoMove",
+        "Admit line 33, col 13 to line 39, col 85 of module CommitNoMove",
+        "Install line 44, col 15 to line 46, col 94 of module CommitNoMove"
+      ],
+      "seconds": 0.6149603752419353,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/witness-overlap/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/witness-overlap/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/inputs/witness-overlap.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/inputs/CommitNoMove.tla"
+      ],
+      "log_sha256": "0b8ef454660cbf7cc2761b21fbe7563aff42e1e00294f6fcce662c4684604b37"
+    },
+    {
+      "name": "witness-oldrejection",
+      "module": "CommitNoMove.tla",
+      "expect": "fail",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "17",
+        "11",
+        "3"
+      ],
+      "depth": 5,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Attach line 16, col 11 to line 17, col 87 of module CommitNoMove",
+        "Start line 21, col 13 to line 23, col 92 of module CommitNoMove",
+        "Prepare line 24, col 15 to line 32, col 81 of module CommitNoMove",
+        "Reject line 40, col 14 to line 43, col 93 of module CommitNoMove"
+      ],
+      "seconds": 0.6148061146959662,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/witness-oldrejection/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/witness-oldrejection/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/inputs/witness-oldrejection.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/inputs/CommitNoMove.tla"
+      ],
+      "log_sha256": "526f09acfe011b5579ce0feec20fc81ffe20e4b2c38f8326992969dcfec2019b"
+    },
+    {
+      "name": "witness-volatileroot",
+      "module": "CommitNoMove.tla",
+      "expect": "fail",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "63",
+        "36",
+        "11"
+      ],
+      "depth": 7,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Start line 21, col 13 to line 23, col 92 of module CommitNoMove",
+        "Prepare line 24, col 15 to line 32, col 81 of module CommitNoMove",
+        "Admit line 33, col 13 to line 39, col 85 of module CommitNoMove",
+        "Install line 44, col 15 to line 46, col 94 of module CommitNoMove",
+        "Publish line 47, col 15 to line 52, col 77 of module CommitNoMove",
+        "Finish line 53, col 14 to line 58, col 80 of module CommitNoMove"
+      ],
+      "seconds": 0.6148205352947116,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/witness-volatileroot/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/witness-volatileroot/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/inputs/witness-volatileroot.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/inputs/CommitNoMove.tla"
+      ],
+      "log_sha256": "59704fb1ddb9f846278455d9c9a2bac8799a8798387ecc13eb55c4880bae1201"
+    },
+    {
+      "name": "witness-durablemove",
+      "module": "CommitNoMove.tla",
+      "expect": "fail",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "50",
+        "32",
+        "8"
+      ],
+      "depth": 7,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Start line 21, col 13 to line 23, col 92 of module CommitNoMove",
+        "Prepare line 24, col 15 to line 32, col 81 of module CommitNoMove",
+        "Admit line 33, col 13 to line 39, col 85 of module CommitNoMove",
+        "Install line 44, col 15 to line 46, col 94 of module CommitNoMove",
+        "Publish line 47, col 15 to line 52, col 77 of module CommitNoMove",
+        "Finish line 53, col 14 to line 58, col 80 of module CommitNoMove"
+      ],
+      "seconds": 0.6148496959358454,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/witness-durablemove/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/witness-durablemove/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/inputs/witness-durablemove.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/inputs/CommitNoMove.tla"
+      ],
+      "log_sha256": "54accdb9f84af88a7a68fa2e6d6fddcec592e050709aede58dd14c104d06f9d9"
+    },
+    {
+      "name": "witness-retry",
+      "module": "CommitNoMove.tla",
+      "expect": "fail",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "123",
+        "74",
+        "12"
+      ],
+      "depth": 10,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Start line 21, col 13 to line 23, col 92 of module CommitNoMove",
+        "Prepare line 24, col 15 to line 32, col 81 of module CommitNoMove",
+        "Admit line 33, col 13 to line 39, col 85 of module CommitNoMove",
+        "Park line 59, col 12 to line 63, col 75 of module CommitNoMove",
+        "Resume line 64, col 14 to line 67, col 93 of module CommitNoMove",
+        "Admit line 33, col 13 to line 39, col 85 of module CommitNoMove",
+        "Install line 44, col 15 to line 46, col 94 of module CommitNoMove",
+        "Publish line 47, col 15 to line 52, col 77 of module CommitNoMove",
+        "Finish line 53, col 14 to line 58, col 80 of module CommitNoMove"
+      ],
+      "seconds": 0.6148675456643105,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/witness-retry/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/witness-retry/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/inputs/witness-retry.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/commit-no-move/evidence-v1/inputs/CommitNoMove.tla"
+      ],
+      "log_sha256": "a249da408263ccf2fea21c3afb7391a27d6e8f36460531e140b8134202761a4e"
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+# Evidence hashes cover the original bytes, including CSV line endings and
+# whitespace emitted by TLC. Do not normalize or lint these raw transcripts.
+**/*.csv -text whitespace=cr-at-eol
+**/tlc.log -text -whitespace

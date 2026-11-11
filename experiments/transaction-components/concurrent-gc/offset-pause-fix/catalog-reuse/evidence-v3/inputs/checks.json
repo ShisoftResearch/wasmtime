@@ -1,0 +1,77 @@
+[
+  {
+    "name": "safe-Moving",
+    "module": "CatalogReuse.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "safe-Trace",
+    "module": "CatalogReuse.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "safe-Helper",
+    "module": "CatalogReuse.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "fault-Eager",
+    "module": "CatalogReuse.tla",
+    "expect": "fail",
+    "invariant": "Equivalent"
+  },
+  {
+    "name": "fault-SkipChecks",
+    "module": "CatalogReuse.tla",
+    "expect": "fail",
+    "invariant": "Equivalent"
+  },
+  {
+    "name": "fault-DropVersion",
+    "module": "CatalogReuse.tla",
+    "expect": "fail",
+    "invariant": "Equivalent"
+  },
+  {
+    "name": "fault-RebindScope",
+    "module": "CatalogReuse.tla",
+    "expect": "fail",
+    "invariant": "Equivalent"
+  },
+  {
+    "name": "fault-RebindChildren",
+    "module": "CatalogReuse.tla",
+    "expect": "fail",
+    "invariant": "Equivalent"
+  },
+  {
+    "name": "fault-SkipSource",
+    "module": "CatalogReuse.tla",
+    "expect": "fail",
+    "invariant": "Equivalent"
+  },
+  {
+    "name": "fault-empty",
+    "module": "CatalogReuse.tla",
+    "expect": "fail",
+    "invariant": "EmptyIsLazy"
+  },
+  {
+    "name": "witness-moving-reuse",
+    "module": "CatalogReuse.tla",
+    "expect": "fail",
+    "invariant": "NoReuseWitness"
+  },
+  {
+    "name": "witness-trace-reuse",
+    "module": "CatalogReuse.tla",
+    "expect": "fail",
+    "invariant": "NoReuseWitness"
+  },
+  {
+    "name": "witness-lazy-order",
+    "module": "CatalogReuse.tla",
+    "expect": "fail",
+    "invariant": "NoOrderWitness"
+  }
+]

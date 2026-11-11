@@ -1,0 +1,9 @@
+{
+  "command": [
+    "docker",
+    "start",
+    "--attach",
+    "pmem-witness-20261111T090057Z-plain"
+  ],
+  "exit_code": 0
+}

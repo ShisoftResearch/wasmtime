@@ -1,0 +1,11 @@
+profile,test,status,scope,log
+all-table-mvcc,runtime::transaction::tests::transaction_tany_table_publishes_externalized_durable_extern,FAILED,completed full-profile native result,raw/full12-final-v2/logs/all-table-mvcc.log.gz
+all-table,runtime::transaction::tests::transaction_tany_table_publishes_externalized_durable_extern,FAILED,completed full-profile native result,raw/full12-final-v2/logs/all-table.log.gz
+reference-table,runtime::transaction::tests::transaction_tany_table_publishes_externalized_durable_extern,FAILED,completed full-profile native result,raw/full12-final-v2/logs/reference-table.log.gz
+reference-offset,runtime::transaction::direct_gc::tests::direct_gc_crash_before_after_first_and_reused_seals,FAILED,completed full-profile native result,raw/full12-final-v2/logs/reference-offset.log.gz
+reference-offset,runtime::transaction::direct_gc::tests::direct_gc_in_place_sources_children_and_dead_chunks_survive_repeated_checkpoints,FAILED,completed full-profile native result,raw/full12-final-v2/logs/reference-offset.log.gz
+reference-offset,runtime::transaction::direct_gc::tests::direct_gc_interleaving_preserves_e_and_retires_old_physical_copies,FAILED,completed full-profile native result,raw/full12-final-v2/logs/reference-offset.log.gz
+reference-table-mvcc,runtime::transaction::tests::transaction_tany_table_publishes_externalized_durable_extern,FAILED,completed full-profile native result,raw/full12-final-v2/logs/reference-table-mvcc.log.gz
+reference-offset-mvcc,runtime::transaction::direct_gc::tests::direct_gc_crash_before_after_first_and_reused_seals,FAILED,completed full-profile native result,raw/full12-final-v2/logs/reference-offset-mvcc.log.gz
+reference-offset-mvcc,runtime::transaction::direct_gc::tests::direct_gc_in_place_sources_children_and_dead_chunks_survive_repeated_checkpoints,FAILED,completed full-profile native result,raw/full12-final-v2/logs/reference-offset-mvcc.log.gz
+reference-offset-mvcc,runtime::transaction::direct_gc::tests::direct_gc_interleaving_preserves_e_and_retires_old_physical_copies,FAILED,completed full-profile native result,raw/full12-final-v2/logs/reference-offset-mvcc.log.gz

@@ -1,0 +1,28 @@
+{
+  "status": "SOURCE GO scoped oracle input freezing for default-fixture qualification",
+  "runner_sha256": "6316d98200fd8e53718da28689f3e324fb310238cc2b17dd76129dc49f980cd7",
+  "oracle_inputs": {
+    "tests/transaction_gc_scan_oracle/adapter_compare.py": "bd61620fb8420ea20b0ec00880a01bee19a43a6b8fb524aded47fa07b36ebfc8",
+    "tests/transaction_gc_scan_oracle/adapter_fixtures.jsonl": "f42e1699117f46c47f89357480a50ed0b7ee0c9db6092096690e1e4365d2940a",
+    "tests/transaction_gc_scan_oracle/adapter_fixtures.py": "44877c78dc7c4fe03a52ca9b1fbe62d15c3169fdde4e41b356471ed0c7c8cff4",
+    "tests/transaction_gc_scan_oracle/adapter_fixtures_offset.jsonl": "852420a5d7b467ac3bf9abc3a3788e9ac4a494a441b0ddb74ef74af3f6b012aa",
+    "tests/transaction_gc_scan_oracle/compare.py": "7e990bfdb07f0857b25213817aa83f6ac80b5d06c0b1d4d0e1295c10eac67a91",
+    "tests/transaction_gc_scan_oracle/histories.py": "5b2cb1da5245455a673db835a5faae28f8ebc449f00cc72c82fbe77e7ddfaa77",
+    "tests/transaction_gc_scan_oracle/oracle.py": "99cafc93fd56d0d95acde9880dcddc3af546edb45ae1c1e280215b376db2a6d0",
+    "tests/transaction_gc_scan_oracle/test_adapter_fixtures.py": "7fd98526469f4875cb50c2f59878f50a33d99358ed81ea85f7b4a1d0ad3205f5",
+    "tests/transaction_gc_scan_oracle/test_oracle.py": "3abb7bc28e51e1d21ce8165872c8bf051494696ca1b3344b234363369ae799bb"
+  },
+  "reviewed": [
+    "Two scoped git pathspecs capture all9 Python/JSONL assets including nested files, untracked visible additions and null tracked deletions",
+    "Same expanded input function used at initial capture and before/after every profile; content hashes compared against initial snapshot",
+    "Runner/reference source hashes also compared; mutation makes successful process fail qualification",
+    "Rust include_str uses the two captured fixture JSONLs by addressing feature; no override uses these defaults",
+    "Focused mutation/deletion/new-input tests reviewed; worker reports13/13 harness tests, Astra did not rerun them"
+  ],
+  "required_run_condition": "WASMTIME_SCAN_ORACLE_FIXTURES unset in actual qualifier environment; overridden external path is outside this source freeze",
+  "review_environment_override_present": false,
+  "limits": [
+    "Not complete dependency/toolchain/environment capture",
+    "Native12 matrix pending; no native edits or native execution in review lane"
+  ]
+}

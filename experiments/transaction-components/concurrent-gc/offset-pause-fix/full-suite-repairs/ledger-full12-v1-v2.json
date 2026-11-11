@@ -1,0 +1,324 @@
+{
+  "actions_by_archiver": "Read/compress/validate evidence only; no signals, Cargo, native tests, runner or source edits",
+  "no_active_process_group_observation": {
+    "command": [
+      "ps",
+      "-eo",
+      "pid,ppid,pgid,stat,comm"
+    ],
+    "matching_rows": [],
+    "observed_utc": "2026-11-11T11:42:04.016873+00:00",
+    "pgid": 52551,
+    "scope": "specific qualifier process group only, not a global host-idle claim"
+  },
+  "parent_reported_session": {
+    "exit_code": 1,
+    "id": 75262,
+    "scope": "parent report, not an exec session observed by this evidence lane"
+  },
+  "performance_evidence": {
+    "artifacts": [
+      "raw/full12-final-v2/perf/gc-moving-large-root-v2.gdb.log.gz",
+      "raw/full12-final-v2/perf/gc-moving-large-root-v2.perf.children.report.gz",
+      "raw/full12-final-v2/perf/gc-moving-large-root-v2.perf.data.gz",
+      "raw/full12-final-v2/perf/gc-moving-large-root-v2.perf.log.gz",
+      "raw/full12-final-v2/perf/gc-moving-large-root-v2.perf.report.gz"
+    ],
+    "parent_diagnosis": "8200-root moving test exceeds20minutes; repeated per-record Catalog rebuilding; Astra model before scoped reuse production change",
+    "scope": "Performance diagnosis and samples, not a completed benchmark or new correctness failure for the interrupted giant test"
+  },
+  "qualification": "Neither stopped attempt qualifies all twelve profiles. Eight completed v2 profiles include two passing and six failing profiles. No older pass masks a later failure; incomplete moving-reference-mvcc/retained/parallel cases remain unexecuted. Final full twelve-profile no-filter rerun is required after approved source repairs.",
+  "recorded_utc": "2026-11-11T11:42:03.311738+00:00",
+  "schema_version": 1,
+  "source_evidence": {
+    "captured_profile_before_after_manifests_equal_initial": true,
+    "scope": "Executed snapshots, not an assertion that later released source remains unchanged",
+    "v1_v2_initial_manifest_equal": true
+  },
+  "status": "DIAGNOSTIC NON-PASS \u2014 deliberate operator interruptions; final full12 rerun required after approved repairs",
+  "v1": {
+    "classification": "operator-interrupted harness-placement diagnostic",
+    "counts": null,
+    "exit_code": 130,
+    "interpretation": "Not a fabricated native assertion failure; no completed profile or pass claimed",
+    "interrupted_profile": "all-offset-mvcc",
+    "observed_failed_test_lines": 0,
+    "operator_receipt": "raw/full12-final-v1/operator-interruption.json.gz",
+    "raw_report_status": "failed",
+    "source_unchanged": true
+  },
+  "v2": {
+    "classification": "operator-interrupted performance diagnostic with real earlier assertion failures retained",
+    "complete_profile_assertion_failure_observations": [
+      {
+        "log": "raw/full12-final-v2/logs/all-table-mvcc.log.gz",
+        "profile": "all-table-mvcc",
+        "scope": "completed full-profile native result",
+        "status": "FAILED",
+        "test": "runtime::transaction::tests::transaction_tany_table_publishes_externalized_durable_extern"
+      },
+      {
+        "log": "raw/full12-final-v2/logs/all-table.log.gz",
+        "profile": "all-table",
+        "scope": "completed full-profile native result",
+        "status": "FAILED",
+        "test": "runtime::transaction::tests::transaction_tany_table_publishes_externalized_durable_extern"
+      },
+      {
+        "log": "raw/full12-final-v2/logs/reference-table.log.gz",
+        "profile": "reference-table",
+        "scope": "completed full-profile native result",
+        "status": "FAILED",
+        "test": "runtime::transaction::tests::transaction_tany_table_publishes_externalized_durable_extern"
+      },
+      {
+        "log": "raw/full12-final-v2/logs/reference-offset.log.gz",
+        "profile": "reference-offset",
+        "scope": "completed full-profile native result",
+        "status": "FAILED",
+        "test": "runtime::transaction::direct_gc::tests::direct_gc_crash_before_after_first_and_reused_seals"
+      },
+      {
+        "log": "raw/full12-final-v2/logs/reference-offset.log.gz",
+        "profile": "reference-offset",
+        "scope": "completed full-profile native result",
+        "status": "FAILED",
+        "test": "runtime::transaction::direct_gc::tests::direct_gc_in_place_sources_children_and_dead_chunks_survive_repeated_checkpoints"
+      },
+      {
+        "log": "raw/full12-final-v2/logs/reference-offset.log.gz",
+        "profile": "reference-offset",
+        "scope": "completed full-profile native result",
+        "status": "FAILED",
+        "test": "runtime::transaction::direct_gc::tests::direct_gc_interleaving_preserves_e_and_retires_old_physical_copies"
+      },
+      {
+        "log": "raw/full12-final-v2/logs/reference-table-mvcc.log.gz",
+        "profile": "reference-table-mvcc",
+        "scope": "completed full-profile native result",
+        "status": "FAILED",
+        "test": "runtime::transaction::tests::transaction_tany_table_publishes_externalized_durable_extern"
+      },
+      {
+        "log": "raw/full12-final-v2/logs/reference-offset-mvcc.log.gz",
+        "profile": "reference-offset-mvcc",
+        "scope": "completed full-profile native result",
+        "status": "FAILED",
+        "test": "runtime::transaction::direct_gc::tests::direct_gc_crash_before_after_first_and_reused_seals"
+      },
+      {
+        "log": "raw/full12-final-v2/logs/reference-offset-mvcc.log.gz",
+        "profile": "reference-offset-mvcc",
+        "scope": "completed full-profile native result",
+        "status": "FAILED",
+        "test": "runtime::transaction::direct_gc::tests::direct_gc_in_place_sources_children_and_dead_chunks_survive_repeated_checkpoints"
+      },
+      {
+        "log": "raw/full12-final-v2/logs/reference-offset-mvcc.log.gz",
+        "profile": "reference-offset-mvcc",
+        "scope": "completed full-profile native result",
+        "status": "FAILED",
+        "test": "runtime::transaction::direct_gc::tests::direct_gc_interleaving_preserves_e_and_retires_old_physical_copies"
+      }
+    ],
+    "complete_profiles": [
+      {
+        "elapsed_seconds": 37.68240151926875,
+        "exit_code": 0,
+        "failed": 0,
+        "filtered_out": 0,
+        "ignored": 25,
+        "log": "raw/full12-final-v2/logs/all-offset-mvcc.log.gz",
+        "passed": 2493,
+        "profile": "all-offset-mvcc",
+        "source_unchanged": true,
+        "status": "passed"
+      },
+      {
+        "elapsed_seconds": 83.74616776779294,
+        "exit_code": 101,
+        "failed": 1,
+        "filtered_out": 0,
+        "ignored": 25,
+        "log": "raw/full12-final-v2/logs/all-table-mvcc.log.gz",
+        "passed": 2395,
+        "profile": "all-table-mvcc",
+        "source_unchanged": true,
+        "status": "failed"
+      },
+      {
+        "elapsed_seconds": 79.64535823184997,
+        "exit_code": 0,
+        "failed": 0,
+        "filtered_out": 0,
+        "ignored": 24,
+        "log": "raw/full12-final-v2/logs/all-offset.log.gz",
+        "passed": 2342,
+        "profile": "all-offset",
+        "source_unchanged": true,
+        "status": "passed"
+      },
+      {
+        "elapsed_seconds": 79.78434672858566,
+        "exit_code": 101,
+        "failed": 1,
+        "filtered_out": 0,
+        "ignored": 24,
+        "log": "raw/full12-final-v2/logs/all-table.log.gz",
+        "passed": 2252,
+        "profile": "all-table",
+        "source_unchanged": true,
+        "status": "failed"
+      },
+      {
+        "elapsed_seconds": 67.86747155804187,
+        "exit_code": 101,
+        "failed": 1,
+        "filtered_out": 0,
+        "ignored": 16,
+        "log": "raw/full12-final-v2/logs/reference-table.log.gz",
+        "passed": 2222,
+        "profile": "reference-table",
+        "source_unchanged": true,
+        "status": "failed"
+      },
+      {
+        "elapsed_seconds": 62.290450991131365,
+        "exit_code": 101,
+        "failed": 3,
+        "filtered_out": 0,
+        "ignored": 17,
+        "log": "raw/full12-final-v2/logs/reference-offset.log.gz",
+        "passed": 2309,
+        "profile": "reference-offset",
+        "source_unchanged": true,
+        "status": "failed"
+      },
+      {
+        "elapsed_seconds": 95.34913404565305,
+        "exit_code": 101,
+        "failed": 1,
+        "filtered_out": 0,
+        "ignored": 17,
+        "log": "raw/full12-final-v2/logs/reference-table-mvcc.log.gz",
+        "passed": 2367,
+        "profile": "reference-table-mvcc",
+        "source_unchanged": true,
+        "status": "failed"
+      },
+      {
+        "elapsed_seconds": 65.09934022743255,
+        "exit_code": 101,
+        "failed": 3,
+        "filtered_out": 0,
+        "ignored": 18,
+        "log": "raw/full12-final-v2/logs/reference-offset-mvcc.log.gz",
+        "passed": 2462,
+        "profile": "reference-offset-mvcc",
+        "source_unchanged": true,
+        "status": "failed"
+      }
+    ],
+    "completed_profile_counts": {
+      "failed": 6,
+      "passed": 2
+    },
+    "interrupted_profile": {
+      "classification": "performance-diagnostic interruption, not an invented timeout assertion",
+      "counts": null,
+      "elapsed_seconds": 1318.8325709877536,
+      "exit_code": 130,
+      "failed_status_observations": [
+        {
+          "final_native_counts": null,
+          "log_line": 893,
+          "observation_scope": "direct libtest status line only; run interrupted before parent summary/diagnostic footer",
+          "observed_status": "FAILED",
+          "profile": "moving-reference",
+          "raw_line": "test runtime::transaction::durable_gc_integration_tests::durable_gc_public_batches_slices_and_blocks_mutation_until_complete ... FAILED",
+          "test": "runtime::transaction::durable_gc_integration_tests::durable_gc_public_batches_slices_and_blocks_mutation_until_complete"
+        },
+        {
+          "final_native_counts": null,
+          "log_line": 910,
+          "observation_scope": "direct libtest status line only; run interrupted before parent summary/diagnostic footer",
+          "observed_status": "FAILED",
+          "profile": "moving-reference",
+          "raw_line": "test runtime::transaction::durable_gc_integration_tests::durable_gc_public_resumes_partial_array_after_reopen ... FAILED",
+          "test": "runtime::transaction::durable_gc_integration_tests::durable_gc_public_resumes_partial_array_after_reopen"
+        },
+        {
+          "final_native_counts": null,
+          "log_line": 937,
+          "observation_scope": "direct libtest status line only; run interrupted before parent summary/diagnostic footer",
+          "observed_status": "FAILED",
+          "profile": "moving-reference",
+          "raw_line": "test runtime::transaction::durable_gc_integration_tests::pending_publication::durable_gc_public_dropped_publication_reopens_and_retries_with_original_owner ... FAILED",
+          "test": "runtime::transaction::durable_gc_integration_tests::pending_publication::durable_gc_public_dropped_publication_reopens_and_retries_with_original_owner"
+        },
+        {
+          "final_native_counts": null,
+          "log_line": 1428,
+          "observation_scope": "direct libtest status line only; run interrupted before parent summary/diagnostic footer",
+          "observed_status": "FAILED",
+          "profile": "moving-reference",
+          "raw_line": "test runtime::transaction::state::control_capture::tests::pipeline::real_full_capture_installs_then_cold_scan_keeps_only_durable_roots ... FAILED",
+          "test": "runtime::transaction::state::control_capture::tests::pipeline::real_full_capture_installs_then_cold_scan_keeps_only_durable_roots"
+        },
+        {
+          "final_native_counts": null,
+          "log_line": 2546,
+          "observation_scope": "direct libtest status line only; run interrupted before parent summary/diagnostic footer",
+          "observed_status": "FAILED",
+          "profile": "moving-reference",
+          "raw_line": "test runtime::vm::memory::tmemory::recovery::control::capture_nonobjects::tests::fresh_selected_plan_captures_post_seal_root_and_checks_transaction_completeness ... FAILED",
+          "test": "runtime::vm::memory::tmemory::recovery::control::capture_nonobjects::tests::fresh_selected_plan_captures_post_seal_root_and_checks_transaction_completeness"
+        },
+        {
+          "final_native_counts": null,
+          "log_line": 2547,
+          "observation_scope": "direct libtest status line only; run interrupted before parent summary/diagnostic footer",
+          "observed_status": "FAILED",
+          "profile": "moving-reference",
+          "raw_line": "test runtime::vm::memory::tmemory::recovery::control::capture_nonobjects::tests::obsolete_bad_body_is_not_read_but_latest_bad_body_is_fatal ... FAILED",
+          "test": "runtime::vm::memory::tmemory::recovery::control::capture_nonobjects::tests::obsolete_bad_body_is_not_read_but_latest_bad_body_is_fatal"
+        },
+        {
+          "final_native_counts": null,
+          "log_line": 2549,
+          "observation_scope": "direct libtest status line only; run interrupted before parent summary/diagnostic footer",
+          "observed_status": "FAILED",
+          "profile": "moving-reference",
+          "raw_line": "test runtime::vm::memory::tmemory::recovery::control::capture_nonobjects::tests::real_barrier_captures_same_file_alias_and_excludes_writer_leases ... FAILED",
+          "test": "runtime::vm::memory::tmemory::recovery::control::capture_nonobjects::tests::real_barrier_captures_same_file_alias_and_excludes_writer_leases"
+        },
+        {
+          "final_native_counts": null,
+          "log_line": 2554,
+          "observation_scope": "direct libtest status line only; run interrupted before parent summary/diagnostic footer",
+          "observed_status": "FAILED",
+          "profile": "moving-reference",
+          "raw_line": "test runtime::vm::memory::tmemory::recovery::control::capture_nonobjects::tests::typed_projection_preserves_null_global_empty_table_and_scoped_size_versions ... FAILED",
+          "test": "runtime::vm::memory::tmemory::recovery::control::capture_nonobjects::tests::typed_projection_preserves_null_global_empty_table_and_scoped_size_versions"
+        }
+      ],
+      "interpretation": "Raw report labels this case failed for interruption. No final native counts are synthesized; eight FAILED status lines are preserved independently of parsed failed_names.",
+      "observed_failed_lines": 8,
+      "observed_status_counts": {
+        "FAILED": 8,
+        "ignored": 24,
+        "ok": 2356
+      },
+      "parent_summary_present": false,
+      "profile": "moving-reference",
+      "source_unchanged": true
+    },
+    "not_executed_profiles": [
+      "moving-reference-mvcc",
+      "retained-without-reference",
+      "parallel-without-reference"
+    ],
+    "operator_receipt": "raw/full12-final-v2/operator-interruption.json.gz",
+    "raw_report_status": "failed"
+  }
+}

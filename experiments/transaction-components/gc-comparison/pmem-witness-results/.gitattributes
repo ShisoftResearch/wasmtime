@@ -1,0 +1,3 @@
+# Preserve byte-for-byte debugger and container output for the evidence hashes.
+*.stdout -text -whitespace
+*.stderr -text -whitespace

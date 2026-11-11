@@ -1,0 +1,13 @@
+{
+  "status": "SOURCE-GO-for-native-qualification",
+  "model_checks": 17,
+  "report_sha256": "ba6ec8b2007b0834ead7d3df9d832330fd95c92d9334b979ecdea1a7d9a7d859",
+  "contract_sha256": "a283d4ea6f10b355aab073dd16c4b3becf1afd3d1afdea5b065a80454f099d8b",
+  "files": {
+    "func.rs": "53db992c63bc326abc5986396bacb9f0634525eee6105ce4ce66345904607a7b",
+    "transaction/state/unwind.rs": "a2ed1f7a938bc9d6f20bc68955e34228a919d172bec8f0fb226fbe9009b6f921",
+    "transaction/state/unwind/tests.rs": "65508198e78871dbc37523de44680bd2ce2df58c9a09c729eb88d4aeefd45f3b"
+  },
+  "state_snapshot_sha256": "de46dffbeabfb74621e8d866aefdfe86152932dc9e009257c3eccdc26e749ba1",
+  "state_scope": "mod declaration and first ensure_publication_outcome_known in prepare_to_begin_transaction/enter_transaction/restore_transaction only; other workers own remaining state changes"
+}

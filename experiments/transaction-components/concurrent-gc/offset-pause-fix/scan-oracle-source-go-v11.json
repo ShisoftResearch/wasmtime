@@ -1,0 +1,23 @@
+{
+  "status": "SOURCE-GO-v11-scan-oracle-mode-specific-inputs-and-bound-negative-evidence",
+  "files": {
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/scan_oracle_tests.rs": "f28a2fd152a3327b1fa18a1edff993abc6e90d8ef83933d175eec1edb5301c64",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/scan_oracle_tests/direct_fixture.rs": "8aedb5034071f6d89c19dfab531820ca6ad3d09d7b83dba039d462ab87da4647",
+    "tests/transaction_gc_scan_oracle/adapter_fixtures.py": "44877c78dc7c4fe03a52ca9b1fbe62d15c3169fdde4e41b356471ed0c7c8cff4",
+    "tests/transaction_gc_scan_oracle/adapter_compare.py": "bd61620fb8420ea20b0ec00880a01bee19a43a6b8fb524aded47fa07b36ebfc8",
+    "tests/transaction_gc_scan_oracle/test_adapter_fixtures.py": "7fd98526469f4875cb50c2f59878f50a33d99358ed81ea85f7b4a1d0ad3205f5",
+    "tests/transaction_gc_scan_oracle/adapter_fixtures_offset.jsonl": "852420a5d7b467ac3bf9abc3a3788e9ac4a494a441b0ddb74ef74af3f6b012aa"
+  },
+  "review": [
+    "table17 input/expectations unchanged; offset19 keeps 17 original semantic scenarios, old stalephysicalroot cases explicitnegative plus2 actualrootv2positive histories",
+    "inputtransform adds real root2 transaction before damage; same eagerPythonmodel checks exactinput rootversion/floors; actualwriter derivesphysicaltarget fromcommittedmap",
+    "prefaultbytes/rootprefix validation; afterfault unchanged selectedroot slots bind damagedsource byaddress+generation+objectID",
+    "replay same strictvalidator on boundslot; classify only exactfullcoldcausechain plus specificfaultaction; native detail/phase/evidence retained; allothererrors useexistingstrictclassifier",
+    "negativephysicalprojectiononly explicitoffset stale_physical_root_rejection rows; positive/errorlogicalchecks unchanged; no expectedresults enterwriter/materializer"
+  ],
+  "limits": [
+    "source review only; parent reports Python5pass and copiedv10binary two newpositives pass",
+    "finalv11 native19case test and allprofiles pending",
+    "no production validator or persistence format changes"
+  ]
+}

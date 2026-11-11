@@ -1,0 +1,9 @@
+{
+  "Id": "sha256:f1593d9b7776f205c6cecfca4857dd3c094eed2c75e66d05764c8a2bfd364305",
+  "RepoTags": [
+    "wasmtime-pmem-witness-debugger:a1c2c7661a9fbfb8"
+  ],
+  "Created": "2026-11-11T09:01:23.87186427Z",
+  "Architecture": "amd64",
+  "Os": "linux"
+}

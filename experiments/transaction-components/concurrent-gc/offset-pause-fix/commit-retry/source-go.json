@@ -1,0 +1,21 @@
+{
+  "status": "SOURCE-GO-for-native-qualification",
+  "model": "commit-retry/go.json",
+  "reviewed": {
+    "drive_mvcc_terminal_commit": "bcad535e37a1eb569bce3e2f1c2b0c2dfa4b51a27791582ca868ab94e789168b",
+    "publish_mvcc_durable_values": "57694c140f88df3068a560c6a3c4be054a92f96b8643c435a254121d902b191f",
+    "force_complete_mvcc_commit": "f8bf7d40f1403cf96326e49a407fd09d3ada8f6aa0fff4b57876952ff28ca4a8"
+  },
+  "test_file_sha256": "04a24e0c5445e9ee5e73926e3b9065146fd4b9029c5459c54e9d298f25f33450",
+  "scope": [
+    "ForceCommit skips abortable reinstall and accepted append/LP after retained plan/admission validation",
+    "complete batch no-op preserves preexisting final undo marker",
+    "partial NativeGraph refuses; ordinary Volatile/NativeNoMove metadata use accepted prefix",
+    "completion retains installed markers and retained terminal on errors"
+  ],
+  "limits": [
+    "source review, not a native pass",
+    "model ordinary prefix lane also applies to NativeNoMove metadata because it cannot rewrite references",
+    "new native tests still parent-owned qualification"
+  ]
+}

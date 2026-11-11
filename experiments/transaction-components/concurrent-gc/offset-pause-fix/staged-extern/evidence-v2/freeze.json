@@ -1,0 +1,27 @@
+{
+  "inputs": {
+    "StagedExtern.tla": "db3ac074343ff7c3c0f978b3b0f43ae49f4a9f5348d49b108d21acc0ae26a403",
+    "check.py": "1c5337c6a5c70547b5d70cb6177eea82207b2a05a3ae684ff24f849d9d1de973",
+    "checks.json": "798e48546fba0462813c9045da10f726d3f7234bd0b4af4d02a3c4846d58f185",
+    "fault-identity.cfg": "f805835ddeec03cb23f9f59020ce4cda330f3bb24ffd30b929ba03d1aab00afe",
+    "fault-omit-inner.cfg": "d2a563fed9ad8dde5f505684c33036fcb4fe7bded5b3bd133e3572d8bf89f74f",
+    "fault-omit-visitor.cfg": "09739b7ac62e3c27c9fa372cbcbba66bce607fe2a30c9614abbc7068224a85bd",
+    "fault-raw-ordinary.cfg": "289309036a99e7ba61c98cb95db50f0b15f95ca022e6d9ad2cd34a1b1335680b",
+    "fault-raw-wrapper.cfg": "703c23bdb4b26c347fbff22e81d7f727587b4b489d7a0ee3a20cd8260a0cf65f",
+    "safe-externalized.cfg": "82988669f993567c2140a4e3f7c205af5fd15573d062933ae25776bcbecdac01",
+    "safe-ordinary.cfg": "1ba43cf5ff4bab1eb7d9368c58a18f33e6736c529a4a52035d575be2b3f99f9b",
+    "safe-unregistered.cfg": "471bfc5d86ad0d6e48a352f9a3caeacad161585157abceb883cc10f87ce31579",
+    "witness-ordinary-moved.cfg": "5302a9f51764e873cc0d8230da58528c8d3069e869d6e4c0d693d60f3790eebf",
+    "witness-refusal.cfg": "5095d7bdf1e05c509f8d8bf76e38164fe8d0606507c5aee3dbb1667b66367f2a",
+    "witness-wrapper-moved.cfg": "c440766e2feb2b8b557659e4d5c8205db3ace5fa830280dd11b75b39ad2b13a1"
+  },
+  "jar": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "java": "openjdk version \"25.0.5.0.3\" 2026-10-24\nOpenJDK Runtime Environment (build 25.0.5.0.3+1-1-26.04.1-Ubuntu)\nOpenJDK 64-Bit Server VM (build 25.0.5.0.3+1-1-26.04.1-Ubuntu, mixed mode, sharing)\n",
+  "platform": "Linux-7.0.0-30-generic-x86_64-with-glibc2.43",
+  "python": "3.14.4",
+  "git_head": "704bf5a25d992577d5014398acbc0ed7c75d5bd8",
+  "workers_per_case": 1,
+  "seed": 1,
+  "fingerprint_index": 0
+}

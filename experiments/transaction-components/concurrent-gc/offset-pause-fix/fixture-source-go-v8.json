@@ -1,0 +1,28 @@
+{
+  "status": "SOURCE-GO-test-fixtures-and-capability-gates",
+  "files": {
+    "vm/memory/tmemory/recovery/object_metadata/carried_tests/offset_cases.rs": "c1d505e6165751aafddc92f5067cf9d106f89f64ac6c86af7bcf81a3c443839c",
+    "vm/memory/tmemory/recovery/selection_tests.rs": "72c7c4e76a363be3b45de01b1ee3b2097aa569f4a011c19b0eab938829e0cf84",
+    "vm/memory/tmemory/recovery/selection_tests/offset.rs": "4e3bf35d768e8d0e0c17fb01f444d51ac90385ecacafd2c53d5fb22041522bc0",
+    "vm/memory/tmemory/recovery/scan_oracle_tests.rs": "f179b33f08ef0aae596eb88ed74f268cc57c4be60a287bb4e1af4b0c66995a6f",
+    "vm/memory/tmemory/recovery/scan_oracle_tests/direct_fixture.rs": "c7ce80f6c9daa5e48a1c1ddea147ee59fbb8e1b72e9605bc08f99fa63a113072",
+    "transaction/durable_gc_integration_tests.rs": "a47cc4858560d3b1ddff1ad85f92968ae93e24a1c41e1b726eb102f13f200ed0",
+    "transaction/durable_gc_integration_tests/pending_publication.rs": "76298cf52b9ce1321ac8dfbae00d387612f9c9cae4e8501123eeeb2a72fb7bab",
+    "transaction/durable_gc_integration_tests/reference.rs": "b3f40b3c9ad9efec139e88dd4119f6fa264c1c8ebf214d931f50883454845456",
+    "transaction/state/control_capture/tests.rs": "cce0f2a4fd6e511c22b88f5b9a144763d7e3be07859f82acce96b30d59533493",
+    "transaction/state/control_capture/space_tests.rs": "2361cc49678ccad764bd2f9257552dd30e0a3f84e410d512ade7c2b62a3a2977",
+    "transaction/state/control_capture/retention_tests.rs": "ee117a10341907c42a385cb41dfedd9570fea17385a55f6a00baebdd3fd74d2e"
+  },
+  "review": [
+    "paged4 retain distinct origin/canonicaljoin/currentbody-failure scenarios under actualGCIP1 seal",
+    "selection2 actualsealedinplace witness, oldbodyforbiddenread and currentmissingnofallback",
+    "scanoracle explicitinput-only unpublishedstructuraltargets separate fromcommittedauthority; cyclicreservations thenone serialization, committedmap afteractualLP",
+    "Reference-only finite/interleave hostwindow scenarios featureownedincremental; Reference fullcycle/physical/recovery coverage and noIO unsupportednegative retained",
+    "space module hasonepausedpreparationcapacitytest; retention20cycle common test uses supportedfullcall withsame resident/coldreopen assertions"
+  ],
+  "open_items": [
+    "parent toconjoin incrementalfeature on protection_capture native_file_distinguishes_current_and_retained_e_versions (currentlyMVCC-only)",
+    "automatic schedule adaptation source review pending",
+    "nativequalification parent only"
+  ]
+}

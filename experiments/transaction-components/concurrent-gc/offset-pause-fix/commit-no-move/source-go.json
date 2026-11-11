@@ -1,0 +1,46 @@
+{
+  "utc": "2026-11-11T09:43:21.711152+00:00",
+  "status": "SOURCE GO for native qualification; no native test results",
+  "model_receipt_sha256": "462b68004bdddc5d42b75a8451f9b24b611294ed2bf192290d38a75af9659f89",
+  "files": {
+    "crates/wasmtime/src/runtime/transaction/state.rs": "13e0a00b01cf0804b926ed9682d82f6a9f1b5e9a5d2d767211ca240abe5e3b63",
+    "crates/wasmtime/src/runtime/transaction/state/direct_refs.rs": "ce84ae9d8db0123ad1a72f3ed28d92b8ad75d0783a084c7db6bd65c4b8f13207",
+    "crates/wasmtime/src/runtime/transaction/state/direct_refs/commit_plan_tests.rs": "fa02ad5170a54c63ae45ad789d7e6b9a7c58528a436abb2554b92aac77f0cbe3"
+  },
+  "production_prefixes": {
+    "crates/wasmtime/src/runtime/vm/libcalls.rs": {
+      "exclusive_end_marker": "#[cfg(test)]\n#[path = \"libcalls/snapshot_tests.rs\"]",
+      "bytes": 306202,
+      "sha256": "0573b9502a3c7580f1a3e494f0f82fb7b60e391630df51d2b34734658e2affc3"
+    },
+    "crates/wasmtime/src/runtime/transaction/persist.rs": {
+      "exclusive_end_marker": "#[cfg(test)]\n#[derive(Clone, Copy, Debug, Eq, PartialEq)]\npub(crate) enum RecordingBackendEvent",
+      "bytes": 130898,
+      "sha256": "0d8e43aff509f324772c5340c1b4358c123bb6a2ca1aa962c92a1657c1ad4116"
+    }
+  },
+  "checked": [
+    "Both fresh commit implementation entrypoints preserve roots, promote, finalize and classify before effects",
+    "NativeNoMove predicate sound from staged-only publication builders and inert second finalization",
+    "Plan binds transaction/backend instance and explicit volatile capability",
+    "Native graph retains exclusive admission before capture/installation through LP/fixups",
+    "MVCC drive validates retained plan and retains guard with terminal through uncertain and rollback retry",
+    "Single-version uncertain LP preserves guard beyond undo/abort error; clear_active rejects unknown publication outcome",
+    "Volatile sink avoids native reservation and physical offset targets; installation retains resident payload and handles",
+    "Actual graph and root publications checked; tmemory-size metadata is not classified as graph",
+    "No native Wasmtime GC algorithm changes in reviewed candidate"
+  ],
+  "limits": [
+    "Finite model does not prove native implementation; source review supplements it",
+    "Four added plan tests not executed by this lane; real Wasm pglobal/lifetime/overlap/abort/retry tests required",
+    "Existing publication/MVCC/source-pin protocols remain prerequisites",
+    "Full-file hashes include other concurrent work; prefix boundaries isolate production source from changing test suffixes"
+  ],
+  "qualification": [
+    "Full offset+MVCC library with no blanket exclusions",
+    "Corresponding object-table suite",
+    "Supported single-version offset profile",
+    "Default Store pglobal identity/lifetime/abort and two-Store linear overlap",
+    "Native move/multi-region refusal and uncertain-LP/terminal retry"
+  ]
+}

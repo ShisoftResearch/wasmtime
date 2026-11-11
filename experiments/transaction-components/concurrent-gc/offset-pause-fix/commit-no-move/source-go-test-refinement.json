@@ -1,0 +1,8 @@
+{
+  "utc": "2026-11-11T09:46:22.650332+00:00",
+  "scope": "Test-only attachment count refinement after source GO; production hashes unchanged per worker and verified at prior checkpoint",
+  "file": "crates/wasmtime/src/runtime/transaction/state/direct_refs/commit_plan_tests.rs",
+  "sha256": "fa02ad5170a54c63ae45ad789d7e6b9a7c58528a436abb2554b92aac77f0cbe3",
+  "change": "begin_with_region_runtime already attaches the State; remove one redundant manual attachment to create exactly two attached Stores",
+  "native_tests": "Not run by review lane"
+}

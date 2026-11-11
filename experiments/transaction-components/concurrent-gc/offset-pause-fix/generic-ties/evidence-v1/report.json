@@ -1,0 +1,608 @@
+{
+  "matched": true,
+  "frozen_inputs_unchanged": true,
+  "checks": [
+    {
+      "name": "safe-exhaustive-permutations",
+      "module": "GenericTies.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "29304",
+        "29304",
+        "0"
+      ],
+      "depth": 5,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 1.0154419941827655,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/generic-ties/evidence-v1/safe-exhaustive-permutations/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/generic-ties/evidence-v1/safe-exhaustive-permutations/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/generic-ties/evidence-v1/inputs/safe-exhaustive-permutations.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/generic-ties/evidence-v1/inputs/GenericTies.tla"
+      ],
+      "log_sha256": "bbe69a744eb951f1e64a8b4da946546ca4db29a8fb84a00880ff09435c7a9443"
+    },
+    {
+      "name": "safe-Hidden",
+      "module": "GenericTies.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "22",
+        "22",
+        "0"
+      ],
+      "depth": 5,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.5648334212601185,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/generic-ties/evidence-v1/safe-Hidden/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/generic-ties/evidence-v1/safe-Hidden/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/generic-ties/evidence-v1/inputs/safe-Hidden.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/generic-ties/evidence-v1/inputs/GenericTies.tla"
+      ],
+      "log_sha256": "e31b81f988abe91ce85e06b8ceeb5d30f92c11e27b9d454449859bed81c15437"
+    },
+    {
+      "name": "safe-Same",
+      "module": "GenericTies.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "22",
+        "22",
+        "0"
+      ],
+      "depth": 5,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.5647160308435559,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/generic-ties/evidence-v1/safe-Same/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/generic-ties/evidence-v1/safe-Same/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/generic-ties/evidence-v1/inputs/safe-Same.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/generic-ties/evidence-v1/inputs/GenericTies.tla"
+      ],
+      "log_sha256": "c1fd2c7afdb16e476aab9a4c464ffb5ba21be4aa4f52c57d14a546803ad1e958"
+    },
+    {
+      "name": "safe-Separate",
+      "module": "GenericTies.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "22",
+        "22",
+        "0"
+      ],
+      "depth": 5,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.6148787774145603,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/generic-ties/evidence-v1/safe-Separate/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/generic-ties/evidence-v1/safe-Separate/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/generic-ties/evidence-v1/inputs/safe-Separate.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/generic-ties/evidence-v1/inputs/GenericTies.tla"
+      ],
+      "log_sha256": "1e572c813bb2af2ae5a95bdacb17a793fd9870c3f37edeb4b5e1cc8823d21e0b"
+    },
+    {
+      "name": "fault-DropRebase",
+      "module": "GenericTies.tla",
+      "expect": "fail",
+      "invariant": "NoMissedConflict",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "17",
+        "17",
+        "5"
+      ],
+      "depth": 5,
+      "violations": [
+        "NoMissedConflict"
+      ],
+      "errors": [
+        "Invariant NoMissedConflict is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Join line 42, col 9 to line 59, col 68 of module GenericTies",
+        "Join line 42, col 9 to line 59, col 68 of module GenericTies",
+        "Join line 42, col 9 to line 59, col 68 of module GenericTies",
+        "FinishJoin line 60, col 15 to line 64, col 68 of module GenericTies"
+      ],
+      "seconds": 0.5647140610963106,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/generic-ties/evidence-v1/fault-DropRebase/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/generic-ties/evidence-v1/fault-DropRebase/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/generic-ties/evidence-v1/inputs/fault-DropRebase.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/generic-ties/evidence-v1/inputs/GenericTies.tla"
+      ],
+      "log_sha256": "7562b8493fdba096fb54c54b88d37a5a43cad8bb7307f8fe13574dc8e03eb6df"
+    },
+    {
+      "name": "fault-LatestOnly",
+      "module": "GenericTies.tla",
+      "expect": "fail",
+      "invariant": "NoMissedConflict",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "17",
+        "17",
+        "5"
+      ],
+      "depth": 5,
+      "violations": [
+        "NoMissedConflict"
+      ],
+      "errors": [
+        "Invariant NoMissedConflict is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Join line 42, col 9 to line 59, col 68 of module GenericTies",
+        "Join line 42, col 9 to line 59, col 68 of module GenericTies",
+        "Join line 42, col 9 to line 59, col 68 of module GenericTies",
+        "FinishJoin line 60, col 15 to line 64, col 68 of module GenericTies"
+      ],
+      "seconds": 0.5647230008617043,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/generic-ties/evidence-v1/fault-LatestOnly/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/generic-ties/evidence-v1/fault-LatestOnly/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/generic-ties/evidence-v1/inputs/fault-LatestOnly.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/generic-ties/evidence-v1/inputs/GenericTies.tla"
+      ],
+      "log_sha256": "c729a8f9b8bab616ef708aad9d1574234832eb4648295eb9bd3a1f68f0f91c1a"
+    },
+    {
+      "name": "fault-SkipTieCheck",
+      "module": "GenericTies.tla",
+      "expect": "fail",
+      "invariant": "NeverWeakensOld",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "17",
+        "17",
+        "5"
+      ],
+      "depth": 5,
+      "violations": [
+        "NeverWeakensOld"
+      ],
+      "errors": [
+        "Invariant NeverWeakensOld is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Join line 42, col 9 to line 59, col 68 of module GenericTies",
+        "Join line 42, col 9 to line 59, col 68 of module GenericTies",
+        "Join line 42, col 9 to line 59, col 68 of module GenericTies",
+        "FinishJoin line 60, col 15 to line 64, col 68 of module GenericTies"
+      ],
+      "seconds": 0.5647187512367964,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/generic-ties/evidence-v1/fault-SkipTieCheck/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/generic-ties/evidence-v1/fault-SkipTieCheck/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/generic-ties/evidence-v1/inputs/fault-SkipTieCheck.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/generic-ties/evidence-v1/inputs/GenericTies.tla"
+      ],
+      "log_sha256": "efc65fcbc8dcc6a9d3e285b33b1be7341aac3a0b913e4d0c85bb18ee4b8eca72"
+    },
+    {
+      "name": "fault-RejectSame",
+      "module": "GenericTies.tla",
+      "expect": "fail",
+      "invariant": "NoFalseRejection",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "17",
+        "17",
+        "5"
+      ],
+      "depth": 5,
+      "violations": [
+        "NoFalseRejection"
+      ],
+      "errors": [
+        "Invariant NoFalseRejection is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Join line 42, col 9 to line 59, col 68 of module GenericTies",
+        "Join line 42, col 9 to line 59, col 68 of module GenericTies",
+        "Join line 42, col 9 to line 59, col 68 of module GenericTies",
+        "FinishJoin line 60, col 15 to line 64, col 68 of module GenericTies"
+      ],
+      "seconds": 0.6149880671873689,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/generic-ties/evidence-v1/fault-RejectSame/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/generic-ties/evidence-v1/fault-RejectSame/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/generic-ties/evidence-v1/inputs/fault-RejectSame.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/generic-ties/evidence-v1/inputs/GenericTies.tla"
+      ],
+      "log_sha256": "12b7a2a11311536f70e1c5eef1fcd879bf469a3f708de190c7e7c906149c0056"
+    },
+    {
+      "name": "fault-IgnoreVersion",
+      "module": "GenericTies.tla",
+      "expect": "fail",
+      "invariant": "NoFalseRejection",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "17",
+        "17",
+        "5"
+      ],
+      "depth": 5,
+      "violations": [
+        "NoFalseRejection"
+      ],
+      "errors": [
+        "Invariant NoFalseRejection is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Join line 42, col 9 to line 59, col 68 of module GenericTies",
+        "Join line 42, col 9 to line 59, col 68 of module GenericTies",
+        "Join line 42, col 9 to line 59, col 68 of module GenericTies",
+        "FinishJoin line 60, col 15 to line 64, col 68 of module GenericTies"
+      ],
+      "seconds": 0.6153745371848345,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/generic-ties/evidence-v1/fault-IgnoreVersion/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/generic-ties/evidence-v1/fault-IgnoreVersion/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/generic-ties/evidence-v1/inputs/fault-IgnoreVersion.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/generic-ties/evidence-v1/inputs/GenericTies.tla"
+      ],
+      "log_sha256": "72f521a2ee0c4143f451a7d2771ff1ae3af09870f1de1799162b05adf54913f7"
+    },
+    {
+      "name": "witness-OldAcceptNewReject",
+      "module": "GenericTies.tla",
+      "expect": "fail",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "18",
+        "18",
+        "5"
+      ],
+      "depth": 5,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Join line 42, col 9 to line 59, col 68 of module GenericTies",
+        "Join line 42, col 9 to line 59, col 68 of module GenericTies",
+        "Join line 42, col 9 to line 59, col 68 of module GenericTies",
+        "FinishJoin line 60, col 15 to line 64, col 68 of module GenericTies"
+      ],
+      "seconds": 0.615438787266612,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/generic-ties/evidence-v1/witness-OldAcceptNewReject/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/generic-ties/evidence-v1/witness-OldAcceptNewReject/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/generic-ties/evidence-v1/inputs/witness-OldAcceptNewReject.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/generic-ties/evidence-v1/inputs/GenericTies.tla"
+      ],
+      "log_sha256": "f4eea82aa3b9531945f6f61478fa856b716338f11744973d24fa75035861232e"
+    },
+    {
+      "name": "witness-OldRejectNewReject",
+      "module": "GenericTies.tla",
+      "expect": "fail",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "17",
+        "17",
+        "5"
+      ],
+      "depth": 5,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Join line 42, col 9 to line 59, col 68 of module GenericTies",
+        "Join line 42, col 9 to line 59, col 68 of module GenericTies",
+        "Join line 42, col 9 to line 59, col 68 of module GenericTies",
+        "FinishJoin line 60, col 15 to line 64, col 68 of module GenericTies"
+      ],
+      "seconds": 0.6150123486295342,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/generic-ties/evidence-v1/witness-OldRejectNewReject/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/generic-ties/evidence-v1/witness-OldRejectNewReject/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/generic-ties/evidence-v1/inputs/witness-OldRejectNewReject.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/generic-ties/evidence-v1/inputs/GenericTies.tla"
+      ],
+      "log_sha256": "cab70239f848fcc5dee23f61883ce4d4c5049530d4c4c577e07484797b7ab00f"
+    },
+    {
+      "name": "witness-SameOriginAccepted",
+      "module": "GenericTies.tla",
+      "expect": "fail",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "17",
+        "17",
+        "5"
+      ],
+      "depth": 5,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Join line 42, col 9 to line 59, col 68 of module GenericTies",
+        "Join line 42, col 9 to line 59, col 68 of module GenericTies",
+        "Join line 42, col 9 to line 59, col 68 of module GenericTies",
+        "FinishJoin line 60, col 15 to line 64, col 68 of module GenericTies"
+      ],
+      "seconds": 0.5650940304622054,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/generic-ties/evidence-v1/witness-SameOriginAccepted/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/generic-ties/evidence-v1/witness-SameOriginAccepted/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/generic-ties/evidence-v1/inputs/witness-SameOriginAccepted.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/generic-ties/evidence-v1/inputs/GenericTies.tla"
+      ],
+      "log_sha256": "293812db1ec0286c55e7c6ec423ffa3a2799512798c310cc9db45deb0decd52d"
+    },
+    {
+      "name": "witness-SeparateKeysAccepted",
+      "module": "GenericTies.tla",
+      "expect": "fail",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "17",
+        "17",
+        "5"
+      ],
+      "depth": 5,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Join line 42, col 9 to line 59, col 68 of module GenericTies",
+        "Join line 42, col 9 to line 59, col 68 of module GenericTies",
+        "Join line 42, col 9 to line 59, col 68 of module GenericTies",
+        "FinishJoin line 60, col 15 to line 64, col 68 of module GenericTies"
+      ],
+      "seconds": 0.6148909069597721,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/generic-ties/evidence-v1/witness-SeparateKeysAccepted/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/generic-ties/evidence-v1/witness-SeparateKeysAccepted/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/generic-ties/evidence-v1/inputs/witness-SeparateKeysAccepted.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/generic-ties/evidence-v1/inputs/GenericTies.tla"
+      ],
+      "log_sha256": "4e795b5cc148521d531bac0c90dd4f01f7923caea2ade2393611268a1d253db4"
+    }
+  ]
+}

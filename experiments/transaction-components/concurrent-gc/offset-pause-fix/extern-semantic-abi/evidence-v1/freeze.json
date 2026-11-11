@@ -1,0 +1,30 @@
+{
+  "inputs": {
+    "ExternSemanticABI.tla": "55a4955c5a865b87f9d4c9212c8012627acd438dd097786c49d76b5c6b1857e3",
+    "check.py": "1c5337c6a5c70547b5d70cb6177eea82207b2a05a3ae684ff24f849d9d1de973",
+    "checks.json": "db686eb9f6f0bcd098f9abfd5da5891abc5102bedb9f200b082d934ff0e0b3a2",
+    "fault-any-width.cfg": "6cc7abd1f35c410c210d61915f337b9b559eb6bc5fbe156348f6de297fc13446",
+    "fault-bridge-collision.cfg": "74a4b30c6d71058f9b657627daaf59a6c92fc84f2f9b362f37f48a9b5c215742",
+    "fault-exact-width.cfg": "9ad9be8206e7fccd58768df9714fdd490e594a98c199e34214e6b50464549775",
+    "fault-fake-binding.cfg": "60d38e27f560049622c88e79c330bf7b7be676ceaf11b15ad6720727ae286179",
+    "fault-local-history.cfg": "4dec49d06c304ef75473f96dc5f704fcb5b42415017c1e1ab6890f3996e6c989",
+    "safe-False-global.cfg": "45aaaf437e7f64179b137226eae777ddd4ec6d7146314b3d32476b7564f6ae89",
+    "safe-False-table.cfg": "28da78f5b66e0b98507ed1f054987e986745dc01d5191f1f3832d3bdebbd35c5",
+    "safe-True-global.cfg": "9ebee2f3e1656ad3f6058725fe7d04f11deab3716335ab72b83612eeff6942be",
+    "safe-True-table.cfg": "81276933848cb528ba298c81c2123bd4b3fda5dbd942fc02f8fbca16130705e5",
+    "safe-source-unbound.cfg": "5e9c1d43a1f8b6171eb770306de896214918e7dd16cb27cf93d2c8dd5a4aa39b",
+    "safe-target-unbound.cfg": "4fe814c9eb334bb659ab2b09dde47eeb69f760fb99c45bd04011833dc3fd4c0b",
+    "witness-any-portable.cfg": "9915bd38f3727f5928658779e88ef09a733c3fe1b07bc206874436dc8666d451",
+    "witness-exact-portable.cfg": "9ca043cf78b58328272eba53e9f003cd49b75410f749613843e402fe8d49fb97",
+    "witness-missing-binding.cfg": "178e786f1715977ac3a73d57fd932f421c4f30f5da4da0eea8221117eef69dce"
+  },
+  "jar": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "java": "openjdk version \"25.0.5.0.3\" 2026-10-24\nOpenJDK Runtime Environment (build 25.0.5.0.3+1-1-26.04.1-Ubuntu)\nOpenJDK 64-Bit Server VM (build 25.0.5.0.3+1-1-26.04.1-Ubuntu, mixed mode, sharing)\n",
+  "platform": "Linux-7.0.0-30-generic-x86_64-with-glibc2.43",
+  "python": "3.14.4",
+  "git_head": "704bf5a25d992577d5014398acbc0ed7c75d5bd8",
+  "workers_per_case": 1,
+  "seed": 1,
+  "fingerprint_index": 0
+}

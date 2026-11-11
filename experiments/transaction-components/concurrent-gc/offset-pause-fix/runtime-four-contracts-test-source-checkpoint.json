@@ -1,0 +1,15 @@
+{
+  "status": "reviewed-test-source-pending-native",
+  "files": {
+    "vm/libcalls/staged_extern_tests.rs": "221a918ea94bdffc22e2476886f2205e5c0a8a337c3b96d957ce1c0296097cf2",
+    "transaction/durable_gc_integration_tests/native_extern_root_tests.rs": "02ac061156f2d09739cb4c176e35bb8812f80f74ba91ca627c5d6cd211a42584"
+  },
+  "assertions": [
+    "two native GC runs across staged exact globals/table",
+    "nondeferred prune then nativeGC/currentwrapperread and clearzero",
+    "qualified foreignStore collidingbridge refusal",
+    "nativefile plainextern/wrappedI31 refuse noIO/log/currentroot effects, coldstate unchanged",
+    "true object externalized root actualcoldtypedread"
+  ],
+  "pending": "ANY global/table portableidentity+missingbinding collision tests owned by Kepler"
+}

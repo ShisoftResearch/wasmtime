@@ -1,0 +1,358 @@
+{
+  "artifacts": [
+    {
+      "artifact": "raw/initial-offset-mvcc.log.gz",
+      "command": null,
+      "command_scope": "Invoking command not present in archived log; profile/scope supplied by parent; terminal summary reports actual filters.",
+      "compiler_error_count": 0,
+      "compiler_errors": [],
+      "execution_source_manifest": null,
+      "gzip_bytes": 71445,
+      "gzip_mtime": 0,
+      "gzip_sha256": "5b3733b3d97503605dac9533ca74be71e612da49cfe9c96eb9be66e3778e8700",
+      "kind": "test-run",
+      "mtime_scope": "filesystem observation, not execution or compilation timestamp",
+      "original_filesystem_mtime_ns": 1794387809475509557,
+      "original_path": "/tmp/gc-offset-pause-library-offset-mvcc-wrapper.log",
+      "profile": "offset-mvcc",
+      "raw_bytes": 479935,
+      "raw_sha256": "7e529850be50053a29b032873e9cc32762d53c05b983da8ed8a59a913ba68ef2",
+      "registered_test_counts": [
+        2471
+      ],
+      "source_freeze_claim": false,
+      "status": "historical initial failure",
+      "summaries": [
+        {
+          "failed": 268,
+          "filtered_out": 0,
+          "ignored": 24,
+          "measured": 0,
+          "passed": 2179,
+          "result": "FAILED",
+          "seconds": 38.84
+        }
+      ]
+    },
+    {
+      "artifact": "raw/initial-failures.json.gz",
+      "execution_source_manifest": null,
+      "gzip_bytes": 14519,
+      "gzip_mtime": 0,
+      "gzip_sha256": "62027bdad6751e38bb4cc46744c670e079ee28154fc7e3e19e204f5c1530b0d0",
+      "kind": "failure-extraction",
+      "mtime_scope": "filesystem observation, not execution or compilation timestamp",
+      "original_filesystem_mtime_ns": 1794388431988276498,
+      "original_path": "/tmp/gc-offset-failures-detailed.json",
+      "profile": "offset-mvcc",
+      "raw_bytes": 136871,
+      "raw_sha256": "11401f79e75a6d9098aec6a5cdc4f0a6c0ff3b52375e4c5270e448c242388364",
+      "source_freeze_claim": false,
+      "status": "historical initial 268-name inventory"
+    },
+    {
+      "artifact": "raw/initial-triage-map.json.gz",
+      "execution_source_manifest": null,
+      "gzip_bytes": 17165,
+      "gzip_mtime": 0,
+      "gzip_sha256": "c61875a2b63f6067ee4e85196e0d6b610a43852dcea0c8479c3edfb87e45746f",
+      "kind": "historical-triage",
+      "mtime_scope": "filesystem observation, not execution or compilation timestamp",
+      "original_filesystem_mtime_ns": 1794388820640404683,
+      "original_path": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/offset-failure-repair-map.json",
+      "profile": "offset-mvcc",
+      "raw_bytes": 215918,
+      "raw_sha256": "1629ee0a13a1f959ce9aadb4f3dd5162bfd1862d89ff82b0b5d0d46dcf74164f",
+      "source_freeze_claim": false,
+      "status": "superseded routing; preserved verbatim"
+    },
+    {
+      "artifact": "raw/offset-mvcc-v1.log.gz",
+      "command": null,
+      "command_scope": "Invoking command not present in archived log; profile/scope supplied by parent; terminal summary reports actual filters.",
+      "compiler_error_count": 7,
+      "compiler_errors": [
+        {
+          "code": "E0433",
+          "message": "cannot find module or crate `anyhow` in this scope"
+        },
+        {
+          "code": "E0433",
+          "message": "cannot find module or crate `anyhow` in this scope"
+        },
+        {
+          "code": "E0624",
+          "message": "method `attach_store` is private"
+        },
+        {
+          "code": "E0616",
+          "message": "field `storage` of struct `transaction::persist::TxDurableLog` is private"
+        },
+        {
+          "code": "E0308",
+          "message": "mismatched types"
+        },
+        {
+          "code": "E0599",
+          "message": "no variant named `Table` found for enum `transaction::state::PersistentRootKey`"
+        },
+        {
+          "code": "E0599",
+          "message": "no method named `bump_block_generation_for_test` found for struct `tmemory::block_region::FileBackedMemoryBlockRegion` in the current scope"
+        }
+      ],
+      "execution_source_manifest": null,
+      "gzip_bytes": 4418,
+      "gzip_mtime": 0,
+      "gzip_sha256": "4e1ae15addd1b0bc47d927af0c2e01984e6aeba41b9aae326f9b004a24536c8c",
+      "kind": "compile-attempt",
+      "mtime_scope": "filesystem observation, not execution or compilation timestamp",
+      "original_filesystem_mtime_ns": 1794390250800294752,
+      "original_path": "/tmp/gc-offset-pause-full-repair-offset-mvcc-v1.log",
+      "profile": "offset-mvcc",
+      "raw_bytes": 24056,
+      "raw_sha256": "64b4da088de96748b52854374dafc3adec564ecdf21a4b72df07fb3e354bb40f",
+      "registered_test_counts": [],
+      "source_freeze_claim": false,
+      "status": "source repair reported; native verification pending",
+      "summaries": []
+    },
+    {
+      "artifact": "raw/offset-mvcc-v2.log.gz",
+      "command": null,
+      "command_scope": "Invoking command not present in archived log; profile/scope supplied by parent; terminal summary reports actual filters.",
+      "compiler_error_count": 8,
+      "compiler_errors": [
+        {
+          "code": "E0451",
+          "message": "field `direct_commit_quarantine_admission` of struct `transaction::state::TransactionState` is private"
+        },
+        {
+          "code": "E0451",
+          "message": "field `direct_commit_quarantine_admission` of struct `transaction::state::TransactionState` is private"
+        },
+        {
+          "code": "E0451",
+          "message": "field `direct_commit_quarantine_admission` of struct `transaction::state::TransactionState` is private"
+        },
+        {
+          "code": "E0451",
+          "message": "field `direct_commit_quarantine_admission` of struct `transaction::state::TransactionState` is private"
+        },
+        {
+          "code": "E0451",
+          "message": "field `direct_commit_quarantine_admission` of struct `transaction::state::TransactionState` is private"
+        },
+        {
+          "code": "E0451",
+          "message": "field `direct_commit_quarantine_admission` of struct `transaction::state::TransactionState` is private"
+        },
+        {
+          "code": "E0451",
+          "message": "field `direct_commit_quarantine_admission` of struct `transaction::state::TransactionState` is private"
+        },
+        {
+          "code": "E0451",
+          "message": "field `direct_commit_quarantine_admission` of struct `transaction::state::TransactionState` is private"
+        }
+      ],
+      "execution_source_manifest": null,
+      "gzip_bytes": 4617,
+      "gzip_mtime": 0,
+      "gzip_sha256": "57d56b034a223050ba6d799460aca66c7f7c21d28e7b1c48a39fc848a711467c",
+      "kind": "compile-attempt",
+      "mtime_scope": "filesystem observation, not execution or compilation timestamp",
+      "original_filesystem_mtime_ns": 1794390346768278920,
+      "original_path": "/tmp/gc-offset-pause-full-repair-offset-mvcc-v2.log",
+      "profile": "offset-mvcc",
+      "raw_bytes": 28387,
+      "raw_sha256": "6c31b60be95230e6b5eb2f595a2f7610d53cee972c5ffa7c9bbeb1193d938b9f",
+      "registered_test_counts": [],
+      "source_freeze_claim": false,
+      "status": "source repair reported; native verification pending",
+      "summaries": []
+    },
+    {
+      "artifact": "raw/offset-mvcc-v3.log.gz",
+      "command": null,
+      "command_scope": "Invoking command not present in archived log; profile/scope supplied by parent; terminal summary reports actual filters.",
+      "compiler_error_count": 0,
+      "compiler_errors": [],
+      "execution_source_manifest": null,
+      "gzip_bytes": 56269,
+      "gzip_mtime": 0,
+      "gzip_sha256": "22d34bbbc4f8d9418c17afdee531ac1ef7c60e200c47755116d785fdc6b5707e",
+      "kind": "test-run",
+      "mtime_scope": "filesystem observation, not execution or compilation timestamp",
+      "original_filesystem_mtime_ns": 1794390482341256553,
+      "original_path": "/tmp/gc-offset-pause-full-repair-offset-mvcc-v3.log",
+      "profile": "offset-mvcc",
+      "raw_bytes": 354220,
+      "raw_sha256": "af5b871f284a1865654d3fe4d3f998271016650b998469a7a752ffca289ad7c0",
+      "registered_test_counts": [
+        2493
+      ],
+      "source_freeze_claim": false,
+      "status": "failed native run; 43 failures; later edits not qualified by it",
+      "summaries": [
+        {
+          "failed": 43,
+          "filtered_out": 0,
+          "ignored": 24,
+          "measured": 0,
+          "passed": 2426,
+          "result": "FAILED",
+          "seconds": 37.64
+        }
+      ]
+    },
+    {
+      "artifact": "raw/v3-failures.json.gz",
+      "execution_source_manifest": null,
+      "gzip_bytes": 3685,
+      "gzip_mtime": 0,
+      "gzip_sha256": "ce3060fbe852b9d60afdec457b83d58412df4d6805189c831dc098ee3b8c8900",
+      "kind": "failure-extraction",
+      "mtime_scope": "filesystem observation, not execution or compilation timestamp",
+      "original_filesystem_mtime_ns": 1794390496455184450,
+      "original_path": "/tmp/gc-offset-pause-full-repair-v3-failures.json",
+      "profile": "offset-mvcc",
+      "raw_bytes": 24486,
+      "raw_sha256": "8b7cc53e0b1dfed82d2ebacc8760392f4a3191dcddb3748a88f35e5b57145a25",
+      "source_freeze_claim": false,
+      "status": "43 exact failing names and bodies"
+    },
+    {
+      "artifact": "raw/table-v4.log.gz",
+      "command": null,
+      "command_scope": "Invoking command not present in archived log; profile/scope supplied by parent; terminal summary reports actual filters.",
+      "compiler_error_count": 1,
+      "compiler_errors": [
+        {
+          "code": "E0433",
+          "message": "cannot find `direct_address` in `transaction`"
+        }
+      ],
+      "execution_source_manifest": null,
+      "gzip_bytes": 3050,
+      "gzip_mtime": 0,
+      "gzip_sha256": "492b31d2ebb4419df5ac2d246843a49c12d1cdea8e77c65cacc6b7cb6339e735",
+      "kind": "compile-attempt",
+      "mtime_scope": "filesystem observation, not execution or compilation timestamp",
+      "original_filesystem_mtime_ns": 1794390861760193958,
+      "original_path": "/tmp/gc-offset-pause-full-repair-table-v4.log",
+      "profile": "table",
+      "raw_bytes": 14661,
+      "raw_sha256": "e7291e3f7953040f4d0e863d4974600032a24769c58950c8903e417af4839ce3",
+      "registered_test_counts": [],
+      "source_freeze_claim": false,
+      "status": "cfg path repaired; v5 later table suite passes",
+      "summaries": []
+    },
+    {
+      "artifact": "raw/historical-table-v7.log.gz",
+      "command": null,
+      "command_scope": "Invoking command not present in archived log; profile/scope supplied by parent; terminal summary reports actual filters.",
+      "compiler_error_count": 0,
+      "compiler_errors": [],
+      "execution_source_manifest": null,
+      "gzip_bytes": 46554,
+      "gzip_mtime": 0,
+      "gzip_sha256": "6c3caf39afd63bd68712b167c78a805371e0cd9eacba8c77757650dfaa7abb22",
+      "kind": "test-run",
+      "mtime_scope": "filesystem observation, not execution or compilation timestamp",
+      "original_filesystem_mtime_ns": 1794387608844526780,
+      "original_path": "/tmp/gc-offset-pause-library-table-wrapper-v7.log",
+      "profile": "table",
+      "raw_bytes": 289358,
+      "raw_sha256": "36c63b9140fd5db4b5f0746f866d07b65885d1a2446ac3505a549051b8bcf297",
+      "registered_test_counts": [
+        2258
+      ],
+      "source_freeze_claim": false,
+      "status": "historical earlier-source pass only",
+      "summaries": [
+        {
+          "failed": 0,
+          "filtered_out": 0,
+          "ignored": 23,
+          "measured": 0,
+          "passed": 2235,
+          "result": "ok",
+          "seconds": 42.52
+        }
+      ]
+    },
+    {
+      "artifact": "raw/historical-table-mvcc.log.gz",
+      "command": null,
+      "command_scope": "Invoking command not present in archived log; profile/scope supplied by parent; terminal summary reports actual filters.",
+      "compiler_error_count": 0,
+      "compiler_errors": [],
+      "execution_source_manifest": null,
+      "gzip_bytes": 49254,
+      "gzip_mtime": 0,
+      "gzip_sha256": "0df04b155190462df16710e2f9818f1656f7c633ca3db547e9f22bee6b664f1f",
+      "kind": "test-run",
+      "mtime_scope": "filesystem observation, not execution or compilation timestamp",
+      "original_filesystem_mtime_ns": 1794388269069457117,
+      "original_path": "/tmp/gc-offset-pause-library-table-mvcc-wrapper.log",
+      "profile": "table-mvcc",
+      "raw_bytes": 306583,
+      "raw_sha256": "0271f02b81da1a0561229b94af4a14e8662a0940e0bdff0535f80151dbcbb867",
+      "registered_test_counts": [
+        2401
+      ],
+      "source_freeze_claim": false,
+      "status": "historical earlier-source pass only",
+      "summaries": [
+        {
+          "failed": 0,
+          "filtered_out": 0,
+          "ignored": 24,
+          "measured": 0,
+          "passed": 2377,
+          "result": "ok",
+          "seconds": 65.76
+        }
+      ]
+    },
+    {
+      "artifact": "raw/table-v5.log.gz",
+      "command": null,
+      "command_scope": "Invoking command not present in archived log; profile/scope supplied by parent; terminal summary reports actual filters.",
+      "compiler_error_count": 0,
+      "compiler_errors": [],
+      "execution_source_manifest": null,
+      "gzip_bytes": 47149,
+      "gzip_mtime": 0,
+      "gzip_sha256": "ad25539b472ea675febd7220e57abd0e8e4e0ab26d19278748a4dd11c8ae9bfa",
+      "kind": "test-run",
+      "mtime_scope": "filesystem observation, not execution or compilation timestamp",
+      "original_filesystem_mtime_ns": 1794390995761171850,
+      "original_path": "/tmp/gc-offset-pause-full-repair-table-v5.log",
+      "profile": "table",
+      "raw_bytes": 294164,
+      "raw_sha256": "f7942eb086b6cefb4bfcb70669e106f724e969bb72026cb480ad748adaf18c41",
+      "registered_test_counts": [
+        2262
+      ],
+      "source_freeze_claim": false,
+      "status": "new passing source checkpoint, not final freeze or matrix qualification",
+      "summaries": [
+        {
+          "failed": 0,
+          "filtered_out": 0,
+          "ignored": 23,
+          "measured": 0,
+          "passed": 2239,
+          "result": "ok",
+          "seconds": 40.58
+        }
+      ]
+    }
+  ],
+  "created_utc": "2026-11-11T10:00:33.291464+00:00",
+  "schema_version": 1,
+  "scope": "Byte-preserving raw evidence archive; no executed-source freeze binding available"
+}

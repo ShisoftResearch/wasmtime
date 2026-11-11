@@ -1,0 +1,55 @@
+[
+  {
+    "name": "safe",
+    "module": "CheckedExtern.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "fault-gate",
+    "module": "CheckedExtern.tla",
+    "expect": "fail",
+    "invariant": "Admission"
+  },
+  {
+    "name": "fault-guard",
+    "module": "CheckedExtern.tla",
+    "expect": "fail",
+    "invariant": "NoSilentNull"
+  },
+  {
+    "name": "fault-binder",
+    "module": "CheckedExtern.tla",
+    "expect": "fail",
+    "invariant": "TypedCold"
+  },
+  {
+    "name": "fault-manifest",
+    "module": "CheckedExtern.tla",
+    "expect": "fail",
+    "invariant": "Manifest"
+  },
+  {
+    "name": "witness-object",
+    "module": "CheckedExtern.tla",
+    "expect": "fail",
+    "invariant": "NoObjectWitness"
+  },
+  {
+    "name": "witness-null",
+    "module": "CheckedExtern.tla",
+    "expect": "fail",
+    "invariant": "NoNullWitness"
+  },
+  {
+    "name": "witness-refusal",
+    "module": "CheckedExtern.tla",
+    "expect": "fail",
+    "invariant": "NoRefusalWitness"
+  },
+  {
+    "name": "witness-table-refusal",
+    "module": "CheckedExtern.tla",
+    "expect": "fail",
+    "invariant": "NoTableRefusalWitness"
+  }
+]

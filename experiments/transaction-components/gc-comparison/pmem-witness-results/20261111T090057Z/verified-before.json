@@ -1,0 +1,11 @@
+{
+  "binary_sha256": "9d7aa7689ef02c3a8ac97b031e94318261f19b6c9c337c141a78befc14d35846",
+  "source_sha256": {
+    "crates/wasmtime/src/runtime/transaction/persist.rs": "2519144875130cfd74af3f616bfe20ed9f7f93c50ec427bbc4265a010be119c6",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs": "c6fee77682a0c6bc5028298feb896b7dcfa5c1222d45880e7251aa98a1cf780b"
+  },
+  "root_manifest_sha256": "d7c0a25b2638b797d715f8100f5005a0f8ee834f3f688ca709bbb3d49ebcdf18",
+  "root_lock_sha256": "5d6c80a53a08f63f062efce840896e2d045babb86951f1b4554c6b73b05df1f3",
+  "original_metadata_sha256": "66afdf4b9887bf61d7683ef6a8aa696ed24c35f57d9e9da189db64c04d8ab9f0",
+  "original_sites_sha256": "c65c670f56cded5a82eb1f89b4bfcf07b672390f91bb921ae75ad662d01b5741"
+}

@@ -1,0 +1,25 @@
+{
+  "inputs": {
+    "RecoveredRoot.tla": "cee829915ad7dc9959258b442b22e11f9d12a563fbcbb725f26e02d5c1fd6c99",
+    "check.py": "1c5337c6a5c70547b5d70cb6177eea82207b2a05a3ae684ff24f849d9d1de973",
+    "checks.json": "999830d22180e5000d9f50acc034488b4b20aeea7e983bd0b4cc44dea23bbf3f",
+    "fault-exact-type.cfg": "29c36fb5cfd0505d77d18bee90594c4095b47d63cdbcc08e7c1347f0e415a9eb",
+    "fault-lost-object.cfg": "348756e472439526d49539db697085cd5aab7c669ab9a2ef41e4bd03171c03ff",
+    "fault-null-exact-type.cfg": "dbadee625662e74898badab48e6f3bab5c26c006442c36cfd086d289d94fe8e8",
+    "safe-False-0.cfg": "a5c784bf37026bdb015e132cc2a661bc216cb973658a7d9e9049db93744ef40f",
+    "safe-False-42.cfg": "dae6da2e71dce807f9e339c848b4e7177e68b3292e1b0ce0efe33eda17a4e17e",
+    "safe-True-0.cfg": "bffa5a0ee035971b2d5a60a11fbd9fe82734bcec6d1fe281dd9acdcfff6aa691",
+    "safe-True-42.cfg": "c0881817594a8966a9ffc69e82a5234eae9a33f02fa672cf47579f186a330b9b",
+    "witness-null.cfg": "1507c768041a4e94828d0cee012923e9bdee20aadc133d4a45f810b10d974434",
+    "witness-object.cfg": "7e63a14eba7a32f4e60f453dbcbd1deecf9a46c7eb30d5d86a2364cb668d967c"
+  },
+  "jar": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "java": "openjdk version \"25.0.5.0.3\" 2026-10-24\nOpenJDK Runtime Environment (build 25.0.5.0.3+1-1-26.04.1-Ubuntu)\nOpenJDK 64-Bit Server VM (build 25.0.5.0.3+1-1-26.04.1-Ubuntu, mixed mode, sharing)\n",
+  "platform": "Linux-7.0.0-30-generic-x86_64-with-glibc2.43",
+  "python": "3.14.4",
+  "git_head": "704bf5a25d992577d5014398acbc0ed7c75d5bd8",
+  "workers_per_case": 1,
+  "seed": 1,
+  "fingerprint_index": 0
+}

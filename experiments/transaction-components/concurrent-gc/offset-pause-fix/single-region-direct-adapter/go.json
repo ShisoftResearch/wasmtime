@@ -1,0 +1,9 @@
+{
+  "status": "MODEL and proposed-patch SOURCE GO",
+  "expected_outcomes": 10,
+  "report": "evidence-v1/report.json",
+  "proposal": "/tmp/wasmtime-pending-native-direct-forwarding.patch",
+  "proposal_sha256": "0e3e1e7336f0640ec8194fd8637d6bf9c7fe20c2e58cd75681581fab422ce69a",
+  "source_before": "07e1976883454a3620d26a106dca0908b90b56943674d44bbab6383a89d68392",
+  "native_status": "pending"
+}

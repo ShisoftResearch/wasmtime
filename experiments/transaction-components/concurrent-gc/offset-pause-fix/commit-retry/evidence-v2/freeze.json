@@ -1,0 +1,28 @@
+{
+  "inputs": {
+    "CommitRetry.tla": "b568d21fe7977dd229ee608686a11c7db3c0674c5d3eb6d3b431e580445660d3",
+    "check.py": "1c5337c6a5c70547b5d70cb6177eea82207b2a05a3ae684ff24f849d9d1de973",
+    "checks.json": "23609c0d8766f318bfe8c7cf7bdc627cdd517175e6e39832fdc6e6da06ce3aa0",
+    "fault-dropguard.cfg": "2d624007dd180af5ad33787077705c1c2a06ec247c09dc8d3dc4dbaafc9595c0",
+    "fault-duplicate.cfg": "dc9ab48c75b4914b3dbd44d02a113b3021e2a092fcc595a728def69ae4bf49a2",
+    "fault-rejectcomplete.cfg": "2ff10cb81e7b997997b3247d399f33bab48bc18757007b70814553af87c7029f",
+    "fault-repeatlp.cfg": "4967c168d98cd13a4db571ad8f3d3abfdf6e1cdc39aeb8ccc94cdbbdcb9786c0",
+    "safe-False-0.cfg": "cdd9565c57b8161734178ea6ce39d9aa8e40afc5e0d27e9fc2fd5e899b36255d",
+    "safe-False-1.cfg": "ebd2e0cb49c9b8938f40429132943a40f9e83756e8efc5bfd4afda16bfe2a257",
+    "safe-False-2.cfg": "96434bb06e6c038b11a252ca0f96e227870e15194d23312fd78b53a92b0aca15",
+    "safe-True-0.cfg": "be99941bb764cadc28bfab0c661f8d17ed072101c1867116a39a0b8394b6f0d4",
+    "safe-True-1.cfg": "ac17331d723d1e46e454372aebd9dc7b6563de5c460e55c5a835bf28f268ea6e",
+    "safe-True-2.cfg": "7b03bdb179a9be52025d6a13dbc2d8c0a09259aeb9dbf4bb4dbbb53c0dc6e886",
+    "witness-False.cfg": "e9b44adb511e7dfd642820fec1275102b83ddf8e4cce61c51be03518faefd4e0",
+    "witness-True.cfg": "7e4ec5ba18c94b6104fee809376aa24cad46415ceaf9070373edcfed934a5343"
+  },
+  "jar": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "java": "openjdk version \"25.0.5.0.3\" 2026-10-24\nOpenJDK Runtime Environment (build 25.0.5.0.3+1-1-26.04.1-Ubuntu)\nOpenJDK 64-Bit Server VM (build 25.0.5.0.3+1-1-26.04.1-Ubuntu, mixed mode, sharing)\n",
+  "platform": "Linux-7.0.0-30-generic-x86_64-with-glibc2.43",
+  "python": "3.14.4",
+  "git_head": "704bf5a25d992577d5014398acbc0ed7c75d5bd8",
+  "workers_per_case": 1,
+  "seed": 1,
+  "fingerprint_index": 0
+}

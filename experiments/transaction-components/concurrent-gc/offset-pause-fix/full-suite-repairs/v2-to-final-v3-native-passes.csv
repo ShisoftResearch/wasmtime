@@ -1,0 +1,19 @@
+profile,test,prior_observation,final_v3,evidence
+all-table-mvcc,runtime::transaction::tests::transaction_tany_table_publishes_externalized_durable_extern,FAILED,ok,raw/full12-final-v3/logs/all-table-mvcc.log.gz
+all-table,runtime::transaction::tests::transaction_tany_table_publishes_externalized_durable_extern,FAILED,ok,raw/full12-final-v3/logs/all-table.log.gz
+reference-table,runtime::transaction::tests::transaction_tany_table_publishes_externalized_durable_extern,FAILED,ok,raw/full12-final-v3/logs/reference-table.log.gz
+reference-offset,runtime::transaction::direct_gc::tests::direct_gc_crash_before_after_first_and_reused_seals,FAILED,legacy exact name absent; completed full profile passed,raw/full12-final-v3/logs/reference-offset.log.gz
+reference-offset,runtime::transaction::direct_gc::tests::direct_gc_in_place_sources_children_and_dead_chunks_survive_repeated_checkpoints,FAILED,ok,raw/full12-final-v3/logs/reference-offset.log.gz
+reference-offset,runtime::transaction::direct_gc::tests::direct_gc_interleaving_preserves_e_and_retires_old_physical_copies,FAILED,legacy exact name absent; completed full profile passed,raw/full12-final-v3/logs/reference-offset.log.gz
+reference-table-mvcc,runtime::transaction::tests::transaction_tany_table_publishes_externalized_durable_extern,FAILED,ok,raw/full12-final-v3/logs/reference-table-mvcc.log.gz
+reference-offset-mvcc,runtime::transaction::direct_gc::tests::direct_gc_crash_before_after_first_and_reused_seals,FAILED,legacy exact name absent; completed full profile passed,raw/full12-final-v3/logs/reference-offset-mvcc.log.gz
+reference-offset-mvcc,runtime::transaction::direct_gc::tests::direct_gc_in_place_sources_children_and_dead_chunks_survive_repeated_checkpoints,FAILED,ok,raw/full12-final-v3/logs/reference-offset-mvcc.log.gz
+reference-offset-mvcc,runtime::transaction::direct_gc::tests::direct_gc_interleaving_preserves_e_and_retires_old_physical_copies,FAILED,legacy exact name absent; completed full profile passed,raw/full12-final-v3/logs/reference-offset-mvcc.log.gz
+moving-reference,runtime::transaction::durable_gc_integration_tests::durable_gc_public_batches_slices_and_blocks_mutation_until_complete,FAILED,ok,raw/full12-final-v3/logs/moving-reference.log.gz
+moving-reference,runtime::transaction::durable_gc_integration_tests::durable_gc_public_resumes_partial_array_after_reopen,FAILED,ok,raw/full12-final-v3/logs/moving-reference.log.gz
+moving-reference,runtime::transaction::durable_gc_integration_tests::pending_publication::durable_gc_public_dropped_publication_reopens_and_retries_with_original_owner,FAILED,ok,raw/full12-final-v3/logs/moving-reference.log.gz
+moving-reference,runtime::transaction::state::control_capture::tests::pipeline::real_full_capture_installs_then_cold_scan_keeps_only_durable_roots,FAILED,ok,raw/full12-final-v3/logs/moving-reference.log.gz
+moving-reference,runtime::vm::memory::tmemory::recovery::control::capture_nonobjects::tests::fresh_selected_plan_captures_post_seal_root_and_checks_transaction_completeness,FAILED,ok,raw/full12-final-v3/logs/moving-reference.log.gz
+moving-reference,runtime::vm::memory::tmemory::recovery::control::capture_nonobjects::tests::obsolete_bad_body_is_not_read_but_latest_bad_body_is_fatal,FAILED,ok,raw/full12-final-v3/logs/moving-reference.log.gz
+moving-reference,runtime::vm::memory::tmemory::recovery::control::capture_nonobjects::tests::real_barrier_captures_same_file_alias_and_excludes_writer_leases,FAILED,ok,raw/full12-final-v3/logs/moving-reference.log.gz
+moving-reference,runtime::vm::memory::tmemory::recovery::control::capture_nonobjects::tests::typed_projection_preserves_null_global_empty_table_and_scoped_size_versions,FAILED,ok,raw/full12-final-v3/logs/moving-reference.log.gz

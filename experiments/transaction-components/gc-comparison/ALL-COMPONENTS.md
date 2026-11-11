@@ -51,7 +51,10 @@ feature; movement adds separate admitted cases and explicit exclusions.
    168 candidate component/media cells, not a claim that they have passed yet.
    Use the existing graph sizes, alias/distinct shapes, natural/full scheduling,
    quiescent/mutating workloads and three repetitions. The existing recipe
-   expands to 5,040 measured trials before moving-offset extensions. Preserve
+   expands to 5,040 measured trials before moving-offset extensions. Add the
+   14 Retained moving-offset builds across both media with the same ten cases
+   and three repetitions: 840 additional trials, for 5,880 native GC trials.
+   Preserve
    unsupported configurations and failures in the ledger rather than dropping
    them or substituting a policy. Warmups are separate.
 2. **Concurrency behavior:** use the existing transaction CC benchmark for all
@@ -93,7 +96,11 @@ compiler, driver hashes and executable hashes. Build policies with defaults
 disabled so Cargo feature unification cannot silently retain lock-based CC.
 Record the components reported by the linked library in every native result.
 
-Serialize measured jobs and keep the existing affinity/NUMA placement, fresh
+Serialize measured jobs and keep consistent affinity within each suite: GC on
+CPUs 0–7, every CC worker count on CPUs 0–15, both on memory node 0. Thus the
+16-worker cases run on sixteen available CPUs. Record actual placement in each
+process; cross-suite workloads are different and do not support direct rankings.
+Keep fresh
 owned stores, deterministic shuffled order and matched application work.
 Report throughput and latency distributions, abort/retry/conflict counts,
 maximum GC call and transaction-unavailable window, total matched-work time,

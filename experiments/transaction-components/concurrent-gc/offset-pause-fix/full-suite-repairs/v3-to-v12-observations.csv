@@ -1,0 +1,44 @@
+test,owner_at_v3,v3,v12_exact_name_observation,scope
+runtime::transaction::durable_gc_integration_tests::durable_gc_public_requires_checked_persistent_storage,Boyle,FAILED,ok,evolving test universe; absent/renamed names are not passes
+runtime::transaction::persist::gc_copy::tests::gc_copy_backend_relocation_replays_after_source_retired_and_reused,Sol,FAILED,ok,evolving test universe; absent/renamed names are not passes
+runtime::transaction::persist::gc_retirement::tests::whole_dead_full_collection_reports_incomplete_while_pinned_then_completes,Sol,FAILED,ok,evolving test universe; absent/renamed names are not passes
+runtime::transaction::persist::gc_retirement::tests::whole_dead_backend_failure_quarantines_exclusion_through_refresh_and_reuse,Sol,FAILED,ok,evolving test universe; absent/renamed names are not passes
+runtime::transaction::persist::gc_retirement::tests::whole_dead_refused_writable_tail_releases_intent_and_authority_rejects_wrong_permit,Sol,FAILED,ok,evolving test universe; absent/renamed names are not passes
+runtime::transaction::persist::gc_retirement::tests::whole_dead_standalone_pin_stalls_incremental_cursor_then_release_retires,Sol,FAILED,ok,evolving test universe; absent/renamed names are not passes
+runtime::transaction::persist::gc_retirement::tests::whole_dead_two_files_same_local_extent_other_region_pin_does_not_block,Sol,FAILED,ok,evolving test universe; absent/renamed names are not passes
+runtime::transaction::persist::publication_binding::bootstrap_tests::bootstrap_selected_policy_accepts_two_successive_born_publications,Darwin,FAILED,ok,evolving test universe; absent/renamed names are not passes
+runtime::transaction::persist::tests::file_backed_durable_log_selected_objects_validate_retired_chunk_reuse_after_reopen,Darwin,FAILED,ok,evolving test universe; absent/renamed names are not passes
+runtime::transaction::persist::tests::gc_cleaner_preserves_null_roots_and_size_metadata_after_mapped_restart,Darwin,FAILED,ok,evolving test universe; absent/renamed names are not passes
+runtime::transaction::persist::tests::gc_cleaner_reclaims_chunk_with_superseded_root_metadata,Darwin,FAILED,ok,evolving test universe; absent/renamed names are not passes
+runtime::transaction::persist::tests::gc_dax_cleaner_preserves_null_root_metadata,Darwin,FAILED,ok,evolving test universe; absent/renamed names are not passes
+runtime::transaction::persist::tests::gc_file_backed_mixed_log_survives_cleaning_and_mapped_restart,Darwin,FAILED,ok,evolving test universe; absent/renamed names are not passes
+runtime::transaction::persist::tests::file_backed_recovery_handles_many_large_object_records_without_materializing_bytes,Darwin,FAILED,ok,evolving test universe; absent/renamed names are not passes
+runtime::transaction::state::retained_closing::tests::native_seams::closing_restart_preserves_partial_storage_gather_ids_and_live_cursor,Boyle,FAILED,ok,evolving test universe; absent/renamed names are not passes
+runtime::transaction::tests::file_backed_object_layout_recovery::file_backed_persistent_gc_retires_whole_dead_object_chunk,Parent,FAILED,ok,evolving test universe; absent/renamed names are not passes
+runtime::transaction::tests::mvcc_commit_fault_retained_terminal_freezes_staging_until_retry,Boyle / Astra,FAILED,ok,evolving test universe; absent/renamed names are not passes
+runtime::transaction::tests::mvcc_gc_policy_rebases_before_callback_and_sees_only_current_object_slots,Parent,FAILED,ok,evolving test universe; absent/renamed names are not passes
+runtime::transaction::tests::mvcc_visibility_ttable_historical_gc_ref_becomes_usable_transaction_handle,Parent,FAILED,ok,evolving test universe; absent/renamed names are not passes
+runtime::transaction::tests::transaction_external_exact_global_is_a_real_gc_root::pglobal,Boyle / Astra,FAILED,ok,evolving test universe; absent/renamed names are not passes
+runtime::transaction::tests::transaction_external_exact_global_is_a_real_gc_root::tglobal,Boyle / Astra,FAILED,ok,evolving test universe; absent/renamed names are not passes
+runtime::transaction::tests::transaction_external_global_write_uses_gc_barriers::tglobal,Parent,FAILED,ok,evolving test universe; absent/renamed names are not passes
+runtime::transaction::tests::transaction_external_global_write_uses_gc_barriers::pglobal,Parent,FAILED,ok,evolving test universe; absent/renamed names are not passes
+runtime::transaction::tests::transaction_external_scope_is_unwind_safe_for_dynamic_and_typed_calls,Parent / Astra,FAILED,ok,evolving test universe; absent/renamed names are not passes
+runtime::vm::libcalls::tests::object_value_abi_roundtrips_recovered_persistent_object_ref_without_gc_ref,Kepler,FAILED,ok,evolving test universe; absent/renamed names are not passes
+runtime::vm::libcalls::tests::object_value_abi_roundtrips_transaction_handle_for_large_object_id,Kepler,FAILED,ok,evolving test universe; absent/renamed names are not passes
+runtime::vm::memory::tmemory::block_region::control_reservation::tests::control_reservation_geometry_generation_exhaustion_cannot_wrap,Kepler,FAILED,ok,evolving test universe; absent/renamed names are not passes
+runtime::vm::memory::tmemory::block_region::gc_retirement_recovery_tests::retirement_reopen_17_block_persisted_write_and_flush_cuts,Darwin,FAILED,ok,evolving test universe; absent/renamed names are not passes
+runtime::vm::memory::tmemory::block_region::gc_retirement_recovery_tests::retirement_reopen_suffix_only_marker_repairs_before_rebuild,Darwin,FAILED,ok,evolving test universe; absent/renamed names are not passes
+runtime::vm::memory::tmemory::block_region::gc_retirement_recovery_tests::retirement_repair_survives_second_crash_and_suffix_anchor,Darwin,FAILED,ok,evolving test universe; absent/renamed names are not passes
+runtime::vm::memory::tmemory::recovery::certificates::tests::certificate_group_recovery_has_no_producer_cap_and_checks_later_blocks_or_offset_selected_in_place,Carver,FAILED,ok,evolving test universe; absent/renamed names are not passes
+runtime::vm::memory::tmemory::recovery::certificates::tests::certificates_file_backed_order_duplicates_multiblock_and_incomplete_tail_or_offset_selected_in_place,Carver,FAILED,ok,evolving test universe; absent/renamed names are not passes
+runtime::vm::memory::tmemory::recovery::object_metadata::carried_tests::selected_recovery_joins_table_suffix_certificate_or_refuses_offset_relocation_suffix,Carver,FAILED,ok,evolving test universe; absent/renamed names are not passes
+runtime::vm::memory::tmemory::recovery::paged_tests::relocation_chain_recovers_before_reading_retired_original_or_intermediate,Carver,FAILED,not observed under exact name,evolving test universe; absent/renamed names are not passes
+runtime::vm::memory::tmemory::recovery::paged_tests::relocation_missing_final_destination_is_corruption_not_dead,Carver,FAILED,not observed under exact name,evolving test universe; absent/renamed names are not passes
+runtime::vm::memory::tmemory::recovery::paged_tests::relocation_rejects_forged_origin_and_kind_before_destination_read,Carver,FAILED,not observed under exact name,evolving test universe; absent/renamed names are not passes
+runtime::vm::memory::tmemory::recovery::object_metadata::tests::metadata_root_trace_merges_regions_or_refuses_offset_cross_region_and_traces_local_cycle,Carver,FAILED,ok,evolving test universe; absent/renamed names are not passes
+runtime::vm::memory::tmemory::recovery::paged_tests::relocation_rejects_stale_expected_source_and_keeps_duplicate_policy,Carver,FAILED,not observed under exact name,evolving test universe; absent/renamed names are not passes
+runtime::vm::memory::tmemory::recovery::scan_oracle_tests::scan_oracle_real_file_ordinary_histories,Carver,FAILED,ok,evolving test universe; absent/renamed names are not passes
+runtime::vm::memory::tmemory::recovery::selection_tests::selection_missing_latest_copy_destination_errors_without_ordinary_fallback,Sol,FAILED,ok,evolving test universe; absent/renamed names are not passes
+runtime::vm::memory::tmemory::recovery::selection_tests::selection_newer_ordinary_skips_missing_obsolete_copy_destination,Sol,FAILED,ok,evolving test universe; absent/renamed names are not passes
+runtime::vm::memory::tmemory::recovery::tests::merged_recovered_regions_composite_mapped_source_reads_selected_winner_bytes,Carver,FAILED,ok,evolving test universe; absent/renamed names are not passes
+runtime::vm::memory::tmemory::recovery::tests::merged_recovered_regions_defer_body_validation_until_root_materialization,Carver,FAILED,not observed under exact name,evolving test universe; absent/renamed names are not passes

@@ -1,0 +1,29 @@
+{
+  "inputs": {
+    "GenericTies.tla": "b8d70e7e5036afe8bc959b94bc5e58b5d272ec24573d6ed38dc5bc4dd73abe7a",
+    "check.py": "1c5337c6a5c70547b5d70cb6177eea82207b2a05a3ae684ff24f849d9d1de973",
+    "checks.json": "c245069c72dbd83fbfad228bbf4a5c7b6d3533b13590a489ebaa29e7d85a52fd",
+    "fault-DropRebase.cfg": "9249fe9e224781c0afccc8ced615cc5ca3d3b666c14598a7cdc10acd1017777c",
+    "fault-IgnoreVersion.cfg": "b0252c1332e9b6097778b787fc05a3beceea0abefbd4091e6626fc005c4b57e8",
+    "fault-LatestOnly.cfg": "4e9f6d5cb4808a1be50e04d7339021ecb3b26f5d35698fd6a6809953bd905558",
+    "fault-RejectSame.cfg": "b19c0e11d2000d7c0e15d49f5d92c665a9c1905cc52eb3d10bd8448a5a5529d8",
+    "fault-SkipTieCheck.cfg": "53d9468eae4d4f4a02f3b0f83c9145c1e0361d6eb3ecfffac0481fa844523712",
+    "safe-Hidden.cfg": "daec6eb50380d3fee60a7bd16e5fcd0f8e166f8950874bded72dcfcdd6015d41",
+    "safe-Same.cfg": "17e331a9c4791332375fd35aede2f2bd42921f7c11b836771b21530c1d38aedd",
+    "safe-Separate.cfg": "d33805d298ae6f627c59be12536ec1dce12cf00785fdd613bddf05dbf1c334b7",
+    "safe-exhaustive-permutations.cfg": "7163d458e790c57dacd6f3945ee2d02bc7c8d5b50a7a979ce01fd4ab447fefd4",
+    "witness-OldAcceptNewReject.cfg": "d6224919a1b14f9cd6d6305f862641e7dc7271e77f367c55a4f7225262fdff5b",
+    "witness-OldRejectNewReject.cfg": "7d95d4622f0040824f80927860f285eb68a51d96ae8686ab3897c0334c6c95ee",
+    "witness-SameOriginAccepted.cfg": "4b73ef9aaccb496b4e097d5cae309399657377925692fd6dda650d71bdc3cf54",
+    "witness-SeparateKeysAccepted.cfg": "3d8fc6b70c215934b1ee3526c2c44eb7480aa6b5b71083c93666279cd102afe4"
+  },
+  "jar": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "java": "openjdk version \"25.0.5.0.3\" 2026-10-24\nOpenJDK Runtime Environment (build 25.0.5.0.3+1-1-26.04.1-Ubuntu)\nOpenJDK 64-Bit Server VM (build 25.0.5.0.3+1-1-26.04.1-Ubuntu, mixed mode, sharing)\n",
+  "platform": "Linux-7.0.0-30-generic-x86_64-with-glibc2.43",
+  "python": "3.14.4",
+  "git_head": "47b32b8a2219d50a9b96a017618156d21f876bfc",
+  "workers_per_case": 1,
+  "seed": 1,
+  "fingerprint_index": 0
+}

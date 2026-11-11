@@ -1,0 +1,34 @@
+{
+  "utc": "2026-11-11T09:33:29.038706+00:00",
+  "status": "Source GO for native qualification of test repairs; no native results",
+  "reviewed_contracts": [
+    "Valid selected proof constructed before fault injection; raw invalid successors not normalized",
+    "Refusals retain meaningful unchanged image, I/O, provenance, floor and exact replay assertions",
+    "Standalone GCIP publication refusal cannot substitute for shared wire/proof assertions",
+    "Control witness commitment uses real selected main seal",
+    "Multi-region direct refusal is active with local sealed recovery equivalent; metadata regional routing retained"
+  ],
+  "limitations": [
+    "Shared raw helpers are parser fixtures, not frontdoor publisher qualification",
+    "Pre-existing feature-specific tests are not evidence of coverage under a different capability",
+    "No runtime semantic change authorized by this test-only source GO",
+    "Hash covers concurrent changes; this receipt is not a claim of exclusive authorship"
+  ],
+  "files": {
+    "crates/wasmtime/src/runtime/transaction/persist/gc_copy/certificate.rs": "9222ae5ac293f20cb41fd278c5bb803f992f962e8beb27258cf229ef854b4254",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_copy/context.rs": "313bf558a6fed83f8d05a53f28ae4dca18279daa44ce8abe5b0b8e09f613ab48",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_copy/origin_index.rs": "2f9bf9fb1c6b882e7419c309128d941ae400be10818da48136785331612044ce",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_copy/publisher.rs": "e7bf27cb87f6c0094736fc38c68a4b8a05f1d84bdab658d8816ecd85e8a7dfe4",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_copy/tests.rs": "c7a52625331cf05271598250d618b06965c20e1e500c760fd5dd1ece997fa5bb",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_copy/multi_region_tests.rs": "c6fa64bafba6dd4fe2243cfb95bc63dd58962497542d5b737fccb820359f0020",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_retirement/tests.rs": "1435270cc51c67e7fbebfbfc8495cadf396c31bbbd0f7d2759d489c8e161c41b",
+    "crates/wasmtime/src/runtime/transaction/state/control_capture/tests.rs": "7b20f75f205f55361701304e11d564df0b7c25cfc0e931a51974eaf60e002241",
+    "crates/wasmtime/src/runtime/transaction/state/control_capture/pipeline_tests.rs": "d861917808473af7ae8ab789d12711ca5c70b67c5359d17192a5bd7051be302c",
+    "crates/wasmtime/src/runtime/transaction/state/control_capture/reuse_tests.rs": "6bcbe7b87cbc2c8412e8c7657eb25e07d3f73c1d7f42be3cc61de3846e583419",
+    "crates/wasmtime/src/runtime/transaction/state/control_capture/space_tests.rs": "2361cc49678ccad764bd2f9257552dd30e0a3f84e410d512ade7c2b62a3a2977",
+    "crates/wasmtime/src/runtime/transaction/state/control_capture/maintenance_first_use_tests.rs": "ca2fd2bbc738c6219f86658b9f0baa93dcb1fc8f34e218ea9b8809b0e641c4ae",
+    "crates/wasmtime/src/runtime/transaction/state/control_capture/resident_extent_tests.rs": "fd46b83794e3a08dd645b7b3871f959a9e1ccc65f00dd2af164fd374f93714ee",
+    "crates/wasmtime/src/runtime/transaction/state/control_capture/forget_tests.rs": "32d5f76b9b32fe1e787dc568df97c278bc2306f125eb49982d69a7ae4bd37061",
+    "crates/wasmtime/src/runtime/transaction/state/control_capture/forget_source_guard_tests.rs": "db7fd7520beaf25ffbb56b03f5c9c92c2b3176c01b6f0763db5a53aa7eb8e78f"
+  }
+}

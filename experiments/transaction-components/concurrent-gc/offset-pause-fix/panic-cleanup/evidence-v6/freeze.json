@@ -1,0 +1,33 @@
+{
+  "inputs": {
+    "PanicCleanup.tla": "e61aed439c65c529819f869ffecf95674b04f7f1a061d127b94564c15a6a0239",
+    "check.py": "1c5337c6a5c70547b5d70cb6177eea82207b2a05a3ae684ff24f849d9d1de973",
+    "checks.json": "8241ff4ce8285e7d6a96f34bc95f34810e8ca1af5b6c368b44fe24e0a860d165",
+    "fault-abort-caller.cfg": "6399af5d583f863910c9541f94ce5ad82f65912052a894de48cda7ccd49f349c",
+    "fault-abort-terminal.cfg": "f635a39b06974a42302baf1894be01a00725717b9cb606b7726c5e0dc8526fe8",
+    "fault-drop-tls.cfg": "5ecab212d67dc4588d21c9410184157c9128f9c663b8003342f757e1b2ab4067",
+    "fault-ignore-error.cfg": "79b1b2656e04a9cca6dd167b0a0665ccafe0ba0221eb54ad4b26a1c9b488833a",
+    "fault-restore-terminal.cfg": "a077b8c84715bab4fe1f95d85fe5e99521a988deaf8b09c26e336a47822a6fe8",
+    "fault-resurrect.cfg": "2ca16ecd0b87190ae83d4fc70bf56a39124a7e87d45a7ca916d655afb170f82a",
+    "fault-root-observer.cfg": "af7553023bcfad1d7d76e0dc8323327dec852f5147a914f6c770c6c24678a6c4",
+    "fault-skipcleanup.cfg": "dc4469a9069eb1bf84a9af86a4bd33d8adef33b0f62009deb28219c4457f9324",
+    "safe-cross-store.cfg": "819b150355c42cbea31e0325cb81f57a5d334ebf92f59d968f3927419fc814cc",
+    "safe-empty.cfg": "bb6925a446bc0ed01201e1e24100d73c380b1bc7dd95427eaca651152036a1e7",
+    "safe-entry-inactive-suspended.cfg": "4d82d263bdc2bbf00e6d8fd76d2706c21f7e7143de8f2b62c734cd58b0063728",
+    "safe-nested-active.cfg": "92466be42cbca6f2ec52e73ac2b3c0ee0331bc8e52bd028b65277204ab638c73",
+    "safe-suspended-caller.cfg": "2c9816e3ba7bcfed9e0e922928369280fed65429963ed561a769cac28b1cddfd",
+    "witness-error-quarantine.cfg": "687ef6f75c55747951ab69f5311ec92c9556b923643acadb366579317ede7d88",
+    "witness-nested.cfg": "ec794b008fc2be3aa6eb80c79324c3a197f3303e77149a5be0b1fde35dd86397",
+    "witness-protected.cfg": "bbce4dd3a03edb70bc33007136fd8fc06bccb4ca643b04a7f6160e2dfa56c93c",
+    "witness-reclaimed.cfg": "6de21711aa2cbf9a449fef1a5b8b859f10c3dc37a07c69e2e39a34a621436c8e"
+  },
+  "jar": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "java": "openjdk version \"25.0.5.0.3\" 2026-10-24\nOpenJDK Runtime Environment (build 25.0.5.0.3+1-1-26.04.1-Ubuntu)\nOpenJDK 64-Bit Server VM (build 25.0.5.0.3+1-1-26.04.1-Ubuntu, mixed mode, sharing)\n",
+  "platform": "Linux-7.0.0-30-generic-x86_64-with-glibc2.43",
+  "python": "3.14.4",
+  "git_head": "704bf5a25d992577d5014398acbc0ed7c75d5bd8",
+  "workers_per_case": 1,
+  "seed": 1,
+  "fingerprint_index": 0
+}

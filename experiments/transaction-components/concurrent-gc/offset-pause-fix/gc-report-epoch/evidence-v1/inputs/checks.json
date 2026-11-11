@@ -1,0 +1,43 @@
+[
+  {
+    "name": "safe",
+    "module": "ReportEpoch.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "fault-completion",
+    "module": "ReportEpoch.tla",
+    "expect": "fail",
+    "invariant": "CycleIdentity"
+  },
+  {
+    "name": "fault-recovery",
+    "module": "ReportEpoch.tla",
+    "expect": "fail",
+    "invariant": "CycleIdentity"
+  },
+  {
+    "name": "fault-nextcycle",
+    "module": "ReportEpoch.tla",
+    "expect": "fail",
+    "invariant": "NoReuse"
+  },
+  {
+    "name": "witness-auto",
+    "module": "ReportEpoch.tla",
+    "expect": "fail",
+    "invariant": "NoAutomaticWitness"
+  },
+  {
+    "name": "witness-tracing",
+    "module": "ReportEpoch.tla",
+    "expect": "fail",
+    "invariant": "NoTracingMoveWitness"
+  },
+  {
+    "name": "witness-recovery",
+    "module": "ReportEpoch.tla",
+    "expect": "fail",
+    "invariant": "NoRecoveryWitness"
+  }
+]

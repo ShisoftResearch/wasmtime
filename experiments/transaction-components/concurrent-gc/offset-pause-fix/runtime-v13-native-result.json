@@ -1,0 +1,25 @@
+{
+  "status": "v13 full native green reported by parent; source fingerprints reverified",
+  "evidence_origin": "Parent actual full native run report; Astra did not execute native tests",
+  "result": {
+    "passed": 2493,
+    "failed": 0,
+    "ignored": 25,
+    "filtered": 0,
+    "seconds": 37.33
+  },
+  "source_receipt": "runtime-four-contracts-source-go-v13.json",
+  "source_receipt_sha256": "0205a0bbf4205901b2d753f4279bdce5b32d625b7e1370c92d95f5e522ec284e",
+  "all_recorded_production_and_test_hashes_match": true,
+  "coverage_reported": [
+    "Any bridge collision across Stores",
+    "native cold extern object wrapper",
+    "two checked transactional-table static refusals"
+  ],
+  "limits": [
+    "Static table refusal does not establish public checked table recovery or runtime table leaf-guard coverage",
+    "12-profile serialized qualification pending",
+    "Final qualifier must freeze actual scan-oracle Python and JSONL inputs in addition to Rust/Cargo sources",
+    "No new performance/pause result inferred"
+  ]
+}

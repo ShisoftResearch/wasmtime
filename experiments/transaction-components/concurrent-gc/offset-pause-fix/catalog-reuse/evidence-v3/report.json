@@ -1,0 +1,590 @@
+{
+  "matched": false,
+  "frozen_inputs_unchanged": true,
+  "checks": [
+    {
+      "name": "safe-Moving",
+      "module": "CatalogReuse.tla",
+      "expect": "pass",
+      "matched": false,
+      "returncode": 75,
+      "counts": [
+        "880",
+        "879",
+        "876"
+      ],
+      "depth": 2,
+      "violations": [],
+      "errors": [
+        "Successor state is not completely specified by action Step of the next-state relation. The following variable is not assigned: cached.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Step line 54, col 9 to line 77, col 39 of module CatalogReuse"
+      ],
+      "seconds": 0.6152671230956912,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v3/safe-Moving/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v3/safe-Moving/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v3/inputs/safe-Moving.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v3/inputs/CatalogReuse.tla"
+      ],
+      "log_sha256": "70e61c6852eeed788b9b26c809574deaef050704471ce6417d34b3d0d8228fa6"
+    },
+    {
+      "name": "safe-Trace",
+      "module": "CatalogReuse.tla",
+      "expect": "pass",
+      "matched": false,
+      "returncode": 75,
+      "counts": [
+        "688",
+        "687",
+        "684"
+      ],
+      "depth": 2,
+      "violations": [],
+      "errors": [
+        "Successor state is not completely specified by action Step of the next-state relation. The following variable is not assigned: cached.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Step line 54, col 9 to line 77, col 39 of module CatalogReuse"
+      ],
+      "seconds": 0.6150902528315783,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v3/safe-Trace/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v3/safe-Trace/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v3/inputs/safe-Trace.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v3/inputs/CatalogReuse.tla"
+      ],
+      "log_sha256": "b63ab11203f18404cda49c52ab64bd43ec3a87cf8d9b5a753d08e7309ffe5700"
+    },
+    {
+      "name": "safe-Helper",
+      "module": "CatalogReuse.tla",
+      "expect": "pass",
+      "matched": false,
+      "returncode": 75,
+      "counts": [
+        "881",
+        "879",
+        "876"
+      ],
+      "depth": 2,
+      "violations": [],
+      "errors": [
+        "Successor state is not completely specified by action Step of the next-state relation. The following variable is not assigned: cached.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Step line 54, col 9 to line 77, col 39 of module CatalogReuse"
+      ],
+      "seconds": 0.6149077825248241,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v3/safe-Helper/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v3/safe-Helper/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v3/inputs/safe-Helper.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v3/inputs/CatalogReuse.tla"
+      ],
+      "log_sha256": "40f9cf82405fbcb0eb2aefebb7bc8340477ae5a27cf052b66e9de0d0b440774e"
+    },
+    {
+      "name": "fault-Eager",
+      "module": "CatalogReuse.tla",
+      "expect": "fail",
+      "invariant": "Equivalent",
+      "matched": false,
+      "returncode": 75,
+      "counts": [
+        "881",
+        "879",
+        "876"
+      ],
+      "depth": 2,
+      "violations": [],
+      "errors": [
+        "Successor state is not completely specified by action Step of the next-state relation. The following variable is not assigned: cached.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Step line 54, col 9 to line 77, col 39 of module CatalogReuse"
+      ],
+      "seconds": 0.5647360635921359,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v3/fault-Eager/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v3/fault-Eager/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v3/inputs/fault-Eager.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v3/inputs/CatalogReuse.tla"
+      ],
+      "log_sha256": "b8ff9a5a741904412b74c796b683728bdadf43e8db6277028f976934269a3726"
+    },
+    {
+      "name": "fault-SkipChecks",
+      "module": "CatalogReuse.tla",
+      "expect": "fail",
+      "invariant": "Equivalent",
+      "matched": false,
+      "returncode": 75,
+      "counts": [
+        "881",
+        "879",
+        "876"
+      ],
+      "depth": 2,
+      "violations": [],
+      "errors": [
+        "Successor state is not completely specified by action Step of the next-state relation. The following variable is not assigned: cached.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Step line 54, col 9 to line 77, col 39 of module CatalogReuse"
+      ],
+      "seconds": 0.5646346239373088,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v3/fault-SkipChecks/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v3/fault-SkipChecks/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v3/inputs/fault-SkipChecks.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v3/inputs/CatalogReuse.tla"
+      ],
+      "log_sha256": "7f3c021b4860230b9a3558364c7c526b5e9681d6bad9b09cb03c51c13ea6c4cb"
+    },
+    {
+      "name": "fault-DropVersion",
+      "module": "CatalogReuse.tla",
+      "expect": "fail",
+      "invariant": "Equivalent",
+      "matched": false,
+      "returncode": 75,
+      "counts": [
+        "881",
+        "879",
+        "876"
+      ],
+      "depth": 2,
+      "violations": [],
+      "errors": [
+        "Successor state is not completely specified by action Step of the next-state relation. The following variable is not assigned: cached.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Step line 54, col 9 to line 77, col 39 of module CatalogReuse"
+      ],
+      "seconds": 0.6148746432736516,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v3/fault-DropVersion/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v3/fault-DropVersion/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v3/inputs/fault-DropVersion.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v3/inputs/CatalogReuse.tla"
+      ],
+      "log_sha256": "16036ae41bc2e1d6fbb082df4e800c675d110c139ba78b5b81ff3e9d45fe06a5"
+    },
+    {
+      "name": "fault-RebindScope",
+      "module": "CatalogReuse.tla",
+      "expect": "fail",
+      "invariant": "Equivalent",
+      "matched": false,
+      "returncode": 75,
+      "counts": [
+        "881",
+        "879",
+        "876"
+      ],
+      "depth": 2,
+      "violations": [],
+      "errors": [
+        "Successor state is not completely specified by action Step of the next-state relation. The following variable is not assigned: cached.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Step line 54, col 9 to line 77, col 39 of module CatalogReuse"
+      ],
+      "seconds": 0.6150786029174924,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v3/fault-RebindScope/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v3/fault-RebindScope/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v3/inputs/fault-RebindScope.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v3/inputs/CatalogReuse.tla"
+      ],
+      "log_sha256": "de07801bbb5fdf18f98b1d01dc61075c7a5a940cb502a2b20de550df5f118161"
+    },
+    {
+      "name": "fault-RebindChildren",
+      "module": "CatalogReuse.tla",
+      "expect": "fail",
+      "invariant": "Equivalent",
+      "matched": false,
+      "returncode": 75,
+      "counts": [
+        "881",
+        "879",
+        "876"
+      ],
+      "depth": 2,
+      "violations": [],
+      "errors": [
+        "Successor state is not completely specified by action Step of the next-state relation. The following variable is not assigned: cached.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Step line 54, col 9 to line 77, col 39 of module CatalogReuse"
+      ],
+      "seconds": 0.6147631425410509,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v3/fault-RebindChildren/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v3/fault-RebindChildren/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v3/inputs/fault-RebindChildren.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v3/inputs/CatalogReuse.tla"
+      ],
+      "log_sha256": "4574b2b54a851b7a723de13e47124e1d9dc15df2b123ab03074fde8799ceaf94"
+    },
+    {
+      "name": "fault-SkipSource",
+      "module": "CatalogReuse.tla",
+      "expect": "fail",
+      "invariant": "Equivalent",
+      "matched": false,
+      "returncode": 75,
+      "counts": [
+        "881",
+        "879",
+        "876"
+      ],
+      "depth": 2,
+      "violations": [],
+      "errors": [
+        "Successor state is not completely specified by action Step of the next-state relation. The following variable is not assigned: cached.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Step line 54, col 9 to line 77, col 39 of module CatalogReuse"
+      ],
+      "seconds": 0.5647143134847283,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v3/fault-SkipSource/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v3/fault-SkipSource/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v3/inputs/fault-SkipSource.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v3/inputs/CatalogReuse.tla"
+      ],
+      "log_sha256": "0b5cc33540cfbb616eb6bcfda4226f6c446841899f26f8d525f1bab5684d5a83"
+    },
+    {
+      "name": "fault-empty",
+      "module": "CatalogReuse.tla",
+      "expect": "fail",
+      "invariant": "EmptyIsLazy",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "877",
+        "877",
+        "875"
+      ],
+      "depth": 2,
+      "violations": [
+        "EmptyIsLazy"
+      ],
+      "errors": [
+        "Invariant EmptyIsLazy is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Finish line 78, col 11 to line 81, col 114 of module CatalogReuse"
+      ],
+      "seconds": 0.5646677240729332,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v3/fault-empty/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v3/fault-empty/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v3/inputs/fault-empty.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v3/inputs/CatalogReuse.tla"
+      ],
+      "log_sha256": "d4954c8f82188314929feb258c8822a35d7288049b8be84d8e7f2975bbda3d23"
+    },
+    {
+      "name": "witness-moving-reuse",
+      "module": "CatalogReuse.tla",
+      "expect": "fail",
+      "invariant": "NoReuseWitness",
+      "matched": false,
+      "returncode": 75,
+      "counts": [
+        "880",
+        "879",
+        "876"
+      ],
+      "depth": 2,
+      "violations": [],
+      "errors": [
+        "Successor state is not completely specified by action Step of the next-state relation. The following variable is not assigned: cached.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Step line 54, col 9 to line 77, col 39 of module CatalogReuse"
+      ],
+      "seconds": 0.5647931834682822,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v3/witness-moving-reuse/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v3/witness-moving-reuse/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v3/inputs/witness-moving-reuse.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v3/inputs/CatalogReuse.tla"
+      ],
+      "log_sha256": "95869b8704985f5ca6629f7fa3d7a05d6fc36fa432c48f20acd7e871b7c376b8"
+    },
+    {
+      "name": "witness-trace-reuse",
+      "module": "CatalogReuse.tla",
+      "expect": "fail",
+      "invariant": "NoReuseWitness",
+      "matched": false,
+      "returncode": 75,
+      "counts": [
+        "688",
+        "687",
+        "684"
+      ],
+      "depth": 2,
+      "violations": [],
+      "errors": [
+        "Successor state is not completely specified by action Step of the next-state relation. The following variable is not assigned: cached.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Step line 54, col 9 to line 77, col 39 of module CatalogReuse"
+      ],
+      "seconds": 0.5649071531370282,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v3/witness-trace-reuse/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v3/witness-trace-reuse/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v3/inputs/witness-trace-reuse.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v3/inputs/CatalogReuse.tla"
+      ],
+      "log_sha256": "e2a4ecfef360720a8581d6d4f4428d5faeb91262226f8d15547fb054f4fdd7bb"
+    },
+    {
+      "name": "witness-lazy-order",
+      "module": "CatalogReuse.tla",
+      "expect": "fail",
+      "invariant": "NoOrderWitness",
+      "matched": false,
+      "returncode": 75,
+      "counts": [
+        "881",
+        "879",
+        "876"
+      ],
+      "depth": 2,
+      "violations": [],
+      "errors": [
+        "Successor state is not completely specified by action Step of the next-state relation. The following variable is not assigned: cached.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Step line 54, col 9 to line 77, col 39 of module CatalogReuse"
+      ],
+      "seconds": 0.5651940628886223,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v3/witness-lazy-order/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v3/witness-lazy-order/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v3/inputs/witness-lazy-order.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v3/inputs/CatalogReuse.tla"
+      ],
+      "log_sha256": "abcd5cfbfc2c0805c3a71132b2c625d79e973ac6a451a09b0fb0910330042b69"
+    }
+  ]
+}

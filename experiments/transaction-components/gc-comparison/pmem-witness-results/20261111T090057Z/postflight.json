@@ -1,0 +1,8 @@
+{
+  "host_gdb": null,
+  "running_containers": [
+    "swissblade-jenkins-ssh Up 6 hours (healthy)"
+  ],
+  "original_metadata_debugger_execution_witness": false,
+  "pmem_child_uid": 1000
+}

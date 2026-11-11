@@ -1,0 +1,8 @@
+{
+  "status": "MODEL GO narrow reporting correction; implementation source review required",
+  "expected_outcomes": 7,
+  "report": "evidence-v1/report.json",
+  "source_before": "cac460fe995a4f7b2ee4ed7f6184d3b32f7e2d269964d760f8f8f0259315a706",
+  "contract": "Public report.epoch remains tracing cycle; moving authority/floors unchanged",
+  "native_status": "pending"
+}

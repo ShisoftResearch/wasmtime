@@ -1,0 +1,25 @@
+{
+  "inputs": {
+    "NativeExternRoot.tla": "e47b790a910991086497f7ccab5d1f80d87f8fd5263b7a21d6042f729275e1e9",
+    "check.py": "1c5337c6a5c70547b5d70cb6177eea82207b2a05a3ae684ff24f849d9d1de973",
+    "checks.json": "b19adfdd3e9a348822e983649abc7cf2422a8782e37279a8a91dd52d58584bfd",
+    "fault-late-guard.cfg": "16ed753a87f0a1172df6021110d586b03e920422c2fb85340653c43dedd58348",
+    "fault-silent-null.cfg": "d7f6eea3038d961ffb938a2447c7e27711f3a8e432785c8f33c2e55026834c6a",
+    "safe-native-nonpersistent.cfg": "20e2a56dd7fee70eacee82db528bc1cc8ef827590b3abfcbe357100ee1519978",
+    "safe-native-object-wrapper.cfg": "f4fa0a237688fab6e93edc20953978d67bc6c7ea87d9aeb3435f5159926b93e0",
+    "safe-native-plain-root.cfg": "056c4b951990c7544b70c289fe00cf2037b16e793c09cce4c16923a1b2b8ea54",
+    "safe-volatile-plain.cfg": "0aca0ff85fec9c6ebb1c02c367e9c9569dd0b706a70c75a9b4f7ef858ec7caed",
+    "witness-native-refusal.cfg": "87561dd4cb35864e0b23f5ca4f558bb84763756869ee354bd0b2245935385890",
+    "witness-object-positive.cfg": "541a0917e62a595ae9764098ad6d64696819fd2979ecf11854696dbb2e13f2f1",
+    "witness-volatile-positive.cfg": "43cb2b70de6537234d2d3b9a3d571f7ad955939b742c1ccaad67bfba3558e6e4"
+  },
+  "jar": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "java": "openjdk version \"25.0.5.0.3\" 2026-10-24\nOpenJDK Runtime Environment (build 25.0.5.0.3+1-1-26.04.1-Ubuntu)\nOpenJDK 64-Bit Server VM (build 25.0.5.0.3+1-1-26.04.1-Ubuntu, mixed mode, sharing)\n",
+  "platform": "Linux-7.0.0-30-generic-x86_64-with-glibc2.43",
+  "python": "3.14.4",
+  "git_head": "704bf5a25d992577d5014398acbc0ed7c75d5bd8",
+  "workers_per_case": 1,
+  "seed": 1,
+  "fingerprint_index": 0
+}

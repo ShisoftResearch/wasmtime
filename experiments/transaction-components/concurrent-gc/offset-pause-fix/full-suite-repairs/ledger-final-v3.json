@@ -1,0 +1,367 @@
+{
+  "aggregate_scope": "Repeated test executions across feature profiles, not distinct test identities; ignored tests did not execute",
+  "aggregate_test_executions": {
+    "failed": 0,
+    "filtered_out": 0,
+    "ignored": 253,
+    "passed": 28291
+  },
+  "history_policy": "All prior red/interrupted artifacts remain unchanged. Legacy exact names absent from the final universe are not fabricated per-name passes.",
+  "performance_scope": "Unchanged8200-root test completed in moving suite54.91s; suite upper bound only, no isolated GC-pause or Optane performance claim",
+  "prior_v2_failure_reconciliation": [
+    {
+      "evidence": "raw/full12-final-v3/logs/all-table-mvcc.log.gz",
+      "final_v3": "ok",
+      "prior_observation": "FAILED",
+      "profile": "all-table-mvcc",
+      "test": "runtime::transaction::tests::transaction_tany_table_publishes_externalized_durable_extern"
+    },
+    {
+      "evidence": "raw/full12-final-v3/logs/all-table.log.gz",
+      "final_v3": "ok",
+      "prior_observation": "FAILED",
+      "profile": "all-table",
+      "test": "runtime::transaction::tests::transaction_tany_table_publishes_externalized_durable_extern"
+    },
+    {
+      "evidence": "raw/full12-final-v3/logs/reference-table.log.gz",
+      "final_v3": "ok",
+      "prior_observation": "FAILED",
+      "profile": "reference-table",
+      "test": "runtime::transaction::tests::transaction_tany_table_publishes_externalized_durable_extern"
+    },
+    {
+      "evidence": "raw/full12-final-v3/logs/reference-offset.log.gz",
+      "final_v3": "legacy exact name absent; completed full profile passed",
+      "prior_observation": "FAILED",
+      "profile": "reference-offset",
+      "test": "runtime::transaction::direct_gc::tests::direct_gc_crash_before_after_first_and_reused_seals"
+    },
+    {
+      "evidence": "raw/full12-final-v3/logs/reference-offset.log.gz",
+      "final_v3": "ok",
+      "prior_observation": "FAILED",
+      "profile": "reference-offset",
+      "test": "runtime::transaction::direct_gc::tests::direct_gc_in_place_sources_children_and_dead_chunks_survive_repeated_checkpoints"
+    },
+    {
+      "evidence": "raw/full12-final-v3/logs/reference-offset.log.gz",
+      "final_v3": "legacy exact name absent; completed full profile passed",
+      "prior_observation": "FAILED",
+      "profile": "reference-offset",
+      "test": "runtime::transaction::direct_gc::tests::direct_gc_interleaving_preserves_e_and_retires_old_physical_copies"
+    },
+    {
+      "evidence": "raw/full12-final-v3/logs/reference-table-mvcc.log.gz",
+      "final_v3": "ok",
+      "prior_observation": "FAILED",
+      "profile": "reference-table-mvcc",
+      "test": "runtime::transaction::tests::transaction_tany_table_publishes_externalized_durable_extern"
+    },
+    {
+      "evidence": "raw/full12-final-v3/logs/reference-offset-mvcc.log.gz",
+      "final_v3": "legacy exact name absent; completed full profile passed",
+      "prior_observation": "FAILED",
+      "profile": "reference-offset-mvcc",
+      "test": "runtime::transaction::direct_gc::tests::direct_gc_crash_before_after_first_and_reused_seals"
+    },
+    {
+      "evidence": "raw/full12-final-v3/logs/reference-offset-mvcc.log.gz",
+      "final_v3": "ok",
+      "prior_observation": "FAILED",
+      "profile": "reference-offset-mvcc",
+      "test": "runtime::transaction::direct_gc::tests::direct_gc_in_place_sources_children_and_dead_chunks_survive_repeated_checkpoints"
+    },
+    {
+      "evidence": "raw/full12-final-v3/logs/reference-offset-mvcc.log.gz",
+      "final_v3": "legacy exact name absent; completed full profile passed",
+      "prior_observation": "FAILED",
+      "profile": "reference-offset-mvcc",
+      "test": "runtime::transaction::direct_gc::tests::direct_gc_interleaving_preserves_e_and_retires_old_physical_copies"
+    },
+    {
+      "evidence": "raw/full12-final-v3/logs/moving-reference.log.gz",
+      "final_v3": "ok",
+      "prior_observation": "FAILED",
+      "profile": "moving-reference",
+      "test": "runtime::transaction::durable_gc_integration_tests::durable_gc_public_batches_slices_and_blocks_mutation_until_complete"
+    },
+    {
+      "evidence": "raw/full12-final-v3/logs/moving-reference.log.gz",
+      "final_v3": "ok",
+      "prior_observation": "FAILED",
+      "profile": "moving-reference",
+      "test": "runtime::transaction::durable_gc_integration_tests::durable_gc_public_resumes_partial_array_after_reopen"
+    },
+    {
+      "evidence": "raw/full12-final-v3/logs/moving-reference.log.gz",
+      "final_v3": "ok",
+      "prior_observation": "FAILED",
+      "profile": "moving-reference",
+      "test": "runtime::transaction::durable_gc_integration_tests::pending_publication::durable_gc_public_dropped_publication_reopens_and_retries_with_original_owner"
+    },
+    {
+      "evidence": "raw/full12-final-v3/logs/moving-reference.log.gz",
+      "final_v3": "ok",
+      "prior_observation": "FAILED",
+      "profile": "moving-reference",
+      "test": "runtime::transaction::state::control_capture::tests::pipeline::real_full_capture_installs_then_cold_scan_keeps_only_durable_roots"
+    },
+    {
+      "evidence": "raw/full12-final-v3/logs/moving-reference.log.gz",
+      "final_v3": "ok",
+      "prior_observation": "FAILED",
+      "profile": "moving-reference",
+      "test": "runtime::vm::memory::tmemory::recovery::control::capture_nonobjects::tests::fresh_selected_plan_captures_post_seal_root_and_checks_transaction_completeness"
+    },
+    {
+      "evidence": "raw/full12-final-v3/logs/moving-reference.log.gz",
+      "final_v3": "ok",
+      "prior_observation": "FAILED",
+      "profile": "moving-reference",
+      "test": "runtime::vm::memory::tmemory::recovery::control::capture_nonobjects::tests::obsolete_bad_body_is_not_read_but_latest_bad_body_is_fatal"
+    },
+    {
+      "evidence": "raw/full12-final-v3/logs/moving-reference.log.gz",
+      "final_v3": "ok",
+      "prior_observation": "FAILED",
+      "profile": "moving-reference",
+      "test": "runtime::vm::memory::tmemory::recovery::control::capture_nonobjects::tests::real_barrier_captures_same_file_alias_and_excludes_writer_leases"
+    },
+    {
+      "evidence": "raw/full12-final-v3/logs/moving-reference.log.gz",
+      "final_v3": "ok",
+      "prior_observation": "FAILED",
+      "profile": "moving-reference",
+      "test": "runtime::vm::memory::tmemory::recovery::control::capture_nonobjects::tests::typed_projection_preserves_null_global_empty_table_and_scoped_size_versions"
+    }
+  ],
+  "profiles": [
+    {
+      "before_equals_after_equals_initial": true,
+      "exit_code": 0,
+      "failed": 0,
+      "filtered_out": 0,
+      "ignored": 24,
+      "input_after_sha256": "f9ff5740745922c62db63083d4ef8e443568caf453488d34050ae08f70321ec8",
+      "input_before_sha256": "f9ff5740745922c62db63083d4ef8e443568caf453488d34050ae08f70321ec8",
+      "native_log": "raw/full12-final-v3/logs/moving-reference.log.gz",
+      "native_log_sha256": "e6c7ea9dc660d840fa80169873b01ba8cb1c214fe6ed3df9e22f8e7642de8474",
+      "native_suite_seconds": 54.91,
+      "passed": 2369,
+      "profile": "moving-reference",
+      "runner_elapsed_seconds": 77.83900398761034,
+      "source_unchanged": true,
+      "status": "passed"
+    },
+    {
+      "before_equals_after_equals_initial": true,
+      "exit_code": 0,
+      "failed": 0,
+      "filtered_out": 0,
+      "ignored": 25,
+      "input_after_sha256": "f9ff5740745922c62db63083d4ef8e443568caf453488d34050ae08f70321ec8",
+      "input_before_sha256": "f9ff5740745922c62db63083d4ef8e443568caf453488d34050ae08f70321ec8",
+      "native_log": "raw/full12-final-v3/logs/moving-reference-mvcc.log.gz",
+      "native_log_sha256": "19da3a30fed27c5b2dfa5d33e0bbc662edf89d935ce4ac04e9a56189d17ef919",
+      "native_suite_seconds": 55.46,
+      "passed": 2518,
+      "profile": "moving-reference-mvcc",
+      "runner_elapsed_seconds": 99.46965183876455,
+      "source_unchanged": true,
+      "status": "passed"
+    },
+    {
+      "before_equals_after_equals_initial": true,
+      "exit_code": 0,
+      "failed": 0,
+      "filtered_out": 0,
+      "ignored": 25,
+      "input_after_sha256": "f9ff5740745922c62db63083d4ef8e443568caf453488d34050ae08f70321ec8",
+      "input_before_sha256": "f9ff5740745922c62db63083d4ef8e443568caf453488d34050ae08f70321ec8",
+      "native_log": "raw/full12-final-v3/logs/all-table-mvcc.log.gz",
+      "native_log_sha256": "164d2c1e2d8222c124260006b4da93e6d0b250d6dd4664d1f75ac3e1be7fa04c",
+      "native_suite_seconds": 60.19,
+      "passed": 2396,
+      "profile": "all-table-mvcc",
+      "runner_elapsed_seconds": 76.56974566169083,
+      "source_unchanged": true,
+      "status": "passed"
+    },
+    {
+      "before_equals_after_equals_initial": true,
+      "exit_code": 0,
+      "failed": 0,
+      "filtered_out": 0,
+      "ignored": 24,
+      "input_after_sha256": "f9ff5740745922c62db63083d4ef8e443568caf453488d34050ae08f70321ec8",
+      "input_before_sha256": "f9ff5740745922c62db63083d4ef8e443568caf453488d34050ae08f70321ec8",
+      "native_log": "raw/full12-final-v3/logs/all-table.log.gz",
+      "native_log_sha256": "d4b3a4bf1621a4469dd82bd53f60c09cd466b71712017a364fe6996b4c3c4364",
+      "native_suite_seconds": 40.05,
+      "passed": 2253,
+      "profile": "all-table",
+      "runner_elapsed_seconds": 55.828863211907446,
+      "source_unchanged": true,
+      "status": "passed"
+    },
+    {
+      "before_equals_after_equals_initial": true,
+      "exit_code": 0,
+      "failed": 0,
+      "filtered_out": 0,
+      "ignored": 16,
+      "input_after_sha256": "f9ff5740745922c62db63083d4ef8e443568caf453488d34050ae08f70321ec8",
+      "input_before_sha256": "f9ff5740745922c62db63083d4ef8e443568caf453488d34050ae08f70321ec8",
+      "native_log": "raw/full12-final-v3/logs/reference-offset.log.gz",
+      "native_log_sha256": "637381edb6112fb3bd8eb2bc44750d4ecd45b703a22c0b92b0139bdd8a1775a9",
+      "native_suite_seconds": 18.76,
+      "passed": 2310,
+      "profile": "reference-offset",
+      "runner_elapsed_seconds": 36.67047316674143,
+      "source_unchanged": true,
+      "status": "passed"
+    },
+    {
+      "before_equals_after_equals_initial": true,
+      "exit_code": 0,
+      "failed": 0,
+      "filtered_out": 0,
+      "ignored": 17,
+      "input_after_sha256": "f9ff5740745922c62db63083d4ef8e443568caf453488d34050ae08f70321ec8",
+      "input_before_sha256": "f9ff5740745922c62db63083d4ef8e443568caf453488d34050ae08f70321ec8",
+      "native_log": "raw/full12-final-v3/logs/reference-offset-mvcc.log.gz",
+      "native_log_sha256": "b42629f0197a7b51383a259e0be43b382c584a199f15ea9a636ba2b2dc1dc746",
+      "native_suite_seconds": 19.08,
+      "passed": 2463,
+      "profile": "reference-offset-mvcc",
+      "runner_elapsed_seconds": 37.33213958051056,
+      "source_unchanged": true,
+      "status": "passed"
+    },
+    {
+      "before_equals_after_equals_initial": true,
+      "exit_code": 0,
+      "failed": 0,
+      "filtered_out": 0,
+      "ignored": 16,
+      "input_after_sha256": "f9ff5740745922c62db63083d4ef8e443568caf453488d34050ae08f70321ec8",
+      "input_before_sha256": "f9ff5740745922c62db63083d4ef8e443568caf453488d34050ae08f70321ec8",
+      "native_log": "raw/full12-final-v3/logs/reference-table.log.gz",
+      "native_log_sha256": "0ef6ed24a7e8fb48ba5fb7890f5902e2413951b55fa91abe0b5ac4900b834c66",
+      "native_suite_seconds": 28.78,
+      "passed": 2223,
+      "profile": "reference-table",
+      "runner_elapsed_seconds": 41.95779247395694,
+      "source_unchanged": true,
+      "status": "passed"
+    },
+    {
+      "before_equals_after_equals_initial": true,
+      "exit_code": 0,
+      "failed": 0,
+      "filtered_out": 0,
+      "ignored": 17,
+      "input_after_sha256": "f9ff5740745922c62db63083d4ef8e443568caf453488d34050ae08f70321ec8",
+      "input_before_sha256": "f9ff5740745922c62db63083d4ef8e443568caf453488d34050ae08f70321ec8",
+      "native_log": "raw/full12-final-v3/logs/reference-table-mvcc.log.gz",
+      "native_log_sha256": "116d5109cac8a6688ca6ad0853e2ce3aad31ad616d8c049b3b9ca433a9b7bf70",
+      "native_suite_seconds": 53.66,
+      "passed": 2368,
+      "profile": "reference-table-mvcc",
+      "runner_elapsed_seconds": 67.5960334893316,
+      "source_unchanged": true,
+      "status": "passed"
+    },
+    {
+      "before_equals_after_equals_initial": true,
+      "exit_code": 0,
+      "failed": 0,
+      "filtered_out": 0,
+      "ignored": 24,
+      "input_after_sha256": "f9ff5740745922c62db63083d4ef8e443568caf453488d34050ae08f70321ec8",
+      "input_before_sha256": "f9ff5740745922c62db63083d4ef8e443568caf453488d34050ae08f70321ec8",
+      "native_log": "raw/full12-final-v3/logs/all-offset.log.gz",
+      "native_log_sha256": "7a05831edbbb967be0ba9e4cf31c2ae0aa598778180d07b8a7c0892f0875d492",
+      "native_suite_seconds": 37.18,
+      "passed": 2342,
+      "profile": "all-offset",
+      "runner_elapsed_seconds": 54.08128220308572,
+      "source_unchanged": true,
+      "status": "passed"
+    },
+    {
+      "before_equals_after_equals_initial": true,
+      "exit_code": 0,
+      "failed": 0,
+      "filtered_out": 0,
+      "ignored": 25,
+      "input_after_sha256": "f9ff5740745922c62db63083d4ef8e443568caf453488d34050ae08f70321ec8",
+      "input_before_sha256": "f9ff5740745922c62db63083d4ef8e443568caf453488d34050ae08f70321ec8",
+      "native_log": "raw/full12-final-v3/logs/all-offset-mvcc.log.gz",
+      "native_log_sha256": "80dec5cab9130511921932c1db6ec1e11125103950fa165d5bd6440e92d77cb9",
+      "native_suite_seconds": 37.59,
+      "passed": 2493,
+      "profile": "all-offset-mvcc",
+      "runner_elapsed_seconds": 55.83739076182246,
+      "source_unchanged": true,
+      "status": "passed"
+    },
+    {
+      "before_equals_after_equals_initial": true,
+      "exit_code": 0,
+      "failed": 0,
+      "filtered_out": 0,
+      "ignored": 19,
+      "input_after_sha256": "f9ff5740745922c62db63083d4ef8e443568caf453488d34050ae08f70321ec8",
+      "input_before_sha256": "f9ff5740745922c62db63083d4ef8e443568caf453488d34050ae08f70321ec8",
+      "native_log": "raw/full12-final-v3/logs/retained-without-reference.log.gz",
+      "native_log_sha256": "4e4d22a82fceb8440829b45b731c7c2063ba88ae39534fd7892c8518da82016f",
+      "native_suite_seconds": 39.7,
+      "passed": 2232,
+      "profile": "retained-without-reference",
+      "runner_elapsed_seconds": 79.45688816532493,
+      "source_unchanged": true,
+      "status": "passed"
+    },
+    {
+      "before_equals_after_equals_initial": true,
+      "exit_code": 0,
+      "failed": 0,
+      "filtered_out": 0,
+      "ignored": 21,
+      "input_after_sha256": "f9ff5740745922c62db63083d4ef8e443568caf453488d34050ae08f70321ec8",
+      "input_before_sha256": "f9ff5740745922c62db63083d4ef8e443568caf453488d34050ae08f70321ec8",
+      "native_log": "raw/full12-final-v3/logs/parallel-without-reference.log.gz",
+      "native_log_sha256": "3742a6dd84900d484b359a77930fa860a627c38da077df5c3ba13d7ec5f48eef",
+      "native_suite_seconds": 19.04,
+      "passed": 2324,
+      "profile": "parallel-without-reference",
+      "runner_elapsed_seconds": 61.76383430510759,
+      "source_unchanged": true,
+      "status": "passed"
+    }
+  ],
+  "recorded_utc": "2026-11-11T12:06:45.201671+00:00",
+  "report_sha256": "4ee4a326e4cb5f6edb35ffac6b3c7d14e68490ae03070290e0b023ad2bdfa196",
+  "schema_version": 1,
+  "source": {
+    "all12_before_after_manifests_match_initial": true,
+    "all12_report_source_unchanged": true,
+    "captured_root": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing",
+    "commit_mapping": "Parent independently verified runtime commit has the same tested source file hashes; raw report HEAD remains704bf5a25d992577d5014398acbc0ed7c75d5bd8",
+    "external_dependencies": "Not a complete external dependency/toolchain source freeze; separate packaging covers that scope",
+    "input_entries": 2723,
+    "input_manifest_sha256": "f9ff5740745922c62db63083d4ef8e443568caf453488d34050ae08f70321ec8",
+    "original_report_head": "704bf5a25d992577d5014398acbc0ed7c75d5bd8",
+    "original_report_head_preserved": true,
+    "runner_input_hashes": {
+      "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/native_qualify.py": "6316d98200fd8e53718da28689f3e324fb310238cc2b17dd76129dc49f980cd7",
+      "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/reference-gc/verify.py": "d1baf5e8401c65ccdddb3cbd8bc3592a78e306a86d9637af93aa55e37e4f6be0"
+    },
+    "scope": "All git-visible workspace Rust sources, Cargo.toml/Cargo.lock, and .py/.jsonl files under tests/transaction_gc_scan_oracle; deleted files are null. Includes both compiled-in adapter fixture sets and Python oracle dependencies, not unrelated JSON evidence or a complete dependency/toolchain manifest.",
+    "subsequent_runtime_commit": "a7abf96d2e"
+  },
+  "source_commit_readiness": "Owned archive/docs complete; no native/source/qualifier edits. Parent owns subsequent evidence commit and entire Git-visible packaging freeze.",
+  "status": "PASSED \u2014 actual full12 v3 native qualification complete"
+}

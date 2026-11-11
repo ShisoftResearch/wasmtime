@@ -1,0 +1,7 @@
+{
+  "status": "GO-scoped-implementation-with-source-gates",
+  "matched": 16,
+  "report_sha256": "2d590c78bb97782a5f355c16717e7768f36a08ec668b80a0d59a116b473827f8",
+  "contract_sha256": "dfbb9a34ea69876b4cfe20db8c7cbec8221d4a6ddaa5cedee9faba0f7859e056",
+  "safe_states": 3289
+}

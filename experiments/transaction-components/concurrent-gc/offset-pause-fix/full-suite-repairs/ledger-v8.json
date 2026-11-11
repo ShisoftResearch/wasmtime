@@ -1,0 +1,100 @@
+{
+  "executed_source_manifest": null,
+  "failed_parent_names": [],
+  "historical_evidence_policy": "All earlier failed logs and their ledgers remain immutable. Passing TABLE+MVCC does not clear offset/MVCC or Reference obligations.",
+  "latest_profile_evidence": {
+    "offset_mvcc": "v3:2426pass/43fail/24ignored; later native qualification pending",
+    "offset_single": "v6:2320pass/5fail/23ignored; repaired source awaiting later native qualification",
+    "reference_table": "v7:2204pass/31fail/20ignored; repaired source awaiting later native qualification",
+    "table": "v5:2239pass/0fail/23ignored; earlier-source passing checkpoint",
+    "table_mvcc": "v8:2391pass/0fail/25ignored/0filtered/61.24s; new passing source checkpoint"
+  },
+  "parser_validation": {
+    "filtered_out_zero": true,
+    "last_parent_summary_validated": true,
+    "path": "experiments/transaction-components/concurrent-gc/offset-pause-fix/native_qualify.py",
+    "scope": "Evidence parser identity, not tested Rust source identity",
+    "sha256_observed_now": "9425a3278105aba83d3cb27bae09743345a6f494ced2ee0734df28f2647013eb"
+  },
+  "profile": "table-mvcc",
+  "recorded_utc": "2026-11-11T10:21:50.551152+00:00",
+  "schema_version": 1,
+  "source_freeze_claim": false,
+  "source_limit": "Offset extern/prune/root-guard model-backed implementations remain in progress per parent; this result is not promoted to final source-freeze or cross-profile GO.",
+  "status": "TABLE+MVCC v8 passed; full current-source twelve-profile qualification remains OPEN",
+  "summary": {
+    "failed": 0,
+    "filtered_out": 0,
+    "ignored": 25,
+    "log_line": 2868,
+    "measured": 0,
+    "passed": 2391,
+    "result": "ok",
+    "seconds": 61.24
+  },
+  "unwind_unit_and_integration_observations": [
+    {
+      "checkpoint": "v8",
+      "profile": "table-mvcc",
+      "scope": "native pass for the executed TABLE+MVCC v8 binary; not a final frozen-source or other-profile qualification",
+      "status": "ok",
+      "test": "runtime::transaction::state::unwind::tests::active_and_suspended_publication_outcomes_retain_exact_ownership"
+    },
+    {
+      "checkpoint": "v8",
+      "profile": "table-mvcc",
+      "scope": "native pass for the executed TABLE+MVCC v8 binary; not a final frozen-source or other-profile qualification",
+      "status": "ok",
+      "test": "runtime::transaction::state::unwind::tests::cleanup_error_poison_blocks_begin_enter_restore_and_further_collection"
+    },
+    {
+      "checkpoint": "v8",
+      "profile": "table-mvcc",
+      "scope": "native pass for the executed TABLE+MVCC v8 binary; not a final frozen-source or other-profile qualification",
+      "status": "ok",
+      "test": "runtime::transaction::state::unwind::tests::completed_entry_is_not_recreated_or_restored_into_tls"
+    },
+    {
+      "checkpoint": "v8",
+      "profile": "table-mvcc",
+      "scope": "native pass for the executed TABLE+MVCC v8 binary; not a final frozen-source or other-profile qualification",
+      "status": "ok",
+      "test": "runtime::transaction::state::unwind::tests::foreign_store_tls_is_restored_without_touching_foreign_workspace"
+    },
+    {
+      "checkpoint": "v8",
+      "profile": "table-mvcc",
+      "scope": "native pass for the executed TABLE+MVCC v8 binary; not a final frozen-source or other-profile qualification",
+      "status": "ok",
+      "test": "runtime::transaction::state::unwind::tests::global_terminal_recovery_and_shared_cleanup_holds_are_not_aborted"
+    },
+    {
+      "checkpoint": "v8",
+      "profile": "table-mvcc",
+      "scope": "native pass for the executed TABLE+MVCC v8 binary; not a final frozen-source or other-profile qualification",
+      "status": "ok",
+      "test": "runtime::transaction::state::unwind::tests::nested_checkpoints_preserve_old_a_b_and_clean_only_their_new_children"
+    },
+    {
+      "checkpoint": "v8",
+      "profile": "table-mvcc",
+      "scope": "native pass for the executed TABLE+MVCC v8 binary; not a final frozen-source or other-profile qualification",
+      "status": "ok",
+      "test": "runtime::transaction::state::unwind::tests::outer_unwind_cleans_new_active_and_suspended_allocations"
+    },
+    {
+      "checkpoint": "v8",
+      "profile": "table-mvcc",
+      "scope": "native pass for the executed TABLE+MVCC v8 binary; not a final frozen-source or other-profile qualification",
+      "status": "ok",
+      "test": "runtime::transaction::state::unwind::tests::retained_and_temporarily_taken_mvcc_terminals_keep_allocations_and_snapshots"
+    },
+    {
+      "checkpoint": "v8",
+      "profile": "table-mvcc",
+      "scope": "native pass for the executed TABLE+MVCC v8 binary; not a final frozen-source or other-profile qualification",
+      "status": "ok",
+      "test": "runtime::transaction::tests::transaction_external_scope_is_unwind_safe_for_dynamic_and_typed_calls"
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "status": "SOURCE GO nonmoving selected closure for native qualification",
+  "utc": "2026-11-11T08:39:27.006282+00:00",
+  "hashes": {
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/semantic.rs": "d44378c668cfebcaeebe7517c2209fa0265a3969f18cd5a2b7884732038d6333",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/semantic/selection.rs": "71bb6015805cb59f2d437881d406a31140b8e42620d5c3114ccaf7321b69ec0c",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/semantic/selection/closure.rs": "76c5ff385559682d6f9576d8f170adc6f467076c5e3366f4f1a6055c27874502",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/semantic/selection/plan.rs": "951dc2bf2c348d8a0f741103f4cbb8c8ce462769f9c643d54915bc0e8a35c422",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/semantic/selection/read.rs": "b7a318170e466b2ea316edf4544226122fa68997400e6e911811663949e507c1",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/semantic/selection/protection.rs": "fb55c5193ba143d098c5bed27c853d9f87940d936371db233a98b22dc20ed67c",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/certified_start.rs": "a398deeff333ed1acb89f7bcb5c11759dbf241e5398c5a671887bf10dee7e79b",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/committed_scan/certified_builder.rs": "87cb13b2a93f52c89d33f9b5734f9e313ad7704e788a79d63ce07a1b7e511b99",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/inventory/cursor.rs": "30a3f7127bab5d0a73a2c701973f634b5a9ca88798d83120206f1b9bde207802",
+    "experiments/transaction-components/concurrent-gc/offset-pause-fix/SELECTED-C-SOURCE-REVIEW.md": "7f96d11b9af14dc7e8f36521636d6e86b39f5ee648920533d46c8fa0e9926e53"
+  },
+  "native_tests_run": false,
+  "runtime_edits": false,
+  "assumptions": [
+    "same pinned source and outer stamp before every slice/handoff",
+    "shared physical/carrier/committed decoder qualification"
+  ],
+  "excluded": [
+    "moving/rebind boundedness",
+    "native latency or test pass claim"
+  ]
+}

@@ -1,0 +1,49 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 0 and seed 1 with 1 worker on 32 cores with 736MB heap and 64MB offheap memory [pid: 3604829] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/inputs/PanicCleanup.tla
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/witness-error-quarantine/tmp/Naturals.tla
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/witness-error-quarantine/tmp/FiniteSets.tla
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/witness-error-quarantine/tmp/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module PanicCleanup
+Starting... (2026-11-11 05:04:15)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-11 05:04:15.
+Error: Successor state is not completely specified by action Panic of the next-state relation. The following variables are not assigned: poisoned, tls.
+
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ protected = {}
+/\ exitOpen = {}
+/\ buffer = TRUE
+/\ poisoned = FALSE
+/\ exitActive = 0
+/\ globalHold = FALSE
+/\ active = 0
+/\ snapshots = {}
+/\ aborted = {}
+/\ open = {}
+/\ phase = "run"
+/\ vmEntered = TRUE
+/\ tls = 0
+
+State 2: <Panic line 23, col 10 to line 25, col 68 of module PanicCleanup>
+/\ protected = {}
+/\ exitOpen = {}
+/\ buffer = FALSE
+/\ poisoned = null
+/\ exitActive = 0
+/\ globalHold = FALSE
+/\ active = 0
+/\ snapshots = {}
+/\ aborted = {}
+/\ open = {}
+/\ phase = "cleanup"
+/\ vmEntered = FALSE
+/\ tls = null
+
+6 states generated, 5 distinct states found, 4 states left on queue.
+The depth of the complete state graph search is 2.
+Finished in 00s at (2026-11-11 05:04:16)

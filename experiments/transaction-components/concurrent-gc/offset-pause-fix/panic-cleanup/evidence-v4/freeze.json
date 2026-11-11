@@ -1,0 +1,32 @@
+{
+  "inputs": {
+    "PanicCleanup.tla": "54e2ce58e26fa3362f5d6501eb77be700b3c066af85e619fc1b5291314364c01",
+    "check.py": "1c5337c6a5c70547b5d70cb6177eea82207b2a05a3ae684ff24f849d9d1de973",
+    "checks.json": "7d98677628e15fb8c8d7150b2b17ebe0bae154ccfc7d61c389e8283373af4b59",
+    "fault-abort-caller.cfg": "6399af5d583f863910c9541f94ce5ad82f65912052a894de48cda7ccd49f349c",
+    "fault-abort-terminal.cfg": "f635a39b06974a42302baf1894be01a00725717b9cb606b7726c5e0dc8526fe8",
+    "fault-drop-tls.cfg": "5ecab212d67dc4588d21c9410184157c9128f9c663b8003342f757e1b2ab4067",
+    "fault-ignore-error.cfg": "79b1b2656e04a9cca6dd167b0a0665ccafe0ba0221eb54ad4b26a1c9b488833a",
+    "fault-restore-terminal.cfg": "a077b8c84715bab4fe1f95d85fe5e99521a988deaf8b09c26e336a47822a6fe8",
+    "fault-resurrect.cfg": "2ca16ecd0b87190ae83d4fc70bf56a39124a7e87d45a7ca916d655afb170f82a",
+    "fault-skipcleanup.cfg": "dc4469a9069eb1bf84a9af86a4bd33d8adef33b0f62009deb28219c4457f9324",
+    "safe-cross-store.cfg": "3e9ad9aa1cf591d7f74995fde4a98dad37bd472d53eec245340a9bcbeee784e6",
+    "safe-empty.cfg": "b9b9f0f9d485ee8111150d5597e25fad70e0e810142b08a6f59aa9618cc11684",
+    "safe-entry-inactive-suspended.cfg": "a4f210174730687c30f02fe063f73f3a07e8580daa4e66457b3ba852874e1e39",
+    "safe-nested-active.cfg": "d09b50fa3fa85e395ca209c532ffcdac53a3a243ea65d49d60b5fdb0e2209fa8",
+    "safe-suspended-caller.cfg": "4b3d5f29a7a7a9e48c6b99567456b5f0fd60f614656458ead0ad6b08c6b2194d",
+    "witness-error-quarantine.cfg": "687ef6f75c55747951ab69f5311ec92c9556b923643acadb366579317ede7d88",
+    "witness-nested.cfg": "ec794b008fc2be3aa6eb80c79324c3a197f3303e77149a5be0b1fde35dd86397",
+    "witness-protected.cfg": "bbce4dd3a03edb70bc33007136fd8fc06bccb4ca643b04a7f6160e2dfa56c93c",
+    "witness-reclaimed.cfg": "6de21711aa2cbf9a449fef1a5b8b859f10c3dc37a07c69e2e39a34a621436c8e"
+  },
+  "jar": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "java": "openjdk version \"25.0.5.0.3\" 2026-10-24\nOpenJDK Runtime Environment (build 25.0.5.0.3+1-1-26.04.1-Ubuntu)\nOpenJDK 64-Bit Server VM (build 25.0.5.0.3+1-1-26.04.1-Ubuntu, mixed mode, sharing)\n",
+  "platform": "Linux-7.0.0-30-generic-x86_64-with-glibc2.43",
+  "python": "3.14.4",
+  "git_head": "704bf5a25d992577d5014398acbc0ed7c75d5bd8",
+  "workers_per_case": 1,
+  "seed": 1,
+  "fingerprint_index": 0
+}

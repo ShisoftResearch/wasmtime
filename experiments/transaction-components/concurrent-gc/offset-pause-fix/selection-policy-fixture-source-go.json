@@ -1,0 +1,7 @@
+{
+  "status": "SOURCE-GO-test-only-selected-append-policy",
+  "file": "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/selection_tests/offset.rs",
+  "sha256": "fd251beb43d911bdc54b71c0183c9035845ca88ddfaaecc0b7028c315ee8a28f",
+  "review": "actual selected complete seal installed before born v2 stream; exact original certificate retained; oldbodymissing/corrupt and CountingSource forbidden read oracles unchanged",
+  "native_status": "parent v10 current-missing case passed; obsolete variants pending rerun"
+}

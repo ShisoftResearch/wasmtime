@@ -1,0 +1,58 @@
+{
+  "status": "PASS: parent-run TABLE nonmoving selected-C native checkpoint v6, prewrapper",
+  "recorded_utc": "2026-11-11T08:51:50.595424+00:00",
+  "execution_owner": "parent qualification lane; this receipt records inspected logs and did not run Cargo",
+  "test_result": {
+    "passed": 2232,
+    "failed": 0,
+    "ignored": 23,
+    "measured": 0,
+    "filtered_out": 0,
+    "seconds": 42.99,
+    "summary_line": "test result: ok. 2232 passed; 0 failed; 23 ignored; 0 measured; 0 filtered out; finished in 42.99s",
+    "selected_tests_passed": [
+      "runtime::vm::memory::tmemory::recovery::control::semantic::tests::selection::selected_bootstrap_attempts_report_exact_physical_bytes_at_one",
+      "runtime::vm::memory::tmemory::recovery::control::semantic::tests::selection::selected_semantic_closure_each_closed_resume_and_required_tail_at_byte_one",
+      "runtime::vm::memory::tmemory::recovery::control::semantic::tests::selection::selected_semantic_closure_floor_namespace_and_obsolete_copy_conflicts_fail_all_budgets",
+      "runtime::vm::memory::tmemory::recovery::control::semantic::tests::selection::selected_semantic_closure_newest_bad_envelope_never_falls_back",
+      "runtime::vm::memory::tmemory::recovery::control::semantic::tests::selection::selected_semantic_closure_no_head_is_cohort_inventory_and_incomplete_grants_nothing",
+      "runtime::vm::memory::tmemory::recovery::control::semantic::tests::selection::selected_semantic_closure_ordinary_all_versions_conflict_before_latest",
+      "runtime::vm::memory::tmemory::recovery::control::semantic::tests::selection::selected_semantic_closure_large_root_and_carried_origin_matches_legacy_all_budgets",
+      "runtime::vm::memory::tmemory::recovery::control::semantic::tests::selection::selected_semantic_closure_rejects_oversized_envelope_with_byte_one_reads",
+      "runtime::vm::memory::tmemory::recovery::control::semantic::tests::selection::selected_semantic_closure_pgc_provisional_role_and_epoch_are_checked_in_raw_pass",
+      "runtime::vm::memory::tmemory::recovery::control::semantic::tests::selection::selected_semantic_closure_valid_ordinary_suffix_and_born_stream_match_legacy",
+      "runtime::vm::memory::tmemory::recovery::control::semantic::tests::selection::selected_semantic_closure_provisional_abandoned_endpoint_is_raw_validated"
+    ]
+  },
+  "scope": {
+    "configuration": "TABLE, nonmoving, full regular library suite",
+    "checkpoint": "v6, before final preparation wrapper integration",
+    "source_review": "SELECTED-C-SOURCE-REVIEW.md"
+  },
+  "logs": {
+    "compile": {
+      "original_path": "/tmp/gc-offset-pause-helper-checkpoint-table-v6.log",
+      "archive_path": "experiments/transaction-components/concurrent-gc/offset-pause-fix/selected-c-native-v6/compile.log.gz",
+      "sha256_uncompressed": "358707a1057ca44dc4e947330d8446a17590da081f7de02fd983ec36129744a1",
+      "sha256_archive": "a463b15f38284a3203ad3243d5bf78b5c5d95be9a6c4cf981a8cfb63a621f39b"
+    },
+    "tests": {
+      "original_path": "/tmp/gc-offset-pause-library-table-prewrapper.log",
+      "archive_path": "experiments/transaction-components/concurrent-gc/offset-pause-fix/selected-c-native-v6/tests.log.gz",
+      "sha256_uncompressed": "4230df0dcfc082e72894625a2f5f3154f1186e2c428631f76299d0bd99531dc2",
+      "sha256_archive": "48eca3f30b8dace68110c6267921c8b2a832ad2da669c96856be84f11ecf85c5"
+    }
+  },
+  "prior_receipts_preserved": {
+    "experiments/transaction-components/concurrent-gc/offset-pause-fix/selected-c-source-review.json": "22e7bb2b5e5430c18c6a6cb155a936aec240f7498a8a9e6e8db2fa9372a8fb26",
+    "experiments/transaction-components/concurrent-gc/offset-pause-fix/stage2-go.json": "8f7b8c9e5cb552822a5a2926c0845a8e3c0d274fc992da114202146dca49bddf",
+    "experiments/transaction-components/concurrent-gc/offset-pause-fix/generic-ties/go.json": "f6ee7a2e084ca1e1cd1f44eb6cc505e16e8954ffa038564e5c031f928e46e94f"
+  },
+  "limits": [
+    "Final wrapper v7 integration is pending; this receipt does not qualify later shared-worktree edits.",
+    "Offset and MVCC profile qualification is pending.",
+    "Moving/rebind selected-C remains synchronous and valid; its unbounded preparation cost is an explicit performance residual, not a format rejection.",
+    "This test result does not establish measured pause reduction, allocation latency bounds, or bounded error-discard latency.",
+    "Archived compile/test logs identify this checkpoint; this receipt is not a full compiled-source manifest."
+  ]
+}

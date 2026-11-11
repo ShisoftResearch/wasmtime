@@ -1,0 +1,12 @@
+{
+  "compile_attempt": "artifacts-v11.json",
+  "compiler_error_count": 1,
+  "latest_offset_mvcc_native_receipt": "v10:2481 passed;2failed;25ignored;0filtered;38.11s",
+  "native_tests_executed": false,
+  "schema_version": 1,
+  "scope_limit": "The v11 E0308 is a compile diagnostic, not a third v10 runtime failure. A corrected v12 build or later passing matrix must have its own receipt.",
+  "source_fix": "reported by parent; not verified by a native run in this checkpoint",
+  "source_freeze_claim": false,
+  "status": "OPEN \u2014 v11 compile failed; v12 native qualification pending",
+  "test_failure_count": null
+}

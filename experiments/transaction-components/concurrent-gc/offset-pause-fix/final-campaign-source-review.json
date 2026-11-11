@@ -1,0 +1,34 @@
+{
+  "status": "CC metrics acceptance finding pending; remaining reviewed orchestration ready for qualification",
+  "utc": "2026-11-11T08:48:08.058419+00:00",
+  "hashes": {
+    "experiments/transaction-components/gc-comparison/all_components_build.py": "fff8d9b4b4c22b40ada2df472794a58ea7afe51baf398d54e213cb71ecadae52",
+    "experiments/transaction-components/gc-comparison/remote_all_components.py": "8ec4a3ee364dd8b54fd0030c339ac3132892857a09c4883e1e63624b480ff9dd",
+    "experiments/transaction-components/gc-comparison/remote_build_all.sh": "40cccbdf41630efa3596892ff633f9e0892a39ac003038ea48af1f28c492ed52",
+    "experiments/transaction-components/gc-comparison/component_matrix.py": "f940926bef80cd0a5518e92a9906e7d1ea12cacef8169ab9cb1faf2c8ee1d87d",
+    "experiments/transaction-components/gc-comparison/test_remote_all_components.py": "d6609414df1edd85eb2b6c5b1dff1049fee6ef96b1a412a59bd0761e9c82657d",
+    "experiments/transaction-components/gc-comparison/REMOTE-ALL-COMPONENTS.md": "f4fc4017faa4e9ddd9a596c78bfb2aea6134c142b1a255ed178ad4d441fda1b6",
+    "experiments/transaction-components/concurrent-gc/offset-pause-fix/FINAL-CAMPAIGN-SOURCE-REVIEW.md": "55187260a9e60f6c40afb046efe21ad148074493e75d01e985e52dcf1c428647"
+  },
+  "python_tests": {
+    "ran": 13,
+    "passed": 13
+  },
+  "bash_syntax": "passed",
+  "native_tests_run": false,
+  "remote_activity": false,
+  "runtime_edits": false,
+  "case_counts": {
+    "gc": 5040,
+    "gc_warmup": 336,
+    "cc": 2520,
+    "logging": 8,
+    "offset": 12,
+    "probes": 24,
+    "native_gap": 588,
+    "moving": 84,
+    "pmem": 8
+  },
+  "build_jobs": 56,
+  "executable_cases": 7940
+}

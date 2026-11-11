@@ -1,0 +1,187 @@
+{
+  "schema": "wasmtime-pmem-instruction-witness-v1",
+  "successful": true,
+  "scope": "baseline binary only; instruction execution and reopen, not power-cut durability or GC timing",
+  "exact_test": "runtime::vm::memory::tmemory::block_region::tests::dax_pmem_mapping_accepts_real_fsdax_path",
+  "baseline_metadata_debugger_execution_witness": false,
+  "inputs": {
+    "binary_sha256": "9d7aa7689ef02c3a8ac97b031e94318261f19b6c9c337c141a78befc14d35846",
+    "source_sha256": {
+      "crates/wasmtime/src/runtime/transaction/persist.rs": "2519144875130cfd74af3f616bfe20ed9f7f93c50ec427bbc4265a010be119c6",
+      "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs": "c6fee77682a0c6bc5028298feb896b7dcfa5c1222d45880e7251aa98a1cf780b"
+    },
+    "root_manifest_sha256": "d7c0a25b2638b797d715f8100f5005a0f8ee834f3f688ca709bbb3d49ebcdf18",
+    "root_lock_sha256": "5d6c80a53a08f63f062efce840896e2d045babb86951f1b4554c6b73b05df1f3",
+    "original_metadata_sha256": "66afdf4b9887bf61d7683ef6a8aa696ed24c35f57d9e9da189db64c04d8ab9f0",
+    "original_sites_sha256": "c65c670f56cded5a82eb1f89b4bfcf07b672390f91bb921ae75ad662d01b5741"
+  },
+  "image_id": "sha256:f1593d9b7776f205c6cecfca4857dd3c094eed2c75e66d05764c8a2bfd364305",
+  "attempts": [
+    {
+      "cap_sys_ptrace_added": false,
+      "container_command": [
+        "docker",
+        "create",
+        "--name",
+        "pmem-witness-20261111T090057Z-plain",
+        "--network",
+        "none",
+        "--ipc",
+        "private",
+        "--read-only",
+        "--user",
+        "1000:1000",
+        "--cap-drop",
+        "ALL",
+        "--security-opt",
+        "no-new-privileges",
+        "--cpuset-cpus",
+        "0-7",
+        "--cpuset-mems",
+        "0",
+        "--pids-limit",
+        "128",
+        "--ulimit",
+        "core=0",
+        "--tmpfs",
+        "/tmp:rw,nosuid,nodev,size=128m",
+        "--mount",
+        "type=bind,source=/home/shisoft/.cache/wasmtime-gc-comparison/src,target=/home/shisoft/.cache/wasmtime-gc-comparison/src,readonly",
+        "--mount",
+        "type=bind,source=/home/shisoft/.cache/wasmtime-gc-comparison/target,target=/home/shisoft/.cache/wasmtime-gc-comparison/target,readonly",
+        "--mount",
+        "type=bind,source=/home/shisoft/.cache/wasmtime-gc-comparison/pmem-witness-results/20261111T090057Z/container-inputs,target=/witness-input,readonly",
+        "--mount",
+        "type=bind,source=/mnt/wasmtime-optane-gc/wasmtime-gc-comparison-shisoft/pmem-gdb-witness-uj4b5s5m,target=/witness-run",
+        "--env",
+        "HOME=/tmp",
+        "--env",
+        "LC_ALL=C.UTF-8",
+        "--env",
+        "WASMTIME_TEST_REAL_PMEM=1",
+        "--env",
+        "WASMTIME_TEST_DAX_PMEM_DIR=/witness-run/pmem0",
+        "--env",
+        "TMPDIR=/witness-run/tmp",
+        "wasmtime-pmem-witness-debugger:a1c2c7661a9fbfb8",
+        "numactl",
+        "--physcpubind=0-7",
+        "gdb",
+        "-nx",
+        "--batch",
+        "-x",
+        "/witness-input/witness.gdb",
+        "--args",
+        "/home/shisoft/.cache/wasmtime-gc-comparison/target/release/deps/wasmtime-20cc805facdb62c7",
+        "--exact",
+        "runtime::vm::memory::tmemory::block_region::tests::dax_pmem_mapping_accepts_real_fsdax_path",
+        "--ignored",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "container_exit_code": 0,
+      "successful": true,
+      "pmem_child": "/mnt/wasmtime-optane-gc/wasmtime-gc-comparison-shisoft/pmem-gdb-witness-uj4b5s5m",
+      "started_utc": "2026-11-11T09:01:39Z",
+      "completed_utc": "2026-11-11T09:01:42Z"
+    }
+  ],
+  "execution": {
+    "executed_sites": [
+      {
+        "symbol": "0000000000a4d740 <<wasmtime::runtime::vm::memory::tmemory::block_region::DaxPmemMapping as wasmtime::runtime::vm::memory::tmemory::block_region::DurableMappedBytes>::flush::{closure#0}>:",
+        "instruction": "a4d790:\tclwb   (%rsi)",
+        "runtime_address": "0x582605c3e790",
+        "pc_after": "0x582605c3e794",
+        "opcode": "clwb",
+        "instruction_bytes": "660fae36",
+        "decoded_instruction": "clwb   (%rsi)",
+        "thread": 2,
+        "executions_witnessed": 1,
+        "single_step_completed": true
+      },
+      {
+        "symbol": "0000000000af3fd0 <<wasmtime::runtime::vm::memory::tmemory::block_region::tests::dax_pmem_mapping_accepts_real_fsdax_path::{closure#0} as core::ops::function::FnOnce<()>>::call_once>:",
+        "instruction": "af43d2:\tsfence",
+        "runtime_address": "0x582605ce53d2",
+        "pc_after": "0x582605ce53d5",
+        "opcode": "sfence",
+        "instruction_bytes": "0faef8",
+        "decoded_instruction": "sfence",
+        "thread": 2,
+        "executions_witnessed": 1,
+        "single_step_completed": true
+      },
+      {
+        "symbol": "0000000000af3fd0 <<wasmtime::runtime::vm::memory::tmemory::block_region::tests::dax_pmem_mapping_accepts_real_fsdax_path::{closure#0} as core::ops::function::FnOnce<()>>::call_once>:",
+        "instruction": "af44e3:\tsfence",
+        "runtime_address": "0x582605ce54e3",
+        "pc_after": "0x582605ce54e6",
+        "opcode": "sfence",
+        "instruction_bytes": "0faef8",
+        "decoded_instruction": "sfence",
+        "thread": 2,
+        "executions_witnessed": 1,
+        "single_step_completed": true
+      },
+      {
+        "symbol": "0000000000af3fd0 <<wasmtime::runtime::vm::memory::tmemory::block_region::tests::dax_pmem_mapping_accepts_real_fsdax_path::{closure#0} as core::ops::function::FnOnce<()>>::call_once>:",
+        "instruction": "af45f6:\tsfence",
+        "runtime_address": "0x582605ce55f6",
+        "pc_after": "0x582605ce55f9",
+        "opcode": "sfence",
+        "instruction_bytes": "0faef8",
+        "decoded_instruction": "sfence",
+        "thread": 2,
+        "executions_witnessed": 1,
+        "single_step_completed": true
+      }
+    ],
+    "unexpected_stop": null,
+    "binary_sha256": "9d7aa7689ef02c3a8ac97b031e94318261f19b6c9c337c141a78befc14d35846",
+    "pid_namespace": "pid:[4026536901]",
+    "debugger_pid": 1,
+    "debugger_status": "Name:\tgdb\nUmask:\t0022\nState:\tR (running)\nTgid:\t1\nNgid:\t0\nPid:\t1\nPPid:\t0\nTracerPid:\t0\nUid:\t1000\t1000\t1000\t1000\nGid:\t1000\t1000\t1000\t1000\nFDSize:\t64\nGroups:\t1000 \nNStgid:\t1\nNSpid:\t1\nNSpgid:\t1\nNSsid:\t1\nKthread:\t0\nVmPeak:\t 1192228 kB\nVmSize:\t  903084 kB\nVmLck:\t       0 kB\nVmPin:\t       0 kB\nVmHWM:\t  692396 kB\nVmRSS:\t  408304 kB\nRssAnon:\t  205600 kB\nRssFile:\t  202704 kB\nRssShmem:\t       0 kB\nVmData:\t  274032 kB\nVmStk:\t     132 kB\nVmExe:\t    5708 kB\nVmLib:\t   19440 kB\nVmPTE:\t     944 kB\nVmSwap:\t       0 kB\nHugetlbPages:\t       0 kB\nCoreDumping:\t0\nTHP_enabled:\t1\nuntag_mask:\t0xffffffffffffffff\nThreads:\t9\nSigQ:\t0/705964\nSigPnd:\t0000000000000000\nShdPnd:\t0000000000000000\nSigBlk:\t0000000000000000\nSigIgn:\t0000000001001000\nSigCgt:\t00000001000344e7\nCapInh:\t0000000000000000\nCapPrm:\t0000000000000000\nCapEff:\t0000000000000000\nCapBnd:\t0000000000000000\nCapAmb:\t0000000000000000\nNoNewPrivs:\t1\nSeccomp:\t2\nSeccomp_filters:\t1\nSpeculation_Store_Bypass:\tthread vulnerable\nSpeculationIndirectBranch:\tconditional enabled\nCpus_allowed:\t0000,00000000,00000000,000000ff\nCpus_allowed_list:\t0-7\nMems_allowed:\t00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000001\nMems_allowed_list:\t0\nvoluntary_ctxt_switches:\t31\nnonvoluntary_ctxt_switches:\t5\nx86_Thread_features:\t\nx86_Thread_features_locked:\t\n",
+    "numa_status": {
+      "Cpus_allowed_list": "0-7",
+      "Mems_allowed_list": "0",
+      "CapEff": "0000000000000000",
+      "NoNewPrivs": "1"
+    },
+    "inferior_pid": 16,
+    "inferior_status": "Name:\twasmtime-20cc80\nUmask:\t0022\nState:\tt (tracing stop)\nTgid:\t16\nNgid:\t0\nPid:\t16\nPPid:\t1\nTracerPid:\t1\nUid:\t1000\t1000\t1000\t1000\nGid:\t1000\t1000\t1000\t1000\nFDSize:\t64\nGroups:\t1000 \nNStgid:\t16\nNSpid:\t16\nNSpgid:\t16\nNSsid:\t1\nKthread:\t0\nVmPeak:\t   51360 kB\nVmSize:\t   51360 kB\nVmLck:\t       0 kB\nVmPin:\t       0 kB\nVmHWM:\t     396 kB\nVmRSS:\t     396 kB\nRssAnon:\t      44 kB\nRssFile:\t     352 kB\nRssShmem:\t       0 kB\nVmData:\t   13944 kB\nVmStk:\t     132 kB\nVmExe:\t   28136 kB\nVmLib:\t     180 kB\nVmPTE:\t      48 kB\nVmSwap:\t       0 kB\nHugetlbPages:\t       0 kB\nCoreDumping:\t0\nTHP_enabled:\t1\nuntag_mask:\t0xffffffffffffffff\nThreads:\t1\nSigQ:\t0/705964\nSigPnd:\t0000000000000000\nShdPnd:\t0000000000000000\nSigBlk:\t0000000000000000\nSigIgn:\t0000000000000000\nSigCgt:\t0000000000000000\nCapInh:\t0000000000000000\nCapPrm:\t0000000000000000\nCapEff:\t0000000000000000\nCapBnd:\t0000000000000000\nCapAmb:\t0000000000000000\nNoNewPrivs:\t1\nSeccomp:\t2\nSeccomp_filters:\t1\nSpeculation_Store_Bypass:\tthread vulnerable\nSpeculationIndirectBranch:\tconditional enabled\nCpus_allowed:\t0000,00000000,00000000,000000ff\nCpus_allowed_list:\t0-7\nMems_allowed:\t00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000001\nMems_allowed_list:\t0\nvoluntary_ctxt_switches:\t2\nnonvoluntary_ctxt_switches:\t0\nx86_Thread_features:\t\nx86_Thread_features_locked:\t\n",
+    "initial_inferior_maps": "5826051f1000-582605aa4000 r--p 00000000 fc:00 5642077                    /home/shisoft/.cache/wasmtime-gc-comparison/target/release/deps/wasmtime-20cc805facdb62c7\n582605aa4000-58260761e000 r-xp 008b2000 fc:00 5642077                    /home/shisoft/.cache/wasmtime-gc-comparison/target/release/deps/wasmtime-20cc805facdb62c7\n58260761e000-5826077b3000 rw-p 0242b000 fc:00 5642077                    /home/shisoft/.cache/wasmtime-gc-comparison/target/release/deps/wasmtime-20cc805facdb62c7\n5826077b3000-5826083b8000 rw-p 025bf000 fc:00 5642077                    /home/shisoft/.cache/wasmtime-gc-comparison/target/release/deps/wasmtime-20cc805facdb62c7\n7e15abb49000-7e15abb4a000 r--p 00000000 00:34 5788687                    /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2\n7e15abb4a000-7e15abb75000 r-xp 00001000 00:34 5788687                    /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2\n7e15abb75000-7e15abb7f000 r--p 0002c000 00:34 5788687                    /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2\n7e15abb7f000-7e15abb83000 rw-p 00036000 00:34 5788687                    /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2\n7ffdeb56c000-7ffdeb58d000 rw-p 00000000 00:00 0                          [stack]\n7ffdeb599000-7ffdeb59d000 r--p 00000000 00:00 0                          [vvar]\n7ffdeb59d000-7ffdeb59f000 r-xp 00000000 00:00 0                          [vdso]\nffffffffff600000-ffffffffff601000 --xp 00000000 00:00 0                  [vsyscall]\n",
+    "elf_type": 3,
+    "load_bias": "0x5826051f1000",
+    "inferior_exit_code": 0,
+    "site_execution_lower_bounds": {
+      "clwb": 1,
+      "sfence": 3
+    },
+    "successful": true
+  },
+  "mount": {
+    "filesystems": [
+      {
+        "target": "/mnt/wasmtime-optane-gc",
+        "source": "/dev/pmem0",
+        "fstype": "xfs",
+        "options": "rw,relatime,attr2,dax=always,inode64,logbufs=8,logbsize=32k,noquota",
+        "uuid": "3c9eeb99-3f24-46f3-b5ef-9bb69d7315f0"
+      }
+    ]
+  },
+  "script_sha256": "4044b665e0ab1db49fac9c46301f0d450daf1bf11a0b5ff6f7e54e4079eb8dcf",
+  "verified_after": {
+    "binary_sha256": "9d7aa7689ef02c3a8ac97b031e94318261f19b6c9c337c141a78befc14d35846",
+    "source_sha256": {
+      "crates/wasmtime/src/runtime/transaction/persist.rs": "2519144875130cfd74af3f616bfe20ed9f7f93c50ec427bbc4265a010be119c6",
+      "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs": "c6fee77682a0c6bc5028298feb896b7dcfa5c1222d45880e7251aa98a1cf780b"
+    },
+    "root_manifest_sha256": "d7c0a25b2638b797d715f8100f5005a0f8ee834f3f688ca709bbb3d49ebcdf18",
+    "root_lock_sha256": "5d6c80a53a08f63f062efce840896e2d045babb86951f1b4554c6b73b05df1f3",
+    "original_metadata_sha256": "66afdf4b9887bf61d7683ef6a8aa696ed24c35f57d9e9da189db64c04d8ab9f0",
+    "original_sites_sha256": "c65c670f56cded5a82eb1f89b4bfcf07b672390f91bb921ae75ad662d01b5741"
+  }
+}

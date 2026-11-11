@@ -541,6 +541,8 @@ fn main() -> Result<()> {
     let parameters = json!({"collector": args.collector, "shape": args.shape, "nodes_argument": args.nodes,
         "scheduling": args.scheduling, "mode": args.mode, "trial": args.trial, "log_blocks": args.log_blocks,
         "offsets": cfg!(feature = "offsets"), "mvcc": cfg!(feature = "mvcc"), "data_dir": args.data_dir,
+        "moving_offsets": cfg!(feature = "moving-offsets"),
+        "collector_supports_moving_objects": args.collector().supports_moving_objects(),
         "setup_root_rewrites": 8, "setup_garbage_allocations": 8,
         "interleave_transactions": config.interleave_transactions, "max_slices": config.max_slices,
         "slice_bytes": config.slice_bytes, "slice_work": config.slice_work,

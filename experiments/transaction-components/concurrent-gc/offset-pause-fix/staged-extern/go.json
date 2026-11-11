@@ -1,0 +1,7 @@
+{
+  "status": "GO-local-stable-locator-only",
+  "matched": 11,
+  "report_sha256": "660e21c0b1cf3332982e67d7a928b8f649e9bc4d2e9d5a723e1058becf9bb09d",
+  "contract_sha256": "fc6a2a56911fa0807b0e2fe9ffef73469493354a1ec1e659f09bb3f7aa6bd5af",
+  "safe_states": 54
+}

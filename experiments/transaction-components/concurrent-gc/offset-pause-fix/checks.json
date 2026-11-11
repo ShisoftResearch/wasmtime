@@ -1,0 +1,165 @@
+[
+  {
+    "name": "observation-safe",
+    "module": "CaptureObservation.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "observation-revision-rejected",
+    "module": "CaptureObservation.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "observation-fault-IgnoreOwner",
+    "module": "CaptureObservation.tla",
+    "expect": "fail",
+    "invariant": "FreshReuse"
+  },
+  {
+    "name": "observation-fault-IgnoreBacking",
+    "module": "CaptureObservation.tla",
+    "expect": "fail",
+    "invariant": "FreshReuse"
+  },
+  {
+    "name": "observation-fault-IgnoreRevision",
+    "module": "CaptureObservation.tla",
+    "expect": "fail",
+    "invariant": "FreshReuse"
+  },
+  {
+    "name": "observation-fault-IgnoreSession",
+    "module": "CaptureObservation.tla",
+    "expect": "fail",
+    "invariant": "FreshReuse"
+  },
+  {
+    "name": "observation-fault-IgnoreExclusion",
+    "module": "CaptureObservation.tla",
+    "expect": "fail",
+    "invariant": "FreshReuse"
+  },
+  {
+    "name": "observation-fault-ReuseAfterWrite",
+    "module": "CaptureObservation.tla",
+    "expect": "fail",
+    "invariant": "FreshReuse"
+  },
+  {
+    "name": "observation-fault-UntrackedNativeWrite",
+    "module": "CaptureObservation.tla",
+    "expect": "fail",
+    "invariant": "FreshReuse"
+  },
+  {
+    "name": "observation-fault-early-retire",
+    "module": "CaptureObservation.tla",
+    "expect": "fail",
+    "invariant": "SealBeforeRetire"
+  },
+  {
+    "name": "observation-witness-Reuse",
+    "module": "CaptureObservation.tla",
+    "expect": "fail",
+    "invariant": "NotWitness"
+  },
+  {
+    "name": "observation-witness-CrashBeforeSeal",
+    "module": "CaptureObservation.tla",
+    "expect": "fail",
+    "invariant": "NotWitness"
+  },
+  {
+    "name": "observation-witness-CrashAfterSeal",
+    "module": "CaptureObservation.tla",
+    "expect": "fail",
+    "invariant": "NotWitness"
+  },
+  {
+    "name": "observation-witness-RejectRevision",
+    "module": "CaptureObservation.tla",
+    "expect": "fail",
+    "invariant": "NotWitness"
+  },
+  {
+    "name": "slice-safe-1",
+    "module": "SlicedCut.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "slice-safe-2",
+    "module": "SlicedCut.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "slice-safe-3",
+    "module": "SlicedCut.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "slice-fault-IgnorePublication",
+    "module": "SlicedCut.tla",
+    "expect": "fail",
+    "invariant": "NoStaleInstall"
+  },
+  {
+    "name": "slice-fault-IgnoreAuthority",
+    "module": "SlicedCut.tla",
+    "expect": "fail",
+    "invariant": "NoStaleInstall"
+  },
+  {
+    "name": "slice-fault-IgnoreBacking",
+    "module": "SlicedCut.tla",
+    "expect": "fail",
+    "invariant": "NoStaleInstall"
+  },
+  {
+    "name": "slice-fault-CheckOnlyAtEnd",
+    "module": "SlicedCut.tla",
+    "expect": "fail",
+    "invariant": "NoStaleCursorRead"
+  },
+  {
+    "name": "slice-fault-UnboundedUnit",
+    "module": "SlicedCut.tla",
+    "expect": "fail",
+    "invariant": "BoundedUnit"
+  },
+  {
+    "name": "slice-fault-DropPin",
+    "module": "SlicedCut.tla",
+    "expect": "fail",
+    "invariant": "PinUntilSeal"
+  },
+  {
+    "name": "slice-fault-HandoffGap",
+    "module": "SlicedCut.tla",
+    "expect": "fail",
+    "invariant": "ExclusiveTail"
+  },
+  {
+    "name": "slice-witness-Complete",
+    "module": "SlicedCut.tla",
+    "expect": "fail",
+    "invariant": "NotWitness"
+  },
+  {
+    "name": "slice-witness-Overlap",
+    "module": "SlicedCut.tla",
+    "expect": "fail",
+    "invariant": "NotWitness"
+  },
+  {
+    "name": "slice-witness-Fallback",
+    "module": "SlicedCut.tla",
+    "expect": "fail",
+    "invariant": "NotWitness"
+  },
+  {
+    "name": "slice-witness-CrashResume",
+    "module": "SlicedCut.tla",
+    "expect": "fail",
+    "invariant": "NotWitness"
+  }
+]

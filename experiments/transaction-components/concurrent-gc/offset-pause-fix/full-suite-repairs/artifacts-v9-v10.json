@@ -1,0 +1,93 @@
+{
+  "all_v10_harness_summaries": [
+    {
+      "failed": 2,
+      "filtered_out": 0,
+      "ignored": 25,
+      "log_line": 3117,
+      "measured": 0,
+      "passed": 2481,
+      "result": "FAILED",
+      "seconds": 38.11
+    }
+  ],
+  "artifacts": [
+    {
+      "artifact": "raw/offset-mvcc-v9.log.gz",
+      "command": null,
+      "executed_source_manifest": null,
+      "filesystem_mtime_ns": 1794392736789760984,
+      "gzip_bytes": 3719,
+      "gzip_mtime": 0,
+      "gzip_sha256": "7966c203a0332a4a8e7c9a2a6e42510138ec487f322c406dbe4287e2a18b5bda",
+      "kind": "compile-attempt",
+      "mtime_scope": "filesystem observation, not execution timestamp",
+      "original_path": "/tmp/gc-offset-pause-full-repair-offset-mvcc-v9.log",
+      "profile": "offset-mvcc",
+      "raw_bytes": 22189,
+      "raw_sha256": "710b1deb4499a75ed6faad4b2556a7f46ecaa819000da973fc0d047f75c9970e",
+      "source_freeze_claim": false
+    },
+    {
+      "artifact": "raw/offset-mvcc-v10.log.gz",
+      "command": null,
+      "executed_source_manifest": null,
+      "filesystem_mtime_ns": 1794392940783692592,
+      "gzip_bytes": 53361,
+      "gzip_mtime": 0,
+      "gzip_sha256": "fb456ffbc1d36d5f8d5ab4b6032dbd43f0ebd5d2fe66355feb745f9c6b638c68",
+      "kind": "test-run",
+      "mtime_scope": "filesystem observation, not execution timestamp",
+      "original_path": "/tmp/gc-offset-pause-full-repair-offset-mvcc-v10.log",
+      "profile": "offset-mvcc",
+      "raw_bytes": 330863,
+      "raw_sha256": "30f07c0e62a9c6c552556aa734384b3ff1919722e87a6d467ced72df1747fae0",
+      "source_freeze_claim": false
+    },
+    {
+      "artifact": "raw/v10-failures.json.gz",
+      "command": null,
+      "executed_source_manifest": null,
+      "filesystem_mtime_ns": 1794392967320430000,
+      "gzip_bytes": 403,
+      "gzip_mtime": 0,
+      "gzip_sha256": "ceb95efb8b7bb3ee59d73d1af8e10ee4a26ba3939621faef42f8d5ac3724b616",
+      "kind": "failure-extraction",
+      "mtime_scope": "filesystem observation, not execution timestamp",
+      "original_path": "/tmp/gc-offset-pause-full-repair-v10-failures.json",
+      "profile": "offset-mvcc",
+      "raw_bytes": 795,
+      "raw_sha256": "e3b0b90e5922459b09ee177fb2d04daafc14ee5ce9f6edd2ac8a47323d05e639",
+      "source_freeze_claim": false
+    }
+  ],
+  "compile_v9": {
+    "compiler_error_count": 2,
+    "errors": [
+      {
+        "code": "E0603",
+        "message": "module `mvcc` is private"
+      },
+      {
+        "code": "E0603",
+        "message": "module `mvcc` is private"
+      }
+    ],
+    "status": "private imports repaired before v10 built and ran; no native tests executed by v9",
+    "test_failure_count": null
+  },
+  "recorded_utc": "2026-11-11T10:31:42.246566+00:00",
+  "schema_version": 1,
+  "selected_parent_summary": {
+    "failed": 2,
+    "filtered_out": 0,
+    "ignored": 25,
+    "log_line": 3117,
+    "measured": 0,
+    "passed": 2481,
+    "result": "FAILED",
+    "seconds": 38.11
+  },
+  "selected_v10_parent_summary_index": 0,
+  "source_freeze_claim": false
+}

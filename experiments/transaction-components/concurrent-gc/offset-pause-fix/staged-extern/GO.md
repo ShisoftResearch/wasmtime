@@ -1,0 +1,15 @@
+# Staged native extern: local locator GO
+
+Real TLC: 11/11 expected outcomes (three safe models, five faults, three witnesses). Frozen evidence-v2; evidence-v1 retains the corrected TLA operator-parenthesization parse failure. This is permission for the following scoped implementation, followed by source review and native tests.
+
+A native moving-GC address must not survive in transactional staged metadata without a native GC root locator. At staging, retain the existing Store-owned extern bridge handle in an explicitly typed snapshot representation. Resolve the current native word only at a physical read/write boundary under the existing no-GC protection. Do this for single-version and MVCC globals and exact-extern table elements. Preserve nulls and the separate selected-width TxnRef ABI.
+
+Externalized wrappers have TWO obligations: the wrapper needs a stable owned native root locator; its transactional inner reference needs the existing persistent-root reachability and direct-offset rewrite behavior. Both must survive workspace suspension and terminal preparation. Do not retain a stale raw wrapper in ExternalizedObjectRef while fixing only ordinary GcRef. Root enumeration must recognize the new variants and visit the wrapper locator and appropriate inner identity; never rewrite a Store bridge as an object offset.
+
+Ordinary durable extern identity remains mandatory on durable publication/shared semantic conversion. Resolve a stable local bridge to the current native word, then use the existing registered DurableExternIdentity. No synthetic identity or accepting an unknown raw extern. Shared histories must NEVER carry an unqualified Store-local bridge ID. Externalized wrapper history requires a separately source-reviewed owner-safe representation or semantic rematerialization; the local model does not authorize cross-Store handle reuse. Preserve current wrapper identity where observable.
+
+No change to copying/DRC algorithms. OwnedRooted registration and transactional metadata visitors are the integration points. Actual bridge reclamation still obeys current quiescence/history checks.
+
+The abstraction checks up to two native moves and one inner-offset move across active/suspended/terminal/installed phases. It finds the old raw-address failure, missing bridge root, missing inner rewrite and weakened identity validation. It assumes Store ownership, existing OwnedRooted correctness, typed boundary decoding and registration atomicity. It does NOT prove cross-Store history portability, Rust GC-safepoint placement, arbitrary concurrency or durable crash behavior. Those require source checks and regression tests.
+
+Required native coverage: pglobal/tglobal exact externs with host copying GC between stage and commit in BOTH visibility modes; table element/grow/fill snapshots; externalized wrappers and their inner object across native GC and persistent offset movement; nulls; suspended/terminal retry paths; plain unregistered extern publication still rejected; bridge pruning after legitimate quiescence.

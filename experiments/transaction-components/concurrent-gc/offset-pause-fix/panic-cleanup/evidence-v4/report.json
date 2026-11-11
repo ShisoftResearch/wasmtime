@@ -1,0 +1,721 @@
+{
+  "matched": false,
+  "frozen_inputs_unchanged": true,
+  "checks": [
+    {
+      "name": "safe-empty",
+      "module": "PanicCleanup.tla",
+      "expect": "pass",
+      "matched": false,
+      "returncode": 75,
+      "counts": [
+        "6",
+        "5",
+        "4"
+      ],
+      "depth": 2,
+      "violations": [],
+      "errors": [
+        "Successor state is not completely specified by action Panic of the next-state relation. The following variables are not assigned: poisoned, tls.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Panic line 23, col 10 to line 25, col 68 of module PanicCleanup"
+      ],
+      "seconds": 0.5650612460449338,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/safe-empty/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/safe-empty/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/inputs/safe-empty.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/inputs/PanicCleanup.tla"
+      ],
+      "log_sha256": "45cf8fbcc9991ffd893d010d681cc087db59870086ade7ef0a962fe4ed550138"
+    },
+    {
+      "name": "safe-nested-active",
+      "module": "PanicCleanup.tla",
+      "expect": "pass",
+      "matched": false,
+      "returncode": 75,
+      "counts": [
+        "8",
+        "6",
+        "5"
+      ],
+      "depth": 2,
+      "violations": [],
+      "errors": [
+        "Successor state is not completely specified by action Panic of the next-state relation. The following variables are not assigned: poisoned, tls.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Panic line 23, col 10 to line 25, col 68 of module PanicCleanup"
+      ],
+      "seconds": 0.6151159610599279,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/safe-nested-active/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/safe-nested-active/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/inputs/safe-nested-active.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/inputs/PanicCleanup.tla"
+      ],
+      "log_sha256": "6ceca6fe9a015da779971a9b1873d3164e35fe40c709f3c13e8eb381647a5a9d"
+    },
+    {
+      "name": "safe-suspended-caller",
+      "module": "PanicCleanup.tla",
+      "expect": "pass",
+      "matched": false,
+      "returncode": 75,
+      "counts": [
+        "8",
+        "6",
+        "5"
+      ],
+      "depth": 2,
+      "violations": [],
+      "errors": [
+        "Successor state is not completely specified by action Panic of the next-state relation. The following variables are not assigned: poisoned, tls.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Panic line 23, col 10 to line 25, col 68 of module PanicCleanup"
+      ],
+      "seconds": 0.6150202006101608,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/safe-suspended-caller/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/safe-suspended-caller/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/inputs/safe-suspended-caller.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/inputs/PanicCleanup.tla"
+      ],
+      "log_sha256": "3d6c390a2b361d9e545de8566ae9e42fe4d481880a3e9c10c90e58587f750820"
+    },
+    {
+      "name": "safe-entry-inactive-suspended",
+      "module": "PanicCleanup.tla",
+      "expect": "pass",
+      "matched": false,
+      "returncode": 75,
+      "counts": [
+        "6",
+        "5",
+        "4"
+      ],
+      "depth": 2,
+      "violations": [],
+      "errors": [
+        "Successor state is not completely specified by action Panic of the next-state relation. The following variables are not assigned: poisoned, tls.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Panic line 23, col 10 to line 25, col 68 of module PanicCleanup"
+      ],
+      "seconds": 0.5647577354684472,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/safe-entry-inactive-suspended/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/safe-entry-inactive-suspended/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/inputs/safe-entry-inactive-suspended.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/inputs/PanicCleanup.tla"
+      ],
+      "log_sha256": "e581f97fc5c77a0b50d7be30f1362347d4c19dd650d858569f32d62333f3bb61"
+    },
+    {
+      "name": "fault-abort-caller",
+      "module": "PanicCleanup.tla",
+      "expect": "fail",
+      "invariant": "CallerPreserved",
+      "matched": false,
+      "returncode": 75,
+      "counts": [
+        "8",
+        "6",
+        "5"
+      ],
+      "depth": 2,
+      "violations": [],
+      "errors": [
+        "Successor state is not completely specified by action Panic of the next-state relation. The following variables are not assigned: poisoned, tls.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Panic line 23, col 10 to line 25, col 68 of module PanicCleanup"
+      ],
+      "seconds": 0.5648485664278269,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/fault-abort-caller/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/fault-abort-caller/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/inputs/fault-abort-caller.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/inputs/PanicCleanup.tla"
+      ],
+      "log_sha256": "6c2a5bffb83c476ade8a211faecf0c7fa86972d51791d5e8d8fa53adc7ac964c"
+    },
+    {
+      "name": "fault-abort-terminal",
+      "module": "PanicCleanup.tla",
+      "expect": "fail",
+      "invariant": "AuthorityPreserved",
+      "matched": false,
+      "returncode": 75,
+      "counts": [
+        "6",
+        "5",
+        "4"
+      ],
+      "depth": 2,
+      "violations": [],
+      "errors": [
+        "Successor state is not completely specified by action Panic of the next-state relation. The following variables are not assigned: poisoned, tls.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Panic line 23, col 10 to line 25, col 68 of module PanicCleanup"
+      ],
+      "seconds": 0.5648457454517484,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/fault-abort-terminal/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/fault-abort-terminal/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/inputs/fault-abort-terminal.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/inputs/PanicCleanup.tla"
+      ],
+      "log_sha256": "2e5cc9cd08aea0f87d30efd662e4274fc8e55a4ca8058c9205aefa8c2c3ebfda"
+    },
+    {
+      "name": "fault-skipcleanup",
+      "module": "PanicCleanup.tla",
+      "expect": "fail",
+      "invariant": "OrdinaryGone",
+      "matched": false,
+      "returncode": 75,
+      "counts": [
+        "6",
+        "5",
+        "4"
+      ],
+      "depth": 2,
+      "violations": [],
+      "errors": [
+        "Successor state is not completely specified by action Panic of the next-state relation. The following variables are not assigned: poisoned, tls.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Panic line 23, col 10 to line 25, col 68 of module PanicCleanup"
+      ],
+      "seconds": 0.5647979257628322,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/fault-skipcleanup/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/fault-skipcleanup/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/inputs/fault-skipcleanup.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/inputs/PanicCleanup.tla"
+      ],
+      "log_sha256": "4c71cf91fe166b252b4fc9f0240e843a9c0d9fd1b087db63423bee478c4e9877"
+    },
+    {
+      "name": "fault-restore-terminal",
+      "module": "PanicCleanup.tla",
+      "expect": "fail",
+      "invariant": "ProtectedActive",
+      "matched": false,
+      "returncode": 75,
+      "counts": [
+        "8",
+        "6",
+        "5"
+      ],
+      "depth": 2,
+      "violations": [],
+      "errors": [
+        "Successor state is not completely specified by action Panic of the next-state relation. The following variables are not assigned: poisoned, tls.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Panic line 23, col 10 to line 25, col 68 of module PanicCleanup"
+      ],
+      "seconds": 0.5647551659494638,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/fault-restore-terminal/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/fault-restore-terminal/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/inputs/fault-restore-terminal.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/inputs/PanicCleanup.tla"
+      ],
+      "log_sha256": "a614998d45bf7f4b5f0ac902242f3edf03eac09cb29d7c839c500acc1ef16c9f"
+    },
+    {
+      "name": "witness-reclaimed",
+      "module": "PanicCleanup.tla",
+      "expect": "fail",
+      "invariant": "NotWitness",
+      "matched": false,
+      "returncode": 75,
+      "counts": [
+        "6",
+        "5",
+        "4"
+      ],
+      "depth": 2,
+      "violations": [],
+      "errors": [
+        "Successor state is not completely specified by action Panic of the next-state relation. The following variables are not assigned: poisoned, tls.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Panic line 23, col 10 to line 25, col 68 of module PanicCleanup"
+      ],
+      "seconds": 0.6148353293538094,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/witness-reclaimed/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/witness-reclaimed/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/inputs/witness-reclaimed.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/inputs/PanicCleanup.tla"
+      ],
+      "log_sha256": "d0869c09c47caf341c6023c2e4e85e3ef658e51478cbb486145cf2050016d984"
+    },
+    {
+      "name": "witness-nested",
+      "module": "PanicCleanup.tla",
+      "expect": "fail",
+      "invariant": "NotWitness",
+      "matched": false,
+      "returncode": 75,
+      "counts": [
+        "8",
+        "6",
+        "5"
+      ],
+      "depth": 2,
+      "violations": [],
+      "errors": [
+        "Successor state is not completely specified by action Panic of the next-state relation. The following variables are not assigned: poisoned, tls.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Panic line 23, col 10 to line 25, col 68 of module PanicCleanup"
+      ],
+      "seconds": 0.6148887304589152,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/witness-nested/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/witness-nested/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/inputs/witness-nested.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/inputs/PanicCleanup.tla"
+      ],
+      "log_sha256": "7c5b5db16e690ba4cb66608d1033fd2d7dd4d07bc30d33aecc9441d13d2a42f2"
+    },
+    {
+      "name": "witness-protected",
+      "module": "PanicCleanup.tla",
+      "expect": "fail",
+      "invariant": "NotWitness",
+      "matched": false,
+      "returncode": 75,
+      "counts": [
+        "6",
+        "5",
+        "4"
+      ],
+      "depth": 2,
+      "violations": [],
+      "errors": [
+        "Successor state is not completely specified by action Panic of the next-state relation. The following variables are not assigned: poisoned, tls.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Panic line 23, col 10 to line 25, col 68 of module PanicCleanup"
+      ],
+      "seconds": 0.5651662759482861,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/witness-protected/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/witness-protected/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/inputs/witness-protected.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/inputs/PanicCleanup.tla"
+      ],
+      "log_sha256": "e60fc535d656f563a345d2505ae50a675a67fe017309795a0e06918354a8692a"
+    },
+    {
+      "name": "fault-resurrect",
+      "module": "PanicCleanup.tla",
+      "expect": "fail",
+      "invariant": "NoResurrection",
+      "matched": false,
+      "returncode": 75,
+      "counts": [
+        "8",
+        "6",
+        "5"
+      ],
+      "depth": 2,
+      "violations": [],
+      "errors": [
+        "Successor state is not completely specified by action Panic of the next-state relation. The following variables are not assigned: poisoned, tls.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Panic line 23, col 10 to line 25, col 68 of module PanicCleanup"
+      ],
+      "seconds": 0.5650515761226416,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/fault-resurrect/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/fault-resurrect/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/inputs/fault-resurrect.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/inputs/PanicCleanup.tla"
+      ],
+      "log_sha256": "0cfd100654e1ed80b2b59bca91711df990ada9bd8810e37c9816f9ebdfb72875"
+    },
+    {
+      "name": "safe-cross-store",
+      "module": "PanicCleanup.tla",
+      "expect": "pass",
+      "matched": false,
+      "returncode": 75,
+      "counts": [
+        "6",
+        "5",
+        "4"
+      ],
+      "depth": 2,
+      "violations": [],
+      "errors": [
+        "Successor state is not completely specified by action Panic of the next-state relation. The following variables are not assigned: poisoned, tls.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Panic line 23, col 10 to line 25, col 68 of module PanicCleanup"
+      ],
+      "seconds": 0.6154493317008018,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/safe-cross-store/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/safe-cross-store/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/inputs/safe-cross-store.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/inputs/PanicCleanup.tla"
+      ],
+      "log_sha256": "8ae5f3292bee4628485a7009a7ae11e1d6036d5ea883f282036004ddb97fa31f"
+    },
+    {
+      "name": "fault-drop-tls",
+      "module": "PanicCleanup.tla",
+      "expect": "fail",
+      "invariant": "TlsRestored",
+      "matched": false,
+      "returncode": 75,
+      "counts": [
+        "6",
+        "5",
+        "4"
+      ],
+      "depth": 2,
+      "violations": [],
+      "errors": [
+        "Successor state is not completely specified by action Panic of the next-state relation. The following variables are not assigned: poisoned, tls.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Panic line 23, col 10 to line 25, col 68 of module PanicCleanup"
+      ],
+      "seconds": 0.6153891608119011,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/fault-drop-tls/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/fault-drop-tls/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/inputs/fault-drop-tls.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/inputs/PanicCleanup.tla"
+      ],
+      "log_sha256": "0ffe925d5606a2bb23bacf28d9c726605eefdc8945bd9409722a234998c9e378"
+    },
+    {
+      "name": "fault-ignore-error",
+      "module": "PanicCleanup.tla",
+      "expect": "fail",
+      "invariant": "ErrorClosed",
+      "matched": false,
+      "returncode": 75,
+      "counts": [
+        "6",
+        "5",
+        "4"
+      ],
+      "depth": 2,
+      "violations": [],
+      "errors": [
+        "Successor state is not completely specified by action Panic of the next-state relation. The following variables are not assigned: poisoned, tls.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Panic line 23, col 10 to line 25, col 68 of module PanicCleanup"
+      ],
+      "seconds": 0.5655938554555178,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/fault-ignore-error/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/fault-ignore-error/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/inputs/fault-ignore-error.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/inputs/PanicCleanup.tla"
+      ],
+      "log_sha256": "845fc0fb029e9d0d5c878e3d7abad0006da2221d6e716e70a8ddeb4e3c025b65"
+    },
+    {
+      "name": "witness-error-quarantine",
+      "module": "PanicCleanup.tla",
+      "expect": "fail",
+      "invariant": "NotWitness",
+      "matched": false,
+      "returncode": 75,
+      "counts": [
+        "6",
+        "5",
+        "4"
+      ],
+      "depth": 2,
+      "violations": [],
+      "errors": [
+        "Successor state is not completely specified by action Panic of the next-state relation. The following variables are not assigned: poisoned, tls.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Panic line 23, col 10 to line 25, col 68 of module PanicCleanup"
+      ],
+      "seconds": 0.5651912046596408,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/witness-error-quarantine/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/witness-error-quarantine/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/inputs/witness-error-quarantine.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/panic-cleanup/evidence-v4/inputs/PanicCleanup.tla"
+      ],
+      "log_sha256": "9d8dc0dc1b3b134317e0d8e400b7377a998ac70c234ed1a8626b6148cee0ef13"
+    }
+  ]
+}

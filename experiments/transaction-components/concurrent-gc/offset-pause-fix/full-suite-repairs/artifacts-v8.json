@@ -1,0 +1,49 @@
+{
+  "all_harness_summaries": [
+    {
+      "failed": 0,
+      "filtered_out": 0,
+      "ignored": 25,
+      "log_line": 2868,
+      "measured": 0,
+      "passed": 2391,
+      "result": "ok",
+      "seconds": 61.24
+    }
+  ],
+  "artifacts": [
+    {
+      "artifact": "raw/table-mvcc-v8.log.gz",
+      "command": null,
+      "executed_source_manifest": null,
+      "filesystem_mtime_ns": 1794392421114866819,
+      "gzip_bytes": 50091,
+      "gzip_mtime": 0,
+      "gzip_sha256": "9c761480b0131ce360ae279f60d7d28f878c4ad62e7c4425079a98787ea6493d",
+      "kind": "test-run",
+      "mtime_scope": "filesystem observation, not execution timestamp",
+      "original_path": "/tmp/gc-offset-pause-full-repair-table-mvcc-v8.log",
+      "profile": "table-mvcc",
+      "raw_bytes": 311984,
+      "raw_sha256": "4f79f9181358c2f4056126faee3643e38f4e230cb1b2357754152fbbe5775afe",
+      "source_freeze_claim": false
+    }
+  ],
+  "recorded_utc": "2026-11-11T10:21:50.551152+00:00",
+  "registered_test_counts": [
+    2416
+  ],
+  "schema_version": 1,
+  "scope": "Passing native checkpoint; no final source-freeze claim",
+  "selected_parent_summary": {
+    "failed": 0,
+    "filtered_out": 0,
+    "ignored": 25,
+    "log_line": 2868,
+    "measured": 0,
+    "passed": 2391,
+    "result": "ok",
+    "seconds": 61.24
+  },
+  "selected_parent_summary_index": 0
+}

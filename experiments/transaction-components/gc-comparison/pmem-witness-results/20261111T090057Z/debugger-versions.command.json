@@ -1,0 +1,15 @@
+{
+  "command": [
+    "docker",
+    "run",
+    "--rm",
+    "--network",
+    "none",
+    "--read-only",
+    "wasmtime-pmem-witness-debugger:a1c2c7661a9fbfb8",
+    "sh",
+    "-c",
+    "gdb --version && numactl --version && dpkg-query -W gdb numactl python3"
+  ],
+  "exit_code": 0
+}

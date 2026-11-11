@@ -1,0 +1,39 @@
+
+Program stopped.
+0x00007e15abb68540 in ?? () from /lib64/ld-linux-x86-64.so.2
+[Thread debugging using libthread_db enabled]
+Using host libthread_db library "/lib/x86_64-linux-gnu/libthread_db.so.1".
+
+running 1 test
+test runtime::vm::memory::tmemory::block_region::tests::dax_pmem_mapping_accepts_real_fsdax_path ... [Switching to Thread 0x7e15ab8156c0 (LWP 19)]
+
+Thread 2 "runtime::vm::me" hit Breakpoint -10, wasmtime::runtime::vm::memory::tmemory::block_region::flush_clwb_range () at crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs:2221
+2221	            core::arch::asm!(
+core::num::{impl#11}::checked_add () at /rustc/c397dae808f70caebab1fc4e11b3edf7e59f58c7/library/core/src/num/uint_macros.rs:898
+PMEM_ACTUAL_INSTRUCTION_EXECUTED {"symbol": "0000000000a4d740 <<wasmtime::runtime::vm::memory::tmemory::block_region::DaxPmemMapping as wasmtime::runtime::vm::memory::tmemory::block_region::DurableMappedBytes>::flush::{closure#0}>:", "instruction": "a4d790:\tclwb   (%rsi)", "runtime_address": "0x582605c3e790", "pc_after": "0x582605c3e794", "opcode": "clwb", "instruction_bytes": "660fae36", "decoded_instruction": "clwb   (%rsi)", "thread": 2, "executions_witnessed": 1, "single_step_completed": true}
+
+Thread 2 "runtime::vm::me" hit Breakpoint -13, wasmtime::runtime::vm::memory::tmemory::block_region::PersistEngine::fence () at crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs:2178
+2178	            PersistFlushKind::X86Clwb => unsafe { sfence() },
+0x0000582605ce53d5 in wasmtime::runtime::vm::memory::tmemory::block_region::{impl#7}::fence () at crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs:2244
+2244	        core::arch::asm!("sfence", options(nostack, preserves_flags));
+PMEM_ACTUAL_INSTRUCTION_EXECUTED {"symbol": "0000000000af3fd0 <<wasmtime::runtime::vm::memory::tmemory::block_region::tests::dax_pmem_mapping_accepts_real_fsdax_path::{closure#0} as core::ops::function::FnOnce<()>>::call_once>:", "instruction": "af43d2:\tsfence", "runtime_address": "0x582605ce53d2", "pc_after": "0x582605ce53d5", "opcode": "sfence", "instruction_bytes": "0faef8", "decoded_instruction": "sfence", "thread": 2, "executions_witnessed": 1, "single_step_completed": true}
+
+Thread 2 "runtime::vm::me" hit Breakpoint -14, wasmtime::runtime::vm::memory::tmemory::block_region::PersistEngine::fence () at crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs:2178
+2178	            PersistFlushKind::X86Clwb => unsafe { sfence() },
+0x0000582605ce54e6 in wasmtime::runtime::vm::memory::tmemory::block_region::{impl#7}::fence () at crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs:2244
+2244	        core::arch::asm!("sfence", options(nostack, preserves_flags));
+PMEM_ACTUAL_INSTRUCTION_EXECUTED {"symbol": "0000000000af3fd0 <<wasmtime::runtime::vm::memory::tmemory::block_region::tests::dax_pmem_mapping_accepts_real_fsdax_path::{closure#0} as core::ops::function::FnOnce<()>>::call_once>:", "instruction": "af44e3:\tsfence", "runtime_address": "0x582605ce54e3", "pc_after": "0x582605ce54e6", "opcode": "sfence", "instruction_bytes": "0faef8", "decoded_instruction": "sfence", "thread": 2, "executions_witnessed": 1, "single_step_completed": true}
+
+Thread 2 "runtime::vm::me" hit Breakpoint -15, wasmtime::runtime::vm::memory::tmemory::block_region::PersistEngine::fence () at crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs:2178
+2178	            PersistFlushKind::X86Clwb => unsafe { sfence() },
+0x0000582605ce55f9 in wasmtime::runtime::vm::memory::tmemory::block_region::{impl#7}::fence () at crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs:2244
+2244	        core::arch::asm!("sfence", options(nostack, preserves_flags));
+PMEM_ACTUAL_INSTRUCTION_EXECUTED {"symbol": "0000000000af3fd0 <<wasmtime::runtime::vm::memory::tmemory::block_region::tests::dax_pmem_mapping_accepts_real_fsdax_path::{closure#0} as core::ops::function::FnOnce<()>>::call_once>:", "instruction": "af45f6:\tsfence", "runtime_address": "0x582605ce55f6", "pc_after": "0x582605ce55f9", "opcode": "sfence", "instruction_bytes": "0faef8", "decoded_instruction": "sfence", "thread": 2, "executions_witnessed": 1, "single_step_completed": true}
+dax_pmem_flush_boundary_witness mode=RequireDaxPmem flush_kind=X86Clwb cache_line_bytes=64 mapping_bytes=4096 ranges=[(128, 4), (63, 3), (4031, 65)] reopened_exact_bytes=true
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2153 filtered out; finished in 0.12s
+
+[Inferior 1 (process 16) exited normally]
+PMEM_INFERIOR_EXIT=0
+PMEM_ACTUAL_SITE_EXECUTION clwb=1 sfence=3

@@ -1,0 +1,596 @@
+{
+  "matched": true,
+  "frozen_inputs_unchanged": true,
+  "checks": [
+    {
+      "name": "safe-Moving",
+      "module": "CatalogReuse.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "2674",
+        "1798",
+        "0"
+      ],
+      "depth": 4,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.664795272052288,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v4/safe-Moving/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v4/safe-Moving/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v4/inputs/safe-Moving.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v4/inputs/CatalogReuse.tla"
+      ],
+      "log_sha256": "cc327fe335b91950442c272c2ab77dcbf564a5acec8b269834c1b7038c5da9e1"
+    },
+    {
+      "name": "safe-Trace",
+      "module": "CatalogReuse.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "2094",
+        "1410",
+        "0"
+      ],
+      "depth": 4,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.6147833736613393,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v4/safe-Trace/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v4/safe-Trace/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v4/inputs/safe-Trace.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v4/inputs/CatalogReuse.tla"
+      ],
+      "log_sha256": "1b67e4a516a697dfec2804d5db4089b159843f03079212fdec05c0bfc569d9ea"
+    },
+    {
+      "name": "safe-Helper",
+      "module": "CatalogReuse.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "2866",
+        "1798",
+        "0"
+      ],
+      "depth": 4,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.6145705729722977,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v4/safe-Helper/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v4/safe-Helper/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v4/inputs/safe-Helper.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v4/inputs/CatalogReuse.tla"
+      ],
+      "log_sha256": "bb66b05d02196b820a7f0721d50b77414bfecf8d8439a1597e2b546d25925bed"
+    },
+    {
+      "name": "fault-Eager",
+      "module": "CatalogReuse.tla",
+      "expect": "fail",
+      "invariant": "Equivalent",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "1102",
+        "1029",
+        "875"
+      ],
+      "depth": 2,
+      "violations": [
+        "Equivalent"
+      ],
+      "errors": [
+        "Invariant Equivalent is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Step line 54, col 9 to line 77, col 39 of module CatalogReuse"
+      ],
+      "seconds": 0.6147330813109875,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v4/fault-Eager/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v4/fault-Eager/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v4/inputs/fault-Eager.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v4/inputs/CatalogReuse.tla"
+      ],
+      "log_sha256": "143aa3c77e92865b9a1e6137e1d90105cea833920282eca972b1e604eb248bf1"
+    },
+    {
+      "name": "fault-SkipChecks",
+      "module": "CatalogReuse.tla",
+      "expect": "fail",
+      "invariant": "Equivalent",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "1098",
+        "1025",
+        "875"
+      ],
+      "depth": 2,
+      "violations": [
+        "Equivalent"
+      ],
+      "errors": [
+        "Invariant Equivalent is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Step line 54, col 9 to line 77, col 39 of module CatalogReuse"
+      ],
+      "seconds": 0.6150227319449186,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v4/fault-SkipChecks/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v4/fault-SkipChecks/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v4/inputs/fault-SkipChecks.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v4/inputs/CatalogReuse.tla"
+      ],
+      "log_sha256": "c0c1a298fd1423ef68f97cc53c5c133d69342514b61dc925675c055f5bb8be9d"
+    },
+    {
+      "name": "fault-DropVersion",
+      "module": "CatalogReuse.tla",
+      "expect": "fail",
+      "invariant": "Equivalent",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "1549",
+        "1471",
+        "875"
+      ],
+      "depth": 2,
+      "violations": [
+        "Equivalent"
+      ],
+      "errors": [
+        "Invariant Equivalent is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Step line 54, col 9 to line 77, col 39 of module CatalogReuse"
+      ],
+      "seconds": 0.6147560430690646,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v4/fault-DropVersion/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v4/fault-DropVersion/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v4/inputs/fault-DropVersion.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v4/inputs/CatalogReuse.tla"
+      ],
+      "log_sha256": "f361546bb2452c18383493a0125aff49a6e9d412d2594f411dc99154f91b3429"
+    },
+    {
+      "name": "fault-RebindScope",
+      "module": "CatalogReuse.tla",
+      "expect": "fail",
+      "invariant": "Equivalent",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "2529",
+        "1765",
+        "269"
+      ],
+      "depth": 3,
+      "violations": [
+        "Equivalent"
+      ],
+      "errors": [
+        "Invariant Equivalent is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Step line 54, col 9 to line 77, col 39 of module CatalogReuse",
+        "Step line 54, col 9 to line 77, col 39 of module CatalogReuse"
+      ],
+      "seconds": 0.6150800120085478,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v4/fault-RebindScope/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v4/fault-RebindScope/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v4/inputs/fault-RebindScope.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v4/inputs/CatalogReuse.tla"
+      ],
+      "log_sha256": "d85b95720db4b95cb5f5cc8d114ef6630f77da9afdf300b4c52eb4ab61270ba0"
+    },
+    {
+      "name": "fault-RebindChildren",
+      "module": "CatalogReuse.tla",
+      "expect": "fail",
+      "invariant": "Equivalent",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "2541",
+        "1769",
+        "265"
+      ],
+      "depth": 3,
+      "violations": [
+        "Equivalent"
+      ],
+      "errors": [
+        "Invariant Equivalent is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Step line 54, col 9 to line 77, col 39 of module CatalogReuse",
+        "Step line 54, col 9 to line 77, col 39 of module CatalogReuse"
+      ],
+      "seconds": 0.6654586810618639,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v4/fault-RebindChildren/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v4/fault-RebindChildren/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v4/inputs/fault-RebindChildren.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v4/inputs/CatalogReuse.tla"
+      ],
+      "log_sha256": "edea6316435688a3593ee2511648cad7cba4920b986c77b0d471fcc42b01092c"
+    },
+    {
+      "name": "fault-SkipSource",
+      "module": "CatalogReuse.tla",
+      "expect": "fail",
+      "invariant": "Equivalent",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "889",
+        "885",
+        "875"
+      ],
+      "depth": 2,
+      "violations": [
+        "Equivalent"
+      ],
+      "errors": [
+        "Invariant Equivalent is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Step line 54, col 9 to line 77, col 39 of module CatalogReuse"
+      ],
+      "seconds": 0.6149510024115443,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v4/fault-SkipSource/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v4/fault-SkipSource/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v4/inputs/fault-SkipSource.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v4/inputs/CatalogReuse.tla"
+      ],
+      "log_sha256": "922fa4ffb1c1cbd933634dc8e08fb8e79e92a838227daea20e793f678a639e23"
+    },
+    {
+      "name": "fault-empty",
+      "module": "CatalogReuse.tla",
+      "expect": "fail",
+      "invariant": "EmptyIsLazy",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "877",
+        "877",
+        "875"
+      ],
+      "depth": 2,
+      "violations": [
+        "EmptyIsLazy"
+      ],
+      "errors": [
+        "Invariant EmptyIsLazy is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Finish line 78, col 11 to line 81, col 114 of module CatalogReuse"
+      ],
+      "seconds": 0.61465432215482,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v4/fault-empty/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v4/fault-empty/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v4/inputs/fault-empty.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v4/inputs/CatalogReuse.tla"
+      ],
+      "log_sha256": "a5b1e5bae1c6b35d662d73e778525b4f66ab24d86066adccdea269e93a412f8e"
+    },
+    {
+      "name": "witness-moving-reuse",
+      "module": "CatalogReuse.tla",
+      "expect": "fail",
+      "invariant": "NoReuseWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "2631",
+        "1789",
+        "33"
+      ],
+      "depth": 4,
+      "violations": [
+        "NoReuseWitness"
+      ],
+      "errors": [
+        "Invariant NoReuseWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Step line 54, col 9 to line 77, col 39 of module CatalogReuse",
+        "Step line 54, col 9 to line 77, col 39 of module CatalogReuse",
+        "Finish line 78, col 11 to line 81, col 114 of module CatalogReuse"
+      ],
+      "seconds": 0.6649383110925555,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v4/witness-moving-reuse/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v4/witness-moving-reuse/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v4/inputs/witness-moving-reuse.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v4/inputs/CatalogReuse.tla"
+      ],
+      "log_sha256": "05b7f3f5019351e9514001a32f9a30d1e431a7db925a52ad98603872eb3a6163"
+    },
+    {
+      "name": "witness-trace-reuse",
+      "module": "CatalogReuse.tla",
+      "expect": "fail",
+      "invariant": "NoReuseWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "2055",
+        "1401",
+        "29"
+      ],
+      "depth": 4,
+      "violations": [
+        "NoReuseWitness"
+      ],
+      "errors": [
+        "Invariant NoReuseWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Step line 54, col 9 to line 77, col 39 of module CatalogReuse",
+        "Step line 54, col 9 to line 77, col 39 of module CatalogReuse",
+        "Finish line 78, col 11 to line 81, col 114 of module CatalogReuse"
+      ],
+      "seconds": 0.6152306729927659,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v4/witness-trace-reuse/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v4/witness-trace-reuse/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v4/inputs/witness-trace-reuse.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v4/inputs/CatalogReuse.tla"
+      ],
+      "log_sha256": "d5f1e82b20d9de15b30650d8d0b8d33d53769698dcb033667f5f302a0eee1296"
+    },
+    {
+      "name": "witness-lazy-order",
+      "module": "CatalogReuse.tla",
+      "expect": "fail",
+      "invariant": "NoOrderWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "1102",
+        "1029",
+        "875"
+      ],
+      "depth": 2,
+      "violations": [
+        "NoOrderWitness"
+      ],
+      "errors": [
+        "Invariant NoOrderWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Step line 54, col 9 to line 77, col 39 of module CatalogReuse"
+      ],
+      "seconds": 0.6147046219557524,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v4/witness-lazy-order/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v4/witness-lazy-order/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v4/inputs/witness-lazy-order.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/catalog-reuse/evidence-v4/inputs/CatalogReuse.tla"
+      ],
+      "log_sha256": "0a71ce10ebba44edff7173d58dd9d6e02e6e8d9a49fadf8a4e72c8d4984d4597"
+    }
+  ]
+}

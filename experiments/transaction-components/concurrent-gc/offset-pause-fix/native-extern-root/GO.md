@@ -1,0 +1,9 @@
+# Unsupported native extern persistent root: GO
+
+9/9 finite TLC cases matched: four safe, two faults, three witnesses. Current root wire encoding represents object identity/physical target or null; a registered plain native extern is neither. The old leaf promotion returned no ObjectId, allowing its persistent root to be encoded as null.
+
+Authorized correction: for a native backend, reject a non-null plain extern used as a persistent root BEFORE undo publication, LP, root publication/version allocation, installed current guest values, or relocation effects. Owner resolution and existing durable identity validation remain strict. Use explicit volatile backend capability, not region-count guesses. Volatile positive behavior, nonpersistent tglobal state, extern fields inside serializable objects, null roots and externalized wrappers with a real object referent retain their supported paths. Refusal must roll back any private staging allocations under the existing transaction abort path.
+
+This GO covers the capability guard, not a new root format. The immediate pglobal path is approved by parent. Apply the same guard to another root class only after verifying it uses this same unsupported leaf representation and obtaining the parent's scope decision. Do not report file-backed cold-reopen support for native extern pglobals.
+
+Tests: native-file nonnull registered extern pglobal fails before LP/current/root effects; prior committed image/value survives cold reopen. Keep volatile single-version and MVCC positives, registered object-field externs, and externalized object roots. Include unregistered extern rejection. Source review must verify placement before all effects; a guard after installation is an explicitly failing model case. Model abstractions do not prove flushing, serialization or rollback implementation.

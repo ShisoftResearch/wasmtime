@@ -1,0 +1,88 @@
+[
+  {
+    "name": "safe-native-linear",
+    "module": "CommitNoMove.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "safe-native-promoted",
+    "module": "CommitNoMove.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "safe-volatile-graph",
+    "module": "CommitNoMove.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "safe-multiregion-refusal",
+    "module": "CommitNoMove.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "fault-earlyclass",
+    "module": "CommitNoMove.tla",
+    "expect": "fail",
+    "invariant": "ClassSound"
+  },
+  {
+    "name": "fault-skipguard",
+    "module": "CommitNoMove.tla",
+    "expect": "fail",
+    "invariant": "ExclusiveMoves"
+  },
+  {
+    "name": "fault-resumeguard",
+    "module": "CommitNoMove.tla",
+    "expect": "fail",
+    "invariant": "ExclusiveMoves"
+  },
+  {
+    "name": "fault-dropguard",
+    "module": "CommitNoMove.tla",
+    "expect": "fail",
+    "invariant": "ExclusiveMoves"
+  },
+  {
+    "name": "fault-fakeoffset",
+    "module": "CommitNoMove.tla",
+    "expect": "fail",
+    "invariant": "VolatileStable"
+  },
+  {
+    "name": "fault-backenddrift",
+    "module": "CommitNoMove.tla",
+    "expect": "fail",
+    "invariant": "ClassSound"
+  },
+  {
+    "name": "witness-overlap",
+    "module": "CommitNoMove.tla",
+    "expect": "fail",
+    "invariant": "NotWitness"
+  },
+  {
+    "name": "witness-oldrejection",
+    "module": "CommitNoMove.tla",
+    "expect": "fail",
+    "invariant": "NotWitness"
+  },
+  {
+    "name": "witness-volatileroot",
+    "module": "CommitNoMove.tla",
+    "expect": "fail",
+    "invariant": "NotWitness"
+  },
+  {
+    "name": "witness-durablemove",
+    "module": "CommitNoMove.tla",
+    "expect": "fail",
+    "invariant": "NotWitness"
+  },
+  {
+    "name": "witness-retry",
+    "module": "CommitNoMove.tla",
+    "expect": "fail",
+    "invariant": "NotWitness"
+  }
+]

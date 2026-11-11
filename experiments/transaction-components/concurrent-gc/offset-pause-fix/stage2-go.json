@@ -1,0 +1,11 @@
+{
+  "status": "protocol-model-GO; native integration pending",
+  "baseline_head": "3b62ba9327",
+  "evidence": "evidence-v1/report.json",
+  "hashes": {
+    "STAGE2.md": "97244a034295b506e58fe7fffe1c35e335e24f7fe7647a653cea9779f0bd5057",
+    "SlicedCut.tla": "1fc821a37b28219e260a72445070c65f88fc35b23b304bcbc6225392676ab482",
+    "checks.json": "9fd9a64270f019b8427bc396c5572fcf536ccf6a2ea35d02399492019d034b64",
+    "check.py": "1c5337c6a5c70547b5d70cb6177eea82207b2a05a3ae684ff24f849d9d1de973"
+  }
+}

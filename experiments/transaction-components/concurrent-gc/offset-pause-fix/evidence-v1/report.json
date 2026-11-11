@@ -1,0 +1,1393 @@
+{
+  "matched": true,
+  "frozen_inputs_unchanged": true,
+  "checks": [
+    {
+      "name": "observation-safe",
+      "module": "CaptureObservation.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "23",
+        "23",
+        "0"
+      ],
+      "depth": 10,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.5654516760259867,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/observation-safe/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/observation-safe/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/inputs/observation-safe.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/inputs/CaptureObservation.tla"
+      ],
+      "log_sha256": "794a8ff944391907fd6726c4bce0ac0c69ac67a64662e1e102d7f7940df4374c"
+    },
+    {
+      "name": "observation-revision-rejected",
+      "module": "CaptureObservation.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "27",
+        "27",
+        "0"
+      ],
+      "depth": 10,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.6150876637548208,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/observation-revision-rejected/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/observation-revision-rejected/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/inputs/observation-revision-rejected.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/inputs/CaptureObservation.tla"
+      ],
+      "log_sha256": "45cacb586e71c9bcbad7336fc9fa543d8c089217e06eb54efbe9666491f5e6b5"
+    },
+    {
+      "name": "observation-fault-IgnoreOwner",
+      "module": "CaptureObservation.tla",
+      "expect": "fail",
+      "invariant": "FreshReuse",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "12",
+        "12",
+        "4"
+      ],
+      "depth": 5,
+      "violations": [
+        "FreshReuse"
+      ],
+      "errors": [
+        "Invariant FreshReuse is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Observe line 13, col 12 to line 17, col 50 of module CaptureObservation",
+        "Use line 27, col 8 to line 30, col 58 of module CaptureObservation",
+        "Invalidate line 52, col 15 to line 60, col 23 of module CaptureObservation",
+        "Use line 27, col 8 to line 30, col 58 of module CaptureObservation"
+      ],
+      "seconds": 0.614774932153523,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/observation-fault-IgnoreOwner/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/observation-fault-IgnoreOwner/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/inputs/observation-fault-IgnoreOwner.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/inputs/CaptureObservation.tla"
+      ],
+      "log_sha256": "ed307b0b5500b3352cbbadca0eb0d6490682a4a0fca21688e8062b308efcd794"
+    },
+    {
+      "name": "observation-fault-IgnoreBacking",
+      "module": "CaptureObservation.tla",
+      "expect": "fail",
+      "invariant": "FreshReuse",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "12",
+        "12",
+        "4"
+      ],
+      "depth": 5,
+      "violations": [
+        "FreshReuse"
+      ],
+      "errors": [
+        "Invariant FreshReuse is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Observe line 13, col 12 to line 17, col 50 of module CaptureObservation",
+        "Use line 27, col 8 to line 30, col 58 of module CaptureObservation",
+        "Invalidate line 52, col 15 to line 60, col 23 of module CaptureObservation",
+        "Use line 27, col 8 to line 30, col 58 of module CaptureObservation"
+      ],
+      "seconds": 0.5648401658982038,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/observation-fault-IgnoreBacking/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/observation-fault-IgnoreBacking/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/inputs/observation-fault-IgnoreBacking.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/inputs/CaptureObservation.tla"
+      ],
+      "log_sha256": "6c5b403f7fa18d6dc072887ce9b75f860e26f70a6ce7772c0af5b07743e4ae12"
+    },
+    {
+      "name": "observation-fault-IgnoreRevision",
+      "module": "CaptureObservation.tla",
+      "expect": "fail",
+      "invariant": "FreshReuse",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "12",
+        "12",
+        "4"
+      ],
+      "depth": 5,
+      "violations": [
+        "FreshReuse"
+      ],
+      "errors": [
+        "Invariant FreshReuse is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Observe line 13, col 12 to line 17, col 50 of module CaptureObservation",
+        "Use line 27, col 8 to line 30, col 58 of module CaptureObservation",
+        "Invalidate line 52, col 15 to line 60, col 23 of module CaptureObservation",
+        "Use line 27, col 8 to line 30, col 58 of module CaptureObservation"
+      ],
+      "seconds": 0.6153622847050428,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/observation-fault-IgnoreRevision/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/observation-fault-IgnoreRevision/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/inputs/observation-fault-IgnoreRevision.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/inputs/CaptureObservation.tla"
+      ],
+      "log_sha256": "0abe4ca941267043dfa59c1a7cd27df512e1c139e12ececc2463ca16a5426e3b"
+    },
+    {
+      "name": "observation-fault-IgnoreSession",
+      "module": "CaptureObservation.tla",
+      "expect": "fail",
+      "invariant": "FreshReuse",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "12",
+        "12",
+        "4"
+      ],
+      "depth": 5,
+      "violations": [
+        "FreshReuse"
+      ],
+      "errors": [
+        "Invariant FreshReuse is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Observe line 13, col 12 to line 17, col 50 of module CaptureObservation",
+        "Use line 27, col 8 to line 30, col 58 of module CaptureObservation",
+        "Invalidate line 52, col 15 to line 60, col 23 of module CaptureObservation",
+        "Use line 27, col 8 to line 30, col 58 of module CaptureObservation"
+      ],
+      "seconds": 0.6150325834751129,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/observation-fault-IgnoreSession/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/observation-fault-IgnoreSession/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/inputs/observation-fault-IgnoreSession.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/inputs/CaptureObservation.tla"
+      ],
+      "log_sha256": "1a44dc1e0e932c5ba45ad1cdfb764ef9cb9d7f32bb39ea5a6d72e746c24c4df3"
+    },
+    {
+      "name": "observation-fault-IgnoreExclusion",
+      "module": "CaptureObservation.tla",
+      "expect": "fail",
+      "invariant": "FreshReuse",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "12",
+        "12",
+        "4"
+      ],
+      "depth": 5,
+      "violations": [
+        "FreshReuse"
+      ],
+      "errors": [
+        "Invariant FreshReuse is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Observe line 13, col 12 to line 17, col 50 of module CaptureObservation",
+        "Use line 27, col 8 to line 30, col 58 of module CaptureObservation",
+        "Invalidate line 52, col 15 to line 60, col 23 of module CaptureObservation",
+        "Use line 27, col 8 to line 30, col 58 of module CaptureObservation"
+      ],
+      "seconds": 0.6148791527375579,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/observation-fault-IgnoreExclusion/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/observation-fault-IgnoreExclusion/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/inputs/observation-fault-IgnoreExclusion.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/inputs/CaptureObservation.tla"
+      ],
+      "log_sha256": "aa96375f162d56a9902cfa2800f4c315492958af04c5349d1c912fe31d071f91"
+    },
+    {
+      "name": "observation-fault-ReuseAfterWrite",
+      "module": "CaptureObservation.tla",
+      "expect": "fail",
+      "invariant": "FreshReuse",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "17",
+        "17",
+        "2"
+      ],
+      "depth": 8,
+      "violations": [
+        "FreshReuse"
+      ],
+      "errors": [
+        "Invariant FreshReuse is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Observe line 13, col 12 to line 17, col 50 of module CaptureObservation",
+        "Use line 27, col 8 to line 30, col 58 of module CaptureObservation",
+        "Use line 27, col 8 to line 30, col 58 of module CaptureObservation",
+        "Use line 27, col 8 to line 30, col 58 of module CaptureObservation",
+        "Assemble line 31, col 13 to line 35, col 58 of module CaptureObservation",
+        "Write line 38, col 10 to line 41, col 55 of module CaptureObservation",
+        "Use line 27, col 8 to line 30, col 58 of module CaptureObservation"
+      ],
+      "seconds": 0.5647425465285778,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/observation-fault-ReuseAfterWrite/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/observation-fault-ReuseAfterWrite/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/inputs/observation-fault-ReuseAfterWrite.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/inputs/CaptureObservation.tla"
+      ],
+      "log_sha256": "5caceac55d0287cce35d567d8bbb96c4f8da5aec7d08b6a3a36726d03ca6cb13"
+    },
+    {
+      "name": "observation-fault-UntrackedNativeWrite",
+      "module": "CaptureObservation.tla",
+      "expect": "fail",
+      "invariant": "FreshReuse",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "12",
+        "12",
+        "4"
+      ],
+      "depth": 5,
+      "violations": [
+        "FreshReuse"
+      ],
+      "errors": [
+        "Invariant FreshReuse is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Observe line 13, col 12 to line 17, col 50 of module CaptureObservation",
+        "Use line 27, col 8 to line 30, col 58 of module CaptureObservation",
+        "Invalidate line 52, col 15 to line 60, col 23 of module CaptureObservation",
+        "Use line 27, col 8 to line 30, col 58 of module CaptureObservation"
+      ],
+      "seconds": 0.5647443644702435,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/observation-fault-UntrackedNativeWrite/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/observation-fault-UntrackedNativeWrite/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/inputs/observation-fault-UntrackedNativeWrite.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/inputs/CaptureObservation.tla"
+      ],
+      "log_sha256": "0be6b8ed40f4fec3b24027bad32e28324c5c7194015411acbc024c52dc61a5ef"
+    },
+    {
+      "name": "observation-fault-early-retire",
+      "module": "CaptureObservation.tla",
+      "expect": "fail",
+      "invariant": "SealBeforeRetire",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "18",
+        "18",
+        "3"
+      ],
+      "depth": 8,
+      "violations": [
+        "SealBeforeRetire"
+      ],
+      "errors": [
+        "Invariant SealBeforeRetire is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Observe line 13, col 12 to line 17, col 50 of module CaptureObservation",
+        "Use line 27, col 8 to line 30, col 58 of module CaptureObservation",
+        "Use line 27, col 8 to line 30, col 58 of module CaptureObservation",
+        "Use line 27, col 8 to line 30, col 58 of module CaptureObservation",
+        "Assemble line 31, col 13 to line 35, col 58 of module CaptureObservation",
+        "Write line 38, col 10 to line 41, col 55 of module CaptureObservation",
+        "Crash line 46, col 10 to line 49, col 67 of module CaptureObservation"
+      ],
+      "seconds": 0.5647528758272529,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/observation-fault-early-retire/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/observation-fault-early-retire/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/inputs/observation-fault-early-retire.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/inputs/CaptureObservation.tla"
+      ],
+      "log_sha256": "a5b77391e2676b4b8c22e4c87ce9fa836c285429415aa1fd345d894f070b9c93"
+    },
+    {
+      "name": "observation-witness-Reuse",
+      "module": "CaptureObservation.tla",
+      "expect": "fail",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "20",
+        "20",
+        "2"
+      ],
+      "depth": 9,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Observe line 13, col 12 to line 17, col 50 of module CaptureObservation",
+        "Use line 27, col 8 to line 30, col 58 of module CaptureObservation",
+        "Use line 27, col 8 to line 30, col 58 of module CaptureObservation",
+        "Use line 27, col 8 to line 30, col 58 of module CaptureObservation",
+        "Assemble line 31, col 13 to line 35, col 58 of module CaptureObservation",
+        "Write line 38, col 10 to line 41, col 55 of module CaptureObservation",
+        "Seal line 42, col 9 to line 43, col 49 of module CaptureObservation",
+        "Retire line 44, col 11 to line 45, col 48 of module CaptureObservation"
+      ],
+      "seconds": 0.564902656711638,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/observation-witness-Reuse/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/observation-witness-Reuse/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/inputs/observation-witness-Reuse.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/inputs/CaptureObservation.tla"
+      ],
+      "log_sha256": "c33c4d01beb2aef4a2130205fe66baa2f6a96fa2f81c5e46b02d1b4b59436279"
+    },
+    {
+      "name": "observation-witness-CrashBeforeSeal",
+      "module": "CaptureObservation.tla",
+      "expect": "fail",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "22",
+        "22",
+        "3"
+      ],
+      "depth": 9,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Observe line 13, col 12 to line 17, col 50 of module CaptureObservation",
+        "Use line 27, col 8 to line 30, col 58 of module CaptureObservation",
+        "Use line 27, col 8 to line 30, col 58 of module CaptureObservation",
+        "Use line 27, col 8 to line 30, col 58 of module CaptureObservation",
+        "Assemble line 31, col 13 to line 35, col 58 of module CaptureObservation",
+        "Write line 38, col 10 to line 41, col 55 of module CaptureObservation",
+        "Crash line 46, col 10 to line 49, col 67 of module CaptureObservation",
+        "Recover line 50, col 12 to line 51, col 52 of module CaptureObservation"
+      ],
+      "seconds": 0.6153548927977681,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/observation-witness-CrashBeforeSeal/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/observation-witness-CrashBeforeSeal/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/inputs/observation-witness-CrashBeforeSeal.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/inputs/CaptureObservation.tla"
+      ],
+      "log_sha256": "26492d5facf4e7998e5e934da0c56ac0371950e95e251481d027686e73533d39"
+    },
+    {
+      "name": "observation-witness-CrashAfterSeal",
+      "module": "CaptureObservation.tla",
+      "expect": "fail",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "23",
+        "23",
+        "1"
+      ],
+      "depth": 10,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Observe line 13, col 12 to line 17, col 50 of module CaptureObservation",
+        "Use line 27, col 8 to line 30, col 58 of module CaptureObservation",
+        "Use line 27, col 8 to line 30, col 58 of module CaptureObservation",
+        "Use line 27, col 8 to line 30, col 58 of module CaptureObservation",
+        "Assemble line 31, col 13 to line 35, col 58 of module CaptureObservation",
+        "Write line 38, col 10 to line 41, col 55 of module CaptureObservation",
+        "Seal line 42, col 9 to line 43, col 49 of module CaptureObservation",
+        "Crash line 46, col 10 to line 49, col 67 of module CaptureObservation",
+        "Recover line 50, col 12 to line 51, col 52 of module CaptureObservation"
+      ],
+      "seconds": 0.5647927243262529,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/observation-witness-CrashAfterSeal/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/observation-witness-CrashAfterSeal/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/inputs/observation-witness-CrashAfterSeal.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/inputs/CaptureObservation.tla"
+      ],
+      "log_sha256": "19433c310ba64750daeacf59dfcfcce4f7d43675e824ab0d1271be864fcc574a"
+    },
+    {
+      "name": "observation-witness-RejectRevision",
+      "module": "CaptureObservation.tla",
+      "expect": "fail",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "12",
+        "12",
+        "4"
+      ],
+      "depth": 5,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Observe line 13, col 12 to line 17, col 50 of module CaptureObservation",
+        "Use line 27, col 8 to line 30, col 58 of module CaptureObservation",
+        "Invalidate line 52, col 15 to line 60, col 23 of module CaptureObservation",
+        "Use line 27, col 8 to line 30, col 58 of module CaptureObservation"
+      ],
+      "seconds": 0.6146963937208056,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/observation-witness-RejectRevision/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/observation-witness-RejectRevision/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/inputs/observation-witness-RejectRevision.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/inputs/CaptureObservation.tla"
+      ],
+      "log_sha256": "dfa4de2ffea8827860135d0c948e355e0b7b0b325dc29a0e3d60a945de3b9761"
+    },
+    {
+      "name": "slice-safe-1",
+      "module": "SlicedCut.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "48406",
+        "34840",
+        "0"
+      ],
+      "depth": 29,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.765051705762744,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/slice-safe-1/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/slice-safe-1/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/inputs/slice-safe-1.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/inputs/SlicedCut.tla"
+      ],
+      "log_sha256": "740741430c3e362338eecf422ed5d2676604c3553f50cbefde69ca40317139ee"
+    },
+    {
+      "name": "slice-safe-2",
+      "module": "SlicedCut.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "30573",
+        "22319",
+        "0"
+      ],
+      "depth": 25,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.7148634670302272,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/slice-safe-2/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/slice-safe-2/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/inputs/slice-safe-2.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/inputs/SlicedCut.tla"
+      ],
+      "log_sha256": "fe344750042f263285ddd8a7f6cd7d3b4e20b457201aa17456877b84a936eb0a"
+    },
+    {
+      "name": "slice-safe-3",
+      "module": "SlicedCut.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "15938",
+        "11721",
+        "0"
+      ],
+      "depth": 21,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.6649042200297117,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/slice-safe-3/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/slice-safe-3/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/inputs/slice-safe-3.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/inputs/SlicedCut.tla"
+      ],
+      "log_sha256": "de6efe6e1a33f0fffdb2d13596b8af8a9f666b3e200605b9d7e6907a45465b0c"
+    },
+    {
+      "name": "slice-fault-IgnorePublication",
+      "module": "SlicedCut.tla",
+      "expect": "fail",
+      "invariant": "NoStaleInstall",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "2111",
+        "1507",
+        "917"
+      ],
+      "depth": 7,
+      "violations": [
+        "NoStaleInstall"
+      ],
+      "errors": [
+        "Invariant NoStaleInstall is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Start line 20, col 10 to line 23, col 42 of module SlicedCut",
+        "Scan line 31, col 9 to line 39, col 59 of module SlicedCut",
+        "Commit line 24, col 11 to line 26, col 47 of module SlicedCut",
+        "Scan line 31, col 9 to line 39, col 59 of module SlicedCut",
+        "Scan line 31, col 9 to line 39, col 59 of module SlicedCut",
+        "Handoff line 40, col 12 to line 43, col 111 of module SlicedCut"
+      ],
+      "seconds": 0.6147517636418343,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/slice-fault-IgnorePublication/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/slice-fault-IgnorePublication/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/inputs/slice-fault-IgnorePublication.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/inputs/SlicedCut.tla"
+      ],
+      "log_sha256": "12a512e052247fad81e40eecd89b081bc735bf4c4be94b092c250c3bb0c2dc49"
+    },
+    {
+      "name": "slice-fault-IgnoreAuthority",
+      "module": "SlicedCut.tla",
+      "expect": "fail",
+      "invariant": "NoStaleInstall",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "1843",
+        "1327",
+        "817"
+      ],
+      "depth": 7,
+      "violations": [
+        "NoStaleInstall"
+      ],
+      "errors": [
+        "Invariant NoStaleInstall is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Start line 20, col 10 to line 23, col 42 of module SlicedCut",
+        "Authority line 27, col 14 to line 28, col 31 of module SlicedCut",
+        "Scan line 31, col 9 to line 39, col 59 of module SlicedCut",
+        "Scan line 31, col 9 to line 39, col 59 of module SlicedCut",
+        "Scan line 31, col 9 to line 39, col 59 of module SlicedCut",
+        "Handoff line 40, col 12 to line 43, col 111 of module SlicedCut"
+      ],
+      "seconds": 0.6150830937549472,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/slice-fault-IgnoreAuthority/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/slice-fault-IgnoreAuthority/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/inputs/slice-fault-IgnoreAuthority.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/inputs/SlicedCut.tla"
+      ],
+      "log_sha256": "0995447fb84835d31fe5db3576936f5f95ad45bbdb3de8563f6ff38517f11d29"
+    },
+    {
+      "name": "slice-fault-IgnoreBacking",
+      "module": "SlicedCut.tla",
+      "expect": "fail",
+      "invariant": "NoStaleInstall",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "1904",
+        "1367",
+        "841"
+      ],
+      "depth": 7,
+      "violations": [
+        "NoStaleInstall"
+      ],
+      "errors": [
+        "Invariant NoStaleInstall is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Start line 20, col 10 to line 23, col 42 of module SlicedCut",
+        "Backing line 29, col 12 to line 30, col 29 of module SlicedCut",
+        "Scan line 31, col 9 to line 39, col 59 of module SlicedCut",
+        "Scan line 31, col 9 to line 39, col 59 of module SlicedCut",
+        "Scan line 31, col 9 to line 39, col 59 of module SlicedCut",
+        "Handoff line 40, col 12 to line 43, col 111 of module SlicedCut"
+      ],
+      "seconds": 0.6148896832019091,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/slice-fault-IgnoreBacking/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/slice-fault-IgnoreBacking/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/inputs/slice-fault-IgnoreBacking.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/inputs/SlicedCut.tla"
+      ],
+      "log_sha256": "9d4decea3ef6034bc136a414b5cc98ae8125e71eb99243bfd6048fb56bc6fbdd"
+    },
+    {
+      "name": "slice-fault-CheckOnlyAtEnd",
+      "module": "SlicedCut.tla",
+      "expect": "fail",
+      "invariant": "NoStaleCursorRead",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "48",
+        "38",
+        "29"
+      ],
+      "depth": 4,
+      "violations": [
+        "NoStaleCursorRead"
+      ],
+      "errors": [
+        "Invariant NoStaleCursorRead is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Start line 20, col 10 to line 23, col 42 of module SlicedCut",
+        "Commit line 24, col 11 to line 26, col 47 of module SlicedCut",
+        "Scan line 31, col 9 to line 39, col 59 of module SlicedCut"
+      ],
+      "seconds": 0.6151956329122186,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/slice-fault-CheckOnlyAtEnd/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/slice-fault-CheckOnlyAtEnd/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/inputs/slice-fault-CheckOnlyAtEnd.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/inputs/SlicedCut.tla"
+      ],
+      "log_sha256": "74ec27d4f4618a9d5f1514ed231c9d15411ed8b72f56f7942cf2f25728fda2d1"
+    },
+    {
+      "name": "slice-fault-UnboundedUnit",
+      "module": "SlicedCut.tla",
+      "expect": "fail",
+      "invariant": "BoundedUnit",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "13",
+        "13",
+        "10"
+      ],
+      "depth": 3,
+      "violations": [
+        "BoundedUnit"
+      ],
+      "errors": [
+        "Invariant BoundedUnit is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Start line 20, col 10 to line 23, col 42 of module SlicedCut",
+        "Scan line 31, col 9 to line 39, col 59 of module SlicedCut"
+      ],
+      "seconds": 0.6147970724850893,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/slice-fault-UnboundedUnit/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/slice-fault-UnboundedUnit/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/inputs/slice-fault-UnboundedUnit.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/inputs/SlicedCut.tla"
+      ],
+      "log_sha256": "5e0a2f5577b4244745a9398028e9f1122198102dc445b288028f1575618a02a1"
+    },
+    {
+      "name": "slice-fault-DropPin",
+      "module": "SlicedCut.tla",
+      "expect": "fail",
+      "invariant": "PinUntilSeal",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "13",
+        "13",
+        "10"
+      ],
+      "depth": 3,
+      "violations": [
+        "PinUntilSeal"
+      ],
+      "errors": [
+        "Invariant PinUntilSeal is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Start line 20, col 10 to line 23, col 42 of module SlicedCut",
+        "Scan line 31, col 9 to line 39, col 59 of module SlicedCut"
+      ],
+      "seconds": 0.6152088232338428,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/slice-fault-DropPin/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/slice-fault-DropPin/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/inputs/slice-fault-DropPin.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/inputs/SlicedCut.tla"
+      ],
+      "log_sha256": "df03937f2dca73d3c38306f5737f6bd740ff68e11674902ec8f1467ccc379b5d"
+    },
+    {
+      "name": "slice-fault-HandoffGap",
+      "module": "SlicedCut.tla",
+      "expect": "fail",
+      "invariant": "ExclusiveTail",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "874",
+        "604",
+        "396"
+      ],
+      "depth": 6,
+      "violations": [
+        "ExclusiveTail"
+      ],
+      "errors": [
+        "Invariant ExclusiveTail is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Start line 20, col 10 to line 23, col 42 of module SlicedCut",
+        "Scan line 31, col 9 to line 39, col 59 of module SlicedCut",
+        "Scan line 31, col 9 to line 39, col 59 of module SlicedCut",
+        "Scan line 31, col 9 to line 39, col 59 of module SlicedCut",
+        "Handoff line 40, col 12 to line 43, col 111 of module SlicedCut"
+      ],
+      "seconds": 0.6151708839461207,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/slice-fault-HandoffGap/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/slice-fault-HandoffGap/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/inputs/slice-fault-HandoffGap.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/inputs/SlicedCut.tla"
+      ],
+      "log_sha256": "ca5bcbf1b4a21d867f4bba2d69f85d7773db7f97b8a07d2ce0a2ae04be39d5b8"
+    },
+    {
+      "name": "slice-witness-Complete",
+      "module": "SlicedCut.tla",
+      "expect": "fail",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "8516",
+        "5941",
+        "2652"
+      ],
+      "depth": 9,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Start line 20, col 10 to line 23, col 42 of module SlicedCut",
+        "Scan line 31, col 9 to line 39, col 59 of module SlicedCut",
+        "Scan line 31, col 9 to line 39, col 59 of module SlicedCut",
+        "Scan line 31, col 9 to line 39, col 59 of module SlicedCut",
+        "Handoff line 40, col 12 to line 43, col 111 of module SlicedCut",
+        "Install line 44, col 12 to line 45, col 74 of module SlicedCut",
+        "Seal line 46, col 9 to line 47, col 49 of module SlicedCut",
+        "Retire line 48, col 11 to line 49, col 48 of module SlicedCut"
+      ],
+      "seconds": 0.6651366893202066,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/slice-witness-Complete/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/slice-witness-Complete/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/inputs/slice-witness-Complete.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/inputs/SlicedCut.tla"
+      ],
+      "log_sha256": "41931fc0e0e4ce4317f1235358d4fc0bb13447f072b0344244cf62dbd144672b"
+    },
+    {
+      "name": "slice-witness-Overlap",
+      "module": "SlicedCut.tla",
+      "expect": "fail",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "20258",
+        "13678",
+        "3500"
+      ],
+      "depth": 12,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Start line 20, col 10 to line 23, col 42 of module SlicedCut",
+        "Commit line 24, col 11 to line 26, col 47 of module SlicedCut",
+        "Scan line 31, col 9 to line 39, col 59 of module SlicedCut",
+        "Start line 20, col 10 to line 23, col 42 of module SlicedCut",
+        "Scan line 31, col 9 to line 39, col 59 of module SlicedCut",
+        "Scan line 31, col 9 to line 39, col 59 of module SlicedCut",
+        "Scan line 31, col 9 to line 39, col 59 of module SlicedCut",
+        "Handoff line 40, col 12 to line 43, col 111 of module SlicedCut",
+        "Install line 44, col 12 to line 45, col 74 of module SlicedCut",
+        "Seal line 46, col 9 to line 47, col 49 of module SlicedCut",
+        "Retire line 48, col 11 to line 49, col 48 of module SlicedCut"
+      ],
+      "seconds": 0.7154609374701977,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/slice-witness-Overlap/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/slice-witness-Overlap/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/inputs/slice-witness-Overlap.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/inputs/SlicedCut.tla"
+      ],
+      "log_sha256": "38ce4bf85ca506ecd869d06e84310c97e87bebe610ccc27ef631c943c1a9bdef"
+    },
+    {
+      "name": "slice-witness-Fallback",
+      "module": "SlicedCut.tla",
+      "expect": "fail",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "34376",
+        "23220",
+        "2833"
+      ],
+      "depth": 15,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Start line 20, col 10 to line 23, col 42 of module SlicedCut",
+        "Commit line 24, col 11 to line 26, col 47 of module SlicedCut",
+        "Scan line 31, col 9 to line 39, col 59 of module SlicedCut",
+        "Start line 20, col 10 to line 23, col 42 of module SlicedCut",
+        "Commit line 24, col 11 to line 26, col 47 of module SlicedCut",
+        "Scan line 31, col 9 to line 39, col 59 of module SlicedCut",
+        "Start line 20, col 10 to line 23, col 42 of module SlicedCut",
+        "Scan line 31, col 9 to line 39, col 59 of module SlicedCut",
+        "Scan line 31, col 9 to line 39, col 59 of module SlicedCut",
+        "Scan line 31, col 9 to line 39, col 59 of module SlicedCut",
+        "Handoff line 40, col 12 to line 43, col 111 of module SlicedCut",
+        "Install line 44, col 12 to line 45, col 74 of module SlicedCut",
+        "Seal line 46, col 9 to line 47, col 49 of module SlicedCut",
+        "Retire line 48, col 11 to line 49, col 48 of module SlicedCut"
+      ],
+      "seconds": 0.7150395680218935,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/slice-witness-Fallback/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/slice-witness-Fallback/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/inputs/slice-witness-Fallback.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/inputs/SlicedCut.tla"
+      ],
+      "log_sha256": "5d8c01f7aeb59643af7aebc3164f0298cde798236c8e9bc74aeabb0d456e7523"
+    },
+    {
+      "name": "slice-witness-CrashResume",
+      "module": "SlicedCut.tla",
+      "expect": "fail",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "13577",
+        "9335",
+        "3392"
+      ],
+      "depth": 10,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Start line 20, col 10 to line 23, col 42 of module SlicedCut",
+        "Scan line 31, col 9 to line 39, col 59 of module SlicedCut",
+        "Scan line 31, col 9 to line 39, col 59 of module SlicedCut",
+        "Scan line 31, col 9 to line 39, col 59 of module SlicedCut",
+        "Handoff line 40, col 12 to line 43, col 111 of module SlicedCut",
+        "Install line 44, col 12 to line 45, col 74 of module SlicedCut",
+        "Seal line 46, col 9 to line 47, col 49 of module SlicedCut",
+        "Crash line 50, col 10 to line 52, col 20 of module SlicedCut",
+        "Recover line 53, col 12 to line 55, col 43 of module SlicedCut"
+      ],
+      "seconds": 0.665291789919138,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/slice-witness-CrashResume/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/slice-witness-CrashResume/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/inputs/slice-witness-CrashResume.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/evidence-v1/inputs/SlicedCut.tla"
+      ],
+      "log_sha256": "290b7ae04ef5862614c7d0641cca5dd09291db91c3443f42a4a3f8b91df5206f"
+    }
+  ]
+}

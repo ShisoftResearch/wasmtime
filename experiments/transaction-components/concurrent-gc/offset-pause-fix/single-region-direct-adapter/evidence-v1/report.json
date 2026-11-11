@@ -1,0 +1,471 @@
+{
+  "matched": true,
+  "frozen_inputs_unchanged": true,
+  "checks": [
+    {
+      "name": "safe",
+      "module": "DirectAdapter.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "960",
+        "672",
+        "0"
+      ],
+      "depth": 3,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.6150529216974974,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/single-region-direct-adapter/evidence-v1/safe/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/single-region-direct-adapter/evidence-v1/safe/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/single-region-direct-adapter/evidence-v1/inputs/safe.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/single-region-direct-adapter/evidence-v1/inputs/DirectAdapter.tla"
+      ],
+      "log_sha256": "fa89e073589a0482f8185e8e196033dfa2e8699dc04294952b3092cb50a5b590"
+    },
+    {
+      "name": "fault-multi",
+      "module": "DirectAdapter.tla",
+      "expect": "fail",
+      "invariant": "OnlySingle",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "289",
+        "289",
+        "287"
+      ],
+      "depth": 2,
+      "violations": [
+        "OnlySingle"
+      ],
+      "errors": [
+        "Invariant OnlySingle is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Enter line 15, col 10 to line 22, col 83 of module DirectAdapter"
+      ],
+      "seconds": 0.6148924212902784,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/single-region-direct-adapter/evidence-v1/fault-multi/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/single-region-direct-adapter/evidence-v1/fault-multi/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/single-region-direct-adapter/evidence-v1/inputs/fault-multi.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/single-region-direct-adapter/evidence-v1/inputs/DirectAdapter.tla"
+      ],
+      "log_sha256": "567e8b4fe4ccfeb96b1e1a77cd127887db6c3ccd3cad074aea3650bc6044afae"
+    },
+    {
+      "name": "fault-early",
+      "module": "DirectAdapter.tla",
+      "expect": "fail",
+      "invariant": "OnlySingle",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "289",
+        "289",
+        "287"
+      ],
+      "depth": 2,
+      "violations": [
+        "OnlySingle"
+      ],
+      "errors": [
+        "Invariant OnlySingle is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Enter line 15, col 10 to line 22, col 83 of module DirectAdapter"
+      ],
+      "seconds": 0.6150647327303886,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/single-region-direct-adapter/evidence-v1/fault-early/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/single-region-direct-adapter/evidence-v1/fault-early/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/single-region-direct-adapter/evidence-v1/inputs/fault-early.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/single-region-direct-adapter/evidence-v1/inputs/DirectAdapter.tla"
+      ],
+      "log_sha256": "688e1cf771f8fb9d471454e352b887867b3a2300a93f2dec2d4a77a44eefd872"
+    },
+    {
+      "name": "fault-route",
+      "module": "DirectAdapter.tla",
+      "expect": "fail",
+      "invariant": "ExactForward",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "385",
+        "385",
+        "287"
+      ],
+      "depth": 2,
+      "violations": [
+        "ExactForward"
+      ],
+      "errors": [
+        "Invariant ExactForward is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Enter line 15, col 10 to line 22, col 83 of module DirectAdapter"
+      ],
+      "seconds": 0.6150005329400301,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/single-region-direct-adapter/evidence-v1/fault-route/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/single-region-direct-adapter/evidence-v1/fault-route/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/single-region-direct-adapter/evidence-v1/inputs/fault-route.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/single-region-direct-adapter/evidence-v1/inputs/DirectAdapter.tla"
+      ],
+      "log_sha256": "c80b1606e822794c85335367c74608ee0b1963632498995e5bb5d20969bc2b4d"
+    },
+    {
+      "name": "fault-guard",
+      "module": "DirectAdapter.tla",
+      "expect": "fail",
+      "invariant": "ExactForward",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "401",
+        "401",
+        "287"
+      ],
+      "depth": 2,
+      "violations": [
+        "ExactForward"
+      ],
+      "errors": [
+        "Invariant ExactForward is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Enter line 15, col 10 to line 22, col 83 of module DirectAdapter"
+      ],
+      "seconds": 0.6151711521670222,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/single-region-direct-adapter/evidence-v1/fault-guard/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/single-region-direct-adapter/evidence-v1/fault-guard/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/single-region-direct-adapter/evidence-v1/inputs/fault-guard.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/single-region-direct-adapter/evidence-v1/inputs/DirectAdapter.tla"
+      ],
+      "log_sha256": "aa20f6c5e1cf1f5e5e52af8eaeb26fac6a18113f508330a7812feafa6222450b"
+    },
+    {
+      "name": "fault-native",
+      "module": "DirectAdapter.tla",
+      "expect": "fail",
+      "invariant": "NativePreserved",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "673",
+        "577",
+        "191"
+      ],
+      "depth": 3,
+      "violations": [
+        "NativePreserved"
+      ],
+      "errors": [
+        "Invariant NativePreserved is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Enter line 15, col 10 to line 22, col 83 of module DirectAdapter",
+        "Native line 23, col 11 to line 30, col 113 of module DirectAdapter"
+      ],
+      "seconds": 0.6149609014391899,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/single-region-direct-adapter/evidence-v1/fault-native/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/single-region-direct-adapter/evidence-v1/fault-native/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/single-region-direct-adapter/evidence-v1/inputs/fault-native.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/single-region-direct-adapter/evidence-v1/inputs/DirectAdapter.tla"
+      ],
+      "log_sha256": "96e861fa2b47bec02b493e26e2ace74bb858eb8dc0bb3b185b7214a906bf3a3f"
+    },
+    {
+      "name": "witness-gc",
+      "module": "DirectAdapter.tla",
+      "expect": "fail",
+      "invariant": "NoGCWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "689",
+        "593",
+        "191"
+      ],
+      "depth": 3,
+      "violations": [
+        "NoGCWitness"
+      ],
+      "errors": [
+        "Invariant NoGCWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Enter line 15, col 10 to line 22, col 83 of module DirectAdapter",
+        "Native line 23, col 11 to line 30, col 113 of module DirectAdapter"
+      ],
+      "seconds": 0.6147494129836559,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/single-region-direct-adapter/evidence-v1/witness-gc/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/single-region-direct-adapter/evidence-v1/witness-gc/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/single-region-direct-adapter/evidence-v1/inputs/witness-gc.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/single-region-direct-adapter/evidence-v1/inputs/DirectAdapter.tla"
+      ],
+      "log_sha256": "d569d0f24105dd396d3751cee21d3d4cf616199704f61be0f63a606c473ab059"
+    },
+    {
+      "name": "witness-write",
+      "module": "DirectAdapter.tla",
+      "expect": "fail",
+      "invariant": "NoWriteWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "705",
+        "609",
+        "191"
+      ],
+      "depth": 3,
+      "violations": [
+        "NoWriteWitness"
+      ],
+      "errors": [
+        "Invariant NoWriteWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Enter line 15, col 10 to line 22, col 83 of module DirectAdapter",
+        "Native line 23, col 11 to line 30, col 113 of module DirectAdapter"
+      ],
+      "seconds": 0.564995463937521,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/single-region-direct-adapter/evidence-v1/witness-write/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/single-region-direct-adapter/evidence-v1/witness-write/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/single-region-direct-adapter/evidence-v1/inputs/witness-write.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/single-region-direct-adapter/evidence-v1/inputs/DirectAdapter.tla"
+      ],
+      "log_sha256": "a164b3399801890baf83db26db79229ac39ecbde7f968abbd4a915428fb29f22"
+    },
+    {
+      "name": "witness-stale",
+      "module": "DirectAdapter.tla",
+      "expect": "fail",
+      "invariant": "NoGuardRefusalWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "673",
+        "577",
+        "191"
+      ],
+      "depth": 3,
+      "violations": [
+        "NoGuardRefusalWitness"
+      ],
+      "errors": [
+        "Invariant NoGuardRefusalWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Enter line 15, col 10 to line 22, col 83 of module DirectAdapter",
+        "Native line 23, col 11 to line 30, col 113 of module DirectAdapter"
+      ],
+      "seconds": 0.5654063830152154,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/single-region-direct-adapter/evidence-v1/witness-stale/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/single-region-direct-adapter/evidence-v1/witness-stale/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/single-region-direct-adapter/evidence-v1/inputs/witness-stale.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/single-region-direct-adapter/evidence-v1/inputs/DirectAdapter.tla"
+      ],
+      "log_sha256": "2b353a1176e71842d4b75326580360d382f6766f224633c27842b80b9134199c"
+    },
+    {
+      "name": "witness-multi",
+      "module": "DirectAdapter.tla",
+      "expect": "fail",
+      "invariant": "NoMultiWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "481",
+        "481",
+        "287"
+      ],
+      "depth": 2,
+      "violations": [
+        "NoMultiWitness"
+      ],
+      "errors": [
+        "Invariant NoMultiWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Enter line 15, col 10 to line 22, col 83 of module DirectAdapter"
+      ],
+      "seconds": 0.5654151039198041,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/single-region-direct-adapter/evidence-v1/witness-multi/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/single-region-direct-adapter/evidence-v1/witness-multi/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/single-region-direct-adapter/evidence-v1/inputs/witness-multi.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/offset-pause-fix/single-region-direct-adapter/evidence-v1/inputs/DirectAdapter.tla"
+      ],
+      "log_sha256": "77870495402e7a301be94c1718c183418ea2cd30c5ef077496ab175e7bbc9474"
+    }
+  ]
+}

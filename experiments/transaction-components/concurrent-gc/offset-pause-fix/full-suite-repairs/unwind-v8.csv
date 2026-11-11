@@ -1,0 +1,10 @@
+test,status,profile,checkpoint,scope
+runtime::transaction::state::unwind::tests::active_and_suspended_publication_outcomes_retain_exact_ownership,ok,table-mvcc,v8,native pass for the executed TABLE+MVCC v8 binary; not a final frozen-source or other-profile qualification
+runtime::transaction::state::unwind::tests::cleanup_error_poison_blocks_begin_enter_restore_and_further_collection,ok,table-mvcc,v8,native pass for the executed TABLE+MVCC v8 binary; not a final frozen-source or other-profile qualification
+runtime::transaction::state::unwind::tests::completed_entry_is_not_recreated_or_restored_into_tls,ok,table-mvcc,v8,native pass for the executed TABLE+MVCC v8 binary; not a final frozen-source or other-profile qualification
+runtime::transaction::state::unwind::tests::foreign_store_tls_is_restored_without_touching_foreign_workspace,ok,table-mvcc,v8,native pass for the executed TABLE+MVCC v8 binary; not a final frozen-source or other-profile qualification
+runtime::transaction::state::unwind::tests::global_terminal_recovery_and_shared_cleanup_holds_are_not_aborted,ok,table-mvcc,v8,native pass for the executed TABLE+MVCC v8 binary; not a final frozen-source or other-profile qualification
+runtime::transaction::state::unwind::tests::nested_checkpoints_preserve_old_a_b_and_clean_only_their_new_children,ok,table-mvcc,v8,native pass for the executed TABLE+MVCC v8 binary; not a final frozen-source or other-profile qualification
+runtime::transaction::state::unwind::tests::outer_unwind_cleans_new_active_and_suspended_allocations,ok,table-mvcc,v8,native pass for the executed TABLE+MVCC v8 binary; not a final frozen-source or other-profile qualification
+runtime::transaction::state::unwind::tests::retained_and_temporarily_taken_mvcc_terminals_keep_allocations_and_snapshots,ok,table-mvcc,v8,native pass for the executed TABLE+MVCC v8 binary; not a final frozen-source or other-profile qualification
+runtime::transaction::tests::transaction_external_scope_is_unwind_safe_for_dynamic_and_typed_calls,ok,table-mvcc,v8,native pass for the executed TABLE+MVCC v8 binary; not a final frozen-source or other-profile qualification

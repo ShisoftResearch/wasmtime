@@ -1,0 +1,76 @@
+[
+  {
+    "name": "safe-exhaustive-permutations",
+    "module": "GenericTies.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "safe-Hidden",
+    "module": "GenericTies.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "safe-Same",
+    "module": "GenericTies.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "safe-Separate",
+    "module": "GenericTies.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "fault-DropRebase",
+    "module": "GenericTies.tla",
+    "expect": "fail",
+    "invariant": "NoMissedConflict"
+  },
+  {
+    "name": "fault-LatestOnly",
+    "module": "GenericTies.tla",
+    "expect": "fail",
+    "invariant": "NoMissedConflict"
+  },
+  {
+    "name": "fault-SkipTieCheck",
+    "module": "GenericTies.tla",
+    "expect": "fail",
+    "invariant": "NeverWeakensOld"
+  },
+  {
+    "name": "fault-RejectSame",
+    "module": "GenericTies.tla",
+    "expect": "fail",
+    "invariant": "NoFalseRejection"
+  },
+  {
+    "name": "fault-IgnoreVersion",
+    "module": "GenericTies.tla",
+    "expect": "fail",
+    "invariant": "NoFalseRejection"
+  },
+  {
+    "name": "witness-OldAcceptNewReject",
+    "module": "GenericTies.tla",
+    "expect": "fail",
+    "invariant": "NotWitness"
+  },
+  {
+    "name": "witness-OldRejectNewReject",
+    "module": "GenericTies.tla",
+    "expect": "fail",
+    "invariant": "NotWitness"
+  },
+  {
+    "name": "witness-SameOriginAccepted",
+    "module": "GenericTies.tla",
+    "expect": "fail",
+    "invariant": "NotWitness"
+  },
+  {
+    "name": "witness-SeparateKeysAccepted",
+    "module": "GenericTies.tla",
+    "expect": "fail",
+    "invariant": "NotWitness"
+  }
+]

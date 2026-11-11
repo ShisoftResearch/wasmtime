@@ -1,0 +1,33 @@
+{
+  "status": "SOURCE GO for native qualification only",
+  "utc": "2026-11-11T08:34:33.617476+00:00",
+  "source_hashes": {
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/certificates/ranged.rs": "608f122c7374eda59582ccd2b0c703674cb54e79daf77a5f2ead2ce9617049f2",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/certificates/ranged/opaque_tests.rs": "60ba95fb89fbebc8b8d36bd0af6de3062293958fd55edf73158c2f1a46168fb3",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/retained/stream.rs": "395e7e06784d02e7cbb4fd07e999d8a549996f93272fba16f3c7ecfd8bebb09e",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/retained/snapshot.rs": "8bc1534d1fb5047b916f133d1e02d42fa3ae199abd64dfe905c3ca8597f22577",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/retained/snapshot/tests.rs": "d983f7ab2763a249b4193d95528f7afae32ccc841197bbe594304592a009fcdf",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/relocations/canonical.rs": "fbbe898a0f6949f8ac612acba259fc4ebfd28c031da981a06a92da9e5581174b",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/nonobject_metadata/validation.rs": "97ce3964cb88f2f0f79f2dfc7fe19b2d31185d439cd3bd2a449faca56373afb1",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/nonobject_metadata/validation/record.rs": "0d91eb3b1b712fe2ea38b69e2df277719d7af6b1ba49479eeb44d69a30377534",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/undo_recovery/validation.rs": "dbbbda8ee832b27f102e1ddcd21612787a1ea0fcdc5f1ea333cf911c02b1dfac",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/manifests/validation.rs": "329e222fd333436a024491a5d85b9d274e7c38826625fea98ae353893441a26d",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/manifests/record.rs": "1972c7304d5a107608277b3acc81f4eed83cd31b1ea80a64211f25292bc57c5e",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/retained/layouts.rs": "63252d317e90e51b40699f148b08253dce98594de3531316a018987969af7d44",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/metadata.rs": "0b3d3eae018465209a0c4a070dcc4ea910fb69969f155485d4ec420c49ff32a0",
+    "experiments/transaction-components/concurrent-gc/offset-pause-fix/F-COMPOSITION-SOURCE-REVIEW.md": "ccb831e3411e8076a594cdd5ef649a5698a9512829f6cb31a30fbb1353dd4fa1",
+    "experiments/transaction-components/concurrent-gc/offset-pause-fix/F-VALIDATION-GATES.md": "b570c7f0cfbe43a5e22b6e37e683ff102c825545982d84f62981b16f1ca14605",
+    "experiments/transaction-components/concurrent-gc/offset-pause-fix/F-VALIDATION-GATES-ADDENDUM.md": "370216f654f8da2fd107b853134e6aad49d029f376c3aee0a6a36be15dcacc44",
+    "experiments/transaction-components/concurrent-gc/offset-pause-fix/generic-ties/go.json": "f6ee7a2e084ca1e1cd1f44eb6cc505e16e8954ffa038564e5c031f928e46e94f"
+  },
+  "native_tests_run": false,
+  "runtime_edits": false,
+  "remote_activity": false,
+  "excluded_from_completion_claim": [
+    "selected-C staged closure still under implementation",
+    "native correctness qualification",
+    "native latency/aggregate closed-window measurements",
+    "outer stamp/pin integration qualification",
+    "full independent audit of shared physical/raw cursor internals"
+  ]
+}
