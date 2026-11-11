@@ -3,8 +3,8 @@
 #![allow(dead_code)]
 
 pub(crate) use super::recovery::committed_scan::{CommittedStreamCursor, RecoveryLogIndex};
-pub(crate) use super::recovery::control::capture_nonobjects::CapturedNonobjects;
 pub(crate) use super::recovery::control::PhysicalStream as ControlPhysicalStream;
+pub(crate) use super::recovery::control::capture_nonobjects::CapturedNonobjects;
 pub(crate) use super::recovery::control::semantic::{
     SelectedControlCursor, SelectedReplayPreparation,
 };
@@ -14,6 +14,8 @@ pub(crate) use super::recovery::copy_origins::{
 pub(crate) use super::recovery::nonobject_metadata::ValidatedNonobjectFacts;
 #[cfg(test)]
 mod capture_test_support;
+#[cfg(all(test, unix))]
+mod file_key_tests;
 pub(crate) use super::recovery::control::ObservedCaptureEndpoint;
 pub(crate) use super::recovery::control::semantic::StreamForgettingWitness;
 pub(crate) use super::recovery::control::semantic::is_prefix_eligible_stream;
@@ -609,7 +611,19 @@ impl FileBackedMapping {
     }
 
     pub(crate) fn storage_coordination_key(&self) -> Result<StorageCoordinationKey> {
-        file_storage_coordination_key(&self.inner.file, &self.inner.path)
+        #[cfg(unix)]
+        {
+            // This live inner owns the same private File authenticated when
+            // its native coordinator was constructed. The key is identity
+            // only: geometry, incarnation, range and pin checks remain live.
+            // Repeated Unix lookups no longer perform fstat or report its I/O
+            // errors; initial authentication and pin validation stay fallible.
+            Ok(self.inner.native_exclusion.file_coordination_key().clone())
+        }
+        #[cfg(not(unix))]
+        {
+            file_storage_coordination_key(&self.inner.file, &self.inner.path)
+        }
     }
 
     fn set_unlink_on_drop(&self, unlink_on_drop: bool) {

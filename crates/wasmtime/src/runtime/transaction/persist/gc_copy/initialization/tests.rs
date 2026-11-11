@@ -147,6 +147,7 @@ fn drain(
     let mut unbounded = 0;
     for _ in 0..2_000_000 {
         let before = bytes(sources);
+        let selecting = cursor.phase == Phase::Selection;
         let result = cursor.step(budget);
         let (calls, nanos) = cursor.take_unbounded_selection_progress();
         unbounded += calls;
@@ -160,7 +161,15 @@ fn drain(
         let p = result?;
         assert!(p.bytes <= budget.bytes && p.work <= budget.work);
         if calls == 0 {
-            assert_eq!(p.bytes, bytes(sources) - before);
+            let mapped_bytes = bytes(sources) - before;
+            if selecting {
+                // Selected carrier verification also charges canonical hashing
+                // of owned bytes. ReadBudget covers bytes read OR decoded;
+                // these charged bytes need not touch the mapped source again.
+                assert!(mapped_bytes <= p.bytes);
+            } else {
+                assert_eq!(p.bytes, mapped_bytes);
+            }
         }
         if p.done {
             assert!(

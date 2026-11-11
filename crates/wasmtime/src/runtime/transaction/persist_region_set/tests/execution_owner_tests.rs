@@ -335,6 +335,48 @@ fn open_available_owned_window(
 #[cfg(target_os = "linux")]
 #[test]
 fn execution_owner_source_pin_outlives_runtime_and_mappings_but_not_fixed_window() -> Result<()> {
+    const CHILD: &str = "WASMTIME_TEST_EXECUTION_OWNER_FIXED_WINDOW_CHILD";
+    let qualified = concat!(
+        module_path!(),
+        "::execution_owner_source_pin_outlives_runtime_and_mappings_but_not_fixed_window"
+    );
+    // libtest names omit the leading crate component in module_path!().
+    let (_, exact) = qualified
+        .split_once("::")
+        .context("fixed-window fixture has no qualified test name")?;
+    if std::env::var(CHILD).as_deref() != Ok(exact) {
+        // Other libtest threads share this process's mmap address space. Run
+        // this same body exactly once in its own process, preserving the exact
+        // post-drop address reuse assertion rather than retrying its EEXIST.
+        let output = std::process::Command::new(std::env::current_exe()?)
+            .args([
+                "--exact",
+                exact,
+                "--test-threads=1",
+                "--nocapture",
+                "--color=never",
+            ])
+            .env(CHILD, exact)
+            .output()
+            .context("launch isolated exact fixed-window lifetime fixture")?;
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let expected = format!("test {exact} ... ok");
+        let summaries = stdout
+            .lines()
+            .filter(|line| line.starts_with("test result:"))
+            .collect::<Vec<_>>();
+        ensure!(
+            output.status.success()
+                && stdout.lines().any(|line| line == "running 1 test")
+                && stdout.lines().any(|line| line == expected.as_str())
+                && summaries.len() == 1
+                && summaries[0].starts_with("test result: ok. 1 passed; 0 failed; 0 ignored;"),
+            "isolated fixed-window fixture failed or did not run exactly its one test ({status}):\nstdout:\n{stdout}\nstderr:\n{stderr}",
+            status = output.status,
+        );
+        return Ok(());
+    }
     let files = ExecutionFiles::new()?;
     let engine = Engine::default();
     let runtime = TransactionRegionRuntime::default();

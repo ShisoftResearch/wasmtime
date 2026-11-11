@@ -77,6 +77,12 @@ impl NativeExclusion {
         );
         Ok(state)
     }
+    /// Identity value only. This coordinator Arc is not a backing lifetime
+    /// pin; the mapping caller must keep its actual private File alive.
+    #[cfg(unix)]
+    pub(in super::super) fn file_coordination_key(&self) -> &StorageCoordinationKey {
+        &self.key
+    }
     fn lock(&self) -> Result<std::sync::MutexGuard<'_, NativeState>> {
         self.state
             .lock()

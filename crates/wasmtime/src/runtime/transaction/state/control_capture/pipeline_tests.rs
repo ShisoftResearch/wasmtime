@@ -56,7 +56,9 @@ fn final_capture_rejects_invalidated_observation_between_real_read_stages_withou
             assert!(!progress.install_ready);
             if after_reconcile {
                 paused = finalizing.reconciled_for_test();
-            } else if progress.work > 0 {
+            } else if progress.read_bytes > 0 {
+                // Preparation-owner disposal also consumes work. Wait for an
+                // actual read under the final observation before invalidating it.
                 assert!(!finalizing.reconciled_for_test());
                 paused = true;
             }
