@@ -1,0 +1,2596 @@
+{
+  "matched": true,
+  "frozen_inputs_unchanged": true,
+  "frozen_source_unchanged": true,
+  "live_source_unchanged_during_run": true,
+  "checks": [
+    {
+      "name": "SafeFull",
+      "module": "RetirementAuthority.tla",
+      "expect": "pass",
+      "invariant": "Safety",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "18377",
+        "3988",
+        "0"
+      ],
+      "depth": 29,
+      "violations": [],
+      "trace": [],
+      "seconds": 0.9657163452357054,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/SafeFull/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/SafeFull/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/SafeFull.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/RetirementAuthority.tla"
+      ],
+      "log_sha256": "16121c9f8efa1d87d16c26395620a1af199bc40b78a074f2cceef7f322b7b2e8"
+    },
+    {
+      "name": "SafeHead",
+      "module": "RetirementAuthority.tla",
+      "expect": "pass",
+      "invariant": "Safety",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "18233",
+        "3668",
+        "0"
+      ],
+      "depth": 29,
+      "violations": [],
+      "trace": [],
+      "seconds": 0.9159790026023984,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/SafeHead/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/SafeHead/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/SafeHead.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/RetirementAuthority.tla"
+      ],
+      "log_sha256": "6247617614d627458309f6870294f254a331d10ae02136d69631b4908ed1c6fa"
+    },
+    {
+      "name": "SafeCached",
+      "module": "RetirementAuthority.tla",
+      "expect": "pass",
+      "invariant": "Safety",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "18233",
+        "3668",
+        "0"
+      ],
+      "depth": 29,
+      "violations": [],
+      "trace": [],
+      "seconds": 0.9164404515177011,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/SafeCached/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/SafeCached/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/SafeCached.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/RetirementAuthority.tla"
+      ],
+      "log_sha256": "6a22c463f5b2f7c5c2a0c7d07eb89cca8fa2c1e45774b9b8e9f449c98519cc32"
+    },
+    {
+      "name": "SafeCached3",
+      "module": "RetirementAuthority.tla",
+      "expect": "pass",
+      "invariant": "Safety",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "80061",
+        "13868",
+        "0"
+      ],
+      "depth": 42,
+      "violations": [],
+      "trace": [],
+      "seconds": 1.166334604844451,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/SafeCached3/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/SafeCached3/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/SafeCached3.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/RetirementAuthority.tla"
+      ],
+      "log_sha256": "5865ddbf9ac98db436e66db41c92be4dc57b4edd2bc539a8002955bf9a98c327"
+    },
+    {
+      "name": "SafeLegacyCleanPrimary",
+      "module": "RetirementAuthority.tla",
+      "expect": "pass",
+      "invariant": "Safety",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "20177",
+        "4468",
+        "0"
+      ],
+      "depth": 29,
+      "violations": [],
+      "trace": [],
+      "seconds": 0.8653165996074677,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/SafeLegacyCleanPrimary/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/SafeLegacyCleanPrimary/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/SafeLegacyCleanPrimary.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/RetirementAuthority.tla"
+      ],
+      "log_sha256": "3d4b80c2c7cccf5d4df6e9b67173d89a434236c1d99d1e1a8140b65b0669e46b"
+    },
+    {
+      "name": "FaultHeadCarrier",
+      "module": "RetirementAuthority.tla",
+      "expect": "violate",
+      "invariant": "Safety",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "37",
+        "12",
+        "7"
+      ],
+      "depth": 3,
+      "violations": [
+        "Safety"
+      ],
+      "trace": [
+        "Initial predicate",
+        "PrimaryMutation line 134, col 23 to line 142, col 58 of module RetirementAuthority",
+        "Poll line 55, col 9 to line 62, col 77 of module RetirementAuthority"
+      ],
+      "seconds": 0.6648356998339295,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultHeadCarrier/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultHeadCarrier/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/FaultHeadCarrier.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/RetirementAuthority.tla"
+      ],
+      "log_sha256": "bddcf5a467cec038695eefd7b582544f3233ab03ad886d47649b2db46b16d5e2"
+    },
+    {
+      "name": "FaultHeadNewHead",
+      "module": "RetirementAuthority.tla",
+      "expect": "violate",
+      "invariant": "Safety",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "37",
+        "12",
+        "7"
+      ],
+      "depth": 3,
+      "violations": [
+        "Safety"
+      ],
+      "trace": [
+        "Initial predicate",
+        "PrimaryMutation line 134, col 23 to line 142, col 58 of module RetirementAuthority",
+        "Poll line 55, col 9 to line 62, col 77 of module RetirementAuthority"
+      ],
+      "seconds": 0.6652193404734135,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultHeadNewHead/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultHeadNewHead/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/FaultHeadNewHead.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/RetirementAuthority.tla"
+      ],
+      "log_sha256": "0683679417f2a1b7e9b15791dca0397f93a25ed2970014be297c4d1580d6524c"
+    },
+    {
+      "name": "FaultCachedCarrier",
+      "module": "RetirementAuthority.tla",
+      "expect": "violate",
+      "invariant": "Safety",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "37",
+        "12",
+        "7"
+      ],
+      "depth": 3,
+      "violations": [
+        "Safety"
+      ],
+      "trace": [
+        "Initial predicate",
+        "PrimaryMutation line 134, col 23 to line 142, col 58 of module RetirementAuthority",
+        "Poll line 55, col 9 to line 62, col 77 of module RetirementAuthority"
+      ],
+      "seconds": 0.6662011789157987,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultCachedCarrier/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultCachedCarrier/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/FaultCachedCarrier.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/RetirementAuthority.tla"
+      ],
+      "log_sha256": "91122901c32ba34e71de7d85a34aa8d6f60a7186ac25c92e141eb9e7608b6c55"
+    },
+    {
+      "name": "FaultCachedNewHead",
+      "module": "RetirementAuthority.tla",
+      "expect": "violate",
+      "invariant": "Safety",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "37",
+        "12",
+        "7"
+      ],
+      "depth": 3,
+      "violations": [
+        "Safety"
+      ],
+      "trace": [
+        "Initial predicate",
+        "PrimaryMutation line 134, col 23 to line 142, col 58 of module RetirementAuthority",
+        "Poll line 55, col 9 to line 62, col 77 of module RetirementAuthority"
+      ],
+      "seconds": 0.6153462277725339,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultCachedNewHead/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultCachedNewHead/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/FaultCachedNewHead.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/RetirementAuthority.tla"
+      ],
+      "log_sha256": "fe2158653574ac1d2b1da0c8889025d56fc8663fa18b9661b9e8463a5eaac8a4"
+    },
+    {
+      "name": "FaultCachedSeal",
+      "module": "RetirementAuthority.tla",
+      "expect": "violate",
+      "invariant": "Safety",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "37",
+        "12",
+        "7"
+      ],
+      "depth": 3,
+      "violations": [
+        "Safety"
+      ],
+      "trace": [
+        "Initial predicate",
+        "PrimaryMutation line 134, col 23 to line 142, col 58 of module RetirementAuthority",
+        "Poll line 55, col 9 to line 62, col 77 of module RetirementAuthority"
+      ],
+      "seconds": 0.665089089423418,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultCachedSeal/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultCachedSeal/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/FaultCachedSeal.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/RetirementAuthority.tla"
+      ],
+      "log_sha256": "f5d1c1225aa90be4a95b376a15a7ea59ceb9f461c9ea019fb5ceb75f6e65a368"
+    },
+    {
+      "name": "FaultCachedEnvelope",
+      "module": "RetirementAuthority.tla",
+      "expect": "violate",
+      "invariant": "Safety",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "37",
+        "12",
+        "7"
+      ],
+      "depth": 3,
+      "violations": [
+        "Safety"
+      ],
+      "trace": [
+        "Initial predicate",
+        "PrimaryMutation line 134, col 23 to line 142, col 58 of module RetirementAuthority",
+        "Poll line 55, col 9 to line 62, col 77 of module RetirementAuthority"
+      ],
+      "seconds": 0.6656404994428158,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultCachedEnvelope/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultCachedEnvelope/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/FaultCachedEnvelope.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/RetirementAuthority.tla"
+      ],
+      "log_sha256": "64105f8c0b060034d4146ed5b8b100f49d8a72f2b206ce1250e1d4d470a98d63"
+    },
+    {
+      "name": "FaultHeadInventory",
+      "module": "RetirementAuthority.tla",
+      "expect": "violate",
+      "invariant": "SemanticAgreement",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "37",
+        "12",
+        "7"
+      ],
+      "depth": 3,
+      "violations": [
+        "SemanticAgreement"
+      ],
+      "trace": [
+        "Initial predicate",
+        "PrimaryMutation line 134, col 23 to line 142, col 58 of module RetirementAuthority",
+        "Poll line 55, col 9 to line 62, col 77 of module RetirementAuthority"
+      ],
+      "seconds": 0.6675399402156472,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultHeadInventory/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultHeadInventory/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/FaultHeadInventory.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/RetirementAuthority.tla"
+      ],
+      "log_sha256": "54e04e227919ad1a93729b88b630d47ab12f0a2e38e8188f90fc9059556e8d6b"
+    },
+    {
+      "name": "FaultCachedInventory",
+      "module": "RetirementAuthority.tla",
+      "expect": "violate",
+      "invariant": "SemanticAgreement",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "37",
+        "12",
+        "7"
+      ],
+      "depth": 3,
+      "violations": [
+        "SemanticAgreement"
+      ],
+      "trace": [
+        "Initial predicate",
+        "PrimaryMutation line 134, col 23 to line 142, col 58 of module RetirementAuthority",
+        "Poll line 55, col 9 to line 62, col 77 of module RetirementAuthority"
+      ],
+      "seconds": 0.6148101780563593,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultCachedInventory/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultCachedInventory/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/FaultCachedInventory.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/RetirementAuthority.tla"
+      ],
+      "log_sha256": "cc4ed5f06ec8a823080bcbc7d5967d1fcf54e792f061c287c3e82609807f93d5"
+    },
+    {
+      "name": "FaultLegacyPendingPrimary",
+      "module": "RetirementAuthority.tla",
+      "expect": "violate",
+      "invariant": "Safety",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "406",
+        "109",
+        "39"
+      ],
+      "depth": 8,
+      "violations": [
+        "Safety"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Poll line 55, col 9 to line 62, col 77 of module RetirementAuthority",
+        "Intent line 66, col 11 to line 73, col 92 of module RetirementAuthority",
+        "ValidateExtent line 74, col 19 to line 89, col 88 of module RetirementAuthority",
+        "Write line 92, col 10 to line 94, col 42 of module RetirementAuthority",
+        "Error line 101, col 13 to line 108, col 72 of module RetirementAuthority",
+        "PrimaryMutation line 134, col 23 to line 142, col 58 of module RetirementAuthority",
+        "Poll line 55, col 9 to line 62, col 77 of module RetirementAuthority"
+      ],
+      "seconds": 0.6661408990621567,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultLegacyPendingPrimary/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultLegacyPendingPrimary/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/FaultLegacyPendingPrimary.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/RetirementAuthority.tla"
+      ],
+      "log_sha256": "0934a353319090ad4303f7a9cb0c16b311f4d359927535e40b3e9dea4e6b82f7"
+    },
+    {
+      "name": "FaultCarrierLog",
+      "module": "RetirementAuthority.tla",
+      "expect": "violate",
+      "invariant": "Safety",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "47",
+        "13",
+        "6"
+      ],
+      "depth": 4,
+      "violations": [
+        "Safety"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Poll line 55, col 9 to line 62, col 77 of module RetirementAuthority",
+        "Intent line 66, col 11 to line 73, col 92 of module RetirementAuthority",
+        "ValidateExtent line 74, col 19 to line 89, col 88 of module RetirementAuthority"
+      ],
+      "seconds": 0.6652078600600362,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultCarrierLog/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultCarrierLog/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/FaultCarrierLog.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/RetirementAuthority.tla"
+      ],
+      "log_sha256": "f9620a77ea2ec55de3939ca8fff59058fe1763ebefad97a3ccafedb054be6964"
+    },
+    {
+      "name": "FaultCarrierBody",
+      "module": "RetirementAuthority.tla",
+      "expect": "violate",
+      "invariant": "Safety",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "47",
+        "13",
+        "6"
+      ],
+      "depth": 4,
+      "violations": [
+        "Safety"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Poll line 55, col 9 to line 62, col 77 of module RetirementAuthority",
+        "Intent line 66, col 11 to line 73, col 92 of module RetirementAuthority",
+        "ValidateExtent line 74, col 19 to line 89, col 88 of module RetirementAuthority"
+      ],
+      "seconds": 0.6150363171473145,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultCarrierBody/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultCarrierBody/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/FaultCarrierBody.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/RetirementAuthority.tla"
+      ],
+      "log_sha256": "8bcfb137768f9534fca2bb35bfc16ba27c19e3e25889cf88be95c9f997b0ab97"
+    },
+    {
+      "name": "FaultSealLog",
+      "module": "RetirementAuthority.tla",
+      "expect": "violate",
+      "invariant": "Safety",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "47",
+        "13",
+        "6"
+      ],
+      "depth": 4,
+      "violations": [
+        "Safety"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Poll line 55, col 9 to line 62, col 77 of module RetirementAuthority",
+        "Intent line 66, col 11 to line 73, col 92 of module RetirementAuthority",
+        "ValidateExtent line 74, col 19 to line 89, col 88 of module RetirementAuthority"
+      ],
+      "seconds": 0.6149317072704434,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultSealLog/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultSealLog/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/FaultSealLog.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/RetirementAuthority.tla"
+      ],
+      "log_sha256": "e7eaba045e963c6d1f220b5e0a648739da74879e268cca7e5eeebeded6f05201"
+    },
+    {
+      "name": "FaultSealBody",
+      "module": "RetirementAuthority.tla",
+      "expect": "violate",
+      "invariant": "Safety",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "47",
+        "13",
+        "6"
+      ],
+      "depth": 4,
+      "violations": [
+        "Safety"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Poll line 55, col 9 to line 62, col 77 of module RetirementAuthority",
+        "Intent line 66, col 11 to line 73, col 92 of module RetirementAuthority",
+        "ValidateExtent line 74, col 19 to line 89, col 88 of module RetirementAuthority"
+      ],
+      "seconds": 0.6651258496567607,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultSealBody/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultSealBody/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/FaultSealBody.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/RetirementAuthority.tla"
+      ],
+      "log_sha256": "7b300f888c5eff64147d1d083a22d49115c867011ee194e93f08a3053c121cc1"
+    },
+    {
+      "name": "FaultCopy",
+      "module": "RetirementAuthority.tla",
+      "expect": "violate",
+      "invariant": "Safety",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "47",
+        "13",
+        "6"
+      ],
+      "depth": 4,
+      "violations": [
+        "Safety"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Poll line 55, col 9 to line 62, col 77 of module RetirementAuthority",
+        "Intent line 66, col 11 to line 73, col 92 of module RetirementAuthority",
+        "ValidateExtent line 74, col 19 to line 89, col 88 of module RetirementAuthority"
+      ],
+      "seconds": 0.6675969595089555,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultCopy/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultCopy/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/FaultCopy.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/RetirementAuthority.tla"
+      ],
+      "log_sha256": "36c6d0e953769923740a1a37b300e6bc405ac8d7060a9b701c3f647509950867"
+    },
+    {
+      "name": "FaultResident",
+      "module": "RetirementAuthority.tla",
+      "expect": "violate",
+      "invariant": "Safety",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "47",
+        "13",
+        "6"
+      ],
+      "depth": 4,
+      "violations": [
+        "Safety"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Poll line 55, col 9 to line 62, col 77 of module RetirementAuthority",
+        "Intent line 66, col 11 to line 73, col 92 of module RetirementAuthority",
+        "ValidateExtent line 74, col 19 to line 89, col 88 of module RetirementAuthority"
+      ],
+      "seconds": 0.6650241501629353,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultResident/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultResident/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/FaultResident.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/RetirementAuthority.tla"
+      ],
+      "log_sha256": "703e49b75271a548a38c82fe4021e9cba7a49f63dfab8f3e5438166683db9ff5"
+    },
+    {
+      "name": "FaultUncovered",
+      "module": "RetirementAuthority.tla",
+      "expect": "violate",
+      "invariant": "Safety",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "47",
+        "13",
+        "6"
+      ],
+      "depth": 4,
+      "violations": [
+        "Safety"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Poll line 55, col 9 to line 62, col 77 of module RetirementAuthority",
+        "Intent line 66, col 11 to line 73, col 92 of module RetirementAuthority",
+        "ValidateExtent line 74, col 19 to line 89, col 88 of module RetirementAuthority"
+      ],
+      "seconds": 0.6150618186220527,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultUncovered/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultUncovered/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/FaultUncovered.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/RetirementAuthority.tla"
+      ],
+      "log_sha256": "c5add650e87f7f1793f7ca9c0ed373f26a1f55dfb43a22f3cb9fb317e597dc33"
+    },
+    {
+      "name": "FaultBodyFirst",
+      "module": "RetirementAuthority.tla",
+      "expect": "violate",
+      "invariant": "Safety",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "47",
+        "13",
+        "6"
+      ],
+      "depth": 4,
+      "violations": [
+        "Safety"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Poll line 55, col 9 to line 62, col 77 of module RetirementAuthority",
+        "Intent line 66, col 11 to line 73, col 92 of module RetirementAuthority",
+        "ValidateExtent line 74, col 19 to line 89, col 88 of module RetirementAuthority"
+      ],
+      "seconds": 0.6650448692962527,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultBodyFirst/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultBodyFirst/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/FaultBodyFirst.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/RetirementAuthority.tla"
+      ],
+      "log_sha256": "ed432de491f43f1933d3cbca5d20c68931e415f77e3370f282ce52698f2b3825"
+    },
+    {
+      "name": "FaultSwapToken",
+      "module": "RetirementAuthority.tla",
+      "expect": "violate",
+      "invariant": "Safety",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "463",
+        "110",
+        "45"
+      ],
+      "depth": 9,
+      "violations": [
+        "Safety"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Poll line 55, col 9 to line 62, col 77 of module RetirementAuthority",
+        "Intent line 66, col 11 to line 73, col 92 of module RetirementAuthority",
+        "ValidateExtent line 74, col 19 to line 89, col 88 of module RetirementAuthority",
+        "Write line 92, col 10 to line 94, col 42 of module RetirementAuthority",
+        "Error line 101, col 13 to line 108, col 72 of module RetirementAuthority",
+        "Poll line 55, col 9 to line 62, col 77 of module RetirementAuthority",
+        "Intent line 66, col 11 to line 73, col 92 of module RetirementAuthority",
+        "ValidateExtent line 74, col 19 to line 89, col 88 of module RetirementAuthority"
+      ],
+      "seconds": 0.6649540197104216,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultSwapToken/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultSwapToken/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/FaultSwapToken.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/RetirementAuthority.tla"
+      ],
+      "log_sha256": "cf6305489ad0853294b4441187f7a7a32bc78a453dda970781e65d1a84f6debc"
+    },
+    {
+      "name": "FaultAdvanceOnError",
+      "module": "RetirementAuthority.tla",
+      "expect": "violate",
+      "invariant": "Safety",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "131",
+        "26",
+        "5"
+      ],
+      "depth": 6,
+      "violations": [
+        "Safety"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Poll line 55, col 9 to line 62, col 77 of module RetirementAuthority",
+        "Intent line 66, col 11 to line 73, col 92 of module RetirementAuthority",
+        "ValidateExtent line 74, col 19 to line 89, col 88 of module RetirementAuthority",
+        "Write line 92, col 10 to line 94, col 42 of module RetirementAuthority",
+        "Error line 101, col 13 to line 108, col 72 of module RetirementAuthority"
+      ],
+      "seconds": 0.6650724001228809,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultAdvanceOnError/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultAdvanceOnError/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/FaultAdvanceOnError.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/RetirementAuthority.tla"
+      ],
+      "log_sha256": "c75ab1ea82ea15aa09c730c289814ec01f9a9a682873b262fb3f4afa4f85ef51"
+    },
+    {
+      "name": "FaultTornInventory",
+      "module": "RetirementAuthority.tla",
+      "expect": "violate",
+      "invariant": "Safety",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "1381",
+        "287",
+        "62"
+      ],
+      "depth": 14,
+      "violations": [
+        "Safety"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Poll line 55, col 9 to line 62, col 77 of module RetirementAuthority",
+        "Intent line 66, col 11 to line 73, col 92 of module RetirementAuthority",
+        "ValidateExtent line 74, col 19 to line 89, col 88 of module RetirementAuthority",
+        "Write line 92, col 10 to line 94, col 42 of module RetirementAuthority",
+        "Fence line 97, col 10 to line 98, col 56 of module RetirementAuthority",
+        "Ack line 112, col 8 to line 115, col 69 of module RetirementAuthority",
+        "Poll line 55, col 9 to line 62, col 77 of module RetirementAuthority",
+        "Intent line 66, col 11 to line 73, col 92 of module RetirementAuthority",
+        "ValidateExtent line 74, col 19 to line 89, col 88 of module RetirementAuthority",
+        "Write line 92, col 10 to line 94, col 42 of module RetirementAuthority",
+        "Error line 101, col 13 to line 108, col 72 of module RetirementAuthority",
+        "TornInventory line 162, col 18 to line 164, col 52 of module RetirementAuthority",
+        "Intent line 66, col 11 to line 73, col 92 of module RetirementAuthority"
+      ],
+      "seconds": 0.6150645865127444,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultTornInventory/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultTornInventory/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/FaultTornInventory.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/RetirementAuthority.tla"
+      ],
+      "log_sha256": "9972d8162d5abeb25ead18db8abfafe90ffd5ec369fdf31839fa1e960771f376"
+    },
+    {
+      "name": "FaultSkipFence",
+      "module": "RetirementAuthority.tla",
+      "expect": "violate",
+      "invariant": "Safety",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "217",
+        "49",
+        "20"
+      ],
+      "depth": 7,
+      "violations": [
+        "Safety"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Poll line 55, col 9 to line 62, col 77 of module RetirementAuthority",
+        "Intent line 66, col 11 to line 73, col 92 of module RetirementAuthority",
+        "ValidateExtent line 74, col 19 to line 89, col 88 of module RetirementAuthority",
+        "Write line 92, col 10 to line 94, col 42 of module RetirementAuthority",
+        "SkipFence line 122, col 14 to line 124, col 36 of module RetirementAuthority",
+        "Ack line 112, col 8 to line 115, col 69 of module RetirementAuthority"
+      ],
+      "seconds": 0.6148561267182231,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultSkipFence/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultSkipFence/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/FaultSkipFence.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/RetirementAuthority.tla"
+      ],
+      "log_sha256": "cf6926b077c43ba35c56cd7f64661189348a14a873e34785463656bd977a2b86"
+    },
+    {
+      "name": "FaultGap",
+      "module": "RetirementAuthority.tla",
+      "expect": "violate",
+      "invariant": "Safety",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "213",
+        "43",
+        "12"
+      ],
+      "depth": 5,
+      "violations": [
+        "Safety"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Gap line 160, col 8 to line 161, col 33 of module RetirementAuthority",
+        "Poll line 55, col 9 to line 62, col 77 of module RetirementAuthority",
+        "Intent line 66, col 11 to line 73, col 92 of module RetirementAuthority",
+        "ValidateExtent line 74, col 19 to line 89, col 88 of module RetirementAuthority"
+      ],
+      "seconds": 0.6649844003841281,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultGap/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultGap/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/FaultGap.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/RetirementAuthority.tla"
+      ],
+      "log_sha256": "9f06fe2f1b57e28f98d3513b9b75e7c97e71a4321ae2e5c9d9c86691e91a1383"
+    },
+    {
+      "name": "FaultCrashReuse",
+      "module": "RetirementAuthority.tla",
+      "expect": "violate",
+      "invariant": "Safety",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "47",
+        "13",
+        "7"
+      ],
+      "depth": 3,
+      "violations": [
+        "Safety"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Crash line 169, col 15 to line 174, col 35 of module RetirementAuthority",
+        "ReuseCursor line 179, col 16 to line 181, col 55 of module RetirementAuthority"
+      ],
+      "seconds": 0.6148769473657012,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultCrashReuse/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultCrashReuse/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/FaultCrashReuse.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/RetirementAuthority.tla"
+      ],
+      "log_sha256": "586dfdfaea4b5b67e36aa5e9165231b8baa819aefe04b15fac64009603eb66c2"
+    },
+    {
+      "name": "FaultBacking",
+      "module": "RetirementAuthority.tla",
+      "expect": "violate",
+      "invariant": "Safety",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "196",
+        "40",
+        "13"
+      ],
+      "depth": 5,
+      "violations": [
+        "Safety"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Drift line 145, col 13 to line 156, col 52 of module RetirementAuthority",
+        "Poll line 55, col 9 to line 62, col 77 of module RetirementAuthority",
+        "Intent line 66, col 11 to line 73, col 92 of module RetirementAuthority",
+        "ValidateExtent line 74, col 19 to line 89, col 88 of module RetirementAuthority"
+      ],
+      "seconds": 0.6149731371551752,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultBacking/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultBacking/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/FaultBacking.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/RetirementAuthority.tla"
+      ],
+      "log_sha256": "85737efcbf4b033cc0960d10dd826b7fad09dccd7e5657d7b6f5d721fa912a1d"
+    },
+    {
+      "name": "FaultPermit",
+      "module": "RetirementAuthority.tla",
+      "expect": "violate",
+      "invariant": "Safety",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "196",
+        "40",
+        "13"
+      ],
+      "depth": 5,
+      "violations": [
+        "Safety"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Drift line 145, col 13 to line 156, col 52 of module RetirementAuthority",
+        "Poll line 55, col 9 to line 62, col 77 of module RetirementAuthority",
+        "Intent line 66, col 11 to line 73, col 92 of module RetirementAuthority",
+        "ValidateExtent line 74, col 19 to line 89, col 88 of module RetirementAuthority"
+      ],
+      "seconds": 0.6147440280765295,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultPermit/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultPermit/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/FaultPermit.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/RetirementAuthority.tla"
+      ],
+      "log_sha256": "b1a336c807b52d88911dbf76409fcfae4b60fe567a5ad57cf02acbe487e7db98"
+    },
+    {
+      "name": "FaultSession",
+      "module": "RetirementAuthority.tla",
+      "expect": "violate",
+      "invariant": "Safety",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "196",
+        "40",
+        "13"
+      ],
+      "depth": 5,
+      "violations": [
+        "Safety"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Drift line 145, col 13 to line 156, col 52 of module RetirementAuthority",
+        "Poll line 55, col 9 to line 62, col 77 of module RetirementAuthority",
+        "Intent line 66, col 11 to line 73, col 92 of module RetirementAuthority",
+        "ValidateExtent line 74, col 19 to line 89, col 88 of module RetirementAuthority"
+      ],
+      "seconds": 0.6647698394954205,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultSession/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultSession/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/FaultSession.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/RetirementAuthority.tla"
+      ],
+      "log_sha256": "522c4a0ecee76ad4327c50f68c87d0f5de6ad7ae47a8988ea3a4ec0932df4231"
+    },
+    {
+      "name": "FaultOwner",
+      "module": "RetirementAuthority.tla",
+      "expect": "violate",
+      "invariant": "Safety",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "196",
+        "40",
+        "13"
+      ],
+      "depth": 5,
+      "violations": [
+        "Safety"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Drift line 145, col 13 to line 156, col 52 of module RetirementAuthority",
+        "Poll line 55, col 9 to line 62, col 77 of module RetirementAuthority",
+        "Intent line 66, col 11 to line 73, col 92 of module RetirementAuthority",
+        "ValidateExtent line 74, col 19 to line 89, col 88 of module RetirementAuthority"
+      ],
+      "seconds": 0.664744240231812,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultOwner/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultOwner/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/FaultOwner.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/RetirementAuthority.tla"
+      ],
+      "log_sha256": "dc9043c57ab46c3ffb662aa2d1e11cece6c4a626d3d983084babbfd6877b80c7"
+    },
+    {
+      "name": "FaultGeneration",
+      "module": "RetirementAuthority.tla",
+      "expect": "violate",
+      "invariant": "Safety",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "194",
+        "40",
+        "13"
+      ],
+      "depth": 5,
+      "violations": [
+        "Safety"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Drift line 145, col 13 to line 156, col 52 of module RetirementAuthority",
+        "Poll line 55, col 9 to line 62, col 77 of module RetirementAuthority",
+        "Intent line 66, col 11 to line 73, col 92 of module RetirementAuthority",
+        "ValidateExtent line 74, col 19 to line 89, col 88 of module RetirementAuthority"
+      ],
+      "seconds": 0.614846427924931,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultGeneration/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultGeneration/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/FaultGeneration.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/RetirementAuthority.tla"
+      ],
+      "log_sha256": "805bdbc035a58512cfd33c9debd1795fb7adef113112e2068dfab90ca347aeee"
+    },
+    {
+      "name": "FaultLease",
+      "module": "RetirementAuthority.tla",
+      "expect": "violate",
+      "invariant": "Safety",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "73",
+        "19",
+        "10"
+      ],
+      "depth": 4,
+      "violations": [
+        "Safety"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Poll line 55, col 9 to line 62, col 77 of module RetirementAuthority",
+        "Drift line 145, col 13 to line 156, col 52 of module RetirementAuthority",
+        "Intent line 66, col 11 to line 73, col 92 of module RetirementAuthority"
+      ],
+      "seconds": 0.6149201970547438,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultLease/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultLease/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/FaultLease.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/RetirementAuthority.tla"
+      ],
+      "log_sha256": "0daeda137cb12ab9029ee96ebdadf427663c8170cb0826d99b0ce793fa1b152f"
+    },
+    {
+      "name": "WitnessComplete",
+      "module": "RetirementAuthority.tla",
+      "expect": "violate",
+      "invariant": "NoCompletion",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "1296",
+        "256",
+        "40"
+      ],
+      "depth": 14,
+      "violations": [
+        "NoCompletion"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Poll line 55, col 9 to line 62, col 77 of module RetirementAuthority",
+        "Intent line 66, col 11 to line 73, col 92 of module RetirementAuthority",
+        "ValidateExtent line 74, col 19 to line 89, col 88 of module RetirementAuthority",
+        "Write line 92, col 10 to line 94, col 42 of module RetirementAuthority",
+        "Fence line 97, col 10 to line 98, col 56 of module RetirementAuthority",
+        "Ack line 112, col 8 to line 115, col 69 of module RetirementAuthority",
+        "Poll line 55, col 9 to line 62, col 77 of module RetirementAuthority",
+        "Intent line 66, col 11 to line 73, col 92 of module RetirementAuthority",
+        "ValidateExtent line 74, col 19 to line 89, col 88 of module RetirementAuthority",
+        "Write line 92, col 10 to line 94, col 42 of module RetirementAuthority",
+        "WriteRest line 95, col 14 to line 96, col 40 of module RetirementAuthority",
+        "Fence line 97, col 10 to line 98, col 56 of module RetirementAuthority",
+        "Ack line 112, col 8 to line 115, col 69 of module RetirementAuthority"
+      ],
+      "seconds": 0.6650131093338132,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/WitnessComplete/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/WitnessComplete/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/WitnessComplete.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/RetirementAuthority.tla"
+      ],
+      "log_sha256": "11ebf31b5e738252cea305d433d8df1d0a25a6e58794730e23b54f19c50f1a16"
+    },
+    {
+      "name": "WitnessRetry",
+      "module": "RetirementAuthority.tla",
+      "expect": "violate",
+      "invariant": "NoRetry",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "185",
+        "36",
+        "9"
+      ],
+      "depth": 7,
+      "violations": [
+        "NoRetry"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Poll line 55, col 9 to line 62, col 77 of module RetirementAuthority",
+        "Intent line 66, col 11 to line 73, col 92 of module RetirementAuthority",
+        "ValidateExtent line 74, col 19 to line 89, col 88 of module RetirementAuthority",
+        "Write line 92, col 10 to line 94, col 42 of module RetirementAuthority",
+        "Error line 101, col 13 to line 108, col 72 of module RetirementAuthority",
+        "Poll line 55, col 9 to line 62, col 77 of module RetirementAuthority"
+      ],
+      "seconds": 0.664976829662919,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/WitnessRetry/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/WitnessRetry/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/WitnessRetry.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/RetirementAuthority.tla"
+      ],
+      "log_sha256": "f5642fc76f85f04e6f7bae80dd5b32376724fea712b28484dc1bd2ae21fd4840"
+    },
+    {
+      "name": "WitnessTornRetry",
+      "module": "RetirementAuthority.tla",
+      "expect": "violate",
+      "invariant": "NoTornRetry",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "1128",
+        "221",
+        "23"
+      ],
+      "depth": 13,
+      "violations": [
+        "NoTornRetry"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Poll line 55, col 9 to line 62, col 77 of module RetirementAuthority",
+        "Intent line 66, col 11 to line 73, col 92 of module RetirementAuthority",
+        "ValidateExtent line 74, col 19 to line 89, col 88 of module RetirementAuthority",
+        "Write line 92, col 10 to line 94, col 42 of module RetirementAuthority",
+        "Fence line 97, col 10 to line 98, col 56 of module RetirementAuthority",
+        "Ack line 112, col 8 to line 115, col 69 of module RetirementAuthority",
+        "Poll line 55, col 9 to line 62, col 77 of module RetirementAuthority",
+        "Intent line 66, col 11 to line 73, col 92 of module RetirementAuthority",
+        "ValidateExtent line 74, col 19 to line 89, col 88 of module RetirementAuthority",
+        "Write line 92, col 10 to line 94, col 42 of module RetirementAuthority",
+        "Error line 101, col 13 to line 108, col 72 of module RetirementAuthority",
+        "Poll line 55, col 9 to line 62, col 77 of module RetirementAuthority"
+      ],
+      "seconds": 0.6647945800796151,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/WitnessTornRetry/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/WitnessTornRetry/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/WitnessTornRetry.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/RetirementAuthority.tla"
+      ],
+      "log_sha256": "fbe71483cc5191cbe91101d4b9fe88fc9027018fd8d53d0819a9415b1d0428fe"
+    },
+    {
+      "name": "WitnessUniformRetry",
+      "module": "RetirementAuthority.tla",
+      "expect": "violate",
+      "invariant": "NoUniformRetry",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "185",
+        "36",
+        "9"
+      ],
+      "depth": 7,
+      "violations": [
+        "NoUniformRetry"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Poll line 55, col 9 to line 62, col 77 of module RetirementAuthority",
+        "Intent line 66, col 11 to line 73, col 92 of module RetirementAuthority",
+        "ValidateExtent line 74, col 19 to line 89, col 88 of module RetirementAuthority",
+        "Write line 92, col 10 to line 94, col 42 of module RetirementAuthority",
+        "Error line 101, col 13 to line 108, col 72 of module RetirementAuthority",
+        "Poll line 55, col 9 to line 62, col 77 of module RetirementAuthority"
+      ],
+      "seconds": 0.615055188536644,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/WitnessUniformRetry/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/WitnessUniformRetry/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/WitnessUniformRetry.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/RetirementAuthority.tla"
+      ],
+      "log_sha256": "ebb49a3b0a21b744ef1e32ca97ca4c8674c1b2e6141127a96a8bf4437acc2812"
+    },
+    {
+      "name": "WitnessPendingRefusal",
+      "module": "RetirementAuthority.tla",
+      "expect": "violate",
+      "invariant": "NoPendingRefusal",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "398",
+        "93",
+        "38"
+      ],
+      "depth": 8,
+      "violations": [
+        "NoPendingRefusal"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Poll line 55, col 9 to line 62, col 77 of module RetirementAuthority",
+        "Intent line 66, col 11 to line 73, col 92 of module RetirementAuthority",
+        "ValidateExtent line 74, col 19 to line 89, col 88 of module RetirementAuthority",
+        "Write line 92, col 10 to line 94, col 42 of module RetirementAuthority",
+        "Error line 101, col 13 to line 108, col 72 of module RetirementAuthority",
+        "Drift line 145, col 13 to line 156, col 52 of module RetirementAuthority",
+        "Poll line 55, col 9 to line 62, col 77 of module RetirementAuthority"
+      ],
+      "seconds": 0.6652822801843286,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/WitnessPendingRefusal/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/WitnessPendingRefusal/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/WitnessPendingRefusal.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/RetirementAuthority.tla"
+      ],
+      "log_sha256": "d80d95315c3ec5fffacbc5b12dd9aab363cbcd12bcd631060f875612890d3f5f"
+    },
+    {
+      "name": "WitnessLostAckRetry",
+      "module": "RetirementAuthority.tla",
+      "expect": "violate",
+      "invariant": "NoLostAckRetry",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "252",
+        "55",
+        "20"
+      ],
+      "depth": 8,
+      "violations": [
+        "NoLostAckRetry"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Poll line 55, col 9 to line 62, col 77 of module RetirementAuthority",
+        "Intent line 66, col 11 to line 73, col 92 of module RetirementAuthority",
+        "ValidateExtent line 74, col 19 to line 89, col 88 of module RetirementAuthority",
+        "Write line 92, col 10 to line 94, col 42 of module RetirementAuthority",
+        "Fence line 97, col 10 to line 98, col 56 of module RetirementAuthority",
+        "LostAck line 109, col 12 to line 111, col 51 of module RetirementAuthority",
+        "Poll line 55, col 9 to line 62, col 77 of module RetirementAuthority"
+      ],
+      "seconds": 0.6149714374914765,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/WitnessLostAckRetry/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/WitnessLostAckRetry/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/WitnessLostAckRetry.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/RetirementAuthority.tla"
+      ],
+      "log_sha256": "35255ce209b7a388819705e2f986c36198a14e534b354c33223b3ef71bd5545e"
+    },
+    {
+      "name": "WitnessLeaseProgress",
+      "module": "RetirementAuthority.tla",
+      "expect": "violate",
+      "invariant": "NoLeaseProgress",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "4536",
+        "909",
+        "88"
+      ],
+      "depth": 18,
+      "violations": [
+        "NoLeaseProgress"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Poll line 55, col 9 to line 62, col 77 of module RetirementAuthority",
+        "Intent line 66, col 11 to line 73, col 92 of module RetirementAuthority",
+        "ValidateExtent line 74, col 19 to line 89, col 88 of module RetirementAuthority",
+        "Write line 92, col 10 to line 94, col 42 of module RetirementAuthority",
+        "Fence line 97, col 10 to line 98, col 56 of module RetirementAuthority",
+        "Ack line 112, col 8 to line 115, col 69 of module RetirementAuthority",
+        "Poll line 55, col 9 to line 62, col 77 of module RetirementAuthority",
+        "Drift line 145, col 13 to line 156, col 52 of module RetirementAuthority",
+        "Intent line 66, col 11 to line 73, col 92 of module RetirementAuthority",
+        "LeaseRelease line 125, col 17 to line 127, col 56 of module RetirementAuthority",
+        "Poll line 55, col 9 to line 62, col 77 of module RetirementAuthority",
+        "Intent line 66, col 11 to line 73, col 92 of module RetirementAuthority",
+        "ValidateExtent line 74, col 19 to line 89, col 88 of module RetirementAuthority",
+        "Write line 92, col 10 to line 94, col 42 of module RetirementAuthority",
+        "WriteRest line 95, col 14 to line 96, col 40 of module RetirementAuthority",
+        "Fence line 97, col 10 to line 98, col 56 of module RetirementAuthority",
+        "Ack line 112, col 8 to line 115, col 69 of module RetirementAuthority"
+      ],
+      "seconds": 0.7151114717125893,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/WitnessLeaseProgress/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/WitnessLeaseProgress/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/WitnessLeaseProgress.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/RetirementAuthority.tla"
+      ],
+      "log_sha256": "36c50d39eef8588dc3e915c8d05b16cb82f6d5c8ca87d0f755516f90f7c5fb91"
+    },
+    {
+      "name": "WitnessTailProgress",
+      "module": "RetirementAuthority.tla",
+      "expect": "violate",
+      "invariant": "NoTailProgress",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "4988",
+        "983",
+        "100"
+      ],
+      "depth": 19,
+      "violations": [
+        "NoTailProgress"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Poll line 55, col 9 to line 62, col 77 of module RetirementAuthority",
+        "Intent line 66, col 11 to line 73, col 92 of module RetirementAuthority",
+        "ValidateExtent line 74, col 19 to line 89, col 88 of module RetirementAuthority",
+        "Write line 92, col 10 to line 94, col 42 of module RetirementAuthority",
+        "Fence line 97, col 10 to line 98, col 56 of module RetirementAuthority",
+        "Ack line 112, col 8 to line 115, col 69 of module RetirementAuthority",
+        "Drift line 145, col 13 to line 156, col 52 of module RetirementAuthority",
+        "Poll line 55, col 9 to line 62, col 77 of module RetirementAuthority",
+        "Intent line 66, col 11 to line 73, col 92 of module RetirementAuthority",
+        "ValidateExtent line 74, col 19 to line 89, col 88 of module RetirementAuthority",
+        "TailRelease line 128, col 16 to line 130, col 55 of module RetirementAuthority",
+        "Poll line 55, col 9 to line 62, col 77 of module RetirementAuthority",
+        "Intent line 66, col 11 to line 73, col 92 of module RetirementAuthority",
+        "ValidateExtent line 74, col 19 to line 89, col 88 of module RetirementAuthority",
+        "Write line 92, col 10 to line 94, col 42 of module RetirementAuthority",
+        "WriteRest line 95, col 14 to line 96, col 40 of module RetirementAuthority",
+        "Fence line 97, col 10 to line 98, col 56 of module RetirementAuthority",
+        "Ack line 112, col 8 to line 115, col 69 of module RetirementAuthority"
+      ],
+      "seconds": 0.7151780920103192,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/WitnessTailProgress/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/WitnessTailProgress/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/WitnessTailProgress.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/RetirementAuthority.tla"
+      ],
+      "log_sha256": "d9076f8584d7b57bc4426ba0d49e5b079a8bab05fe87d61f4bab1cc075860ff4"
+    },
+    {
+      "name": "WitnessTornReject",
+      "module": "RetirementAuthority.tla",
+      "expect": "violate",
+      "invariant": "NoTornReject",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "1158",
+        "232",
+        "31"
+      ],
+      "depth": 13,
+      "violations": [
+        "NoTornReject"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Poll line 55, col 9 to line 62, col 77 of module RetirementAuthority",
+        "Intent line 66, col 11 to line 73, col 92 of module RetirementAuthority",
+        "ValidateExtent line 74, col 19 to line 89, col 88 of module RetirementAuthority",
+        "Write line 92, col 10 to line 94, col 42 of module RetirementAuthority",
+        "Fence line 97, col 10 to line 98, col 56 of module RetirementAuthority",
+        "Ack line 112, col 8 to line 115, col 69 of module RetirementAuthority",
+        "Poll line 55, col 9 to line 62, col 77 of module RetirementAuthority",
+        "Intent line 66, col 11 to line 73, col 92 of module RetirementAuthority",
+        "ValidateExtent line 74, col 19 to line 89, col 88 of module RetirementAuthority",
+        "Write line 92, col 10 to line 94, col 42 of module RetirementAuthority",
+        "Crash line 169, col 15 to line 174, col 35 of module RetirementAuthority",
+        "Recover line 175, col 12 to line 178, col 83 of module RetirementAuthority"
+      ],
+      "seconds": 0.6651029298081994,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/WitnessTornReject/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/WitnessTornReject/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/WitnessTornReject.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/RetirementAuthority.tla"
+      ],
+      "log_sha256": "73be89b218733384cf30d98cbe688b56246fa5fd86524607e0663755b8986c2e"
+    },
+    {
+      "name": "WitnessFreshRecovery",
+      "module": "RetirementAuthority.tla",
+      "expect": "violate",
+      "invariant": "NoFreshRecovery",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "46",
+        "12",
+        "6"
+      ],
+      "depth": 3,
+      "violations": [
+        "NoFreshRecovery"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Crash line 169, col 15 to line 174, col 35 of module RetirementAuthority",
+        "Recover line 175, col 12 to line 178, col 83 of module RetirementAuthority"
+      ],
+      "seconds": 0.6649136003106833,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/WitnessFreshRecovery/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/WitnessFreshRecovery/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/WitnessFreshRecovery.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/RetirementAuthority.tla"
+      ],
+      "log_sha256": "45030709af2264a84117e8b4fd74d37cc2917170721e0532c579a69bc13f9e51"
+    },
+    {
+      "name": "WitnessQuarantine",
+      "module": "RetirementAuthority.tla",
+      "expect": "violate",
+      "invariant": "NoQuarantine",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "173",
+        "33",
+        "7"
+      ],
+      "depth": 7,
+      "violations": [
+        "NoQuarantine"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Poll line 55, col 9 to line 62, col 77 of module RetirementAuthority",
+        "Intent line 66, col 11 to line 73, col 92 of module RetirementAuthority",
+        "ValidateExtent line 74, col 19 to line 89, col 88 of module RetirementAuthority",
+        "Write line 92, col 10 to line 94, col 42 of module RetirementAuthority",
+        "Fence line 97, col 10 to line 98, col 56 of module RetirementAuthority",
+        "RegistryFailure line 119, col 20 to line 121, col 63 of module RetirementAuthority"
+      ],
+      "seconds": 0.614966357126832,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/WitnessQuarantine/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/WitnessQuarantine/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/WitnessQuarantine.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/RetirementAuthority.tla"
+      ],
+      "log_sha256": "0e7ea0a5ef9167e8cc1e3e07f8555a75a64b79cecc6b58fcee9980f447488241"
+    },
+    {
+      "name": "WitnessRegistryFailure",
+      "module": "RetirementAuthority.tla",
+      "expect": "violate",
+      "invariant": "NoRegistryFailure",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "173",
+        "33",
+        "7"
+      ],
+      "depth": 7,
+      "violations": [
+        "NoRegistryFailure"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Poll line 55, col 9 to line 62, col 77 of module RetirementAuthority",
+        "Intent line 66, col 11 to line 73, col 92 of module RetirementAuthority",
+        "ValidateExtent line 74, col 19 to line 89, col 88 of module RetirementAuthority",
+        "Write line 92, col 10 to line 94, col 42 of module RetirementAuthority",
+        "Fence line 97, col 10 to line 98, col 56 of module RetirementAuthority",
+        "RegistryFailure line 119, col 20 to line 121, col 63 of module RetirementAuthority"
+      ],
+      "seconds": 0.6151978569105268,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/WitnessRegistryFailure/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/WitnessRegistryFailure/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/WitnessRegistryFailure.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/RetirementAuthority.tla"
+      ],
+      "log_sha256": "7fefc4a5069fa9a01a9dcff80f279395c7686ee2f20e97df903cb3217fab6335"
+    },
+    {
+      "name": "WitnessZeroBudget",
+      "module": "RetirementAuthority.tla",
+      "expect": "violate",
+      "invariant": "NoZeroPoll",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "3",
+        "3",
+        "1"
+      ],
+      "depth": 2,
+      "violations": [
+        "NoZeroPoll"
+      ],
+      "trace": [
+        "Initial predicate",
+        "ZeroPoll line 63, col 13 to line 65, col 48 of module RetirementAuthority"
+      ],
+      "seconds": 0.6648635799065232,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/WitnessZeroBudget/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/WitnessZeroBudget/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/WitnessZeroBudget.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/RetirementAuthority.tla"
+      ],
+      "log_sha256": "ef29c22ced593a2df89f0badaacf064f5bf1f6249240c82c29cfd06dc24b8dc3"
+    },
+    {
+      "name": "WitnessHarmlessProgress",
+      "module": "RetirementAuthority.tla",
+      "expect": "violate",
+      "invariant": "NoHarmlessProgress",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "1774",
+        "386",
+        "85"
+      ],
+      "depth": 15,
+      "violations": [
+        "NoHarmlessProgress"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Poll line 55, col 9 to line 62, col 77 of module RetirementAuthority",
+        "Intent line 66, col 11 to line 73, col 92 of module RetirementAuthority",
+        "ValidateExtent line 74, col 19 to line 89, col 88 of module RetirementAuthority",
+        "Write line 92, col 10 to line 94, col 42 of module RetirementAuthority",
+        "Fence line 97, col 10 to line 98, col 56 of module RetirementAuthority",
+        "Ack line 112, col 8 to line 115, col 69 of module RetirementAuthority",
+        "Harmless line 157, col 13 to line 158, col 38 of module RetirementAuthority",
+        "Poll line 55, col 9 to line 62, col 77 of module RetirementAuthority",
+        "Intent line 66, col 11 to line 73, col 92 of module RetirementAuthority",
+        "ValidateExtent line 74, col 19 to line 89, col 88 of module RetirementAuthority",
+        "Write line 92, col 10 to line 94, col 42 of module RetirementAuthority",
+        "WriteRest line 95, col 14 to line 96, col 40 of module RetirementAuthority",
+        "Fence line 97, col 10 to line 98, col 56 of module RetirementAuthority",
+        "Ack line 112, col 8 to line 115, col 69 of module RetirementAuthority"
+      ],
+      "seconds": 0.6648633694276214,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/WitnessHarmlessProgress/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/WitnessHarmlessProgress/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/WitnessHarmlessProgress.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/RetirementAuthority.tla"
+      ],
+      "log_sha256": "05d60d91baf0559472b30278f98474cfd68af17a858607610cd575ef4f10148f"
+    },
+    {
+      "name": "WitnessTwoErrors",
+      "module": "RetirementAuthority.tla",
+      "expect": "violate",
+      "invariant": "NoTwoErrors",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "830",
+        "183",
+        "29"
+      ],
+      "depth": 11,
+      "violations": [
+        "NoTwoErrors"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Poll line 55, col 9 to line 62, col 77 of module RetirementAuthority",
+        "Intent line 66, col 11 to line 73, col 92 of module RetirementAuthority",
+        "ValidateExtent line 74, col 19 to line 89, col 88 of module RetirementAuthority",
+        "Write line 92, col 10 to line 94, col 42 of module RetirementAuthority",
+        "Error line 101, col 13 to line 108, col 72 of module RetirementAuthority",
+        "Poll line 55, col 9 to line 62, col 77 of module RetirementAuthority",
+        "Intent line 66, col 11 to line 73, col 92 of module RetirementAuthority",
+        "ValidateExtent line 74, col 19 to line 89, col 88 of module RetirementAuthority",
+        "Write line 92, col 10 to line 94, col 42 of module RetirementAuthority",
+        "Error line 101, col 13 to line 108, col 72 of module RetirementAuthority"
+      ],
+      "seconds": 0.7151639629155397,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/WitnessTwoErrors/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/WitnessTwoErrors/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/WitnessTwoErrors.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/RetirementAuthority.tla"
+      ],
+      "log_sha256": "c02254103da8a70d21c30346926549a52e9cdb66d47c898c8889b8395f318254"
+    },
+    {
+      "name": "SafePreparation2",
+      "module": "PreparationInventory.tla",
+      "expect": "pass",
+      "invariant": "Equivalent",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "784",
+        "784",
+        "0"
+      ],
+      "depth": 5,
+      "violations": [],
+      "trace": [],
+      "seconds": 0.6149229081347585,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/SafePreparation2/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/SafePreparation2/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/SafePreparation2.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/PreparationInventory.tla"
+      ],
+      "log_sha256": "594c23b24de5db2b92cf40972e08dd788615d7e552eb1a8dbd30cd7e90ee4e3e"
+    },
+    {
+      "name": "SafePreparation3",
+      "module": "PreparationInventory.tla",
+      "expect": "pass",
+      "invariant": "Equivalent",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "7072",
+        "7072",
+        "0"
+      ],
+      "depth": 5,
+      "violations": [],
+      "trace": [],
+      "seconds": 0.7150015914812684,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/SafePreparation3/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/SafePreparation3/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/SafePreparation3.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/PreparationInventory.tla"
+      ],
+      "log_sha256": "de54df18050e1d8b47c81cc469830429152a795160ef3d669f8c102b8048e489"
+    },
+    {
+      "name": "FaultPreparationWriteBetween",
+      "module": "PreparationInventory.tla",
+      "expect": "violate",
+      "invariant": "Equivalent",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "1169",
+        "1041",
+        "254"
+      ],
+      "depth": 6,
+      "violations": [
+        "Equivalent"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Select line 20, col 11 to line 22, col 66 of module PreparationInventory",
+        "Dependencies line 24, col 17 to line 25, col 42 of module PreparationInventory",
+        "Mutate line 30, col 16 to line 33, col 53 of module PreparationInventory",
+        "Residents line 26, col 14 to line 27, col 43 of module PreparationInventory",
+        "Candidates line 36, col 15 to line 49, col 63 of module PreparationInventory"
+      ],
+      "seconds": 0.664718990214169,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultPreparationWriteBetween/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultPreparationWriteBetween/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/FaultPreparationWriteBetween.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/PreparationInventory.tla"
+      ],
+      "log_sha256": "5ab6d2cb2c073f7575e79b4188de250b42dd3ffa6d852d3dd59022e0e55dba39"
+    },
+    {
+      "name": "FaultPreparationWrongScope",
+      "module": "PreparationInventory.tla",
+      "expect": "violate",
+      "invariant": "Equivalent",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "1041",
+        "1041",
+        "254"
+      ],
+      "depth": 6,
+      "violations": [
+        "Equivalent"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Select line 20, col 11 to line 22, col 66 of module PreparationInventory",
+        "Dependencies line 24, col 17 to line 25, col 42 of module PreparationInventory",
+        "WrongScope line 34, col 15 to line 35, col 66 of module PreparationInventory",
+        "Residents line 26, col 14 to line 27, col 43 of module PreparationInventory",
+        "Candidates line 36, col 15 to line 49, col 63 of module PreparationInventory"
+      ],
+      "seconds": 0.6649299804121256,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultPreparationWrongScope/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultPreparationWrongScope/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/FaultPreparationWrongScope.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/PreparationInventory.tla"
+      ],
+      "log_sha256": "9fdc6b7cf19a2ca8a7df6ece306ab73c2c07c45dba653276fe65a27b3767c8b4"
+    },
+    {
+      "name": "FaultPreparationLogOnly",
+      "module": "PreparationInventory.tla",
+      "expect": "violate",
+      "invariant": "Equivalent",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "681",
+        "681",
+        "127"
+      ],
+      "depth": 5,
+      "violations": [
+        "Equivalent"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Select line 20, col 11 to line 22, col 66 of module PreparationInventory",
+        "Dependencies line 24, col 17 to line 25, col 42 of module PreparationInventory",
+        "Residents line 26, col 14 to line 27, col 43 of module PreparationInventory",
+        "Candidates line 36, col 15 to line 49, col 63 of module PreparationInventory"
+      ],
+      "seconds": 0.6150995874777436,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultPreparationLogOnly/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/FaultPreparationLogOnly/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/FaultPreparationLogOnly.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/PreparationInventory.tla"
+      ],
+      "log_sha256": "ac97f97fb5f75bca0a5da61a5dcdc05612d37b75454cb31e1831f355034b5b01"
+    },
+    {
+      "name": "WitnessPreparationReuse",
+      "module": "PreparationInventory.tla",
+      "expect": "violate",
+      "invariant": "NoUsefulReuse",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "745",
+        "745",
+        "127"
+      ],
+      "depth": 5,
+      "violations": [
+        "NoUsefulReuse"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Select line 20, col 11 to line 22, col 66 of module PreparationInventory",
+        "Dependencies line 24, col 17 to line 25, col 42 of module PreparationInventory",
+        "Residents line 26, col 14 to line 27, col 43 of module PreparationInventory",
+        "Candidates line 36, col 15 to line 49, col 63 of module PreparationInventory"
+      ],
+      "seconds": 0.6146812876686454,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/WitnessPreparationReuse/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/WitnessPreparationReuse/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/WitnessPreparationReuse.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/PreparationInventory.tla"
+      ],
+      "log_sha256": "8cf5477267cc45f6a27d8714ddf10b69792188655b9de071a7527c55168e5304"
+    },
+    {
+      "name": "WitnessPreparationReject",
+      "module": "PreparationInventory.tla",
+      "expect": "violate",
+      "invariant": "NoInitialReject",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "233",
+        "233",
+        "199"
+      ],
+      "depth": 2,
+      "violations": [
+        "NoInitialReject"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Select line 20, col 11 to line 22, col 66 of module PreparationInventory"
+      ],
+      "seconds": 0.6148494882509112,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/WitnessPreparationReject/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/WitnessPreparationReject/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/WitnessPreparationReject.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/inputs/PreparationInventory.tla"
+      ],
+      "log_sha256": "8231530fec6c23d2b170077c233d1bf2bfac4d78b22500ef2a1b09c8ad4d4625"
+    }
+  ]
+}

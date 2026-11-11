@@ -84,6 +84,7 @@ fn measure_trial(
     let mut guest = Vec::new();
     let mut maintenance_nanos = [0; 8];
     let mut control_prepare_calls = 0;
+    let mut reconciliation_timing = None;
     let _measure = io_measurement::begin();
     let copy_run = copy_measurement::begin();
     let cycle_start = Instant::now();
@@ -108,6 +109,12 @@ fn measure_trial(
             *total += nanos;
         }
         control_prepare_calls += report.control_prepare_calls;
+        if let Some(timing) = store
+            .transaction_state()
+            .gc_reconciliation_timing_for_test()
+        {
+            reconciliation_timing = Some(timing);
+        }
         if open_at.is_none() {
             capture.observe(elapsed, reads);
             if report.transactions_allowed {
@@ -164,6 +171,7 @@ fn measure_trial(
                     },
                     "control_prepare_calls": control_prepare_calls,
                     "copy_primitives": copy_primitives,
+                    "reconciliation": reconciliation_timing,
                 })
             );
             return Ok(());

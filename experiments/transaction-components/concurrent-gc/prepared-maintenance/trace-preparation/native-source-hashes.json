@@ -1,0 +1,103 @@
+{
+  "baseline": "e835cc015d3497d74ea9277fc4dbf9926f84df01",
+  "observed_utc": "2026-11-11T01:07:25.820865+00:00",
+  "platform": "Linux-7.0.0-30-generic-x86_64-with-glibc2.43",
+  "sources": [
+    {
+      "path": "experiments/transaction-components/concurrent-gc/OPTIMIZATION.md",
+      "baseline_sha256": "1d24c2de375223ade13caffe8a583f0395e70be77abbe88b7e97b80ee881695b",
+      "working_sha256": "19a0da4110fb6176e9f60587d01da8d7fb6fddd0a8c08c6b6df2b9d230ed2ea5",
+      "matches_baseline": false
+    },
+    {
+      "path": "experiments/transaction-components/concurrent-gc/prepared-maintenance/README.md",
+      "baseline_sha256": "de7cdf247d341f8fd1dd932c5f73729fcca71c6a6a79e14b1c96b6ef4e906400",
+      "working_sha256": "de7cdf247d341f8fd1dd932c5f73729fcca71c6a6a79e14b1c96b6ef4e906400",
+      "matches_baseline": true
+    },
+    {
+      "path": "crates/wasmtime/src/runtime/transaction/state/parallel_snapshot.rs",
+      "baseline_sha256": "723f3d0bd2c152c7fd9ea4c2357b324f0bd389c2b2cb06ca2893c4d24b18bf1c",
+      "working_sha256": "723f3d0bd2c152c7fd9ea4c2357b324f0bd389c2b2cb06ca2893c4d24b18bf1c",
+      "matches_baseline": true
+    },
+    {
+      "path": "crates/wasmtime/src/runtime/transaction/state/retained_closing.rs",
+      "baseline_sha256": "7e9e9a09db535219297298975cdf8c9e5a08209d43c63ad121168ce5b72e596d",
+      "working_sha256": "7e9e9a09db535219297298975cdf8c9e5a08209d43c63ad121168ce5b72e596d",
+      "matches_baseline": true
+    },
+    {
+      "path": "crates/wasmtime/src/runtime/transaction/state/control_capture.rs",
+      "baseline_sha256": "10ca295f1d00a35f05dd338f5d7d2c90d3abcf0566c85f989c50add0a8244939",
+      "working_sha256": "10ca295f1d00a35f05dd338f5d7d2c90d3abcf0566c85f989c50add0a8244939",
+      "matches_baseline": true
+    },
+    {
+      "path": "crates/wasmtime/src/runtime/transaction/state/control_capture/finalization.rs",
+      "baseline_sha256": "a488faaaae1443c31e2409810b1dd85b67fe2dd60c1d903c695fb258fc561ef9",
+      "working_sha256": "a488faaaae1443c31e2409810b1dd85b67fe2dd60c1d903c695fb258fc561ef9",
+      "matches_baseline": true
+    },
+    {
+      "path": "crates/wasmtime/src/runtime/transaction/state/control_capture/metadata.rs",
+      "baseline_sha256": "b3404ee64d92b446118759406b4d60e052801a77d8491096038311b8d4a2cfc6",
+      "working_sha256": "b3404ee64d92b446118759406b4d60e052801a77d8491096038311b8d4a2cfc6",
+      "matches_baseline": true
+    },
+    {
+      "path": "crates/wasmtime/src/runtime/transaction/retained_view.rs",
+      "baseline_sha256": "c8dbee32e10f24dfd0614a8e5c695ec84104857c1c87385e40fcc0283d50ce20",
+      "working_sha256": "c8dbee32e10f24dfd0614a8e5c695ec84104857c1c87385e40fcc0283d50ce20",
+      "matches_baseline": true
+    },
+    {
+      "path": "crates/wasmtime/src/runtime/transaction/region_runtime.rs",
+      "baseline_sha256": "2546b43d297e4b602a8900cdc9d4056a3358a059c4b092c0166b66005f98eb54",
+      "working_sha256": "2546b43d297e4b602a8900cdc9d4056a3358a059c4b092c0166b66005f98eb54",
+      "matches_baseline": true
+    },
+    {
+      "path": "crates/wasmtime/src/runtime/transaction/object_table.rs",
+      "baseline_sha256": "dcad33c81b068787d95c2d77db9a9f7d9a78cb11730c39d10fabbb99dba20723",
+      "working_sha256": "dcad33c81b068787d95c2d77db9a9f7d9a78cb11730c39d10fabbb99dba20723",
+      "matches_baseline": true
+    },
+    {
+      "path": "crates/wasmtime/src/runtime/transaction/object_heap.rs",
+      "baseline_sha256": "2312f0716c790fcb214d452c38bfad4bb21bf3cbbd4f810cadefb6c311460bec",
+      "working_sha256": "2312f0716c790fcb214d452c38bfad4bb21bf3cbbd4f810cadefb6c311460bec",
+      "matches_baseline": true
+    },
+    {
+      "path": "crates/wasmtime/src/runtime/transaction/persist/gc_copy.rs",
+      "baseline_sha256": "971c1aaea1c171c8e0887dd27320ac6bdde7144cda5547573b85c536b573c8da",
+      "working_sha256": "971c1aaea1c171c8e0887dd27320ac6bdde7144cda5547573b85c536b573c8da",
+      "matches_baseline": true
+    },
+    {
+      "path": "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/retained.rs",
+      "baseline_sha256": "f43e873fd54537039a521300f5ea3fb4d2cf97557639e912bb8d33e55c32fdd5",
+      "working_sha256": "f43e873fd54537039a521300f5ea3fb4d2cf97557639e912bb8d33e55c32fdd5",
+      "matches_baseline": true
+    },
+    {
+      "path": "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/relocations.rs",
+      "baseline_sha256": "4f1112161f4f84fa290795cf4c6419326f7c981a2da63d9819f149b9409eae5f",
+      "working_sha256": "4f1112161f4f84fa290795cf4c6419326f7c981a2da63d9819f149b9409eae5f",
+      "matches_baseline": true
+    },
+    {
+      "path": "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery.rs",
+      "baseline_sha256": "ed290622c1b0bc6a5b5b241ff26b5fbadab047fbfb08e16c6420bc43364c2a8d",
+      "working_sha256": "ed290622c1b0bc6a5b5b241ff26b5fbadab047fbfb08e16c6420bc43364c2a8d",
+      "matches_baseline": true
+    },
+    {
+      "path": "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs",
+      "baseline_sha256": "1770b3aa5bea89ffc865dc2c92acf014aca408801d299db3f15ddc65e3718202",
+      "working_sha256": "1770b3aa5bea89ffc865dc2c92acf014aca408801d299db3f15ddc65e3718202",
+      "matches_baseline": true
+    }
+  ]
+}

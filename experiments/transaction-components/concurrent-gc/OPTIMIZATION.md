@@ -366,3 +366,46 @@ and final-suffix flushes. In each case the old tail remains visible, and
 a fresh reservation can reuse the range after refresh.
 
 [Raw Step 11 measurements](optimization-step11.json)
+
+## Step 12 · Reuse the selected inventory during retirement preparation
+
+The synchronous preparation borrows the complete physical inventory already
+authenticated by its selected control bundle. It keeps fresh scope and log
+checks, uncovered dependency protection, resident-source protection, and
+every later per-poll semantic validation. Astra matched 56 expected TLC
+outcomes before the runtime edit. Seven specifically cover the write-free
+same-call inventory substitution.
+[Adapter and evidence](exclusive-retirement-authority-model/SAME-CALL-INVENTORY.md)
+
+Mapped reads decreased in all trials. Timings varied, so this step is kept
+for the removed duplicate metadata traversal.
+
+| Addressing | Workload | Final pause (ms) | Reclaim reads |
+| --- | --- | ---: | ---: |
+| table | alias | 178.3 → 180.7 | 54,504 → 53,383 |
+| table | distinct | 661.2 → 669.7 | 226,470 → 225,352 |
+| offset | alias | 99.7 → 103.9 | 53,289 → 52,159 |
+| offset | distinct | 1124.4 → 1166.2 | 800,726 → 799,623 |
+
+Both profiles passed seven focused GC and recovery tests.
+
+[Raw Step 12 measurements](optimization-step12.json)
+
+## Prepared materialization and retirement decisions
+
+Astra checked a sealed-source E receipt with 54 expected TLC outcomes. The
+candidate would reuse complete materialization evidence after exact fresh-F
+matching. Its current design excludes writable tails. The benchmark now
+separately times F materialization, shared-directory reconciliation, and heap
+installation. On the distinct workload, materialization costs about 9 ms for
+both addressing modes, far below the full F closing interval. The runtime
+receipt remains an unimplemented design experiment.
+[Receipt design and evidence](prepared-maintenance/trace-preparation/README.md)
+
+Cross-poll retirement reuse remains a conditional design. The current
+preparation capability lets its bound primary perform generic native writes.
+Reusing a cached proof across those calls requires an enforced retirement-only
+capability. The implementation keeps the full per-poll validation.
+[Retirement model and decision](exclusive-retirement-authority-model/README.md)
+
+[Raw reconciliation profile](optimization-reconciliation-profile.json)

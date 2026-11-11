@@ -1,0 +1,5 @@
+{
+  "original_run_directory": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2",
+  "archive_directory": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/evidence",
+  "note": "Completed frozen run renamed after verification. Recorded commands preserve historical absolute staging paths; rerun inputs/check.py with a new output directory to reproduce. Model/config/runner inputs and logs were not modified."
+}

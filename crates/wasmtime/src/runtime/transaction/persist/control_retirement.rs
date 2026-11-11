@@ -157,9 +157,10 @@ impl TxDurableLog {
                     incarnation_low: incarnation.low,
                     region,
                 };
-                let inventory =
-                    crate::runtime::vm::block_region::ControlPhysicalInventory::scan(view, region)?;
-                selected.validate_inventory(view, &inventory)?;
+                // Selection and these probes share one write-free preparation
+                // call. Retain fresh log checks without rebuilding its index.
+                let inventory = selected.inventory(scope)?;
+                selected.validate_inventory(view, inventory)?;
                 for (&stream, physical) in &inventory.streams {
                     let contract = selected
                         .streams()

@@ -1,0 +1,3390 @@
+{
+  "matched": true,
+  "frozen_inputs_unchanged": true,
+  "checks": [
+    {
+      "name": "SafeParallelTable",
+      "module": "TracePreparation.tla",
+      "kind": "safe",
+      "expect": "pass",
+      "invariant": null,
+      "constants": {
+        "Fault": "None",
+        "Goal": "None",
+        "Collector": "Parallel",
+        "Addressing": "Table",
+        "MVCC": false,
+        "Capacity": 2,
+        "BadInput": false,
+        "TailInput": false
+      },
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "14836989",
+        "3707364",
+        "0"
+      ],
+      "depth": 32,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 83.78186340536922,
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/SafeParallelTable/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/SafeParallelTable.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/TracePreparation.tla"
+      ],
+      "log_sha256": "3e4e85c1e3158e8e23b904aff62a5dd0c0948db085438f460daa8a110b1a55b6"
+    },
+    {
+      "name": "SafeParallelTableMVCC",
+      "module": "TracePreparation.tla",
+      "kind": "safe",
+      "expect": "pass",
+      "invariant": null,
+      "constants": {
+        "Fault": "None",
+        "Goal": "None",
+        "Collector": "Parallel",
+        "Addressing": "Table",
+        "MVCC": true,
+        "Capacity": 2,
+        "BadInput": false,
+        "TailInput": false
+      },
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "14836989",
+        "3707364",
+        "0"
+      ],
+      "depth": 32,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 83.33152822218835,
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/SafeParallelTableMVCC/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/SafeParallelTableMVCC.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/TracePreparation.tla"
+      ],
+      "log_sha256": "d5fb7b556c0bc3a57271cf1d82ee530fc26c20ba8d4a06b99d9facee9cc34b1b"
+    },
+    {
+      "name": "SafeParallelOffset",
+      "module": "TracePreparation.tla",
+      "kind": "safe",
+      "expect": "pass",
+      "invariant": null,
+      "constants": {
+        "Fault": "None",
+        "Goal": "None",
+        "Collector": "Parallel",
+        "Addressing": "Offset",
+        "MVCC": false,
+        "Capacity": 2,
+        "BadInput": false,
+        "TailInput": false
+      },
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "14836989",
+        "3707364",
+        "0"
+      ],
+      "depth": 32,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 86.18430642224848,
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/SafeParallelOffset/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/SafeParallelOffset.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/TracePreparation.tla"
+      ],
+      "log_sha256": "8ea9aa3ab284af773134e14a4596ae09500dae6cf58c0901e0167f12a5e372ab"
+    },
+    {
+      "name": "SafeParallelOffsetMVCC",
+      "module": "TracePreparation.tla",
+      "kind": "safe",
+      "expect": "pass",
+      "invariant": null,
+      "constants": {
+        "Fault": "None",
+        "Goal": "None",
+        "Collector": "Parallel",
+        "Addressing": "Offset",
+        "MVCC": true,
+        "Capacity": 2,
+        "BadInput": false,
+        "TailInput": false
+      },
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "14836989",
+        "3707364",
+        "0"
+      ],
+      "depth": 32,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 85.8380013499409,
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/SafeParallelOffsetMVCC/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/SafeParallelOffsetMVCC.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/TracePreparation.tla"
+      ],
+      "log_sha256": "25eb068a85ec86f458cee5f3ca3ce276dfbb49fd56466a69f4a5335e50cf7542"
+    },
+    {
+      "name": "SafeRetainedTable",
+      "module": "TracePreparation.tla",
+      "kind": "safe",
+      "expect": "pass",
+      "invariant": null,
+      "constants": {
+        "Fault": "None",
+        "Goal": "None",
+        "Collector": "Retained",
+        "Addressing": "Table",
+        "MVCC": false,
+        "Capacity": 2,
+        "BadInput": false,
+        "TailInput": false
+      },
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "83",
+        "79",
+        "0"
+      ],
+      "depth": 18,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.6659407997503877,
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/SafeRetainedTable/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/SafeRetainedTable.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/TracePreparation.tla"
+      ],
+      "log_sha256": "7ceee8491188f70f5571e32b6aa5ca42d59d7a57dc1865e5d88f23f864139ef9"
+    },
+    {
+      "name": "SafeRetainedTableMVCC",
+      "module": "TracePreparation.tla",
+      "kind": "safe",
+      "expect": "pass",
+      "invariant": null,
+      "constants": {
+        "Fault": "None",
+        "Goal": "None",
+        "Collector": "Retained",
+        "Addressing": "Table",
+        "MVCC": true,
+        "Capacity": 2,
+        "BadInput": false,
+        "TailInput": false
+      },
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "83",
+        "79",
+        "0"
+      ],
+      "depth": 18,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.666844330728054,
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/SafeRetainedTableMVCC/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/SafeRetainedTableMVCC.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/TracePreparation.tla"
+      ],
+      "log_sha256": "7ea55b8a91cac882fd907cdbf596e56a0cbf7c606e9f2ffc049c1947411210e9"
+    },
+    {
+      "name": "SafeRetainedOffset",
+      "module": "TracePreparation.tla",
+      "kind": "safe",
+      "expect": "pass",
+      "invariant": null,
+      "constants": {
+        "Fault": "None",
+        "Goal": "None",
+        "Collector": "Retained",
+        "Addressing": "Offset",
+        "MVCC": false,
+        "Capacity": 2,
+        "BadInput": false,
+        "TailInput": false
+      },
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "83",
+        "79",
+        "0"
+      ],
+      "depth": 18,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.6651449995115399,
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/SafeRetainedOffset/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/SafeRetainedOffset.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/TracePreparation.tla"
+      ],
+      "log_sha256": "05aa4ae286e2c652688cdd9988aa81c29668363d13a89a78f69a12f842120d1f"
+    },
+    {
+      "name": "SafeRetainedOffsetMVCC",
+      "module": "TracePreparation.tla",
+      "kind": "safe",
+      "expect": "pass",
+      "invariant": null,
+      "constants": {
+        "Fault": "None",
+        "Goal": "None",
+        "Collector": "Retained",
+        "Addressing": "Offset",
+        "MVCC": true,
+        "Capacity": 2,
+        "BadInput": false,
+        "TailInput": false
+      },
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "83",
+        "79",
+        "0"
+      ],
+      "depth": 18,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.6151635833084583,
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/SafeRetainedOffsetMVCC/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/SafeRetainedOffsetMVCC.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/TracePreparation.tla"
+      ],
+      "log_sha256": "c295bf579ae84d8e72824ead7fc321eac4421e6228046875d86fc44436a7fd50"
+    },
+    {
+      "name": "SafeCapacityOne",
+      "module": "TracePreparation.tla",
+      "kind": "safe",
+      "expect": "pass",
+      "invariant": null,
+      "constants": {
+        "Fault": "None",
+        "Goal": "None",
+        "Collector": "Parallel",
+        "Addressing": "Offset",
+        "MVCC": false,
+        "Capacity": 1,
+        "BadInput": false,
+        "TailInput": false
+      },
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "15501105",
+        "3798272",
+        "0"
+      ],
+      "depth": 31,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 95.41960994899273,
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/SafeCapacityOne/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/SafeCapacityOne.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/TracePreparation.tla"
+      ],
+      "log_sha256": "fcb62226409db7b7b8bf9c418cd01a91397a18a0f4e25a7e4eb0bf1d66de4d88"
+    },
+    {
+      "name": "SafeDisabled",
+      "module": "TracePreparation.tla",
+      "kind": "safe",
+      "expect": "pass",
+      "invariant": null,
+      "constants": {
+        "Fault": "None",
+        "Goal": "None",
+        "Collector": "Parallel",
+        "Addressing": "Offset",
+        "MVCC": false,
+        "Capacity": 0,
+        "BadInput": false,
+        "TailInput": false
+      },
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "13279033",
+        "3122432",
+        "0"
+      ],
+      "depth": 30,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 75.63221013825387,
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/SafeDisabled/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/SafeDisabled.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/TracePreparation.tla"
+      ],
+      "log_sha256": "907f09fed374b6d6b60dc35d66dffc0e445c001ffc5e00b32f3e7b80c06204d0"
+    },
+    {
+      "name": "SafeBadInput",
+      "module": "TracePreparation.tla",
+      "kind": "safe",
+      "expect": "pass",
+      "invariant": null,
+      "constants": {
+        "Fault": "None",
+        "Goal": "None",
+        "Collector": "Parallel",
+        "Addressing": "Offset",
+        "MVCC": false,
+        "Capacity": 2,
+        "BadInput": true,
+        "TailInput": false
+      },
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "11375501",
+        "2823904",
+        "0"
+      ],
+      "depth": 31,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 67.42721546255052,
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/SafeBadInput/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/SafeBadInput.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/TracePreparation.tla"
+      ],
+      "log_sha256": "c844d37ec19b50ca45feff87336f5365af176c61c2c3d128d5b52e5fd5a04264"
+    },
+    {
+      "name": "SafeActiveTail",
+      "module": "TracePreparation.tla",
+      "kind": "safe",
+      "expect": "pass",
+      "invariant": null,
+      "constants": {
+        "Fault": "None",
+        "Goal": "None",
+        "Collector": "Parallel",
+        "Addressing": "Offset",
+        "MVCC": false,
+        "Capacity": 2,
+        "BadInput": false,
+        "TailInput": true
+      },
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "30439481",
+        "6900360",
+        "0"
+      ],
+      "depth": 32,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 163.95033037569374,
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/SafeActiveTail/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/SafeActiveTail.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/TracePreparation.tla"
+      ],
+      "log_sha256": "0953c0138943bcf73dffa69caaf83c8d06010afa8ba6396b29e48349151234b7"
+    },
+    {
+      "name": "SafeRetainedMoving",
+      "module": "TracePreparation.tla",
+      "kind": "safe",
+      "expect": "pass",
+      "invariant": null,
+      "constants": {
+        "Fault": "None",
+        "Goal": "None",
+        "Collector": "Retained",
+        "Addressing": "Moving",
+        "MVCC": true,
+        "Capacity": 2,
+        "BadInput": false,
+        "TailInput": false
+      },
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "83",
+        "79",
+        "0"
+      ],
+      "depth": 18,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.6149848140776157,
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/SafeRetainedMoving/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/SafeRetainedMoving.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/TracePreparation.tla"
+      ],
+      "log_sha256": "319493d07389fd4a921f36b2e3f6532e1855363c79ba970fd4d8307b76db5e81"
+    },
+    {
+      "name": "FaultIgnoreStore",
+      "module": "TracePreparation.tla",
+      "kind": "fault",
+      "expect": "violate",
+      "invariant": "ExactReceipt",
+      "constants": {
+        "Fault": "IgnoreStore",
+        "Goal": "None",
+        "Collector": "Parallel",
+        "Addressing": "Offset",
+        "MVCC": false,
+        "Capacity": 2,
+        "BadInput": false,
+        "TailInput": false
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "129278",
+        "33950",
+        "12590"
+      ],
+      "depth": 11,
+      "violations": [
+        "ExactReceipt"
+      ],
+      "errors": [
+        "Invariant ExactReceipt is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "FinishTrace line 74, col 16 to line 75, col 68 of module TracePreparation",
+        "PublishE line 76, col 13 to line 77, col 72 of module TracePreparation",
+        "AckE line 78, col 9 to line 79, col 45 of module TracePreparation",
+        "ChangeStore line 98, col 16 to line 99, col 45 of module TracePreparation",
+        "CaptureF line 113, col 13 to line 118, col 68 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation"
+      ],
+      "seconds": 1.3164413971826434,
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/FaultIgnoreStore/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/FaultIgnoreStore.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/TracePreparation.tla"
+      ],
+      "log_sha256": "08c45bee94c05dd60b1b706d2083dbb6c1993394a851202ef2fdba7d8ad1f499"
+    },
+    {
+      "name": "FaultIgnoreAuthority",
+      "module": "TracePreparation.tla",
+      "kind": "fault",
+      "expect": "violate",
+      "invariant": "ExactReceipt",
+      "constants": {
+        "Fault": "IgnoreAuthority",
+        "Goal": "None",
+        "Collector": "Parallel",
+        "Addressing": "Offset",
+        "MVCC": false,
+        "Capacity": 2,
+        "BadInput": false,
+        "TailInput": false
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "129223",
+        "33933",
+        "12579"
+      ],
+      "depth": 11,
+      "violations": [
+        "ExactReceipt"
+      ],
+      "errors": [
+        "Invariant ExactReceipt is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "FinishTrace line 74, col 16 to line 75, col 68 of module TracePreparation",
+        "PublishE line 76, col 13 to line 77, col 72 of module TracePreparation",
+        "AckE line 78, col 9 to line 79, col 45 of module TracePreparation",
+        "ChangeAuthority line 96, col 20 to line 97, col 53 of module TracePreparation",
+        "CaptureF line 113, col 13 to line 118, col 68 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation"
+      ],
+      "seconds": 1.3163547785952687,
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/FaultIgnoreAuthority/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/FaultIgnoreAuthority.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/TracePreparation.tla"
+      ],
+      "log_sha256": "0bb4640d8a5ad690b716388b94a70e9fc32112038ea16a0ad8f1e404165f5745"
+    },
+    {
+      "name": "FaultIgnoreBinding",
+      "module": "TracePreparation.tla",
+      "kind": "fault",
+      "expect": "violate",
+      "invariant": "ExactReceipt",
+      "constants": {
+        "Fault": "IgnoreBinding",
+        "Goal": "None",
+        "Collector": "Parallel",
+        "Addressing": "Offset",
+        "MVCC": false,
+        "Capacity": 2,
+        "BadInput": false,
+        "TailInput": false
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "129368",
+        "33978",
+        "12604"
+      ],
+      "depth": 11,
+      "violations": [
+        "ExactReceipt"
+      ],
+      "errors": [
+        "Invariant ExactReceipt is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "FinishTrace line 74, col 16 to line 75, col 68 of module TracePreparation",
+        "PublishE line 76, col 13 to line 77, col 72 of module TracePreparation",
+        "AckE line 78, col 9 to line 79, col 45 of module TracePreparation",
+        "ChangeBinding line 108, col 18 to line 109, col 49 of module TracePreparation",
+        "CaptureF line 113, col 13 to line 118, col 68 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation"
+      ],
+      "seconds": 1.3161421082913876,
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/FaultIgnoreBinding/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/FaultIgnoreBinding.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/TracePreparation.tla"
+      ],
+      "log_sha256": "cf25a308ba7d1104c51b2117d4ad48cb8ca5de2addd20c84bd5f24249a5c6c7f"
+    },
+    {
+      "name": "FaultIgnoreRegion",
+      "module": "TracePreparation.tla",
+      "kind": "fault",
+      "expect": "violate",
+      "invariant": "ExactReceipt",
+      "constants": {
+        "Fault": "IgnoreRegion",
+        "Goal": "None",
+        "Collector": "Parallel",
+        "Addressing": "Offset",
+        "MVCC": false,
+        "Capacity": 2,
+        "BadInput": false,
+        "TailInput": false
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "210552",
+        "53857",
+        "19976"
+      ],
+      "depth": 12,
+      "violations": [
+        "ExactReceipt"
+      ],
+      "errors": [
+        "Invariant ExactReceipt is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "FinishTrace line 74, col 16 to line 75, col 68 of module TracePreparation",
+        "PublishE line 76, col 13 to line 77, col 72 of module TracePreparation",
+        "AckE line 78, col 9 to line 79, col 45 of module TracePreparation",
+        "ChangeRegion line 92, col 17 to line 93, col 79 of module TracePreparation",
+        "CaptureF line 113, col 13 to line 118, col 68 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation"
+      ],
+      "seconds": 1.7171439165249467,
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/FaultIgnoreRegion/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/FaultIgnoreRegion.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/TracePreparation.tla"
+      ],
+      "log_sha256": "518c9c707f65d0f1f9e1e6dc7c43f533f39956c9600590a3a0c103586264a4dc"
+    },
+    {
+      "name": "FaultIgnorePhysical",
+      "module": "TracePreparation.tla",
+      "kind": "fault",
+      "expect": "violate",
+      "invariant": "ExactReceipt",
+      "constants": {
+        "Fault": "IgnorePhysical",
+        "Goal": "None",
+        "Collector": "Parallel",
+        "Addressing": "Offset",
+        "MVCC": false,
+        "Capacity": 2,
+        "BadInput": false,
+        "TailInput": false
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "210263",
+        "53755",
+        "19912"
+      ],
+      "depth": 12,
+      "violations": [
+        "ExactReceipt"
+      ],
+      "errors": [
+        "Invariant ExactReceipt is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "FinishTrace line 74, col 16 to line 75, col 68 of module TracePreparation",
+        "PublishE line 76, col 13 to line 77, col 72 of module TracePreparation",
+        "AckE line 78, col 9 to line 79, col 45 of module TracePreparation",
+        "Relocate line 89, col 13 to line 91, col 71 of module TracePreparation",
+        "CaptureF line 113, col 13 to line 118, col 68 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation"
+      ],
+      "seconds": 1.716901115141809,
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/FaultIgnorePhysical/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/FaultIgnorePhysical.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/TracePreparation.tla"
+      ],
+      "log_sha256": "cdf6e2360dd8569f1f871a1609d583dbf6c1feb39d3dbb390ef99a19e532a469"
+    },
+    {
+      "name": "FaultIgnoreVersion",
+      "module": "TracePreparation.tla",
+      "kind": "fault",
+      "expect": "violate",
+      "invariant": "ExactReceipt",
+      "constants": {
+        "Fault": "IgnoreVersion",
+        "Goal": "None",
+        "Collector": "Parallel",
+        "Addressing": "Offset",
+        "MVCC": false,
+        "Capacity": 2,
+        "BadInput": false,
+        "TailInput": false
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "128582",
+        "33648",
+        "12353"
+      ],
+      "depth": 11,
+      "violations": [
+        "ExactReceipt"
+      ],
+      "errors": [
+        "Invariant ExactReceipt is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "FinishTrace line 74, col 16 to line 75, col 68 of module TracePreparation",
+        "PublishE line 76, col 13 to line 77, col 72 of module TracePreparation",
+        "AckE line 78, col 9 to line 79, col 45 of module TracePreparation",
+        "Commit line 83, col 11 to line 88, col 55 of module TracePreparation",
+        "CaptureF line 113, col 13 to line 118, col 68 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation"
+      ],
+      "seconds": 1.3165153376758099,
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/FaultIgnoreVersion/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/FaultIgnoreVersion.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/TracePreparation.tla"
+      ],
+      "log_sha256": "92bf8b71a43e4f9bfc17427a56e21a7759ffc21a58343d7d4487dda873133c91"
+    },
+    {
+      "name": "FaultIgnoreOrigin",
+      "module": "TracePreparation.tla",
+      "kind": "fault",
+      "expect": "violate",
+      "invariant": "ExactReceipt",
+      "constants": {
+        "Fault": "IgnoreOrigin",
+        "Goal": "None",
+        "Collector": "Parallel",
+        "Addressing": "Offset",
+        "MVCC": false,
+        "Capacity": 2,
+        "BadInput": false,
+        "TailInput": false
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "210766",
+        "53929",
+        "20018"
+      ],
+      "depth": 12,
+      "violations": [
+        "ExactReceipt"
+      ],
+      "errors": [
+        "Invariant ExactReceipt is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "FinishTrace line 74, col 16 to line 75, col 68 of module TracePreparation",
+        "PublishE line 76, col 13 to line 77, col 72 of module TracePreparation",
+        "AckE line 78, col 9 to line 79, col 45 of module TracePreparation",
+        "ChangeOrigin line 94, col 17 to line 95, col 79 of module TracePreparation",
+        "CaptureF line 113, col 13 to line 118, col 68 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation"
+      ],
+      "seconds": 1.6670940900221467,
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/FaultIgnoreOrigin/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/FaultIgnoreOrigin.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/TracePreparation.tla"
+      ],
+      "log_sha256": "5b01f348d46648a1de1e411914859100223e2708e7ed44e479155b8ce0f8f72d"
+    },
+    {
+      "name": "FaultPartialReceipt",
+      "module": "TracePreparation.tla",
+      "kind": "fault",
+      "expect": "violate",
+      "invariant": "ExactReceipt",
+      "constants": {
+        "Fault": "PartialReceipt",
+        "Goal": "None",
+        "Collector": "Parallel",
+        "Addressing": "Offset",
+        "MVCC": false,
+        "Capacity": 2,
+        "BadInput": false,
+        "TailInput": false
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "75305",
+        "20381",
+        "7678"
+      ],
+      "depth": 10,
+      "violations": [
+        "ExactReceipt"
+      ],
+      "errors": [
+        "Invariant ExactReceipt is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "FinishTrace line 74, col 16 to line 75, col 68 of module TracePreparation",
+        "PublishE line 76, col 13 to line 77, col 72 of module TracePreparation",
+        "AckE line 78, col 9 to line 79, col 45 of module TracePreparation",
+        "CaptureF line 113, col 13 to line 118, col 68 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation"
+      ],
+      "seconds": 1.0165335517376661,
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/FaultPartialReceipt/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/FaultPartialReceipt.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/TracePreparation.tla"
+      ],
+      "log_sha256": "05eb90f17c8686e69d744dc7c6b590c103fd1bff340bea1de7abdf92836d6595"
+    },
+    {
+      "name": "FaultInvalidReceipt",
+      "module": "TracePreparation.tla",
+      "kind": "fault",
+      "expect": "violate",
+      "invariant": "ExactReceipt",
+      "constants": {
+        "Fault": "InvalidReceipt",
+        "Goal": "None",
+        "Collector": "Parallel",
+        "Addressing": "Offset",
+        "MVCC": false,
+        "Capacity": 2,
+        "BadInput": true,
+        "TailInput": false
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "129371",
+        "33981",
+        "12605"
+      ],
+      "depth": 11,
+      "violations": [
+        "ExactReceipt"
+      ],
+      "errors": [
+        "Invariant ExactReceipt is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "FinishTrace line 74, col 16 to line 75, col 68 of module TracePreparation",
+        "PublishE line 76, col 13 to line 77, col 72 of module TracePreparation",
+        "AckE line 78, col 9 to line 79, col 45 of module TracePreparation",
+        "CaptureF line 113, col 13 to line 118, col 68 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation"
+      ],
+      "seconds": 1.3170047486200929,
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/FaultInvalidReceipt/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/FaultInvalidReceipt.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/TracePreparation.tla"
+      ],
+      "log_sha256": "80f1c6c8e104e54786d1c327bf5ade0d9fafc56acf7b2df6da85906eae340850"
+    },
+    {
+      "name": "FaultActiveTail",
+      "module": "TracePreparation.tla",
+      "kind": "fault",
+      "expect": "violate",
+      "invariant": "OnlySealedReads",
+      "constants": {
+        "Fault": "ActiveTail",
+        "Goal": "None",
+        "Collector": "Parallel",
+        "Addressing": "Offset",
+        "MVCC": false,
+        "Capacity": 2,
+        "BadInput": false,
+        "TailInput": true
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "2",
+        "2",
+        "0"
+      ],
+      "depth": 2,
+      "violations": [
+        "OnlySealedReads"
+      ],
+      "errors": [
+        "Invariant OnlySealedReads is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation"
+      ],
+      "seconds": 0.6152000343427062,
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/FaultActiveTail/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/FaultActiveTail.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/TracePreparation.tla"
+      ],
+      "log_sha256": "ed52fc5b412c1c66ef55e93aaf8d35c53a63c88d8df31778727ad31c89dada3e"
+    },
+    {
+      "name": "FaultUseECensus",
+      "module": "TracePreparation.tla",
+      "kind": "fault",
+      "expect": "violate",
+      "invariant": "FreshF",
+      "constants": {
+        "Fault": "UseECensus",
+        "Goal": "None",
+        "Collector": "Parallel",
+        "Addressing": "Offset",
+        "MVCC": false,
+        "Capacity": 2,
+        "BadInput": false,
+        "TailInput": false
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "78412",
+        "21294",
+        "8259"
+      ],
+      "depth": 10,
+      "violations": [
+        "FreshF"
+      ],
+      "errors": [
+        "Invariant FreshF is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "FinishTrace line 74, col 16 to line 75, col 68 of module TracePreparation",
+        "PublishE line 76, col 13 to line 77, col 72 of module TracePreparation",
+        "AckE line 78, col 9 to line 79, col 45 of module TracePreparation",
+        "Commit line 83, col 11 to line 88, col 55 of module TracePreparation",
+        "CaptureF line 113, col 13 to line 118, col 68 of module TracePreparation"
+      ],
+      "seconds": 1.0666296379640698,
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/FaultUseECensus/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/FaultUseECensus.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/TracePreparation.tla"
+      ],
+      "log_sha256": "e509d52d1d1a367a20d1ae83376e857eb8880fee6f9bf91884d748d2bff747ca"
+    },
+    {
+      "name": "FaultCommitAfterCheck",
+      "module": "TracePreparation.tla",
+      "kind": "fault",
+      "expect": "violate",
+      "invariant": "FreshF",
+      "constants": {
+        "Fault": "CommitAfterCheck",
+        "Goal": "None",
+        "Collector": "Parallel",
+        "Addressing": "Offset",
+        "MVCC": false,
+        "Capacity": 2,
+        "BadInput": false,
+        "TailInput": false
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "341729",
+        "86225",
+        "32167"
+      ],
+      "depth": 13,
+      "violations": [
+        "FreshF"
+      ],
+      "errors": [
+        "Invariant FreshF is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "FinishTrace line 74, col 16 to line 75, col 68 of module TracePreparation",
+        "PublishE line 76, col 13 to line 77, col 72 of module TracePreparation",
+        "AckE line 78, col 9 to line 79, col 45 of module TracePreparation",
+        "CaptureF line 113, col 13 to line 118, col 68 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation",
+        "FinishReconcile line 138, col 20 to line 139, col 55 of module TracePreparation",
+        "Commit line 83, col 11 to line 88, col 55 of module TracePreparation"
+      ],
+      "seconds": 2.3193494379520416,
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/FaultCommitAfterCheck/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/FaultCommitAfterCheck.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/TracePreparation.tla"
+      ],
+      "log_sha256": "1b280315c50314a0c0552e1d1bbf384c7611c8da861c421856974acea5ee21c9"
+    },
+    {
+      "name": "FaultSkipAdmission",
+      "module": "TracePreparation.tla",
+      "kind": "fault",
+      "expect": "violate",
+      "invariant": "AdmissionPreserved",
+      "constants": {
+        "Fault": "SkipAdmission",
+        "Goal": "None",
+        "Collector": "Parallel",
+        "Addressing": "Offset",
+        "MVCC": false,
+        "Capacity": 2,
+        "BadInput": false,
+        "TailInput": false
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "211131",
+        "54049",
+        "20073"
+      ],
+      "depth": 12,
+      "violations": [
+        "AdmissionPreserved"
+      ],
+      "errors": [
+        "Invariant AdmissionPreserved is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "FinishTrace line 74, col 16 to line 75, col 68 of module TracePreparation",
+        "PublishE line 76, col 13 to line 77, col 72 of module TracePreparation",
+        "AckE line 78, col 9 to line 79, col 45 of module TracePreparation",
+        "ChangeSlot line 105, col 15 to line 106, col 59 of module TracePreparation",
+        "CaptureF line 113, col 13 to line 118, col 68 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation"
+      ],
+      "seconds": 1.7171451263129711,
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/FaultSkipAdmission/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/FaultSkipAdmission.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/TracePreparation.tla"
+      ],
+      "log_sha256": "f3a0e51c05a1b5882e1a2d018e09d3354f4f80778df82d9652ffe330fa07c704"
+    },
+    {
+      "name": "FaultIgnoreRoots",
+      "module": "TracePreparation.tla",
+      "kind": "fault",
+      "expect": "violate",
+      "invariant": "RootSafe",
+      "constants": {
+        "Fault": "IgnoreRoots",
+        "Goal": "None",
+        "Collector": "Parallel",
+        "Addressing": "Offset",
+        "MVCC": false,
+        "Capacity": 2,
+        "BadInput": false,
+        "TailInput": false
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "537528",
+        "136420",
+        "50267"
+      ],
+      "depth": 14,
+      "violations": [
+        "RootSafe"
+      ],
+      "errors": [
+        "Invariant RootSafe is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "FinishTrace line 74, col 16 to line 75, col 68 of module TracePreparation",
+        "PublishE line 76, col 13 to line 77, col 72 of module TracePreparation",
+        "AckE line 78, col 9 to line 79, col 45 of module TracePreparation",
+        "ExposeRoot line 100, col 15 to line 101, col 77 of module TracePreparation",
+        "CaptureF line 113, col 13 to line 118, col 68 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation",
+        "FinishReconcile line 138, col 20 to line 139, col 55 of module TracePreparation",
+        "CheckRootsAndSeal line 140, col 22 to line 146, col 51 of module TracePreparation"
+      ],
+      "seconds": 3.220955466851592,
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/FaultIgnoreRoots/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/FaultIgnoreRoots.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/TracePreparation.tla"
+      ],
+      "log_sha256": "f9e6d2e02461fe3abf3bd18bcee30240493eb9e7a44879c5098067a4ea822a87"
+    },
+    {
+      "name": "FaultEarlyRetire",
+      "module": "TracePreparation.tla",
+      "kind": "fault",
+      "expect": "violate",
+      "invariant": "RetirementAuthority",
+      "constants": {
+        "Fault": "EarlyRetire",
+        "Goal": "None",
+        "Collector": "Parallel",
+        "Addressing": "Offset",
+        "MVCC": false,
+        "Capacity": 2,
+        "BadInput": false,
+        "TailInput": false
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "341730",
+        "86226",
+        "32168"
+      ],
+      "depth": 13,
+      "violations": [
+        "RetirementAuthority"
+      ],
+      "errors": [
+        "Invariant RetirementAuthority is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "FinishTrace line 74, col 16 to line 75, col 68 of module TracePreparation",
+        "PublishE line 76, col 13 to line 77, col 72 of module TracePreparation",
+        "AckE line 78, col 9 to line 79, col 45 of module TracePreparation",
+        "CaptureF line 113, col 13 to line 118, col 68 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation",
+        "FinishReconcile line 138, col 20 to line 139, col 55 of module TracePreparation",
+        "Retire line 147, col 11 to line 149, col 54 of module TracePreparation"
+      ],
+      "seconds": 2.3182900678366423,
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/FaultEarlyRetire/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/FaultEarlyRetire.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/TracePreparation.tla"
+      ],
+      "log_sha256": "e08a8c6e5be7897c6529807c4e211a695900d4f07e692095399bc44aa04c5a42"
+    },
+    {
+      "name": "FaultUnboundedCache",
+      "module": "TracePreparation.tla",
+      "kind": "fault",
+      "expect": "violate",
+      "invariant": "CacheBound",
+      "constants": {
+        "Fault": "UnboundedCache",
+        "Goal": "None",
+        "Collector": "Parallel",
+        "Addressing": "Offset",
+        "MVCC": false,
+        "Capacity": 1,
+        "BadInput": false,
+        "TailInput": false
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "165",
+        "99",
+        "83"
+      ],
+      "depth": 4,
+      "violations": [
+        "CacheBound"
+      ],
+      "errors": [
+        "Invariant CacheBound is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation"
+      ],
+      "seconds": 0.5648033181205392,
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/FaultUnboundedCache/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/FaultUnboundedCache.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/TracePreparation.tla"
+      ],
+      "log_sha256": "03a04f56c077824af3315813ba2e6d1dfb6dceb3400b314fc2a05d840899d41e"
+    },
+    {
+      "name": "FaultRetry",
+      "module": "TracePreparation.tla",
+      "kind": "fault",
+      "expect": "violate",
+      "invariant": "RetryBound",
+      "constants": {
+        "Fault": "Retry",
+        "Goal": "None",
+        "Collector": "Parallel",
+        "Addressing": "Offset",
+        "MVCC": false,
+        "Capacity": 2,
+        "BadInput": false,
+        "TailInput": false
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "45685",
+        "13048",
+        "5718"
+      ],
+      "depth": 9,
+      "violations": [
+        "RetryBound"
+      ],
+      "errors": [
+        "Invariant RetryBound is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "FinishTrace line 74, col 16 to line 75, col 68 of module TracePreparation",
+        "PublishE line 76, col 13 to line 77, col 72 of module TracePreparation",
+        "AckE line 78, col 9 to line 79, col 45 of module TracePreparation",
+        "Retry line 166, col 10 to line 167, col 42 of module TracePreparation"
+      ],
+      "seconds": 0.8655412439256907,
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/FaultRetry/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/FaultRetry.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/TracePreparation.tla"
+      ],
+      "log_sha256": "82e89a414170fc1129be70d6b4c2fa5d0f92fd45dddd7a12129a6ae4c0e046ec"
+    },
+    {
+      "name": "FaultEarlyUnpin",
+      "module": "TracePreparation.tla",
+      "kind": "fault",
+      "expect": "violate",
+      "invariant": "SourceProtected",
+      "constants": {
+        "Fault": "EarlyUnpin",
+        "Goal": "None",
+        "Collector": "Parallel",
+        "Addressing": "Offset",
+        "MVCC": false,
+        "Capacity": 2,
+        "BadInput": false,
+        "TailInput": false
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "15",
+        "15",
+        "13"
+      ],
+      "depth": 2,
+      "violations": [
+        "SourceProtected"
+      ],
+      "errors": [
+        "Invariant SourceProtected is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "EarlyUnpin line 164, col 15 to line 165, col 49 of module TracePreparation"
+      ],
+      "seconds": 0.5649478174746037,
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/FaultEarlyUnpin/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/FaultEarlyUnpin.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/TracePreparation.tla"
+      ],
+      "log_sha256": "843e8054ef42b9923db3622b1d86c4eb2c39428d94779dcd99f429f2381a5fe3"
+    },
+    {
+      "name": "FaultUnjoined",
+      "module": "TracePreparation.tla",
+      "kind": "fault",
+      "expect": "violate",
+      "invariant": "JoinBeforeUse",
+      "constants": {
+        "Fault": "Unjoined",
+        "Goal": "None",
+        "Collector": "Parallel",
+        "Addressing": "Offset",
+        "MVCC": false,
+        "Capacity": 2,
+        "BadInput": false,
+        "TailInput": false
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "129724",
+        "34121",
+        "12727"
+      ],
+      "depth": 11,
+      "violations": [
+        "JoinBeforeUse"
+      ],
+      "errors": [
+        "Invariant JoinBeforeUse is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "FinishTrace line 74, col 16 to line 75, col 68 of module TracePreparation",
+        "PublishE line 76, col 13 to line 77, col 72 of module TracePreparation",
+        "AckE line 78, col 9 to line 79, col 45 of module TracePreparation",
+        "Unjoined line 168, col 13 to line 169, col 47 of module TracePreparation",
+        "CaptureF line 113, col 13 to line 118, col 68 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation"
+      ],
+      "seconds": 1.3663882343098521,
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/FaultUnjoined/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/FaultUnjoined.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/TracePreparation.tla"
+      ],
+      "log_sha256": "1945dc8f13f232a38fe5e269a05b64e187efb13d619763062a7defd9ffeb7db7"
+    },
+    {
+      "name": "FaultRecoverMemo",
+      "module": "TracePreparation.tla",
+      "kind": "fault",
+      "expect": "violate",
+      "invariant": "CrashDropsMemo",
+      "constants": {
+        "Fault": "RecoverMemo",
+        "Goal": "None",
+        "Collector": "Parallel",
+        "Addressing": "Offset",
+        "MVCC": false,
+        "Capacity": 2,
+        "BadInput": false,
+        "TailInput": false
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "1144",
+        "526",
+        "414"
+      ],
+      "depth": 5,
+      "violations": [
+        "CrashDropsMemo"
+      ],
+      "errors": [
+        "Invariant CrashDropsMemo is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Crash line 153, col 10 to line 157, col 53 of module TracePreparation",
+        "Recover line 158, col 12 to line 163, col 63 of module TracePreparation"
+      ],
+      "seconds": 0.6148970937356353,
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/FaultRecoverMemo/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/FaultRecoverMemo.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/TracePreparation.tla"
+      ],
+      "log_sha256": "3f5de564f613ba68d870f22a02555117869c95b276c76fbe527a4c381da2a41a"
+    },
+    {
+      "name": "WitnessFast",
+      "module": "TracePreparation.tla",
+      "kind": "witness",
+      "expect": "violate",
+      "invariant": "NotWitness",
+      "constants": {
+        "Fault": "None",
+        "Goal": "Fast",
+        "Collector": "Parallel",
+        "Addressing": "Offset",
+        "MVCC": false,
+        "Capacity": 2,
+        "BadInput": false,
+        "TailInput": false
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "538142",
+        "136713",
+        "50487"
+      ],
+      "depth": 14,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "FinishTrace line 74, col 16 to line 75, col 68 of module TracePreparation",
+        "PublishE line 76, col 13 to line 77, col 72 of module TracePreparation",
+        "AckE line 78, col 9 to line 79, col 45 of module TracePreparation",
+        "CaptureF line 113, col 13 to line 118, col 68 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation",
+        "FinishReconcile line 138, col 20 to line 139, col 55 of module TracePreparation",
+        "CheckRootsAndSeal line 140, col 22 to line 146, col 51 of module TracePreparation",
+        "Retire line 147, col 11 to line 149, col 54 of module TracePreparation"
+      ],
+      "seconds": 3.221474915742874,
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/WitnessFast/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/WitnessFast.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/TracePreparation.tla"
+      ],
+      "log_sha256": "dd1c6986edc2841587d0e511a9c38c0a688116a31f87089cad93805494881150"
+    },
+    {
+      "name": "WitnessOverlap",
+      "module": "TracePreparation.tla",
+      "kind": "witness",
+      "expect": "violate",
+      "invariant": "NotWitness",
+      "constants": {
+        "Fault": "None",
+        "Goal": "Overlap",
+        "Collector": "Parallel",
+        "Addressing": "Offset",
+        "MVCC": false,
+        "Capacity": 2,
+        "BadInput": false,
+        "TailInput": false
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "887890",
+        "234664",
+        "84446"
+      ],
+      "depth": 15,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Commit line 83, col 11 to line 88, col 55 of module TracePreparation",
+        "FinishTrace line 74, col 16 to line 75, col 68 of module TracePreparation",
+        "PublishE line 76, col 13 to line 77, col 72 of module TracePreparation",
+        "AckE line 78, col 9 to line 79, col 45 of module TracePreparation",
+        "CaptureF line 113, col 13 to line 118, col 68 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation",
+        "FinishReconcile line 138, col 20 to line 139, col 55 of module TracePreparation",
+        "CheckRootsAndSeal line 140, col 22 to line 146, col 51 of module TracePreparation",
+        "Retire line 147, col 11 to line 149, col 54 of module TracePreparation"
+      ],
+      "seconds": 4.823289497755468,
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/WitnessOverlap/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/WitnessOverlap.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/TracePreparation.tla"
+      ],
+      "log_sha256": "4d7d68c084bddb78d89fce65ee96c1b879075cb90de51b58297721ac9bf26dad"
+    },
+    {
+      "name": "WitnessUnrelatedCommit",
+      "module": "TracePreparation.tla",
+      "kind": "witness",
+      "expect": "violate",
+      "invariant": "NotWitness",
+      "constants": {
+        "Fault": "None",
+        "Goal": "UnrelatedCommit",
+        "Collector": "Parallel",
+        "Addressing": "Offset",
+        "MVCC": false,
+        "Capacity": 2,
+        "BadInput": false,
+        "TailInput": false
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "779498",
+        "198599",
+        "69562"
+      ],
+      "depth": 15,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "FinishTrace line 74, col 16 to line 75, col 68 of module TracePreparation",
+        "PublishE line 76, col 13 to line 77, col 72 of module TracePreparation",
+        "AckE line 78, col 9 to line 79, col 45 of module TracePreparation",
+        "Commit line 83, col 11 to line 88, col 55 of module TracePreparation",
+        "CaptureF line 113, col 13 to line 118, col 68 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation",
+        "FinishReconcile line 138, col 20 to line 139, col 55 of module TracePreparation",
+        "CheckRootsAndSeal line 140, col 22 to line 146, col 51 of module TracePreparation",
+        "Retire line 147, col 11 to line 149, col 54 of module TracePreparation"
+      ],
+      "seconds": 4.371080003678799,
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/WitnessUnrelatedCommit/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/WitnessUnrelatedCommit.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/TracePreparation.tla"
+      ],
+      "log_sha256": "717f859da33879eb72cb295553567319608101938012cbe6598f38b50e7b927b"
+    },
+    {
+      "name": "WitnessChangedFallback",
+      "module": "TracePreparation.tla",
+      "kind": "witness",
+      "expect": "violate",
+      "invariant": "NotWitness",
+      "constants": {
+        "Fault": "None",
+        "Goal": "ChangedFallback",
+        "Collector": "Parallel",
+        "Addressing": "Offset",
+        "MVCC": false,
+        "Capacity": 2,
+        "BadInput": false,
+        "TailInput": false
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "789631",
+        "203391",
+        "72050"
+      ],
+      "depth": 15,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "FinishTrace line 74, col 16 to line 75, col 68 of module TracePreparation",
+        "PublishE line 76, col 13 to line 77, col 72 of module TracePreparation",
+        "AckE line 78, col 9 to line 79, col 45 of module TracePreparation",
+        "Commit line 83, col 11 to line 88, col 55 of module TracePreparation",
+        "CaptureF line 113, col 13 to line 118, col 68 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation",
+        "FinishReconcile line 138, col 20 to line 139, col 55 of module TracePreparation",
+        "CheckRootsAndSeal line 140, col 22 to line 146, col 51 of module TracePreparation",
+        "Retire line 147, col 11 to line 149, col 54 of module TracePreparation"
+      ],
+      "seconds": 4.423171401023865,
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/WitnessChangedFallback/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/WitnessChangedFallback.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/TracePreparation.tla"
+      ],
+      "log_sha256": "70cdf060bbd75213e576df0a0d9ca259a88edf670156f6ba9da0124d137125e0"
+    },
+    {
+      "name": "WitnessRelocatedFallback",
+      "module": "TracePreparation.tla",
+      "kind": "witness",
+      "expect": "violate",
+      "invariant": "NotWitness",
+      "constants": {
+        "Fault": "None",
+        "Goal": "RelocatedFallback",
+        "Collector": "Parallel",
+        "Addressing": "Offset",
+        "MVCC": false,
+        "Capacity": 2,
+        "BadInput": false,
+        "TailInput": false
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "808044",
+        "211749",
+        "76510"
+      ],
+      "depth": 15,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "FinishTrace line 74, col 16 to line 75, col 68 of module TracePreparation",
+        "PublishE line 76, col 13 to line 77, col 72 of module TracePreparation",
+        "AckE line 78, col 9 to line 79, col 45 of module TracePreparation",
+        "Relocate line 89, col 13 to line 91, col 71 of module TracePreparation",
+        "CaptureF line 113, col 13 to line 118, col 68 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation",
+        "FinishReconcile line 138, col 20 to line 139, col 55 of module TracePreparation",
+        "CheckRootsAndSeal line 140, col 22 to line 146, col 51 of module TracePreparation",
+        "Retire line 147, col 11 to line 149, col 54 of module TracePreparation"
+      ],
+      "seconds": 4.472262425348163,
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/WitnessRelocatedFallback/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/WitnessRelocatedFallback.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/TracePreparation.tla"
+      ],
+      "log_sha256": "bf9a84e7392689b165c938d9e53fc2b2da4ca724950915e4c04a6cc2f2f37e7c"
+    },
+    {
+      "name": "WitnessAuthorityFallback",
+      "module": "TracePreparation.tla",
+      "kind": "witness",
+      "expect": "violate",
+      "invariant": "NotWitness",
+      "constants": {
+        "Fault": "None",
+        "Goal": "AuthorityFallback",
+        "Collector": "Parallel",
+        "Addressing": "Offset",
+        "MVCC": false,
+        "Capacity": 2,
+        "BadInput": false,
+        "TailInput": false
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "813782",
+        "214218",
+        "78057"
+      ],
+      "depth": 15,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "FinishTrace line 74, col 16 to line 75, col 68 of module TracePreparation",
+        "PublishE line 76, col 13 to line 77, col 72 of module TracePreparation",
+        "AckE line 78, col 9 to line 79, col 45 of module TracePreparation",
+        "ChangeAuthority line 96, col 20 to line 97, col 53 of module TracePreparation",
+        "CaptureF line 113, col 13 to line 118, col 68 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation",
+        "FinishReconcile line 138, col 20 to line 139, col 55 of module TracePreparation",
+        "CheckRootsAndSeal line 140, col 22 to line 146, col 51 of module TracePreparation",
+        "Retire line 147, col 11 to line 149, col 54 of module TracePreparation"
+      ],
+      "seconds": 4.521508442237973,
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/WitnessAuthorityFallback/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/WitnessAuthorityFallback.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/TracePreparation.tla"
+      ],
+      "log_sha256": "2b116a33ea8c7c591afaaee0175adc1f1be9336777be30c8b5772cf47d9f934e"
+    },
+    {
+      "name": "WitnessStoreFallback",
+      "module": "TracePreparation.tla",
+      "kind": "witness",
+      "expect": "violate",
+      "invariant": "NotWitness",
+      "constants": {
+        "Fault": "None",
+        "Goal": "StoreFallback",
+        "Collector": "Parallel",
+        "Addressing": "Offset",
+        "MVCC": false,
+        "Capacity": 2,
+        "BadInput": false,
+        "TailInput": false
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "814962",
+        "214680",
+        "78372"
+      ],
+      "depth": 15,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "FinishTrace line 74, col 16 to line 75, col 68 of module TracePreparation",
+        "PublishE line 76, col 13 to line 77, col 72 of module TracePreparation",
+        "AckE line 78, col 9 to line 79, col 45 of module TracePreparation",
+        "ChangeStore line 98, col 16 to line 99, col 45 of module TracePreparation",
+        "CaptureF line 113, col 13 to line 118, col 68 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation",
+        "FinishReconcile line 138, col 20 to line 139, col 55 of module TracePreparation",
+        "CheckRootsAndSeal line 140, col 22 to line 146, col 51 of module TracePreparation",
+        "Retire line 147, col 11 to line 149, col 54 of module TracePreparation"
+      ],
+      "seconds": 4.474771426990628,
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/WitnessStoreFallback/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/WitnessStoreFallback.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/TracePreparation.tla"
+      ],
+      "log_sha256": "a4273641976f4d438fb7c9e22e22d738bffb981d1de2ff4300072198bdaa9cc0"
+    },
+    {
+      "name": "WitnessBindingFallback",
+      "module": "TracePreparation.tla",
+      "kind": "witness",
+      "expect": "violate",
+      "invariant": "NotWitness",
+      "constants": {
+        "Fault": "None",
+        "Goal": "BindingFallback",
+        "Collector": "Parallel",
+        "Addressing": "Offset",
+        "MVCC": false,
+        "Capacity": 2,
+        "BadInput": false,
+        "TailInput": false
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "818321",
+        "215840",
+        "79191"
+      ],
+      "depth": 15,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "FinishTrace line 74, col 16 to line 75, col 68 of module TracePreparation",
+        "PublishE line 76, col 13 to line 77, col 72 of module TracePreparation",
+        "AckE line 78, col 9 to line 79, col 45 of module TracePreparation",
+        "ChangeBinding line 108, col 18 to line 109, col 49 of module TracePreparation",
+        "CaptureF line 113, col 13 to line 118, col 68 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation",
+        "FinishReconcile line 138, col 20 to line 139, col 55 of module TracePreparation",
+        "CheckRootsAndSeal line 140, col 22 to line 146, col 51 of module TracePreparation",
+        "Retire line 147, col 11 to line 149, col 54 of module TracePreparation"
+      ],
+      "seconds": 4.522208361886442,
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/WitnessBindingFallback/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/WitnessBindingFallback.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/TracePreparation.tla"
+      ],
+      "log_sha256": "b90268d303805cbd7d0ca577135b18a771e7538e5c8f5e00704f319f750b7e39"
+    },
+    {
+      "name": "WitnessDelta",
+      "module": "TracePreparation.tla",
+      "kind": "witness",
+      "expect": "violate",
+      "invariant": "NotWitness",
+      "constants": {
+        "Fault": "None",
+        "Goal": "Delta",
+        "Collector": "Parallel",
+        "Addressing": "Offset",
+        "MVCC": false,
+        "Capacity": 2,
+        "BadInput": false,
+        "TailInput": false
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "1183286",
+        "329829",
+        "119542"
+      ],
+      "depth": 16,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "FinishTrace line 74, col 16 to line 75, col 68 of module TracePreparation",
+        "PublishE line 76, col 13 to line 77, col 72 of module TracePreparation",
+        "AckE line 78, col 9 to line 79, col 45 of module TracePreparation",
+        "Commit line 83, col 11 to line 88, col 55 of module TracePreparation",
+        "CaptureF line 113, col 13 to line 118, col 68 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation",
+        "FinishReconcile line 138, col 20 to line 139, col 55 of module TracePreparation",
+        "CheckRootsAndSeal line 140, col 22 to line 146, col 51 of module TracePreparation",
+        "Retire line 147, col 11 to line 149, col 54 of module TracePreparation"
+      ],
+      "seconds": 6.273902521468699,
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/WitnessDelta/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/WitnessDelta.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/TracePreparation.tla"
+      ],
+      "log_sha256": "621fc1a94f7c8c0b7b7673a82d3365d4dffc51416e196c3d66846e5b27dd2816"
+    },
+    {
+      "name": "WitnessRootReject",
+      "module": "TracePreparation.tla",
+      "kind": "witness",
+      "expect": "violate",
+      "invariant": "NotWitness",
+      "constants": {
+        "Fault": "None",
+        "Goal": "RootReject",
+        "Collector": "Parallel",
+        "Addressing": "Offset",
+        "MVCC": false,
+        "Capacity": 2,
+        "BadInput": false,
+        "TailInput": false
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "537528",
+        "136420",
+        "50267"
+      ],
+      "depth": 14,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "FinishTrace line 74, col 16 to line 75, col 68 of module TracePreparation",
+        "PublishE line 76, col 13 to line 77, col 72 of module TracePreparation",
+        "AckE line 78, col 9 to line 79, col 45 of module TracePreparation",
+        "ExposeRoot line 100, col 15 to line 101, col 77 of module TracePreparation",
+        "CaptureF line 113, col 13 to line 118, col 68 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation",
+        "FinishReconcile line 138, col 20 to line 139, col 55 of module TracePreparation",
+        "CheckRootsAndSeal line 140, col 22 to line 146, col 51 of module TracePreparation"
+      ],
+      "seconds": 3.272904122248292,
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/WitnessRootReject/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/WitnessRootReject.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/TracePreparation.tla"
+      ],
+      "log_sha256": "ac08ebf45e8c389979ec098f1f9e8a614052aeaa946a07340213d94fd6934021"
+    },
+    {
+      "name": "WitnessCapacity",
+      "module": "TracePreparation.tla",
+      "kind": "witness",
+      "expect": "violate",
+      "invariant": "NotWitness",
+      "constants": {
+        "Fault": "None",
+        "Goal": "Capacity",
+        "Collector": "Parallel",
+        "Addressing": "Offset",
+        "MVCC": false,
+        "Capacity": 1,
+        "BadInput": false,
+        "TailInput": false
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "401795",
+        "107145",
+        "42146"
+      ],
+      "depth": 13,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "FinishTrace line 74, col 16 to line 75, col 68 of module TracePreparation",
+        "PublishE line 76, col 13 to line 77, col 72 of module TracePreparation",
+        "AckE line 78, col 9 to line 79, col 45 of module TracePreparation",
+        "CaptureF line 113, col 13 to line 118, col 68 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation",
+        "FinishReconcile line 138, col 20 to line 139, col 55 of module TracePreparation",
+        "CheckRootsAndSeal line 140, col 22 to line 146, col 51 of module TracePreparation",
+        "Retire line 147, col 11 to line 149, col 54 of module TracePreparation"
+      ],
+      "seconds": 2.5686254780739546,
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/WitnessCapacity/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/WitnessCapacity.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/TracePreparation.tla"
+      ],
+      "log_sha256": "c82bbce2fc31697891d3dc86378516e4168c809e80db5f92b17dc7d9f644b908"
+    },
+    {
+      "name": "WitnessDisabled",
+      "module": "TracePreparation.tla",
+      "kind": "witness",
+      "expect": "violate",
+      "invariant": "NotWitness",
+      "constants": {
+        "Fault": "None",
+        "Goal": "Disabled",
+        "Collector": "Parallel",
+        "Addressing": "Offset",
+        "MVCC": false,
+        "Capacity": 0,
+        "BadInput": false,
+        "TailInput": false
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "287065",
+        "81789",
+        "34074"
+      ],
+      "depth": 12,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "FinishTrace line 74, col 16 to line 75, col 68 of module TracePreparation",
+        "PublishE line 76, col 13 to line 77, col 72 of module TracePreparation",
+        "AckE line 78, col 9 to line 79, col 45 of module TracePreparation",
+        "CaptureF line 113, col 13 to line 118, col 68 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation",
+        "FinishReconcile line 138, col 20 to line 139, col 55 of module TracePreparation",
+        "CheckRootsAndSeal line 140, col 22 to line 146, col 51 of module TracePreparation",
+        "Retire line 147, col 11 to line 149, col 54 of module TracePreparation"
+      ],
+      "seconds": 2.0718069095164537,
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/WitnessDisabled/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/WitnessDisabled.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/TracePreparation.tla"
+      ],
+      "log_sha256": "00884633fb974a6be17bb4eb51a29610cbf06b43ab9522671ad44fffb459e3dd"
+    },
+    {
+      "name": "WitnessPrepError",
+      "module": "TracePreparation.tla",
+      "kind": "witness",
+      "expect": "violate",
+      "invariant": "NotWitness",
+      "constants": {
+        "Fault": "None",
+        "Goal": "PrepError",
+        "Collector": "Parallel",
+        "Addressing": "Offset",
+        "MVCC": false,
+        "Capacity": 2,
+        "BadInput": true,
+        "TailInput": false
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "129371",
+        "33981",
+        "12605"
+      ],
+      "depth": 11,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "FinishTrace line 74, col 16 to line 75, col 68 of module TracePreparation",
+        "PublishE line 76, col 13 to line 77, col 72 of module TracePreparation",
+        "AckE line 78, col 9 to line 79, col 45 of module TracePreparation",
+        "CaptureF line 113, col 13 to line 118, col 68 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation"
+      ],
+      "seconds": 2.5376887936145067,
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/WitnessPrepError/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/WitnessPrepError.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/TracePreparation.tla"
+      ],
+      "log_sha256": "314d84000d42bc30db876229c5c6a5e270100aa37b447d165ccdb9fbc67012f6"
+    },
+    {
+      "name": "WitnessLostAck",
+      "module": "TracePreparation.tla",
+      "kind": "witness",
+      "expect": "violate",
+      "invariant": "NotWitness",
+      "constants": {
+        "Fault": "None",
+        "Goal": "LostAck",
+        "Collector": "Parallel",
+        "Addressing": "Offset",
+        "MVCC": false,
+        "Capacity": 2,
+        "BadInput": false,
+        "TailInput": false
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "839360",
+        "222099",
+        "80833"
+      ],
+      "depth": 15,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "FinishTrace line 74, col 16 to line 75, col 68 of module TracePreparation",
+        "PublishE line 76, col 13 to line 77, col 72 of module TracePreparation",
+        "Crash line 153, col 10 to line 157, col 53 of module TracePreparation",
+        "Recover line 158, col 12 to line 163, col 63 of module TracePreparation",
+        "CaptureF line 113, col 13 to line 118, col 68 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation",
+        "FinishReconcile line 138, col 20 to line 139, col 55 of module TracePreparation",
+        "CheckRootsAndSeal line 140, col 22 to line 146, col 51 of module TracePreparation",
+        "Retire line 147, col 11 to line 149, col 54 of module TracePreparation"
+      ],
+      "seconds": 7.89066103566438,
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/WitnessLostAck/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/WitnessLostAck.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/TracePreparation.tla"
+      ],
+      "log_sha256": "750be9cb3df043694715283d60a32cc837f620f97093a0ee9b57269282f44274"
+    },
+    {
+      "name": "WitnessCrashBeforeJoin",
+      "module": "TracePreparation.tla",
+      "kind": "witness",
+      "expect": "violate",
+      "invariant": "NotWitness",
+      "constants": {
+        "Fault": "None",
+        "Goal": "CrashBeforeJoin",
+        "Collector": "Parallel",
+        "Addressing": "Offset",
+        "MVCC": false,
+        "Capacity": 2,
+        "BadInput": false,
+        "TailInput": false
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "768195",
+        "193059",
+        "66721"
+      ],
+      "depth": 14,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Crash line 153, col 10 to line 157, col 53 of module TracePreparation",
+        "Recover line 158, col 12 to line 163, col 63 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "FinishTrace line 74, col 16 to line 75, col 68 of module TracePreparation",
+        "PublishE line 76, col 13 to line 77, col 72 of module TracePreparation",
+        "AckE line 78, col 9 to line 79, col 45 of module TracePreparation",
+        "CaptureF line 113, col 13 to line 118, col 68 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation",
+        "FinishReconcile line 138, col 20 to line 139, col 55 of module TracePreparation",
+        "CheckRootsAndSeal line 140, col 22 to line 146, col 51 of module TracePreparation",
+        "Retire line 147, col 11 to line 149, col 54 of module TracePreparation"
+      ],
+      "seconds": 5.585814720019698,
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/WitnessCrashBeforeJoin/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/WitnessCrashBeforeJoin.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/TracePreparation.tla"
+      ],
+      "log_sha256": "24aca0e56b1808e4a2b23755d66b82fd4903f9aafbbd991ac5519f8066b5cdfd"
+    },
+    {
+      "name": "WitnessRecoveredRetire",
+      "module": "TracePreparation.tla",
+      "kind": "witness",
+      "expect": "violate",
+      "invariant": "NotWitness",
+      "constants": {
+        "Fault": "None",
+        "Goal": "RecoveredRetire",
+        "Collector": "Parallel",
+        "Addressing": "Offset",
+        "MVCC": false,
+        "Capacity": 2,
+        "BadInput": false,
+        "TailInput": false
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "768195",
+        "193059",
+        "66721"
+      ],
+      "depth": 14,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Crash line 153, col 10 to line 157, col 53 of module TracePreparation",
+        "Recover line 158, col 12 to line 163, col 63 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "FinishTrace line 74, col 16 to line 75, col 68 of module TracePreparation",
+        "PublishE line 76, col 13 to line 77, col 72 of module TracePreparation",
+        "AckE line 78, col 9 to line 79, col 45 of module TracePreparation",
+        "CaptureF line 113, col 13 to line 118, col 68 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation",
+        "FinishReconcile line 138, col 20 to line 139, col 55 of module TracePreparation",
+        "CheckRootsAndSeal line 140, col 22 to line 146, col 51 of module TracePreparation",
+        "Retire line 147, col 11 to line 149, col 54 of module TracePreparation"
+      ],
+      "seconds": 4.372089854441583,
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/WitnessRecoveredRetire/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/WitnessRecoveredRetire.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/TracePreparation.tla"
+      ],
+      "log_sha256": "8a046de5260ca202e1f3f4dedf2e9c2dbb8c5894626b547cf62245931c17766a"
+    },
+    {
+      "name": "WitnessTailFallback",
+      "module": "TracePreparation.tla",
+      "kind": "witness",
+      "expect": "violate",
+      "invariant": "NotWitness",
+      "constants": {
+        "Fault": "None",
+        "Goal": "TailFallback",
+        "Collector": "Parallel",
+        "Addressing": "Offset",
+        "MVCC": false,
+        "Capacity": 2,
+        "BadInput": false,
+        "TailInput": true
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "973684",
+        "254177",
+        "100254"
+      ],
+      "depth": 14,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "FinishTrace line 74, col 16 to line 75, col 68 of module TracePreparation",
+        "PublishE line 76, col 13 to line 77, col 72 of module TracePreparation",
+        "AckE line 78, col 9 to line 79, col 45 of module TracePreparation",
+        "AppendTail line 110, col 15 to line 111, col 51 of module TracePreparation",
+        "CaptureF line 113, col 13 to line 118, col 68 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation",
+        "FinishReconcile line 138, col 20 to line 139, col 55 of module TracePreparation",
+        "CheckRootsAndSeal line 140, col 22 to line 146, col 51 of module TracePreparation",
+        "Retire line 147, col 11 to line 149, col 54 of module TracePreparation"
+      ],
+      "seconds": 5.221687945537269,
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/WitnessTailFallback/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/WitnessTailFallback.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/TracePreparation.tla"
+      ],
+      "log_sha256": "4fbf191c2569b2b8262d85957f220f923e19120d9fede13ffb678e5e385c8c3a"
+    },
+    {
+      "name": "FaultIgnoreMapping",
+      "module": "TracePreparation.tla",
+      "kind": "fault",
+      "expect": "violate",
+      "invariant": "ExactReceipt",
+      "constants": {
+        "Fault": "IgnoreMapping",
+        "Goal": "None",
+        "Collector": "Parallel",
+        "Addressing": "Offset",
+        "MVCC": false,
+        "Capacity": 2,
+        "BadInput": false,
+        "TailInput": false
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "211112",
+        "54042",
+        "20071"
+      ],
+      "depth": 12,
+      "violations": [
+        "ExactReceipt"
+      ],
+      "errors": [
+        "Invariant ExactReceipt is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "FinishTrace line 74, col 16 to line 75, col 68 of module TracePreparation",
+        "PublishE line 76, col 13 to line 77, col 72 of module TracePreparation",
+        "AckE line 78, col 9 to line 79, col 45 of module TracePreparation",
+        "ChangeMapping line 103, col 18 to line 104, col 82 of module TracePreparation",
+        "CaptureF line 113, col 13 to line 118, col 68 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation"
+      ],
+      "seconds": 1.7174805961549282,
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/FaultIgnoreMapping/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/FaultIgnoreMapping.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/TracePreparation.tla"
+      ],
+      "log_sha256": "cd66778d38c7b8b84579ca5be50db7bc0eb091dbf3cf22dff769ba10ecaec033"
+    },
+    {
+      "name": "WitnessAdmissionReject",
+      "module": "TracePreparation.tla",
+      "kind": "witness",
+      "expect": "violate",
+      "invariant": "NotWitness",
+      "constants": {
+        "Fault": "None",
+        "Goal": "AdmissionReject",
+        "Collector": "Parallel",
+        "Addressing": "Offset",
+        "MVCC": false,
+        "Capacity": 2,
+        "BadInput": false,
+        "TailInput": false
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "211131",
+        "54049",
+        "20073"
+      ],
+      "depth": 12,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "FinishTrace line 74, col 16 to line 75, col 68 of module TracePreparation",
+        "PublishE line 76, col 13 to line 77, col 72 of module TracePreparation",
+        "AckE line 78, col 9 to line 79, col 45 of module TracePreparation",
+        "ChangeSlot line 105, col 15 to line 106, col 59 of module TracePreparation",
+        "CaptureF line 113, col 13 to line 118, col 68 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation"
+      ],
+      "seconds": 1.7169874059036374,
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/WitnessAdmissionReject/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/WitnessAdmissionReject.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/TracePreparation.tla"
+      ],
+      "log_sha256": "47267fe11fc4e441334135c98063fe519e567599098b48a19512f7b3f3d9b4de"
+    },
+    {
+      "name": "WitnessMappingFallback",
+      "module": "TracePreparation.tla",
+      "kind": "witness",
+      "expect": "violate",
+      "invariant": "NotWitness",
+      "constants": {
+        "Fault": "None",
+        "Goal": "MappingFallback",
+        "Collector": "Parallel",
+        "Addressing": "Offset",
+        "MVCC": false,
+        "Capacity": 2,
+        "BadInput": false,
+        "TailInput": false
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "816917",
+        "215400",
+        "78883"
+      ],
+      "depth": 15,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "FinishTrace line 74, col 16 to line 75, col 68 of module TracePreparation",
+        "PublishE line 76, col 13 to line 77, col 72 of module TracePreparation",
+        "AckE line 78, col 9 to line 79, col 45 of module TracePreparation",
+        "ChangeMapping line 103, col 18 to line 104, col 82 of module TracePreparation",
+        "CaptureF line 113, col 13 to line 118, col 68 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation",
+        "FinishReconcile line 138, col 20 to line 139, col 55 of module TracePreparation",
+        "CheckRootsAndSeal line 140, col 22 to line 146, col 51 of module TracePreparation",
+        "Retire line 147, col 11 to line 149, col 54 of module TracePreparation"
+      ],
+      "seconds": 4.627527575008571,
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/WitnessMappingFallback/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/WitnessMappingFallback.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/TracePreparation.tla"
+      ],
+      "log_sha256": "dde00a0f81aaef055a2e13646e7b58964d380e6d520554325a0ae34d88756b97"
+    },
+    {
+      "name": "WitnessSupersededError",
+      "module": "TracePreparation.tla",
+      "kind": "witness",
+      "expect": "violate",
+      "invariant": "NotWitness",
+      "constants": {
+        "Fault": "None",
+        "Goal": "SupersededError",
+        "Collector": "Parallel",
+        "Addressing": "Offset",
+        "MVCC": false,
+        "Capacity": 2,
+        "BadInput": true,
+        "TailInput": false
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "797602",
+        "206845",
+        "73709"
+      ],
+      "depth": 15,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "Prepare line 52, col 12 to line 73, col 71 of module TracePreparation",
+        "FinishTrace line 74, col 16 to line 75, col 68 of module TracePreparation",
+        "PublishE line 76, col 13 to line 77, col 72 of module TracePreparation",
+        "AckE line 78, col 9 to line 79, col 45 of module TracePreparation",
+        "Commit line 83, col 11 to line 88, col 55 of module TracePreparation",
+        "CaptureF line 113, col 13 to line 118, col 68 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation",
+        "Reconcile line 119, col 14 to line 137, col 69 of module TracePreparation",
+        "FinishReconcile line 138, col 20 to line 139, col 55 of module TracePreparation",
+        "CheckRootsAndSeal line 140, col 22 to line 146, col 51 of module TracePreparation",
+        "Retire line 147, col 11 to line 149, col 54 of module TracePreparation"
+      ],
+      "seconds": 4.471122585237026,
+      "command": [
+        "java",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/WitnessSupersededError/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/WitnessSupersededError.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/prepared-maintenance/trace-preparation/rehearsal-2/inputs/TracePreparation.tla"
+      ],
+      "log_sha256": "5a7c4b9c5d743c8fc90db87bde84d8581f309fda85957375223adb4916f17758"
+    }
+  ]
+}

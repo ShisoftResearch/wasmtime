@@ -1,0 +1,8 @@
+{
+  "audited_baseline": "e835cc015d3497d74ea9277fc4dbf9926f84df01",
+  "tlc_run_observed_head": "2ed0c13d2a52998f804a88dac6fe9d530154308b",
+  "latest_observed_head": "9e2d9fab4b9f1eced8f27220b6c36b12a00c37ea",
+  "observed_utc": "2026-11-11T01:10:41.181076+00:00",
+  "note": "Shared worktree advanced externally during this model-only task. This task edited only this new model folder and made no commits. Native source hashes distinguish the audited baseline from later observed working content. Other profiling/fence work is outside this model.",
+  "final_observed_head": "9e2d9fab4b9f1eced8f27220b6c36b12a00c37ea"
+}

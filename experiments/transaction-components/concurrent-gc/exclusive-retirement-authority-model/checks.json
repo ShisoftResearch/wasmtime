@@ -1,0 +1,338 @@
+[
+  {
+    "name": "SafeFull",
+    "module": "RetirementAuthority.tla",
+    "expect": "pass",
+    "invariant": "Safety"
+  },
+  {
+    "name": "SafeHead",
+    "module": "RetirementAuthority.tla",
+    "expect": "pass",
+    "invariant": "Safety"
+  },
+  {
+    "name": "SafeCached",
+    "module": "RetirementAuthority.tla",
+    "expect": "pass",
+    "invariant": "Safety"
+  },
+  {
+    "name": "SafeCached3",
+    "module": "RetirementAuthority.tla",
+    "expect": "pass",
+    "invariant": "Safety"
+  },
+  {
+    "name": "SafeLegacyCleanPrimary",
+    "module": "RetirementAuthority.tla",
+    "expect": "pass",
+    "invariant": "Safety"
+  },
+  {
+    "name": "FaultHeadCarrier",
+    "module": "RetirementAuthority.tla",
+    "expect": "violate",
+    "invariant": "Safety"
+  },
+  {
+    "name": "FaultHeadNewHead",
+    "module": "RetirementAuthority.tla",
+    "expect": "violate",
+    "invariant": "Safety"
+  },
+  {
+    "name": "FaultCachedCarrier",
+    "module": "RetirementAuthority.tla",
+    "expect": "violate",
+    "invariant": "Safety"
+  },
+  {
+    "name": "FaultCachedNewHead",
+    "module": "RetirementAuthority.tla",
+    "expect": "violate",
+    "invariant": "Safety"
+  },
+  {
+    "name": "FaultCachedSeal",
+    "module": "RetirementAuthority.tla",
+    "expect": "violate",
+    "invariant": "Safety"
+  },
+  {
+    "name": "FaultCachedEnvelope",
+    "module": "RetirementAuthority.tla",
+    "expect": "violate",
+    "invariant": "Safety"
+  },
+  {
+    "name": "FaultHeadInventory",
+    "module": "RetirementAuthority.tla",
+    "expect": "violate",
+    "invariant": "SemanticAgreement"
+  },
+  {
+    "name": "FaultCachedInventory",
+    "module": "RetirementAuthority.tla",
+    "expect": "violate",
+    "invariant": "SemanticAgreement"
+  },
+  {
+    "name": "FaultLegacyPendingPrimary",
+    "module": "RetirementAuthority.tla",
+    "expect": "violate",
+    "invariant": "Safety"
+  },
+  {
+    "name": "FaultCarrierLog",
+    "module": "RetirementAuthority.tla",
+    "expect": "violate",
+    "invariant": "Safety"
+  },
+  {
+    "name": "FaultCarrierBody",
+    "module": "RetirementAuthority.tla",
+    "expect": "violate",
+    "invariant": "Safety"
+  },
+  {
+    "name": "FaultSealLog",
+    "module": "RetirementAuthority.tla",
+    "expect": "violate",
+    "invariant": "Safety"
+  },
+  {
+    "name": "FaultSealBody",
+    "module": "RetirementAuthority.tla",
+    "expect": "violate",
+    "invariant": "Safety"
+  },
+  {
+    "name": "FaultCopy",
+    "module": "RetirementAuthority.tla",
+    "expect": "violate",
+    "invariant": "Safety"
+  },
+  {
+    "name": "FaultResident",
+    "module": "RetirementAuthority.tla",
+    "expect": "violate",
+    "invariant": "Safety"
+  },
+  {
+    "name": "FaultUncovered",
+    "module": "RetirementAuthority.tla",
+    "expect": "violate",
+    "invariant": "Safety"
+  },
+  {
+    "name": "FaultBodyFirst",
+    "module": "RetirementAuthority.tla",
+    "expect": "violate",
+    "invariant": "Safety"
+  },
+  {
+    "name": "FaultSwapToken",
+    "module": "RetirementAuthority.tla",
+    "expect": "violate",
+    "invariant": "Safety"
+  },
+  {
+    "name": "FaultAdvanceOnError",
+    "module": "RetirementAuthority.tla",
+    "expect": "violate",
+    "invariant": "Safety"
+  },
+  {
+    "name": "FaultTornInventory",
+    "module": "RetirementAuthority.tla",
+    "expect": "violate",
+    "invariant": "Safety"
+  },
+  {
+    "name": "FaultSkipFence",
+    "module": "RetirementAuthority.tla",
+    "expect": "violate",
+    "invariant": "Safety"
+  },
+  {
+    "name": "FaultGap",
+    "module": "RetirementAuthority.tla",
+    "expect": "violate",
+    "invariant": "Safety"
+  },
+  {
+    "name": "FaultCrashReuse",
+    "module": "RetirementAuthority.tla",
+    "expect": "violate",
+    "invariant": "Safety"
+  },
+  {
+    "name": "FaultBacking",
+    "module": "RetirementAuthority.tla",
+    "expect": "violate",
+    "invariant": "Safety"
+  },
+  {
+    "name": "FaultPermit",
+    "module": "RetirementAuthority.tla",
+    "expect": "violate",
+    "invariant": "Safety"
+  },
+  {
+    "name": "FaultSession",
+    "module": "RetirementAuthority.tla",
+    "expect": "violate",
+    "invariant": "Safety"
+  },
+  {
+    "name": "FaultOwner",
+    "module": "RetirementAuthority.tla",
+    "expect": "violate",
+    "invariant": "Safety"
+  },
+  {
+    "name": "FaultGeneration",
+    "module": "RetirementAuthority.tla",
+    "expect": "violate",
+    "invariant": "Safety"
+  },
+  {
+    "name": "FaultLease",
+    "module": "RetirementAuthority.tla",
+    "expect": "violate",
+    "invariant": "Safety"
+  },
+  {
+    "name": "WitnessComplete",
+    "module": "RetirementAuthority.tla",
+    "expect": "violate",
+    "invariant": "NoCompletion"
+  },
+  {
+    "name": "WitnessRetry",
+    "module": "RetirementAuthority.tla",
+    "expect": "violate",
+    "invariant": "NoRetry"
+  },
+  {
+    "name": "WitnessTornRetry",
+    "module": "RetirementAuthority.tla",
+    "expect": "violate",
+    "invariant": "NoTornRetry"
+  },
+  {
+    "name": "WitnessUniformRetry",
+    "module": "RetirementAuthority.tla",
+    "expect": "violate",
+    "invariant": "NoUniformRetry"
+  },
+  {
+    "name": "WitnessPendingRefusal",
+    "module": "RetirementAuthority.tla",
+    "expect": "violate",
+    "invariant": "NoPendingRefusal"
+  },
+  {
+    "name": "WitnessLostAckRetry",
+    "module": "RetirementAuthority.tla",
+    "expect": "violate",
+    "invariant": "NoLostAckRetry"
+  },
+  {
+    "name": "WitnessLeaseProgress",
+    "module": "RetirementAuthority.tla",
+    "expect": "violate",
+    "invariant": "NoLeaseProgress"
+  },
+  {
+    "name": "WitnessTailProgress",
+    "module": "RetirementAuthority.tla",
+    "expect": "violate",
+    "invariant": "NoTailProgress"
+  },
+  {
+    "name": "WitnessTornReject",
+    "module": "RetirementAuthority.tla",
+    "expect": "violate",
+    "invariant": "NoTornReject"
+  },
+  {
+    "name": "WitnessFreshRecovery",
+    "module": "RetirementAuthority.tla",
+    "expect": "violate",
+    "invariant": "NoFreshRecovery"
+  },
+  {
+    "name": "WitnessQuarantine",
+    "module": "RetirementAuthority.tla",
+    "expect": "violate",
+    "invariant": "NoQuarantine"
+  },
+  {
+    "name": "WitnessRegistryFailure",
+    "module": "RetirementAuthority.tla",
+    "expect": "violate",
+    "invariant": "NoRegistryFailure"
+  },
+  {
+    "name": "WitnessZeroBudget",
+    "module": "RetirementAuthority.tla",
+    "expect": "violate",
+    "invariant": "NoZeroPoll"
+  },
+  {
+    "name": "WitnessHarmlessProgress",
+    "module": "RetirementAuthority.tla",
+    "expect": "violate",
+    "invariant": "NoHarmlessProgress"
+  },
+  {
+    "name": "WitnessTwoErrors",
+    "module": "RetirementAuthority.tla",
+    "expect": "violate",
+    "invariant": "NoTwoErrors"
+  },
+  {
+    "name": "SafePreparation2",
+    "module": "PreparationInventory.tla",
+    "expect": "pass",
+    "invariant": "Equivalent"
+  },
+  {
+    "name": "SafePreparation3",
+    "module": "PreparationInventory.tla",
+    "expect": "pass",
+    "invariant": "Equivalent"
+  },
+  {
+    "name": "FaultPreparationWriteBetween",
+    "module": "PreparationInventory.tla",
+    "expect": "violate",
+    "invariant": "Equivalent"
+  },
+  {
+    "name": "FaultPreparationWrongScope",
+    "module": "PreparationInventory.tla",
+    "expect": "violate",
+    "invariant": "Equivalent"
+  },
+  {
+    "name": "FaultPreparationLogOnly",
+    "module": "PreparationInventory.tla",
+    "expect": "violate",
+    "invariant": "Equivalent"
+  },
+  {
+    "name": "WitnessPreparationReuse",
+    "module": "PreparationInventory.tla",
+    "expect": "violate",
+    "invariant": "NoUsefulReuse"
+  },
+  {
+    "name": "WitnessPreparationReject",
+    "module": "PreparationInventory.tla",
+    "expect": "violate",
+    "invariant": "NoInitialReject"
+  }
+]

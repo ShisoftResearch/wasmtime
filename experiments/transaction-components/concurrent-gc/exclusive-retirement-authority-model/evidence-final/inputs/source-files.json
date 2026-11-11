@@ -1,0 +1,20 @@
+[
+  "crates/wasmtime/src/runtime/transaction/persist/control_retirement.rs",
+  "crates/wasmtime/src/runtime/transaction/persist/control_publication.rs",
+  "crates/wasmtime/src/runtime/transaction/persist_region_set.rs",
+  "crates/wasmtime/src/runtime/transaction/region_runtime.rs",
+  "crates/wasmtime/src/runtime/transaction/region_runtime/source_leases.rs",
+  "crates/wasmtime/src/runtime/transaction/state/direct_moving_gc.rs",
+  "crates/wasmtime/src/runtime/transaction/state.rs",
+  "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs",
+  "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/control_retirement.rs",
+  "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/append_policy.rs",
+  "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/append_policy/capture.rs",
+  "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control.rs",
+  "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/semantic.rs",
+  "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/semantic/v4.rs",
+  "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control_activation/retirement_dependencies.rs",
+  "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/control/inventory.rs",
+  "crates/wasmtime/src/runtime/transaction/persist/gc_copy.rs",
+  "crates/wasmtime/src/runtime/transaction/persist.rs"
+]

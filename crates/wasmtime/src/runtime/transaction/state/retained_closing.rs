@@ -56,6 +56,17 @@ pub(super) struct RetainedClosing {
     frontier_ref: Option<GcPageRef>,
     flush_pending: bool,
     before_seal: Option<GcPageRef>,
+    #[cfg(test)]
+    reconciliation_timing: ReconciliationTiming,
+}
+
+#[cfg(test)]
+#[derive(Clone, Copy, Debug, Default, serde::Serialize)]
+pub(in crate::runtime::transaction) struct ReconciliationTiming {
+    objects: u64,
+    materialize_nanos: u128,
+    reconcile_nanos: u128,
+    install_nanos: u128,
 }
 
 impl core::fmt::Debug for RetainedClosing {
@@ -178,6 +189,8 @@ impl RetainedClosing {
             frontier_ref: None,
             flush_pending: false,
             before_seal: None,
+            #[cfg(test)]
+            reconciliation_timing: ReconciliationTiming::default(),
         })
     }
 
@@ -290,6 +303,19 @@ impl RetainedClosing {
 }
 
 impl TransactionState {
+    #[cfg(test)]
+    pub(in crate::runtime::transaction) fn gc_reconciliation_timing_for_test(
+        &self,
+    ) -> Option<ReconciliationTiming> {
+        Some(
+            self.paged_gc
+                .as_ref()?
+                .closing
+                .as_ref()?
+                .reconciliation_timing,
+        )
+    }
+
     /// Return true only after the Keep union and exact F context are durably
     /// published and their flush has drained. Caller keeps admission/retirement
     /// fenced across false returns and performs no cleanup before true.
@@ -389,6 +415,8 @@ impl TransactionState {
                     let start = Instant::now();
                     let reconciled: Result<()> = (|| {
                         let winner = closing.inventory.materialize(object)?;
+                        #[cfg(test)]
+                        let materialized = Instant::now();
                         let runtime = self
                             .shared_region_runtime
                             .as_ref()
@@ -403,7 +431,19 @@ impl TransactionState {
                             entry.record_version == winner.version,
                             "current directory advanced beyond captured F version"
                         );
+                        #[cfg(test)]
+                        let installed_at = Instant::now();
                         objects.install_persistent_object_directory_entry(entry)?;
+                        #[cfg(test)]
+                        {
+                            let timing = &mut closing.reconciliation_timing;
+                            timing.objects += 1;
+                            timing.materialize_nanos +=
+                                materialized.duration_since(start).as_nanos();
+                            timing.reconcile_nanos +=
+                                installed_at.duration_since(materialized).as_nanos();
+                            timing.install_nanos += installed_at.elapsed().as_nanos();
+                        }
                         Ok(())
                     })();
                     charge_sync(report, start);
