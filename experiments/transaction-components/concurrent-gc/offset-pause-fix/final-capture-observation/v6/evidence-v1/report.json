@@ -1,0 +1,430 @@
+{
+  "matched": true,
+  "frozen_inputs_unchanged": true,
+  "checks": [
+    {
+      "name": "safe-file-key",
+      "module": "PinnedFileKey.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "274",
+        "130",
+        "0"
+      ],
+      "depth": 9,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.5648130513727665,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-file-key-model-v6-v1/safe-file-key/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-context-bootstrap-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-file-key-model-v6-v1/safe-file-key/states",
+        "-config",
+        "/tmp/gc-capture-file-key-model-v6-v1/inputs/safe-file-key.cfg",
+        "/tmp/gc-capture-file-key-model-v6-v1/inputs/PinnedFileKey.tla"
+      ],
+      "log_sha256": "c61dda8625ba3a02edd5f2ede5e249f7d3cf8894f796b51ca560f7724cfb9bec"
+    },
+    {
+      "name": "fault-BareKey",
+      "module": "PinnedFileKey.tla",
+      "expect": "counterexample",
+      "invariant": "IdentityAndRange",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "18",
+        "14",
+        "10"
+      ],
+      "depth": 3,
+      "violations": [
+        "IdentityAndRange"
+      ],
+      "errors": [
+        "Invariant IdentityAndRange is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Close line 15, col 10 to line 16, col 28 of module PinnedFileKey",
+        "Query line 32, col 10 to line 34, col 43 of module PinnedFileKey"
+      ],
+      "seconds": 0.5647451123222709,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-file-key-model-v6-v1/fault-BareKey/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-context-bootstrap-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-file-key-model-v6-v1/fault-BareKey/states",
+        "-config",
+        "/tmp/gc-capture-file-key-model-v6-v1/inputs/fault-BareKey.cfg",
+        "/tmp/gc-capture-file-key-model-v6-v1/inputs/PinnedFileKey.tla"
+      ],
+      "log_sha256": "474e94b88fffd0296955787aa34894a7b93c9d699b1f31bfbf60118480407f23"
+    },
+    {
+      "name": "fault-ReplaceDescriptor",
+      "module": "PinnedFileKey.tla",
+      "expect": "counterexample",
+      "invariant": "IdentityAndRange",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "33",
+        "23",
+        "16"
+      ],
+      "depth": 3,
+      "violations": [
+        "IdentityAndRange"
+      ],
+      "errors": [
+        "Invariant IdentityAndRange is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "ReplaceDescriptor line 28, col 22 to line 29, col 52 of module PinnedFileKey",
+        "Query line 32, col 10 to line 34, col 43 of module PinnedFileKey"
+      ],
+      "seconds": 0.5646361717954278,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-file-key-model-v6-v1/fault-ReplaceDescriptor/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-context-bootstrap-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-file-key-model-v6-v1/fault-ReplaceDescriptor/states",
+        "-config",
+        "/tmp/gc-capture-file-key-model-v6-v1/inputs/fault-ReplaceDescriptor.cfg",
+        "/tmp/gc-capture-file-key-model-v6-v1/inputs/PinnedFileKey.tla"
+      ],
+      "log_sha256": "fdc4218ba96afaee79604d69f21a02069d2c32f60ff2987b12bfae7f87254d81"
+    },
+    {
+      "name": "fault-PathKey",
+      "module": "PinnedFileKey.tla",
+      "expect": "counterexample",
+      "invariant": "IdentityAndRange",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "18",
+        "14",
+        "9"
+      ],
+      "depth": 3,
+      "violations": [
+        "IdentityAndRange"
+      ],
+      "errors": [
+        "Invariant IdentityAndRange is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "ReplacePath line 17, col 16 to line 18, col 50 of module PinnedFileKey",
+        "Query line 32, col 10 to line 34, col 43 of module PinnedFileKey"
+      ],
+      "seconds": 0.5645504416897893,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-file-key-model-v6-v1/fault-PathKey/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-context-bootstrap-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-file-key-model-v6-v1/fault-PathKey/states",
+        "-config",
+        "/tmp/gc-capture-file-key-model-v6-v1/inputs/fault-PathKey.cfg",
+        "/tmp/gc-capture-file-key-model-v6-v1/inputs/PinnedFileKey.tla"
+      ],
+      "log_sha256": "9e48e4892ea3c8f377c94c13f3b3e0b23465dd058f888eac298015353faec56f"
+    },
+    {
+      "name": "fault-CacheGeometry",
+      "module": "PinnedFileKey.tla",
+      "expect": "counterexample",
+      "invariant": "IdentityAndRange",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "24",
+        "17",
+        "11"
+      ],
+      "depth": 3,
+      "violations": [
+        "IdentityAndRange"
+      ],
+      "errors": [
+        "Invariant IdentityAndRange is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Remap line 19, col 10 to line 20, col 45 of module PinnedFileKey",
+        "Range line 35, col 10 to line 39, col 54 of module PinnedFileKey"
+      ],
+      "seconds": 0.5647982126101851,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-file-key-model-v6-v1/fault-CacheGeometry/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-context-bootstrap-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-file-key-model-v6-v1/fault-CacheGeometry/states",
+        "-config",
+        "/tmp/gc-capture-file-key-model-v6-v1/inputs/fault-CacheGeometry.cfg",
+        "/tmp/gc-capture-file-key-model-v6-v1/inputs/PinnedFileKey.tla"
+      ],
+      "log_sha256": "905e654d9e00cd7f93a5b74a5ce2760de32c0ada121574484b24130feda7c23d"
+    },
+    {
+      "name": "witness-PathIndependent",
+      "module": "PinnedFileKey.tla",
+      "expect": "counterexample",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "18",
+        "14",
+        "9"
+      ],
+      "depth": 3,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "ReplacePath line 17, col 16 to line 18, col 50 of module PinnedFileKey",
+        "Query line 32, col 10 to line 34, col 43 of module PinnedFileKey"
+      ],
+      "seconds": 0.5645972425118089,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-file-key-model-v6-v1/witness-PathIndependent/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-context-bootstrap-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-file-key-model-v6-v1/witness-PathIndependent/states",
+        "-config",
+        "/tmp/gc-capture-file-key-model-v6-v1/inputs/witness-PathIndependent.cfg",
+        "/tmp/gc-capture-file-key-model-v6-v1/inputs/PinnedFileKey.tla"
+      ],
+      "log_sha256": "4867b3de61fae5ffdcf5cac7d4cb68270201357b9ff1b8ad693fde5926a78b80"
+    },
+    {
+      "name": "witness-AliasPinned",
+      "module": "PinnedFileKey.tla",
+      "expect": "counterexample",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "32",
+        "22",
+        "14"
+      ],
+      "depth": 4,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Clone line 13, col 10 to line 14, col 41 of module PinnedFileKey",
+        "Close line 15, col 10 to line 16, col 28 of module PinnedFileKey",
+        "Query line 32, col 10 to line 34, col 43 of module PinnedFileKey"
+      ],
+      "seconds": 0.5647815633565187,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-file-key-model-v6-v1/witness-AliasPinned/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-context-bootstrap-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-file-key-model-v6-v1/witness-AliasPinned/states",
+        "-config",
+        "/tmp/gc-capture-file-key-model-v6-v1/inputs/witness-AliasPinned.cfg",
+        "/tmp/gc-capture-file-key-model-v6-v1/inputs/PinnedFileKey.tla"
+      ],
+      "log_sha256": "bc3ec00d3bee843068b9706e59db99aee006614ff9467ace1d8142e2b88621d8"
+    },
+    {
+      "name": "witness-RemapRejected",
+      "module": "PinnedFileKey.tla",
+      "expect": "counterexample",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "24",
+        "17",
+        "11"
+      ],
+      "depth": 3,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Remap line 19, col 10 to line 20, col 45 of module PinnedFileKey",
+        "Range line 35, col 10 to line 39, col 54 of module PinnedFileKey"
+      ],
+      "seconds": 0.5646816836670041,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-file-key-model-v6-v1/witness-RemapRejected/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-context-bootstrap-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-file-key-model-v6-v1/witness-RemapRejected/states",
+        "-config",
+        "/tmp/gc-capture-file-key-model-v6-v1/inputs/witness-RemapRejected.cfg",
+        "/tmp/gc-capture-file-key-model-v6-v1/inputs/PinnedFileKey.tla"
+      ],
+      "log_sha256": "1b8d9aa2a613c2cd81524902bd371eb4b27f7d1c1dceff465d1d5c1a8246c64d"
+    },
+    {
+      "name": "witness-FreshABA",
+      "module": "PinnedFileKey.tla",
+      "expect": "counterexample",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "50",
+        "31",
+        "18"
+      ],
+      "depth": 4,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Close line 15, col 10 to line 16, col 28 of module PinnedFileKey",
+        "Reopen line 23, col 11 to line 25, col 63 of module PinnedFileKey",
+        "Query line 32, col 10 to line 34, col 43 of module PinnedFileKey"
+      ],
+      "seconds": 0.5645602019503713,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-file-key-model-v6-v1/witness-FreshABA/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-context-bootstrap-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-file-key-model-v6-v1/witness-FreshABA/states",
+        "-config",
+        "/tmp/gc-capture-file-key-model-v6-v1/inputs/witness-FreshABA.cfg",
+        "/tmp/gc-capture-file-key-model-v6-v1/inputs/PinnedFileKey.tla"
+      ],
+      "log_sha256": "a6591f5d6e49dad190405fdf3addbdd96efcf9e95209bfc44ac0d1f96f5e41aa"
+    }
+  ]
+}

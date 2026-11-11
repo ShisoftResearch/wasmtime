@@ -1,0 +1,25 @@
+{
+  "inputs": {
+    "PinnedFileKey.tla": "e1b3a1192007e9c92c79aa2e8fbecf4407b24f813b4b1d3ee3e678b927a0216e",
+    "check.py": "1c5337c6a5c70547b5d70cb6177eea82207b2a05a3ae684ff24f849d9d1de973",
+    "checks.json": "f3e3605482781bc5849c14ca82c2bf8b0450a974f63e81ef5131f0b6f5548d80",
+    "fault-BareKey.cfg": "7d5154a5ead80a1885f3ddae1e7d97161f858a6788051f69e8e4ab6d350037f3",
+    "fault-CacheGeometry.cfg": "eefdc74d116a60421f0a89e1bd35b8d0fc6af12aefef8c67f08936a3047ae661",
+    "fault-PathKey.cfg": "045a8e7d9827219b16cec37ce8ffe60964a69cffdb54e586d40712783452d9ad",
+    "fault-ReplaceDescriptor.cfg": "ab4161705d91a2082dc7582082b8a1e01b0ae8cd7ad0b3b586f53c21ac8698c0",
+    "safe-file-key.cfg": "d516a1c7f4d8a90dd74a4d0a65e7a39ac54d4d0af70855e792cd15775a146752",
+    "witness-AliasPinned.cfg": "573fbd843cfed0c28e76d12abd11d3089500a53e6b9a651b506cffc9eea9d8ec",
+    "witness-FreshABA.cfg": "f9fc3ad588a177db6cd5ab0cdbf52a3a14d5ef876302562b83f76558d7ed9c43",
+    "witness-PathIndependent.cfg": "3851ff8cd5da9066d54bb86939954e43223526aad5615611b91ce26461d02f96",
+    "witness-RemapRejected.cfg": "f48948fe2672c61289d8d2410343ff5d6b37f03f1386ac885c3934df51057564"
+  },
+  "jar": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-context-bootstrap-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "java": "openjdk version \"25.0.5.0.3\" 2026-10-24\nOpenJDK Runtime Environment (build 25.0.5.0.3+1-1-26.04.1-Ubuntu)\nOpenJDK 64-Bit Server VM (build 25.0.5.0.3+1-1-26.04.1-Ubuntu, mixed mode, sharing)\n",
+  "platform": "Linux-7.0.0-30-generic-x86_64-with-glibc2.43",
+  "python": "3.14.4",
+  "git_head": "3c324b17398d1cb1461f9f08a45134d07d0d3615",
+  "workers_per_case": 1,
+  "seed": 1,
+  "fingerprint_index": 0
+}

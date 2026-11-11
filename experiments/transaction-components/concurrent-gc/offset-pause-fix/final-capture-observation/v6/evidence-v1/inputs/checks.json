@@ -1,0 +1,55 @@
+[
+  {
+    "name": "safe-file-key",
+    "module": "PinnedFileKey.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "fault-BareKey",
+    "module": "PinnedFileKey.tla",
+    "expect": "counterexample",
+    "invariant": "IdentityAndRange"
+  },
+  {
+    "name": "fault-ReplaceDescriptor",
+    "module": "PinnedFileKey.tla",
+    "expect": "counterexample",
+    "invariant": "IdentityAndRange"
+  },
+  {
+    "name": "fault-PathKey",
+    "module": "PinnedFileKey.tla",
+    "expect": "counterexample",
+    "invariant": "IdentityAndRange"
+  },
+  {
+    "name": "fault-CacheGeometry",
+    "module": "PinnedFileKey.tla",
+    "expect": "counterexample",
+    "invariant": "IdentityAndRange"
+  },
+  {
+    "name": "witness-PathIndependent",
+    "module": "PinnedFileKey.tla",
+    "expect": "counterexample",
+    "invariant": "NotWitness"
+  },
+  {
+    "name": "witness-AliasPinned",
+    "module": "PinnedFileKey.tla",
+    "expect": "counterexample",
+    "invariant": "NotWitness"
+  },
+  {
+    "name": "witness-RemapRejected",
+    "module": "PinnedFileKey.tla",
+    "expect": "counterexample",
+    "invariant": "NotWitness"
+  },
+  {
+    "name": "witness-FreshABA",
+    "module": "PinnedFileKey.tla",
+    "expect": "counterexample",
+    "invariant": "NotWitness"
+  }
+]
