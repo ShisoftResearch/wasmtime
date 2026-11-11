@@ -1,0 +1,158 @@
+[
+  {
+    "name": "SafeOne",
+    "module": "PreparationRoots.tla",
+    "kind": "safe",
+    "expect": "pass",
+    "invariant": null,
+    "constants": {
+      "Budget": 1,
+      "Start": "Capture",
+      "Fault": "None",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "SafeMany",
+    "module": "PreparationRoots.tla",
+    "kind": "safe",
+    "expect": "pass",
+    "invariant": null,
+    "constants": {
+      "Budget": 3,
+      "Start": "Capture",
+      "Fault": "None",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "SafeUnbounded",
+    "module": "PreparationRoots.tla",
+    "kind": "safe",
+    "expect": "pass",
+    "invariant": null,
+    "constants": {
+      "Budget": 0,
+      "Start": "Capture",
+      "Fault": "None",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "SafeClosedFallback",
+    "module": "PreparationRoots.tla",
+    "kind": "safe",
+    "expect": "pass",
+    "invariant": null,
+    "constants": {
+      "Budget": 1,
+      "Start": "Closed",
+      "Fault": "None",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultFallthrough",
+    "module": "PreparationRoots.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "HandoffFresh",
+    "constants": {
+      "Budget": 1,
+      "Start": "Prepare",
+      "Fault": "Fallthrough",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultMissingHandoff",
+    "module": "PreparationRoots.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "HandoffFresh",
+    "constants": {
+      "Budget": 1,
+      "Start": "Gather",
+      "Fault": "MissingHandoff",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultSkipLarge",
+    "module": "PreparationRoots.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "HandoffFresh",
+    "constants": {
+      "Budget": 3,
+      "Start": "Gather",
+      "Fault": "SkipLarge",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultSkipCapture",
+    "module": "PreparationRoots.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "CaptureFresh",
+    "constants": {
+      "Budget": 1,
+      "Start": "Capture",
+      "Fault": "SkipCapture",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "WitnessOmittedPrep",
+    "module": "PreparationRoots.tla",
+    "kind": "witness",
+    "expect": "violate",
+    "invariant": "NotWitness",
+    "constants": {
+      "Budget": 1,
+      "Start": "Capture",
+      "Fault": "None",
+      "Goal": "OmittedPrep"
+    }
+  },
+  {
+    "name": "WitnessRootChange",
+    "module": "PreparationRoots.tla",
+    "kind": "witness",
+    "expect": "violate",
+    "invariant": "NotWitness",
+    "constants": {
+      "Budget": 1,
+      "Start": "Capture",
+      "Fault": "None",
+      "Goal": "RootChange"
+    }
+  },
+  {
+    "name": "WitnessLargeFresh",
+    "module": "PreparationRoots.tla",
+    "kind": "witness",
+    "expect": "violate",
+    "invariant": "NotWitness",
+    "constants": {
+      "Budget": 3,
+      "Start": "Gather",
+      "Fault": "None",
+      "Goal": "LargeFresh"
+    }
+  },
+  {
+    "name": "WitnessClosedReuse",
+    "module": "PreparationRoots.tla",
+    "kind": "witness",
+    "expect": "violate",
+    "invariant": "NotWitness",
+    "constants": {
+      "Budget": 1,
+      "Start": "Closed",
+      "Fault": "None",
+      "Goal": "ClosedReuse"
+    }
+  }
+]

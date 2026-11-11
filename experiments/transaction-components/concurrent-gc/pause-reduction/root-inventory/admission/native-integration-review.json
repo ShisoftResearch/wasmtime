@@ -1,0 +1,15 @@
+{
+  "head": "c8f69772c10b3ac07a12722aa4f80586653b1689",
+  "utc": "2026-11-11T04:25:16.764105+00:00",
+  "scope": "Read-only integrated native loop + regression audit; no Cargo/test execution. Initial-error latch/test mismatch found; parent qualification in flight.",
+  "files": {
+    "crates/wasmtime/src/runtime/transaction/state.rs": "c3379b71b539778f575904a342ae3a0cd61a74e4b3752c2470c7102ffd7cb6fd",
+    "crates/wasmtime/src/runtime/transaction/state/gc_admission_mvcc.rs": "9dd5c643c6ab8287e70799fa22fd2aa9b0a6532e17aa2a1d97c4b83a6b3068df",
+    "crates/wasmtime/src/runtime/transaction/state/gc_admission_single_version.rs": "b95085d267a8462bb328f45443cb707d9b94df7991c05842c575215206a305ae",
+    "crates/wasmtime/src/runtime/transaction/region_runtime.rs": "b7b4f28e0b1db3655aeb193a8f8be6f168d550e4e42038236189b3bbbedcfb3b",
+    "crates/wasmtime/src/runtime/transaction/persist/direct_address.rs": "dc9f984b6d74c3223a0396e7c02e9e5b6ab69a22b0ddf94aaaebdb3e4a0c1000",
+    "crates/wasmtime/src/runtime/store/gc.rs": "e834a040c7d6f6aa601180e904464b5f81a83afb3dd0b6765e0d7ef9cad0c4a6",
+    "crates/wasmtime/src/runtime/transaction/durable_gc_integration_tests/interleaved/baseline/root_source.rs": "f451b6caf6b496274b828137f7858e106b174dc0f5cc210b6488296afca43a1d",
+    "crates/wasmtime/src/runtime/transaction/durable_gc_integration_tests/interleaved/baseline.rs": "9c5fb1b41682ffa55d939e483695b810d77c183fe0bbef0b40f3c311bae38c09"
+  }
+}

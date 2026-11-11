@@ -1,0 +1,14 @@
+{
+  "head": "c8f69772c10b3ac07a12722aa4f80586653b1689",
+  "utc": "2026-11-11T04:14:09.926812+00:00",
+  "scope": "Read-only source audit before parent native success-cache edit; no native tests run by this lane.",
+  "files": {
+    "crates/wasmtime/src/runtime/transaction/state.rs": "5e4e560eb1c2b2e189e223f89555ee5bfd298b98fa1524f6f535fd468fd74745",
+    "crates/wasmtime/src/runtime/transaction/object_table.rs": "36fa45644d3b9cb4eaac62b608dc928a73918efd709979edbf1c92b13dad143a",
+    "crates/wasmtime/src/runtime/transaction/persist/direct_address.rs": "dc9f984b6d74c3223a0396e7c02e9e5b6ab69a22b0ddf94aaaebdb3e4a0c1000",
+    "crates/wasmtime/src/runtime/transaction/direct_address.rs": "940ba0b5642fc2bfe7a84b5c6cf91643c441dc80d099097df2a064496c27cb91",
+    "crates/wasmtime/src/runtime/store/gc.rs": "e834a040c7d6f6aa601180e904464b5f81a83afb3dd0b6765e0d7ef9cad0c4a6",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs": "1770b3aa5bea89ffc865dc2c92acf014aca408801d299db3f15ddc65e3718202",
+    "crates/environ/src/types.rs": "b6867e5a6eb5447b14352dd3f9049eee4a068b864557bdd617bfc714cfd3b489"
+  }
+}

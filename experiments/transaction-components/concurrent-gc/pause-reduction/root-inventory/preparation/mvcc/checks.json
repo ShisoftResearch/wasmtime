@@ -1,0 +1,249 @@
+[
+  {
+    "name": "SafeGather",
+    "module": "RetainedPreparation.tla",
+    "kind": "safe",
+    "expect": "pass",
+    "invariant": null,
+    "constants": {
+      "Budget": 1,
+      "Start": "Gather",
+      "Fault": "None",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "SafePrepare",
+    "module": "RetainedPreparation.tla",
+    "kind": "safe",
+    "expect": "pass",
+    "invariant": null,
+    "constants": {
+      "Budget": 1,
+      "Start": "Prepare",
+      "Fault": "None",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "SafeHandoff",
+    "module": "RetainedPreparation.tla",
+    "kind": "safe",
+    "expect": "pass",
+    "invariant": null,
+    "constants": {
+      "Budget": 1,
+      "Start": "Handoff",
+      "Fault": "None",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "SafeMany",
+    "module": "RetainedPreparation.tla",
+    "kind": "safe",
+    "expect": "pass",
+    "invariant": null,
+    "constants": {
+      "Budget": 3,
+      "Start": "Prepare",
+      "Fault": "None",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "SafeUnbounded",
+    "module": "RetainedPreparation.tla",
+    "kind": "safe",
+    "expect": "pass",
+    "invariant": null,
+    "constants": {
+      "Budget": 0,
+      "Start": "Prepare",
+      "Fault": "None",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "SafeFallback",
+    "module": "RetainedPreparation.tla",
+    "kind": "safe",
+    "expect": "pass",
+    "invariant": null,
+    "constants": {
+      "Budget": 1,
+      "Start": "Fallback",
+      "Fault": "None",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "SafeSnapshot",
+    "module": "RetainedPreparation.tla",
+    "kind": "safe",
+    "expect": "pass",
+    "invariant": null,
+    "constants": {
+      "Budget": 1,
+      "Start": "Snapshot",
+      "Fault": "None",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "SafePending",
+    "module": "RetainedPreparation.tla",
+    "kind": "safe",
+    "expect": "pass",
+    "invariant": null,
+    "constants": {
+      "Budget": 1,
+      "Start": "Pending",
+      "Fault": "None",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "SafeRecovery",
+    "module": "RetainedPreparation.tla",
+    "kind": "safe",
+    "expect": "pass",
+    "invariant": null,
+    "constants": {
+      "Budget": 1,
+      "Start": "Recovery",
+      "Fault": "None",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultFallthrough",
+    "module": "RetainedPreparation.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "MutableFull",
+    "constants": {
+      "Budget": 1,
+      "Start": "Prepare",
+      "Fault": "Fallthrough",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultBarrier",
+    "module": "RetainedPreparation.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "Fenced",
+    "constants": {
+      "Budget": 1,
+      "Start": "Snapshot",
+      "Fault": "DropBarrier",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultHandoffSkip",
+    "module": "RetainedPreparation.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "MutableFull",
+    "constants": {
+      "Budget": 1,
+      "Start": "Handoff",
+      "Fault": "SkipHandoff",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultFallbackSkip",
+    "module": "RetainedPreparation.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "PrivateScoped",
+    "constants": {
+      "Budget": 1,
+      "Start": "Fallback",
+      "Fault": "SkipFallback",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultRecoverySkip",
+    "module": "RetainedPreparation.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "PrivateScoped",
+    "constants": {
+      "Budget": 1,
+      "Start": "Recovery",
+      "Fault": "RecoveryLight",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultConflateTrace",
+    "module": "RetainedPreparation.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "PreparationNotTrace",
+    "constants": {
+      "Budget": 1,
+      "Start": "Prepare",
+      "Fault": "ConflateTrace",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "WitnessSkipThenFull",
+    "module": "RetainedPreparation.tla",
+    "kind": "witness",
+    "expect": "violate",
+    "invariant": "NotWitness",
+    "constants": {
+      "Budget": 1,
+      "Start": "Gather",
+      "Fault": "None",
+      "Goal": "SkipThenFull"
+    }
+  },
+  {
+    "name": "WitnessLateVersion",
+    "module": "RetainedPreparation.tla",
+    "kind": "witness",
+    "expect": "violate",
+    "invariant": "NotWitness",
+    "constants": {
+      "Budget": 1,
+      "Start": "Gather",
+      "Fault": "None",
+      "Goal": "LateVersion"
+    }
+  },
+  {
+    "name": "WitnessReadOnlyProgress",
+    "module": "RetainedPreparation.tla",
+    "kind": "witness",
+    "expect": "violate",
+    "invariant": "NotWitness",
+    "constants": {
+      "Budget": 1,
+      "Start": "Gather",
+      "Fault": "None",
+      "Goal": "ReadOnlyProgress"
+    }
+  },
+  {
+    "name": "WitnessFallbackFull",
+    "module": "RetainedPreparation.tla",
+    "kind": "witness",
+    "expect": "violate",
+    "invariant": "NotWitness",
+    "constants": {
+      "Budget": 1,
+      "Start": "Fallback",
+      "Fault": "None",
+      "Goal": "FallbackFull"
+    }
+  }
+]

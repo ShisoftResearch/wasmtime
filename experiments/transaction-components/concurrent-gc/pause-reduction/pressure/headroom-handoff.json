@@ -1,0 +1,13 @@
+{
+  "status": "historical witness handoff; latest core qualification includes parent maintenance refinement",
+  "source_sha256": {
+    "crates/wasmtime/src/runtime/store/transaction_gc_schedule.rs": "fb444ecfd557e594d01c3b96b3010eb1226593c28f2e8a07c525bb28419c9968",
+    "crates/wasmtime/src/runtime/store/transaction_gc_schedule/pressure.rs": "835ac1bc28bfae37437ed2a4a8855fe07e41e81ba257b4579dd5104291564f89",
+    "crates/wasmtime/src/runtime/store/transaction_gc_schedule/pressure_tests.rs": "67dae9456258902d6f7bb340d32d4ba8bae569a71f37e8c0b5f9ce4cafc7eb11",
+    "experiments/transaction-components/concurrent-gc/pause-reduction/pressure/InitialHeadroom.tla": "b85103c2566d531fea55d590c604972f9f40006b632d7e0ec29db23c6992ca55",
+    "experiments/transaction-components/concurrent-gc/pause-reduction/pressure/check-headroom.py": "285362a37138cb84aaadabdc702b1cfc3b9eecf975fa247ae968831d16efc51c"
+  },
+  "model_report": "evidence-headroom/report.json",
+  "model_report_sha256": "a275640120515b6a3d6f68b53cea87a1f5c79aa3f245acc06d73adebfb54dbc8",
+  "native_qualification": "core-qualification.json links latest four-profile evidence and exact source snapshots"
+}

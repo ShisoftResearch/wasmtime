@@ -1,0 +1,10 @@
+{
+  "head": "c8f69772c10b3ac07a12722aa4f80586653b1689",
+  "utc": "2026-11-11T04:28:15.375126+00:00",
+  "scope": "Read-only corrected fresh/pending regression review; no runtime synchronization changes and no test execution by this lane.",
+  "files": {
+    "crates/wasmtime/src/runtime/transaction/state.rs": "c3379b71b539778f575904a342ae3a0cd61a74e4b3752c2470c7102ffd7cb6fd",
+    "crates/wasmtime/src/runtime/transaction/region_runtime.rs": "b7b4f28e0b1db3655aeb193a8f8be6f168d550e4e42038236189b3bbbedcfb3b",
+    "crates/wasmtime/src/runtime/transaction/durable_gc_integration_tests/interleaved/baseline/root_source.rs": "afe799ee79aef55babd2258563b23011ea21bddc1dbdd5223a3b4531806e8fa9"
+  }
+}

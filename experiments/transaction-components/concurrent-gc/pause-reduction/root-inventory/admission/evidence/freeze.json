@@ -1,0 +1,30 @@
+{
+  "inputs": {
+    "FaultBeforePermit.cfg": "1bfb6887950bd6b4fc1e2b4319f28baa07e0b66714603ae73b18393509402e87",
+    "FaultCacheBeforeCanonical.cfg": "d7b5b8cf61f44279a826ae5ea22c4182507f060ba900c40b198082620ca2bd31",
+    "FaultForeignInventory.cfg": "27bf7cde8297c783418ebd4bd9775d74d64df6543b784b5f8c8da44e2a8f8ebc",
+    "FaultSwallow.cfg": "332681a0bfe342bad3eedd7663d8ae9678919801e71b8b11992f16299ab4b5bb",
+    "FaultUserPermitClosed.cfg": "147c77c29924f7e4082c04c7a7816378e62ca3b1e5831af8aaf5128c39ee6e49",
+    "RootAdmission.tla": "65751cfc281e16fbf1e15cecf3fea3c053b25a93e3b6dc96d4133220b2478349",
+    "SafeOffsetClosed.cfg": "dddc53457c6c1c978b7f3a571f34401cc68c6d12d9532bb6aba9ab70ccbfc01a",
+    "SafeOffsetOpen.cfg": "51fb2892d165e94371ee9e05fbaf5d772b6c277aaffd03f076d2bf854450c50d",
+    "SafeTable.cfg": "3980b48c38462ee83e9bbef70f6af936b0470a450493314e8f7a8936c9ff0159",
+    "WitnessAbortPersistent.cfg": "695a99d73c7b973f4591a98a005b4440a0e2094002ef8268e81b286c1be900cc",
+    "WitnessClosedSuccess.cfg": "db8e1774ee7876d0d9ff420aa130dcd2ce5eeb5ede5da9119c8b00d9da410c0c",
+    "WitnessDedup.cfg": "4aabc67ce1967f5fbcf11bcbaf679bb94b48866d51044a9f213148f9c26a72a8",
+    "WitnessDistinct.cfg": "3229da9e3b5730585eee28fc70a49e08747f239ee2b878b6c8e13b9b349be1b6",
+    "WitnessNormalizeAbort.cfg": "ab731d0e2c683fa87baf666a9515f6c818f35eb921517417e88547d82759d133",
+    "WitnessOmitNonobjects.cfg": "e7483773c110ba69d5dd2cd96f3280aa4a8dc51dc0d168ab1ac42b00fc82001e",
+    "check.py": "1c5337c6a5c70547b5d70cb6177eea82207b2a05a3ae684ff24f849d9d1de973",
+    "checks.json": "ef3a16541ba4f7c801192eb63f305f328361f46aa0769636c02fed2435410f86"
+  },
+  "jar": "/home/shisoft/.local/lib/tla2tools.jar",
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "java": "openjdk version \"25.0.5.0.3\" 2026-10-24\nOpenJDK Runtime Environment (build 25.0.5.0.3+1-1-26.04.1-Ubuntu)\nOpenJDK 64-Bit Server VM (build 25.0.5.0.3+1-1-26.04.1-Ubuntu, mixed mode, sharing)\n",
+  "platform": "Linux-7.0.0-30-generic-x86_64-with-glibc2.43",
+  "python": "3.14.4",
+  "git_head": "c8f69772c10b3ac07a12722aa4f80586653b1689",
+  "workers_per_case": 1,
+  "seed": 1,
+  "fingerprint_index": 0
+}

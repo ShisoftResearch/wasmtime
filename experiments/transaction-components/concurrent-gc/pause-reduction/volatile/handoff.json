@@ -1,0 +1,21 @@
+{
+  "status": "core qualification archived; only requested dead-helper cleanup awaits parent native rerun",
+  "source_sha256": {
+    "crates/wasmtime/src/runtime/transaction/object_heap.rs": "0fd8b93cb89737c96241e1bdf8bee5e1b10d1451bc9ab78ff114acd7abbb8fe9",
+    "crates/wasmtime/src/runtime/transaction/object_table.rs": "36fa45644d3b9cb4eaac62b608dc928a73918efd709979edbf1c92b13dad143a",
+    "crates/wasmtime/src/runtime/transaction/object_heap/cells/heap_tests.rs": "7bfcf25a9a0ed92dcae937702811807e2e23bba7ddfc485d98fa646cdf09a261",
+    "crates/wasmtime/src/runtime/transaction/object_heap/volatile_gc_tests.rs": "62e4b8b50c7c8abe8404040e5fcafe9b692da81b8ec9fc074f947881d223d986",
+    "crates/wasmtime/src/runtime/transaction/object_table/volatile_gc_tests.rs": "e74b351df59a998141b4d32c754331b191f6fbe046c9550783c9efe3a7352724",
+    "crates/wasmtime/src/runtime/transaction/object_heap/cells.rs": "30a3cbd99831c27c8daa908405215509fd2952640ddcead0f958d631673e2a47",
+    "crates/wasmtime/src/runtime/transaction/object_heap/cells/tests.rs": "421d8f1f7cee5c9c7863d77d14793a8da16914507eda59e7c7ee3d3eb0217412"
+  },
+  "model_report": "evidence/report.json",
+  "model_report_sha256": "cd2d9123c347c66d107c48b68fb7fea5436a8e3e9d4068fbeaddf70d8b2b8766",
+  "native_runner": "parent task only; no Cargo by worker",
+  "semantics": "quiescent nonmoving sweep; preserve current generation handles; retain partial free pools; release all-empty arena",
+  "fixture_abi": "In transaction-address-offset mode, mapped scalar fixture sets DIRECT_OBJECT_RECORD_FLAG through TxObjectHeader::read_from_prefix/as_bytes before framing. Scalar payload unchanged.",
+  "production_unchanged_after_handoff": false,
+  "latest_core_report": "core-qualification/report.json",
+  "latest_core_report_sha256": "754b18c3315b080436bd7779189cb15689cfc7119bae8b4471d5103c4dc8a47b",
+  "dead_helper_cleanup": "dead-helper-cleanup.json"
+}

@@ -1,0 +1,12 @@
+{
+  "head": "c8f69772c10b3ac07a12722aa4f80586653b1689",
+  "utc": "2026-11-11T03:59:13.681181+00:00",
+  "scope": "Read-only native integration review; no Cargo, runtime edits or independent native test execution.",
+  "files": {
+    "crates/wasmtime/src/runtime/transaction/state.rs": "5e4e560eb1c2b2e189e223f89555ee5bfd298b98fa1524f6f535fd468fd74745",
+    "crates/wasmtime/src/runtime/transaction/state/gc_admission_mvcc.rs": "9dd5c643c6ab8287e70799fa22fd2aa9b0a6532e17aa2a1d97c4b83a6b3068df",
+    "crates/wasmtime/src/runtime/transaction/state/gc_admission_single_version.rs": "b95085d267a8462bb328f45443cb707d9b94df7991c05842c575215206a305ae",
+    "crates/wasmtime/src/runtime/transaction/state/retained_closing.rs": "d055fe80eef35424b94aeb291ad277d7ba17c2aac5820f8f6dfc652df5931a66",
+    "crates/wasmtime/src/runtime/transaction/durable_gc_integration_tests/interleaved/baseline/trace_admission.rs": "4f66af94443a2fa301edb9a291ae776d51643ea28dbbe88889215e6b99916af5"
+  }
+}

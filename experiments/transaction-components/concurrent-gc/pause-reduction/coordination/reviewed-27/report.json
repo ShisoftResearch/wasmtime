@@ -1,0 +1,1498 @@
+{
+  "matched": true,
+  "frozen_inputs_unchanged": true,
+  "checks": [
+    {
+      "name": "SafeClosing",
+      "module": "ClosingPreparation.tla",
+      "kind": "safe",
+      "expect": "pass",
+      "invariant": null,
+      "constants": {
+        "Fault": "None",
+        "Goal": "None"
+      },
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "5460",
+        "2709",
+        "0"
+      ],
+      "depth": 22,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.6650928491726518,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/SafeClosing/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/SafeClosing/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/inputs/SafeClosing.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/inputs/ClosingPreparation.tla"
+      ],
+      "log_sha256": "0299511b4a82f82aac01a5d63080386821cb656fd6da2b942b4c066b96dc0e5c"
+    },
+    {
+      "name": "FaultIgnoreCommit",
+      "module": "ClosingPreparation.tla",
+      "kind": "fault",
+      "expect": "violate",
+      "invariant": "FreshApplication",
+      "constants": {
+        "Fault": "IgnoreCommit",
+        "Goal": "None"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "273",
+        "116",
+        "62"
+      ],
+      "depth": 6,
+      "violations": [
+        "FreshApplication"
+      ],
+      "errors": [
+        "Invariant FreshApplication is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Capture line 23, col 12 to line 26, col 52 of module ClosingPreparation",
+        "Commit line 27, col 11 to line 31, col 58 of module ClosingPreparation",
+        "Prepare line 40, col 12 to line 42, col 72 of module ClosingPreparation",
+        "Prepare line 40, col 12 to line 42, col 72 of module ClosingPreparation",
+        "Handoff line 43, col 12 to line 51, col 65 of module ClosingPreparation"
+      ],
+      "seconds": 0.6153089953586459,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/FaultIgnoreCommit/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/FaultIgnoreCommit/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/inputs/FaultIgnoreCommit.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/inputs/ClosingPreparation.tla"
+      ],
+      "log_sha256": "2d380287ee783a1b98599ef58874b5cdc37630ae4e5a83c71ec54b44bec1eedd"
+    },
+    {
+      "name": "FaultIgnoreAuthority",
+      "module": "ClosingPreparation.tla",
+      "kind": "fault",
+      "expect": "violate",
+      "invariant": "FreshApplication",
+      "constants": {
+        "Fault": "IgnoreAuthority",
+        "Goal": "None"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "412",
+        "157",
+        "73"
+      ],
+      "depth": 6,
+      "violations": [
+        "FreshApplication"
+      ],
+      "errors": [
+        "Invariant FreshApplication is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Capture line 23, col 12 to line 26, col 52 of module ClosingPreparation",
+        "ChangeAuthority line 32, col 20 to line 33, col 49 of module ClosingPreparation",
+        "Prepare line 40, col 12 to line 42, col 72 of module ClosingPreparation",
+        "Prepare line 40, col 12 to line 42, col 72 of module ClosingPreparation",
+        "Handoff line 43, col 12 to line 51, col 65 of module ClosingPreparation"
+      ],
+      "seconds": 0.6148064145818353,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/FaultIgnoreAuthority/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/FaultIgnoreAuthority/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/inputs/FaultIgnoreAuthority.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/inputs/ClosingPreparation.tla"
+      ],
+      "log_sha256": "afea0d61404a5ae7d5766e830d70493dbb803b2e3ebf8e7a36353b1e90071463"
+    },
+    {
+      "name": "FaultIgnoreBacking",
+      "module": "ClosingPreparation.tla",
+      "kind": "fault",
+      "expect": "violate",
+      "invariant": "FreshApplication",
+      "constants": {
+        "Fault": "IgnoreBacking",
+        "Goal": "None"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "423",
+        "159",
+        "73"
+      ],
+      "depth": 6,
+      "violations": [
+        "FreshApplication"
+      ],
+      "errors": [
+        "Invariant FreshApplication is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Capture line 23, col 12 to line 26, col 52 of module ClosingPreparation",
+        "ChangeBacking line 34, col 18 to line 35, col 45 of module ClosingPreparation",
+        "Prepare line 40, col 12 to line 42, col 72 of module ClosingPreparation",
+        "Prepare line 40, col 12 to line 42, col 72 of module ClosingPreparation",
+        "Handoff line 43, col 12 to line 51, col 65 of module ClosingPreparation"
+      ],
+      "seconds": 0.6151802642270923,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/FaultIgnoreBacking/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/FaultIgnoreBacking/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/inputs/FaultIgnoreBacking.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/inputs/ClosingPreparation.tla"
+      ],
+      "log_sha256": "bee7e25ad86ca00544f282dba439357a53dd2a704a936628376f076a87f1d410"
+    },
+    {
+      "name": "FaultEarlyInstall",
+      "module": "ClosingPreparation.tla",
+      "kind": "fault",
+      "expect": "violate",
+      "invariant": "CurrentPreserved",
+      "constants": {
+        "Fault": "EarlyInstall",
+        "Goal": "None"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "16",
+        "16",
+        "12"
+      ],
+      "depth": 4,
+      "violations": [
+        "CurrentPreserved"
+      ],
+      "errors": [
+        "Invariant CurrentPreserved is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Capture line 23, col 12 to line 26, col 52 of module ClosingPreparation",
+        "Commit line 27, col 11 to line 31, col 58 of module ClosingPreparation",
+        "Prepare line 40, col 12 to line 42, col 72 of module ClosingPreparation"
+      ],
+      "seconds": 0.6152999438345432,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/FaultEarlyInstall/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/FaultEarlyInstall/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/inputs/FaultEarlyInstall.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/inputs/ClosingPreparation.tla"
+      ],
+      "log_sha256": "73a5191a05842f6338552fc7b24e725b1989864dbe197c7a18d978e6493b8ac5"
+    },
+    {
+      "name": "FaultInstallStale",
+      "module": "ClosingPreparation.tla",
+      "kind": "fault",
+      "expect": "violate",
+      "invariant": "CurrentPreserved",
+      "constants": {
+        "Fault": "InstallStale",
+        "Goal": "None"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "273",
+        "116",
+        "62"
+      ],
+      "depth": 6,
+      "violations": [
+        "CurrentPreserved"
+      ],
+      "errors": [
+        "Invariant CurrentPreserved is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Capture line 23, col 12 to line 26, col 52 of module ClosingPreparation",
+        "Commit line 27, col 11 to line 31, col 58 of module ClosingPreparation",
+        "Prepare line 40, col 12 to line 42, col 72 of module ClosingPreparation",
+        "Prepare line 40, col 12 to line 42, col 72 of module ClosingPreparation",
+        "Handoff line 43, col 12 to line 51, col 65 of module ClosingPreparation"
+      ],
+      "seconds": 0.6153849549591541,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/FaultInstallStale/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/FaultInstallStale/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/inputs/FaultInstallStale.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/inputs/ClosingPreparation.tla"
+      ],
+      "log_sha256": "c2e18d929f372bc3e21435f510d37536e03be24f5d1ee4020ac04cbf09010730"
+    },
+    {
+      "name": "FaultGap",
+      "module": "ClosingPreparation.tla",
+      "kind": "fault",
+      "expect": "violate",
+      "invariant": "FinalExact",
+      "constants": {
+        "Fault": "Gap",
+        "Goal": "None"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "1483",
+        "655",
+        "264"
+      ],
+      "depth": 9,
+      "violations": [
+        "FinalExact"
+      ],
+      "errors": [
+        "Invariant FinalExact is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Capture line 23, col 12 to line 26, col 52 of module ClosingPreparation",
+        "Prepare line 40, col 12 to line 42, col 72 of module ClosingPreparation",
+        "Prepare line 40, col 12 to line 42, col 72 of module ClosingPreparation",
+        "Handoff line 43, col 12 to line 51, col 65 of module ClosingPreparation",
+        "Commit line 27, col 11 to line 31, col 58 of module ClosingPreparation",
+        "Tail line 52, col 9 to line 53, col 35 of module ClosingPreparation",
+        "Tail line 52, col 9 to line 53, col 35 of module ClosingPreparation",
+        "Seal line 54, col 9 to line 56, col 67 of module ClosingPreparation"
+      ],
+      "seconds": 0.6654982287436724,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/FaultGap/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/FaultGap/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/inputs/FaultGap.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/inputs/ClosingPreparation.tla"
+      ],
+      "log_sha256": "f33ced1bdce07108e2ab3a3d6d3d87a3404adb3fc48bf22bd364445bcda1fbc7"
+    },
+    {
+      "name": "FaultOpenPostmark",
+      "module": "ClosingPreparation.tla",
+      "kind": "fault",
+      "expect": "violate",
+      "invariant": "RetirementFenced",
+      "constants": {
+        "Fault": "OpenPostmark",
+        "Goal": "None"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "889",
+        "342",
+        "101"
+      ],
+      "depth": 8,
+      "violations": [
+        "RetirementFenced"
+      ],
+      "errors": [
+        "Invariant RetirementFenced is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Capture line 23, col 12 to line 26, col 52 of module ClosingPreparation",
+        "Prepare line 40, col 12 to line 42, col 72 of module ClosingPreparation",
+        "Prepare line 40, col 12 to line 42, col 72 of module ClosingPreparation",
+        "Handoff line 43, col 12 to line 51, col 65 of module ClosingPreparation",
+        "Tail line 52, col 9 to line 53, col 35 of module ClosingPreparation",
+        "Tail line 52, col 9 to line 53, col 35 of module ClosingPreparation",
+        "Seal line 54, col 9 to line 56, col 67 of module ClosingPreparation"
+      ],
+      "seconds": 0.6154207140207291,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/FaultOpenPostmark/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/FaultOpenPostmark/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/inputs/FaultOpenPostmark.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/inputs/ClosingPreparation.tla"
+      ],
+      "log_sha256": "37d906c8695caf123fac2d2361afc10b6d76d8eb9a30b2f3890bb8ec6d4294c7"
+    },
+    {
+      "name": "FaultIgnoreRoots",
+      "module": "ClosingPreparation.tla",
+      "kind": "fault",
+      "expect": "violate",
+      "invariant": "RootCoverage",
+      "constants": {
+        "Fault": "IgnoreRoots",
+        "Goal": "None"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "1218",
+        "547",
+        "203"
+      ],
+      "depth": 9,
+      "violations": [
+        "RootCoverage"
+      ],
+      "errors": [
+        "Invariant RootCoverage is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Capture line 23, col 12 to line 26, col 52 of module ClosingPreparation",
+        "HostRoot line 38, col 13 to line 39, col 62 of module ClosingPreparation",
+        "Prepare line 40, col 12 to line 42, col 72 of module ClosingPreparation",
+        "Prepare line 40, col 12 to line 42, col 72 of module ClosingPreparation",
+        "Handoff line 43, col 12 to line 51, col 65 of module ClosingPreparation",
+        "Tail line 52, col 9 to line 53, col 35 of module ClosingPreparation",
+        "Tail line 52, col 9 to line 53, col 35 of module ClosingPreparation",
+        "Seal line 54, col 9 to line 56, col 67 of module ClosingPreparation"
+      ],
+      "seconds": 0.6667457791045308,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/FaultIgnoreRoots/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/FaultIgnoreRoots/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/inputs/FaultIgnoreRoots.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/inputs/ClosingPreparation.tla"
+      ],
+      "log_sha256": "e308ba6244af55dcbf750ace11bc992e315b8d63712da28b3ada54cb39874355"
+    },
+    {
+      "name": "FaultEarlyRetire",
+      "module": "ClosingPreparation.tla",
+      "kind": "fault",
+      "expect": "violate",
+      "invariant": "NoEarlyRetire",
+      "constants": {
+        "Fault": "EarlyRetire",
+        "Goal": "None"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "10",
+        "10",
+        "7"
+      ],
+      "depth": 3,
+      "violations": [
+        "NoEarlyRetire"
+      ],
+      "errors": [
+        "Invariant NoEarlyRetire is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Capture line 23, col 12 to line 26, col 52 of module ClosingPreparation",
+        "EarlyRetire line 60, col 16 to line 61, col 43 of module ClosingPreparation"
+      ],
+      "seconds": 0.6165253156796098,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/FaultEarlyRetire/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/FaultEarlyRetire/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/inputs/FaultEarlyRetire.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/inputs/ClosingPreparation.tla"
+      ],
+      "log_sha256": "ca1db5e85d62feb12794c39d233540f92ddfaa5dcd33514ddd0a8317c3b08f27"
+    },
+    {
+      "name": "WitnessOverlap",
+      "module": "ClosingPreparation.tla",
+      "kind": "witness",
+      "expect": "violate",
+      "invariant": "NotWitness",
+      "constants": {
+        "Fault": "None",
+        "Goal": "Overlap"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "4182",
+        "1838",
+        "391"
+      ],
+      "depth": 13,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Capture line 23, col 12 to line 26, col 52 of module ClosingPreparation",
+        "Commit line 27, col 11 to line 31, col 58 of module ClosingPreparation",
+        "Prepare line 40, col 12 to line 42, col 72 of module ClosingPreparation",
+        "Prepare line 40, col 12 to line 42, col 72 of module ClosingPreparation",
+        "Handoff line 43, col 12 to line 51, col 65 of module ClosingPreparation",
+        "Capture line 23, col 12 to line 26, col 52 of module ClosingPreparation",
+        "Prepare line 40, col 12 to line 42, col 72 of module ClosingPreparation",
+        "Prepare line 40, col 12 to line 42, col 72 of module ClosingPreparation",
+        "Handoff line 43, col 12 to line 51, col 65 of module ClosingPreparation",
+        "Tail line 52, col 9 to line 53, col 35 of module ClosingPreparation",
+        "Tail line 52, col 9 to line 53, col 35 of module ClosingPreparation",
+        "Seal line 54, col 9 to line 56, col 67 of module ClosingPreparation"
+      ],
+      "seconds": 0.6655017184093595,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/WitnessOverlap/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/WitnessOverlap/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/inputs/WitnessOverlap.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/inputs/ClosingPreparation.tla"
+      ],
+      "log_sha256": "68d9b984a8d590e3aa5aad7f20538720c5ecd93588ec10ff084480e3b472508e"
+    },
+    {
+      "name": "WitnessRetry",
+      "module": "ClosingPreparation.tla",
+      "kind": "witness",
+      "expect": "violate",
+      "invariant": "NotWitness",
+      "constants": {
+        "Fault": "None",
+        "Goal": "Retry"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "4182",
+        "1838",
+        "391"
+      ],
+      "depth": 13,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Capture line 23, col 12 to line 26, col 52 of module ClosingPreparation",
+        "Commit line 27, col 11 to line 31, col 58 of module ClosingPreparation",
+        "Prepare line 40, col 12 to line 42, col 72 of module ClosingPreparation",
+        "Prepare line 40, col 12 to line 42, col 72 of module ClosingPreparation",
+        "Handoff line 43, col 12 to line 51, col 65 of module ClosingPreparation",
+        "Capture line 23, col 12 to line 26, col 52 of module ClosingPreparation",
+        "Prepare line 40, col 12 to line 42, col 72 of module ClosingPreparation",
+        "Prepare line 40, col 12 to line 42, col 72 of module ClosingPreparation",
+        "Handoff line 43, col 12 to line 51, col 65 of module ClosingPreparation",
+        "Tail line 52, col 9 to line 53, col 35 of module ClosingPreparation",
+        "Tail line 52, col 9 to line 53, col 35 of module ClosingPreparation",
+        "Seal line 54, col 9 to line 56, col 67 of module ClosingPreparation"
+      ],
+      "seconds": 0.6653814194723964,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/WitnessRetry/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/WitnessRetry/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/inputs/WitnessRetry.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/inputs/ClosingPreparation.tla"
+      ],
+      "log_sha256": "7808f2e374d33ec5f0fbc46ce3c2e0704e692dedadda379066cd64b16ee78678"
+    },
+    {
+      "name": "WitnessFallback",
+      "module": "ClosingPreparation.tla",
+      "kind": "witness",
+      "expect": "violate",
+      "invariant": "NotWitness",
+      "constants": {
+        "Fault": "None",
+        "Goal": "Fallback"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "5319",
+        "2568",
+        "65"
+      ],
+      "depth": 18,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Capture line 23, col 12 to line 26, col 52 of module ClosingPreparation",
+        "Commit line 27, col 11 to line 31, col 58 of module ClosingPreparation",
+        "Prepare line 40, col 12 to line 42, col 72 of module ClosingPreparation",
+        "Prepare line 40, col 12 to line 42, col 72 of module ClosingPreparation",
+        "Handoff line 43, col 12 to line 51, col 65 of module ClosingPreparation",
+        "Capture line 23, col 12 to line 26, col 52 of module ClosingPreparation",
+        "Commit line 27, col 11 to line 31, col 58 of module ClosingPreparation",
+        "Prepare line 40, col 12 to line 42, col 72 of module ClosingPreparation",
+        "Prepare line 40, col 12 to line 42, col 72 of module ClosingPreparation",
+        "Handoff line 43, col 12 to line 51, col 65 of module ClosingPreparation",
+        "Capture line 23, col 12 to line 26, col 52 of module ClosingPreparation",
+        "Prepare line 40, col 12 to line 42, col 72 of module ClosingPreparation",
+        "Prepare line 40, col 12 to line 42, col 72 of module ClosingPreparation",
+        "Handoff line 43, col 12 to line 51, col 65 of module ClosingPreparation",
+        "Tail line 52, col 9 to line 53, col 35 of module ClosingPreparation",
+        "Tail line 52, col 9 to line 53, col 35 of module ClosingPreparation",
+        "Seal line 54, col 9 to line 56, col 67 of module ClosingPreparation"
+      ],
+      "seconds": 0.6656933585181832,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/WitnessFallback/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/WitnessFallback/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/inputs/WitnessFallback.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/inputs/ClosingPreparation.tla"
+      ],
+      "log_sha256": "081fa44a0b2f1c8c7193826d1a62c52b290e9e9a3431e0daabd127fc3ba5bbbf"
+    },
+    {
+      "name": "WitnessHostReject",
+      "module": "ClosingPreparation.tla",
+      "kind": "witness",
+      "expect": "violate",
+      "invariant": "NotWitness",
+      "constants": {
+        "Fault": "None",
+        "Goal": "HostReject"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "429",
+        "160",
+        "73"
+      ],
+      "depth": 6,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Capture line 23, col 12 to line 26, col 52 of module ClosingPreparation",
+        "HostRoot line 38, col 13 to line 39, col 62 of module ClosingPreparation",
+        "Prepare line 40, col 12 to line 42, col 72 of module ClosingPreparation",
+        "Prepare line 40, col 12 to line 42, col 72 of module ClosingPreparation",
+        "Handoff line 43, col 12 to line 51, col 65 of module ClosingPreparation"
+      ],
+      "seconds": 0.615453795529902,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/WitnessHostReject/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/WitnessHostReject/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/inputs/WitnessHostReject.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/inputs/ClosingPreparation.tla"
+      ],
+      "log_sha256": "342e005035c3f3b607aed61a0ad12581f298e63c71ea2211e223d0657cfbf341"
+    },
+    {
+      "name": "WitnessNewAllocation",
+      "module": "ClosingPreparation.tla",
+      "kind": "witness",
+      "expect": "violate",
+      "invariant": "NotWitness",
+      "constants": {
+        "Fault": "None",
+        "Goal": "NewAllocation"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "4469",
+        "1998",
+        "357"
+      ],
+      "depth": 13,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Capture line 23, col 12 to line 26, col 52 of module ClosingPreparation",
+        "Commit line 27, col 11 to line 31, col 58 of module ClosingPreparation",
+        "Prepare line 40, col 12 to line 42, col 72 of module ClosingPreparation",
+        "Prepare line 40, col 12 to line 42, col 72 of module ClosingPreparation",
+        "Handoff line 43, col 12 to line 51, col 65 of module ClosingPreparation",
+        "Capture line 23, col 12 to line 26, col 52 of module ClosingPreparation",
+        "Prepare line 40, col 12 to line 42, col 72 of module ClosingPreparation",
+        "Prepare line 40, col 12 to line 42, col 72 of module ClosingPreparation",
+        "Handoff line 43, col 12 to line 51, col 65 of module ClosingPreparation",
+        "Tail line 52, col 9 to line 53, col 35 of module ClosingPreparation",
+        "Tail line 52, col 9 to line 53, col 35 of module ClosingPreparation",
+        "Seal line 54, col 9 to line 56, col 67 of module ClosingPreparation"
+      ],
+      "seconds": 0.6656369790434837,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/WitnessNewAllocation/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/WitnessNewAllocation/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/inputs/WitnessNewAllocation.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/inputs/ClosingPreparation.tla"
+      ],
+      "log_sha256": "30e0bafb2dfef92ae3886b2cab79257b7893b8fed8bf87cdd0e10f767d1b2fc5"
+    },
+    {
+      "name": "WitnessTwoExtraChanges",
+      "module": "ClosingPreparation.tla",
+      "kind": "witness",
+      "expect": "violate",
+      "invariant": "NotWitness",
+      "constants": {
+        "Fault": "None",
+        "Goal": "TwoExtraChanges"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "4754",
+        "2162",
+        "287"
+      ],
+      "depth": 14,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Capture line 23, col 12 to line 26, col 52 of module ClosingPreparation",
+        "Commit line 27, col 11 to line 31, col 58 of module ClosingPreparation",
+        "Commit line 27, col 11 to line 31, col 58 of module ClosingPreparation",
+        "Prepare line 40, col 12 to line 42, col 72 of module ClosingPreparation",
+        "Prepare line 40, col 12 to line 42, col 72 of module ClosingPreparation",
+        "Handoff line 43, col 12 to line 51, col 65 of module ClosingPreparation",
+        "Capture line 23, col 12 to line 26, col 52 of module ClosingPreparation",
+        "Prepare line 40, col 12 to line 42, col 72 of module ClosingPreparation",
+        "Prepare line 40, col 12 to line 42, col 72 of module ClosingPreparation",
+        "Handoff line 43, col 12 to line 51, col 65 of module ClosingPreparation",
+        "Tail line 52, col 9 to line 53, col 35 of module ClosingPreparation",
+        "Tail line 52, col 9 to line 53, col 35 of module ClosingPreparation",
+        "Seal line 54, col 9 to line 56, col 67 of module ClosingPreparation"
+      ],
+      "seconds": 0.6658133789896965,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/WitnessTwoExtraChanges/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/WitnessTwoExtraChanges/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/inputs/WitnessTwoExtraChanges.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/inputs/ClosingPreparation.tla"
+      ],
+      "log_sha256": "f5346b32aef0c136e7fe10c2a6bfa588814718d41952c85a2feb86ade80521f7"
+    },
+    {
+      "name": "SafeTraceOwned",
+      "module": "TraceAdmission.tla",
+      "kind": "safe",
+      "expect": "pass",
+      "invariant": null,
+      "constants": {
+        "Fault": "None",
+        "Goal": "None",
+        "Start": "Owned"
+      },
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "9",
+        "9",
+        "0"
+      ],
+      "depth": 7,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.6155285537242889,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/SafeTraceOwned/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/SafeTraceOwned/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/inputs/SafeTraceOwned.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/inputs/TraceAdmission.tla"
+      ],
+      "log_sha256": "88ffc9c5362caa72826875f1720fd33a97e4578dfd1b49c050c24bcf2ea92e4c"
+    },
+    {
+      "name": "SafeTraceRecovery",
+      "module": "TraceAdmission.tla",
+      "kind": "safe",
+      "expect": "pass",
+      "invariant": null,
+      "constants": {
+        "Fault": "None",
+        "Goal": "None",
+        "Start": "Recovery"
+      },
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "3",
+        "3",
+        "0"
+      ],
+      "depth": 3,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.6152692139148712,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/SafeTraceRecovery/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/SafeTraceRecovery/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/inputs/SafeTraceRecovery.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/inputs/TraceAdmission.tla"
+      ],
+      "log_sha256": "3071fe6a8cd6964dd405e6c0eb39bca9761998399cbe8a0d4d0002bed4233438"
+    },
+    {
+      "name": "SafeTraceSnapshot",
+      "module": "TraceAdmission.tla",
+      "kind": "safe",
+      "expect": "pass",
+      "invariant": null,
+      "constants": {
+        "Fault": "None",
+        "Goal": "None",
+        "Start": "Snapshot"
+      },
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "10",
+        "10",
+        "0"
+      ],
+      "depth": 8,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.7163916239514947,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/SafeTraceSnapshot/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/SafeTraceSnapshot/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/inputs/SafeTraceSnapshot.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/inputs/TraceAdmission.tla"
+      ],
+      "log_sha256": "0639608b9a70653ad60ea6f380021131c9396dbb6ba3cf059bf57e0d4fec9307"
+    },
+    {
+      "name": "SafeTracePending",
+      "module": "TraceAdmission.tla",
+      "kind": "safe",
+      "expect": "pass",
+      "invariant": null,
+      "constants": {
+        "Fault": "None",
+        "Goal": "None",
+        "Start": "Pending"
+      },
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "10",
+        "10",
+        "0"
+      ],
+      "depth": 8,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.7199161741882563,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/SafeTracePending/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/SafeTracePending/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/inputs/SafeTracePending.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/inputs/TraceAdmission.tla"
+      ],
+      "log_sha256": "3f193ab0750b689c89fc9b62b9e9bd3937a3bd42c207c20ec6d67b637dbeb690"
+    },
+    {
+      "name": "FaultRecoverySkip",
+      "module": "TraceAdmission.tla",
+      "kind": "fault",
+      "expect": "violate",
+      "invariant": "OwnedRoute",
+      "constants": {
+        "Fault": "RecoverySkip",
+        "Goal": "None",
+        "Start": "Recovery"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "2",
+        "2",
+        "0"
+      ],
+      "depth": 2,
+      "violations": [
+        "OwnedRoute"
+      ],
+      "errors": [
+        "Invariant OwnedRoute is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "EnterTrace line 14, col 15 to line 18, col 81 of module TraceAdmission"
+      ],
+      "seconds": 0.6157281147316098,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/FaultRecoverySkip/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/FaultRecoverySkip/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/inputs/FaultRecoverySkip.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/inputs/TraceAdmission.tla"
+      ],
+      "log_sha256": "520be20e1f3172bc2f2599bed2b33c0120ab984b348cdb09d202ab5c594e5d65"
+    },
+    {
+      "name": "FaultDropBarrier",
+      "module": "TraceAdmission.tla",
+      "kind": "fault",
+      "expect": "violate",
+      "invariant": "NoActiveAdmission",
+      "constants": {
+        "Fault": "DropBarrier",
+        "Goal": "None",
+        "Start": "Snapshot"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "2",
+        "2",
+        "0"
+      ],
+      "depth": 2,
+      "violations": [
+        "NoActiveAdmission"
+      ],
+      "errors": [
+        "Invariant NoActiveAdmission is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "EnterTrace line 14, col 15 to line 18, col 81 of module TraceAdmission"
+      ],
+      "seconds": 0.6149780955165625,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/FaultDropBarrier/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/FaultDropBarrier/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/inputs/FaultDropBarrier.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/inputs/TraceAdmission.tla"
+      ],
+      "log_sha256": "73ebfa2bbbbcf39c3dfa8e0577c18e1c34668829ae9c78cd41c0bb3b237219cb"
+    },
+    {
+      "name": "FaultClearDuringTrace",
+      "module": "TraceAdmission.tla",
+      "kind": "fault",
+      "expect": "violate",
+      "invariant": "HistoryPreserved",
+      "constants": {
+        "Fault": "ClearDuringTrace",
+        "Goal": "None",
+        "Start": "Owned"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "4",
+        "4",
+        "1"
+      ],
+      "depth": 3,
+      "violations": [
+        "HistoryPreserved"
+      ],
+      "errors": [
+        "Invariant HistoryPreserved is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "EnterTrace line 14, col 15 to line 18, col 81 of module TraceAdmission",
+        "Trace line 19, col 10 to line 21, col 69 of module TraceAdmission"
+      ],
+      "seconds": 0.6149068847298622,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/FaultClearDuringTrace/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/FaultClearDuringTrace/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/inputs/FaultClearDuringTrace.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/inputs/TraceAdmission.tla"
+      ],
+      "log_sha256": "9e65a197364a9f70fdfed982b436d31f35c85ab66f00d2312b15bcd4fbcecc07"
+    },
+    {
+      "name": "FaultCrossBoundary",
+      "module": "TraceAdmission.tla",
+      "kind": "fault",
+      "expect": "violate",
+      "invariant": "DestructiveRebased",
+      "constants": {
+        "Fault": "CrossBoundary",
+        "Goal": "None",
+        "Start": "Owned"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "8",
+        "8",
+        "0"
+      ],
+      "depth": 6,
+      "violations": [
+        "DestructiveRebased"
+      ],
+      "errors": [
+        "Invariant DestructiveRebased is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "EnterTrace line 14, col 15 to line 18, col 81 of module TraceAdmission",
+        "Trace line 19, col 10 to line 21, col 69 of module TraceAdmission",
+        "Trace line 19, col 10 to line 21, col 69 of module TraceAdmission",
+        "Boundary line 22, col 13 to line 24, col 46 of module TraceAdmission",
+        "Cleanup line 29, col 12 to line 30, col 62 of module TraceAdmission"
+      ],
+      "seconds": 0.616546593606472,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/FaultCrossBoundary/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/FaultCrossBoundary/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/inputs/FaultCrossBoundary.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/inputs/TraceAdmission.tla"
+      ],
+      "log_sha256": "3b4e645ac7eb4b52290cd15451a933394f30cab1fd2f88cfd11e495e38d181eb"
+    },
+    {
+      "name": "WitnessSkipThenFull",
+      "module": "TraceAdmission.tla",
+      "kind": "witness",
+      "expect": "violate",
+      "invariant": "NotWitness",
+      "constants": {
+        "Fault": "None",
+        "Goal": "SkipThenFull",
+        "Start": "Owned"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "9",
+        "9",
+        "0"
+      ],
+      "depth": 7,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "EnterTrace line 14, col 15 to line 18, col 81 of module TraceAdmission",
+        "Trace line 19, col 10 to line 21, col 69 of module TraceAdmission",
+        "Trace line 19, col 10 to line 21, col 69 of module TraceAdmission",
+        "Boundary line 22, col 13 to line 24, col 46 of module TraceAdmission",
+        "Full line 25, col 9 to line 28, col 66 of module TraceAdmission",
+        "Cleanup line 29, col 12 to line 30, col 62 of module TraceAdmission"
+      ],
+      "seconds": 0.6151683935895562,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/WitnessSkipThenFull/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/WitnessSkipThenFull/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/inputs/WitnessSkipThenFull.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/inputs/TraceAdmission.tla"
+      ],
+      "log_sha256": "be5dac1f23c27f817766dfa8df2c3c6563ede981174ba07974e6670f732ebe92"
+    },
+    {
+      "name": "WitnessWaitSnapshot",
+      "module": "TraceAdmission.tla",
+      "kind": "witness",
+      "expect": "violate",
+      "invariant": "NotWitness",
+      "constants": {
+        "Fault": "None",
+        "Goal": "WaitSnapshot",
+        "Start": "Snapshot"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "6",
+        "6",
+        "1"
+      ],
+      "depth": 4,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "EndSnapshot line 31, col 16 to line 32, col 46 of module TraceAdmission",
+        "Full line 25, col 9 to line 28, col 66 of module TraceAdmission",
+        "Cleanup line 29, col 12 to line 30, col 62 of module TraceAdmission"
+      ],
+      "seconds": 0.6156008942052722,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/WitnessWaitSnapshot/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/WitnessWaitSnapshot/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/inputs/WitnessWaitSnapshot.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/inputs/TraceAdmission.tla"
+      ],
+      "log_sha256": "be4b3969adbc0f751e7de0085ddab1ddb6d6801673d67fb08a7d3c7e6b398b94"
+    },
+    {
+      "name": "WitnessRecoveryFull",
+      "module": "TraceAdmission.tla",
+      "kind": "witness",
+      "expect": "violate",
+      "invariant": "NotWitness",
+      "constants": {
+        "Fault": "None",
+        "Goal": "RecoveryFull",
+        "Start": "Recovery"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "3",
+        "3",
+        "0"
+      ],
+      "depth": 3,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Full line 25, col 9 to line 28, col 66 of module TraceAdmission",
+        "Cleanup line 29, col 12 to line 30, col 62 of module TraceAdmission"
+      ],
+      "seconds": 0.5651702005416155,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/WitnessRecoveryFull/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/WitnessRecoveryFull/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/inputs/WitnessRecoveryFull.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/coordination/evidence/inputs/TraceAdmission.tla"
+      ],
+      "log_sha256": "8f3ad0f36f64b52f3f7bdc37d565d4671acf923b3712473c91e75309084fa519"
+    }
+  ]
+}

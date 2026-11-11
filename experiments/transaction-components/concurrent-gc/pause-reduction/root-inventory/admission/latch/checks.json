@@ -1,0 +1,86 @@
+[
+  {
+    "name": "SafeFresh",
+    "module": "ErrorLatch.tla",
+    "kind": "safe",
+    "expect": "pass",
+    "invariant": null,
+    "constants": {
+      "Pending": false,
+      "Fault": "None",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "SafePending",
+    "module": "ErrorLatch.tla",
+    "kind": "safe",
+    "expect": "pass",
+    "invariant": null,
+    "constants": {
+      "Pending": true,
+      "Fault": "None",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultOmitPendingClose",
+    "module": "ErrorLatch.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "PendingStaysClosed",
+    "constants": {
+      "Pending": true,
+      "Fault": "OmitClose",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultInventFreshPending",
+    "module": "ErrorLatch.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "FreshPreserved",
+    "constants": {
+      "Pending": false,
+      "Fault": "InventFreshPending",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultAdvanceOnError",
+    "module": "ErrorLatch.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "NoAdvance",
+    "constants": {
+      "Pending": false,
+      "Fault": "AdvanceOnError",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "WitnessFreshAllowed",
+    "module": "ErrorLatch.tla",
+    "kind": "witness",
+    "expect": "violate",
+    "invariant": "NotWitness",
+    "constants": {
+      "Pending": false,
+      "Fault": "None",
+      "Goal": "FreshAllowed"
+    }
+  },
+  {
+    "name": "WitnessPendingBlocked",
+    "module": "ErrorLatch.tla",
+    "kind": "witness",
+    "expect": "violate",
+    "invariant": "NotWitness",
+    "constants": {
+      "Pending": true,
+      "Fault": "None",
+      "Goal": "PendingBlocked"
+    }
+  }
+]

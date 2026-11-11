@@ -1,0 +1,310 @@
+[
+  {
+    "name": "SafeClosing",
+    "module": "ClosingPreparation.tla",
+    "kind": "safe",
+    "expect": "pass",
+    "invariant": null,
+    "constants": {
+      "Fault": "None",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultIgnoreCommit",
+    "module": "ClosingPreparation.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "FreshApplication",
+    "constants": {
+      "Fault": "IgnoreCommit",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultIgnoreAuthority",
+    "module": "ClosingPreparation.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "FreshApplication",
+    "constants": {
+      "Fault": "IgnoreAuthority",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultIgnoreBacking",
+    "module": "ClosingPreparation.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "FreshApplication",
+    "constants": {
+      "Fault": "IgnoreBacking",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultEarlyInstall",
+    "module": "ClosingPreparation.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "CurrentPreserved",
+    "constants": {
+      "Fault": "EarlyInstall",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultInstallStale",
+    "module": "ClosingPreparation.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "CurrentPreserved",
+    "constants": {
+      "Fault": "InstallStale",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultGap",
+    "module": "ClosingPreparation.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "FinalExact",
+    "constants": {
+      "Fault": "Gap",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultOpenPostmark",
+    "module": "ClosingPreparation.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "RetirementFenced",
+    "constants": {
+      "Fault": "OpenPostmark",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultIgnoreRoots",
+    "module": "ClosingPreparation.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "RootCoverage",
+    "constants": {
+      "Fault": "IgnoreRoots",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultEarlyRetire",
+    "module": "ClosingPreparation.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "NoEarlyRetire",
+    "constants": {
+      "Fault": "EarlyRetire",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "WitnessOverlap",
+    "module": "ClosingPreparation.tla",
+    "kind": "witness",
+    "expect": "violate",
+    "invariant": "NotWitness",
+    "constants": {
+      "Fault": "None",
+      "Goal": "Overlap"
+    }
+  },
+  {
+    "name": "WitnessRetry",
+    "module": "ClosingPreparation.tla",
+    "kind": "witness",
+    "expect": "violate",
+    "invariant": "NotWitness",
+    "constants": {
+      "Fault": "None",
+      "Goal": "Retry"
+    }
+  },
+  {
+    "name": "WitnessFallback",
+    "module": "ClosingPreparation.tla",
+    "kind": "witness",
+    "expect": "violate",
+    "invariant": "NotWitness",
+    "constants": {
+      "Fault": "None",
+      "Goal": "Fallback"
+    }
+  },
+  {
+    "name": "WitnessHostReject",
+    "module": "ClosingPreparation.tla",
+    "kind": "witness",
+    "expect": "violate",
+    "invariant": "NotWitness",
+    "constants": {
+      "Fault": "None",
+      "Goal": "HostReject"
+    }
+  },
+  {
+    "name": "WitnessNewAllocation",
+    "module": "ClosingPreparation.tla",
+    "kind": "witness",
+    "expect": "violate",
+    "invariant": "NotWitness",
+    "constants": {
+      "Fault": "None",
+      "Goal": "NewAllocation"
+    }
+  },
+  {
+    "name": "WitnessTwoExtraChanges",
+    "module": "ClosingPreparation.tla",
+    "kind": "witness",
+    "expect": "violate",
+    "invariant": "NotWitness",
+    "constants": {
+      "Fault": "None",
+      "Goal": "TwoExtraChanges"
+    }
+  },
+  {
+    "name": "SafeTraceOwned",
+    "module": "TraceAdmission.tla",
+    "kind": "safe",
+    "expect": "pass",
+    "invariant": null,
+    "constants": {
+      "Fault": "None",
+      "Goal": "None",
+      "Start": "Owned"
+    }
+  },
+  {
+    "name": "SafeTraceRecovery",
+    "module": "TraceAdmission.tla",
+    "kind": "safe",
+    "expect": "pass",
+    "invariant": null,
+    "constants": {
+      "Fault": "None",
+      "Goal": "None",
+      "Start": "Recovery"
+    }
+  },
+  {
+    "name": "SafeTraceSnapshot",
+    "module": "TraceAdmission.tla",
+    "kind": "safe",
+    "expect": "pass",
+    "invariant": null,
+    "constants": {
+      "Fault": "None",
+      "Goal": "None",
+      "Start": "Snapshot"
+    }
+  },
+  {
+    "name": "SafeTracePending",
+    "module": "TraceAdmission.tla",
+    "kind": "safe",
+    "expect": "pass",
+    "invariant": null,
+    "constants": {
+      "Fault": "None",
+      "Goal": "None",
+      "Start": "Pending"
+    }
+  },
+  {
+    "name": "FaultRecoverySkip",
+    "module": "TraceAdmission.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "OwnedRoute",
+    "constants": {
+      "Fault": "RecoverySkip",
+      "Goal": "None",
+      "Start": "Recovery"
+    }
+  },
+  {
+    "name": "FaultDropBarrier",
+    "module": "TraceAdmission.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "NoActiveAdmission",
+    "constants": {
+      "Fault": "DropBarrier",
+      "Goal": "None",
+      "Start": "Snapshot"
+    }
+  },
+  {
+    "name": "FaultClearDuringTrace",
+    "module": "TraceAdmission.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "HistoryPreserved",
+    "constants": {
+      "Fault": "ClearDuringTrace",
+      "Goal": "None",
+      "Start": "Owned"
+    }
+  },
+  {
+    "name": "FaultCrossBoundary",
+    "module": "TraceAdmission.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "DestructiveRebased",
+    "constants": {
+      "Fault": "CrossBoundary",
+      "Goal": "None",
+      "Start": "Owned"
+    }
+  },
+  {
+    "name": "WitnessSkipThenFull",
+    "module": "TraceAdmission.tla",
+    "kind": "witness",
+    "expect": "violate",
+    "invariant": "NotWitness",
+    "constants": {
+      "Fault": "None",
+      "Goal": "SkipThenFull",
+      "Start": "Owned"
+    }
+  },
+  {
+    "name": "WitnessWaitSnapshot",
+    "module": "TraceAdmission.tla",
+    "kind": "witness",
+    "expect": "violate",
+    "invariant": "NotWitness",
+    "constants": {
+      "Fault": "None",
+      "Goal": "WaitSnapshot",
+      "Start": "Snapshot"
+    }
+  },
+  {
+    "name": "WitnessRecoveryFull",
+    "module": "TraceAdmission.tla",
+    "kind": "witness",
+    "expect": "violate",
+    "invariant": "NotWitness",
+    "constants": {
+      "Fault": "None",
+      "Goal": "RecoveryFull",
+      "Start": "Recovery"
+    }
+  }
+]

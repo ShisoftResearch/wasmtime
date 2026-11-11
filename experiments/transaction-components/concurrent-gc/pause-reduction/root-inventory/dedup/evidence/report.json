@@ -1,0 +1,661 @@
+{
+  "matched": true,
+  "frozen_inputs_unchanged": true,
+  "checks": [
+    {
+      "name": "SafeSuccessFailures",
+      "module": "RootDedup.tla",
+      "kind": "safe",
+      "expect": "pass",
+      "invariant": null,
+      "constants": {
+        "High": 8,
+        "MaxLen": 3,
+        "Mode": "Success",
+        "Failure": "Arbitrary",
+        "Fault": "None",
+        "Goal": "None"
+      },
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "3415",
+        "3199",
+        "0"
+      ],
+      "depth": 4,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.6653668042272329,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/dedup/evidence/SafeSuccessFailures/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/dedup/evidence/SafeSuccessFailures/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/dedup/evidence/inputs/SafeSuccessFailures.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/dedup/evidence/inputs/RootDedup.tla"
+      ],
+      "log_sha256": "241d84f6faa9f1276244329fe29bfbde819df6abb831e350b1b52c9749060420"
+    },
+    {
+      "name": "SafeSuccessHighTagRepresentative",
+      "module": "RootDedup.tla",
+      "kind": "safe",
+      "expect": "pass",
+      "invariant": null,
+      "constants": {
+        "High": 65536,
+        "MaxLen": 3,
+        "Mode": "Success",
+        "Failure": "Arbitrary",
+        "Fault": "None",
+        "Goal": "None"
+      },
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "3415",
+        "3199",
+        "0"
+      ],
+      "depth": 4,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.6654552342370152,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/dedup/evidence/SafeSuccessHighTagRepresentative/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/dedup/evidence/SafeSuccessHighTagRepresentative/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/dedup/evidence/inputs/SafeSuccessHighTagRepresentative.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/dedup/evidence/inputs/RootDedup.tla"
+      ],
+      "log_sha256": "902d5568911d3cd2a75d6c23346084bba201df2edf4683790466a358bc4c62c8"
+    },
+    {
+      "name": "SafeAllStable",
+      "module": "RootDedup.tla",
+      "kind": "safe",
+      "expect": "pass",
+      "invariant": null,
+      "constants": {
+        "High": 8,
+        "MaxLen": 3,
+        "Mode": "All",
+        "Failure": "Stable",
+        "Fault": "None",
+        "Goal": "None"
+      },
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "985",
+        "985",
+        "0"
+      ],
+      "depth": 4,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.6654358245432377,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/dedup/evidence/SafeAllStable/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/dedup/evidence/SafeAllStable/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/dedup/evidence/inputs/SafeAllStable.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/dedup/evidence/inputs/RootDedup.tla"
+      ],
+      "log_sha256": "1e9a40b955836e813f04109d32f3e7e60c3716e0f234a6b263692355a52ca8f7"
+    },
+    {
+      "name": "FaultAllFirstFailure",
+      "module": "RootDedup.tla",
+      "kind": "fault",
+      "expect": "violate",
+      "invariant": "Coverage",
+      "constants": {
+        "High": 8,
+        "MaxLen": 3,
+        "Mode": "All",
+        "Failure": "Arbitrary",
+        "Fault": "None",
+        "Goal": "None"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "805",
+        "802",
+        "515"
+      ],
+      "depth": 3,
+      "violations": [
+        "Coverage"
+      ],
+      "errors": [
+        "Invariant Coverage is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Step line 19, col 9 to line 39, col 44 of module RootDedup",
+        "Step line 19, col 9 to line 39, col 44 of module RootDedup"
+      ],
+      "seconds": 0.6651707645505667,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/dedup/evidence/FaultAllFirstFailure/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/dedup/evidence/FaultAllFirstFailure/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/dedup/evidence/inputs/FaultAllFirstFailure.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/dedup/evidence/inputs/RootDedup.tla"
+      ],
+      "log_sha256": "781c1ac2979533709aa7eb479e359afa9fc0c792efa1a86d0f8c19394dab46cb"
+    },
+    {
+      "name": "FaultTruncated",
+      "module": "RootDedup.tla",
+      "kind": "fault",
+      "expect": "violate",
+      "invariant": "Coverage",
+      "constants": {
+        "High": 8,
+        "MaxLen": 3,
+        "Mode": "Success",
+        "Failure": "Stable",
+        "Fault": "Truncated",
+        "Goal": "None"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "528",
+        "528",
+        "251"
+      ],
+      "depth": 3,
+      "violations": [
+        "Coverage"
+      ],
+      "errors": [
+        "Invariant Coverage is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Step line 19, col 9 to line 39, col 44 of module RootDedup",
+        "Step line 19, col 9 to line 39, col 44 of module RootDedup"
+      ],
+      "seconds": 0.6651879251003265,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/dedup/evidence/FaultTruncated/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/dedup/evidence/FaultTruncated/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/dedup/evidence/inputs/FaultTruncated.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/dedup/evidence/inputs/RootDedup.tla"
+      ],
+      "log_sha256": "48809bf994636f251d6aef1372eb5f01e2ae99a71f1bb62c247373119d694c6f"
+    },
+    {
+      "name": "FaultSkipDistinct",
+      "module": "RootDedup.tla",
+      "kind": "fault",
+      "expect": "violate",
+      "invariant": "Coverage",
+      "constants": {
+        "High": 8,
+        "MaxLen": 3,
+        "Mode": "Success",
+        "Failure": "Stable",
+        "Fault": "SkipDistinct",
+        "Goal": "None"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "262",
+        "262",
+        "257"
+      ],
+      "depth": 2,
+      "violations": [
+        "Coverage"
+      ],
+      "errors": [
+        "Invariant Coverage is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Step line 19, col 9 to line 39, col 44 of module RootDedup"
+      ],
+      "seconds": 0.6151290880516171,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/dedup/evidence/FaultSkipDistinct/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/dedup/evidence/FaultSkipDistinct/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/dedup/evidence/inputs/FaultSkipDistinct.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/dedup/evidence/inputs/RootDedup.tla"
+      ],
+      "log_sha256": "d6117d8bfd270411529051c72de53eb2fd34e595f1cde62441a7334b8179571e"
+    },
+    {
+      "name": "FaultMutableIdentity",
+      "module": "RootDedup.tla",
+      "kind": "fault",
+      "expect": "violate",
+      "invariant": "Coverage",
+      "constants": {
+        "High": 8,
+        "MaxLen": 3,
+        "Mode": "Success",
+        "Failure": "Stable",
+        "Fault": "Mutation",
+        "Goal": "None"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "525",
+        "525",
+        "251"
+      ],
+      "depth": 3,
+      "violations": [
+        "Coverage"
+      ],
+      "errors": [
+        "Invariant Coverage is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Step line 19, col 9 to line 39, col 44 of module RootDedup",
+        "Step line 19, col 9 to line 39, col 44 of module RootDedup"
+      ],
+      "seconds": 0.6654130853712559,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/dedup/evidence/FaultMutableIdentity/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/dedup/evidence/FaultMutableIdentity/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/dedup/evidence/inputs/FaultMutableIdentity.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/dedup/evidence/inputs/RootDedup.tla"
+      ],
+      "log_sha256": "a260ed1790aff84cd65eaa9119460c376492dfb56e1fa134bc551b840deb367e"
+    },
+    {
+      "name": "WitnessReduced",
+      "module": "RootDedup.tla",
+      "kind": "witness",
+      "expect": "violate",
+      "invariant": "NotWitness",
+      "constants": {
+        "High": 8,
+        "MaxLen": 3,
+        "Mode": "Success",
+        "Failure": "Arbitrary",
+        "Fault": "None",
+        "Goal": "Reduced"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "806",
+        "804",
+        "516"
+      ],
+      "depth": 3,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Step line 19, col 9 to line 39, col 44 of module RootDedup",
+        "Step line 19, col 9 to line 39, col 44 of module RootDedup"
+      ],
+      "seconds": 0.6651458954438567,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/dedup/evidence/WitnessReduced/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/dedup/evidence/WitnessReduced/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/dedup/evidence/inputs/WitnessReduced.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/dedup/evidence/inputs/RootDedup.tla"
+      ],
+      "log_sha256": "d5b69301c3b8f719413b8964a096ab7868a4412fabb30b259e4c6bbb12e4cb46"
+    },
+    {
+      "name": "WitnessRetry",
+      "module": "RootDedup.tla",
+      "kind": "witness",
+      "expect": "violate",
+      "invariant": "NotWitness",
+      "constants": {
+        "High": 8,
+        "MaxLen": 3,
+        "Mode": "Success",
+        "Failure": "Arbitrary",
+        "Fault": "None",
+        "Goal": "Retry"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "805",
+        "803",
+        "516"
+      ],
+      "depth": 3,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Step line 19, col 9 to line 39, col 44 of module RootDedup",
+        "Step line 19, col 9 to line 39, col 44 of module RootDedup"
+      ],
+      "seconds": 0.6649251040071249,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/dedup/evidence/WitnessRetry/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/dedup/evidence/WitnessRetry/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/dedup/evidence/inputs/WitnessRetry.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/dedup/evidence/inputs/RootDedup.tla"
+      ],
+      "log_sha256": "4b7b9d5c231dad128f3d3cd9c9336500de87669b88933bbb99b45981004b48a5"
+    },
+    {
+      "name": "WitnessDistinct",
+      "module": "RootDedup.tla",
+      "kind": "witness",
+      "expect": "violate",
+      "invariant": "NotWitness",
+      "constants": {
+        "High": 8,
+        "MaxLen": 3,
+        "Mode": "Success",
+        "Failure": "Arbitrary",
+        "Fault": "None",
+        "Goal": "Distinct"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "819",
+        "816",
+        "522"
+      ],
+      "depth": 3,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Step line 19, col 9 to line 39, col 44 of module RootDedup",
+        "Step line 19, col 9 to line 39, col 44 of module RootDedup"
+      ],
+      "seconds": 0.6652877647429705,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/dedup/evidence/WitnessDistinct/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/dedup/evidence/WitnessDistinct/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/dedup/evidence/inputs/WitnessDistinct.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/dedup/evidence/inputs/RootDedup.tla"
+      ],
+      "log_sha256": "e36f9d86c789a10d0fe8d1243dcac15f32f07455bcfa1eed988c491b7d3c8e6d"
+    },
+    {
+      "name": "WitnessIgnored",
+      "module": "RootDedup.tla",
+      "kind": "witness",
+      "expect": "violate",
+      "invariant": "NotWitness",
+      "constants": {
+        "High": 8,
+        "MaxLen": 3,
+        "Mode": "Success",
+        "Failure": "Arbitrary",
+        "Fault": "None",
+        "Goal": "Ignored"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "260",
+        "260",
+        "257"
+      ],
+      "depth": 2,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Step line 19, col 9 to line 39, col 44 of module RootDedup"
+      ],
+      "seconds": 0.6151268668472767,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/dedup/evidence/WitnessIgnored/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/dedup/evidence/WitnessIgnored/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/dedup/evidence/inputs/WitnessIgnored.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/dedup/evidence/inputs/RootDedup.tla"
+      ],
+      "log_sha256": "ee90310e6165bbc32e693846f22f35803398299440abb84f78a11e2c618fa366"
+    },
+    {
+      "name": "WitnessAlias",
+      "module": "RootDedup.tla",
+      "kind": "witness",
+      "expect": "violate",
+      "invariant": "NotWitness",
+      "constants": {
+        "High": 8,
+        "MaxLen": 3,
+        "Mode": "Success",
+        "Failure": "Arbitrary",
+        "Fault": "None",
+        "Goal": "Alias"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "815",
+        "812",
+        "520"
+      ],
+      "depth": 3,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Step line 19, col 9 to line 39, col 44 of module RootDedup",
+        "Step line 19, col 9 to line 39, col 44 of module RootDedup"
+      ],
+      "seconds": 0.6651755254715681,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/dedup/evidence/WitnessAlias/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/dedup/evidence/WitnessAlias/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/dedup/evidence/inputs/WitnessAlias.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/dedup/evidence/inputs/RootDedup.tla"
+      ],
+      "log_sha256": "74450bccb693fb2e0f4dcd4d6316a68263e0edf2a038057b0ea7e4e2be849e20"
+    }
+  ]
+}

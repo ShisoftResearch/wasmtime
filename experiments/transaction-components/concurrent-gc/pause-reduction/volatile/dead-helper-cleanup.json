@@ -1,0 +1,39 @@
+{
+  "status": "requested dead-helper cleanup after successful core qualification; native rerun remains parent-owned",
+  "core_report": "core-qualification/report.json",
+  "files": [
+    {
+      "path": "crates/wasmtime/src/runtime/transaction/object_heap.rs",
+      "before_sha256": "b71add0045f4087fd7ad3a972a12c2791f88110ba4bbbe8ee3468eea906bb22f",
+      "after_sha256": "0fd8b93cb89737c96241e1bdf8bee5e1b10d1451bc9ab78ff114acd7abbb8fe9",
+      "before_archive": "core-qualification/sources/runtime.transaction.object_heap.rs.gz"
+    },
+    {
+      "path": "crates/wasmtime/src/runtime/transaction/object_heap/cells.rs",
+      "before_sha256": "7016e0669e3b095b2bc3f8ed371fd76be532127eceee510416c73f775e258839",
+      "after_sha256": "30a3cbd99831c27c8daa908405215509fd2952640ddcead0f958d631673e2a47",
+      "before_archive": "core-qualification/sources/transaction.object_heap.cells.rs.gz"
+    },
+    {
+      "path": "crates/wasmtime/src/runtime/transaction/object_heap/cells/tests.rs",
+      "before_sha256": "39099142d6408d7e165343933c65204b58f280ad13db3d389ba803156d798f5c",
+      "after_sha256": "421d8f1f7cee5c9c7863d77d14793a8da16914507eda59e7c7ee3d3eb0217412",
+      "before_archive": "core-qualification/sources/object_heap.cells.tests.rs.gz"
+    }
+  ],
+  "removed": [
+    "unreferenced DEFAULT_OBJECT_HEAP_BLOCKS",
+    "RecordCells::next_generation_floor (only old compactor tests called it)",
+    "highest_generation bookkeeping used only by the removed floor helper"
+  ],
+  "retained": [
+    "ObjectHeap::with_generation_floor: real constructor plus exhaustion fixture",
+    "per-cell generation increment, disabled exhausted cells, and no replacement-growth guard"
+  ],
+  "tests": "Replaced obsolete moving-floor test with nonmoving hole-reuse/survivor generation test; removed floor-only assertion from exhaustion test, retaining all actual exhaustion checks.",
+  "validation": [
+    "rg finds no compact_records, next_generation_floor, highest_generation, DEFAULT_OBJECT_HEAP_BLOCKS references in transaction sources",
+    "rustfmt --check passed for edited Rust files",
+    "git diff --check passed; no Cargo run"
+  ]
+}

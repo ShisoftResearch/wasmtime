@@ -1,0 +1,75 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Warning: Please run the Java VM which executes TLC with a throughput optimized garbage collector by passing the "-XX:+UseParallelGC" property.
+(Use the -nowarning option to disable this warning.)
+Running breadth-first search Model-Checking with fp 0 and seed 1 with 1 worker on 32 cores with 512MB heap and 64MB offheap memory [pid: 730979] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/volatile/VolatileSweep.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/TLC.tla
+Parsing file /tmp/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module VolatileSweep
+Starting... (2026-11-10 22:21:10)
+Computing initial states...
+Computed 2 initial states...
+Computed 4 initial states...
+Computed 8 initial states...
+Computed 16 initial states...
+Computed 32 initial states...
+Computed 64 initial states...
+Computed 128 initial states...
+Finished computing initial states: 256 distinct states generated at 2026-11-10 22:21:10.
+Error: Invariant BodiesCharged is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ capacity = 3
+/\ kept = {}
+/\ disabled = {}
+/\ generation = <<1, 1, 1>>
+/\ aliases = 1..2
+/\ bodies = {1}
+/\ failedCell = 0
+/\ phase = "ready"
+/\ reused = FALSE
+/\ stale = {}
+/\ occupied = 1..3
+/\ slots = <<[cell |-> 1, gen |-> 1], [cell |-> 2, gen |-> 1]>>
+/\ cursor = 1
+
+State 2: <Clear line 18, col 10 to line 22, col 61 of module VolatileSweep>
+/\ capacity = 3
+/\ kept = {}
+/\ disabled = {}
+/\ generation = <<1, 1, 1>>
+/\ aliases = {}
+/\ bodies = {1}
+/\ failedCell = 0
+/\ phase = "sweep"
+/\ reused = FALSE
+/\ stale = {}
+/\ occupied = 1..3
+/\ slots = << >>
+/\ cursor = 1
+
+State 3: <RejectFree line 34, col 15 to line 38, col 61 of module VolatileSweep>
+/\ capacity = 3
+/\ kept = {}
+/\ disabled = {}
+/\ generation = <<1, 1, 1>>
+/\ aliases = {}
+/\ bodies = {1}
+/\ failedCell = 1
+/\ phase = "failed"
+/\ reused = FALSE
+/\ stale = {}
+/\ occupied = {2, 3}
+/\ slots = << >>
+/\ cursor = 1
+
+518 states generated, 517 distinct states found, 255 states left on queue.
+The depth of the complete state graph search is 3.
+The average outdegree of the complete state graph is 1 (minimum is 1, the maximum 1 and the 95th percentile is 1).
+Finished in 00s at (2026-11-10 22:21:10)

@@ -1,0 +1,84 @@
+{
+  "scope": "Final proof suites only; excludes historical reviewed subsets and rejected parser drafts. Expected fault and witness counterexamples are included as matched outcomes.",
+  "total_expected_outcomes": 147,
+  "suites": [
+    {
+      "report": "root-inventory/evidence/report.json",
+      "sha256": "64cd8325b2f5d8088356c91329b85729b107238ad1aef5efa2310369bfd28353",
+      "expected_outcomes": 5,
+      "matched": true
+    },
+    {
+      "report": "root-inventory/trace/evidence/report.json",
+      "sha256": "bc1f7e2b9d5e30e6866c44633e664dc634244e9697e9299ed6bd28b74ecd3f2a",
+      "expected_outcomes": 9,
+      "matched": true
+    },
+    {
+      "report": "root-inventory/preparation/evidence/report.json",
+      "sha256": "ef7b19dbc062f73217ec8bd2646807b9f6706cc1c79af6b53078c875c1b33c1d",
+      "expected_outcomes": 12,
+      "matched": true
+    },
+    {
+      "report": "root-inventory/preparation/mvcc/evidence/report.json",
+      "sha256": "2e9efe1384d505aaf0c397d13af6c9922eed11ae56af5a53a96a3e3c2ef992a0",
+      "expected_outcomes": 19,
+      "matched": true
+    },
+    {
+      "report": "coordination/evidence/report.json",
+      "sha256": "85f09be536db29be4e5dabfc1e8a4a5f95fa21ab0a767e7ac0af98b135a3c11b",
+      "expected_outcomes": 38,
+      "matched": true
+    },
+    {
+      "report": "pressure/evidence/report.json",
+      "sha256": "466df226347ba713d5779bf8b259d4372b3fd6e1f374408ca0a281b9272cc2e0",
+      "expected_outcomes": 8,
+      "matched": true
+    },
+    {
+      "report": "pressure/evidence-headroom/report.json",
+      "sha256": "a275640120515b6a3d6f68b53cea87a1f5c79aa3f245acc06d73adebfb54dbc8",
+      "expected_outcomes": 6,
+      "matched": true
+    },
+    {
+      "report": "pressure/maintenance/evidence/report.json",
+      "sha256": "57e40445ca6603e5a5a8ea366019eee1f94bf2bb177d2d1161c8cecf6ed319ce",
+      "expected_outcomes": 4,
+      "matched": true
+    },
+    {
+      "report": "read-only/evidence/report.json",
+      "sha256": "f101f93877c8e64b14d4a19ce91412d8074fb45f81f78f4832b36a5567e855df",
+      "expected_outcomes": 5,
+      "matched": true
+    },
+    {
+      "report": "volatile/evidence/report.json",
+      "sha256": "cd2d9123c347c66d107c48b68fb7fea5436a8e3e9d4068fbeaddf70d8b2b8766",
+      "expected_outcomes": 8,
+      "matched": true
+    },
+    {
+      "report": "root-inventory/dedup/evidence/report.json",
+      "sha256": "92d6fa1fbb14aa3c54e075d511641bc879ecc9b7a1e800e1da15351aa945f577",
+      "expected_outcomes": 12,
+      "matched": true
+    },
+    {
+      "report": "root-inventory/admission/evidence/report.json",
+      "sha256": "4cc5e91f3fcc8ced9317a6c8338f6944331f3734073abf8682bcc401e51bc304",
+      "expected_outcomes": 14,
+      "matched": true
+    },
+    {
+      "report": "root-inventory/admission/latch/evidence/report.json",
+      "sha256": "a037cd48218b7d9f4e43ac29098532b75296069041175486485900d7c8f2efdd",
+      "expected_outcomes": 7,
+      "matched": true
+    }
+  ]
+}

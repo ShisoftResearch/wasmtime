@@ -1,0 +1,11 @@
+{
+  "head": "c8f69772c10b3ac07a12722aa4f80586653b1689",
+  "note": "Read-only source receipt before parent implements new admission mode; working tree may include parent changes.",
+  "files": {
+    "crates/wasmtime/src/runtime/transaction/state.rs": "8eab4248c279e5ebae3795d4969e9ab34031845ccf7f102d6a11b2b357f2af9e",
+    "crates/wasmtime/src/runtime/transaction/state/gc_admission_mvcc.rs": "010859dab7d28e76356aaac6912ba463beb4b539c3d1baf09f628a1451ae78c4",
+    "crates/wasmtime/src/runtime/transaction/state/gc_admission_single_version.rs": "b95085d267a8462bb328f45443cb707d9b94df7991c05842c575215206a305ae",
+    "crates/wasmtime/src/runtime/transaction/state/retained_closing.rs": "64a47fab9b78932b25293af661e9787340d3e4fb79740478632a809b4aab1a87",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/recovery/retained.rs": "2d3e2abf81566ea7a98a0f3555647d72c7fc5bacbabe16a8d0550cfdacd4e340"
+  }
+}

@@ -1,0 +1,255 @@
+{
+  "matched": true,
+  "frozen_inputs_unchanged": true,
+  "checks": [
+    {
+      "name": "Safe",
+      "matched": true,
+      "exit_code": 0,
+      "counts": [
+        "2624",
+        "2128",
+        "0"
+      ],
+      "violations": [],
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-finalization-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/volatile/evidence/Safe-states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/volatile/evidence/Safe.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/volatile/VolatileSweep.tla"
+      ]
+    },
+    {
+      "name": "FreeCurrent",
+      "matched": true,
+      "exit_code": 12,
+      "counts": [
+        "514",
+        "514",
+        "255"
+      ],
+      "violations": [
+        "CurrentAlive"
+      ],
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-finalization-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/volatile/evidence/FreeCurrent-states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/volatile/evidence/FreeCurrent.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/volatile/VolatileSweep.tla"
+      ]
+    },
+    {
+      "name": "RemoveBeforeFree",
+      "matched": true,
+      "exit_code": 12,
+      "counts": [
+        "518",
+        "517",
+        "255"
+      ],
+      "violations": [
+        "BodiesCharged"
+      ],
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-finalization-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/volatile/evidence/RemoveBeforeFree-states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/volatile/evidence/RemoveBeforeFree.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/volatile/VolatileSweep.tla"
+      ]
+    },
+    {
+      "name": "ReuseABA",
+      "matched": true,
+      "exit_code": 12,
+      "counts": [
+        "1801",
+        "1521",
+        "239"
+      ],
+      "violations": [
+        "StaleRejected"
+      ],
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-finalization-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/volatile/evidence/ReuseABA-states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/volatile/evidence/ReuseABA.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/volatile/VolatileSweep.tla"
+      ]
+    },
+    {
+      "name": "ResetLiveArena",
+      "matched": true,
+      "exit_code": 12,
+      "counts": [
+        "1534",
+        "1286",
+        "255"
+      ],
+      "violations": [
+        "EmptyArena"
+      ],
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-finalization-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/volatile/evidence/ResetLiveArena-states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/volatile/evidence/ResetLiveArena.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/volatile/VolatileSweep.tla"
+      ]
+    },
+    {
+      "name": "StableSurvivors",
+      "matched": true,
+      "exit_code": 0,
+      "counts": [
+        "1496",
+        "1176",
+        "0"
+      ],
+      "violations": [],
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-finalization-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/volatile/evidence/StableSurvivors-states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/volatile/evidence/StableSurvivors.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/volatile/VolatileSweep.tla"
+      ]
+    },
+    {
+      "name": "MoveCurrent",
+      "matched": true,
+      "exit_code": 12,
+      "counts": [
+        "1046",
+        "854",
+        "131"
+      ],
+      "violations": [
+        "StableSurvivors"
+      ],
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-finalization-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/volatile/evidence/MoveCurrent-states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/volatile/evidence/MoveCurrent.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/volatile/VolatileSweep.tla"
+      ]
+    },
+    {
+      "name": "FailedPrefixWitness",
+      "matched": true,
+      "exit_code": 12,
+      "counts": [
+        "842",
+        "777",
+        "255"
+      ],
+      "violations": [
+        "NoFailedPrefixWitness"
+      ],
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-finalization-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/volatile/evidence/FailedPrefixWitness-states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/volatile/evidence/FailedPrefixWitness.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/volatile/VolatileSweep.tla"
+      ]
+    }
+  ],
+  "sources_sha256": {
+    "VolatileSweep.tla": "6ddf9880d173b7ddca6db6f450da9c5c570acfbcdd063aa21b017f9dce793d67",
+    "check.py": "da6ef5bda68f104b6b022bb94aa6460243c413c9b2de2c90154a33c4fbb386a9"
+  },
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88"
+}

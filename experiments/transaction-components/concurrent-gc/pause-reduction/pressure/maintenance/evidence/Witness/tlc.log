@@ -1,0 +1,273 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 0 and seed 1 with 1 worker on 32 cores with 491MB heap and 64MB offheap memory [pid: 758103] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/pressure/maintenance/evidence/inputs/PressureMaintenance.tla
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/pressure/maintenance/evidence/inputs/PressureSampling.tla
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/pressure/maintenance/evidence/Witness/tmp/Naturals.tla
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/pressure/maintenance/evidence/Witness/tmp/Sequences.tla
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/pressure/maintenance/evidence/Witness/tmp/TLC.tla
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/pressure/maintenance/evidence/Witness/tmp/FiniteSets.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module PressureSampling
+Semantic processing of module PressureMaintenance
+Starting... (2026-11-10 22:25:09)
+Computing initial states...
+Computed 2 initial states...
+Computed 4 initial states...
+Computed 8 initial states...
+Finished computing initial states: 16 distinct states generated at 2026-11-10 22:25:09.
+Error: Invariant NoClosedMaintenanceWitness is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ fresh = FALSE
+/\ reprobe = FALSE
+/\ churned = FALSE
+/\ storage = <<0, 1, 0, 1>>
+/\ allocationSafe = TRUE
+/\ holdReceipt = FALSE
+/\ nativeOpen = TRUE
+/\ pressure = FALSE
+/\ initialized = FALSE
+/\ publicationFrozen = FALSE
+/\ cursor = 0
+/\ scan = <<>>
+/\ cycles = 0
+/\ failed = FALSE
+/\ published = <<0, 0, 0, 0>>
+/\ admitted = FALSE
+/\ hold = FALSE
+
+State 2: <Start line 21, col 10 to line 25, col 57 of module PressureSampling>
+/\ fresh = FALSE
+/\ reprobe = FALSE
+/\ churned = FALSE
+/\ storage = <<0, 1, 0, 1>>
+/\ allocationSafe = TRUE
+/\ holdReceipt = FALSE
+/\ nativeOpen = TRUE
+/\ pressure = FALSE
+/\ initialized = FALSE
+/\ publicationFrozen = FALSE
+/\ cursor = 1
+/\ scan = <<>>
+/\ cycles = 0
+/\ failed = FALSE
+/\ published = <<0, 0, 0, 0>>
+/\ admitted = FALSE
+/\ hold = FALSE
+
+State 3: <Batch line 26, col 10 to line 32, col 66 of module PressureSampling>
+/\ fresh = FALSE
+/\ reprobe = FALSE
+/\ churned = FALSE
+/\ storage = <<0, 1, 0, 1>>
+/\ allocationSafe = TRUE
+/\ holdReceipt = FALSE
+/\ nativeOpen = TRUE
+/\ pressure = FALSE
+/\ initialized = FALSE
+/\ publicationFrozen = FALSE
+/\ cursor = 2
+/\ scan = <<0>>
+/\ cycles = 0
+/\ failed = FALSE
+/\ published = <<0, 0, 0, 0>>
+/\ admitted = FALSE
+/\ hold = FALSE
+
+State 4: <Batch line 26, col 10 to line 32, col 66 of module PressureSampling>
+/\ fresh = FALSE
+/\ reprobe = FALSE
+/\ churned = FALSE
+/\ storage = <<0, 1, 0, 1>>
+/\ allocationSafe = TRUE
+/\ holdReceipt = FALSE
+/\ nativeOpen = TRUE
+/\ pressure = FALSE
+/\ initialized = FALSE
+/\ publicationFrozen = FALSE
+/\ cursor = 3
+/\ scan = <<0, 1>>
+/\ cycles = 0
+/\ failed = FALSE
+/\ published = <<0, 0, 0, 0>>
+/\ admitted = FALSE
+/\ hold = FALSE
+
+State 5: <Batch line 26, col 10 to line 32, col 66 of module PressureSampling>
+/\ fresh = FALSE
+/\ reprobe = FALSE
+/\ churned = FALSE
+/\ storage = <<0, 1, 0, 1>>
+/\ allocationSafe = TRUE
+/\ holdReceipt = FALSE
+/\ nativeOpen = TRUE
+/\ pressure = FALSE
+/\ initialized = FALSE
+/\ publicationFrozen = FALSE
+/\ cursor = 4
+/\ scan = <<0, 1, 0>>
+/\ cycles = 0
+/\ failed = FALSE
+/\ published = <<0, 0, 0, 0>>
+/\ admitted = FALSE
+/\ hold = FALSE
+
+State 6: <Finish line 37, col 14 to line 42, col 82 of module PressureSampling>
+/\ fresh = TRUE
+/\ reprobe = FALSE
+/\ churned = FALSE
+/\ storage = <<0, 1, 0, 1>>
+/\ allocationSafe = TRUE
+/\ holdReceipt = FALSE
+/\ nativeOpen = TRUE
+/\ pressure = FALSE
+/\ initialized = TRUE
+/\ publicationFrozen = TRUE
+/\ cursor = 0
+/\ scan = <<>>
+/\ cycles = 0
+/\ failed = FALSE
+/\ published = <<0, 1, 0, 1>>
+/\ admitted = FALSE
+/\ hold = FALSE
+
+State 7: <Start line 21, col 10 to line 25, col 57 of module PressureSampling>
+/\ fresh = FALSE
+/\ reprobe = FALSE
+/\ churned = FALSE
+/\ storage = <<0, 1, 0, 1>>
+/\ allocationSafe = TRUE
+/\ holdReceipt = FALSE
+/\ nativeOpen = TRUE
+/\ pressure = FALSE
+/\ initialized = TRUE
+/\ publicationFrozen = TRUE
+/\ cursor = 1
+/\ scan = <<>>
+/\ cycles = 0
+/\ failed = FALSE
+/\ published = <<0, 1, 0, 1>>
+/\ admitted = FALSE
+/\ hold = FALSE
+
+State 8: <Batch line 26, col 10 to line 32, col 66 of module PressureSampling>
+/\ fresh = FALSE
+/\ reprobe = FALSE
+/\ churned = FALSE
+/\ storage = <<0, 1, 0, 1>>
+/\ allocationSafe = TRUE
+/\ holdReceipt = FALSE
+/\ nativeOpen = TRUE
+/\ pressure = FALSE
+/\ initialized = TRUE
+/\ publicationFrozen = TRUE
+/\ cursor = 2
+/\ scan = <<0>>
+/\ cycles = 0
+/\ failed = FALSE
+/\ published = <<0, 1, 0, 1>>
+/\ admitted = FALSE
+/\ hold = FALSE
+
+State 9: <Batch line 26, col 10 to line 32, col 66 of module PressureSampling>
+/\ fresh = FALSE
+/\ reprobe = FALSE
+/\ churned = FALSE
+/\ storage = <<0, 1, 0, 1>>
+/\ allocationSafe = TRUE
+/\ holdReceipt = FALSE
+/\ nativeOpen = TRUE
+/\ pressure = FALSE
+/\ initialized = TRUE
+/\ publicationFrozen = TRUE
+/\ cursor = 3
+/\ scan = <<0, 1>>
+/\ cycles = 0
+/\ failed = FALSE
+/\ published = <<0, 1, 0, 1>>
+/\ admitted = FALSE
+/\ hold = FALSE
+
+State 10: <Batch line 26, col 10 to line 32, col 66 of module PressureSampling>
+/\ fresh = FALSE
+/\ reprobe = FALSE
+/\ churned = FALSE
+/\ storage = <<0, 1, 0, 1>>
+/\ allocationSafe = TRUE
+/\ holdReceipt = FALSE
+/\ nativeOpen = TRUE
+/\ pressure = FALSE
+/\ initialized = TRUE
+/\ publicationFrozen = TRUE
+/\ cursor = 4
+/\ scan = <<0, 1, 0>>
+/\ cycles = 0
+/\ failed = FALSE
+/\ published = <<0, 1, 0, 1>>
+/\ admitted = FALSE
+/\ hold = FALSE
+
+State 11: <Mutate line 51, col 11 to line 57, col 58 of module PressureSampling>
+/\ fresh = FALSE
+/\ reprobe = FALSE
+/\ churned = TRUE
+/\ storage = <<1, 1, 0, 1>>
+/\ allocationSafe = TRUE
+/\ holdReceipt = FALSE
+/\ nativeOpen = TRUE
+/\ pressure = FALSE
+/\ initialized = TRUE
+/\ publicationFrozen = TRUE
+/\ cursor = 4
+/\ scan = <<0, 1, 0>>
+/\ cycles = 0
+/\ failed = FALSE
+/\ published = <<0, 1, 0, 1>>
+/\ admitted = FALSE
+/\ hold = FALSE
+
+State 12: <Finish line 37, col 14 to line 42, col 82 of module PressureSampling>
+/\ fresh = TRUE
+/\ reprobe = FALSE
+/\ churned = TRUE
+/\ storage = <<1, 1, 0, 1>>
+/\ allocationSafe = TRUE
+/\ holdReceipt = FALSE
+/\ nativeOpen = TRUE
+/\ pressure = FALSE
+/\ initialized = TRUE
+/\ publicationFrozen = FALSE
+/\ cursor = 0
+/\ scan = <<>>
+/\ cycles = 0
+/\ failed = FALSE
+/\ published = <<0, 1, 0, 1>>
+/\ admitted = FALSE
+/\ hold = FALSE
+
+State 13: <NativeClose line 72, col 16 to line 75, col 88 of module PressureSampling>
+/\ fresh = TRUE
+/\ reprobe = FALSE
+/\ churned = TRUE
+/\ storage = <<1, 1, 0, 1>>
+/\ allocationSafe = TRUE
+/\ holdReceipt = FALSE
+/\ nativeOpen = FALSE
+/\ pressure = FALSE
+/\ initialized = TRUE
+/\ publicationFrozen = FALSE
+/\ cursor = 0
+/\ scan = <<>>
+/\ cycles = 0
+/\ failed = FALSE
+/\ published = <<0, 1, 0, 1>>
+/\ admitted = FALSE
+/\ hold = FALSE
+
+38431 states generated, 7856 distinct states found, 2190 states left on queue.
+The depth of the complete state graph search is 13.
+The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 19 and the 95th percentile is 5).
+Finished in 00s at (2026-11-10 22:25:09)

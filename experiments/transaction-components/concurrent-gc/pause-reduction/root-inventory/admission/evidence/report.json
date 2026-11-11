@@ -1,0 +1,764 @@
+{
+  "matched": true,
+  "frozen_inputs_unchanged": true,
+  "checks": [
+    {
+      "name": "SafeOffsetClosed",
+      "module": "RootAdmission.tla",
+      "kind": "safe",
+      "expect": "pass",
+      "invariant": null,
+      "constants": {
+        "Mode": "Offset",
+        "Closed": true,
+        "Fault": "None",
+        "Goal": "None"
+      },
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "7506",
+        "6335",
+        "0"
+      ],
+      "depth": 9,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.715459855273366,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/evidence/SafeOffsetClosed/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/evidence/SafeOffsetClosed/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/evidence/inputs/SafeOffsetClosed.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/evidence/inputs/RootAdmission.tla"
+      ],
+      "log_sha256": "d7ac59e70e138c77ca6cf7bacb72e47174191d29dff4d8ca269b50648ef7ed59"
+    },
+    {
+      "name": "SafeOffsetOpen",
+      "module": "RootAdmission.tla",
+      "kind": "safe",
+      "expect": "pass",
+      "invariant": null,
+      "constants": {
+        "Mode": "Offset",
+        "Closed": false,
+        "Fault": "None",
+        "Goal": "None"
+      },
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "7506",
+        "6335",
+        "0"
+      ],
+      "depth": 9,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.7152200359851122,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/evidence/SafeOffsetOpen/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/evidence/SafeOffsetOpen/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/evidence/inputs/SafeOffsetOpen.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/evidence/inputs/RootAdmission.tla"
+      ],
+      "log_sha256": "542c1d1b9f5893d72f7ab213e8b222f55959c872cbf8898cec2e3feb36475c67"
+    },
+    {
+      "name": "SafeTable",
+      "module": "RootAdmission.tla",
+      "kind": "safe",
+      "expect": "pass",
+      "invariant": null,
+      "constants": {
+        "Mode": "Table",
+        "Closed": true,
+        "Fault": "None",
+        "Goal": "None"
+      },
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "10482",
+        "8963",
+        "0"
+      ],
+      "depth": 9,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.7152433758601546,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/evidence/SafeTable/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/evidence/SafeTable/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/evidence/inputs/SafeTable.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/evidence/inputs/RootAdmission.tla"
+      ],
+      "log_sha256": "32b4d06fdda0c66e742f95a0e2fe26d3974bd925c78a19ec8ca19112c87b87e0"
+    },
+    {
+      "name": "FaultSwallow",
+      "module": "RootAdmission.tla",
+      "kind": "fault",
+      "expect": "violate",
+      "invariant": "FailClosed",
+      "constants": {
+        "Mode": "Offset",
+        "Closed": true,
+        "Fault": "Swallow",
+        "Goal": "None"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "2575",
+        "2048",
+        "875"
+      ],
+      "depth": 4,
+      "violations": [
+        "FailClosed"
+      ],
+      "errors": [
+        "Invariant FailClosed is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Enter line 22, col 10 to line 23, col 61 of module RootAdmission",
+        "Read line 24, col 9 to line 46, col 53 of module RootAdmission",
+        "Advance line 54, col 12 to line 55, col 55 of module RootAdmission"
+      ],
+      "seconds": 0.6150527829304338,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/evidence/FaultSwallow/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/evidence/FaultSwallow/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/evidence/inputs/FaultSwallow.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/evidence/inputs/RootAdmission.tla"
+      ],
+      "log_sha256": "ce2db7d98dda9216a85aab45ae8cb4d5a4d379a77d8bb161f46629fb5448a5ad"
+    },
+    {
+      "name": "FaultBeforePermit",
+      "module": "RootAdmission.tla",
+      "kind": "fault",
+      "expect": "violate",
+      "invariant": "PermitReads",
+      "constants": {
+        "Mode": "Offset",
+        "Closed": true,
+        "Fault": "BeforePermit",
+        "Goal": "None"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "1995",
+        "1760",
+        "1170"
+      ],
+      "depth": 3,
+      "violations": [
+        "PermitReads"
+      ],
+      "errors": [
+        "Invariant PermitReads is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "BeforePermit line 56, col 17 to line 57, col 44 of module RootAdmission",
+        "Read line 24, col 9 to line 46, col 53 of module RootAdmission"
+      ],
+      "seconds": 0.6148603539913893,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/evidence/FaultBeforePermit/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/evidence/FaultBeforePermit/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/evidence/inputs/FaultBeforePermit.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/evidence/inputs/RootAdmission.tla"
+      ],
+      "log_sha256": "cf4a43b44b55226b82a5aafcbfcd522693cbaa756ae0ccc31704e4aa409e164d"
+    },
+    {
+      "name": "FaultUserPermitClosed",
+      "module": "RootAdmission.tla",
+      "kind": "fault",
+      "expect": "violate",
+      "invariant": "NoSpuriousUserFailure",
+      "constants": {
+        "Mode": "Offset",
+        "Closed": true,
+        "Fault": "UserPermit",
+        "Goal": "None"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "1407",
+        "1172",
+        "584"
+      ],
+      "depth": 3,
+      "violations": [
+        "NoSpuriousUserFailure"
+      ],
+      "errors": [
+        "Invariant NoSpuriousUserFailure is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Enter line 22, col 10 to line 23, col 61 of module RootAdmission",
+        "Read line 24, col 9 to line 46, col 53 of module RootAdmission"
+      ],
+      "seconds": 0.6148487441241741,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/evidence/FaultUserPermitClosed/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/evidence/FaultUserPermitClosed/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/evidence/inputs/FaultUserPermitClosed.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/evidence/inputs/RootAdmission.tla"
+      ],
+      "log_sha256": "4373f5a3fce3e093d076572a6a5b3e51f7cd8df15aef59c2f227539ea1b1ff9e"
+    },
+    {
+      "name": "FaultForeignInventory",
+      "module": "RootAdmission.tla",
+      "kind": "fault",
+      "expect": "violate",
+      "invariant": "TypedInventory",
+      "constants": {
+        "Mode": "Offset",
+        "Closed": true,
+        "Fault": "ForeignInventory",
+        "Goal": "None"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "1658",
+        "1654",
+        "823"
+      ],
+      "depth": 3,
+      "violations": [
+        "TypedInventory"
+      ],
+      "errors": [
+        "Invariant TypedInventory is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Enter line 22, col 10 to line 23, col 61 of module RootAdmission",
+        "Read line 24, col 9 to line 46, col 53 of module RootAdmission"
+      ],
+      "seconds": 0.6148574538528919,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/evidence/FaultForeignInventory/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/evidence/FaultForeignInventory/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/evidence/inputs/FaultForeignInventory.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/evidence/inputs/RootAdmission.tla"
+      ],
+      "log_sha256": "b848893389b32735eab0e62ff9f74e024bead41ccbea90d29da9e2fc4a0f05a1"
+    },
+    {
+      "name": "FaultCacheBeforeCanonical",
+      "module": "RootAdmission.tla",
+      "kind": "fault",
+      "expect": "violate",
+      "invariant": "SuccessCache",
+      "constants": {
+        "Mode": "Offset",
+        "Closed": true,
+        "Fault": "EarlyCache",
+        "Goal": "None"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "2575",
+        "2048",
+        "874"
+      ],
+      "depth": 4,
+      "violations": [
+        "SuccessCache"
+      ],
+      "errors": [
+        "Invariant SuccessCache is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Enter line 22, col 10 to line 23, col 61 of module RootAdmission",
+        "Read line 24, col 9 to line 46, col 53 of module RootAdmission",
+        "Normalize line 47, col 14 to line 53, col 45 of module RootAdmission"
+      ],
+      "seconds": 0.665015984326601,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/evidence/FaultCacheBeforeCanonical/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/evidence/FaultCacheBeforeCanonical/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/evidence/inputs/FaultCacheBeforeCanonical.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/evidence/inputs/RootAdmission.tla"
+      ],
+      "log_sha256": "10a241e62001c16ce06e3a787290d9cf69292f99600b4bc1aeadfcf840d9501b"
+    },
+    {
+      "name": "WitnessClosedSuccess",
+      "module": "RootAdmission.tla",
+      "kind": "witness",
+      "expect": "violate",
+      "invariant": "NotWitness",
+      "constants": {
+        "Mode": "Offset",
+        "Closed": true,
+        "Fault": "None",
+        "Goal": "ClosedSuccess"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "3884",
+        "3177",
+        "1127"
+      ],
+      "depth": 5,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Enter line 22, col 10 to line 23, col 61 of module RootAdmission",
+        "Read line 24, col 9 to line 46, col 53 of module RootAdmission",
+        "Normalize line 47, col 14 to line 53, col 45 of module RootAdmission",
+        "Advance line 54, col 12 to line 55, col 55 of module RootAdmission"
+      ],
+      "seconds": 0.6649666856974363,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/evidence/WitnessClosedSuccess/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/evidence/WitnessClosedSuccess/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/evidence/inputs/WitnessClosedSuccess.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/evidence/inputs/RootAdmission.tla"
+      ],
+      "log_sha256": "9b78289eb20db7004e7210002ff2d5f356f4289b461bb9c87ecf3902f820ed80"
+    },
+    {
+      "name": "WitnessAbortPersistent",
+      "module": "RootAdmission.tla",
+      "kind": "witness",
+      "expect": "violate",
+      "invariant": "NotWitness",
+      "constants": {
+        "Mode": "Offset",
+        "Closed": true,
+        "Fault": "None",
+        "Goal": "AbortPersistent"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "1407",
+        "1172",
+        "584"
+      ],
+      "depth": 3,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Enter line 22, col 10 to line 23, col 61 of module RootAdmission",
+        "Read line 24, col 9 to line 46, col 53 of module RootAdmission"
+      ],
+      "seconds": 0.6149239325895905,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/evidence/WitnessAbortPersistent/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/evidence/WitnessAbortPersistent/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/evidence/inputs/WitnessAbortPersistent.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/evidence/inputs/RootAdmission.tla"
+      ],
+      "log_sha256": "2d4aeec072ad6ca96afe23317526a15f5f13bf2931ac3152d6d637eca8e28595"
+    },
+    {
+      "name": "WitnessDedup",
+      "module": "RootAdmission.tla",
+      "kind": "witness",
+      "expect": "violate",
+      "invariant": "NotWitness",
+      "constants": {
+        "Mode": "Offset",
+        "Closed": true,
+        "Fault": "None",
+        "Goal": "Dedup"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "5213",
+        "4262",
+        "1080"
+      ],
+      "depth": 6,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Enter line 22, col 10 to line 23, col 61 of module RootAdmission",
+        "Read line 24, col 9 to line 46, col 53 of module RootAdmission",
+        "Normalize line 47, col 14 to line 53, col 45 of module RootAdmission",
+        "Read line 24, col 9 to line 46, col 53 of module RootAdmission",
+        "Advance line 54, col 12 to line 55, col 55 of module RootAdmission"
+      ],
+      "seconds": 0.7657079761847854,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/evidence/WitnessDedup/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/evidence/WitnessDedup/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/evidence/inputs/WitnessDedup.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/evidence/inputs/RootAdmission.tla"
+      ],
+      "log_sha256": "d4d7451aa7c348f42b2702846b206bdba33496d11f606b2f8a9e1b214ff64e47"
+    },
+    {
+      "name": "WitnessOmitNonobjects",
+      "module": "RootAdmission.tla",
+      "kind": "witness",
+      "expect": "violate",
+      "invariant": "NotWitness",
+      "constants": {
+        "Mode": "Offset",
+        "Closed": true,
+        "Fault": "None",
+        "Goal": "OmitNonobjects"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "2581",
+        "2054",
+        "875"
+      ],
+      "depth": 4,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Enter line 22, col 10 to line 23, col 61 of module RootAdmission",
+        "Read line 24, col 9 to line 46, col 53 of module RootAdmission",
+        "Advance line 54, col 12 to line 55, col 55 of module RootAdmission"
+      ],
+      "seconds": 0.6651642853394151,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/evidence/WitnessOmitNonobjects/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/evidence/WitnessOmitNonobjects/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/evidence/inputs/WitnessOmitNonobjects.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/evidence/inputs/RootAdmission.tla"
+      ],
+      "log_sha256": "20c205e88c5ead14383826ab4bce0afb45b3e32cc29cce0d1f788c9c85355ff9"
+    },
+    {
+      "name": "WitnessDistinct",
+      "module": "RootAdmission.tla",
+      "kind": "witness",
+      "expect": "violate",
+      "invariant": "NotWitness",
+      "constants": {
+        "Mode": "Offset",
+        "Closed": true,
+        "Fault": "None",
+        "Goal": "Distinct"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "7483",
+        "6312",
+        "248"
+      ],
+      "depth": 9,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Enter line 22, col 10 to line 23, col 61 of module RootAdmission",
+        "Read line 24, col 9 to line 46, col 53 of module RootAdmission",
+        "Normalize line 47, col 14 to line 53, col 45 of module RootAdmission",
+        "Read line 24, col 9 to line 46, col 53 of module RootAdmission",
+        "Normalize line 47, col 14 to line 53, col 45 of module RootAdmission",
+        "Read line 24, col 9 to line 46, col 53 of module RootAdmission",
+        "Normalize line 47, col 14 to line 53, col 45 of module RootAdmission",
+        "Advance line 54, col 12 to line 55, col 55 of module RootAdmission"
+      ],
+      "seconds": 0.6652630353346467,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/evidence/WitnessDistinct/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/evidence/WitnessDistinct/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/evidence/inputs/WitnessDistinct.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/evidence/inputs/RootAdmission.tla"
+      ],
+      "log_sha256": "bf364d940ce3750538b67dba3c957d79747807990d44f6ee4e9724390714751a"
+    },
+    {
+      "name": "WitnessNormalizeAbort",
+      "module": "RootAdmission.tla",
+      "kind": "witness",
+      "expect": "violate",
+      "invariant": "NotWitness",
+      "constants": {
+        "Mode": "Offset",
+        "Closed": true,
+        "Fault": "None",
+        "Goal": "NormalizeAbort"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "2575",
+        "2048",
+        "874"
+      ],
+      "depth": 4,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Enter line 22, col 10 to line 23, col 61 of module RootAdmission",
+        "Read line 24, col 9 to line 46, col 53 of module RootAdmission",
+        "Normalize line 47, col 14 to line 53, col 45 of module RootAdmission"
+      ],
+      "seconds": 0.6652941145002842,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/evidence/WitnessNormalizeAbort/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/evidence/WitnessNormalizeAbort/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/evidence/inputs/WitnessNormalizeAbort.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/evidence/inputs/RootAdmission.tla"
+      ],
+      "log_sha256": "f80ce6dfdd0862c80723591375301e3fabb54130f8aad4d973cef5c1edafa892"
+    }
+  ]
+}

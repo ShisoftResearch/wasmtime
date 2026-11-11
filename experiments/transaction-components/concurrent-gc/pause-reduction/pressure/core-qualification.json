@@ -1,0 +1,33 @@
+{
+  "status": "completed parent core qualification; before dead-compactor-helper cleanup",
+  "canonical_report": "../volatile/core-qualification/report.json",
+  "canonical_report_sha256": "754b18c3315b080436bd7779189cb15689cfc7119bae8b4471d5103c4dc8a47b",
+  "counts": {
+    "table": {
+      "passed": 68,
+      "failed": 0,
+      "ignored": 2
+    },
+    "table-mvcc": {
+      "passed": 70,
+      "failed": 0,
+      "ignored": 2
+    },
+    "offset": {
+      "passed": 67,
+      "failed": 0,
+      "ignored": 2
+    },
+    "offset-mvcc": {
+      "passed": 69,
+      "failed": 0,
+      "ignored": 2
+    }
+  },
+  "pressure_scope": "Includes initial headroom witness and parent ordinary-clear rolling-sample progress across GC ticks. Fresh reset remains mandatory for pressured/post-collection observations.",
+  "source_sha256": {
+    "crates/wasmtime/src/runtime/store/transaction_gc_schedule.rs": "c22261e38a1086bfcaf8ace28087ab1048a683bda58cf3f5b19cf8996082dd0b",
+    "crates/wasmtime/src/runtime/store/transaction_gc_schedule/pressure.rs": "835ac1bc28bfae37437ed2a4a8855fe07e41e81ba257b4579dd5104291564f89",
+    "crates/wasmtime/src/runtime/store/transaction_gc_schedule/pressure_tests.rs": "0820ea9facb7c4e71146df2f1024d3deb74c2a21454d340878deb7b238c66ec3"
+  }
+}

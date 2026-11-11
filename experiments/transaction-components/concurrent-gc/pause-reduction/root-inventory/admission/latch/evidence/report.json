@@ -1,0 +1,375 @@
+{
+  "matched": true,
+  "frozen_inputs_unchanged": true,
+  "checks": [
+    {
+      "name": "SafeFresh",
+      "module": "ErrorLatch.tla",
+      "kind": "safe",
+      "expect": "pass",
+      "invariant": null,
+      "constants": {
+        "Pending": false,
+        "Fault": "None",
+        "Goal": "None"
+      },
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "5",
+        "5",
+        "0"
+      ],
+      "depth": 5,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.6155882347375154,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/latch/evidence/SafeFresh/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/latch/evidence/SafeFresh/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/latch/evidence/inputs/SafeFresh.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/latch/evidence/inputs/ErrorLatch.tla"
+      ],
+      "log_sha256": "d56dcd570f2f682b93ba96be08d9a1df937770954bfdc4e29a3a99b9ec079b74"
+    },
+    {
+      "name": "SafePending",
+      "module": "ErrorLatch.tla",
+      "kind": "safe",
+      "expect": "pass",
+      "invariant": null,
+      "constants": {
+        "Pending": true,
+        "Fault": "None",
+        "Goal": "None"
+      },
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "5",
+        "5",
+        "0"
+      ],
+      "depth": 5,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.6153690535575151,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/latch/evidence/SafePending/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/latch/evidence/SafePending/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/latch/evidence/inputs/SafePending.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/latch/evidence/inputs/ErrorLatch.tla"
+      ],
+      "log_sha256": "6de88c13386d600ffbcc59be21a7d68fc467168c838b612a5e33812d5f89d64f"
+    },
+    {
+      "name": "FaultOmitPendingClose",
+      "module": "ErrorLatch.tla",
+      "kind": "fault",
+      "expect": "violate",
+      "invariant": "PendingStaysClosed",
+      "constants": {
+        "Pending": true,
+        "Fault": "OmitClose",
+        "Goal": "None"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "5",
+        "5",
+        "0"
+      ],
+      "depth": 5,
+      "violations": [
+        "PendingStaysClosed"
+      ],
+      "errors": [
+        "Invariant PendingStaysClosed is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Enter line 8, col 10 to line 8, col 64 of module ErrorLatch",
+        "Close line 9, col 10 to line 12, col 83 of module ErrorLatch",
+        "Error line 13, col 10 to line 16, col 70 of module ErrorLatch",
+        "Drop line 17, col 9 to line 17, col 69 of module ErrorLatch"
+      ],
+      "seconds": 0.6163082541897893,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/latch/evidence/FaultOmitPendingClose/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/latch/evidence/FaultOmitPendingClose/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/latch/evidence/inputs/FaultOmitPendingClose.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/latch/evidence/inputs/ErrorLatch.tla"
+      ],
+      "log_sha256": "df9aa4b744e7d5e5bd57fc90e10dfb1594500d74b79bb3e50e1841af066bd7eb"
+    },
+    {
+      "name": "FaultInventFreshPending",
+      "module": "ErrorLatch.tla",
+      "kind": "fault",
+      "expect": "violate",
+      "invariant": "FreshPreserved",
+      "constants": {
+        "Pending": false,
+        "Fault": "InventFreshPending",
+        "Goal": "None"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "5",
+        "5",
+        "0"
+      ],
+      "depth": 5,
+      "violations": [
+        "FreshPreserved"
+      ],
+      "errors": [
+        "Invariant FreshPreserved is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Enter line 8, col 10 to line 8, col 64 of module ErrorLatch",
+        "Close line 9, col 10 to line 12, col 83 of module ErrorLatch",
+        "Error line 13, col 10 to line 16, col 70 of module ErrorLatch",
+        "Drop line 17, col 9 to line 17, col 69 of module ErrorLatch"
+      ],
+      "seconds": 0.6666469359770417,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/latch/evidence/FaultInventFreshPending/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/latch/evidence/FaultInventFreshPending/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/latch/evidence/inputs/FaultInventFreshPending.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/latch/evidence/inputs/ErrorLatch.tla"
+      ],
+      "log_sha256": "e92f42e4cee2a42343e917159bdd1089d5fa867c90451f6a96e9a420d4ef302a"
+    },
+    {
+      "name": "FaultAdvanceOnError",
+      "module": "ErrorLatch.tla",
+      "kind": "fault",
+      "expect": "violate",
+      "invariant": "NoAdvance",
+      "constants": {
+        "Pending": false,
+        "Fault": "AdvanceOnError",
+        "Goal": "None"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "4",
+        "4",
+        "0"
+      ],
+      "depth": 4,
+      "violations": [
+        "NoAdvance"
+      ],
+      "errors": [
+        "Invariant NoAdvance is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Enter line 8, col 10 to line 8, col 64 of module ErrorLatch",
+        "Close line 9, col 10 to line 12, col 83 of module ErrorLatch",
+        "Error line 13, col 10 to line 16, col 70 of module ErrorLatch"
+      ],
+      "seconds": 0.6152638727799058,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/latch/evidence/FaultAdvanceOnError/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/latch/evidence/FaultAdvanceOnError/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/latch/evidence/inputs/FaultAdvanceOnError.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/latch/evidence/inputs/ErrorLatch.tla"
+      ],
+      "log_sha256": "6ced52430334d087f6b57ded3999e392ff5f6984317fb649574a4e57b7d995b3"
+    },
+    {
+      "name": "WitnessFreshAllowed",
+      "module": "ErrorLatch.tla",
+      "kind": "witness",
+      "expect": "violate",
+      "invariant": "NotWitness",
+      "constants": {
+        "Pending": false,
+        "Fault": "None",
+        "Goal": "FreshAllowed"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "5",
+        "5",
+        "0"
+      ],
+      "depth": 5,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Enter line 8, col 10 to line 8, col 64 of module ErrorLatch",
+        "Close line 9, col 10 to line 12, col 83 of module ErrorLatch",
+        "Error line 13, col 10 to line 16, col 70 of module ErrorLatch",
+        "Drop line 17, col 9 to line 17, col 69 of module ErrorLatch"
+      ],
+      "seconds": 0.6152892345562577,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/latch/evidence/WitnessFreshAllowed/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/latch/evidence/WitnessFreshAllowed/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/latch/evidence/inputs/WitnessFreshAllowed.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/latch/evidence/inputs/ErrorLatch.tla"
+      ],
+      "log_sha256": "4873d52ab76a519dd91f0646549ab11a7437617e4255b81347e3801c0cf8679d"
+    },
+    {
+      "name": "WitnessPendingBlocked",
+      "module": "ErrorLatch.tla",
+      "kind": "witness",
+      "expect": "violate",
+      "invariant": "NotWitness",
+      "constants": {
+        "Pending": true,
+        "Fault": "None",
+        "Goal": "PendingBlocked"
+      },
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "5",
+        "5",
+        "0"
+      ],
+      "depth": 5,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Enter line 8, col 10 to line 8, col 64 of module ErrorLatch",
+        "Close line 9, col 10 to line 12, col 83 of module ErrorLatch",
+        "Error line 13, col 10 to line 16, col 70 of module ErrorLatch",
+        "Drop line 17, col 9 to line 17, col 69 of module ErrorLatch"
+      ],
+      "seconds": 0.5652764430269599,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/latch/evidence/WitnessPendingBlocked/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/latch/evidence/WitnessPendingBlocked/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/latch/evidence/inputs/WitnessPendingBlocked.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/admission/latch/evidence/inputs/ErrorLatch.tla"
+      ],
+      "log_sha256": "fa0c6f2559c96ecbba8105e8f00d31e7a0b406324cf5526019ca9e4b17f70c71"
+    }
+  ]
+}

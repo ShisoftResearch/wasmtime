@@ -1,0 +1,28 @@
+{
+  "inputs": {
+    "FaultAllFirstFailure.cfg": "6a86e89ae333f49f58b3db38db92c209ab578a13f8b3062e30d59c432e448288",
+    "FaultMutableIdentity.cfg": "e69384561e8d9abebbd876c75d61b5f6c7bec600509f4d18e0632734cb64eb94",
+    "FaultSkipDistinct.cfg": "445297a194b97080957bc04092875a17a6db67fb6a8c2bd0de829ca9b7b99fbb",
+    "FaultTruncated.cfg": "d0d3f8d1cdb0cef73e48665a898c482dfe3ecdd9f79d0485329f1d787306323d",
+    "RootDedup.tla": "51e8be264aa5a87ecc502a9a1408b6c7a228e5b15f69dd9db6063df71cc0da7e",
+    "SafeAllStable.cfg": "5f458260fdf15bfcb51dfd42a8de74d0c2209ad12a0654f7e8cade79d2a5adbf",
+    "SafeSuccessFailures.cfg": "44b6d2a09e67fc0507c8b33903ebc82a1434c78d8cc6fbcfd8dc216819102f97",
+    "SafeSuccessWideBits.cfg": "4c3a0fc521f7ff81afefeb44740a523f0921312df39744c76e3d467e75528766",
+    "WitnessAlias.cfg": "bfd0df2aefc9ccf8e36ecbfc857d65c59270a1a92a79e17ad13ab1211cb9cffd",
+    "WitnessDistinct.cfg": "04e153620f6e207e4c21ae564f405cf24a3263e6278cec77c263d002808c98c1",
+    "WitnessIgnored.cfg": "503ceb819cff86db870b511d9ba4180b97592775c2cfc145c034e72e82169dd7",
+    "WitnessReduced.cfg": "4abb2f09d90283fe8db1d8c940fb824568a380ebec93a23654454aacaa5a1f89",
+    "WitnessRetry.cfg": "d14dbd8c840bb09b4eae5e4a95394a1e2b562997ae4e6828b3cec5a6269f931c",
+    "check.py": "1c5337c6a5c70547b5d70cb6177eea82207b2a05a3ae684ff24f849d9d1de973",
+    "checks.json": "6e62622d461dddbd7bcae2202715ca483f34579818d074348a7baac28a504815"
+  },
+  "jar": "/home/shisoft/.local/lib/tla2tools.jar",
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "java": "openjdk version \"25.0.5.0.3\" 2026-10-24\nOpenJDK Runtime Environment (build 25.0.5.0.3+1-1-26.04.1-Ubuntu)\nOpenJDK 64-Bit Server VM (build 25.0.5.0.3+1-1-26.04.1-Ubuntu, mixed mode, sharing)\n",
+  "platform": "Linux-7.0.0-30-generic-x86_64-with-glibc2.43",
+  "python": "3.14.4",
+  "git_head": "c8f69772c10b3ac07a12722aa4f80586653b1689",
+  "workers_per_case": 1,
+  "seed": 1,
+  "fingerprint_index": 0
+}

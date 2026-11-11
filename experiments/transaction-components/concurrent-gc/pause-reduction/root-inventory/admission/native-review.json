@@ -1,0 +1,19 @@
+{
+  "head": "c8f69772c10b3ac07a12722aa4f80586653b1689",
+  "utc": "2026-11-11T04:19:10.133686+00:00",
+  "scope": "Read-only source audit before fail-closed native implementation; source includes parent successful-handle memoization.",
+  "files": {
+    "crates/wasmtime/src/runtime/transaction/state.rs": "20a576ccd2eb36d1eeec5afc6cab02e0429c4c742dcaff4c64e954f3b1a5564a",
+    "crates/wasmtime/src/runtime/transaction/state/gc_admission_mvcc.rs": "9dd5c643c6ab8287e70799fa22fd2aa9b0a6532e17aa2a1d97c4b83a6b3068df",
+    "crates/wasmtime/src/runtime/transaction/region_runtime.rs": "b7b4f28e0b1db3655aeb193a8f8be6f168d550e4e42038236189b3bbbedcfb3b",
+    "crates/wasmtime/src/runtime/transaction/persist/direct_address.rs": "dc9f984b6d74c3223a0396e7c02e9e5b6ab69a22b0ddf94aaaebdb3e4a0c1000",
+    "crates/wasmtime/src/runtime/transaction/direct_address.rs": "940ba0b5642fc2bfe7a84b5c6cf91643c441dc80d099097df2a064496c27cb91",
+    "crates/wasmtime/src/runtime/store/gc.rs": "e834a040c7d6f6aa601180e904464b5f81a83afb3dd0b6765e0d7ef9cad0c4a6",
+    "crates/wasmtime/src/runtime/gc/enabled/rooting.rs": "94c6402de4d9b831d255dca73054ee5dff868afef9ea13b8e9d492ce280cadc5",
+    "crates/wasmtime/src/runtime/func.rs": "242072089cbd0032e1b40ea3259f68fb97f9decbd93d018479839669ee2dbf61",
+    "crates/wasmtime/src/runtime/externals/global.rs": "e8d3b93e4a3b6e0eb12acdc01dfb4dc247c0049ad93cb50c1c118c6660614361",
+    "crates/wasmtime/src/runtime/externals/table.rs": "44f39108f07e112a63d2465ce0eac48d0a2649374e330c12e2adfe70a84aec5c",
+    "crates/wasmtime/src/runtime/vm/instance.rs": "75e55940cc677813a8ea6d251df14f0c4ff0a2e3e03527f478b823b37850ccb7",
+    "crates/wasmtime/src/runtime/transaction/mvcc/gc.rs": "e9ec448523ae164d2b8e48be9c24ab78b8089a0d96e70f5f449e2f0774c3984b"
+  }
+}

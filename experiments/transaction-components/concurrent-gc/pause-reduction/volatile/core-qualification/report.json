@@ -1,0 +1,1264 @@
+{
+  "status": "completed parent core qualification; before dead-compactor-helper cleanup",
+  "runner": "parent task; worker ran no Cargo",
+  "head": "c8f69772c10b3ac07a12722aa4f80586653b1689",
+  "branch": "explore/logging-addressing-2026-11-09",
+  "scope": "Four filtered core profiles, including pressure, volatile, bounded heap/arena, transaction GC, and parent F-preparation/read-only tests. Not the later final qualification or benchmarks.",
+  "source_identity": "Relevant owned source snapshots and hashes captured at archival, immediately before requested dead-helper cleanup. Parent identifies these as the source used for completed core qualification; raw Cargo logs do not record complete command lines or source hashes.",
+  "source_snapshots": [
+    {
+      "path": "crates/wasmtime/src/runtime/store/transaction_gc_schedule.rs",
+      "sha256": "c22261e38a1086bfcaf8ace28087ab1048a683bda58cf3f5b19cf8996082dd0b",
+      "archive": "sources/runtime.store.transaction_gc_schedule.rs.gz",
+      "archive_sha256": "e95acae4e44ecc7ec072c46df9e84ec7fed52769b6e8d525e7dac8649daa10e2"
+    },
+    {
+      "path": "crates/wasmtime/src/runtime/store/transaction_gc_schedule/pressure.rs",
+      "sha256": "835ac1bc28bfae37437ed2a4a8855fe07e41e81ba257b4579dd5104291564f89",
+      "archive": "sources/store.transaction_gc_schedule.pressure.rs.gz",
+      "archive_sha256": "7510474de6bfbc30978d7bd5cd0aa56d34790d4abcb02af9f2b1d8c34018bc13"
+    },
+    {
+      "path": "crates/wasmtime/src/runtime/store/transaction_gc_schedule/pressure_tests.rs",
+      "sha256": "0820ea9facb7c4e71146df2f1024d3deb74c2a21454d340878deb7b238c66ec3",
+      "archive": "sources/store.transaction_gc_schedule.pressure_tests.rs.gz",
+      "archive_sha256": "01569d1ece9502b802e73b4730cdd912a5e7a0d9f8a0aa9128e07b127a475e9f"
+    },
+    {
+      "path": "crates/wasmtime/src/runtime/transaction/object_heap.rs",
+      "sha256": "b71add0045f4087fd7ad3a972a12c2791f88110ba4bbbe8ee3468eea906bb22f",
+      "archive": "sources/runtime.transaction.object_heap.rs.gz",
+      "archive_sha256": "83fab770297acd42620684c0557483fe65282a0888eb428cf01edba5250834d9"
+    },
+    {
+      "path": "crates/wasmtime/src/runtime/transaction/object_table.rs",
+      "sha256": "36fa45644d3b9cb4eaac62b608dc928a73918efd709979edbf1c92b13dad143a",
+      "archive": "sources/runtime.transaction.object_table.rs.gz",
+      "archive_sha256": "b46a0ff97ffe38408c95000c46c8248d0477acb23e0931fafa72c7060621a220"
+    },
+    {
+      "path": "crates/wasmtime/src/runtime/transaction/object_heap/cells.rs",
+      "sha256": "7016e0669e3b095b2bc3f8ed371fd76be532127eceee510416c73f775e258839",
+      "archive": "sources/transaction.object_heap.cells.rs.gz",
+      "archive_sha256": "48220a063c9a2e2df6140f1ded8121ca6692bcd0898a0985d6cf9ad51c3c7f5a"
+    },
+    {
+      "path": "crates/wasmtime/src/runtime/transaction/object_heap/cells/tests.rs",
+      "sha256": "39099142d6408d7e165343933c65204b58f280ad13db3d389ba803156d798f5c",
+      "archive": "sources/object_heap.cells.tests.rs.gz",
+      "archive_sha256": "7fab2ddb148cdb107c83d2e634e2eab55b178250b1731cb4bdc040e1561057b4"
+    },
+    {
+      "path": "crates/wasmtime/src/runtime/transaction/object_heap/cells/heap_tests.rs",
+      "sha256": "7bfcf25a9a0ed92dcae937702811807e2e23bba7ddfc485d98fa646cdf09a261",
+      "archive": "sources/object_heap.cells.heap_tests.rs.gz",
+      "archive_sha256": "1404da5f5e372c5995477b2eab106d72aef54b6c947780146abd4feee95795a6"
+    },
+    {
+      "path": "crates/wasmtime/src/runtime/transaction/object_heap/volatile_gc_tests.rs",
+      "sha256": "62e4b8b50c7c8abe8404040e5fcafe9b692da81b8ec9fc074f947881d223d986",
+      "archive": "sources/transaction.object_heap.volatile_gc_tests.rs.gz",
+      "archive_sha256": "4366eff10d8d9f0668c58777b36d0e81a3018ab158feae2aa5268d69f6a03770"
+    },
+    {
+      "path": "crates/wasmtime/src/runtime/transaction/object_table/volatile_gc_tests.rs",
+      "sha256": "e74b351df59a998141b4d32c754331b191f6fbe046c9550783c9efe3a7352724",
+      "archive": "sources/transaction.object_table.volatile_gc_tests.rs.gz",
+      "archive_sha256": "366ad6ba65d98571d7420a4971a5dd4ce437cf5d1bce390442f16c2d7563c766"
+    }
+  ],
+  "cases": [
+    {
+      "profile": "table",
+      "parent_log": "/tmp/gc-pause-core-table.log",
+      "archive": "logs/table.log.gz",
+      "result": "ok",
+      "passed": 68,
+      "failed": 0,
+      "ignored": 2,
+      "measured": 0,
+      "filtered_out": 2064,
+      "seconds": 13.42,
+      "uncompressed_log_sha256": "aae166cb1eed92b5b2949d263651dd8d9ff124ded5c1f2d355fd24fb6364b6cc",
+      "archive_sha256": "e7a43882457046e01cc5b53dffa2cf31dba6457fd1073bab3d916656013ac9b1",
+      "tests": [
+        {
+          "test": "runtime::store::transaction_gc_schedule::pressure_tests::automatic_gc_default_interleaves_both_addressing_modes",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::pressure_tests::automatic_gc_pressure_failed_batch_discards_partial_observation",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::pressure_tests::automatic_gc_pressure_initial_batches_defer_without_inventing_capacity",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::pressure_tests::automatic_gc_pressure_hold_waits_for_complete_unchanged_observation",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::pressure_tests::automatic_gc_pressure_initial_headroom_witness_admits_without_partial_geometry",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::pressure_tests::automatic_gc_pressure_rolling_sample_progresses_across_gc_ticks",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::tests::automatic_gc_idle_poll_drains_explicit_request_without_guest_calls",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::tests::automatic_gc_pinned_source_defers_reclamation_then_completes",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::pressure_tests::automatic_gc_pressure_large_postcollection_refresh_prevents_repeated_collection",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::tests::automatic_gc_rejects_unbounded_budget_and_requires_checked_storage",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::tests::automatic_gc_pressure_refuses_before_guest_and_configuration_can_relieve_it",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::tests::automatic_gc_postcall_error_preserves_result_and_is_observable_retryable",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::tests::automatic_gc_runs_only_after_outer_reentrant_call_returns",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::tests::crash::automatic_gc_crash_child",
+          "outcome": "ignored, subprocess helper; requires test-scoped crash directory/round/budget"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::pressure_tests::automatic_gc_pressure_rolling_batches_finish_during_guest_mutation",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::tests::automatic_gc_returns_typed_and_untyped_references_before_collecting",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::durable_gc_integration_tests::interleaved::baseline::closing_preparation::interleaved_gc_closing_preparation_readers_preserve_publication_stamp",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::durable_gc_integration_tests::interleaved::baseline::closing_preparation::interleaved_gc_closing_preparation_reopens_after_late_commit",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::durable_gc_integration_tests::interleaved::baseline::root_inventory::interleaved_gc_reuses_frozen_root_inventories",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::durable_gc_integration_tests::interleaved::baseline::closing_preparation::interleaved_gc_closing_preparation_retries_late_writes_then_finishes",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::tests::crash::automatic_gc_repeated_process_exit_recovers_checkpoints_and_latest_aliases",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::durable_gc_integration_tests::interleaved::interleaved_gc_commits_abort_promotion_identity_and_eventual_reclamation",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::durable_gc_integration_tests::interleaved::interleaved_gc_crash_child",
+          "outcome": "ignored"
+        },
+        {
+          "test": "runtime::transaction::durable_gc_integration_tests::interleaved::interleaved_gc_final_manifest_ack_loss_replays_before_user_admission",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::durable_gc_integration_tests::interleaved::interleaved_gc_crash_before_final_seal_rebuilds_union",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::durable_gc_integration_tests::interleaved::interleaved_gc_host_handoff_and_durable_mode_survive_root_removal",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::durable_gc_integration_tests::interleaved::interleaved_gc_crash_after_final_seal_preserves_latest_values",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::arena_heap_tests::volatile_arena_heap_admission_overlap_is_reserved_before_clone_or_backing",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::arena_heap_tests::volatile_arena_heap_body_crosses_lines_with_aligned_live_neighbors",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::arena_heap_tests::volatile_arena_heap_churn_exceeds_cap_without_growth_and_preserves_generations",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::arena_heap_tests::volatile_arena_heap_rejected_free_retains_record_and_payload_charge",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::arena_heap_tests::volatile_arena_heap_seeded_mixed_size_churn_preserves_all_survivors",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::cell_heap_tests::bounded_heap_all_four_install_paths_fail_before_payload_or_source_when_full",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::cell_heap_tests::bounded_heap_churn_reuses_cells_one_hundred_times_without_stale_aba",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::cell_heap_tests::bounded_heap_generation_exhaustion_never_grows_replacements_or_wraps",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::cell_heap_tests::bounded_heap_large_mapped_payload_decode_rejects_before_read_but_slot_trace_fits",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::cell_heap_tests::bounded_heap_mapped_and_volatile_cells_are_distinct_and_reusable",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::cell_heap_tests::bounded_heap_nonmoving_reclamation_preserves_caps_and_current_generations",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::cell_heap_tests::bounded_heap_owned_transient_and_backing_caps_reject_without_installing",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::cell_heap_tests::bounded_heap_source_failure_after_callback_does_not_publish_a_cell",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::cell_heap_tests::bounded_heap_source_install_is_lazy_and_full_cap_preserves_occupant",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::cell_heap_tests::bounded_heap_source_range_is_preflighted_before_mapping",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::cell_heap_tests::bounded_heap_transient_reservations_sum_and_release_on_failure",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::cell_heap_tests::bounded_heap_usage_charges_clone_capacity_not_callers_spare_capacity",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::volatile_gc_tests::volatile_gc_trace_borrows_payload_preserves_order_and_bounds_child_scratch",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_table::volatile_gc_tests::volatile_gc_discards_obsolete_mapped_and_volatile_versions_without_source_reads",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_table::volatile_gc_tests::volatile_gc_empty_arena_releases_backing_and_preserves_mapped_current_cell",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_table::volatile_gc_tests::volatile_gc_nonempty_arena_reuses_free_pool_without_copying_survivors",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_table::volatile_gc_tests::volatile_gc_nonmoving_cycle_preserves_current_cells_and_duplicate_aliases",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_table::volatile_gc_tests::volatile_gc_rejected_free_preserves_charges_and_current_records_after_partial_sweep",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_table::volatile_gc_tests::volatile_gc_unreachable_aliases_retire_before_record_cell_reuse",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::retained_view::image_tests::retained_fresh_factory_matches_replayed_current_sources",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::retained_view::image_tests::retained_store_commit_and_reopen_resume_old_array_version",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::retained_view::image_tests::retained_store_reopen_inventory_includes_unrooted_post_e_publication",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::retained_view::image_tests::retained_store_trap_aborts_private_allocation_and_committed_version_changes",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::state::parallel_snapshot::tests::parallel_gc_workers_overlap_commits_and_recover_the_latest_graph",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::tests::persistent_ref_promotion_boundary::persistent_object_payload_commit_rejects_unknown_volatile_gc_ref",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::tests::persistent_ref_promotion_boundary::persistent_root_commit_rejects_unknown_volatile_gc_ref",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::tests::transaction_gc_active_and_suspended_work_are_not_swept",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::tests::transaction_gc_dangling_graph_rejects_before_sweeping_or_compacting",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::tests::transaction_gc_host_roots_deduplicate_and_expire_without_resurrection",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::durable_gc_integration_tests::interleaved::interleaved_gc_repeated_crash_rebuilds_e_and_preserves_floating_e_survivor",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::vm::memory::tmemory::recovery::retained_tests::retained_carried_baseline_without_original_lp_and_no_suffix_then_fresh_stream",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::vm::memory::tmemory::recovery::retained_tests::retained_cut_classifies_whole_transaction_by_final_lp_not_first_entry",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::vm::memory::tmemory::recovery::retained_tests::retained_cut_composite_scopes_and_fresh_streams_are_independent",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::vm::memory::tmemory::recovery::retained_tests::retained_cut_selects_old_committed_version_and_ignores_aborted_reservations",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::vm::memory::tmemory::recovery::retained_tests::retained_f_capture_keeps_last_commit_before_pending_tail",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::durable_gc_integration_tests::interleaved::multi::interleaved_gc_two_regions_from_carried_baseline_reopen_and_reclaim",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::tests::automatic_gc_sustained_calls_complete_cycles_reuse_storage_and_reopen",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::tests::transaction_gc_tombstones_are_compact_and_prevent_handle_aba",
+          "outcome": "ok"
+        }
+      ]
+    },
+    {
+      "profile": "table-mvcc",
+      "parent_log": "/tmp/gc-pause-core-table-mvcc.log",
+      "archive": "logs/table-mvcc.log.gz",
+      "result": "ok",
+      "passed": 70,
+      "failed": 0,
+      "ignored": 2,
+      "measured": 0,
+      "filtered_out": 2204,
+      "seconds": 13.51,
+      "uncompressed_log_sha256": "fe3ec8e00199d4bb4377ced02d2fee52b43b9edb61e04551e03d0594451025c4",
+      "archive_sha256": "61dde110b2fc9967661afae9ac5555790b071e9f4ff77a75142479eafd4a2015",
+      "tests": [
+        {
+          "test": "runtime::store::transaction_gc_schedule::pressure_tests::automatic_gc_default_interleaves_both_addressing_modes",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::pressure_tests::automatic_gc_pressure_initial_batches_defer_without_inventing_capacity",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::pressure_tests::automatic_gc_pressure_failed_batch_discards_partial_observation",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::pressure_tests::automatic_gc_pressure_hold_waits_for_complete_unchanged_observation",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::pressure_tests::automatic_gc_pressure_initial_headroom_witness_admits_without_partial_geometry",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::pressure_tests::automatic_gc_pressure_rolling_sample_progresses_across_gc_ticks",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::tests::automatic_gc_idle_poll_drains_explicit_request_without_guest_calls",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::pressure_tests::automatic_gc_pressure_large_postcollection_refresh_prevents_repeated_collection",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::tests::automatic_gc_pinned_source_defers_reclamation_then_completes",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::tests::automatic_gc_rejects_unbounded_budget_and_requires_checked_storage",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::tests::automatic_gc_pressure_refuses_before_guest_and_configuration_can_relieve_it",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::tests::automatic_gc_postcall_error_preserves_result_and_is_observable_retryable",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::tests::automatic_gc_runs_only_after_outer_reentrant_call_returns",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::tests::crash::automatic_gc_crash_child",
+          "outcome": "ignored, subprocess helper; requires test-scoped crash directory/round/budget"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::pressure_tests::automatic_gc_pressure_rolling_batches_finish_during_guest_mutation",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::tests::automatic_gc_returns_typed_and_untyped_references_before_collecting",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::durable_gc_integration_tests::interleaved::baseline::closing_preparation::interleaved_gc_closing_preparation_readers_preserve_publication_stamp",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::durable_gc_integration_tests::interleaved::baseline::closing_preparation::interleaved_gc_closing_preparation_reopens_after_late_commit",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::durable_gc_integration_tests::interleaved::baseline::root_inventory::interleaved_gc_reuses_frozen_root_inventories",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::durable_gc_integration_tests::interleaved::baseline::closing_preparation::interleaved_gc_closing_preparation_retries_late_writes_then_finishes",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::durable_gc_integration_tests::interleaved::baseline::trace_admission::interleaved_gc_trace_admission_preserves_history_until_full_f_admission",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::tests::crash::automatic_gc_repeated_process_exit_recovers_checkpoints_and_latest_aliases",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::durable_gc_integration_tests::interleaved::interleaved_gc_commits_abort_promotion_identity_and_eventual_reclamation",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::durable_gc_integration_tests::interleaved::interleaved_gc_crash_child",
+          "outcome": "ignored"
+        },
+        {
+          "test": "runtime::transaction::durable_gc_integration_tests::interleaved::interleaved_gc_crash_before_final_seal_rebuilds_union",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::durable_gc_integration_tests::interleaved::interleaved_gc_host_handoff_and_durable_mode_survive_root_removal",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::durable_gc_integration_tests::interleaved::interleaved_gc_final_manifest_ack_loss_replays_before_user_admission",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::durable_gc_integration_tests::interleaved::interleaved_gc_crash_after_final_seal_preserves_latest_values",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::arena_heap_tests::volatile_arena_heap_admission_overlap_is_reserved_before_clone_or_backing",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::arena_heap_tests::volatile_arena_heap_body_crosses_lines_with_aligned_live_neighbors",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::arena_heap_tests::volatile_arena_heap_churn_exceeds_cap_without_growth_and_preserves_generations",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::arena_heap_tests::volatile_arena_heap_rejected_free_retains_record_and_payload_charge",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::arena_heap_tests::volatile_arena_heap_seeded_mixed_size_churn_preserves_all_survivors",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::cell_heap_tests::bounded_heap_all_four_install_paths_fail_before_payload_or_source_when_full",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::cell_heap_tests::bounded_heap_churn_reuses_cells_one_hundred_times_without_stale_aba",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::cell_heap_tests::bounded_heap_generation_exhaustion_never_grows_replacements_or_wraps",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::cell_heap_tests::bounded_heap_large_mapped_payload_decode_rejects_before_read_but_slot_trace_fits",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::cell_heap_tests::bounded_heap_mapped_and_volatile_cells_are_distinct_and_reusable",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::cell_heap_tests::bounded_heap_nonmoving_reclamation_preserves_caps_and_current_generations",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::cell_heap_tests::bounded_heap_owned_transient_and_backing_caps_reject_without_installing",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::cell_heap_tests::bounded_heap_source_failure_after_callback_does_not_publish_a_cell",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::cell_heap_tests::bounded_heap_source_install_is_lazy_and_full_cap_preserves_occupant",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::cell_heap_tests::bounded_heap_source_range_is_preflighted_before_mapping",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::cell_heap_tests::bounded_heap_transient_reservations_sum_and_release_on_failure",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::cell_heap_tests::bounded_heap_usage_charges_clone_capacity_not_callers_spare_capacity",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::volatile_gc_tests::volatile_gc_trace_borrows_payload_preserves_order_and_bounds_child_scratch",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_table::volatile_gc_tests::volatile_gc_discards_obsolete_mapped_and_volatile_versions_without_source_reads",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_table::volatile_gc_tests::volatile_gc_empty_arena_releases_backing_and_preserves_mapped_current_cell",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_table::volatile_gc_tests::volatile_gc_nonempty_arena_reuses_free_pool_without_copying_survivors",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_table::volatile_gc_tests::volatile_gc_nonmoving_cycle_preserves_current_cells_and_duplicate_aliases",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_table::volatile_gc_tests::volatile_gc_rejected_free_preserves_charges_and_current_records_after_partial_sweep",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_table::volatile_gc_tests::volatile_gc_unreachable_aliases_retire_before_record_cell_reuse",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::retained_view::image_tests::retained_fresh_factory_matches_replayed_current_sources",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::retained_view::image_tests::retained_store_commit_and_reopen_resume_old_array_version",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::retained_view::image_tests::retained_store_reopen_inventory_includes_unrooted_post_e_publication",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::retained_view::image_tests::retained_store_trap_aborts_private_allocation_and_committed_version_changes",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::state::parallel_snapshot::tests::parallel_gc_workers_overlap_commits_and_recover_the_latest_graph",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::tests::persistent_ref_promotion_boundary::persistent_object_payload_commit_rejects_unknown_volatile_gc_ref",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::tests::persistent_ref_promotion_boundary::persistent_root_commit_rejects_unknown_volatile_gc_ref",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::tests::transaction_gc_active_and_suspended_work_are_not_swept",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::tests::transaction_gc_dangling_graph_rejects_before_sweeping_or_compacting",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::tests::transaction_gc_host_roots_deduplicate_and_expire_without_resurrection",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::tests::transaction_gc_mvcc_snapshots_and_pending_commits_pin_versions",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::durable_gc_integration_tests::interleaved::interleaved_gc_repeated_crash_rebuilds_e_and_preserves_floating_e_survivor",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::vm::memory::tmemory::recovery::retained_tests::retained_carried_baseline_without_original_lp_and_no_suffix_then_fresh_stream",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::vm::memory::tmemory::recovery::retained_tests::retained_cut_classifies_whole_transaction_by_final_lp_not_first_entry",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::vm::memory::tmemory::recovery::retained_tests::retained_cut_composite_scopes_and_fresh_streams_are_independent",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::vm::memory::tmemory::recovery::retained_tests::retained_cut_selects_old_committed_version_and_ignores_aborted_reservations",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::vm::memory::tmemory::recovery::retained_tests::retained_f_capture_keeps_last_commit_before_pending_tail",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::durable_gc_integration_tests::interleaved::multi::interleaved_gc_two_regions_from_carried_baseline_reopen_and_reclaim",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::tests::automatic_gc_sustained_calls_complete_cycles_reuse_storage_and_reopen",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::tests::transaction_gc_tombstones_are_compact_and_prevent_handle_aba",
+          "outcome": "ok"
+        }
+      ]
+    },
+    {
+      "profile": "offset",
+      "parent_log": "/tmp/gc-pause-core-offset.log",
+      "archive": "logs/offset.log.gz",
+      "result": "ok",
+      "passed": 67,
+      "failed": 0,
+      "ignored": 2,
+      "measured": 0,
+      "filtered_out": 2145,
+      "seconds": 22.29,
+      "uncompressed_log_sha256": "2ce91fda627fd69a041b5f8c13cafff7bcc846c74859b67438c56ad42572a0a6",
+      "archive_sha256": "f50213702b0e094af062683627a60b0fd9bc05c5b5e946d3be907a41dbb2c211",
+      "tests": [
+        {
+          "test": "runtime::store::transaction_gc_schedule::pressure_tests::automatic_gc_default_interleaves_both_addressing_modes",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::pressure_tests::automatic_gc_pressure_initial_batches_defer_without_inventing_capacity",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::pressure_tests::automatic_gc_pressure_failed_batch_discards_partial_observation",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::pressure_tests::automatic_gc_pressure_hold_waits_for_complete_unchanged_observation",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::pressure_tests::automatic_gc_pressure_initial_headroom_witness_admits_without_partial_geometry",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::pressure_tests::automatic_gc_pressure_rolling_sample_progresses_across_gc_ticks",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::tests::automatic_gc_idle_poll_drains_explicit_request_without_guest_calls",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::pressure_tests::automatic_gc_pressure_large_postcollection_refresh_prevents_repeated_collection",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::tests::automatic_gc_pinned_source_defers_reclamation_then_completes",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::tests::automatic_gc_rejects_unbounded_budget_and_requires_checked_storage",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::tests::automatic_gc_postcall_error_preserves_result_and_is_observable_retryable",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::tests::automatic_gc_pressure_refuses_before_guest_and_configuration_can_relieve_it",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::tests::automatic_gc_runs_only_after_outer_reentrant_call_returns",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::tests::crash::automatic_gc_crash_child",
+          "outcome": "ignored, subprocess helper; requires test-scoped crash directory/round/budget"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::tests::automatic_gc_returns_typed_and_untyped_references_before_collecting",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::durable_gc_integration_tests::interleaved::baseline::closing_preparation::interleaved_gc_closing_preparation_readers_preserve_publication_stamp",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::pressure_tests::automatic_gc_pressure_rolling_batches_finish_during_guest_mutation",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::durable_gc_integration_tests::interleaved::baseline::closing_preparation::interleaved_gc_closing_preparation_reopens_after_late_commit",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::durable_gc_integration_tests::interleaved::baseline::root_inventory::interleaved_gc_reuses_frozen_root_inventories",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::durable_gc_integration_tests::interleaved::baseline::closing_preparation::interleaved_gc_closing_preparation_retries_late_writes_then_finishes",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::tests::crash::automatic_gc_repeated_process_exit_recovers_checkpoints_and_latest_aliases",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::durable_gc_integration_tests::interleaved::interleaved_gc_crash_before_final_seal_rebuilds_union",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::durable_gc_integration_tests::interleaved::interleaved_gc_crash_child",
+          "outcome": "ignored"
+        },
+        {
+          "test": "runtime::transaction::durable_gc_integration_tests::interleaved::interleaved_gc_commits_abort_promotion_identity_and_eventual_reclamation",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::durable_gc_integration_tests::interleaved::interleaved_gc_host_handoff_and_durable_mode_survive_root_removal",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::durable_gc_integration_tests::interleaved::interleaved_gc_final_manifest_ack_loss_replays_before_user_admission",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::arena_heap_tests::volatile_arena_heap_admission_overlap_is_reserved_before_clone_or_backing",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::arena_heap_tests::volatile_arena_heap_body_crosses_lines_with_aligned_live_neighbors",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::arena_heap_tests::volatile_arena_heap_churn_exceeds_cap_without_growth_and_preserves_generations",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::arena_heap_tests::volatile_arena_heap_rejected_free_retains_record_and_payload_charge",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::arena_heap_tests::volatile_arena_heap_seeded_mixed_size_churn_preserves_all_survivors",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::cell_heap_tests::bounded_heap_all_four_install_paths_fail_before_payload_or_source_when_full",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::cell_heap_tests::bounded_heap_churn_reuses_cells_one_hundred_times_without_stale_aba",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::cell_heap_tests::bounded_heap_generation_exhaustion_never_grows_replacements_or_wraps",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::cell_heap_tests::bounded_heap_large_mapped_payload_decode_rejects_before_read_but_slot_trace_fits",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::cell_heap_tests::bounded_heap_mapped_and_volatile_cells_are_distinct_and_reusable",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::cell_heap_tests::bounded_heap_nonmoving_reclamation_preserves_caps_and_current_generations",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::cell_heap_tests::bounded_heap_owned_transient_and_backing_caps_reject_without_installing",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::cell_heap_tests::bounded_heap_source_failure_after_callback_does_not_publish_a_cell",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::cell_heap_tests::bounded_heap_source_install_is_lazy_and_full_cap_preserves_occupant",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::cell_heap_tests::bounded_heap_source_range_is_preflighted_before_mapping",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::cell_heap_tests::bounded_heap_transient_reservations_sum_and_release_on_failure",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::cell_heap_tests::bounded_heap_usage_charges_clone_capacity_not_callers_spare_capacity",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::volatile_gc_tests::volatile_gc_trace_borrows_payload_preserves_order_and_bounds_child_scratch",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_table::volatile_gc_tests::volatile_gc_discards_obsolete_mapped_and_volatile_versions_without_source_reads",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_table::volatile_gc_tests::volatile_gc_empty_arena_releases_backing_and_preserves_mapped_current_cell",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_table::volatile_gc_tests::volatile_gc_nonempty_arena_reuses_free_pool_without_copying_survivors",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_table::volatile_gc_tests::volatile_gc_nonmoving_cycle_preserves_current_cells_and_duplicate_aliases",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_table::volatile_gc_tests::volatile_gc_rejected_free_preserves_charges_and_current_records_after_partial_sweep",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_table::volatile_gc_tests::volatile_gc_unreachable_aliases_retire_before_record_cell_reuse",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::retained_view::image_tests::retained_fresh_factory_matches_replayed_current_sources",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::retained_view::image_tests::retained_store_commit_and_reopen_resume_old_array_version",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::retained_view::image_tests::retained_store_reopen_inventory_includes_unrooted_post_e_publication",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::retained_view::image_tests::retained_store_trap_aborts_private_allocation_and_committed_version_changes",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::durable_gc_integration_tests::interleaved::interleaved_gc_crash_after_final_seal_preserves_latest_values",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::tests::persistent_ref_promotion_boundary::persistent_object_payload_commit_rejects_unknown_volatile_gc_ref",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::tests::persistent_ref_promotion_boundary::persistent_root_commit_rejects_unknown_volatile_gc_ref",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::tests::transaction_gc_active_and_suspended_work_are_not_swept",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::tests::transaction_gc_dangling_graph_rejects_before_sweeping_or_compacting",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::tests::transaction_gc_host_roots_deduplicate_and_expire_without_resurrection",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::state::parallel_snapshot::tests::parallel_gc_workers_overlap_commits_and_recover_the_latest_graph",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::vm::memory::tmemory::recovery::retained_tests::retained_carried_baseline_without_original_lp_and_no_suffix_then_fresh_stream",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::vm::memory::tmemory::recovery::retained_tests::retained_cut_classifies_whole_transaction_by_final_lp_not_first_entry",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::vm::memory::tmemory::recovery::retained_tests::retained_cut_composite_scopes_and_fresh_streams_are_independent",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::vm::memory::tmemory::recovery::retained_tests::retained_cut_selects_old_committed_version_and_ignores_aborted_reservations",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::vm::memory::tmemory::recovery::retained_tests::retained_f_capture_keeps_last_commit_before_pending_tail",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::durable_gc_integration_tests::interleaved::interleaved_gc_repeated_crash_rebuilds_e_and_preserves_floating_e_survivor",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::tests::transaction_gc_tombstones_are_compact_and_prevent_handle_aba",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::tests::automatic_gc_sustained_calls_complete_cycles_reuse_storage_and_reopen",
+          "outcome": "ok"
+        }
+      ]
+    },
+    {
+      "profile": "offset-mvcc",
+      "parent_log": "/tmp/gc-pause-core-offset-mvcc.log",
+      "archive": "logs/offset-mvcc.log.gz",
+      "result": "ok",
+      "passed": 69,
+      "failed": 0,
+      "ignored": 2,
+      "measured": 0,
+      "filtered_out": 2289,
+      "seconds": 23.27,
+      "uncompressed_log_sha256": "158776095bd3366823a7f13ac378793674b5aedc5e267360941d613f6bea9629",
+      "archive_sha256": "881df8c2ce220f863cd57e518dcd8519d8c5c20d951cc9e11c4e9baed972af87",
+      "tests": [
+        {
+          "test": "runtime::store::transaction_gc_schedule::pressure_tests::automatic_gc_default_interleaves_both_addressing_modes",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::pressure_tests::automatic_gc_pressure_initial_batches_defer_without_inventing_capacity",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::pressure_tests::automatic_gc_pressure_hold_waits_for_complete_unchanged_observation",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::pressure_tests::automatic_gc_pressure_failed_batch_discards_partial_observation",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::pressure_tests::automatic_gc_pressure_initial_headroom_witness_admits_without_partial_geometry",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::pressure_tests::automatic_gc_pressure_rolling_sample_progresses_across_gc_ticks",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::tests::automatic_gc_idle_poll_drains_explicit_request_without_guest_calls",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::pressure_tests::automatic_gc_pressure_large_postcollection_refresh_prevents_repeated_collection",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::tests::automatic_gc_pinned_source_defers_reclamation_then_completes",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::tests::automatic_gc_rejects_unbounded_budget_and_requires_checked_storage",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::tests::automatic_gc_pressure_refuses_before_guest_and_configuration_can_relieve_it",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::tests::automatic_gc_postcall_error_preserves_result_and_is_observable_retryable",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::tests::automatic_gc_runs_only_after_outer_reentrant_call_returns",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::tests::crash::automatic_gc_crash_child",
+          "outcome": "ignored, subprocess helper; requires test-scoped crash directory/round/budget"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::tests::automatic_gc_returns_typed_and_untyped_references_before_collecting",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::durable_gc_integration_tests::interleaved::baseline::closing_preparation::interleaved_gc_closing_preparation_readers_preserve_publication_stamp",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::pressure_tests::automatic_gc_pressure_rolling_batches_finish_during_guest_mutation",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::durable_gc_integration_tests::interleaved::baseline::closing_preparation::interleaved_gc_closing_preparation_reopens_after_late_commit",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::durable_gc_integration_tests::interleaved::baseline::root_inventory::interleaved_gc_reuses_frozen_root_inventories",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::durable_gc_integration_tests::interleaved::baseline::closing_preparation::interleaved_gc_closing_preparation_retries_late_writes_then_finishes",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::durable_gc_integration_tests::interleaved::baseline::trace_admission::interleaved_gc_trace_admission_preserves_history_until_full_f_admission",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::tests::crash::automatic_gc_repeated_process_exit_recovers_checkpoints_and_latest_aliases",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::durable_gc_integration_tests::interleaved::interleaved_gc_crash_before_final_seal_rebuilds_union",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::durable_gc_integration_tests::interleaved::interleaved_gc_crash_child",
+          "outcome": "ignored"
+        },
+        {
+          "test": "runtime::transaction::durable_gc_integration_tests::interleaved::interleaved_gc_final_manifest_ack_loss_replays_before_user_admission",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::durable_gc_integration_tests::interleaved::interleaved_gc_commits_abort_promotion_identity_and_eventual_reclamation",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::durable_gc_integration_tests::interleaved::interleaved_gc_host_handoff_and_durable_mode_survive_root_removal",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::arena_heap_tests::volatile_arena_heap_admission_overlap_is_reserved_before_clone_or_backing",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::arena_heap_tests::volatile_arena_heap_body_crosses_lines_with_aligned_live_neighbors",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::arena_heap_tests::volatile_arena_heap_churn_exceeds_cap_without_growth_and_preserves_generations",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::arena_heap_tests::volatile_arena_heap_rejected_free_retains_record_and_payload_charge",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::arena_heap_tests::volatile_arena_heap_seeded_mixed_size_churn_preserves_all_survivors",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::cell_heap_tests::bounded_heap_all_four_install_paths_fail_before_payload_or_source_when_full",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::cell_heap_tests::bounded_heap_churn_reuses_cells_one_hundred_times_without_stale_aba",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::cell_heap_tests::bounded_heap_generation_exhaustion_never_grows_replacements_or_wraps",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::cell_heap_tests::bounded_heap_large_mapped_payload_decode_rejects_before_read_but_slot_trace_fits",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::cell_heap_tests::bounded_heap_mapped_and_volatile_cells_are_distinct_and_reusable",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::cell_heap_tests::bounded_heap_nonmoving_reclamation_preserves_caps_and_current_generations",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::cell_heap_tests::bounded_heap_owned_transient_and_backing_caps_reject_without_installing",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::cell_heap_tests::bounded_heap_source_failure_after_callback_does_not_publish_a_cell",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::cell_heap_tests::bounded_heap_source_install_is_lazy_and_full_cap_preserves_occupant",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::cell_heap_tests::bounded_heap_source_range_is_preflighted_before_mapping",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::cell_heap_tests::bounded_heap_transient_reservations_sum_and_release_on_failure",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::cell_heap_tests::bounded_heap_usage_charges_clone_capacity_not_callers_spare_capacity",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::durable_gc_integration_tests::interleaved::interleaved_gc_crash_after_final_seal_preserves_latest_values",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_table::volatile_gc_tests::volatile_gc_discards_obsolete_mapped_and_volatile_versions_without_source_reads",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_heap::volatile_gc_tests::volatile_gc_trace_borrows_payload_preserves_order_and_bounds_child_scratch",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_table::volatile_gc_tests::volatile_gc_nonempty_arena_reuses_free_pool_without_copying_survivors",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_table::volatile_gc_tests::volatile_gc_empty_arena_releases_backing_and_preserves_mapped_current_cell",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_table::volatile_gc_tests::volatile_gc_rejected_free_preserves_charges_and_current_records_after_partial_sweep",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_table::volatile_gc_tests::volatile_gc_nonmoving_cycle_preserves_current_cells_and_duplicate_aliases",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::object_table::volatile_gc_tests::volatile_gc_unreachable_aliases_retire_before_record_cell_reuse",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::retained_view::image_tests::retained_store_commit_and_reopen_resume_old_array_version",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::retained_view::image_tests::retained_fresh_factory_matches_replayed_current_sources",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::retained_view::image_tests::retained_store_trap_aborts_private_allocation_and_committed_version_changes",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::retained_view::image_tests::retained_store_reopen_inventory_includes_unrooted_post_e_publication",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::tests::persistent_ref_promotion_boundary::persistent_object_payload_commit_rejects_unknown_volatile_gc_ref",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::tests::persistent_ref_promotion_boundary::persistent_root_commit_rejects_unknown_volatile_gc_ref",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::tests::transaction_gc_active_and_suspended_work_are_not_swept",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::tests::transaction_gc_dangling_graph_rejects_before_sweeping_or_compacting",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::tests::transaction_gc_host_roots_deduplicate_and_expire_without_resurrection",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::tests::transaction_gc_mvcc_snapshots_and_pending_commits_pin_versions",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::state::parallel_snapshot::tests::parallel_gc_workers_overlap_commits_and_recover_the_latest_graph",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::vm::memory::tmemory::recovery::retained_tests::retained_carried_baseline_without_original_lp_and_no_suffix_then_fresh_stream",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::vm::memory::tmemory::recovery::retained_tests::retained_cut_classifies_whole_transaction_by_final_lp_not_first_entry",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::vm::memory::tmemory::recovery::retained_tests::retained_cut_composite_scopes_and_fresh_streams_are_independent",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::vm::memory::tmemory::recovery::retained_tests::retained_cut_selects_old_committed_version_and_ignores_aborted_reservations",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::vm::memory::tmemory::recovery::retained_tests::retained_f_capture_keeps_last_commit_before_pending_tail",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::durable_gc_integration_tests::interleaved::interleaved_gc_repeated_crash_rebuilds_e_and_preserves_floating_e_survivor",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::transaction::tests::transaction_gc_tombstones_are_compact_and_prevent_handle_aba",
+          "outcome": "ok"
+        },
+        {
+          "test": "runtime::store::transaction_gc_schedule::tests::automatic_gc_sustained_calls_complete_cycles_reuse_storage_and_reopen",
+          "outcome": "ok"
+        }
+      ]
+    }
+  ]
+}

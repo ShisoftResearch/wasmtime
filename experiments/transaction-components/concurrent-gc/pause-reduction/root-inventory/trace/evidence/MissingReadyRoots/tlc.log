@@ -1,0 +1,72 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Warning: Please run the Java VM which executes TLC with a throughput optimized garbage collector by passing the "-XX:+UseParallelGC" property.
+(Use the -nowarning option to disable this warning.)
+Running breadth-first search Model-Checking with fp 0 and seed 1 with 1 worker on 32 cores with 512MB heap and 64MB offheap memory [pid: 770857] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/trace/evidence/inputs/TraceRoots.tla
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/root-inventory/trace/evidence/MissingReadyRoots/tmp/Naturals.tla
+Semantic processing of module Naturals
+Semantic processing of module TraceRoots
+Starting... (2026-11-10 22:27:02)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-10 22:27:02.
+Error: Invariant FinalRoots is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+s = [ phase |-> "Idle",
+  roots |-> {1},
+  e |-> {},
+  f |-> {},
+  calls |-> 0,
+  closeSteps |-> 0,
+  enumeratedTrace |-> FALSE,
+  skippedTrace |-> FALSE,
+  changedReady |-> FALSE ]
+
+State 2: <Call line 15, col 9 to line 30, col 41 of module TraceRoots>
+s = [ phase |-> "Capture",
+  roots |-> {1},
+  e |-> {1},
+  f |-> {},
+  calls |-> 1,
+  closeSteps |-> 0,
+  enumeratedTrace |-> FALSE,
+  skippedTrace |-> FALSE,
+  changedReady |-> FALSE ]
+
+State 3: <Call line 15, col 9 to line 30, col 41 of module TraceRoots>
+s = [ phase |-> "Trace",
+  roots |-> {1},
+  e |-> {1},
+  f |-> {},
+  calls |-> 2,
+  closeSteps |-> 0,
+  enumeratedTrace |-> FALSE,
+  skippedTrace |-> FALSE,
+  changedReady |-> FALSE ]
+
+State 4: <Call line 15, col 9 to line 30, col 41 of module TraceRoots>
+s = [ phase |-> "ReadyF",
+  roots |-> {1},
+  e |-> {1},
+  f |-> {},
+  calls |-> 3,
+  closeSteps |-> 0,
+  enumeratedTrace |-> FALSE,
+  skippedTrace |-> TRUE,
+  changedReady |-> FALSE ]
+
+State 5: <Call line 15, col 9 to line 30, col 41 of module TraceRoots>
+s = [ phase |-> "Close",
+  roots |-> {1},
+  e |-> {1},
+  f |-> {},
+  calls |-> 4,
+  closeSteps |-> 0,
+  enumeratedTrace |-> FALSE,
+  skippedTrace |-> TRUE,
+  changedReady |-> FALSE ]
+
+6 states generated, 6 distinct states found, 1 states left on queue.
+The depth of the complete state graph search is 5.
+The average outdegree of the complete state graph is 1 (minimum is 1, the maximum 2 and the 95th percentile is 2).
+Finished in 00s at (2026-11-10 22:27:02)

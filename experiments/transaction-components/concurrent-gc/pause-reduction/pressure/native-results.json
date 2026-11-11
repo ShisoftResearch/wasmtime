@@ -1,0 +1,56 @@
+{
+  "runner": "parent task; no Cargo run by pressure worker",
+  "cases": [
+    {
+      "profile": "table",
+      "runner": "parent",
+      "parent_log": "/tmp/gc-pause-pressure-table.log",
+      "preserved_log": "native-logs/table.log.gz",
+      "result": "ok",
+      "passed": 15,
+      "failed": 0,
+      "ignored": 1,
+      "seconds": 6.72,
+      "uncompressed_log_sha256": "652aa9ee3e2d1eafe18f75faed34f27dc9a7054d649df8e6028f2603c413a114",
+      "compressed_log_sha256": "b3df9011b31d2517a2c643a54b13874eb508e68b6001659647c3d0f9e90178a7",
+      "new_tests_present": 5,
+      "limitation": "Table qualification preceded the sixth real post-collection refresh test; both offset profiles include all six."
+    },
+    {
+      "profile": "offset",
+      "runner": "parent",
+      "parent_log": "/tmp/gc-pause-pressure-offset.log",
+      "preserved_log": "native-logs/offset.log.gz",
+      "result": "ok",
+      "passed": 16,
+      "failed": 0,
+      "ignored": 1,
+      "seconds": 17.89,
+      "uncompressed_log_sha256": "376964ee1601df855ba3d5f665cfa7a46d2bc537522250a31978363d4e017e30",
+      "compressed_log_sha256": "a5b1b26fbb644229e441c0b991ac9a6d034f63863aa1a47e7d049e565bccc7e4",
+      "new_tests_present": 6,
+      "limitation": null
+    },
+    {
+      "profile": "offset-mvcc",
+      "runner": "parent",
+      "parent_log": "/tmp/gc-pause-pressure-offset-mvcc.log",
+      "preserved_log": "native-logs/offset-mvcc.log.gz",
+      "result": "ok",
+      "passed": 16,
+      "failed": 0,
+      "ignored": 1,
+      "seconds": 17.57,
+      "uncompressed_log_sha256": "d2d55ba7bf2c326510557ca3f41f8260d6b07c32c6351a3694b2268374933d84",
+      "compressed_log_sha256": "e82847192bfc58729bce54a159380f08c1dd107f9b1a2ac152447a78ee7091de",
+      "new_tests_present": 6,
+      "limitation": null
+    }
+  ],
+  "handoff_source_sha256": {
+    "crates/wasmtime/src/runtime/store/transaction_gc_schedule.rs": "3b5b6a0b608ed91d61f9e40c382d7d6352f05f601031e6f446cbfd4639e75cd5",
+    "crates/wasmtime/src/runtime/store/transaction_gc_schedule/pressure.rs": "89c885b3eabc6a0441dbc1eea7624b2813fa499721421fdd758558d09ad88f49",
+    "crates/wasmtime/src/runtime/store/transaction_gc_schedule/pressure_tests.rs": "ad59694da44a8de51bcc0e94d42004f1591ebd0aec6308fcbd3028238a54807b"
+  },
+  "scope": "Filtered automatic_gc_ tests plus parent root-inventory test; this is not a full feature matrix."
+}

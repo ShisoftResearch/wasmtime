@@ -1,0 +1,184 @@
+[
+  {
+    "name": "SafeOffsetClosed",
+    "module": "RootAdmission.tla",
+    "kind": "safe",
+    "expect": "pass",
+    "invariant": null,
+    "constants": {
+      "Mode": "Offset",
+      "Closed": true,
+      "Fault": "None",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "SafeOffsetOpen",
+    "module": "RootAdmission.tla",
+    "kind": "safe",
+    "expect": "pass",
+    "invariant": null,
+    "constants": {
+      "Mode": "Offset",
+      "Closed": false,
+      "Fault": "None",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "SafeTable",
+    "module": "RootAdmission.tla",
+    "kind": "safe",
+    "expect": "pass",
+    "invariant": null,
+    "constants": {
+      "Mode": "Table",
+      "Closed": true,
+      "Fault": "None",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultSwallow",
+    "module": "RootAdmission.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "FailClosed",
+    "constants": {
+      "Mode": "Offset",
+      "Closed": true,
+      "Fault": "Swallow",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultBeforePermit",
+    "module": "RootAdmission.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "PermitReads",
+    "constants": {
+      "Mode": "Offset",
+      "Closed": true,
+      "Fault": "BeforePermit",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultUserPermitClosed",
+    "module": "RootAdmission.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "NoSpuriousUserFailure",
+    "constants": {
+      "Mode": "Offset",
+      "Closed": true,
+      "Fault": "UserPermit",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultForeignInventory",
+    "module": "RootAdmission.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "TypedInventory",
+    "constants": {
+      "Mode": "Offset",
+      "Closed": true,
+      "Fault": "ForeignInventory",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "FaultCacheBeforeCanonical",
+    "module": "RootAdmission.tla",
+    "kind": "fault",
+    "expect": "violate",
+    "invariant": "SuccessCache",
+    "constants": {
+      "Mode": "Offset",
+      "Closed": true,
+      "Fault": "EarlyCache",
+      "Goal": "None"
+    }
+  },
+  {
+    "name": "WitnessClosedSuccess",
+    "module": "RootAdmission.tla",
+    "kind": "witness",
+    "expect": "violate",
+    "invariant": "NotWitness",
+    "constants": {
+      "Mode": "Offset",
+      "Closed": true,
+      "Fault": "None",
+      "Goal": "ClosedSuccess"
+    }
+  },
+  {
+    "name": "WitnessAbortPersistent",
+    "module": "RootAdmission.tla",
+    "kind": "witness",
+    "expect": "violate",
+    "invariant": "NotWitness",
+    "constants": {
+      "Mode": "Offset",
+      "Closed": true,
+      "Fault": "None",
+      "Goal": "AbortPersistent"
+    }
+  },
+  {
+    "name": "WitnessDedup",
+    "module": "RootAdmission.tla",
+    "kind": "witness",
+    "expect": "violate",
+    "invariant": "NotWitness",
+    "constants": {
+      "Mode": "Offset",
+      "Closed": true,
+      "Fault": "None",
+      "Goal": "Dedup"
+    }
+  },
+  {
+    "name": "WitnessOmitNonobjects",
+    "module": "RootAdmission.tla",
+    "kind": "witness",
+    "expect": "violate",
+    "invariant": "NotWitness",
+    "constants": {
+      "Mode": "Offset",
+      "Closed": true,
+      "Fault": "None",
+      "Goal": "OmitNonobjects"
+    }
+  },
+  {
+    "name": "WitnessDistinct",
+    "module": "RootAdmission.tla",
+    "kind": "witness",
+    "expect": "violate",
+    "invariant": "NotWitness",
+    "constants": {
+      "Mode": "Offset",
+      "Closed": true,
+      "Fault": "None",
+      "Goal": "Distinct"
+    }
+  },
+  {
+    "name": "WitnessNormalizeAbort",
+    "module": "RootAdmission.tla",
+    "kind": "witness",
+    "expect": "violate",
+    "invariant": "NotWitness",
+    "constants": {
+      "Mode": "Offset",
+      "Closed": true,
+      "Fault": "None",
+      "Goal": "NormalizeAbort"
+    }
+  }
+]

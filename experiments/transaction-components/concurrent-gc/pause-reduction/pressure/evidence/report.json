@@ -1,0 +1,255 @@
+{
+  "matched": true,
+  "frozen_inputs_unchanged": true,
+  "checks": [
+    {
+      "name": "Safe",
+      "matched": true,
+      "exit_code": 0,
+      "counts": [
+        "471031",
+        "76066",
+        "0"
+      ],
+      "violations": [],
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-finalization-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/pressure/evidence/Safe-states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/pressure/evidence/Safe.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/pressure/PressureSampling.tla"
+      ]
+    },
+    {
+      "name": "NativeAdmission",
+      "matched": true,
+      "exit_code": 12,
+      "counts": [
+        "1919",
+        "831",
+        "402"
+      ],
+      "violations": [
+        "NativeAdmission"
+      ],
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-finalization-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/pressure/evidence/NativeAdmission-states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/pressure/evidence/NativeAdmission.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/pressure/PressureSampling.tla"
+      ]
+    },
+    {
+      "name": "InitialAdmission",
+      "matched": true,
+      "exit_code": 12,
+      "counts": [
+        "18",
+        "18",
+        "16"
+      ],
+      "violations": [
+        "FirstObservation"
+      ],
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-finalization-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/pressure/evidence/InitialAdmission-states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/pressure/evidence/InitialAdmission.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/pressure/PressureSampling.tla"
+      ]
+    },
+    {
+      "name": "NativeReservation",
+      "matched": true,
+      "exit_code": 12,
+      "counts": [
+        "20",
+        "20",
+        "18"
+      ],
+      "violations": [
+        "NativeReservation"
+      ],
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-finalization-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/pressure/evidence/NativeReservation-states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/pressure/evidence/NativeReservation.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/pressure/PressureSampling.tla"
+      ]
+    },
+    {
+      "name": "PartialHold",
+      "matched": true,
+      "exit_code": 12,
+      "counts": [
+        "41406",
+        "10444",
+        "2795"
+      ],
+      "violations": [
+        "HoldRetained"
+      ],
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-finalization-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/pressure/evidence/PartialHold-states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/pressure/evidence/PartialHold.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/pressure/PressureSampling.tla"
+      ]
+    },
+    {
+      "name": "StaleReprobe",
+      "matched": true,
+      "exit_code": 12,
+      "counts": [
+        "19173",
+        "6128",
+        "2313"
+      ],
+      "violations": [
+        "FrozenPublication"
+      ],
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-finalization-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/pressure/evidence/StaleReprobe-states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/pressure/evidence/StaleReprobe.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/pressure/PressureSampling.tla"
+      ]
+    },
+    {
+      "name": "RollingChurnWitness",
+      "matched": true,
+      "exit_code": 12,
+      "counts": [
+        "19415",
+        "5665",
+        "1795"
+      ],
+      "violations": [
+        "NoRollingChurnWitness"
+      ],
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-finalization-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/pressure/evidence/RollingChurnWitness-states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/pressure/evidence/RollingChurnWitness.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/pressure/PressureSampling.tla"
+      ]
+    },
+    {
+      "name": "ChurnProgress",
+      "matched": true,
+      "exit_code": 0,
+      "counts": [
+        "68350",
+        "11724",
+        "0"
+      ],
+      "violations": [],
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/exclusive-finalization-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/pressure/evidence/ChurnProgress-states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/pressure/evidence/ChurnProgress.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/pressure/PressureSampling.tla"
+      ]
+    }
+  ],
+  "sources_sha256": {
+    "PressureSampling.tla": "8f74f74fe04411976b4eba4a3686bd0af072172dd2c0305f8103c1f0f845bcce",
+    "check.py": "9abaa2811e6f8863f555c1acfd8c4de46e3b35f56b52fb1de252d6bb565ed326"
+  },
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88"
+}
