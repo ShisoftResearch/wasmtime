@@ -1,0 +1,33 @@
+{
+  "inputs": {
+    "WitnessResetPrecedence.cfg": "acc65215f72dcc53e283e4503a9b00ae098266eabdbd159e6f64a0f0c5afb755",
+    "FaultDropError.cfg": "b7db792f10cc9f7c4ac3b9addac41351add83dd9b66f3fcdd81c94e52b4aa22a",
+    "FaultMixedView.cfg": "db7cfd988ce46a593fdcd40ecd5c4d6ac81e1ed328c3809c2018594fb3257027",
+    "FaultKeepAcrossTransition.cfg": "c16b71c704c95e9633e1e37506ef119d39473e31f07a23daa697392eea839a91",
+    "FaultBorrowed.cfg": "a20fd8e99e2b33ad35f9e09a1b34b1dc206a744637c13a5475b42a4eb703c4e1",
+    "FaultResetChangesAuthority.cfg": "9665025a448d1e034b7830989263fbba41cd313013a97bc7eb08bcf78952157d",
+    "FaultForgetBurn.cfg": "1a1d6097477cca0ea3b4399e3c90a3f82a20aaef51cee48912250fcc18999938",
+    "WitnessTransitionFallback.cfg": "3025ebc8804f2a58eaa1e61cab4909cfd1d56029fcc0e63c75b402c2ce14fc00",
+    "FaultEarlyError.cfg": "d20afbd14cecf8260dacab2c150856d3c6057d2fe56dc3e8fb6cfb76b5e177bb",
+    "WitnessLostAckFallback.cfg": "47b26380dcede2ea771b7e393cfb7dbc39597044b8fb384a0b9ea30635fc307a",
+    "FaultIgnoreReplay.cfg": "16f4f4eb818e0fd0e3880f040a40ad87ef76a16c3d45d488842ac271726767a3",
+    "WitnessRetrySuccess.cfg": "4303217668262305482f87d391275325498a39453b4046ecae3866ec5afafd15",
+    "WitnessReuseSuccess.cfg": "75d48dd66c8dfb99ca46f26baad99486e5aed6686065f785211edbf42ae019ae",
+    "FaultSkipObservedFloor.cfg": "0cd1061af389bce44610c5b4ecc2711269bd6531c54a403ff4c0011531c9438f",
+    "WitnessProvisionalFloor.cfg": "ce42b328b55529f3952725f3c86faab3d4ccf4f05c47abeae242a77ab85421e7",
+    "FaultReleasePermit.cfg": "13d52a94e827a7cda6e78feed6455eb9357c07ce3e0c49caf6ed3056e8dc5c11",
+    "Safe.cfg": "1eec5b0dc7855980a18bac058f55f1c5ca202297f90b34aff23d03da65d03f9a",
+    "FaultIgnoreSelected.cfg": "f09be297c877ef33bc252cabe6f18cba7659b5222d2b2c6387076a7e24a9c20d",
+    "WitnessStagedFailure.cfg": "bb105b7a9cd2bec19c66f7d8624845f4d65f7c06e493f8f4011677f2d55c5bad",
+    "FaultReuseAfterFailure.cfg": "7d2915bd70a9fe6255e1690db0e49b8fd4cace9f66796b31c82e8b1c8a16f777",
+    "FaultIgnoreExisting.cfg": "3db1db33e4c16a5384d27c4b91e0eb92a990e2dd49ab295c6f5d099219e67dd3",
+    "check.py": "436bff921c1640594192afc72672e11651eb0eabd7b8feee77a42608c8aa105a",
+    "FreshCaptureScan.tla": "19f0339c052e92761aeabfa6add3aa66a234707b2c16682d9cb52b596adb2085",
+    "WitnessReplayFallback.cfg": "1d699c2cf6372e434ad45533a766317f274851a46fc6ec8e9aaa1755de61b5df",
+    "FaultSkipValidation.cfg": "3e6399c2b268c284388c05e83147bee96b51c40a6f717574476e9c247f51caf2",
+    "checks.json": "60bee8ab610782e7775b70bba1954019db109b3683b299e6a04b518d6a0966de"
+  },
+  "jar": "/home/shisoft/.local/lib/tla2tools.jar",
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "java": "openjdk version \"25.0.5.0.3\" 2026-10-24\nOpenJDK Runtime Environment (build 25.0.5.0.3+1-1-26.04.1-Ubuntu)\nOpenJDK 64-Bit Server VM (build 25.0.5.0.3+1-1-26.04.1-Ubuntu, mixed mode, sharing)\n"
+}

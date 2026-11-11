@@ -1,0 +1,139 @@
+[
+  {
+    "name": "Safe",
+    "module": "FreshCaptureScan.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "FaultEarlyError",
+    "module": "FreshCaptureScan.tla",
+    "expect": "counterexample",
+    "invariant": "FailureParity"
+  },
+  {
+    "name": "FaultIgnoreExisting",
+    "module": "FreshCaptureScan.tla",
+    "expect": "counterexample",
+    "invariant": "ReuseEligible"
+  },
+  {
+    "name": "FaultIgnoreSelected",
+    "module": "FreshCaptureScan.tla",
+    "expect": "counterexample",
+    "invariant": "ReuseEligible"
+  },
+  {
+    "name": "FaultIgnoreReplay",
+    "module": "FreshCaptureScan.tla",
+    "expect": "counterexample",
+    "invariant": "ReuseEligible"
+  },
+  {
+    "name": "FaultKeepAcrossTransition",
+    "module": "FreshCaptureScan.tla",
+    "expect": "counterexample",
+    "invariant": "ExactAtUse"
+  },
+  {
+    "name": "FaultBorrowed",
+    "module": "FreshCaptureScan.tla",
+    "expect": "counterexample",
+    "invariant": "OwnedAtUse"
+  },
+  {
+    "name": "FaultSkipValidation",
+    "module": "FreshCaptureScan.tla",
+    "expect": "counterexample",
+    "invariant": "ValidatedAtUse"
+  },
+  {
+    "name": "FaultDropError",
+    "module": "FreshCaptureScan.tla",
+    "expect": "counterexample",
+    "invariant": "ValidatedAtUse"
+  },
+  {
+    "name": "FaultMixedView",
+    "module": "FreshCaptureScan.tla",
+    "expect": "counterexample",
+    "invariant": "ExactAtUse"
+  },
+  {
+    "name": "FaultResetChangesAuthority",
+    "module": "FreshCaptureScan.tla",
+    "expect": "counterexample",
+    "invariant": "ExactAtUse"
+  },
+  {
+    "name": "FaultReleasePermit",
+    "module": "FreshCaptureScan.tla",
+    "expect": "counterexample",
+    "invariant": "SameExclusivePermit"
+  },
+  {
+    "name": "FaultSkipObservedFloor",
+    "module": "FreshCaptureScan.tla",
+    "expect": "counterexample",
+    "invariant": "EpochFresh"
+  },
+  {
+    "name": "FaultForgetBurn",
+    "module": "FreshCaptureScan.tla",
+    "expect": "counterexample",
+    "invariant": "EpochBurned"
+  },
+  {
+    "name": "FaultReuseAfterFailure",
+    "module": "FreshCaptureScan.tla",
+    "expect": "counterexample",
+    "invariant": "ExactAtUse"
+  },
+  {
+    "name": "WitnessReuseSuccess",
+    "module": "FreshCaptureScan.tla",
+    "expect": "counterexample",
+    "invariant": "NoReuseSuccess"
+  },
+  {
+    "name": "WitnessStagedFailure",
+    "module": "FreshCaptureScan.tla",
+    "expect": "counterexample",
+    "invariant": "NoStagedFailure"
+  },
+  {
+    "name": "WitnessResetPrecedence",
+    "module": "FreshCaptureScan.tla",
+    "expect": "counterexample",
+    "invariant": "NoResetPrecedence"
+  },
+  {
+    "name": "WitnessTransitionFallback",
+    "module": "FreshCaptureScan.tla",
+    "expect": "counterexample",
+    "invariant": "NoTransitionFallback"
+  },
+  {
+    "name": "WitnessReplayFallback",
+    "module": "FreshCaptureScan.tla",
+    "expect": "counterexample",
+    "invariant": "NoReplayFallback"
+  },
+  {
+    "name": "WitnessRetrySuccess",
+    "module": "FreshCaptureScan.tla",
+    "expect": "counterexample",
+    "invariant": "NoRetrySuccess"
+  },
+  {
+    "name": "WitnessLostAckFallback",
+    "module": "FreshCaptureScan.tla",
+    "expect": "counterexample",
+    "invariant": "NoLostAckFallback"
+  },
+  {
+    "name": "WitnessProvisionalFloor",
+    "module": "FreshCaptureScan.tla",
+    "expect": "counterexample",
+    "invariant": "NoProvisionalFloor"
+  }
+]

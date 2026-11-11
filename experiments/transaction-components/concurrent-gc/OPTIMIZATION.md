@@ -180,3 +180,57 @@ ParallelSnapshot imports through an ordered cursor and hands the joined set to F
 | offset | distinct | 1130.9 | 419.1 | 705.4 | 272,931 | 801,900 | 1,060 |
 
 [Raw step5 measurements](optimization-step5.json)
+
+## Step 6 · Reuse the first scan for a fresh E capture
+
+Both collectors now prepare the fresh retained graph from the scan that checks
+for a resumable manifest. The coordinator consumes that owned data within the
+same exclusive interval. It preserves the recovery scan when resuming a cycle
+and the independent scan for provisional GC epochs. Astra ran the finite TLA+
+model before the runtime edit. All 23 expected outcomes matched, including
+the pending-reset and error ordering. [Model and evidence](prepared-maintenance/capture-scan/README.md)
+
+The table compares medians against Step 5 with the same benchmark fixtures.
+Each profile issued fewer mapped reads during capture. On the distinct
+workload, the initial pause fell by about 15 ms for the object table and
+about 13 ms for in-place offsets. The offset alias workload showed similar
+initial pauses. Final-pause timings varied in both directions. Sealing and
+reclamation had identical call and read counts in all twelve paired trials.
+
+| Addressing | Workload | Initial pause (ms) | Capture reads | Final pause (ms) |
+| --- | --- | ---: | ---: | ---: |
+| table | alias | 17.4 → 15.4 | 13,965 → 12,785 | 339.5 → 338.0 |
+| table | distinct | 58.6 → 43.6 | 65,141 → 50,653 | 2647.9 → 2619.5 |
+| offset | alias | 17.6 → 17.3 | 14,080 → 12,891 | 100.1 → 100.7 |
+| offset | distinct | 60.8 → 47.9 | 65,256 → 50,759 | 1130.9 → 1178.2 |
+
+[Raw Step 6 measurements](optimization-step6.json)
+
+### Step 6 native verification
+
+The object-table build with both collectors also ran the full
+`durable_gc_public` filter, including large-root and mixed-chunk recovery.
+The other profiles ran selected admission, scheduler, component, epoch,
+prepublication, repeated-crash, and direct-addressing tests. Ignored entries
+include subprocess helpers and benchmarks.
+
+| Profile | Passed | Failed | Ignored |
+| --- | ---: | ---: | ---: |
+| Both collectors, object table | 49 | 0 | 5 |
+| Both collectors, object table with MVCC | 32 | 0 | 4 |
+| Both collectors, in-place offsets | 34 | 0 | 4 |
+| Both collectors, in-place offsets with MVCC | 34 | 0 | 4 |
+| RetainedGraph only, object table | 28 | 0 | 2 |
+| RetainedGraph only, moving offsets | 40 | 0 | 5 |
+| RetainedGraph only, moving offsets with MVCC | 40 | 0 | 5 |
+| ParallelSnapshot only, object table | 27 | 5 | 3 |
+| ParallelSnapshot only, in-place offsets | 28 | 6 | 4 |
+
+Every top-level failure in the two ParallelSnapshot-only profiles also
+failed at the pre-optimization commit `c94e3f8005`. Five scheduler tests in each
+profile assumed synchronous progress or observed no checkpoint in the
+expected phase. The offset profile also failed its direct crash test when
+a collection exhausted its poll budget. One additional direct-offset test
+exhausted its poll budget on the baseline and passed in the optimized run.
+The exact-manifest handoff tests and the parallel partial-import and
+repeated-crash recovery tests passed in both profiles.

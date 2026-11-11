@@ -387,6 +387,35 @@ enum GcCapturePhase {
     Publish,
 }
 
+struct PreparedCaptureCut {
+    frontier: BTreeMap<u32, u64>,
+    anonymous_frontier: u64,
+    retained_view: RetainedGraphView,
+    view_bytes: Vec<u8>,
+    previous_manifest: Option<GcPageRef>,
+}
+
+impl PreparedCaptureCut {
+    fn new(
+        recovered: &crate::runtime::vm::RecoveredRegion,
+        mapped: bool,
+        reader: &persist::GcPageReader,
+    ) -> Result<Self> {
+        ensure!(mapped, "persistent GC requires mapped durable storage");
+        recovered.total_application_commits()?;
+        let cut = RetainedObjectCut::capture(recovered, reader)?;
+        let view_bytes = cut.encode()?;
+        let retained_view = RetainedGraphView::new(recovered, &cut, reader)?;
+        Ok(Self {
+            frontier: recovered.application_frontier.clone(),
+            anonymous_frontier: recovered.forgotten_application_commits,
+            retained_view,
+            view_bytes,
+            previous_manifest: recovered.gc_manifest,
+        })
+    }
+}
+
 pub(super) struct RuntimeGcCapture {
     epoch: u64,
     birth_frontier: u64,
@@ -5872,6 +5901,7 @@ impl TransactionState {
                 recovery_retraced: state.durable_gc_recovery_retraced,
                 ..Default::default()
             };
+            let mut prepared_capture = None;
             if state.paged_gc.is_none() && state.gc_capture.is_none() {
                 state.durable_log.stabilize_gc_log_history()?;
                 let mut reference = None;
@@ -5880,10 +5910,7 @@ impl TransactionState {
 
                 state
                     .durable_log
-                    .with_recovered_region_snapshot(&mut |recovered, _| {
-                        reference = recovered.gc_manifest;
-                        frontier = recovered.application_frontier.clone();
-                        anonymous = recovered.forgotten_application_commits;
+                    .with_recovered_region_snapshot(&mut |recovered, mapped| {
                         ensure!(
                             !recovered
                                 .gc_records
@@ -5891,6 +5918,18 @@ impl TransactionState {
                                 .any(|r| r.stream_id == 0x1fff_fffe),
                             "unsupported retired durable GC format"
                         );
+                        reference = recovered.gc_manifest;
+                        if reference.is_some() {
+                            frontier = recovered.application_frontier.clone();
+                            anonymous = recovered.forgotten_application_commits;
+                        } else if !state.gc_maintenance_replay {
+                            // Use the same recovered authority under this permit. Defer
+                            // capture errors until the no-manifest pending reset below.
+                            prepared_capture =
+                                Some(state.durable_log.gc_page_reader().and_then(|reader| {
+                                    PreparedCaptureCut::new(recovered, mapped.is_some(), &reader)
+                                }));
+                        }
                         Ok(())
                     })?;
                 if let Some(reference) = reference {
@@ -5919,6 +5958,7 @@ impl TransactionState {
                     objects,
                     handles.clone(),
                     config.interleave_transactions,
+                    prepared_capture.transpose()?,
                 )?;
             }
             if state.gc_capture.is_some() {
@@ -6054,42 +6094,40 @@ impl TransactionState {
         objects: &mut ObjectTable,
         handles: Vec<u32>,
         interleave: bool,
+        prepared_capture: Option<PreparedCaptureCut>,
     ) -> Result<()> {
-        let mut application_frontier = BTreeMap::new();
-        let mut anonymous_frontier = 0;
         let mut previous_epoch = self
             .paged_gc
             .as_ref()
             .map_or(0, |cycle| cycle.collector.epoch());
         let mut next_txid = self.paged_gc.as_ref().map_or(1, |cycle| cycle.next_txid);
-        let reader = self.durable_log.gc_page_reader()?;
-        let mut retained_view = None;
-        let mut view_bytes = Vec::new();
-        self.durable_log
-            .with_recovered_region_snapshot(&mut |recovered, mapped| {
-                ensure!(
-                    mapped.is_some(),
-                    "persistent GC requires mapped durable storage"
-                );
-                application_frontier = recovered.application_frontier.clone();
-                recovered.total_application_commits()?;
-                anonymous_frontier = recovered.forgotten_application_commits;
-                let cut = RetainedObjectCut::capture(recovered, &reader)?;
-                view_bytes = cut.encode()?;
-                retained_view = Some(RetainedGraphView::new(recovered, &cut, &reader)?);
-                if let Some(reference) = recovered.gc_manifest {
-                    previous_epoch = previous_epoch.max(reference.epoch);
-                    next_txid = next_txid.max(reference.txid + 1);
-                }
-                ensure!(
-                    !recovered
-                        .gc_records
-                        .iter()
-                        .any(|r| r.stream_id == 0x1fff_fffe),
-                    "unsupported retired durable GC format"
-                );
-                Ok(())
-            })?;
+        let capture = if let Some(capture) = prepared_capture {
+            capture
+        } else {
+            let reader = self.durable_log.gc_page_reader()?;
+            let mut capture = None;
+            self.durable_log
+                .with_recovered_region_snapshot(&mut |recovered, mapped| {
+                    capture = Some(PreparedCaptureCut::new(
+                        recovered,
+                        mapped.is_some(),
+                        &reader,
+                    )?);
+                    ensure!(
+                        !recovered
+                            .gc_records
+                            .iter()
+                            .any(|r| r.stream_id == 0x1fff_fffe),
+                        "unsupported retired durable GC format"
+                    );
+                    Ok(())
+                })?;
+            capture.context("persistent GC requires mapped durable storage")?
+        };
+        if let Some(reference) = capture.previous_manifest {
+            previous_epoch = previous_epoch.max(reference.epoch);
+            next_txid = next_txid.max(reference.txid + 1);
+        }
         previous_epoch = previous_epoch.max(
             self.durable_log
                 .gc_page_reader()?
@@ -6125,13 +6163,13 @@ impl TransactionState {
             bridge: None,
             candidate: None,
             current: None,
-            frontier: application_frontier,
-            anonymous_frontier,
+            frontier: capture.frontier,
+            anonymous_frontier: capture.anonymous_frontier,
             frontier_pages: GcRootBuilder::new(ContextTag::Frontier),
             roots_ref: None,
             frontier_ref: None,
-            retained_view,
-            view_bytes,
+            retained_view: Some(capture.retained_view),
+            view_bytes: capture.view_bytes,
             view_cursor: 0,
             view_pages: GcRootBuilder::new(ContextTag::View),
             view_ref: None,

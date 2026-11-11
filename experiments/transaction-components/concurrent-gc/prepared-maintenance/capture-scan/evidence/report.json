@@ -1,0 +1,1065 @@
+{
+  "matched": true,
+  "frozen_inputs_unchanged": true,
+  "checks": [
+    {
+      "name": "Safe",
+      "module": "FreshCaptureScan.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "2938",
+        "2796",
+        "0"
+      ],
+      "depth": 18,
+      "violations": [],
+      "trace": [],
+      "seconds": 0.7162874666973948,
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/capture-scan-first/Safe/states",
+        "-config",
+        "/tmp/capture-scan-first/inputs/Safe.cfg",
+        "/tmp/capture-scan-first/inputs/FreshCaptureScan.tla"
+      ],
+      "log_sha256": "91d8dcd6d6365265bf65cbc56295f733d5e6afaa003d22dc1f14c1fd5527f04e"
+    },
+    {
+      "name": "FaultEarlyError",
+      "module": "FreshCaptureScan.tla",
+      "expect": "counterexample",
+      "invariant": "FailureParity",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "224",
+        "224",
+        "197"
+      ],
+      "depth": 2,
+      "violations": [
+        "FailureParity"
+      ],
+      "trace": [
+        "Initial predicate",
+        "FirstScan line 39, col 14 to line 50, col 71 of module FreshCaptureScan"
+      ],
+      "seconds": 0.6657326314598322,
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/capture-scan-first/FaultEarlyError/states",
+        "-config",
+        "/tmp/capture-scan-first/inputs/FaultEarlyError.cfg",
+        "/tmp/capture-scan-first/inputs/FreshCaptureScan.tla"
+      ],
+      "log_sha256": "de7a9be6f50815dc503314593f9f84d6cb57f5c49bfa407e020244c79c435c7e"
+    },
+    {
+      "name": "FaultIgnoreExisting",
+      "module": "FreshCaptureScan.tla",
+      "expect": "counterexample",
+      "invariant": "ReuseEligible",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "1313",
+        "1097",
+        "275"
+      ],
+      "depth": 5,
+      "violations": [
+        "ReuseEligible"
+      ],
+      "trace": [
+        "Initial predicate",
+        "FirstScan line 39, col 14 to line 50, col 71 of module FreshCaptureScan",
+        "Decide line 53, col 11 to line 58, col 57 of module FreshCaptureScan",
+        "Reset line 73, col 10 to line 77, col 86 of module FreshCaptureScan",
+        "UsePrepared line 83, col 16 to line 89, col 48 of module FreshCaptureScan"
+      ],
+      "seconds": 0.6658631013706326,
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/capture-scan-first/FaultIgnoreExisting/states",
+        "-config",
+        "/tmp/capture-scan-first/inputs/FaultIgnoreExisting.cfg",
+        "/tmp/capture-scan-first/inputs/FreshCaptureScan.tla"
+      ],
+      "log_sha256": "1a0277be46c0c5f18e3374958661734aee91de6f4621f8495040543200e97b86"
+    },
+    {
+      "name": "FaultIgnoreSelected",
+      "module": "FreshCaptureScan.tla",
+      "expect": "counterexample",
+      "invariant": "ReuseEligible",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "1145",
+        "1074",
+        "272"
+      ],
+      "depth": 5,
+      "violations": [
+        "ReuseEligible"
+      ],
+      "trace": [
+        "Initial predicate",
+        "FirstScan line 39, col 14 to line 50, col 71 of module FreshCaptureScan",
+        "Decide line 53, col 11 to line 58, col 57 of module FreshCaptureScan",
+        "Reset line 73, col 10 to line 77, col 86 of module FreshCaptureScan",
+        "UsePrepared line 83, col 16 to line 89, col 48 of module FreshCaptureScan"
+      ],
+      "seconds": 0.6653674514964223,
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/capture-scan-first/FaultIgnoreSelected/states",
+        "-config",
+        "/tmp/capture-scan-first/inputs/FaultIgnoreSelected.cfg",
+        "/tmp/capture-scan-first/inputs/FreshCaptureScan.tla"
+      ],
+      "log_sha256": "f07a65b13ed16aa1d4a1b144473d6aa92631c581b23edf8ad78c0c8589725bec"
+    },
+    {
+      "name": "FaultIgnoreReplay",
+      "module": "FreshCaptureScan.tla",
+      "expect": "counterexample",
+      "invariant": "ReuseEligible",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "1140",
+        "1076",
+        "271"
+      ],
+      "depth": 5,
+      "violations": [
+        "ReuseEligible"
+      ],
+      "trace": [
+        "Initial predicate",
+        "FirstScan line 39, col 14 to line 50, col 71 of module FreshCaptureScan",
+        "Decide line 53, col 11 to line 58, col 57 of module FreshCaptureScan",
+        "Reset line 73, col 10 to line 77, col 86 of module FreshCaptureScan",
+        "UsePrepared line 83, col 16 to line 89, col 48 of module FreshCaptureScan"
+      ],
+      "seconds": 0.6654693325981498,
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/capture-scan-first/FaultIgnoreReplay/states",
+        "-config",
+        "/tmp/capture-scan-first/inputs/FaultIgnoreReplay.cfg",
+        "/tmp/capture-scan-first/inputs/FreshCaptureScan.tla"
+      ],
+      "log_sha256": "20e5cd87c2e16b2996a636bf86c9a9aadeef49f501cfa864bd80186c16f846bb"
+    },
+    {
+      "name": "FaultKeepAcrossTransition",
+      "module": "FreshCaptureScan.tla",
+      "expect": "counterexample",
+      "invariant": "ExactAtUse",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "1337",
+        "1253",
+        "224"
+      ],
+      "depth": 6,
+      "violations": [
+        "ExactAtUse"
+      ],
+      "trace": [
+        "Initial predicate",
+        "FirstScan line 39, col 14 to line 50, col 71 of module FreshCaptureScan",
+        "Transition line 62, col 15 to line 65, col 70 of module FreshCaptureScan",
+        "Legacy line 66, col 11 to line 70, col 70 of module FreshCaptureScan",
+        "Reset line 73, col 10 to line 77, col 86 of module FreshCaptureScan",
+        "UsePrepared line 83, col 16 to line 89, col 48 of module FreshCaptureScan"
+      ],
+      "seconds": 0.6656345119699836,
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/capture-scan-first/FaultKeepAcrossTransition/states",
+        "-config",
+        "/tmp/capture-scan-first/inputs/FaultKeepAcrossTransition.cfg",
+        "/tmp/capture-scan-first/inputs/FreshCaptureScan.tla"
+      ],
+      "log_sha256": "b8be741e46c6b0f4354090486e2f2feb7f52d9f23d7336cfc0b440c78deb3d9d"
+    },
+    {
+      "name": "FaultBorrowed",
+      "module": "FreshCaptureScan.tla",
+      "expect": "counterexample",
+      "invariant": "OwnedAtUse",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "1098",
+        "1027",
+        "249"
+      ],
+      "depth": 5,
+      "violations": [
+        "OwnedAtUse"
+      ],
+      "trace": [
+        "Initial predicate",
+        "FirstScan line 39, col 14 to line 50, col 71 of module FreshCaptureScan",
+        "Decide line 53, col 11 to line 58, col 57 of module FreshCaptureScan",
+        "Reset line 73, col 10 to line 77, col 86 of module FreshCaptureScan",
+        "UsePrepared line 83, col 16 to line 89, col 48 of module FreshCaptureScan"
+      ],
+      "seconds": 0.7152534872293472,
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/capture-scan-first/FaultBorrowed/states",
+        "-config",
+        "/tmp/capture-scan-first/inputs/FaultBorrowed.cfg",
+        "/tmp/capture-scan-first/inputs/FreshCaptureScan.tla"
+      ],
+      "log_sha256": "f33049267de6a3d24abdd3b6330f6a8a72caae1b1028f21e39ed33423644c222"
+    },
+    {
+      "name": "FaultSkipValidation",
+      "module": "FreshCaptureScan.tla",
+      "expect": "counterexample",
+      "invariant": "ValidatedAtUse",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "1083",
+        "1013",
+        "252"
+      ],
+      "depth": 5,
+      "violations": [
+        "ValidatedAtUse"
+      ],
+      "trace": [
+        "Initial predicate",
+        "FirstScan line 39, col 14 to line 50, col 71 of module FreshCaptureScan",
+        "Decide line 53, col 11 to line 58, col 57 of module FreshCaptureScan",
+        "Reset line 73, col 10 to line 77, col 86 of module FreshCaptureScan",
+        "UsePrepared line 83, col 16 to line 89, col 48 of module FreshCaptureScan"
+      ],
+      "seconds": 0.6657371306791902,
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/capture-scan-first/FaultSkipValidation/states",
+        "-config",
+        "/tmp/capture-scan-first/inputs/FaultSkipValidation.cfg",
+        "/tmp/capture-scan-first/inputs/FreshCaptureScan.tla"
+      ],
+      "log_sha256": "0a097b40621db0e77c8eb477fe4253e2d72428184590790618e789f5042af150"
+    },
+    {
+      "name": "FaultDropError",
+      "module": "FreshCaptureScan.tla",
+      "expect": "counterexample",
+      "invariant": "ValidatedAtUse",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "1084",
+        "1014",
+        "252"
+      ],
+      "depth": 5,
+      "violations": [
+        "ValidatedAtUse"
+      ],
+      "trace": [
+        "Initial predicate",
+        "FirstScan line 39, col 14 to line 50, col 71 of module FreshCaptureScan",
+        "Decide line 53, col 11 to line 58, col 57 of module FreshCaptureScan",
+        "Reset line 73, col 10 to line 77, col 86 of module FreshCaptureScan",
+        "UsePrepared line 83, col 16 to line 89, col 48 of module FreshCaptureScan"
+      ],
+      "seconds": 0.665492900647223,
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/capture-scan-first/FaultDropError/states",
+        "-config",
+        "/tmp/capture-scan-first/inputs/FaultDropError.cfg",
+        "/tmp/capture-scan-first/inputs/FreshCaptureScan.tla"
+      ],
+      "log_sha256": "3dda68973bab54beb297a4c5f5dd9262ee55ae804c474cccf89070a9540d4b35"
+    },
+    {
+      "name": "FaultMixedView",
+      "module": "FreshCaptureScan.tla",
+      "expect": "counterexample",
+      "invariant": "ExactAtUse",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "1098",
+        "1027",
+        "249"
+      ],
+      "depth": 5,
+      "violations": [
+        "ExactAtUse"
+      ],
+      "trace": [
+        "Initial predicate",
+        "FirstScan line 39, col 14 to line 50, col 71 of module FreshCaptureScan",
+        "Decide line 53, col 11 to line 58, col 57 of module FreshCaptureScan",
+        "Reset line 73, col 10 to line 77, col 86 of module FreshCaptureScan",
+        "UsePrepared line 83, col 16 to line 89, col 48 of module FreshCaptureScan"
+      ],
+      "seconds": 0.6648322017863393,
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/capture-scan-first/FaultMixedView/states",
+        "-config",
+        "/tmp/capture-scan-first/inputs/FaultMixedView.cfg",
+        "/tmp/capture-scan-first/inputs/FreshCaptureScan.tla"
+      ],
+      "log_sha256": "096e6ce1a292063c7881f1d2f9b21e1f6afd37364b0c701562656b306807a8db"
+    },
+    {
+      "name": "FaultResetChangesAuthority",
+      "module": "FreshCaptureScan.tla",
+      "expect": "counterexample",
+      "invariant": "ExactAtUse",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "1098",
+        "1027",
+        "249"
+      ],
+      "depth": 5,
+      "violations": [
+        "ExactAtUse"
+      ],
+      "trace": [
+        "Initial predicate",
+        "FirstScan line 39, col 14 to line 50, col 71 of module FreshCaptureScan",
+        "Decide line 53, col 11 to line 58, col 57 of module FreshCaptureScan",
+        "Reset line 73, col 10 to line 77, col 86 of module FreshCaptureScan",
+        "UsePrepared line 83, col 16 to line 89, col 48 of module FreshCaptureScan"
+      ],
+      "seconds": 0.6669866917654872,
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/capture-scan-first/FaultResetChangesAuthority/states",
+        "-config",
+        "/tmp/capture-scan-first/inputs/FaultResetChangesAuthority.cfg",
+        "/tmp/capture-scan-first/inputs/FreshCaptureScan.tla"
+      ],
+      "log_sha256": "6cb9b00d3a08d6bc0f9efcfea42cfeae1137630772cf803b1973629ceb9ac574"
+    },
+    {
+      "name": "FaultReleasePermit",
+      "module": "FreshCaptureScan.tla",
+      "expect": "counterexample",
+      "invariant": "SameExclusivePermit",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "1400",
+        "1316",
+        "273"
+      ],
+      "depth": 6,
+      "violations": [
+        "SameExclusivePermit"
+      ],
+      "trace": [
+        "Initial predicate",
+        "FirstScan line 39, col 14 to line 50, col 71 of module FreshCaptureScan",
+        "Decide line 53, col 11 to line 58, col 57 of module FreshCaptureScan",
+        "Reset line 73, col 10 to line 77, col 86 of module FreshCaptureScan",
+        "ReleasePermit line 78, col 18 to line 79, col 73 of module FreshCaptureScan",
+        "UsePrepared line 83, col 16 to line 89, col 48 of module FreshCaptureScan"
+      ],
+      "seconds": 0.6661055814474821,
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/capture-scan-first/FaultReleasePermit/states",
+        "-config",
+        "/tmp/capture-scan-first/inputs/FaultReleasePermit.cfg",
+        "/tmp/capture-scan-first/inputs/FreshCaptureScan.tla"
+      ],
+      "log_sha256": "49aed0128279e570b3c37ba7724883c7ff14f34bc921d0e58498cf65177a1410"
+    },
+    {
+      "name": "FaultSkipObservedFloor",
+      "module": "FreshCaptureScan.tla",
+      "expect": "counterexample",
+      "invariant": "EpochFresh",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "1460",
+        "1372",
+        "222"
+      ],
+      "depth": 6,
+      "violations": [
+        "EpochFresh"
+      ],
+      "trace": [
+        "Initial predicate",
+        "FirstScan line 39, col 14 to line 50, col 71 of module FreshCaptureScan",
+        "Decide line 53, col 11 to line 58, col 57 of module FreshCaptureScan",
+        "Reset line 73, col 10 to line 77, col 86 of module FreshCaptureScan",
+        "UsePrepared line 83, col 16 to line 89, col 48 of module FreshCaptureScan",
+        "ReadFloor line 100, col 14 to line 108, col 57 of module FreshCaptureScan"
+      ],
+      "seconds": 0.6651266906410456,
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/capture-scan-first/FaultSkipObservedFloor/states",
+        "-config",
+        "/tmp/capture-scan-first/inputs/FaultSkipObservedFloor.cfg",
+        "/tmp/capture-scan-first/inputs/FreshCaptureScan.tla"
+      ],
+      "log_sha256": "54bfcc950938636196b7658a69543856edd528e664abcad81d11371edbfdb585"
+    },
+    {
+      "name": "FaultForgetBurn",
+      "module": "FreshCaptureScan.tla",
+      "expect": "counterexample",
+      "invariant": "EpochBurned",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "1345",
+        "1261",
+        "222"
+      ],
+      "depth": 6,
+      "violations": [
+        "EpochBurned"
+      ],
+      "trace": [
+        "Initial predicate",
+        "FirstScan line 39, col 14 to line 50, col 71 of module FreshCaptureScan",
+        "Decide line 53, col 11 to line 58, col 57 of module FreshCaptureScan",
+        "Reset line 73, col 10 to line 77, col 86 of module FreshCaptureScan",
+        "UsePrepared line 83, col 16 to line 89, col 48 of module FreshCaptureScan",
+        "ReadFloor line 100, col 14 to line 108, col 57 of module FreshCaptureScan"
+      ],
+      "seconds": 0.6654316009953618,
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/capture-scan-first/FaultForgetBurn/states",
+        "-config",
+        "/tmp/capture-scan-first/inputs/FaultForgetBurn.cfg",
+        "/tmp/capture-scan-first/inputs/FreshCaptureScan.tla"
+      ],
+      "log_sha256": "3f5f29ee76739f8027ebd4f86e7985fa44d68bd9b8170880003ba3dcfaeecbd3"
+    },
+    {
+      "name": "FaultReuseAfterFailure",
+      "module": "FreshCaptureScan.tla",
+      "expect": "counterexample",
+      "invariant": "ExactAtUse",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "1884",
+        "1774",
+        "225"
+      ],
+      "depth": 8,
+      "violations": [
+        "ExactAtUse"
+      ],
+      "trace": [
+        "Initial predicate",
+        "FirstScan line 39, col 14 to line 50, col 71 of module FreshCaptureScan",
+        "Decide line 53, col 11 to line 58, col 57 of module FreshCaptureScan",
+        "Reset line 73, col 10 to line 77, col 86 of module FreshCaptureScan",
+        "UsePrepared line 83, col 16 to line 89, col 48 of module FreshCaptureScan",
+        "ReadFloor line 100, col 14 to line 108, col 57 of module FreshCaptureScan",
+        "Retry line 120, col 10 to line 129, col 26 of module FreshCaptureScan",
+        "UsePrepared line 83, col 16 to line 89, col 48 of module FreshCaptureScan"
+      ],
+      "seconds": 0.6650687623769045,
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/capture-scan-first/FaultReuseAfterFailure/states",
+        "-config",
+        "/tmp/capture-scan-first/inputs/FaultReuseAfterFailure.cfg",
+        "/tmp/capture-scan-first/inputs/FreshCaptureScan.tla"
+      ],
+      "log_sha256": "cf55dc6e0614065d187a55b8978aab32897bce2bc619bd64ca98f5b755cf1b45"
+    },
+    {
+      "name": "WitnessReuseSuccess",
+      "module": "FreshCaptureScan.tla",
+      "expect": "counterexample",
+      "invariant": "NoReuseSuccess",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "1937",
+        "1825",
+        "219"
+      ],
+      "depth": 8,
+      "violations": [
+        "NoReuseSuccess"
+      ],
+      "trace": [
+        "Initial predicate",
+        "FirstScan line 39, col 14 to line 50, col 71 of module FreshCaptureScan",
+        "Decide line 53, col 11 to line 58, col 57 of module FreshCaptureScan",
+        "Reset line 73, col 10 to line 77, col 86 of module FreshCaptureScan",
+        "UsePrepared line 83, col 16 to line 89, col 48 of module FreshCaptureScan",
+        "ReadFloor line 100, col 14 to line 108, col 57 of module FreshCaptureScan",
+        "WriteProvisional line 109, col 21 to line 111, col 37 of module FreshCaptureScan",
+        "Publish line 115, col 12 to line 116, col 77 of module FreshCaptureScan"
+      ],
+      "seconds": 0.6650936016812921,
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/capture-scan-first/WitnessReuseSuccess/states",
+        "-config",
+        "/tmp/capture-scan-first/inputs/WitnessReuseSuccess.cfg",
+        "/tmp/capture-scan-first/inputs/FreshCaptureScan.tla"
+      ],
+      "log_sha256": "59b86394a9c52a4d115e168c2d6f82cce4d593c05b9a8b2906453042e6151843"
+    },
+    {
+      "name": "WitnessStagedFailure",
+      "module": "FreshCaptureScan.tla",
+      "expect": "counterexample",
+      "invariant": "NoStagedFailure",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "1029",
+        "963",
+        "262"
+      ],
+      "depth": 5,
+      "violations": [
+        "NoStagedFailure"
+      ],
+      "trace": [
+        "Initial predicate",
+        "FirstScan line 39, col 14 to line 50, col 71 of module FreshCaptureScan",
+        "Decide line 53, col 11 to line 58, col 57 of module FreshCaptureScan",
+        "Reset line 73, col 10 to line 77, col 86 of module FreshCaptureScan",
+        "ConsumeError line 80, col 17 to line 82, col 51 of module FreshCaptureScan"
+      ],
+      "seconds": 0.664792281575501,
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/capture-scan-first/WitnessStagedFailure/states",
+        "-config",
+        "/tmp/capture-scan-first/inputs/WitnessStagedFailure.cfg",
+        "/tmp/capture-scan-first/inputs/FreshCaptureScan.tla"
+      ],
+      "log_sha256": "00f6690c782351b7d9747d875e17f37e6010088d21be0b95be798569194052a7"
+    },
+    {
+      "name": "WitnessResetPrecedence",
+      "module": "FreshCaptureScan.tla",
+      "expect": "counterexample",
+      "invariant": "NoResetPrecedence",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "789",
+        "725",
+        "222"
+      ],
+      "depth": 4,
+      "violations": [
+        "NoResetPrecedence"
+      ],
+      "trace": [
+        "Initial predicate",
+        "FirstScan line 39, col 14 to line 50, col 71 of module FreshCaptureScan",
+        "Decide line 53, col 11 to line 58, col 57 of module FreshCaptureScan",
+        "Reset line 73, col 10 to line 77, col 86 of module FreshCaptureScan"
+      ],
+      "seconds": 0.6653447225689888,
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/capture-scan-first/WitnessResetPrecedence/states",
+        "-config",
+        "/tmp/capture-scan-first/inputs/WitnessResetPrecedence.cfg",
+        "/tmp/capture-scan-first/inputs/FreshCaptureScan.tla"
+      ],
+      "log_sha256": "df3955594fc52c5712ed2a5cccdfc145b39a188e47f6e8682c8adcc24d929e6d"
+    },
+    {
+      "name": "WitnessTransitionFallback",
+      "module": "FreshCaptureScan.tla",
+      "expect": "counterexample",
+      "invariant": "NoTransitionFallback",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "2135",
+        "2015",
+        "180"
+      ],
+      "depth": 9,
+      "violations": [
+        "NoTransitionFallback"
+      ],
+      "trace": [
+        "Initial predicate",
+        "FirstScan line 39, col 14 to line 50, col 71 of module FreshCaptureScan",
+        "Transition line 62, col 15 to line 65, col 70 of module FreshCaptureScan",
+        "Legacy line 66, col 11 to line 70, col 70 of module FreshCaptureScan",
+        "Reset line 73, col 10 to line 77, col 86 of module FreshCaptureScan",
+        "FallbackScan line 90, col 17 to line 97, col 39 of module FreshCaptureScan",
+        "ReadFloor line 100, col 14 to line 108, col 57 of module FreshCaptureScan",
+        "WriteProvisional line 109, col 21 to line 111, col 37 of module FreshCaptureScan",
+        "Publish line 115, col 12 to line 116, col 77 of module FreshCaptureScan"
+      ],
+      "seconds": 0.6650678310543299,
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/capture-scan-first/WitnessTransitionFallback/states",
+        "-config",
+        "/tmp/capture-scan-first/inputs/WitnessTransitionFallback.cfg",
+        "/tmp/capture-scan-first/inputs/FreshCaptureScan.tla"
+      ],
+      "log_sha256": "cb0c6539850516dc907e80c9099ade97292b7ec53b75667043c977c09aea105e"
+    },
+    {
+      "name": "WitnessReplayFallback",
+      "module": "FreshCaptureScan.tla",
+      "expect": "counterexample",
+      "invariant": "NoReplayFallback",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "1844",
+        "1736",
+        "236"
+      ],
+      "depth": 8,
+      "violations": [
+        "NoReplayFallback"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Existing line 33, col 13 to line 35, col 39 of module FreshCaptureScan",
+        "Legacy line 66, col 11 to line 70, col 70 of module FreshCaptureScan",
+        "Reset line 73, col 10 to line 77, col 86 of module FreshCaptureScan",
+        "FallbackScan line 90, col 17 to line 97, col 39 of module FreshCaptureScan",
+        "ReadFloor line 100, col 14 to line 108, col 57 of module FreshCaptureScan",
+        "WriteProvisional line 109, col 21 to line 111, col 37 of module FreshCaptureScan",
+        "Publish line 115, col 12 to line 116, col 77 of module FreshCaptureScan"
+      ],
+      "seconds": 0.6647932603955269,
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/capture-scan-first/WitnessReplayFallback/states",
+        "-config",
+        "/tmp/capture-scan-first/inputs/WitnessReplayFallback.cfg",
+        "/tmp/capture-scan-first/inputs/FreshCaptureScan.tla"
+      ],
+      "log_sha256": "367bb5445e1dd28458b66d2fc82e366d9ac3b7d6b6f9dd2fe78f9f7bf0b55719"
+    },
+    {
+      "name": "WitnessRetrySuccess",
+      "module": "FreshCaptureScan.tla",
+      "expect": "counterexample",
+      "invariant": "NoRetrySuccess",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "2288",
+        "2160",
+        "142"
+      ],
+      "depth": 10,
+      "violations": [
+        "NoRetrySuccess"
+      ],
+      "trace": [
+        "Initial predicate",
+        "OuterScanFailure line 51, col 21 to line 52, col 82 of module FreshCaptureScan",
+        "Retry line 120, col 10 to line 129, col 26 of module FreshCaptureScan",
+        "FirstScan line 39, col 14 to line 50, col 71 of module FreshCaptureScan",
+        "Decide line 53, col 11 to line 58, col 57 of module FreshCaptureScan",
+        "Reset line 73, col 10 to line 77, col 86 of module FreshCaptureScan",
+        "UsePrepared line 83, col 16 to line 89, col 48 of module FreshCaptureScan",
+        "ReadFloor line 100, col 14 to line 108, col 57 of module FreshCaptureScan",
+        "WriteProvisional line 109, col 21 to line 111, col 37 of module FreshCaptureScan",
+        "Publish line 115, col 12 to line 116, col 77 of module FreshCaptureScan"
+      ],
+      "seconds": 0.6648093415424228,
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/capture-scan-first/WitnessRetrySuccess/states",
+        "-config",
+        "/tmp/capture-scan-first/inputs/WitnessRetrySuccess.cfg",
+        "/tmp/capture-scan-first/inputs/FreshCaptureScan.tla"
+      ],
+      "log_sha256": "9ab0a811fe670fff1b3218577ef8547bea670306ce721987cab13af3af544b0e"
+    },
+    {
+      "name": "WitnessLostAckFallback",
+      "module": "FreshCaptureScan.tla",
+      "expect": "counterexample",
+      "invariant": "NoLostAckFallback",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "2883",
+        "2741",
+        "99"
+      ],
+      "depth": 17,
+      "violations": [
+        "NoLostAckFallback"
+      ],
+      "trace": [
+        "Initial predicate",
+        "FirstScan line 39, col 14 to line 50, col 71 of module FreshCaptureScan",
+        "Decide line 53, col 11 to line 58, col 57 of module FreshCaptureScan",
+        "Reset line 73, col 10 to line 77, col 86 of module FreshCaptureScan",
+        "UsePrepared line 83, col 16 to line 89, col 48 of module FreshCaptureScan",
+        "ReadFloor line 100, col 14 to line 108, col 57 of module FreshCaptureScan",
+        "WriteProvisional line 109, col 21 to line 111, col 37 of module FreshCaptureScan",
+        "LostPublishAck line 117, col 19 to line 119, col 69 of module FreshCaptureScan",
+        "Retry line 120, col 10 to line 129, col 26 of module FreshCaptureScan",
+        "FirstScan line 39, col 14 to line 50, col 71 of module FreshCaptureScan",
+        "Decide line 53, col 11 to line 58, col 57 of module FreshCaptureScan",
+        "Legacy line 66, col 11 to line 70, col 70 of module FreshCaptureScan",
+        "Reset line 73, col 10 to line 77, col 86 of module FreshCaptureScan",
+        "FallbackScan line 90, col 17 to line 97, col 39 of module FreshCaptureScan",
+        "ReadFloor line 100, col 14 to line 108, col 57 of module FreshCaptureScan",
+        "WriteProvisional line 109, col 21 to line 111, col 37 of module FreshCaptureScan",
+        "Publish line 115, col 12 to line 116, col 77 of module FreshCaptureScan"
+      ],
+      "seconds": 0.6647187815979123,
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/capture-scan-first/WitnessLostAckFallback/states",
+        "-config",
+        "/tmp/capture-scan-first/inputs/WitnessLostAckFallback.cfg",
+        "/tmp/capture-scan-first/inputs/FreshCaptureScan.tla"
+      ],
+      "log_sha256": "70ef7fb1957f018ee122533a3ec041284528987a2d01ea9b397732c645952ad9"
+    },
+    {
+      "name": "WitnessProvisionalFloor",
+      "module": "FreshCaptureScan.tla",
+      "expect": "counterexample",
+      "invariant": "NoProvisionalFloor",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "2291",
+        "2162",
+        "142"
+      ],
+      "depth": 10,
+      "violations": [
+        "NoProvisionalFloor"
+      ],
+      "trace": [
+        "Initial predicate",
+        "FirstScan line 39, col 14 to line 50, col 71 of module FreshCaptureScan",
+        "Decide line 53, col 11 to line 58, col 57 of module FreshCaptureScan",
+        "Reset line 73, col 10 to line 77, col 86 of module FreshCaptureScan",
+        "UsePrepared line 83, col 16 to line 89, col 48 of module FreshCaptureScan",
+        "ReadFloor line 100, col 14 to line 108, col 57 of module FreshCaptureScan",
+        "WriteProvisional line 109, col 21 to line 111, col 37 of module FreshCaptureScan",
+        "Publish line 115, col 12 to line 116, col 77 of module FreshCaptureScan"
+      ],
+      "seconds": 0.6647883011028171,
+      "command": [
+        "java",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.local/lib/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "2",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/capture-scan-first/WitnessProvisionalFloor/states",
+        "-config",
+        "/tmp/capture-scan-first/inputs/WitnessProvisionalFloor.cfg",
+        "/tmp/capture-scan-first/inputs/FreshCaptureScan.tla"
+      ],
+      "log_sha256": "f275520c2c6e8a03efd49a92d6f43048fa93b8a32956cf9c3aa237d278292f75"
+    }
+  ]
+}
