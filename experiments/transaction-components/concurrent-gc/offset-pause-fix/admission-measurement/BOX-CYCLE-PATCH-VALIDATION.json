@@ -1,0 +1,61 @@
+{
+  "applied_review_sha256": "a2f0669bc83063f12ffc760136644350b57c5da383f1ac79f4eeb47b1b21ef4a",
+  "box_changed_files": 1,
+  "box_commit": "ea80459287f651a26a438b3e09497d0d551d7272",
+  "combined_commit": "1ed85ae1ec7c7e51a879b9b8dc802f33c3f6c92d",
+  "deletions": 6,
+  "exact_line_replacements": [
+    {
+      "new": "use alloc::{boxed::Box, sync::Arc};",
+      "old": "use alloc::sync::Arc;"
+    },
+    {
+      "new": "    pub(super) paged_gc: Option<Box<RuntimePagedGc>>,",
+      "old": "    pub(super) paged_gc: Option<RuntimePagedGc>,"
+    },
+    {
+      "new": "        self.paged_gc = Some(Box::new(RuntimePagedGc {",
+      "old": "        self.paged_gc = Some(RuntimePagedGc {"
+    },
+    {
+      "new": "        }));",
+      "old": "        });"
+    },
+    {
+      "new": "                let mut cycle = Box::new(RuntimePagedGc {",
+      "old": "                let mut cycle = RuntimePagedGc {"
+    },
+    {
+      "new": "                });",
+      "old": "                };"
+    }
+  ],
+  "insertions": 6,
+  "known_benchmark_cherry_pick_git_blobs_compared": 42,
+  "known_benchmark_original_commit": "e02ca4a590505e22be490334f53b34f4093475d9",
+  "model_receipt_sha256": "d7f350a03ad9c132f7b5935dc90a178d430711d7cd7138cc1240dfe6ce63f0fb",
+  "native_tests_claimed": false,
+  "patch_sha256": "dd312b52d61d2495b30114a78262ee27b014a1c81da431c03628be1ed15f8288",
+  "performance_claimed": false,
+  "scope": "Mechanical immutable Git-blob match to the archived source contract; native tests and performance pending",
+  "source_base": "5e6e10d3899cb68f033c8d435ad3d4d98a7d9ec5",
+  "source_contract_readme_sha256": "3c61c6b0aa86565ccab0449d2a66be2bff21bf431a6e9d636b7d91015e402533",
+  "state_after": {
+    "git_blob": "5b430730cfb997466f060d1affcd068f67d3cc7d",
+    "sha256": "5a947b1b7ac4df88e71d8d9191596dab73161e205669a9e2ac2e10a4d87edb4a"
+  },
+  "state_before": {
+    "git_blob": "4732b5462adff1ec2e7996833ca03458968a3b41",
+    "sha256": "52b8193fc66e2132a32121e9bfc2c6bd8a492a4df9140363f305a30db7cfe7a8"
+  },
+  "state_combined_identical": true,
+  "state_path": "crates/wasmtime/src/runtime/transaction/state.rs",
+  "tlc": {
+    "jar_bytes": 2274532,
+    "jar_copied": false,
+    "jar_locally_hash_verified": true,
+    "jar_path": "/home/shisoft/.cache/wasmtime-moving-epoch-tla-frozen/tla2tools.jar",
+    "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+    "version_from_safe_log": "TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)"
+  }
+}

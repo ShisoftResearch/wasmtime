@@ -142,6 +142,60 @@ are not additive with their parent. Winning unavailable windows are about
 timing, binary layout and execution variability prevent an optimization or
 constant-overhead conclusion from these two rounds.
 
-No boxed implementation or semantic optimization is represented by this study.
-An ownership-change proposal and its model/source gate were queued separately;
-their later outputs are outside this archive. The full campaign remains on hold.
+No boxed implementation or semantic optimization is represented by that cost
+study. Its subsequent model/source gate is preserved separately below. The full
+campaign remains on hold.
+
+## Box-cycle representation model and applied source
+
+`data/box-cycle-model-v1.tar.gz` preserves Astra's fixed model receipt and exactly
+its 54 indexed files: model/configuration sources, run scripts, safe/fault/witness
+logs, results and the initial parse/evaluation authoring failures. No TLC state
+graphs, metadirs or temporary files are included. Receipt SHA-256:
+`d7f350a03ad9c132f7b5935dc90a178d430711d7cd7138cc1240dfe6ce63f0fb`;
+final `BoxCycle.tla` SHA-256:
+`3d01c0e764c0c034d17d1135df64e8913a22e8a77c17f8166388cd90488c91e5`.
+All indexed hashes and all 55 archive members were verified byte for byte.
+
+Actual outcomes, not newly executed by this archive task:
+
+| Run class | Recorded outcome |
+| --- | --- |
+| Safe representation refinement | Exit 0; 3,728,521 generated / 3,312,414 distinct states, depth 37, empty queue |
+| Eight injected faults | Eight expected Safety counterexamples, each TLC exit 12 |
+| Twelve reachability checks | Twelve expected named-invariant witnesses, each TLC exit 12 |
+
+These are 21 checked cases, not 21 passing safety configurations. Initial parse
+and expression-evaluation failures remain model-authoring history; they are not
+native failures. The safe log records TLC 2.19, 08 August 2024, revision 5a47802.
+The local jar was checked against receipt SHA-256
+`936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88`;
+the jar is not copied and TLC was not rerun for archiving.
+
+[The original source contract](BOX-CYCLE-SOURCE-CONTRACT.md) describes a bounded
+inline/boxed ownership representation refinement: two allocation lifetimes,
+up to three resumed calls, one work step per call and one crash. It checks
+ownership, restores, durable projection, replay and ordered drops within those
+bounds, assuming unchanged native validation and control transitions. It is
+**not** a full GC protocol, liveness, Rust memory-safety, allocator-performance
+or latency proof. Allocation adds an abort-on-allocation-failure boundary;
+durable/crash refinement does not establish equal out-of-memory availability
+or resource use. Type size remains distinct from observed memory traffic.
+
+[The applied review](BOX-CYCLE-APPLIED-REVIEW.json) records Box commit
+`ea80459287f651a26a438b3e09497d0d551d7272` and the separate known benchmark-fix
+cherry-pick, combined commit `1ed85ae1ec7c7e51a879b9b8dc802f33c3f6c92d`.
+[Mechanical Git-blob validation](BOX-CYCLE-PATCH-VALIDATION.json) verifies the
+[exact patch](box-cycle-state.patch): only `state.rs`, six insertions/six deletions,
+Box import, `Option<Box<RuntimePagedGc>>` and exactly two constructor wrappers.
+The before-source hash matches the model receipt; the after-source hash is
+`5a947b1b7ac4df88e71d8d9191596dab73161e205669a9e2ac2e10a4d87edb4a`,
+identical in both applied commits. All 42 benchmark-fix Git blobs match original
+e02. This immutable-source check does not compile or execute the implementation.
+
+The model receipt's earlier `native_implementation: false` remains unchanged;
+the later applied review records the subsequent source change. **Native tests
+and performance comparison are pending in these archived receipts.** No ongoing
+qualification is imported as green. The planned matched comparator is unchanged
+5e6/c84 with identical timing fields, workloads and placement; neither this model
+nor the earlier cost study establishes a Box speedup or fixes the first snapshot.
