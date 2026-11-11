@@ -1,0 +1,20 @@
+{
+  "runtime_commit": "8795edc61a",
+  "proof_commit": "d60d1b2a82",
+  "wasm_tools_commit": "048b5f89b4a1801ce24a7c2b470cc15d48d9ec2c",
+  "release": {
+    "opt_level": 3,
+    "lto": false,
+    "codegen_units": 16,
+    "rustflags": "-C target-cpu=native"
+  },
+  "source_archives": {
+    "wasmtime-gc-source-8795edc61a.tar.gz": "0dba1e25d94b525325532080c884f557d57f92943f3b3901e57bd1bc2328dee9",
+    "wasm-tools-048b5f89b4.tar.gz": "0f08e457837e3a804bb38f246d81393f1d9695ab26380d40f8ea2634ca47d468"
+  },
+  "driver_files": {
+    "Cargo.toml": "049ed6999d2c911aa74b408119556501f068155122f6dc1d1a6ffe7451801afb",
+    "Cargo.lock": "c52967ff0b8cba8147fc1549127996dba6ccdb89be48146f2a74d62419df5442",
+    "src/main.rs": "88a480bf7a18fd9ff22f7a2bd31c874b818cf9c63fa2468fea350280eb3efa2f"
+  }
+}

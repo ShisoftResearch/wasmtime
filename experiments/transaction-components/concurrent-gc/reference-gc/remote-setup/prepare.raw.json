@@ -1,0 +1,10 @@
+{
+  "argv": [
+    "bash",
+    "experiments/transaction-components/concurrent-gc/reference-gc/remote-setup/setup.sh",
+    "prepare"
+  ],
+  "returncode": 0,
+  "stdout": "drwx------ shisoft:shisoft /home/shisoft/.cache/wasmtime-gc-comparison\ndrwx------ shisoft:shisoft /home/shisoft/.cache/wasmtime-gc-comparison/src\ndrwx------ shisoft:shisoft /home/shisoft/.cache/wasmtime-gc-comparison/target\nNO_SOURCE_TRANSFER_NO_BUILD\nbinding_smoke_test_allowed_cpus [0, 1, 2, 3, 4, 5, 6, 7]\n",
+  "stderr": ""
+}

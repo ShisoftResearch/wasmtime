@@ -1,0 +1,29 @@
+import ctypes,glob,json,os,stat,struct,subprocess,tempfile
+r={"commands":[],"sysfs":{}}
+for argv in [["ndctl","--version"],["daxctl","--version"],["numactl","--version"],["perf","--version"],["clang","--version"],["ld.lld","--version"],["ninja","--version"],["pkg-config","--modversion","openssl"],["pkg-config","--modversion","libpmem"],["findmnt","-n","-o","TARGET,SOURCE,FSTYPE,OPTIONS","-T",os.path.expanduser("~/.cache/wasmtime-gc-comparison")]]:
+ try:
+  p=subprocess.run(argv,capture_output=True,text=True,timeout=15)
+  r["commands"].append(dict(argv=argv,returncode=p.returncode,stdout=p.stdout,stderr=p.stderr))
+ except Exception as e:r["commands"].append(dict(argv=argv,error=str(e)))
+for path in ["/sys/block/pmem0/queue/dax","/sys/block/pmem1/queue/dax","/sys/devices/system/node/node0/meminfo","/sys/devices/system/node/node1/meminfo"]:
+ try:r["sysfs"][path]=open(path).read()
+ except Exception as e:r["sysfs"][path]=str(e)
+for path in ["/sys/bus/dax/devices","/sys/class/dax"]:
+ try:r["sysfs"][path]=os.listdir(path)
+ except Exception as e:r["sysfs"][path]=str(e)
+for path in ["/usr/include/linux/stat.h","/boot/config-"+os.uname().release]:
+ try:r["sysfs"][path]=[line.strip() for line in open(path) if "STATX_ATTR_DAX" in line or any(line.startswith(x+"=") for x in ["CONFIG_FS_DAX","CONFIG_DEV_DAX","CONFIG_XFS_FS","CONFIG_ZONE_DEVICE"])]
+ except Exception as e:r["sysfs"][path]=str(e)
+workspace=os.path.expanduser("~/.cache/wasmtime-gc-comparison")
+r["workspace"]={name:dict(uid=os.stat(os.path.join(workspace,name)).st_uid,mode=oct(stat.S_IMODE(os.stat(os.path.join(workspace,name)).st_mode)),entries=os.listdir(os.path.join(workspace,name))) for name in ["src","target"]}
+fd,path=tempfile.mkstemp(prefix=".statx-nvme-control-",dir=workspace)
+try:
+ os.write(fd,b"statx checker smoke test, not benchmark data\n");os.fsync(fd)
+ raw=ctypes.create_string_buffer(256);libc=ctypes.CDLL(None,use_errno=True)
+ fn=libc.statx;fn.argtypes=[ctypes.c_int,ctypes.c_char_p,ctypes.c_int,ctypes.c_uint,ctypes.c_void_p];fn.restype=ctypes.c_int
+ rc=fn(-100,os.fsencode(path),0,0x7ff,ctypes.byref(raw))
+ if rc:raise OSError(ctypes.get_errno(),"statx")
+ attrs=struct.unpack_from("=Q",raw.raw,8)[0];mask=struct.unpack_from("=Q",raw.raw,56)[0]
+ r["statx_control"]={"filesystem":"root ext4/NVMe (not Optane)","path":path,"attributes":hex(attrs),"attributes_mask":hex(mask),"dax_reported":bool(mask&0x200000),"effective_dax":bool(attrs&0x200000),"test_file_removed":True}
+finally:os.close(fd);os.unlink(path)
+print(json.dumps(r,indent=2))

@@ -1,0 +1,10 @@
+import json,subprocess
+commands=[
+ ["docker","image","inspect","02d35f095a81","--format",'{{.Id}} {{json .RepoDigests}} {{.Os}}/{{.Architecture}}'],
+ ["docker","run","--rm","--read-only","--network","none","--cap-drop","ALL","--pids-limit","32","--memory","64m","--entrypoint","/bin/sh","02d35f095a81","-c","id; command -v chroot; command -v nsenter; command -v mount; ldd --version | head -1"],
+]
+records=[]
+for argv in commands:
+ p=subprocess.run(argv,capture_output=True,text=True,timeout=30)
+ records.append(dict(argv=argv,returncode=p.returncode,stdout=p.stdout,stderr=p.stderr))
+print(json.dumps(records,indent=2))

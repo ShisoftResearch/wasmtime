@@ -1,0 +1,132 @@
+{
+  "commands": [
+    {
+      "argv": [
+        "ndctl",
+        "--version"
+      ],
+      "returncode": 0,
+      "stdout": "77\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "daxctl",
+        "--version"
+      ],
+      "returncode": 0,
+      "stdout": "77\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "numactl",
+        "--version"
+      ],
+      "returncode": 0,
+      "stdout": "2.0.18\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "perf",
+        "--version"
+      ],
+      "returncode": 0,
+      "stdout": "perf version 6.8.12\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "clang",
+        "--version"
+      ],
+      "error": "[Errno 2] No such file or directory: 'clang'"
+    },
+    {
+      "argv": [
+        "ld.lld",
+        "--version"
+      ],
+      "error": "[Errno 2] No such file or directory: 'ld.lld'"
+    },
+    {
+      "argv": [
+        "ninja",
+        "--version"
+      ],
+      "error": "[Errno 2] No such file or directory: 'ninja'"
+    },
+    {
+      "argv": [
+        "pkg-config",
+        "--modversion",
+        "openssl"
+      ],
+      "returncode": 0,
+      "stdout": "3.0.13\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "pkg-config",
+        "--modversion",
+        "libpmem"
+      ],
+      "returncode": 1,
+      "stdout": "",
+      "stderr": "Package libpmem was not found in the pkg-config search path.\nPerhaps you should add the directory containing `libpmem.pc'\nto the PKG_CONFIG_PATH environment variable\nPackage 'libpmem', required by 'virtual:world', not found\n"
+    },
+    {
+      "argv": [
+        "findmnt",
+        "-n",
+        "-o",
+        "TARGET,SOURCE,FSTYPE,OPTIONS",
+        "-T",
+        "/home/shisoft/.cache/wasmtime-gc-comparison"
+      ],
+      "returncode": 0,
+      "stdout": "/      /dev/mapper/ubuntu--vg-ubuntu--lv ext4   rw,relatime\n",
+      "stderr": ""
+    }
+  ],
+  "sysfs": {
+    "/sys/block/pmem0/queue/dax": "1\n",
+    "/sys/block/pmem1/queue/dax": "1\n",
+    "/sys/devices/system/node/node0/meminfo": "Node 0 MemTotal:       98391052 kB\nNode 0 MemFree:        92614356 kB\nNode 0 MemUsed:         5776696 kB\nNode 0 SwapCached:            0 kB\nNode 0 Active:           540436 kB\nNode 0 Inactive:         104556 kB\nNode 0 Active(anon):     106648 kB\nNode 0 Inactive(anon):        0 kB\nNode 0 Active(file):     433788 kB\nNode 0 Inactive(file):   104556 kB\nNode 0 Unevictable:       29468 kB\nNode 0 Mlocked:           26396 kB\nNode 0 Dirty:                12 kB\nNode 0 Writeback:             0 kB\nNode 0 FilePages:        550324 kB\nNode 0 Mapped:           168048 kB\nNode 0 AnonPages:        124484 kB\nNode 0 Shmem:              4216 kB\nNode 0 KernelStack:       12456 kB\nNode 0 PageTables:         3776 kB\nNode 0 SecPageTables:         0 kB\nNode 0 NFS_Unstable:          0 kB\nNode 0 Bounce:                0 kB\nNode 0 WritebackTmp:          0 kB\nNode 0 KReclaimable:      46484 kB\nNode 0 Slab:             586796 kB\nNode 0 SReclaimable:      46484 kB\nNode 0 SUnreclaim:       540312 kB\nNode 0 AnonHugePages:         0 kB\nNode 0 ShmemHugePages:        0 kB\nNode 0 ShmemPmdMapped:        0 kB\nNode 0 FileHugePages:         0 kB\nNode 0 FilePmdMapped:         0 kB\nNode 0 Unaccepted:            0 kB\nNode 0 HugePages_Total:     0\nNode 0 HugePages_Free:      0\nNode 0 HugePages_Surp:      0\n",
+    "/sys/devices/system/node/node1/meminfo": "Node 1 MemTotal:       82504860 kB\nNode 1 MemFree:        81167240 kB\nNode 1 MemUsed:         1337620 kB\nNode 1 SwapCached:            0 kB\nNode 1 Active:           176364 kB\nNode 1 Inactive:          96276 kB\nNode 1 Active(anon):      49752 kB\nNode 1 Inactive(anon):        0 kB\nNode 1 Active(file):     126612 kB\nNode 1 Inactive(file):    96276 kB\nNode 1 Unevictable:        1016 kB\nNode 1 Mlocked:            1016 kB\nNode 1 Dirty:               300 kB\nNode 1 Writeback:             0 kB\nNode 1 FilePages:        225812 kB\nNode 1 Mapped:            33596 kB\nNode 1 AnonPages:         48156 kB\nNode 1 Shmem:              1908 kB\nNode 1 KernelStack:        8808 kB\nNode 1 PageTables:         1180 kB\nNode 1 SecPageTables:         0 kB\nNode 1 NFS_Unstable:          0 kB\nNode 1 Bounce:                0 kB\nNode 1 WritebackTmp:          0 kB\nNode 1 KReclaimable:     215628 kB\nNode 1 Slab:             627148 kB\nNode 1 SReclaimable:     215628 kB\nNode 1 SUnreclaim:       411520 kB\nNode 1 AnonHugePages:         0 kB\nNode 1 ShmemHugePages:        0 kB\nNode 1 ShmemPmdMapped:        0 kB\nNode 1 FileHugePages:         0 kB\nNode 1 FilePmdMapped:         0 kB\nNode 1 Unaccepted:            0 kB\nNode 1 HugePages_Total:     0\nNode 1 HugePages_Free:      0\nNode 1 HugePages_Surp:      0\n",
+    "/sys/bus/dax/devices": [],
+    "/sys/class/dax": "[Errno 2] No such file or directory: '/sys/class/dax'",
+    "/usr/include/linux/stat.h": [
+      "#define STATX_ATTR_DAX\t\t\t0x00200000 /* File is currently in DAX state */"
+    ],
+    "/boot/config-6.8.0-149-generic": [
+      "CONFIG_ZONE_DEVICE=y",
+      "CONFIG_DEV_DAX=m",
+      "CONFIG_XFS_FS=m",
+      "CONFIG_FS_DAX=y"
+    ]
+  },
+  "workspace": {
+    "src": {
+      "uid": 1000,
+      "mode": "0o700",
+      "entries": []
+    },
+    "target": {
+      "uid": 1000,
+      "mode": "0o700",
+      "entries": []
+    }
+  },
+  "statx_control": {
+    "filesystem": "root ext4/NVMe (not Optane)",
+    "path": "/home/shisoft/.cache/wasmtime-gc-comparison/.statx-nvme-control-minevncc",
+    "attributes": "0x0",
+    "attributes_mask": "0x303874",
+    "dax_reported": true,
+    "effective_dax": false,
+    "test_file_removed": true
+  }
+}

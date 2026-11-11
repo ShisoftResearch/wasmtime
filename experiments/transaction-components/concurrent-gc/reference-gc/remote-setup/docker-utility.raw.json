@@ -1,0 +1,39 @@
+[
+  {
+    "argv": [
+      "docker",
+      "image",
+      "inspect",
+      "02d35f095a81",
+      "--format",
+      "{{.Id}} {{json .RepoDigests}} {{.Os}}/{{.Architecture}}"
+    ],
+    "returncode": 0,
+    "stdout": "sha256:02d35f095a8157c7dc563489a22d57dd045b0a46c7eb15290385406f43698fd1 [\"swissblade-docker-jenkins-ssh-agent@sha256:02d35f095a8157c7dc563489a22d57dd045b0a46c7eb15290385406f43698fd1\"] linux/amd64\n",
+    "stderr": ""
+  },
+  {
+    "argv": [
+      "docker",
+      "run",
+      "--rm",
+      "--read-only",
+      "--network",
+      "none",
+      "--cap-drop",
+      "ALL",
+      "--pids-limit",
+      "32",
+      "--memory",
+      "64m",
+      "--entrypoint",
+      "/bin/sh",
+      "02d35f095a81",
+      "-c",
+      "id; command -v chroot; command -v nsenter; command -v mount; ldd --version | head -1"
+    ],
+    "returncode": 0,
+    "stdout": "uid=1001(jenkins) gid=1001(jenkins) groups=1001(jenkins),27(sudo),104(docker)\n/usr/sbin/chroot\n/usr/bin/nsenter\n/usr/bin/mount\nldd (Ubuntu GLIBC 2.39-0ubuntu8.7) 2.39\n",
+    "stderr": ""
+  }
+]

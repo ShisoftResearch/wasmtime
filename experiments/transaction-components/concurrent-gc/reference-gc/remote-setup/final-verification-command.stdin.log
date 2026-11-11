@@ -1,0 +1,15 @@
+import json,os,stat,subprocess
+commands=[
+ ["findmnt","--json","-T","/mnt/wasmtime-optane-gc/wasmtime-gc-comparison-shisoft","-o","TARGET,SOURCE,FSTYPE,OPTIONS,UUID"],
+ ["df","-h","/mnt/wasmtime-optane-gc","/home/shisoft/.cache/wasmtime-gc-comparison"],
+ ["docker","ps","--format",'{{.ID}}\t{{.Image}}\t{{.Status}}\t{{.Names}}'],
+ ["docker","ps","-a","--filter","ancestor=02d35f095a81","--format",'{{.ID}}\t{{.Status}}\t{{.Names}}'],
+ ["cat","/proc/sys/kernel/perf_event_paranoid"],
+]
+r={"commands":[],"directories":{}}
+for argv in commands:
+ p=subprocess.run(argv,capture_output=True,text=True,timeout=20)
+ r["commands"].append(dict(argv=argv,returncode=p.returncode,stdout=p.stdout,stderr=p.stderr))
+for path in ["/mnt/wasmtime-optane-gc/wasmtime-gc-comparison-shisoft","/mnt/wasmtime-optane-gc/wasmtime-gc-comparison-shisoft/tmp",os.path.expanduser("~/.cache/wasmtime-gc-comparison/src"),os.path.expanduser("~/.cache/wasmtime-gc-comparison/target")]:
+ s=os.stat(path);r["directories"][path]=dict(uid=s.st_uid,gid=s.st_gid,mode=oct(stat.S_IMODE(s.st_mode)),entries=os.listdir(path))
+print(json.dumps(r,indent=2))

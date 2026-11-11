@@ -1,0 +1,82 @@
+[
+  {
+    "argv": [
+      "docker",
+      "info",
+      "--format",
+      "{{json .ServerVersion}} {{json .Name}} {{json .DockerRootDir}} {{json .SecurityOptions}} {{json .Driver}} {{json .ContainersRunning}}"
+    ],
+    "returncode": 0,
+    "stdout": "\"29.9.3\" \"shisoft-selene\" \"/var/lib/docker\" [\"name=apparmor,profile=default\",\"name=seccomp,profile=builtin\",\"name=cgroupns\"] \"overlayfs\" 1\n",
+    "stderr": ""
+  },
+  {
+    "argv": [
+      "docker",
+      "context",
+      "show"
+    ],
+    "returncode": 0,
+    "stdout": "default\n",
+    "stderr": ""
+  },
+  {
+    "argv": [
+      "docker",
+      "image",
+      "ls",
+      "--format",
+      "{{.Repository}}:{{.Tag}}\t{{.ID}}\t{{.Size}}"
+    ],
+    "returncode": 0,
+    "stdout": "swissblade-docker-jenkins-ssh-agent:latest\t02d35f095a81\t3.82GB\nhello-world:latest\tef54e839ef54\t25.9kB\n",
+    "stderr": ""
+  },
+  {
+    "argv": [
+      "docker",
+      "ps",
+      "--format",
+      "{{.ID}}\t{{.Image}}\t{{.Status}}\t{{.Names}}"
+    ],
+    "returncode": 0,
+    "stdout": "1bdb2b581d15\tswissblade-docker-jenkins-ssh-agent\tUp 3 hours (healthy)\tswissblade-jenkins-ssh\n",
+    "stderr": ""
+  },
+  {
+    "argv": [
+      "findmnt",
+      "--fstab",
+      "--evaluate",
+      "--json"
+    ],
+    "returncode": 0,
+    "stdout": "{\n   \"filesystems\": [\n      {\n         \"target\": \"/\",\n         \"source\": \"/dev/disk/by-id/dm-uuid-LVM-9TutJ1CjQwRb3VZHfsNTwkTs2cmTl4BGhteT4t3f1BVRj7Aqs22qoh9U2BSaxA6a\",\n         \"fstype\": \"ext4\",\n         \"options\": \"defaults\"\n      },{\n         \"target\": \"/boot\",\n         \"source\": \"/dev/disk/by-uuid/65925a1d-3703-45ca-a9f1-ab5c5d941438\",\n         \"fstype\": \"ext4\",\n         \"options\": \"defaults\"\n      },{\n         \"target\": \"/boot/efi\",\n         \"source\": \"/dev/disk/by-uuid/DF77-CA4E\",\n         \"fstype\": \"vfat\",\n         \"options\": \"defaults\"\n      },{\n         \"target\": \"none\",\n         \"source\": \"/swap.img\",\n         \"fstype\": \"swap\",\n         \"options\": \"sw\"\n      }\n   ]\n}\n",
+    "stderr": ""
+  },
+  {
+    "argv": [
+      "lsblk",
+      "-dn",
+      "-o",
+      "PATH,FSTYPE,UUID",
+      "/dev/pmem0"
+    ],
+    "returncode": 0,
+    "stdout": "/dev/pmem0 xfs    3c9eeb99-3f24-46f3-b5ef-9bb69d7315f0\n",
+    "stderr": ""
+  },
+  {
+    "argv": [
+      "ls",
+      "-ld",
+      "/var/run/docker.sock",
+      "/usr/bin/nsenter",
+      "/usr/bin/mount",
+      "/usr/sbin/chroot"
+    ],
+    "returncode": 0,
+    "stdout": "-rwsr-xr-x 1 root root   51584 Aug 19 16:47 /usr/bin/mount\n-rwxr-xr-x 1 root root   31336 Aug 19 16:47 /usr/bin/nsenter\n-rwxr-xr-x 1 root root   39432 Aug 25 15:09 /usr/sbin/chroot\nsrw-rw---- 1 root docker     0 Nov 11 02:35 /var/run/docker.sock\n",
+    "stderr": ""
+  }
+]

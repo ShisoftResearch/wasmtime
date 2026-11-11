@@ -1,0 +1,18 @@
+import subprocess,json,os,glob,stat,time
+commands=json.loads('[["hostname"], ["id"], ["uname", "-a"], ["cat", "/etc/os-release"], ["sudo", "-n", "true"], ["sudo", "-n", "-l"], ["cat", "/etc/fstab"], ["findmnt", "--json", "--real"], ["lsblk", "--json", "-o", "NAME,PATH,SIZE,TYPE,FSTYPE,FSVER,LABEL,UUID,MOUNTPOINTS,MODEL"], ["ndctl", "list", "-R", "-N", "-M", "-v"], ["daxctl", "list", "-R", "-D", "-M"], ["numactl", "--hardware"], ["lscpu", "--json"], ["lscpu", "-e=CPU,NODE,SOCKET,CORE,ONLINE"], ["rustc", "-Vv"], ["cargo", "-V"], ["rustup", "toolchain", "list"], ["ldd", "--version"], ["gcc", "--version"], ["git", "--version"], ["pkg-config", "--version"], ["cmake", "--version"], ["make", "--version"], ["python3", "--version"], ["xfs_io", "-V"], ["df", "-h", "/", "/home"], ["ps", "-eo", "pid,comm,pcpu,pmem,args", "--sort=-pcpu"]]')
+records=[]
+for argv in commands:
+ try:
+  p=subprocess.run(argv,capture_output=True,text=True,timeout=20)
+  records.append(dict(argv=argv,returncode=p.returncode,stdout=p.stdout,stderr=p.stderr))
+ except Exception as e:
+  records.append(dict(argv=argv,error=str(e)))
+extra={}
+for path in ['/proc/self/status','/sys/devices/system/node/online','/sys/devices/system/cpu/online','/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor','/sys/devices/system/cpu/cpu28/cpufreq/scaling_governor','/sys/module/nd_pmem/parameters/queue_depth']+glob.glob('/sys/bus/nd/devices/region*/numa_node')+glob.glob('/sys/bus/nd/devices/region*/target_node')+glob.glob('/sys/class/block/pmem*/device/numa_node')+glob.glob('/sys/bus/dax/devices/*/numa_node')+glob.glob('/sys/bus/dax/devices/*/target_node'):
+ try:extra[path]=open(path).read()
+ except Exception as e:extra[path]=str(e)
+for path in ['/dev/pmem0','/dev/pmem1','/mnt','/media','/mnt/wasmtime-optane-gc',os.path.expanduser('~/.cache/wasmtime-gc-comparison')]:
+ try:
+  s=os.lstat(path);extra[path]=dict(mode=stat.filemode(s.st_mode),uid=s.st_uid,gid=s.st_gid,entries=os.listdir(path)[:40] if stat.S_ISDIR(s.st_mode) else None)
+ except Exception as e:extra[path]=str(e)
+print(json.dumps(dict(captured_utc=time.strftime('%Y-%m-%dT%H:%M:%SZ',time.gmtime()),records=records,extra=extra),indent=2))

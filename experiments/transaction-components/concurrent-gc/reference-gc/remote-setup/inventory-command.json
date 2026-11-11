@@ -1,0 +1,14 @@
+{
+  "argv": [
+    "ssh",
+    "-o",
+    "BatchMode=yes",
+    "-o",
+    "ConnectTimeout=15",
+    "192.168.89.253",
+    "python3",
+    "-"
+  ],
+  "stdin_file": "inventory-command.stdin.log",
+  "returncode": 0
+}

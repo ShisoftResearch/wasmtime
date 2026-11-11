@@ -1,0 +1,90 @@
+{
+  "commands": [
+    {
+      "argv": [
+        "findmnt",
+        "--json",
+        "-T",
+        "/mnt/wasmtime-optane-gc/wasmtime-gc-comparison-shisoft",
+        "-o",
+        "TARGET,SOURCE,FSTYPE,OPTIONS,UUID"
+      ],
+      "returncode": 0,
+      "stdout": "{\n   \"filesystems\": [\n      {\n         \"target\": \"/mnt/wasmtime-optane-gc\",\n         \"source\": \"/dev/pmem0\",\n         \"fstype\": \"xfs\",\n         \"options\": \"rw,relatime,attr2,dax=always,inode64,logbufs=8,logbsize=32k,noquota\",\n         \"uuid\": \"3c9eeb99-3f24-46f3-b5ef-9bb69d7315f0\"\n      }\n   ]\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "df",
+        "-h",
+        "/mnt/wasmtime-optane-gc",
+        "/home/shisoft/.cache/wasmtime-gc-comparison"
+      ],
+      "returncode": 0,
+      "stdout": "Filesystem                         Size  Used Avail Use% Mounted on\n/dev/pmem0                         496G  6.6G  490G   2% /mnt/wasmtime-optane-gc\n/dev/mapper/ubuntu--vg-ubuntu--lv  455G   85G  352G  20% /\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "docker",
+        "ps",
+        "--format",
+        "{{.ID}}\t{{.Image}}\t{{.Status}}\t{{.Names}}"
+      ],
+      "returncode": 0,
+      "stdout": "1bdb2b581d15\tswissblade-docker-jenkins-ssh-agent\tUp 3 hours (healthy)\tswissblade-jenkins-ssh\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "docker",
+        "ps",
+        "-a",
+        "--filter",
+        "ancestor=02d35f095a81",
+        "--format",
+        "{{.ID}}\t{{.Status}}\t{{.Names}}"
+      ],
+      "returncode": 0,
+      "stdout": "1bdb2b581d15\tUp 3 hours (healthy)\tswissblade-jenkins-ssh\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "cat",
+        "/proc/sys/kernel/perf_event_paranoid"
+      ],
+      "returncode": 0,
+      "stdout": "4\n",
+      "stderr": ""
+    }
+  ],
+  "directories": {
+    "/mnt/wasmtime-optane-gc/wasmtime-gc-comparison-shisoft": {
+      "uid": 1000,
+      "gid": 1000,
+      "mode": "0o700",
+      "entries": [
+        "tmp"
+      ]
+    },
+    "/mnt/wasmtime-optane-gc/wasmtime-gc-comparison-shisoft/tmp": {
+      "uid": 1000,
+      "gid": 1000,
+      "mode": "0o700",
+      "entries": []
+    },
+    "/home/shisoft/.cache/wasmtime-gc-comparison/src": {
+      "uid": 1000,
+      "gid": 1000,
+      "mode": "0o700",
+      "entries": []
+    },
+    "/home/shisoft/.cache/wasmtime-gc-comparison/target": {
+      "uid": 1000,
+      "gid": 1000,
+      "mode": "0o700",
+      "entries": []
+    }
+  }
+}

@@ -1,0 +1,4 @@
+  File "<stdin>", line 18
+    r["workspace"]={name:dict(uid=os.stat(os.path.join(workspace,name)).st_uid,mode=oct(stat.S_IMODE(os.stat(os.path.join(workspace,name)).st_mode)),entries=os.listdir(os.path.join(workspace,name)))) for name in ["src","target"]}
+                                                                                                                                                                                                      ^
+SyntaxError: closing parenthesis ')' does not match opening parenthesis '{'

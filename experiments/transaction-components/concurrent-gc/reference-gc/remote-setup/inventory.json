@@ -1,0 +1,230 @@
+{
+  "captured_utc": "2026-11-11T05:39:33Z",
+  "host": "192.168.89.253",
+  "hostname": "shisoft-selene",
+  "ssh": {
+    "user": "shisoft",
+    "authentication": "existing default SSH identity; BatchMode=yes; no credentials stored"
+  },
+  "status": "ready: existing pmem0 XFS mounted with dax=always; effective per-file STATX_ATTR_DAX verified; no setup-worker source/build/benchmark",
+  "privilege": {
+    "sudo_n_true_exit": 1,
+    "sudo_n_list_exit": 1,
+    "stderr": "sudo: a password is required",
+    "mount_ro_setup_exit": 1,
+    "mount_attempt_reached_device": false,
+    "password_requested": false,
+    "resolved_by": "authorized fresh utility Docker container and nsenter into host PID1 mount/root/cwd",
+    "docker_daemon_version": "29.9.3",
+    "docker_rootful": true,
+    "cached_image_id": "sha256:02d35f095a8157c7dc563489a22d57dd045b0a46c7eb15290385406f43698fd1",
+    "utility_container_removed": true,
+    "existing_jenkins_container_unchanged": true
+  },
+  "platform": {
+    "cpu": "2 x Intel Xeon Platinum 8276M, 28 cores/socket, SMT2, 112 logical CPUs",
+    "kernel": "6.8.0-149-generic",
+    "os": "Ubuntu 24.04.5 LTS",
+    "glibc": "2.39-0ubuntu8.9",
+    "online_memory_nodes": [
+      0,
+      1
+    ],
+    "node0_cpus": "0-27,56-83",
+    "node1_cpus": "28-55,84-111",
+    "node0_visible_MiB": 96085,
+    "node1_visible_MiB": 80571,
+    "governor": "schedutil; unchanged",
+    "cpuid_flush_flags": {
+      "clwb": true,
+      "clflushopt": true,
+      "clflush": true
+    },
+    "perf_event_paranoid": 4
+  },
+  "namespaces": [
+    {
+      "region": "region1",
+      "persistence_domain": "memory_controller",
+      "dev": "namespace1.0",
+      "mode": "fsdax",
+      "map": "dev",
+      "size": 532708065280,
+      "uuid": "37ce09dd-c4a4-4cc8-85e8-a66511b23cbe",
+      "raw_uuid": "c7652e5b-b131-4bb1-83b3-18f52a981639",
+      "sector_size": 512,
+      "align": 2097152,
+      "blockdev": "pmem1",
+      "numa_node": 1,
+      "target_node": 3
+    },
+    {
+      "region": "region0",
+      "persistence_domain": "memory_controller",
+      "dev": "namespace0.0",
+      "mode": "fsdax",
+      "map": "dev",
+      "size": 532708065280,
+      "uuid": "29201fd8-074e-4c15-b894-59754a8848b7",
+      "raw_uuid": "888e0395-2711-4db6-85bd-62559802e76e",
+      "sector_size": 512,
+      "align": 2097152,
+      "blockdev": "pmem0",
+      "numa_node": 0,
+      "target_node": 2
+    }
+  ],
+  "mounts": {
+    "pmem0": "/mnt/wasmtime-optane-gc",
+    "pmem1": null,
+    "fstab_pmem_entry": false,
+    "fstab_modified": false,
+    "planned_mountpoint": "/mnt/wasmtime-optane-gc",
+    "planned_device": "/dev/pmem0",
+    "planned_filesystem_uuid": "3c9eeb99-3f24-46f3-b5ef-9bb69d7315f0",
+    "options": "rw,relatime,attr2,dax=always,inode64,logbufs=8,logbsize=32k,noquota",
+    "read_only_inspection": "ro,norecovery,dax=always; inspected before rw mount",
+    "idle_checks": "13 process mount namespaces, no pmem0 mount; fuser exit1/no user, repeated immediately before rw mount",
+    "existing_root_entry_untouched": "wasmtime-dcpmm",
+    "filesystem_reflink": false,
+    "filesystem_block_size": 4096,
+    "available_at_final_verification": "490G"
+  },
+  "dax": {
+    "block_devices_report_dax": true,
+    "kernel_fs_dax": true,
+    "active_devdax_devices": [],
+    "optane_test_file": "/mnt/wasmtime-optane-gc/wasmtime-gc-comparison-shisoft/.dax-verification-1t2gtz4k",
+    "effective_optane_file_dax_verified": true,
+    "nvme_checker_smoke": {
+      "filesystem": "root ext4/NVMe (not Optane)",
+      "path": "/home/shisoft/.cache/wasmtime-gc-comparison/.statx-nvme-control-minevncc",
+      "attributes": "0x0",
+      "attributes_mask": "0x303874",
+      "dax_reported": true,
+      "effective_dax": false,
+      "test_file_removed": true
+    },
+    "limitation": "Verified fsdax file placement, not execution of the native DaxPmem backend or CLWB/CLFLUSH instructions. Checked public FileBacked selection does not advertise native DaxPmem.",
+    "file_attributes": "0x200000",
+    "file_attributes_mask": "0x203070",
+    "test_file_removed": true,
+    "native_DaxPmem_backend_tested": false
+  },
+  "remote_paths": {
+    "workspace": "/home/shisoft/.cache/wasmtime-gc-comparison",
+    "src": "/home/shisoft/.cache/wasmtime-gc-comparison/src",
+    "target": "/home/shisoft/.cache/wasmtime-gc-comparison/target",
+    "workspace_mode": "0700",
+    "workspace_owner": "shisoft:shisoft",
+    "source_and_target_empty": "Observed empty before parent source transfer; source transfer of committed 8795edc61a is now parent-owned, not performed by setup worker.",
+    "planned_benchmark_dir": "/mnt/wasmtime-optane-gc/wasmtime-gc-comparison-shisoft",
+    "benchmark_dir_created": true,
+    "planned_tmpdir": "/mnt/wasmtime-optane-gc/wasmtime-gc-comparison-shisoft/tmp",
+    "benchmark_owner": "shisoft:shisoft uid1000 gid1000",
+    "benchmark_mode": "0700"
+  },
+  "binding": {
+    "primary": "numactl --physcpubind=0-7 --membind=0",
+    "primary_storage": "pmem0/namespace0.0 NUMA0",
+    "smoke_test_passed": true,
+    "secondary": "numactl --physcpubind=28-35 --membind=1 with pmem1 separately",
+    "avoid": "Do not bind memory to target_node2/3; online usable memory nodes are0/1. Do not move other workloads or change global governors."
+  },
+  "toolchain": {
+    "remote_rustc": "1.98.0-nightly c397dae808f70caebab1fc4e11b3edf7e59f58c7 2026-07-02 LLVM22.1.8",
+    "remote_cargo": "1.98.0-nightly a335d47ff 2026-06-26",
+    "installed_rustup_toolchains": [
+      "nightly-x86_64-unknown-linux-gnu"
+    ],
+    "local_rustc_for_future_parity": "1.100.0-nightly 5db7f4be8a36c1b8ae19299469e2be2b0f052c21 2026-09-01 LLVM23.1.0",
+    "repo_declared_msrv": "1.96.0",
+    "remote_source_build_attempted": false,
+    "installed": [
+      "gcc13.3",
+      "GNUmake4.3",
+      "cmake3.28.3",
+      "pkg-config1.8.1",
+      "OpenSSL3.0.13",
+      "git",
+      "python3",
+      "ndctl77",
+      "daxctl77",
+      "numactl2.0.18",
+      "perf6.8.12",
+      "xfs_io6.6.0"
+    ],
+    "not_found": [
+      "clang",
+      "ld.lld",
+      "ninja",
+      "libpmem pkg-config metadata"
+    ],
+    "compatibility": "Declared MSRV is satisfied, but actual Reference build/toolchain parity remains untested; no packages or toolchains installed."
+  },
+  "remote_changes": [
+    "Created only private empty build workspace and src/target directories",
+    "Created and removed one private NVMe statx smoke-test file",
+    "Ran short-lived CPU/memory binding smoke command",
+    "Mounted existing pmem0 XFS read-only/norecovery, inspected, unmounted and remounted rw/dax=always",
+    "Created only dedicated benchmark directory and tmp child mode0700 owned shisoft",
+    "Created/fsynced/statx-verified/deleted one test file in benchmark directory",
+    "Ran and removed fresh utility Docker containers; existing container unchanged"
+  ],
+  "raw_evidence": [
+    "inventory.raw.json",
+    "inventory-command.stdin.log",
+    "inventory-command.json",
+    "prepare.raw.json",
+    "mount-ro.raw.json",
+    "verification-command.stdin.log",
+    "verification.stderr.log",
+    "verification-v2-command.stdin.log",
+    "verification-v2.raw.json",
+    "verification-v2.stderr.log",
+    "docker-inspection-command.stdin.log",
+    "docker-inspection.raw.json",
+    "docker-utility-command.stdin.log",
+    "docker-utility.raw.json",
+    "mount-docker.raw.json",
+    "final-verification-command.stdin.log",
+    "final-verification.raw.json"
+  ],
+  "probe_note": "The first verification Python probe had a syntax error before any remote action; its stderr is retained. Verification-v2 succeeded. Process inventory arguments are omitted from retained stdout.",
+  "not_performed_by_setup_worker": [
+    "filesystem formatting or repair",
+    "namespace reconfiguration",
+    "fstab edits",
+    "source transfer",
+    "builds or tests",
+    "benchmarking",
+    "reboot",
+    "other-workload modification",
+    "native DaxPmem flush/fence qualification"
+  ],
+  "artifact_sha256": {
+    "verification.stderr.log": "61401add4213eed41945c1e85823d46687c10b408572425d1311a0f7e7b901ed",
+    "verification-v2.raw.json": "b0fb99372be5f044138c31401d5ee462534e6415b06771907ec6e21c2df4c856",
+    "docker-utility.stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "verification-v2-command.stdin.log": "525dc848de19a0b156627d2f6b2639711ad536c719b7ebd008cc50ede35c3894",
+    "prepare.raw.json": "d682c485b24ee85817d43a5d9601680f0ad1bcc443cdb596e77851430ad734a9",
+    "inventory.stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "docker-utility.raw.json": "e2396eb9ffa9ca2ece3f3b526fae1993ba6a77211c842e4ce7c5ccce677aed1c",
+    "docker-inspection-command.stdin.log": "015b1393880d7696eddfb883f211a01f124309f5527c3408f2b224abcaf5a418",
+    "final-verification-command.stdin.log": "ff7446c43a274f57b82f5d09d70fae1cc6fe322a40d4d0b8d6bde08a08df3850",
+    "docker-inspection.raw.json": "0dad50eeff090a4a0db84b7ccf7d2f06b614782fd8705edf07c3cd034b97a0f6",
+    "verification-command.stdin.log": "59a829ec3d603b1a34390b2aa26289b66c3e31b444e8e5d02476bb8859890f95",
+    "docker-inspection.stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "inventory.raw.json": "bb425afd4687711f7b572e3401ff646b39e626a2032aeed2466d753005d3c79a",
+    "mount-docker.raw.json": "d89cdbe70173c309f8c76d4e1ecd3fbd784a0db3451ba02703979d2b82891f50",
+    "setup.sh": "c46d6112d3dec0825f0dc7ffc4e36d4f78fd2f320bd59de270f42a25a5232c12",
+    "inventory-command.json": "ab276821af8d27f811fc5bba4f446e081d020b1e308e96a98f37a090b118c4d0",
+    "final-verification.stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "final-verification.raw.json": "934650a95e3372d9e2ba81c4cb1a5013ee09802f4d82d91c604b53f7023a4b8c",
+    "inventory-command.stdin.log": "dcf8f94e646e34e43982f57737908b10f29344eb317995eeb636f33df16dd336",
+    "verification-v2.stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "verification.raw.json": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "mount-ro.raw.json": "038300bf08037d6d481be22c45aca6f932bcd82678a14e309ad805178a276d6e",
+    "docker-utility-command.stdin.log": "a93cba9ab862be0c1136b2dbcb1dfec58a1051f4cb0714923bab622d22b710ec"
+  }
+}

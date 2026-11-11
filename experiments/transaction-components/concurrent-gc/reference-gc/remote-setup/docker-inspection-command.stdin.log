@@ -1,0 +1,17 @@
+import json,subprocess
+commands=[
+ ["docker","info","--format",'{{json .ServerVersion}} {{json .Name}} {{json .DockerRootDir}} {{json .SecurityOptions}} {{json .Driver}} {{json .ContainersRunning}}'],
+ ["docker","context","show"],
+ ["docker","image","ls","--format",'{{.Repository}}:{{.Tag}}\t{{.ID}}\t{{.Size}}'],
+ ["docker","ps","--format",'{{.ID}}\t{{.Image}}\t{{.Status}}\t{{.Names}}'],
+ ["findmnt","--fstab","--evaluate","--json"],
+ ["lsblk","-dn","-o","PATH,FSTYPE,UUID","/dev/pmem0"],
+ ["ls","-ld","/var/run/docker.sock","/usr/bin/nsenter","/usr/bin/mount","/usr/sbin/chroot"],
+]
+results=[]
+for argv in commands:
+ try:
+  p=subprocess.run(argv,capture_output=True,text=True,timeout=20)
+  results.append(dict(argv=argv,returncode=p.returncode,stdout=p.stdout,stderr=p.stderr))
+ except Exception as e:results.append(dict(argv=argv,error=str(e)))
+print(json.dumps(results,indent=2))

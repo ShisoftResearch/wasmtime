@@ -1,0 +1,10 @@
+{
+  "argv": [
+    "bash",
+    "experiments/transaction-components/concurrent-gc/reference-gc/remote-setup/setup.sh",
+    "mount-ro"
+  ],
+  "returncode": 1,
+  "stdout": "",
+  "stderr": "sudo: a password is required\n"
+}
