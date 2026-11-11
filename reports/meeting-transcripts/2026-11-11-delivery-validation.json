@@ -1,0 +1,13 @@
+{
+  "source_unchanged_during_asr": true,
+  "primary_hashes_match": true,
+  "raw_segments": 204,
+  "primary_words": 10794,
+  "subtitles": 1123,
+  "word_and_segment_timestamp_anomalies": 0,
+  "nas_subtitle_equal": true,
+  "primary_raw_srt_archive_hash_match": true,
+  "secondary_review_audio_hash_match": true,
+  "discussion_links_exist": true,
+  "full_manual_audio_review": false
+}

@@ -1,0 +1,32 @@
+[
+  {
+    "recording": "2026-11-11 15-36-49.mp4",
+    "source_unchanged_during_asr": true,
+    "device": "cuda",
+    "source_sha256": "d191009370184ce041f4c61c644c40c595c4a642e403f00d7667d442955b71c5",
+    "segments": 204,
+    "words": 10794,
+    "subtitle_cues": 1123,
+    "max_subtitle_seconds": 11.699999999999989,
+    "segment_timestamp_anomalies": [],
+    "word_timestamp_anomalies": [],
+    "vad_joined_segments_over_60s": [
+      [
+        1768.82,
+        1834.85
+      ],
+      [
+        2196.04,
+        2259.19
+      ],
+      [
+        2259.85,
+        2331.51
+      ]
+    ],
+    "media_duration_seconds": 6636.25,
+    "last_speech_end": 6626.1,
+    "trailing_seconds": 10.149999999999636,
+    "review_note": "Automatic transcription; no full manual audio verification. Word timings handle silence inside VAD-joined segments."
+  }
+]

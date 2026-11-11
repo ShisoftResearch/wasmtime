@@ -13,6 +13,7 @@ on November 9, 2026. No audio was uploaded.
 | `2026-10-28 15-29-24.mp4` | 1:25:43.189 | 149 | 693 |
 | `2026-11-02 10-06-24.mp4` | 28:01.131 | 14 | 76 |
 | `2026-11-04 15-45-01.mp4` | 1:07:27.680 | 134 | 711 |
+| `2026-11-11 15-36-49.mp4` | 1:50:36.181 | 204 | 1123 |
 
 Each recording has four files here:
 
@@ -126,3 +127,19 @@ primary segment around 19:04 is not used for a technical requirement.
 
 Extracted audio, original pre-regrouping SRTs and execution logs are under
 `/home/shisoft/.cache/wasmtime-meeting-transcriptions/2026-11-review/`.
+
+## November 11 review
+
+The November 11 recording covers lost-write testing, GC old-version barriers,
+parallel work distribution, model-to-code fidelity, and direct offsets across
+transaction updates and GC movement. See the
+[discussion notes](../../docs/shisoft/2026-11-11-meeting-follow-up.md).
+
+The primary large-v3 CUDA FP16 decode took 155.1 seconds and produced 10,794
+words. `2026-11-11-validation.json` records unchanged-source and timing checks.
+The primary text and segments are unchanged. A separate no-VAD review of
+20:10–21:20 recovers wording omitted around 20:25–20:58; it is available as
+`.review.json` and `.review.txt`, with a separate provenance file. Subtitles
+preserve primary ASR words and are also saved beside the NAS video. One word
+timing spans a pause, giving a longest cue of 11.7 seconds. No full manual
+audio verification or speaker diarization is claimed.
