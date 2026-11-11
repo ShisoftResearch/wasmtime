@@ -81,6 +81,70 @@ fn drain(reader: GcPageReader, budget: ReadBudget) -> Result<CompleteFinalCaptur
 }
 
 #[test]
+fn paired_final_facts_require_both_actual_capture_bindings_and_current_reader() -> Result<()> {
+    use crate::runtime::transaction::TransactionRegionRuntime;
+    let directory = tempfile::tempdir()?;
+    let native = FileBackedMemoryBlockRegion::create_for_test(&directory.path().join("bound"), 32)?;
+    let foreign =
+        FileBackedMemoryBlockRegion::create_for_test(&directory.path().join("foreign"), 32)?;
+    let reader = GcPageReader::from_region_view(&native.view())?;
+    let foreign_reader = GcPageReader::from_region_view(&foreign.view())?;
+    let runtime = TransactionRegionRuntime::new_for_test();
+    let foreign_runtime = TransactionRegionRuntime::new_for_test();
+    let permit = runtime.begin_persistent_gc_for_test()?;
+    let foreign_permit = foreign_runtime.begin_persistent_gc_for_test()?;
+    let barrier = CaptureBarrier::acquire(&runtime, &permit, &reader)?;
+    let foreign_barrier =
+        CaptureBarrier::acquire(&foreign_runtime, &foreign_permit, &foreign_reader)?;
+    let observation = barrier.read_observation(&reader)?;
+    let foreign_observation = foreign_barrier.read_observation(&foreign_reader)?;
+    let budget = ReadBudget { bytes: 56, work: 3 };
+    let mut cursor = FinalCaptureObservationCursor::new(reader.clone(), &barrier)?;
+    let mut complete = false;
+    for _ in 0..100_000 {
+        if cursor.step(&barrier, budget)?.done {
+            complete = true;
+            break;
+        }
+    }
+    ensure!(complete, "finite final observation did not complete");
+    let facts = cursor.finish()?;
+    facts.validate_with_observation(&observation, &barrier, &reader)?;
+    assert!(
+        facts
+            .validate_with_observation(&foreign_observation, &barrier, &reader)
+            .is_err()
+    );
+    assert!(
+        facts
+            .validate_with_observation(&foreign_observation, &foreign_barrier, &foreign_reader)
+            .is_err()
+    );
+    assert!(
+        facts
+            .validate_with_observation(&observation, &barrier, &foreign_reader)
+            .is_err()
+    );
+    // Complete decoding without a real capture is intentionally not proof.
+    let unbound = drain(reader.clone(), budget)?;
+    let error = unbound
+        .validate_with_observation(&observation, &barrier, &reader)
+        .unwrap_err();
+    assert!(format!("{error:#}").contains("final facts lack capture authority"));
+    let revision = barrier.revision(0)?;
+    drop(barrier);
+    let fresh = CaptureBarrier::acquire(&runtime, &permit, &reader)?;
+    assert_eq!(fresh.revision(0)?, revision);
+    let fresh_observation = fresh.read_observation(&reader)?;
+    assert!(
+        facts
+            .validate_with_observation(&fresh_observation, &fresh, &reader)
+            .is_err()
+    );
+    Ok(())
+}
+
+#[test]
 fn final_observation_matches_complete_recovery_and_raw_endpoints_across_cohort() {
     for count in [1, 2] {
         let directory = tempfile::tempdir().unwrap();

@@ -221,6 +221,23 @@ pub(crate) struct CaptureReadObservation {
     identity: Arc<CaptureIdentity>,
 }
 impl CaptureReadObservation {
+    /// Both owned observations must name this exact capture. The live reader,
+    /// admission, and backing checks are shared only within this invocation;
+    /// success is neither cached nor a capability that can escape the call.
+    pub(crate) fn validate_pair(
+        &self,
+        other: &Self,
+        barrier: &CaptureBarrier<'_>,
+        reader: &GcPageReader,
+    ) -> Result<()> {
+        ensure!(
+            Arc::ptr_eq(&self.identity, &barrier.identity)
+                && Arc::ptr_eq(&other.identity, &barrier.identity),
+            "read observation belongs to another capture"
+        );
+        barrier.validate_read_only(reader)
+    }
+
     pub(crate) fn validate(
         &self,
         barrier: &CaptureBarrier<'_>,
