@@ -1,0 +1,29 @@
+{
+  "inputs": {
+    "GuardedWork.tla": "3b1a4e368619cc3693ea61decb701ca3e2bc3acabcef6dfe76e7a80ec03e9453",
+    "check.py": "1c5337c6a5c70547b5d70cb6177eea82207b2a05a3ae684ff24f849d9d1de973",
+    "checks.json": "89793f8c1faeb731c32450370ccf85f1da9ab503fe51b380447b34538eb5fdf3",
+    "fault-error-post.cfg": "7bb43c6735f06cb1a4ac14df5661d83a75a6ae8fd24e9b96662562729f49d0bd",
+    "fault-quadratic.cfg": "ff93abd6cb86c0ca0513b1ab78e7ed3133d3f413419c734601ceeb6b3e2ce569",
+    "fault-reader.cfg": "9df33b70486813f22ea65bf75ce026ead0e36e01b2055d3cad4a193a3aab0dc3",
+    "fault-skip-post.cfg": "40387080f303948631c5ccfec458430c1054ab8c53d8aa83b7d64236b0951440",
+    "safe-error-post.cfg": "868c387bd2a48c38b8ee61d739c483accdccfe9278ecf73d823e72e5b1cea26c",
+    "safe-regions-1.cfg": "f9edf40c330c5f511ebff08f1ff286702034ef20ee5d253eeb779b9b5bfe7b28",
+    "safe-regions-2.cfg": "807cdee81c59864e0077699f6c4efd26cdca615f67610e487d72e0d1895d54ec",
+    "safe-regions-3.cfg": "32acf8fe7fc9a7d429e88952e3e9d71b594af90b01555692d7231f28c57ab001",
+    "safe-wrong-reader.cfg": "eb487d3bd5121575b5ea45c00e81d8f50902ed93d68564ae45fac8f1035ef0db",
+    "witness-ErrorPost.cfg": "b0cbdcab78582b01a3959f6a00039a27f925301d8282087852caada45da7aca2",
+    "witness-RejectChange.cfg": "c535f14427214ab371acc4efe9f37e3c3ee56896cd0af3a8c0d3149339dd033f",
+    "witness-RejectReader.cfg": "9aaea50b2a85d58b3559294f1ecefadecce3df58240a41557ace738be5756627",
+    "witness-Success.cfg": "612537b8b4ad1220b86b4be8e8caedab122175034aff9b59b396ebb0f8a25332"
+  },
+  "jar": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-capture-work-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "java": "openjdk version \"25.0.5.0.3\" 2026-10-24\nOpenJDK Runtime Environment (build 25.0.5.0.3+1-1-26.04.1-Ubuntu)\nOpenJDK 64-Bit Server VM (build 25.0.5.0.3+1-1-26.04.1-Ubuntu, mixed mode, sharing)\n",
+  "platform": "Linux-7.0.0-30-generic-x86_64-with-glibc2.43",
+  "python": "3.14.4",
+  "git_head": "7deef7c41dd57af337a896c867b7f8d5324e210b",
+  "workers_per_case": 1,
+  "seed": 1,
+  "fingerprint_index": 0
+}

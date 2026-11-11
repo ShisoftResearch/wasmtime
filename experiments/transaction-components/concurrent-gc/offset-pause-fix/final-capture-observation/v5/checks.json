@@ -1,0 +1,245 @@
+[
+  {
+    "name": "safe-regions-1",
+    "module": "GuardedWork.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "safe-regions-2",
+    "module": "GuardedWork.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "safe-regions-3",
+    "module": "GuardedWork.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "safe-error-post",
+    "module": "GuardedWork.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "safe-wrong-reader",
+    "module": "GuardedWork.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "fault-skip-post",
+    "module": "GuardedWork.tla",
+    "expect": "counterexample",
+    "invariant": "SafeReturn"
+  },
+  {
+    "name": "fault-error-post",
+    "module": "GuardedWork.tla",
+    "expect": "counterexample",
+    "invariant": "SafeReturn"
+  },
+  {
+    "name": "fault-reader",
+    "module": "GuardedWork.tla",
+    "expect": "counterexample",
+    "invariant": "SafeReturn"
+  },
+  {
+    "name": "fault-quadratic",
+    "module": "GuardedWork.tla",
+    "expect": "counterexample",
+    "invariant": "LinearGuard"
+  },
+  {
+    "name": "witness-Success",
+    "module": "GuardedWork.tla",
+    "expect": "counterexample",
+    "invariant": "NotWitness"
+  },
+  {
+    "name": "witness-ErrorPost",
+    "module": "GuardedWork.tla",
+    "expect": "counterexample",
+    "invariant": "NotWitness"
+  },
+  {
+    "name": "witness-RejectChange",
+    "module": "GuardedWork.tla",
+    "expect": "counterexample",
+    "invariant": "NotWitness"
+  },
+  {
+    "name": "witness-RejectReader",
+    "module": "GuardedWork.tla",
+    "expect": "counterexample",
+    "invariant": "NotWitness"
+  },
+  {
+    "name": "safe-unbound",
+    "module": "GuardedWork.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "safe-foreign",
+    "module": "GuardedWork.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "fault-token",
+    "module": "GuardedWork.tla",
+    "expect": "counterexample",
+    "invariant": "SafeReturn"
+  },
+  {
+    "name": "prep-safe-budget-1",
+    "module": "CopyPreparation.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "prep-safe-budget-2",
+    "module": "CopyPreparation.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "prep-safe-budget-3",
+    "module": "CopyPreparation.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "prep-reject-gate-1",
+    "module": "CopyPreparation.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "prep-reject-gate-2",
+    "module": "CopyPreparation.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "prep-reject-gate-3",
+    "module": "CopyPreparation.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "prep-reject-gate-4",
+    "module": "CopyPreparation.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "prep-fault-HiddenBootstrap",
+    "module": "CopyPreparation.tla",
+    "expect": "counterexample",
+    "invariant": "Budgeted"
+  },
+  {
+    "name": "prep-fault-SkipConflict",
+    "module": "CopyPreparation.tla",
+    "expect": "counterexample",
+    "invariant": "Safe"
+  },
+  {
+    "name": "prep-fault-EarlyAttach",
+    "module": "CopyPreparation.tla",
+    "expect": "counterexample",
+    "invariant": "Safe"
+  },
+  {
+    "name": "prep-fault-StaleAttach",
+    "module": "CopyPreparation.tla",
+    "expect": "counterexample",
+    "invariant": "Safe"
+  },
+  {
+    "name": "prep-witness-Success",
+    "module": "CopyPreparation.tla",
+    "expect": "counterexample",
+    "invariant": "NotWitness"
+  },
+  {
+    "name": "prep-witness-PreflightRetry",
+    "module": "CopyPreparation.tla",
+    "expect": "counterexample",
+    "invariant": "NotWitness"
+  },
+  {
+    "name": "prep-witness-RejectStale",
+    "module": "CopyPreparation.tla",
+    "expect": "counterexample",
+    "invariant": "NotWitness"
+  },
+  {
+    "name": "prep-witness-RejectBad",
+    "module": "CopyPreparation.tla",
+    "expect": "counterexample",
+    "invariant": "NotWitness"
+  },
+  {
+    "name": "prep-witness-AttachUnwind",
+    "module": "CopyPreparation.tla",
+    "expect": "counterexample",
+    "invariant": "NotWitness"
+  },
+  {
+    "name": "issuer-safe",
+    "module": "IssuerInitialization.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "issuer-fault-AnyCapture",
+    "module": "IssuerInitialization.tla",
+    "expect": "counterexample",
+    "invariant": "Safe"
+  },
+  {
+    "name": "issuer-fault-HoldLocks",
+    "module": "IssuerInitialization.tla",
+    "expect": "counterexample",
+    "invariant": "NoLockInversion"
+  },
+  {
+    "name": "issuer-fault-EarlyWriter",
+    "module": "IssuerInitialization.tla",
+    "expect": "counterexample",
+    "invariant": "WriterAfterGates"
+  },
+  {
+    "name": "issuer-fault-RegressFloor",
+    "module": "IssuerInitialization.tla",
+    "expect": "counterexample",
+    "invariant": "MonotoneFloor"
+  },
+  {
+    "name": "issuer-witness-Success",
+    "module": "IssuerInitialization.tla",
+    "expect": "counterexample",
+    "invariant": "NotWitness"
+  },
+  {
+    "name": "issuer-witness-Retry",
+    "module": "IssuerInitialization.tla",
+    "expect": "counterexample",
+    "invariant": "NotWitness"
+  },
+  {
+    "name": "issuer-witness-PartialAttachUnwind",
+    "module": "IssuerInitialization.tla",
+    "expect": "counterexample",
+    "invariant": "NotWitness"
+  },
+  {
+    "name": "issuer-witness-PartialBindUnwind",
+    "module": "IssuerInitialization.tla",
+    "expect": "counterexample",
+    "invariant": "NotWitness"
+  },
+  {
+    "name": "issuer-witness-ForeignRejected",
+    "module": "IssuerInitialization.tla",
+    "expect": "counterexample",
+    "invariant": "NotWitness"
+  },
+  {
+    "name": "issuer-witness-LegacyBlocks",
+    "module": "IssuerInitialization.tla",
+    "expect": "counterexample",
+    "invariant": "NotWitness"
+  }
+]

@@ -1,0 +1,606 @@
+{
+  "matched": true,
+  "frozen_inputs_unchanged": true,
+  "checks": [
+    {
+      "name": "safe-regions-1",
+      "module": "GuardedWork.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "48",
+        "34",
+        "0"
+      ],
+      "depth": 6,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.5650159623473883,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-work-model-v5-guards-v1/safe-regions-1/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-capture-work-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-work-model-v5-guards-v1/safe-regions-1/states",
+        "-config",
+        "/tmp/gc-capture-work-model-v5-guards-v1/inputs/safe-regions-1.cfg",
+        "/tmp/gc-capture-work-model-v5-guards-v1/inputs/GuardedWork.tla"
+      ],
+      "log_sha256": "fb7f3441030adb996d456e03dfa7ff78ce75424a4683ed7e4487853e4b4b4d0e"
+    },
+    {
+      "name": "safe-regions-2",
+      "module": "GuardedWork.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "63",
+        "42",
+        "0"
+      ],
+      "depth": 7,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.5648955712094903,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-work-model-v5-guards-v1/safe-regions-2/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-capture-work-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-work-model-v5-guards-v1/safe-regions-2/states",
+        "-config",
+        "/tmp/gc-capture-work-model-v5-guards-v1/inputs/safe-regions-2.cfg",
+        "/tmp/gc-capture-work-model-v5-guards-v1/inputs/GuardedWork.tla"
+      ],
+      "log_sha256": "98fe9f7904acb5e8c3221f3a987acefebd26a33dd4c77b9812b2fd71697a8e4a"
+    },
+    {
+      "name": "safe-regions-3",
+      "module": "GuardedWork.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "78",
+        "50",
+        "0"
+      ],
+      "depth": 8,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.5645229518413544,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-work-model-v5-guards-v1/safe-regions-3/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-capture-work-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-work-model-v5-guards-v1/safe-regions-3/states",
+        "-config",
+        "/tmp/gc-capture-work-model-v5-guards-v1/inputs/safe-regions-3.cfg",
+        "/tmp/gc-capture-work-model-v5-guards-v1/inputs/GuardedWork.tla"
+      ],
+      "log_sha256": "41cba1910e1254b7de351dc72eb753d7e0b89deb76db535f2974d27497b64c54"
+    },
+    {
+      "name": "safe-error-post",
+      "module": "GuardedWork.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "63",
+        "42",
+        "0"
+      ],
+      "depth": 7,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.564510952681303,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-work-model-v5-guards-v1/safe-error-post/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-capture-work-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-work-model-v5-guards-v1/safe-error-post/states",
+        "-config",
+        "/tmp/gc-capture-work-model-v5-guards-v1/inputs/safe-error-post.cfg",
+        "/tmp/gc-capture-work-model-v5-guards-v1/inputs/GuardedWork.tla"
+      ],
+      "log_sha256": "2e6ec01327e565c19535b6192f2a0412a5d6617d65561d1031d3c17191466844"
+    },
+    {
+      "name": "safe-wrong-reader",
+      "module": "GuardedWork.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "17",
+        "17",
+        "0"
+      ],
+      "depth": 4,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.5645419508218765,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-work-model-v5-guards-v1/safe-wrong-reader/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-capture-work-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-work-model-v5-guards-v1/safe-wrong-reader/states",
+        "-config",
+        "/tmp/gc-capture-work-model-v5-guards-v1/inputs/safe-wrong-reader.cfg",
+        "/tmp/gc-capture-work-model-v5-guards-v1/inputs/GuardedWork.tla"
+      ],
+      "log_sha256": "9504e48d7a5e8ea27566776798e506c31673f0eeca91e58027ff8bb9a1cdf9be"
+    },
+    {
+      "name": "fault-skip-post",
+      "module": "GuardedWork.tla",
+      "expect": "counterexample",
+      "invariant": "SafeReturn",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "57",
+        "36",
+        "7"
+      ],
+      "depth": 7,
+      "violations": [
+        "SafeReturn"
+      ],
+      "errors": [
+        "Invariant SafeReturn is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Pre line 16, col 8 to line 18, col 77 of module GuardedWork",
+        "Local line 19, col 10 to line 21, col 55 of module GuardedWork",
+        "Local line 19, col 10 to line 21, col 55 of module GuardedWork",
+        "Body line 22, col 9 to line 24, col 23 of module GuardedWork",
+        "Change line 34, col 11 to line 35, col 63 of module GuardedWork",
+        "Post line 25, col 9 to line 30, col 68 of module GuardedWork"
+      ],
+      "seconds": 0.5644056303426623,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-work-model-v5-guards-v1/fault-skip-post/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-capture-work-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-work-model-v5-guards-v1/fault-skip-post/states",
+        "-config",
+        "/tmp/gc-capture-work-model-v5-guards-v1/inputs/fault-skip-post.cfg",
+        "/tmp/gc-capture-work-model-v5-guards-v1/inputs/GuardedWork.tla"
+      ],
+      "log_sha256": "4fd932377ec552618291902fa474378e1476d823ba57aca10bbfc12339be9411"
+    },
+    {
+      "name": "fault-error-post",
+      "module": "GuardedWork.tla",
+      "expect": "counterexample",
+      "invariant": "SafeReturn",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "41",
+        "27",
+        "7"
+      ],
+      "depth": 6,
+      "violations": [
+        "SafeReturn"
+      ],
+      "errors": [
+        "Invariant SafeReturn is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Pre line 16, col 8 to line 18, col 77 of module GuardedWork",
+        "Local line 19, col 10 to line 21, col 55 of module GuardedWork",
+        "Local line 19, col 10 to line 21, col 55 of module GuardedWork",
+        "Body line 22, col 9 to line 24, col 23 of module GuardedWork",
+        "Return line 31, col 11 to line 33, col 42 of module GuardedWork"
+      ],
+      "seconds": 0.5647104922682047,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-work-model-v5-guards-v1/fault-error-post/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-capture-work-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-work-model-v5-guards-v1/fault-error-post/states",
+        "-config",
+        "/tmp/gc-capture-work-model-v5-guards-v1/inputs/fault-error-post.cfg",
+        "/tmp/gc-capture-work-model-v5-guards-v1/inputs/GuardedWork.tla"
+      ],
+      "log_sha256": "0e196aaa0cfe4666fd9f6be5f1acb9f30e0eebd20f3b26236c707bc6470913d9"
+    },
+    {
+      "name": "fault-reader",
+      "module": "GuardedWork.tla",
+      "expect": "counterexample",
+      "invariant": "SafeReturn",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "56",
+        "35",
+        "7"
+      ],
+      "depth": 7,
+      "violations": [
+        "SafeReturn"
+      ],
+      "errors": [
+        "Invariant SafeReturn is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Pre line 16, col 8 to line 18, col 77 of module GuardedWork",
+        "Local line 19, col 10 to line 21, col 55 of module GuardedWork",
+        "Local line 19, col 10 to line 21, col 55 of module GuardedWork",
+        "Body line 22, col 9 to line 24, col 23 of module GuardedWork",
+        "Post line 25, col 9 to line 30, col 68 of module GuardedWork",
+        "Return line 31, col 11 to line 33, col 42 of module GuardedWork"
+      ],
+      "seconds": 0.5645622611045837,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-work-model-v5-guards-v1/fault-reader/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-capture-work-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-work-model-v5-guards-v1/fault-reader/states",
+        "-config",
+        "/tmp/gc-capture-work-model-v5-guards-v1/inputs/fault-reader.cfg",
+        "/tmp/gc-capture-work-model-v5-guards-v1/inputs/GuardedWork.tla"
+      ],
+      "log_sha256": "c5eacc4614d3bfafabc38dd2032c83feee927838721f31542389fcb61447c210"
+    },
+    {
+      "name": "fault-quadratic",
+      "module": "GuardedWork.tla",
+      "expect": "counterexample",
+      "invariant": "LinearGuard",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "41",
+        "27",
+        "7"
+      ],
+      "depth": 6,
+      "violations": [
+        "LinearGuard"
+      ],
+      "errors": [
+        "Invariant LinearGuard is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Pre line 16, col 8 to line 18, col 77 of module GuardedWork",
+        "Local line 19, col 10 to line 21, col 55 of module GuardedWork",
+        "Local line 19, col 10 to line 21, col 55 of module GuardedWork",
+        "Body line 22, col 9 to line 24, col 23 of module GuardedWork",
+        "Post line 25, col 9 to line 30, col 68 of module GuardedWork"
+      ],
+      "seconds": 0.5646535214036703,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-work-model-v5-guards-v1/fault-quadratic/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-capture-work-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-work-model-v5-guards-v1/fault-quadratic/states",
+        "-config",
+        "/tmp/gc-capture-work-model-v5-guards-v1/inputs/fault-quadratic.cfg",
+        "/tmp/gc-capture-work-model-v5-guards-v1/inputs/GuardedWork.tla"
+      ],
+      "log_sha256": "554b3661cebc22970eb2f239b39561e5228d4199f9d1113d91ebe274e2de0dfc"
+    },
+    {
+      "name": "witness-Success",
+      "module": "GuardedWork.tla",
+      "expect": "counterexample",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "56",
+        "35",
+        "7"
+      ],
+      "depth": 7,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Pre line 16, col 8 to line 18, col 77 of module GuardedWork",
+        "Local line 19, col 10 to line 21, col 55 of module GuardedWork",
+        "Local line 19, col 10 to line 21, col 55 of module GuardedWork",
+        "Body line 22, col 9 to line 24, col 23 of module GuardedWork",
+        "Post line 25, col 9 to line 30, col 68 of module GuardedWork",
+        "Return line 31, col 11 to line 33, col 42 of module GuardedWork"
+      ],
+      "seconds": 0.5645324112847447,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-work-model-v5-guards-v1/witness-Success/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-capture-work-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-work-model-v5-guards-v1/witness-Success/states",
+        "-config",
+        "/tmp/gc-capture-work-model-v5-guards-v1/inputs/witness-Success.cfg",
+        "/tmp/gc-capture-work-model-v5-guards-v1/inputs/GuardedWork.tla"
+      ],
+      "log_sha256": "92fed14971c8c3a950e9474da7857dd43bb8d934b4129a83a12377fe5c0f32c3"
+    },
+    {
+      "name": "witness-ErrorPost",
+      "module": "GuardedWork.tla",
+      "expect": "counterexample",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "56",
+        "35",
+        "7"
+      ],
+      "depth": 7,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Pre line 16, col 8 to line 18, col 77 of module GuardedWork",
+        "Local line 19, col 10 to line 21, col 55 of module GuardedWork",
+        "Local line 19, col 10 to line 21, col 55 of module GuardedWork",
+        "Body line 22, col 9 to line 24, col 23 of module GuardedWork",
+        "Post line 25, col 9 to line 30, col 68 of module GuardedWork",
+        "Return line 31, col 11 to line 33, col 42 of module GuardedWork"
+      ],
+      "seconds": 0.5648205615580082,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-work-model-v5-guards-v1/witness-ErrorPost/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-capture-work-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-work-model-v5-guards-v1/witness-ErrorPost/states",
+        "-config",
+        "/tmp/gc-capture-work-model-v5-guards-v1/inputs/witness-ErrorPost.cfg",
+        "/tmp/gc-capture-work-model-v5-guards-v1/inputs/GuardedWork.tla"
+      ],
+      "log_sha256": "421e2d44262686bd80c59fdf255deda2cfe87083be5632099333884686b79282"
+    },
+    {
+      "name": "witness-RejectChange",
+      "module": "GuardedWork.tla",
+      "expect": "counterexample",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "57",
+        "36",
+        "7"
+      ],
+      "depth": 7,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Pre line 16, col 8 to line 18, col 77 of module GuardedWork",
+        "Local line 19, col 10 to line 21, col 55 of module GuardedWork",
+        "Local line 19, col 10 to line 21, col 55 of module GuardedWork",
+        "Body line 22, col 9 to line 24, col 23 of module GuardedWork",
+        "Change line 34, col 11 to line 35, col 63 of module GuardedWork",
+        "Post line 25, col 9 to line 30, col 68 of module GuardedWork"
+      ],
+      "seconds": 0.5647107614204288,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-work-model-v5-guards-v1/witness-RejectChange/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-capture-work-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-work-model-v5-guards-v1/witness-RejectChange/states",
+        "-config",
+        "/tmp/gc-capture-work-model-v5-guards-v1/inputs/witness-RejectChange.cfg",
+        "/tmp/gc-capture-work-model-v5-guards-v1/inputs/GuardedWork.tla"
+      ],
+      "log_sha256": "21dc54ad4ac1d0bd54c500f6b8d64c44d53b8e28bcecd2f9724fcd60e2093aa1"
+    },
+    {
+      "name": "witness-RejectReader",
+      "module": "GuardedWork.tla",
+      "expect": "counterexample",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "3",
+        "3",
+        "0"
+      ],
+      "depth": 3,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Pre line 16, col 8 to line 18, col 77 of module GuardedWork",
+        "Local line 19, col 10 to line 21, col 55 of module GuardedWork"
+      ],
+      "seconds": 0.5647296207025647,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-work-model-v5-guards-v1/witness-RejectReader/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-capture-work-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-work-model-v5-guards-v1/witness-RejectReader/states",
+        "-config",
+        "/tmp/gc-capture-work-model-v5-guards-v1/inputs/witness-RejectReader.cfg",
+        "/tmp/gc-capture-work-model-v5-guards-v1/inputs/GuardedWork.tla"
+      ],
+      "log_sha256": "73ea1a27bf3b380bc0d31033a6762bb980602e273a75cc3284159354be16ee15"
+    }
+  ]
+}

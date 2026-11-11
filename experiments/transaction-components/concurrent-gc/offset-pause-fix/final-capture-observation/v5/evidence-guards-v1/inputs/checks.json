@@ -1,0 +1,75 @@
+[
+  {
+    "name": "safe-regions-1",
+    "module": "GuardedWork.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "safe-regions-2",
+    "module": "GuardedWork.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "safe-regions-3",
+    "module": "GuardedWork.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "safe-error-post",
+    "module": "GuardedWork.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "safe-wrong-reader",
+    "module": "GuardedWork.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "fault-skip-post",
+    "module": "GuardedWork.tla",
+    "expect": "counterexample",
+    "invariant": "SafeReturn"
+  },
+  {
+    "name": "fault-error-post",
+    "module": "GuardedWork.tla",
+    "expect": "counterexample",
+    "invariant": "SafeReturn"
+  },
+  {
+    "name": "fault-reader",
+    "module": "GuardedWork.tla",
+    "expect": "counterexample",
+    "invariant": "SafeReturn"
+  },
+  {
+    "name": "fault-quadratic",
+    "module": "GuardedWork.tla",
+    "expect": "counterexample",
+    "invariant": "LinearGuard"
+  },
+  {
+    "name": "witness-Success",
+    "module": "GuardedWork.tla",
+    "expect": "counterexample",
+    "invariant": "NotWitness"
+  },
+  {
+    "name": "witness-ErrorPost",
+    "module": "GuardedWork.tla",
+    "expect": "counterexample",
+    "invariant": "NotWitness"
+  },
+  {
+    "name": "witness-RejectChange",
+    "module": "GuardedWork.tla",
+    "expect": "counterexample",
+    "invariant": "NotWitness"
+  },
+  {
+    "name": "witness-RejectReader",
+    "module": "GuardedWork.tla",
+    "expect": "counterexample",
+    "invariant": "NotWitness"
+  }
+]

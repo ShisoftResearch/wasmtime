@@ -1,0 +1,2062 @@
+{
+  "matched": true,
+  "frozen_inputs_unchanged": true,
+  "checks": [
+    {
+      "name": "safe-regions-1",
+      "module": "GuardedWork.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "48",
+        "34",
+        "0"
+      ],
+      "depth": 6,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.5649947123602033,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-work-model-v5-issuer-v2/safe-regions-1/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-capture-work-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/safe-regions-1/states",
+        "-config",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/safe-regions-1.cfg",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/GuardedWork.tla"
+      ],
+      "log_sha256": "c09c31c9f55f5fca65b01e27ecd81325800b3b3b855d94a6daef211865b76d3b"
+    },
+    {
+      "name": "safe-regions-2",
+      "module": "GuardedWork.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "63",
+        "42",
+        "0"
+      ],
+      "depth": 7,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.5649313814938068,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-work-model-v5-issuer-v2/safe-regions-2/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-capture-work-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/safe-regions-2/states",
+        "-config",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/safe-regions-2.cfg",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/GuardedWork.tla"
+      ],
+      "log_sha256": "0df6d4223b2bf980da982710e1584356fe0fb1ed0a0184a35ee3b76fd8fdbbc6"
+    },
+    {
+      "name": "safe-regions-3",
+      "module": "GuardedWork.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "78",
+        "50",
+        "0"
+      ],
+      "depth": 8,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.564760971814394,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-work-model-v5-issuer-v2/safe-regions-3/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-capture-work-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/safe-regions-3/states",
+        "-config",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/safe-regions-3.cfg",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/GuardedWork.tla"
+      ],
+      "log_sha256": "3c6bdd1e10ee91ec0cf50dc15a09fa60e901cdf026b33725db64b9f7e7ce46be"
+    },
+    {
+      "name": "safe-error-post",
+      "module": "GuardedWork.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "63",
+        "42",
+        "0"
+      ],
+      "depth": 7,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.5645970124751329,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-work-model-v5-issuer-v2/safe-error-post/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-capture-work-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/safe-error-post/states",
+        "-config",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/safe-error-post.cfg",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/GuardedWork.tla"
+      ],
+      "log_sha256": "c88f62f70de49534937e4503a5ea57da4b575935abc2bfd3fd9f3ba391bab26d"
+    },
+    {
+      "name": "safe-wrong-reader",
+      "module": "GuardedWork.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "17",
+        "17",
+        "0"
+      ],
+      "depth": 4,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.5648666005581617,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-work-model-v5-issuer-v2/safe-wrong-reader/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-capture-work-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/safe-wrong-reader/states",
+        "-config",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/safe-wrong-reader.cfg",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/GuardedWork.tla"
+      ],
+      "log_sha256": "7ca606ce9ee59cb16e610028735a1343c26061db9e05b65fedff5260189b0532"
+    },
+    {
+      "name": "fault-skip-post",
+      "module": "GuardedWork.tla",
+      "expect": "counterexample",
+      "invariant": "SafeReturn",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "57",
+        "36",
+        "7"
+      ],
+      "depth": 7,
+      "violations": [
+        "SafeReturn"
+      ],
+      "errors": [
+        "Invariant SafeReturn is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Pre line 17, col 8 to line 19, col 77 of module GuardedWork",
+        "Local line 20, col 10 to line 22, col 55 of module GuardedWork",
+        "Local line 20, col 10 to line 22, col 55 of module GuardedWork",
+        "Body line 23, col 9 to line 25, col 23 of module GuardedWork",
+        "Change line 35, col 11 to line 36, col 63 of module GuardedWork",
+        "Post line 26, col 9 to line 31, col 68 of module GuardedWork"
+      ],
+      "seconds": 0.5648034811019897,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-work-model-v5-issuer-v2/fault-skip-post/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-capture-work-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/fault-skip-post/states",
+        "-config",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/fault-skip-post.cfg",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/GuardedWork.tla"
+      ],
+      "log_sha256": "0bbe58f5454bde2c66cfa238d8a0077a205c94ec9e9d7df70248d659690a0799"
+    },
+    {
+      "name": "fault-error-post",
+      "module": "GuardedWork.tla",
+      "expect": "counterexample",
+      "invariant": "SafeReturn",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "41",
+        "27",
+        "7"
+      ],
+      "depth": 6,
+      "violations": [
+        "SafeReturn"
+      ],
+      "errors": [
+        "Invariant SafeReturn is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Pre line 17, col 8 to line 19, col 77 of module GuardedWork",
+        "Local line 20, col 10 to line 22, col 55 of module GuardedWork",
+        "Local line 20, col 10 to line 22, col 55 of module GuardedWork",
+        "Body line 23, col 9 to line 25, col 23 of module GuardedWork",
+        "Return line 32, col 11 to line 34, col 82 of module GuardedWork"
+      ],
+      "seconds": 0.5648693107068539,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-work-model-v5-issuer-v2/fault-error-post/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-capture-work-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/fault-error-post/states",
+        "-config",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/fault-error-post.cfg",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/GuardedWork.tla"
+      ],
+      "log_sha256": "1ab73154a57ee1bcff6e6baf270ac88c728e3bb8a9a5f4e523601b63f1691599"
+    },
+    {
+      "name": "fault-reader",
+      "module": "GuardedWork.tla",
+      "expect": "counterexample",
+      "invariant": "SafeReturn",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "56",
+        "35",
+        "7"
+      ],
+      "depth": 7,
+      "violations": [
+        "SafeReturn"
+      ],
+      "errors": [
+        "Invariant SafeReturn is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Pre line 17, col 8 to line 19, col 77 of module GuardedWork",
+        "Local line 20, col 10 to line 22, col 55 of module GuardedWork",
+        "Local line 20, col 10 to line 22, col 55 of module GuardedWork",
+        "Body line 23, col 9 to line 25, col 23 of module GuardedWork",
+        "Post line 26, col 9 to line 31, col 68 of module GuardedWork",
+        "Return line 32, col 11 to line 34, col 82 of module GuardedWork"
+      ],
+      "seconds": 0.5647166213020682,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-work-model-v5-issuer-v2/fault-reader/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-capture-work-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/fault-reader/states",
+        "-config",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/fault-reader.cfg",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/GuardedWork.tla"
+      ],
+      "log_sha256": "09f657b1f1d0e8e686873477e70b8417eb34da702ff8c1ff3d605d66751c738c"
+    },
+    {
+      "name": "fault-quadratic",
+      "module": "GuardedWork.tla",
+      "expect": "counterexample",
+      "invariant": "LinearGuard",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "41",
+        "27",
+        "7"
+      ],
+      "depth": 6,
+      "violations": [
+        "LinearGuard"
+      ],
+      "errors": [
+        "Invariant LinearGuard is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Pre line 17, col 8 to line 19, col 77 of module GuardedWork",
+        "Local line 20, col 10 to line 22, col 55 of module GuardedWork",
+        "Local line 20, col 10 to line 22, col 55 of module GuardedWork",
+        "Body line 23, col 9 to line 25, col 23 of module GuardedWork",
+        "Post line 26, col 9 to line 31, col 68 of module GuardedWork"
+      ],
+      "seconds": 0.564823511056602,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-work-model-v5-issuer-v2/fault-quadratic/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-capture-work-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/fault-quadratic/states",
+        "-config",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/fault-quadratic.cfg",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/GuardedWork.tla"
+      ],
+      "log_sha256": "fa4c466b9c27b251f5d066ebfc42e31300f96fa4660f8a265d2bfdec6d732006"
+    },
+    {
+      "name": "witness-Success",
+      "module": "GuardedWork.tla",
+      "expect": "counterexample",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "56",
+        "35",
+        "7"
+      ],
+      "depth": 7,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Pre line 17, col 8 to line 19, col 77 of module GuardedWork",
+        "Local line 20, col 10 to line 22, col 55 of module GuardedWork",
+        "Local line 20, col 10 to line 22, col 55 of module GuardedWork",
+        "Body line 23, col 9 to line 25, col 23 of module GuardedWork",
+        "Post line 26, col 9 to line 31, col 68 of module GuardedWork",
+        "Return line 32, col 11 to line 34, col 82 of module GuardedWork"
+      ],
+      "seconds": 0.5646178806200624,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-work-model-v5-issuer-v2/witness-Success/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-capture-work-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/witness-Success/states",
+        "-config",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/witness-Success.cfg",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/GuardedWork.tla"
+      ],
+      "log_sha256": "7d1110b32e7b5de592ba5d512b38adf5d144ac2a68edb089135e79ae6892f7bd"
+    },
+    {
+      "name": "witness-ErrorPost",
+      "module": "GuardedWork.tla",
+      "expect": "counterexample",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "56",
+        "35",
+        "7"
+      ],
+      "depth": 7,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Pre line 17, col 8 to line 19, col 77 of module GuardedWork",
+        "Local line 20, col 10 to line 22, col 55 of module GuardedWork",
+        "Local line 20, col 10 to line 22, col 55 of module GuardedWork",
+        "Body line 23, col 9 to line 25, col 23 of module GuardedWork",
+        "Post line 26, col 9 to line 31, col 68 of module GuardedWork",
+        "Return line 32, col 11 to line 34, col 82 of module GuardedWork"
+      ],
+      "seconds": 0.5648705409839749,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-work-model-v5-issuer-v2/witness-ErrorPost/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-capture-work-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/witness-ErrorPost/states",
+        "-config",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/witness-ErrorPost.cfg",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/GuardedWork.tla"
+      ],
+      "log_sha256": "c3ee89d53ada180c9f34b03834a408c220e2a297a41ba96ed3467fdeacab5544"
+    },
+    {
+      "name": "witness-RejectChange",
+      "module": "GuardedWork.tla",
+      "expect": "counterexample",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "57",
+        "36",
+        "7"
+      ],
+      "depth": 7,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Pre line 17, col 8 to line 19, col 77 of module GuardedWork",
+        "Local line 20, col 10 to line 22, col 55 of module GuardedWork",
+        "Local line 20, col 10 to line 22, col 55 of module GuardedWork",
+        "Body line 23, col 9 to line 25, col 23 of module GuardedWork",
+        "Change line 35, col 11 to line 36, col 63 of module GuardedWork",
+        "Post line 26, col 9 to line 31, col 68 of module GuardedWork"
+      ],
+      "seconds": 0.5648086201399565,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-work-model-v5-issuer-v2/witness-RejectChange/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-capture-work-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/witness-RejectChange/states",
+        "-config",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/witness-RejectChange.cfg",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/GuardedWork.tla"
+      ],
+      "log_sha256": "42752489ac9fde867ff4927d00938d2fa4927587a49abcc20d0ea1a9ef34dc7d"
+    },
+    {
+      "name": "witness-RejectReader",
+      "module": "GuardedWork.tla",
+      "expect": "counterexample",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "3",
+        "3",
+        "0"
+      ],
+      "depth": 3,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Pre line 17, col 8 to line 19, col 77 of module GuardedWork",
+        "Local line 20, col 10 to line 22, col 55 of module GuardedWork"
+      ],
+      "seconds": 0.564631212502718,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-work-model-v5-issuer-v2/witness-RejectReader/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-capture-work-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/witness-RejectReader/states",
+        "-config",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/witness-RejectReader.cfg",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/GuardedWork.tla"
+      ],
+      "log_sha256": "509e202a79decfd1e774d76b8cfe35a79f24a22ffac160de4442a1a372dd438d"
+    },
+    {
+      "name": "safe-unbound",
+      "module": "GuardedWork.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "2",
+        "2",
+        "0"
+      ],
+      "depth": 2,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.5646022828295827,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-work-model-v5-issuer-v2/safe-unbound/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-capture-work-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/safe-unbound/states",
+        "-config",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/safe-unbound.cfg",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/GuardedWork.tla"
+      ],
+      "log_sha256": "8916d93dbf04e41f46aaebc0fe234139622dd0351fec3e64733cd04937d36a54"
+    },
+    {
+      "name": "safe-foreign",
+      "module": "GuardedWork.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "2",
+        "2",
+        "0"
+      ],
+      "depth": 2,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.5648052915930748,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-work-model-v5-issuer-v2/safe-foreign/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-capture-work-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/safe-foreign/states",
+        "-config",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/safe-foreign.cfg",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/GuardedWork.tla"
+      ],
+      "log_sha256": "24461955bb7b6d5f117027a8b3fb72c2c200f5ae92a18cf906c02d34b2159e07"
+    },
+    {
+      "name": "fault-token",
+      "module": "GuardedWork.tla",
+      "expect": "counterexample",
+      "invariant": "SafeReturn",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "41",
+        "27",
+        "7"
+      ],
+      "depth": 6,
+      "violations": [
+        "SafeReturn"
+      ],
+      "errors": [
+        "Invariant SafeReturn is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Pre line 17, col 8 to line 19, col 77 of module GuardedWork",
+        "Local line 20, col 10 to line 22, col 55 of module GuardedWork",
+        "Body line 23, col 9 to line 25, col 23 of module GuardedWork",
+        "Post line 26, col 9 to line 31, col 68 of module GuardedWork",
+        "Return line 32, col 11 to line 34, col 82 of module GuardedWork"
+      ],
+      "seconds": 0.5647207712754607,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-work-model-v5-issuer-v2/fault-token/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-capture-work-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/fault-token/states",
+        "-config",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/fault-token.cfg",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/GuardedWork.tla"
+      ],
+      "log_sha256": "485e7c6f20f5be473d4b3f2a0d2356cdf627d642016387237b7459dcb249758c"
+    },
+    {
+      "name": "prep-safe-budget-1",
+      "module": "CopyPreparation.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "120",
+        "119",
+        "0"
+      ],
+      "depth": 21,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.564768310636282,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-work-model-v5-issuer-v2/prep-safe-budget-1/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-capture-work-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/prep-safe-budget-1/states",
+        "-config",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/prep-safe-budget-1.cfg",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/CopyPreparation.tla"
+      ],
+      "log_sha256": "2306deaeb1428d117b6a1382c2ad9f73726496a0769e1b9b23278c2f7584df6b"
+    },
+    {
+      "name": "prep-safe-budget-2",
+      "module": "CopyPreparation.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "96",
+        "95",
+        "0"
+      ],
+      "depth": 17,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.5647528814151883,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-work-model-v5-issuer-v2/prep-safe-budget-2/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-capture-work-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/prep-safe-budget-2/states",
+        "-config",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/prep-safe-budget-2.cfg",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/CopyPreparation.tla"
+      ],
+      "log_sha256": "949462e0619f34a635d86262ed8632e38bef2b153898bd8cfe0f6371f12b0212"
+    },
+    {
+      "name": "prep-safe-budget-3",
+      "module": "CopyPreparation.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "72",
+        "71",
+        "0"
+      ],
+      "depth": 13,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.5651103807613254,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-work-model-v5-issuer-v2/prep-safe-budget-3/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-capture-work-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/prep-safe-budget-3/states",
+        "-config",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/prep-safe-budget-3.cfg",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/CopyPreparation.tla"
+      ],
+      "log_sha256": "9767e78ae47085b0bafbed7dda2a5d9bd62c1f3ddf9c290865851ddc92c9073e"
+    },
+    {
+      "name": "prep-reject-gate-1",
+      "module": "CopyPreparation.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "21",
+        "21",
+        "0"
+      ],
+      "depth": 7,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.5646579815074801,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-work-model-v5-issuer-v2/prep-reject-gate-1/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-capture-work-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/prep-reject-gate-1/states",
+        "-config",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/prep-reject-gate-1.cfg",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/CopyPreparation.tla"
+      ],
+      "log_sha256": "06a0c6a352c66df005fe3ecbed205ef988183d6804db7098d0f5c1f3feed090f"
+    },
+    {
+      "name": "prep-reject-gate-2",
+      "module": "CopyPreparation.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "39",
+        "39",
+        "0"
+      ],
+      "depth": 10,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.5646670116111636,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-work-model-v5-issuer-v2/prep-reject-gate-2/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-capture-work-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/prep-reject-gate-2/states",
+        "-config",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/prep-reject-gate-2.cfg",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/CopyPreparation.tla"
+      ],
+      "log_sha256": "5ed1ccbe22d0d243bc3301a7d21b71fa12fd515d013ece32a01bec29362e7335"
+    },
+    {
+      "name": "prep-reject-gate-3",
+      "module": "CopyPreparation.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "57",
+        "57",
+        "0"
+      ],
+      "depth": 13,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.5643693711608648,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-work-model-v5-issuer-v2/prep-reject-gate-3/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-capture-work-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/prep-reject-gate-3/states",
+        "-config",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/prep-reject-gate-3.cfg",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/CopyPreparation.tla"
+      ],
+      "log_sha256": "f6983cd6a9ab92770f5ca6e8cb87ed52775a0faa89c96f8bb13f91d94e91918e"
+    },
+    {
+      "name": "prep-reject-gate-4",
+      "module": "CopyPreparation.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "75",
+        "75",
+        "0"
+      ],
+      "depth": 16,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.5647714724764228,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-work-model-v5-issuer-v2/prep-reject-gate-4/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-capture-work-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/prep-reject-gate-4/states",
+        "-config",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/prep-reject-gate-4.cfg",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/CopyPreparation.tla"
+      ],
+      "log_sha256": "b4575cfe0cfd326d7720ffe13b50680072ccfbbcfd95578f6879859bf4386d0d"
+    },
+    {
+      "name": "prep-fault-HiddenBootstrap",
+      "module": "CopyPreparation.tla",
+      "expect": "counterexample",
+      "invariant": "Budgeted",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "3",
+        "3",
+        "0"
+      ],
+      "depth": 3,
+      "violations": [
+        "Budgeted"
+      ],
+      "errors": [
+        "Invariant Budgeted is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Acquire line 17, col 12 to line 18, col 62 of module CopyPreparation",
+        "Scan line 21, col 9 to line 28, col 59 of module CopyPreparation"
+      ],
+      "seconds": 0.5646667815744877,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-work-model-v5-issuer-v2/prep-fault-HiddenBootstrap/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-capture-work-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/prep-fault-HiddenBootstrap/states",
+        "-config",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/prep-fault-HiddenBootstrap.cfg",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/CopyPreparation.tla"
+      ],
+      "log_sha256": "b59ae97da0fd8fb2671403e49375f4b5b1f714e77c48a7b5bc150ac3e11e77a7"
+    },
+    {
+      "name": "prep-fault-SkipConflict",
+      "module": "CopyPreparation.tla",
+      "expect": "counterexample",
+      "invariant": "Safe",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "29",
+        "29",
+        "5"
+      ],
+      "depth": 8,
+      "violations": [
+        "Safe"
+      ],
+      "errors": [
+        "Invariant Safe is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Acquire line 17, col 12 to line 18, col 62 of module CopyPreparation",
+        "Scan line 21, col 9 to line 28, col 59 of module CopyPreparation",
+        "Scan line 21, col 9 to line 28, col 59 of module CopyPreparation",
+        "Scan line 21, col 9 to line 28, col 59 of module CopyPreparation",
+        "Scan line 21, col 9 to line 28, col 59 of module CopyPreparation",
+        "Scan line 21, col 9 to line 28, col 59 of module CopyPreparation",
+        "Scan line 21, col 9 to line 28, col 59 of module CopyPreparation"
+      ],
+      "seconds": 0.5647095218300819,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-work-model-v5-issuer-v2/prep-fault-SkipConflict/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-capture-work-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/prep-fault-SkipConflict/states",
+        "-config",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/prep-fault-SkipConflict.cfg",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/CopyPreparation.tla"
+      ],
+      "log_sha256": "3bcdb07f757c949f15497d12a02bf9ba9c5ee824ac517f5a229568f9e46962ae"
+    },
+    {
+      "name": "prep-fault-EarlyAttach",
+      "module": "CopyPreparation.tla",
+      "expect": "counterexample",
+      "invariant": "Safe",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "11",
+        "11",
+        "6"
+      ],
+      "depth": 4,
+      "violations": [
+        "Safe"
+      ],
+      "errors": [
+        "Invariant Safe is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Acquire line 17, col 12 to line 18, col 62 of module CopyPreparation",
+        "Finish line 29, col 11 to line 30, col 44 of module CopyPreparation",
+        "Attach line 31, col 11 to line 35, col 53 of module CopyPreparation"
+      ],
+      "seconds": 0.5647699311375618,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-work-model-v5-issuer-v2/prep-fault-EarlyAttach/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-capture-work-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/prep-fault-EarlyAttach/states",
+        "-config",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/prep-fault-EarlyAttach.cfg",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/CopyPreparation.tla"
+      ],
+      "log_sha256": "decaa55d0692c107e6c8487f567755e89732b5d9a5aae43490fbdd4d1268ba09"
+    },
+    {
+      "name": "prep-fault-StaleAttach",
+      "module": "CopyPreparation.tla",
+      "expect": "counterexample",
+      "invariant": "Safe",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "91",
+        "90",
+        "10"
+      ],
+      "depth": 17,
+      "violations": [
+        "Safe"
+      ],
+      "errors": [
+        "Invariant Safe is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Acquire line 17, col 12 to line 18, col 62 of module CopyPreparation",
+        "Scan line 21, col 9 to line 28, col 59 of module CopyPreparation",
+        "Scan line 21, col 9 to line 28, col 59 of module CopyPreparation",
+        "Scan line 21, col 9 to line 28, col 59 of module CopyPreparation",
+        "Scan line 21, col 9 to line 28, col 59 of module CopyPreparation",
+        "Scan line 21, col 9 to line 28, col 59 of module CopyPreparation",
+        "Scan line 21, col 9 to line 28, col 59 of module CopyPreparation",
+        "Scan line 21, col 9 to line 28, col 59 of module CopyPreparation",
+        "Scan line 21, col 9 to line 28, col 59 of module CopyPreparation",
+        "Scan line 21, col 9 to line 28, col 59 of module CopyPreparation",
+        "Scan line 21, col 9 to line 28, col 59 of module CopyPreparation",
+        "Scan line 21, col 9 to line 28, col 59 of module CopyPreparation",
+        "Scan line 21, col 9 to line 28, col 59 of module CopyPreparation",
+        "Finish line 29, col 11 to line 30, col 44 of module CopyPreparation",
+        "Change line 48, col 11 to line 49, col 45 of module CopyPreparation",
+        "Attach line 31, col 11 to line 35, col 53 of module CopyPreparation"
+      ],
+      "seconds": 0.5649396916851401,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-work-model-v5-issuer-v2/prep-fault-StaleAttach/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-capture-work-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/prep-fault-StaleAttach/states",
+        "-config",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/prep-fault-StaleAttach.cfg",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/CopyPreparation.tla"
+      ],
+      "log_sha256": "818df3553dc65584058179960c919fadb7d43ac30a625275739cceab5a21fb78"
+    },
+    {
+      "name": "prep-witness-Success",
+      "module": "CopyPreparation.tla",
+      "expect": "counterexample",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "93",
+        "92",
+        "8"
+      ],
+      "depth": 18,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Acquire line 17, col 12 to line 18, col 62 of module CopyPreparation",
+        "Scan line 21, col 9 to line 28, col 59 of module CopyPreparation",
+        "Scan line 21, col 9 to line 28, col 59 of module CopyPreparation",
+        "Scan line 21, col 9 to line 28, col 59 of module CopyPreparation",
+        "Scan line 21, col 9 to line 28, col 59 of module CopyPreparation",
+        "Scan line 21, col 9 to line 28, col 59 of module CopyPreparation",
+        "Scan line 21, col 9 to line 28, col 59 of module CopyPreparation",
+        "Scan line 21, col 9 to line 28, col 59 of module CopyPreparation",
+        "Scan line 21, col 9 to line 28, col 59 of module CopyPreparation",
+        "Scan line 21, col 9 to line 28, col 59 of module CopyPreparation",
+        "Scan line 21, col 9 to line 28, col 59 of module CopyPreparation",
+        "Scan line 21, col 9 to line 28, col 59 of module CopyPreparation",
+        "Scan line 21, col 9 to line 28, col 59 of module CopyPreparation",
+        "Finish line 29, col 11 to line 30, col 44 of module CopyPreparation",
+        "Attach line 31, col 11 to line 35, col 53 of module CopyPreparation",
+        "Bind line 39, col 9 to line 41, col 53 of module CopyPreparation",
+        "Effect line 44, col 11 to line 47, col 53 of module CopyPreparation"
+      ],
+      "seconds": 0.5648578209802508,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-work-model-v5-issuer-v2/prep-witness-Success/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-capture-work-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/prep-witness-Success/states",
+        "-config",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/prep-witness-Success.cfg",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/CopyPreparation.tla"
+      ],
+      "log_sha256": "8642df19f24cffaa28965ab200ab2c8102323232e9d96609c4bbdc15b750df44"
+    },
+    {
+      "name": "prep-witness-PreflightRetry",
+      "module": "CopyPreparation.tla",
+      "expect": "counterexample",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "109",
+        "108",
+        "9"
+      ],
+      "depth": 19,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Acquire line 17, col 12 to line 18, col 62 of module CopyPreparation",
+        "Scan line 21, col 9 to line 28, col 59 of module CopyPreparation",
+        "Scan line 21, col 9 to line 28, col 59 of module CopyPreparation",
+        "Scan line 21, col 9 to line 28, col 59 of module CopyPreparation",
+        "Scan line 21, col 9 to line 28, col 59 of module CopyPreparation",
+        "Scan line 21, col 9 to line 28, col 59 of module CopyPreparation",
+        "Scan line 21, col 9 to line 28, col 59 of module CopyPreparation",
+        "Scan line 21, col 9 to line 28, col 59 of module CopyPreparation",
+        "Scan line 21, col 9 to line 28, col 59 of module CopyPreparation",
+        "Scan line 21, col 9 to line 28, col 59 of module CopyPreparation",
+        "Scan line 21, col 9 to line 28, col 59 of module CopyPreparation",
+        "Scan line 21, col 9 to line 28, col 59 of module CopyPreparation",
+        "Scan line 21, col 9 to line 28, col 59 of module CopyPreparation",
+        "Finish line 29, col 11 to line 30, col 44 of module CopyPreparation",
+        "Refuse line 37, col 11 to line 38, col 32 of module CopyPreparation",
+        "Attach line 31, col 11 to line 35, col 53 of module CopyPreparation",
+        "Bind line 39, col 9 to line 41, col 53 of module CopyPreparation",
+        "Effect line 44, col 11 to line 47, col 53 of module CopyPreparation"
+      ],
+      "seconds": 0.5648452704772353,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-work-model-v5-issuer-v2/prep-witness-PreflightRetry/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-capture-work-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/prep-witness-PreflightRetry/states",
+        "-config",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/prep-witness-PreflightRetry.cfg",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/CopyPreparation.tla"
+      ],
+      "log_sha256": "69e104faaed6c51fdf867969c438cb7535a5b8348adc58c6a80c52a2978f4eae"
+    },
+    {
+      "name": "prep-witness-RejectStale",
+      "module": "CopyPreparation.tla",
+      "expect": "counterexample",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "16",
+        "16",
+        "6"
+      ],
+      "depth": 5,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Acquire line 17, col 12 to line 18, col 62 of module CopyPreparation",
+        "Change line 48, col 11 to line 49, col 45 of module CopyPreparation",
+        "Scan line 21, col 9 to line 28, col 59 of module CopyPreparation",
+        "Unwind line 50, col 11 to line 52, col 45 of module CopyPreparation"
+      ],
+      "seconds": 0.564761670306325,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-work-model-v5-issuer-v2/prep-witness-RejectStale/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-capture-work-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/prep-witness-RejectStale/states",
+        "-config",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/prep-witness-RejectStale.cfg",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/CopyPreparation.tla"
+      ],
+      "log_sha256": "b61774f11e7229308988defeb9b7f3220accea45afdb80821f7dbe9183242d6a"
+    },
+    {
+      "name": "prep-witness-RejectBad",
+      "module": "CopyPreparation.tla",
+      "expect": "counterexample",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "16",
+        "16",
+        "6"
+      ],
+      "depth": 5,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Acquire line 17, col 12 to line 18, col 62 of module CopyPreparation",
+        "Change line 48, col 11 to line 49, col 45 of module CopyPreparation",
+        "Scan line 21, col 9 to line 28, col 59 of module CopyPreparation",
+        "Unwind line 50, col 11 to line 52, col 45 of module CopyPreparation"
+      ],
+      "seconds": 0.5648727109655738,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-work-model-v5-issuer-v2/prep-witness-RejectBad/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-capture-work-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/prep-witness-RejectBad/states",
+        "-config",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/prep-witness-RejectBad.cfg",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/CopyPreparation.tla"
+      ],
+      "log_sha256": "870c6a77a81338f275190dadfe6609a957a1da6a54f2584bfb48a1d66e55f43f"
+    },
+    {
+      "name": "prep-witness-AttachUnwind",
+      "module": "CopyPreparation.tla",
+      "expect": "counterexample",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "95",
+        "94",
+        "9"
+      ],
+      "depth": 18,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Acquire line 17, col 12 to line 18, col 62 of module CopyPreparation",
+        "Scan line 21, col 9 to line 28, col 59 of module CopyPreparation",
+        "Scan line 21, col 9 to line 28, col 59 of module CopyPreparation",
+        "Scan line 21, col 9 to line 28, col 59 of module CopyPreparation",
+        "Scan line 21, col 9 to line 28, col 59 of module CopyPreparation",
+        "Scan line 21, col 9 to line 28, col 59 of module CopyPreparation",
+        "Scan line 21, col 9 to line 28, col 59 of module CopyPreparation",
+        "Scan line 21, col 9 to line 28, col 59 of module CopyPreparation",
+        "Scan line 21, col 9 to line 28, col 59 of module CopyPreparation",
+        "Scan line 21, col 9 to line 28, col 59 of module CopyPreparation",
+        "Scan line 21, col 9 to line 28, col 59 of module CopyPreparation",
+        "Scan line 21, col 9 to line 28, col 59 of module CopyPreparation",
+        "Scan line 21, col 9 to line 28, col 59 of module CopyPreparation",
+        "Finish line 29, col 11 to line 30, col 44 of module CopyPreparation",
+        "Attach line 31, col 11 to line 35, col 53 of module CopyPreparation",
+        "AttachFailure line 42, col 18 to line 43, col 56 of module CopyPreparation",
+        "Unwind line 50, col 11 to line 52, col 45 of module CopyPreparation"
+      ],
+      "seconds": 0.5646732607856393,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-work-model-v5-issuer-v2/prep-witness-AttachUnwind/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-capture-work-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/prep-witness-AttachUnwind/states",
+        "-config",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/prep-witness-AttachUnwind.cfg",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/CopyPreparation.tla"
+      ],
+      "log_sha256": "e217d083ed00140e2642a9ad7ae145fabb653e6dbf7c1001c0deb68ef78fc206"
+    },
+    {
+      "name": "issuer-safe",
+      "module": "IssuerInitialization.tla",
+      "expect": "pass",
+      "matched": true,
+      "returncode": 0,
+      "counts": [
+        "52",
+        "46",
+        "0"
+      ],
+      "depth": 11,
+      "violations": [],
+      "errors": [],
+      "trace": [],
+      "seconds": 0.5647682910785079,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-work-model-v5-issuer-v2/issuer-safe/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-capture-work-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/issuer-safe/states",
+        "-config",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/issuer-safe.cfg",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/IssuerInitialization.tla"
+      ],
+      "log_sha256": "b6073fb230c9fd7747533d4b5f3dec21b91c15ca97feb9466b131b9500791534"
+    },
+    {
+      "name": "issuer-fault-AnyCapture",
+      "module": "IssuerInitialization.tla",
+      "expect": "counterexample",
+      "invariant": "Safe",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "22",
+        "18",
+        "7"
+      ],
+      "depth": 6,
+      "violations": [
+        "Safe"
+      ],
+      "errors": [
+        "Invariant Safe is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Claim line 19, col 10 to line 20, col 63 of module IssuerInitialization",
+        "Acquire line 21, col 12 to line 22, col 64 of module IssuerInitialization",
+        "Scan line 23, col 9 to line 24, col 51 of module IssuerInitialization",
+        "Change line 52, col 11 to line 57, col 43 of module IssuerInitialization",
+        "Install line 27, col 12 to line 32, col 53 of module IssuerInitialization"
+      ],
+      "seconds": 0.564572611823678,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-work-model-v5-issuer-v2/issuer-fault-AnyCapture/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-capture-work-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/issuer-fault-AnyCapture/states",
+        "-config",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/issuer-fault-AnyCapture.cfg",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/IssuerInitialization.tla"
+      ],
+      "log_sha256": "94da08468a7c40fbb2a1324c85a5d02ccd4e7b570135ceee94b3797bc800fc4f"
+    },
+    {
+      "name": "issuer-fault-HoldLocks",
+      "module": "IssuerInitialization.tla",
+      "expect": "counterexample",
+      "invariant": "NoLockInversion",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "20",
+        "17",
+        "7"
+      ],
+      "depth": 6,
+      "violations": [
+        "NoLockInversion"
+      ],
+      "errors": [
+        "Invariant NoLockInversion is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Claim line 19, col 10 to line 20, col 63 of module IssuerInitialization",
+        "Acquire line 21, col 12 to line 22, col 64 of module IssuerInitialization",
+        "Scan line 23, col 9 to line 24, col 51 of module IssuerInitialization",
+        "Install line 27, col 12 to line 32, col 53 of module IssuerInitialization",
+        "Unlock line 33, col 11 to line 34, col 63 of module IssuerInitialization"
+      ],
+      "seconds": 0.5649009915068746,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-work-model-v5-issuer-v2/issuer-fault-HoldLocks/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-capture-work-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/issuer-fault-HoldLocks/states",
+        "-config",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/issuer-fault-HoldLocks.cfg",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/IssuerInitialization.tla"
+      ],
+      "log_sha256": "e4d54489139edc332c612d50b6b00e21b65b86840c2abb1332951f20c30f9efb"
+    },
+    {
+      "name": "issuer-fault-EarlyWriter",
+      "module": "IssuerInitialization.tla",
+      "expect": "counterexample",
+      "invariant": "WriterAfterGates",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "5",
+        "5",
+        "1"
+      ],
+      "depth": 4,
+      "violations": [
+        "WriterAfterGates"
+      ],
+      "errors": [
+        "Invariant WriterAfterGates is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Claim line 19, col 10 to line 20, col 63 of module IssuerInitialization",
+        "Acquire line 21, col 12 to line 22, col 64 of module IssuerInitialization",
+        "EarlyWriter line 50, col 16 to line 51, col 31 of module IssuerInitialization"
+      ],
+      "seconds": 0.5647450722754002,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-work-model-v5-issuer-v2/issuer-fault-EarlyWriter/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-capture-work-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/issuer-fault-EarlyWriter/states",
+        "-config",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/issuer-fault-EarlyWriter.cfg",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/IssuerInitialization.tla"
+      ],
+      "log_sha256": "88e22de889cbf9e56b2872179491faddac2a27dd78deb5faad1849316a117a5b"
+    },
+    {
+      "name": "issuer-fault-RegressFloor",
+      "module": "IssuerInitialization.tla",
+      "expect": "counterexample",
+      "invariant": "MonotoneFloor",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "9",
+        "9",
+        "4"
+      ],
+      "depth": 5,
+      "violations": [
+        "MonotoneFloor"
+      ],
+      "errors": [
+        "Invariant MonotoneFloor is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Claim line 19, col 10 to line 20, col 63 of module IssuerInitialization",
+        "Acquire line 21, col 12 to line 22, col 64 of module IssuerInitialization",
+        "Scan line 23, col 9 to line 24, col 51 of module IssuerInitialization",
+        "Install line 27, col 12 to line 32, col 53 of module IssuerInitialization"
+      ],
+      "seconds": 0.5647808210924268,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-work-model-v5-issuer-v2/issuer-fault-RegressFloor/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-capture-work-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/issuer-fault-RegressFloor/states",
+        "-config",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/issuer-fault-RegressFloor.cfg",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/IssuerInitialization.tla"
+      ],
+      "log_sha256": "508148454efa58651a2498393ecff9712d6033886509e0d8fef2ffe99633b196"
+    },
+    {
+      "name": "issuer-witness-Success",
+      "module": "IssuerInitialization.tla",
+      "expect": "counterexample",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "49",
+        "43",
+        "3"
+      ],
+      "depth": 10,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Claim line 19, col 10 to line 20, col 63 of module IssuerInitialization",
+        "Acquire line 21, col 12 to line 22, col 64 of module IssuerInitialization",
+        "Scan line 23, col 9 to line 24, col 51 of module IssuerInitialization",
+        "Install line 27, col 12 to line 32, col 53 of module IssuerInitialization",
+        "Unlock line 33, col 11 to line 34, col 63 of module IssuerInitialization",
+        "Attach line 35, col 11 to line 38, col 53 of module IssuerInitialization",
+        "Enable line 41, col 11 to line 42, col 47 of module IssuerInitialization",
+        "Bind line 43, col 9 to line 44, col 47 of module IssuerInitialization",
+        "Effect line 47, col 11 to line 49, col 72 of module IssuerInitialization"
+      ],
+      "seconds": 0.564680271781981,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-work-model-v5-issuer-v2/issuer-witness-Success/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-capture-work-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/issuer-witness-Success/states",
+        "-config",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/issuer-witness-Success.cfg",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/IssuerInitialization.tla"
+      ],
+      "log_sha256": "64463e3b82e2a700db690ce8d8a0ad059fff29e3e180a5105c15c288d335d2cc"
+    },
+    {
+      "name": "issuer-witness-Retry",
+      "module": "IssuerInitialization.tla",
+      "expect": "counterexample",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "51",
+        "45",
+        "3"
+      ],
+      "depth": 11,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Claim line 19, col 10 to line 20, col 63 of module IssuerInitialization",
+        "Acquire line 21, col 12 to line 22, col 64 of module IssuerInitialization",
+        "Scan line 23, col 9 to line 24, col 51 of module IssuerInitialization",
+        "Refuse line 25, col 11 to line 26, col 32 of module IssuerInitialization",
+        "Install line 27, col 12 to line 32, col 53 of module IssuerInitialization",
+        "Unlock line 33, col 11 to line 34, col 63 of module IssuerInitialization",
+        "Attach line 35, col 11 to line 38, col 53 of module IssuerInitialization",
+        "Enable line 41, col 11 to line 42, col 47 of module IssuerInitialization",
+        "Bind line 43, col 9 to line 44, col 47 of module IssuerInitialization",
+        "Effect line 47, col 11 to line 49, col 72 of module IssuerInitialization"
+      ],
+      "seconds": 0.5648278202861547,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-work-model-v5-issuer-v2/issuer-witness-Retry/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-capture-work-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/issuer-witness-Retry/states",
+        "-config",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/issuer-witness-Retry.cfg",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/IssuerInitialization.tla"
+      ],
+      "log_sha256": "306866241a7f5e5bf8204afea116a5463c7c6d4ab5fe9ee710aad50e0ed23167"
+    },
+    {
+      "name": "issuer-witness-PartialAttachUnwind",
+      "module": "IssuerInitialization.tla",
+      "expect": "counterexample",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "42",
+        "36",
+        "9"
+      ],
+      "depth": 8,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Claim line 19, col 10 to line 20, col 63 of module IssuerInitialization",
+        "Acquire line 21, col 12 to line 22, col 64 of module IssuerInitialization",
+        "Scan line 23, col 9 to line 24, col 51 of module IssuerInitialization",
+        "Install line 27, col 12 to line 32, col 53 of module IssuerInitialization",
+        "Unlock line 33, col 11 to line 34, col 63 of module IssuerInitialization",
+        "AttachFailure line 39, col 18 to line 40, col 55 of module IssuerInitialization",
+        "Unwind line 58, col 11 to line 61, col 21 of module IssuerInitialization"
+      ],
+      "seconds": 0.5646046921610832,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-work-model-v5-issuer-v2/issuer-witness-PartialAttachUnwind/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-capture-work-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/issuer-witness-PartialAttachUnwind/states",
+        "-config",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/issuer-witness-PartialAttachUnwind.cfg",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/IssuerInitialization.tla"
+      ],
+      "log_sha256": "2020a2f75e48a192db8714a3c9f17b74be7a802193c9d773c11f2d97e5f2c90b"
+    },
+    {
+      "name": "issuer-witness-PartialBindUnwind",
+      "module": "IssuerInitialization.tla",
+      "expect": "counterexample",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "50",
+        "44",
+        "3"
+      ],
+      "depth": 10,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Claim line 19, col 10 to line 20, col 63 of module IssuerInitialization",
+        "Acquire line 21, col 12 to line 22, col 64 of module IssuerInitialization",
+        "Scan line 23, col 9 to line 24, col 51 of module IssuerInitialization",
+        "Install line 27, col 12 to line 32, col 53 of module IssuerInitialization",
+        "Unlock line 33, col 11 to line 34, col 63 of module IssuerInitialization",
+        "Attach line 35, col 11 to line 38, col 53 of module IssuerInitialization",
+        "Enable line 41, col 11 to line 42, col 47 of module IssuerInitialization",
+        "BindFailure line 45, col 16 to line 46, col 55 of module IssuerInitialization",
+        "Unwind line 58, col 11 to line 61, col 21 of module IssuerInitialization"
+      ],
+      "seconds": 0.5647691609337926,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-work-model-v5-issuer-v2/issuer-witness-PartialBindUnwind/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-capture-work-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/issuer-witness-PartialBindUnwind/states",
+        "-config",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/issuer-witness-PartialBindUnwind.cfg",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/IssuerInitialization.tla"
+      ],
+      "log_sha256": "8018d14e225cf2bd46b3ea3f10a0c86f84659d6afb6425873c31f06128eb2951"
+    },
+    {
+      "name": "issuer-witness-ForeignRejected",
+      "module": "IssuerInitialization.tla",
+      "expect": "counterexample",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "33",
+        "27",
+        "8"
+      ],
+      "depth": 7,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Claim line 19, col 10 to line 20, col 63 of module IssuerInitialization",
+        "Acquire line 21, col 12 to line 22, col 64 of module IssuerInitialization",
+        "Scan line 23, col 9 to line 24, col 51 of module IssuerInitialization",
+        "Change line 52, col 11 to line 57, col 43 of module IssuerInitialization",
+        "Install line 27, col 12 to line 32, col 53 of module IssuerInitialization",
+        "Unwind line 58, col 11 to line 61, col 21 of module IssuerInitialization"
+      ],
+      "seconds": 0.5646385410800576,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-work-model-v5-issuer-v2/issuer-witness-ForeignRejected/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-capture-work-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/issuer-witness-ForeignRejected/states",
+        "-config",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/issuer-witness-ForeignRejected.cfg",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/IssuerInitialization.tla"
+      ],
+      "log_sha256": "c49e735f257a527f3f7edc53ff8758d9090f0d6680419b070ea5e1b7bf22d359"
+    },
+    {
+      "name": "issuer-witness-LegacyBlocks",
+      "module": "IssuerInitialization.tla",
+      "expect": "counterexample",
+      "invariant": "NotWitness",
+      "matched": true,
+      "returncode": 12,
+      "counts": [
+        "20",
+        "17",
+        "7"
+      ],
+      "depth": 6,
+      "violations": [
+        "NotWitness"
+      ],
+      "errors": [
+        "Invariant NotWitness is violated.",
+        "The behavior up to this point is:"
+      ],
+      "trace": [
+        "Initial predicate",
+        "Claim line 19, col 10 to line 20, col 63 of module IssuerInitialization",
+        "Acquire line 21, col 12 to line 22, col 64 of module IssuerInitialization",
+        "Scan line 23, col 9 to line 24, col 51 of module IssuerInitialization",
+        "Install line 27, col 12 to line 32, col 53 of module IssuerInitialization",
+        "Unwind line 58, col 11 to line 61, col 21 of module IssuerInitialization"
+      ],
+      "seconds": 0.5645664511248469,
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/tmp/gc-capture-work-model-v5-issuer-v2/issuer-witness-LegacyBlocks/tmp",
+        "-Xmx768m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/gc-capture-work-2026-11-11/experiments/transaction-components/concurrent-gc/exclusive-retirement-authority-model/evidence-final/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/issuer-witness-LegacyBlocks/states",
+        "-config",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/issuer-witness-LegacyBlocks.cfg",
+        "/tmp/gc-capture-work-model-v5-issuer-v2/inputs/IssuerInitialization.tla"
+      ],
+      "log_sha256": "78c083f2af9d7ab95f0127635dbcbb4b70965ad45fea1af28c969e099dc49e6f"
+    }
+  ]
+}
