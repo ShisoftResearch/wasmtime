@@ -498,6 +498,45 @@ impl PreparedControlCapture {
         Ok(progress)
     }
 
+    /// Coalesce repeated validation, readback, or inventory-check work.
+    /// Allocation, copying, durable publication, and phase transitions retain
+    /// their existing boundaries. Charge each successful transition as it runs.
+    pub(super) fn step_batch(
+        &mut self,
+        log: &mut TxDurableLog,
+        runtime: &TransactionRegionRuntime,
+        objects: &mut ObjectTable,
+        mut bytes: usize,
+        transitions: u64,
+        mut observe: impl FnMut(&CopyPreparationProgress),
+    ) -> Result<bool> {
+        let phase = core::mem::discriminant(&self.phase);
+        let repeatable = matches!(
+            self.phase,
+            CopyPhase::Validate { .. } | CopyPhase::Verify { .. } | CopyPhase::Check { .. }
+        );
+        for _ in 0..transitions {
+            let progress = self.step(log, runtime, objects, bytes)?;
+            observe(&progress);
+            bytes = bytes
+                .checked_sub(progress.bytes)
+                .context("control preparation exceeded its byte budget")?;
+            if progress.ready {
+                return Ok(true);
+            }
+            // Check may flush pending copies before performing a read.
+            // Never follow an acknowledged copy batch with another operation.
+            if !repeatable
+                || progress.copied_objects != 0
+                || core::mem::discriminant(&self.phase) != phase
+                || bytes < 56
+            {
+                break;
+            }
+        }
+        Ok(false)
+    }
+
     /// Consume the preparation only after complete resident reconciliation.
     /// Transfer revokes ordinary writer grants without an exclusion gap. The
     /// returned flat proofs still need all other classes captured under barrier.

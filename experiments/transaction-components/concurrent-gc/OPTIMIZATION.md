@@ -85,3 +85,16 @@ This trial grouped records by a validated size hint and kept large or unknown-si
 | offset | distinct | 1183.2 | 430.1 | 751.7 | 273,983 | 801,900 | 67 |
 
 [Raw step3 measurements](optimization-step3.json)
+
+## Step 4 · Trial of batching read-only control preparation
+
+ParallelSnapshot grouped up to sixteen transitions within one read-only validation, readback, or inventory-check phase. Allocation, copying, fencing, and publication still used separate steps. This lowered the number of reclaim calls, but it did not consistently lower the end-to-end final pause. The production path keeps one preparation transition per step.
+
+| Addressing | Workload | Final pause (ms) | Seal work (ms) | Reclaim work (ms) | Seal reads | Reclaim reads | Seal calls |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| table | alias | 335.5 | 14.6 | 320.0 | 5,329 | 55,667 | 21 |
+| table | distinct | 2644.9 | 63.3 | 2576.7 | 54,622 | 243,261 | 1,061 |
+| offset | alias | 107.3 | 20.1 | 84.7 | 6,634 | 54,464 | 21 |
+| offset | distinct | 1132.3 | 422.0 | 718.4 | 273,983 | 799,908 | 1,069 |
+
+[Raw step4 measurements](optimization-step4.json)

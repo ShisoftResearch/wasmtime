@@ -6438,6 +6438,7 @@ impl TransactionState {
         cycle: &mut RuntimePagedGc,
         report: &mut TransactionPersistentGcReport,
         permit: Option<&region_runtime::PersistentGcRegionPermit>,
+        preparation_steps: u64,
     ) -> Result<bool> {
         let runtime = self
             .shared_region_runtime
@@ -6523,18 +6524,21 @@ impl TransactionState {
                 let capture = cycle.control.as_mut().context("control cycle missing")?;
                 match capture {
                     control_capture::ControlCaptureCycle::Preparing(prepared) => {
-                        let progress = prepared.step(
+                        let ready = prepared.step_batch(
                             &mut self.durable_log,
                             runtime,
                             objects,
                             usize::try_from(config.slice_bytes)
                                 .unwrap_or(usize::MAX)
                                 .max(56),
+                            preparation_steps,
+                            |progress| {
+                                report.copied_objects += progress.copied_objects;
+                                report.copied_bytes += progress.copied_bytes;
+                                report.reused_copy_certificates += progress.reused_certificates;
+                            },
                         )?;
-                        report.copied_objects += progress.copied_objects;
-                        report.copied_bytes += progress.copied_bytes;
-                        report.reused_copy_certificates += progress.reused_certificates;
-                        if progress.ready {
+                        if ready {
                             let finalizing = control_capture::FinalControlCapture::from_prepared(
                                 prepared, permit, &reader,
                             )?;
@@ -6796,6 +6800,12 @@ impl TransactionState {
                         );
                     let preparing = cycle.control.is_none()
                         || cycle.control.as_ref().is_some_and(|c| !c.is_finalizing());
+                    let preparation_steps = match algorithm {
+                        TransactionPersistentCollector::RetainedGraph => 1,
+                        TransactionPersistentCollector::ParallelSnapshot => {
+                            config.slice_work.min(16)
+                        }
+                    };
                     let started = std::time::Instant::now();
                     let blocked = self
                         .advance_paged_postmark(
@@ -6805,6 +6815,7 @@ impl TransactionState {
                             cycle,
                             report,
                             permit,
+                            preparation_steps,
                         )
                         .with_context(|| format!("persistent GC postmark {phase:?}"))?;
                     let elapsed = u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX);
