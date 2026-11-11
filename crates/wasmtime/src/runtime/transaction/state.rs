@@ -1,6 +1,6 @@
 use super::object_value::{ObjectRead, ObjectReadResult};
 use crate::runtime::transaction::concurrency::TransactionConflictAction;
-use alloc::sync::Arc;
+use alloc::{boxed::Box, sync::Arc};
 use core::sync::atomic::{AtomicU64, Ordering};
 use wasmtime_environ::{TransactionRefBits, VMSharedTypeIndex};
 
@@ -567,7 +567,7 @@ pub(crate) struct TransactionState {
     pub(super) failure_code: u32,
     pub(super) fail_next_commit_before_lp_for_test: bool,
     pub(super) persistent_gc_state: Option<PersistentGcState>,
-    pub(super) paged_gc: Option<RuntimePagedGc>,
+    pub(super) paged_gc: Option<Box<RuntimePagedGc>>,
     pub(super) gc_capture: Option<RuntimeGcCapture>,
     pub(super) recovery_gc_reader: Option<persist::GcPageReader>,
     /// An uncertain post-mark operation must replay durable authority before
@@ -5877,7 +5877,7 @@ impl TransactionState {
                 .observe_persistent_object_allocation_frontier(collector.view().birth_frontier)?;
             runtime.set_durable_gc_pending(!completed_authority || self.gc_maintenance_replay)?;
         }
-        self.paged_gc = Some(RuntimePagedGc {
+        self.paged_gc = Some(Box::new(RuntimePagedGc {
             collector,
             #[cfg(feature = "transaction-gc-parallel")]
             parallel_trace: None,
@@ -5904,7 +5904,7 @@ impl TransactionState {
             // resumes without a new acknowledged manifest and exact anchor.
             cleanup_done: completed_authority,
             postmark: PagedPostmark::WholeDead,
-        });
+        }));
         self.durable_gc_recovery_retraced = completed_authority && !same;
         Ok(!completed_authority || same)
     }
@@ -6638,7 +6638,7 @@ impl TransactionState {
                     &context,
                     paged_gc_config(config)?,
                 )?;
-                let mut cycle = RuntimePagedGc {
+                let mut cycle = Box::new(RuntimePagedGc {
                     collector,
                     #[cfg(feature = "transaction-gc-parallel")]
                     parallel_trace: None,
@@ -6662,7 +6662,7 @@ impl TransactionState {
                     history: None,
                     cleanup_done: false,
                     postmark: PagedPostmark::WholeDead,
-                };
+                });
                 // An uncertain publication keeps exclusion and is resolved by
                 // rediscovering the committed manifest on the next invocation.
                 Self::flush_paged_gc(&mut self.durable_log, &mut cycle, report)?;
