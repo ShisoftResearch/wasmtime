@@ -74,6 +74,36 @@ fn raw_copy_reservation_drop_requires_successful_refresh_before_restart() {
 }
 
 #[test]
+fn raw_copy_increment_flush_failure_keeps_tail_unpublished() {
+    for timing in [MappingIoFaultTiming::Before, MappingIoFaultTiming::After] {
+        let (_directory, mut region) = file();
+        let mut token = region.gc_reserve_copy_extent(128).unwrap();
+        let extent = token.extent();
+        let fault = inject_mapping_io_fault(
+            region.storage_coordination_key().unwrap(),
+            MappingIoFaultKind::Flush,
+            1,
+            timing,
+        );
+        let error = region
+            .gc_write_copy_extent(&mut token, 0, &[7; 128])
+            .unwrap_err();
+        assert!(format!("{error:#}").contains("injected actual mapping Flush"));
+        drop(fault);
+        assert_eq!(token.written, 0);
+        assert!(region.gc_finish_copy_extent(token).is_err());
+        assert!(region.gc_reserve_copy_extent(128).is_err());
+        region.refresh_from_image().unwrap();
+        let mut retry = region.gc_reserve_copy_extent(128).unwrap();
+        assert_eq!(retry.extent(), extent);
+        region
+            .gc_write_copy_extent(&mut retry, 0, &[9; 128])
+            .unwrap();
+        region.gc_finish_copy_extent(retry).unwrap();
+    }
+}
+
+#[test]
 fn raw_copy_reservation_linked_head_rejects_reserve_without_mutation_then_adopts_successor() {
     let (directory, mut region) = file();
     let token = region.gc_reserve_copy_extent(64).unwrap();
@@ -342,6 +372,11 @@ fn raw_copy_fresh_reservation_io_keeps_allocator_order_and_existing_tail_flush()
         let counters = io_measurement::snapshot();
         let payload = counters.by_class[io_measurement::WriteClass::RecordAppend as usize];
         assert_eq!(counters.write_attempted_calls, 1);
+        assert_eq!(counters.flush_successful_calls, 1);
+        assert_eq!(
+            counters.fence_data_successful_calls,
+            u64::from(!cfg!(target_os = "linux")),
+        );
         assert_eq!(counters.write_successful_bytes, 128);
         assert_eq!(payload.write_attempted_calls, 1);
         assert_eq!(payload.write_successful_calls, 1);

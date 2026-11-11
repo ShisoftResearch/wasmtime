@@ -1,0 +1,17 @@
+{
+  "baseline": "e835cc015d3497d74ea9277fc4dbf9926f84df01",
+  "date": "2026-11-10",
+  "authoring_agent": "Codex (GPT-6)",
+  "platform": "Linux Shisoft-DEV 7.0.0-30-generic #30-Ubuntu SMP PREEMPT_DYNAMIC Fri Jul 31 18:22:54 UTC 2026 x86_64 GNU/Linux",
+  "files": {
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs": "1770b3aa5bea89ffc865dc2c92acf014aca408801d299db3f15ddc65e3718202",
+    "crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/gc_copy.rs": "1fc00482229051bd1afd4810e073fb667e2db94d740d05f85a49606b0473e37e",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_copy.rs": "971c1aaea1c171c8e0887dd27320ac6bdde7144cda5547573b85c536b573c8da",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_copy/publisher.rs": "a518b00a687352112e85dc9c7e62cadefbf9d57a422b3c2e3406f9ff68d8af10",
+    "crates/wasmtime/src/runtime/transaction/persist/gc_copy/context.rs": "d599c3c3a5ea972872d1d203727891e8304160366996f578d3c5c4df2ee06b04",
+    "crates/wasmtime/src/runtime/transaction/copy_batch.rs": "a588cf687fdb12422745e83bf924ea914138a5fb3b50333392a577db0752ca0f",
+    "crates/wasmtime/src/runtime/transaction/state/control_capture.rs": "10ca295f1d00a35f05dd338f5d7d2c90d3abcf0566c85f989c50add0a8244939",
+    "crates/wasmtime/src/runtime/transaction/durable_gc/cleaner.rs": "b3db0b38ad196a2163c4f5a33118d216d91a601df819a488d38956d77c0a5a51"
+  },
+  "native_validation": "User reports 25 focused native tests passed and 1033 copy fences removed; this design task did not run native tests or edit Rust."
+}

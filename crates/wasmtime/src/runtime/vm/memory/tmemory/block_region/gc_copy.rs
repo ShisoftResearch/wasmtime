@@ -99,7 +99,7 @@ impl Drop for RawCopyReservation {
 }
 
 macro_rules! raw_copy_methods {
-    ($region:ty) => {
+    ($region:ty, $fence_copy_increment:expr) => {
         impl $region {
             #[cfg(test)]
             pub(crate) fn force_gc_stream_rollover_for_test(
@@ -382,7 +382,9 @@ macro_rules! raw_copy_methods {
                         self.write(absolute, bytes)?;
                     }
                     self.flush(absolute, bytes.len())?;
-                    self.fence()?;
+                    if $fence_copy_increment {
+                        self.fence()?;
+                    }
                     token.written += bytes.len();
                     Ok(())
                 })();
@@ -465,8 +467,11 @@ macro_rules! raw_copy_methods {
         }
     };
 }
-raw_copy_methods!(FileBackedMemoryBlockRegion);
-raw_copy_methods!(DaxPmemBlockRegion);
+// Linux's shared-file MS_SYNC completes data writeback for the requested
+// range. The separate fence is still required when publishing the raw tail.
+// Keep DAX's per-increment fence on the same thread as its cache-line flush.
+raw_copy_methods!(FileBackedMemoryBlockRegion, !cfg!(target_os = "linux"));
+raw_copy_methods!(DaxPmemBlockRegion, true);
 
 #[cfg(test)]
 mod tests;

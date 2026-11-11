@@ -1,0 +1,146 @@
+[
+  {
+    "name": "SafeFileB1",
+    "module": "CopyFences.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeFileB2",
+    "module": "CopyFences.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeFileSingleton",
+    "module": "CopyFences.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeFileBaseline",
+    "module": "CopyFences.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeDaxBaseline",
+    "module": "CopyFences.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "FaultSkipFlush",
+    "module": "CopyFences.tla",
+    "expect": "violation",
+    "invariant": "TailBodyOrdered"
+  },
+  {
+    "name": "FaultSkipFinishFence",
+    "module": "CopyFences.tla",
+    "expect": "violation",
+    "invariant": "FinishAckRequiresFence"
+  },
+  {
+    "name": "FaultSkipReadback",
+    "module": "CopyFences.tla",
+    "expect": "violation",
+    "invariant": "ReadbackRequired"
+  },
+  {
+    "name": "FaultEarlyRetire",
+    "module": "CopyFences.tla",
+    "expect": "violation",
+    "invariant": "SourcePreserved"
+  },
+  {
+    "name": "FaultEarlyReuse",
+    "module": "CopyFences.tla",
+    "expect": "violation",
+    "invariant": "ReuseSafe"
+  },
+  {
+    "name": "FaultStaleToken",
+    "module": "CopyFences.tla",
+    "expect": "violation",
+    "invariant": "NoStaleWrite"
+  },
+  {
+    "name": "FaultCommitWithoutFence",
+    "module": "CopyFences.tla",
+    "expect": "violation",
+    "invariant": "CommitRequiresFence"
+  },
+  {
+    "name": "FaultDaxCrossThread",
+    "module": "CopyFences.tla",
+    "expect": "violation",
+    "invariant": "ReadyDurable"
+  },
+  {
+    "name": "FaultDaxCommit",
+    "module": "CopyFences.tla",
+    "expect": "violation",
+    "invariant": "CommitDurable"
+  },
+  {
+    "name": "WitnessSavings",
+    "module": "CopyFences.tla",
+    "expect": "violation",
+    "invariant": "WitnessSavings"
+  },
+  {
+    "name": "WitnessLostAck",
+    "module": "CopyFences.tla",
+    "expect": "violation",
+    "invariant": "WitnessLostAck"
+  },
+  {
+    "name": "WitnessReplay",
+    "module": "CopyFences.tla",
+    "expect": "violation",
+    "invariant": "WitnessReplay"
+  },
+  {
+    "name": "WitnessReuse",
+    "module": "CopyFences.tla",
+    "expect": "violation",
+    "invariant": "WitnessReuse"
+  },
+  {
+    "name": "WitnessPartialInstall",
+    "module": "CopyFences.tla",
+    "expect": "violation",
+    "invariant": "WitnessPartialInstall"
+  },
+  {
+    "name": "WitnessThreadHandoff",
+    "module": "CopyFences.tla",
+    "expect": "violation",
+    "invariant": "WitnessThreadHandoff"
+  },
+  {
+    "name": "WitnessPendingCrash",
+    "module": "CopyFences.tla",
+    "expect": "violation",
+    "invariant": "WitnessPendingCrash"
+  },
+  {
+    "name": "WitnessDaxScratchTail",
+    "module": "CopyFences.tla",
+    "expect": "violation",
+    "invariant": "WitnessScratchTail"
+  },
+  {
+    "name": "SafeDeferredFileWeakerContract",
+    "module": "CopyFences.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "WitnessDeferredFileScratchTail",
+    "module": "CopyFences.tla",
+    "expect": "violation",
+    "invariant": "WitnessScratchTail"
+  },
+  {
+    "name": "WitnessBodyBeforeFence",
+    "module": "CopyFences.tla",
+    "expect": "violation",
+    "invariant": "WitnessBodyBeforeFence"
+  }
+]

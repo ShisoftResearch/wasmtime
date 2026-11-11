@@ -251,3 +251,35 @@ between calls. Fences are successful allocator, copy, and finish requests.
 | offset | distinct | 1139.7 | 397.8 | 108.7 | 392.8 | 155.3 | 0 |
 
 [Raw phase measurements](optimization-step7baseline.json)
+
+## Step 8 · Remove the redundant Linux copy-increment fence
+
+Linux file-backed copies keep the successful synchronous range flush for
+each increment. The kernel completes that shared file range with
+`vfs_fsync_range`. The allocator and finish barriers still run. The DAX
+path fences each increment on the thread that issued the cache-line
+flush. Astra checked the file and DAX paths, cross-thread handoff, and
+failure cases before the runtime edit.
+[Linux implementation](https://raw.githubusercontent.com/torvalds/linux/master/mm/msync.c)
+[Model and evidence](exclusive-copy-fences/README.md)
+
+In an auxiliary traced baseline, `msync` accounted for 9.12 s of aggregate
+syscall wall time and `fdatasync` for 3.15 s across all six object-table
+trials, including application transactions. The untraced timings below
+show a reduction in copy time on both table workloads. End-to-end timing
+varied, including in the in-place-offset control profiles. The deterministic
+change is the eliminated fence count.
+
+| Addressing | Workload | Final pause (ms) | Copy primitive time (ms) | Copy primitive fences |
+| --- | --- | ---: | ---: | ---: |
+| table | alias | 331.3 → 319.2 | 185.1 → 163.9 | 164 → 0 |
+| table | distinct | 2670.2 → 2693.1 | 907.5 → 846.0 | 1,033 → 0 |
+| offset | alias | 100.6 → 116.3 | 0.0 → 0.0 | 0 → 0 |
+| offset | distinct | 1139.7 → 1280.2 | 0.0 → 0.0 | 0 → 0 |
+
+[Raw Step 8 measurements](optimization-step8.json)
+
+Both addressing profiles passed all seven focused GC and recovery tests.
+The file-backed object-table suite passed 25 copy and recovery tests,
+including failures before and after the copy flush, a partial large copy,
+an uncertain group install, and source retirement followed by reopen.
