@@ -1,0 +1,90 @@
+{
+  "status": "A_NATIVE_FULL12_PASSED_DIAGNOSTIC_LATENCY_UNRESOLVED",
+  "full_campaign": "HOLD",
+  "final_qualified": false,
+  "scope": "A guard/context reuse only, not B or combined B+A qualification",
+  "native_full12": {
+    "status": "passed",
+    "profiles": 12,
+    "aggregate_executions": {
+      "passed": 28828,
+      "failed": 0,
+      "ignored": 253,
+      "filtered_out": 0
+    },
+    "source_unchanged_all_profiles": true,
+    "filters": [],
+    "input_manifest_sha256": "7ba929b7f28f7c02f4c9edf2f3c5569706b9eadaf99bbefc383e0d056186e212",
+    "input_entries": 2736,
+    "all24_before_after_byte_equal_initial": true,
+    "raw_report_sha256": "a90d2ff93c39262642209dcc2e0c213ab1b79192085d54eb6bb8ac3b4e78af87",
+    "raw_report_head": "a79c6504ec459964497c4510d621d703195af38f",
+    "created_utc": "2026-11-11T16:10:44.382315+00:00",
+    "completed_utc": "2026-11-11T16:27:58.529979+00:00",
+    "raw_original_directory": "/tmp/wasmtime-capture-work-A-full12-v1",
+    "durable_evidence_directory": "/home/shisoft/.cache/wasmtime-early-gc-guard-A-deployment-v1/native12"
+  },
+  "source_identity": {
+    "A_commit": "67d00260044df70c82d3f6e57447ed732460ae39",
+    "source_freeze_sha256": "98c28de8506621b0254bd1ac90e4fea20b4701370d415341c322c68961e432f2",
+    "all_recorded_native_inputs_equal_A_freeze_file_map": true,
+    "scope": "Compared A captured metadata only; did not rehash current B working source or rewrite A raw HEAD."
+  },
+  "early_diagnostic": {
+    "status": "diagnostic-correctness-passed",
+    "cases_passed": 12,
+    "warmups": 6,
+    "measured": 6,
+    "repetitions_per_measured_case": 1,
+    "report_sha256": "e5979371b9f57faf266183e1c35716c35d6095da4d63370d90afa8b6491587a6",
+    "source_verified_after_cases": true,
+    "final_gates_not_satisfied": [
+      "all-70-builds",
+      "new-source NativePMem13",
+      "final parent release"
+    ],
+    "comparison_sha256": "cfda16ba4d1977d22c1fbcb5fc5dffebbff1bdeb369cb159041c226fd105e1d1",
+    "transport_files_verified": 119,
+    "actual_operator_exit_code_separately_recorded": false,
+    "raw_native_exit_codes_all_zero": true
+  },
+  "remote_machine": {
+    "hostname": "shisoft-selene",
+    "uname": [
+      "Linux",
+      "shisoft-selene",
+      "6.8.0-149-generic",
+      "#149-Ubuntu SMP PREEMPT_DYNAMIC Fri Oct 23 13:21:10 UTC 2026",
+      "x86_64"
+    ],
+    "captured_utc": "2026-11-11T16:40:34.241481+00:00",
+    "identity_receipt_sha256": "07f753d6fb1925dd86ebb536a5ace322eb44a95c88af8a3664853009d39cea05"
+  },
+  "binaries": [
+    {
+      "job": "gc-lockbased-single-version-table",
+      "path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/build/bin/gc-lockbased-single-version-table--wasmtime-gc-compare",
+      "sha256": "a55f14a08718448eac91aaa0c6895a90b82f8fc1891243c6d17149b7b5fb0da2",
+      "target": "wasmtime-gc-compare",
+      "actual_sha256": "a55f14a08718448eac91aaa0c6895a90b82f8fc1891243c6d17149b7b5fb0da2",
+      "bytes": 29785080
+    },
+    {
+      "job": "gc-lockbased-single-version-offset",
+      "path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/build/bin/gc-lockbased-single-version-offset--wasmtime-gc-compare",
+      "sha256": "d027a4b7ea8ffe96bf8a23f9614f5faa771462fef8082023fa75958a13639028",
+      "target": "wasmtime-gc-compare",
+      "actual_sha256": "d027a4b7ea8ffe96bf8a23f9614f5faa771462fef8082023fa75958a13639028",
+      "bytes": 29778808
+    }
+  ],
+  "binary_proof": "Recorded actual remote SHA256 checks in remote-identity.json. No local binary copy/rehash claim.",
+  "artifact_count": 122,
+  "limits": [
+    "All six API and window changes versus00fc lie within about\u00b11%; one trial cannot establish statistical or causal improvement.",
+    "Aggregate timing counters overlap; peak-call deltas cannot be attributed to the entire unavailable window.",
+    "Native green is distinct from early-diagnostic correctness and does not satisfy full70/NativePMem13/final release.",
+    "No old failure reconciliation is needed for this all-green A run; other checkpoints remain untouched.",
+    "No B source identity audit, native edits, Cargo or remote execution performed for this archive."
+  ]
+}

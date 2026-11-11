@@ -1,0 +1,143 @@
+{
+  "status": "NATIVE_QUALIFICATION_UNRESOLVED",
+  "latest_completed_full_run": "full12-v2 KNOWN_RED",
+  "next_run": "ABC full12-v3 running; parent reports first Parallel profile2401passed/0failed, no full-green claim",
+  "lineage": "Bsourcecheckpoint837592c293 plus realAmergeb4c4a4bb4c; compile-v2 before C; exact C patch applied thereafter. Raw captured heads retained verbatim, not replaced with later commits.",
+  "compile-v1": {
+    "status": "COMPILE_FAILED",
+    "diagnostics": 99,
+    "diagnostic_codes": {
+      "E0432": 1,
+      "E0425": 22,
+      "E0433": 68,
+      "E0422": 5,
+      "E0603": 1,
+      "E0599": 2
+    },
+    "process_exit_code": null,
+    "process_exit_status": "UNRECORDED; no101 inferred",
+    "raw_command_head": "b4c4a4bb4c743bde9cbea5cab03f30fa299a496d",
+    "test_executions": 0,
+    "source_unchanged": "not recorded",
+    "raw_log": "/tmp/wasmtime-staged-GC-B-compile-v1.log",
+    "raw_command": "/tmp/wasmtime-staged-GC-B-compile-v1-command.json"
+  },
+  "compile-v2": {
+    "status": "COMPILE_PASSED",
+    "process_exit_code": 0,
+    "source_unchanged": true,
+    "raw_head": "b4c4a4bb4c743bde9cbea5cab03f30fa299a496d",
+    "elapsed_seconds": 48.81111122854054,
+    "input_before_sha256": "10e4bb8fcd973c35e0360160eda7dfc97cadc3400ef516911fdf04dcee11f05c",
+    "input_after_sha256": "10e4bb8fcd973c35e0360160eda7dfc97cadc3400ef516911fdf04dcee11f05c",
+    "scope": "compile-only; no tests executed",
+    "test_executions": 0
+  },
+  "checkpoints": {
+    "full12-v1": {
+      "status": "KNOWN_RED_INTERRUPTED",
+      "raw_report_head": "6db563d46e3d735406c7575bbf5cc20c78fc9bd0",
+      "raw_report_path": "/tmp/wasmtime-staged-GC-ABC-full12-v1/report.json",
+      "raw_report_sha256": "5c8b57358ac62901d51490a9c85a1cf78cb4474dd9c33c9ba93fc4c26c9206aa",
+      "created_utc": "2026-11-11T16:56:59.927021+00:00",
+      "completed_utc": "2026-11-11T17:02:01.329704+00:00",
+      "source_inputs_sha256": "377359e4d484e10bf5b15ca8af6b3585602df9235166619361a0ab734d5f8f73",
+      "input_entries": 2746,
+      "completed_profiles": 3,
+      "interrupted_profiles": 1,
+      "planned_unrun_profiles": 8,
+      "completed_profile_counts": {
+        "passed": 7440,
+        "failed": 4,
+        "ignored": 70,
+        "filtered_out": 0
+      },
+      "source_unchanged_all_started_profiles": true,
+      "source_unchanged_started_profiles": 4,
+      "captured_input_snapshots_equal_initial": 8,
+      "scope": "All git-visible workspace Rust sources, Cargo.toml/Cargo.lock, and .py/.jsonl files under tests/transaction_gc_scan_oracle; deleted files are null. Includes both compiled-in adapter fixture sets and Python oracle dependencies, not unrelated JSON evidence or a complete dependency/toolchain manifest.",
+      "operator_interruption": {
+        "raw_note": {
+          "runner_pid": 1594292,
+          "signal": "SIGINT to owned runner process group",
+          "reason": "Two source-reviewed fixture-only corrections are ready; stop the known-red run and rerun all twelve full profiles after applying them. No filters, waived failures, or green claim.",
+          "requested_unix_time": 1794416521.2130532
+        },
+        "interrupted_profile_exit_code": 130,
+        "runner_group_exit_code": 130,
+        "runner_group_exit_evidence": "Parent actual SIGINT/group exit130 receipt; interrupted profile raw report also130.",
+        "counts_for_interrupted_profile": null,
+        "observed_failed_names_before_interrupt": [
+          "runtime::transaction::persist::gc_copy::context::initialization::tests::selected_known_and_born_streams_reuse_one_selection_and_match_old_context",
+          "runtime::transaction::state::control_capture::tests::pipeline::final_capture_rejects_invalidated_observation_between_real_read_stages_without_effects"
+        ],
+        "limits": "Two names observed in interrupted log are not a completed-profile failure total."
+      }
+    },
+    "full12-v2": {
+      "status": "KNOWN_RED_FULL",
+      "raw_report_head": "6db563d46e3d735406c7575bbf5cc20c78fc9bd0",
+      "raw_report_path": "/tmp/wasmtime-staged-GC-ABC-full12-v2/report.json",
+      "raw_report_sha256": "447fbb2f9e4a2b900c4d0b2e1a647628897f1a035455f520b7de472ebfe08546",
+      "created_utc": "2026-11-11T17:04:42.723926+00:00",
+      "completed_utc": "2026-11-11T17:19:31.913054+00:00",
+      "source_inputs_sha256": "a93ab030e95650bbd90f8cbf01b6813e6e4a3b37e72a1a4b7d16ad351556668c",
+      "input_entries": 2746,
+      "completed_profiles": 12,
+      "interrupted_profiles": 0,
+      "planned_unrun_profiles": 0,
+      "completed_profile_counts": {
+        "passed": 29211,
+        "failed": 1,
+        "ignored": 253,
+        "filtered_out": 0
+      },
+      "source_unchanged_all_started_profiles": true,
+      "source_unchanged_started_profiles": 12,
+      "captured_input_snapshots_equal_initial": 24,
+      "scope": "All git-visible workspace Rust sources, Cargo.toml/Cargo.lock, and .py/.jsonl files under tests/transaction_gc_scan_oracle; deleted files are null. Includes both compiled-in adapter fixture sets and Python oracle dependencies, not unrelated JSON evidence or a complete dependency/toolchain manifest.",
+      "historical_fixed_window_occupant": "UNKNOWN; raw EEXIST did not identify the VMA/owner. No retained mapping pin found in source review is not proof of that historical occupant."
+    }
+  },
+  "reviewed_patch_refs": [
+    {
+      "path": "/tmp/gc-ABC-pipeline-observation-read-boundary.patch",
+      "sha256": "c27604e600115abaf6c5a5a91c96d259f189149abe0ccee2583464e114af2d67",
+      "archive": "raw/reviewed-fixes/pipeline-actual-read-boundary.patch.gz"
+    },
+    {
+      "path": "/tmp/gc-ABC-selected-byte-accounting-test-fix.patch",
+      "sha256": "beee24dc746000afd2822dc908a1dbf839fd867042d707351d065b16dbbc24ca",
+      "archive": "raw/reviewed-fixes/selected-owned-byte-accounting.patch.gz"
+    },
+    {
+      "path": "/tmp/wasmtime-fixed-window-child-v1/isolate-exact-fixed-window-fixture.patch",
+      "sha256": "060f276f106d8f9114f8729dd41ffb9fcfd3458d3dcb065567f15358daef7149",
+      "archive": "raw/reviewed-fixes/fixed-window-exact-child.patch.gz"
+    },
+    {
+      "path": "/tmp/wasmtime-c-file-key-v1/C-live-file-key.patch",
+      "sha256": "e6c73ca50c7b54a24757abeae57ce9575279b77ab5b832cdf478d2d4080761d3",
+      "archive": "raw/reviewed-fixes/C-live-file-key.patch.gz"
+    }
+  ],
+  "repair_application_receipts": [
+    {
+      "when": "after full12-v1 operator interruption and process completion",
+      "patches": [
+        "c27604e600115abaf6c5a5a91c96d259f189149abe0ccee2583464e114af2d67",
+        "beee24dc746000afd2822dc908a1dbf839fd867042d707351d065b16dbbc24ca"
+      ],
+      "source": "Parent actual application receipts; exact fixture patches only, no runtime change or filters."
+    },
+    {
+      "when": "after full12-v2 completed",
+      "patch": "060f276f106d8f9114f8729dd41ffb9fcfd3458d3dcb065567f15358daef7149",
+      "source": "Parent actual hash/apply-check/application receipt; same original fixture body and all oracles, one exact child, no waiver/retry/new-address fallback.",
+      "native_followup": "full12-v3 pending"
+    }
+  ],
+  "historical_failure_cause_limits": "EEXIST raw failure preserved. Historical VMA occupant unknown; source chain review finding no retained mapping pin is not historical root-cause proof.",
+  "artifact_count": 71,
+  "changes_by_archivist": "Docs/evidence only in B worktree; no native/source audits, Cargo or remote execution."
+}

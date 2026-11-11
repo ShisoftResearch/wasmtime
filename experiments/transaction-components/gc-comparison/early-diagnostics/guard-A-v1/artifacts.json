@@ -1,0 +1,982 @@
+{
+  "artifact_count": 122,
+  "compression": "gzip level6 mtime0; decompression verified byte-for-byte",
+  "artifacts": [
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/deployment-files.json",
+      "archive_path": "raw/deployment-files.json.gz",
+      "raw_bytes": 5293,
+      "raw_sha256": "fb40edf4d7733fc5487f3455aa42ed5eebf263da2be56ed02af22f4bd1a78af8",
+      "gzip_bytes": 1343,
+      "gzip_sha256": "9a72a0334990db2f400a61a7c50cccbf426b69acece84f4c6f911ebe57f3ef09"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/deployment-verified.json",
+      "archive_path": "raw/deployment-verified.json.gz",
+      "raw_bytes": 22496,
+      "raw_sha256": "fba8774eeb7b10360c447a1f3e925c2254ea9a88227f1c5c5060882b5e523ccb",
+      "gzip_bytes": 2152,
+      "gzip_sha256": "0c2bfc0797b64a44141018f2a00f7a33e5ae16688fd340229a8e1306e143402c"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/build/diagnostic-build.json",
+      "archive_path": "raw/diagnostic/build/diagnostic-build.json.gz",
+      "raw_bytes": 5788,
+      "raw_sha256": "62029cca9f789c3391ddbb3cba0e411411daeba1004e9cc41a8607c6ddcfae10",
+      "gzip_bytes": 2045,
+      "gzip_sha256": "519da8157bca7ac916b4df3276ed5d97afbe15835403e24d9ac0a1db46cf3da0"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/build/logs/gc-lockbased-single-version-offset.stderr",
+      "archive_path": "raw/diagnostic/build/logs/gc-lockbased-single-version-offset.stderr.gz",
+      "raw_bytes": 1932,
+      "raw_sha256": "ba758e50eef87bb9c2834a766a09a9c2e018121ea8e0020e758f145774c9715f",
+      "gzip_bytes": 534,
+      "gzip_sha256": "c0b669054ebf3cd44314a24b1c67b83776d8d64ce38e52d089bf09b4bb0e4fba"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/build/logs/gc-lockbased-single-version-offset.stdout",
+      "archive_path": "raw/diagnostic/build/logs/gc-lockbased-single-version-offset.stdout.gz",
+      "raw_bytes": 292466,
+      "raw_sha256": "bca97d10a535aa8d4f44b536552eaaa5b75e521a89928ecc271522aa13794f78",
+      "gzip_bytes": 20676,
+      "gzip_sha256": "3f1d2cfe9e09f622784f397c54f3f7c7b9fbf7179c8ffe1cc6d2ce5048f85b40"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/build/logs/gc-lockbased-single-version-table.stderr",
+      "archive_path": "raw/diagnostic/build/logs/gc-lockbased-single-version-table.stderr.gz",
+      "raw_bytes": 9714,
+      "raw_sha256": "9bf5c8f3cf75dbaf3936e6b61a8fcc0c35746e9de2b7fffa10a1e2e6892a1b23",
+      "gzip_bytes": 1986,
+      "gzip_sha256": "133e52a2e7f42e70b0a057629e65fc1ce652bf4e19ae4d0028cefd4ae7902aa8"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/build/logs/gc-lockbased-single-version-table.stdout",
+      "archive_path": "raw/diagnostic/build/logs/gc-lockbased-single-version-table.stdout.gz",
+      "raw_bytes": 310287,
+      "raw_sha256": "e483f555c7f85ba869278cd42f77e9b1e4410e108f5d91d9fc46f3d1485091b1",
+      "gzip_bytes": 22247,
+      "gzip_sha256": "24167b5d4518e57bb6da93e82862e793c9999ab74c78348f4af58345f99d775b"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/build/source-freeze.json",
+      "archive_path": "raw/diagnostic/build/source-freeze.json.gz",
+      "raw_bytes": 4071109,
+      "raw_sha256": "98c28de8506621b0254bd1ac90e4fea20b4701370d415341c322c68961e432f2",
+      "gzip_bytes": 1169711,
+      "gzip_sha256": "80cb04424f20d1f5d55bd226be8bf3191d305f76f559acbda45c53d57e654b1a"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/diagnostic-report.json",
+      "archive_path": "raw/diagnostic/diagnostic-report.json.gz",
+      "raw_bytes": 149401,
+      "raw_sha256": "e5979371b9f57faf266183e1c35716c35d6095da4d63370d90afa8b6491587a6",
+      "gzip_bytes": 12575,
+      "gzip_sha256": "0c1ed09a21dc7e33d4a8ce00fb208520cf79be4538ca960cbbbf15b91899c540"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc--lockbased-single-version-offset-parallel-file-optane-original-distinct-4096-natural-mutating-r1/000001/main.placement.json",
+      "archive_path": "raw/diagnostic/results/attempts/gc--lockbased-single-version-offset-parallel-file-optane-original-distinct-4096-natural-mutating-r1/000001/main.placement.json.gz",
+      "raw_bytes": 337,
+      "raw_sha256": "ff5f2be4b555a9c25014f880953267d351c227cf2a5b5e42887541fbbb9ad011",
+      "gzip_bytes": 199,
+      "gzip_sha256": "36021bf7b432f997afa296c959cf7a456515031a2c1268f3444eac79025d2a54"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc--lockbased-single-version-offset-parallel-file-optane-original-distinct-4096-natural-mutating-r1/000001/main.stderr",
+      "archive_path": "raw/diagnostic/results/attempts/gc--lockbased-single-version-offset-parallel-file-optane-original-distinct-4096-natural-mutating-r1/000001/main.stderr.gz",
+      "raw_bytes": 0,
+      "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "gzip_bytes": 20,
+      "gzip_sha256": "ac73670af3abed54ac6fb4695131f4099be9fbe39d6076c5d0264a6bbdae9d83"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc--lockbased-single-version-offset-parallel-file-optane-original-distinct-4096-natural-mutating-r1/000001/main.stdout",
+      "archive_path": "raw/diagnostic/results/attempts/gc--lockbased-single-version-offset-parallel-file-optane-original-distinct-4096-natural-mutating-r1/000001/main.stdout.gz",
+      "raw_bytes": 4891,
+      "raw_sha256": "111d29e7ffc86661d802c9012d8dea964f62268485a8e79f11ff1e687d13ab82",
+      "gzip_bytes": 1945,
+      "gzip_sha256": "bda08ba1e0c36172bbcf49eefa3995667d655cc93b0383a28e3bd7d1b0702ff0"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc--lockbased-single-version-offset-parallel-file-optane-original-distinct-4096-natural-mutating-r1/000001/result.json",
+      "archive_path": "raw/diagnostic/results/attempts/gc--lockbased-single-version-offset-parallel-file-optane-original-distinct-4096-natural-mutating-r1/000001/result.json.gz",
+      "raw_bytes": 10551,
+      "raw_sha256": "7581c3bd8785918644ed1d2ff92cb3d7d4e49e804934a36c7d14709113222137",
+      "gzip_bytes": 2974,
+      "gzip_sha256": "313712ccfb05edc07c17074d115b24a856c1a678c2dce4052bd8fdddef328391"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc--lockbased-single-version-offset-parallel-file-optane-original-distinct-4096-natural-mutating-r1/000001/started.json",
+      "archive_path": "raw/diagnostic/results/attempts/gc--lockbased-single-version-offset-parallel-file-optane-original-distinct-4096-natural-mutating-r1/000001/started.json.gz",
+      "raw_bytes": 2005,
+      "raw_sha256": "8f9d52642f3e7e9c574bcb09c6a3e22296a211208930bc18a528816bb7ac54a9",
+      "gzip_bytes": 672,
+      "gzip_sha256": "1f3395f923a2d6f6f37bccf9cdaf1ed9b62cfe74ca5bab748cb4763cbb9f369b"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc--lockbased-single-version-offset-reference-file-optane-original-distinct-4096-natural-mutating-r1/000001/main.placement.json",
+      "archive_path": "raw/diagnostic/results/attempts/gc--lockbased-single-version-offset-reference-file-optane-original-distinct-4096-natural-mutating-r1/000001/main.placement.json.gz",
+      "raw_bytes": 337,
+      "raw_sha256": "ff5f2be4b555a9c25014f880953267d351c227cf2a5b5e42887541fbbb9ad011",
+      "gzip_bytes": 199,
+      "gzip_sha256": "36021bf7b432f997afa296c959cf7a456515031a2c1268f3444eac79025d2a54"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc--lockbased-single-version-offset-reference-file-optane-original-distinct-4096-natural-mutating-r1/000001/main.stderr",
+      "archive_path": "raw/diagnostic/results/attempts/gc--lockbased-single-version-offset-reference-file-optane-original-distinct-4096-natural-mutating-r1/000001/main.stderr.gz",
+      "raw_bytes": 0,
+      "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "gzip_bytes": 20,
+      "gzip_sha256": "ac73670af3abed54ac6fb4695131f4099be9fbe39d6076c5d0264a6bbdae9d83"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc--lockbased-single-version-offset-reference-file-optane-original-distinct-4096-natural-mutating-r1/000001/main.stdout",
+      "archive_path": "raw/diagnostic/results/attempts/gc--lockbased-single-version-offset-reference-file-optane-original-distinct-4096-natural-mutating-r1/000001/main.stdout.gz",
+      "raw_bytes": 4884,
+      "raw_sha256": "892806a1608214d81c139d2849f6db6f91089ce789a5dd14c98ae5e6eb931660",
+      "gzip_bytes": 1801,
+      "gzip_sha256": "42098da8cc9e29a3da912f087be2e66637a270f7eceb6bcccca0c99b9df31695"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc--lockbased-single-version-offset-reference-file-optane-original-distinct-4096-natural-mutating-r1/000001/result.json",
+      "archive_path": "raw/diagnostic/results/attempts/gc--lockbased-single-version-offset-reference-file-optane-original-distinct-4096-natural-mutating-r1/000001/result.json.gz",
+      "raw_bytes": 10552,
+      "raw_sha256": "6744ff130fdfeed3e0c49f3d2d8f18f43f114d77929023237dd72c347a96278d",
+      "gzip_bytes": 2854,
+      "gzip_sha256": "f6976ac4e2e3d1062dc2e77b899b0cf2d7cd1bb0a2b3ec7eea68e138d06cb393"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc--lockbased-single-version-offset-reference-file-optane-original-distinct-4096-natural-mutating-r1/000001/started.json",
+      "archive_path": "raw/diagnostic/results/attempts/gc--lockbased-single-version-offset-reference-file-optane-original-distinct-4096-natural-mutating-r1/000001/started.json.gz",
+      "raw_bytes": 2010,
+      "raw_sha256": "6df23e1d312462d544d6590811cc581b2d0ae82e3a6a1c848ce363ca1c998446",
+      "gzip_bytes": 672,
+      "gzip_sha256": "0a9e7cef866f3684295cafc6201fcaeaf976ae8f8e663f329977c6930b8a93e2"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc--lockbased-single-version-offset-retained-file-optane-original-distinct-4096-natural-mutating-r1/000001/main.placement.json",
+      "archive_path": "raw/diagnostic/results/attempts/gc--lockbased-single-version-offset-retained-file-optane-original-distinct-4096-natural-mutating-r1/000001/main.placement.json.gz",
+      "raw_bytes": 337,
+      "raw_sha256": "ff5f2be4b555a9c25014f880953267d351c227cf2a5b5e42887541fbbb9ad011",
+      "gzip_bytes": 199,
+      "gzip_sha256": "36021bf7b432f997afa296c959cf7a456515031a2c1268f3444eac79025d2a54"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc--lockbased-single-version-offset-retained-file-optane-original-distinct-4096-natural-mutating-r1/000001/main.stderr",
+      "archive_path": "raw/diagnostic/results/attempts/gc--lockbased-single-version-offset-retained-file-optane-original-distinct-4096-natural-mutating-r1/000001/main.stderr.gz",
+      "raw_bytes": 0,
+      "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "gzip_bytes": 20,
+      "gzip_sha256": "ac73670af3abed54ac6fb4695131f4099be9fbe39d6076c5d0264a6bbdae9d83"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc--lockbased-single-version-offset-retained-file-optane-original-distinct-4096-natural-mutating-r1/000001/main.stdout",
+      "archive_path": "raw/diagnostic/results/attempts/gc--lockbased-single-version-offset-retained-file-optane-original-distinct-4096-natural-mutating-r1/000001/main.stdout.gz",
+      "raw_bytes": 4836,
+      "raw_sha256": "b9cec468226ff046e8db7e793a12f86dc46228b58289c09f5209274c60b042d0",
+      "gzip_bytes": 1876,
+      "gzip_sha256": "f060f59fcb4ae50f21d6a407592d4638560177e74a6464ba12f9d49aff824f4a"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc--lockbased-single-version-offset-retained-file-optane-original-distinct-4096-natural-mutating-r1/000001/result.json",
+      "archive_path": "raw/diagnostic/results/attempts/gc--lockbased-single-version-offset-retained-file-optane-original-distinct-4096-natural-mutating-r1/000001/result.json.gz",
+      "raw_bytes": 10496,
+      "raw_sha256": "b1a15c83be2e4e71b51c5f68f24c8395174545110867adbd5a9deaf5a641c25d",
+      "gzip_bytes": 2899,
+      "gzip_sha256": "b88bc9b18fc44331c291aefdd80f58f196d6714aa3a6d525a217528c02414131"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc--lockbased-single-version-offset-retained-file-optane-original-distinct-4096-natural-mutating-r1/000001/started.json",
+      "archive_path": "raw/diagnostic/results/attempts/gc--lockbased-single-version-offset-retained-file-optane-original-distinct-4096-natural-mutating-r1/000001/started.json.gz",
+      "raw_bytes": 2005,
+      "raw_sha256": "8715eb80c4d13bb73211429f557e94af25ecc2588df70fae74f62163fd6b783e",
+      "gzip_bytes": 672,
+      "gzip_sha256": "9d73cb8115ae055e99067881b508b5d8edf7233c1b4a17ed7f28317c6a9e7072"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc--lockbased-single-version-table-parallel-file-optane-original-distinct-4096-natural-mutating-r1/000001/main.placement.json",
+      "archive_path": "raw/diagnostic/results/attempts/gc--lockbased-single-version-table-parallel-file-optane-original-distinct-4096-natural-mutating-r1/000001/main.placement.json.gz",
+      "raw_bytes": 337,
+      "raw_sha256": "ff5f2be4b555a9c25014f880953267d351c227cf2a5b5e42887541fbbb9ad011",
+      "gzip_bytes": 199,
+      "gzip_sha256": "36021bf7b432f997afa296c959cf7a456515031a2c1268f3444eac79025d2a54"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc--lockbased-single-version-table-parallel-file-optane-original-distinct-4096-natural-mutating-r1/000001/main.stderr",
+      "archive_path": "raw/diagnostic/results/attempts/gc--lockbased-single-version-table-parallel-file-optane-original-distinct-4096-natural-mutating-r1/000001/main.stderr.gz",
+      "raw_bytes": 0,
+      "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "gzip_bytes": 20,
+      "gzip_sha256": "ac73670af3abed54ac6fb4695131f4099be9fbe39d6076c5d0264a6bbdae9d83"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc--lockbased-single-version-table-parallel-file-optane-original-distinct-4096-natural-mutating-r1/000001/main.stdout",
+      "archive_path": "raw/diagnostic/results/attempts/gc--lockbased-single-version-table-parallel-file-optane-original-distinct-4096-natural-mutating-r1/000001/main.stdout.gz",
+      "raw_bytes": 4847,
+      "raw_sha256": "586b4e5dd0fabc1973331b4d8687f64297cef975eb7873ad2b23c0ef1e720cd3",
+      "gzip_bytes": 1922,
+      "gzip_sha256": "406777d52724944579143fad91620ff7ece1c5925cbf7d7c7eee0c5c813f060a"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc--lockbased-single-version-table-parallel-file-optane-original-distinct-4096-natural-mutating-r1/000001/result.json",
+      "archive_path": "raw/diagnostic/results/attempts/gc--lockbased-single-version-table-parallel-file-optane-original-distinct-4096-natural-mutating-r1/000001/result.json.gz",
+      "raw_bytes": 10498,
+      "raw_sha256": "ddea1221d7c3540db30c3b4881e1df52fbaff7cbbcc1fafb74ef6bc1b8f8494c",
+      "gzip_bytes": 2942,
+      "gzip_sha256": "8e743be4d800e2dd793b9457791a6df6e1ff76bba2df5132bc536cfa2288eb63"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc--lockbased-single-version-table-parallel-file-optane-original-distinct-4096-natural-mutating-r1/000001/started.json",
+      "archive_path": "raw/diagnostic/results/attempts/gc--lockbased-single-version-table-parallel-file-optane-original-distinct-4096-natural-mutating-r1/000001/started.json.gz",
+      "raw_bytes": 1999,
+      "raw_sha256": "cff3c3dc5c12c938272a45beaa24cd522800de7ecf2c5b5bd78aac44a17beb11",
+      "gzip_bytes": 670,
+      "gzip_sha256": "c47d9f9b29f745e3e3a5f42e0b9745b642e8a0b5822a9ac0d8efb9b2e1f7ff90"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc--lockbased-single-version-table-reference-file-optane-original-distinct-4096-natural-mutating-r1/000001/main.placement.json",
+      "archive_path": "raw/diagnostic/results/attempts/gc--lockbased-single-version-table-reference-file-optane-original-distinct-4096-natural-mutating-r1/000001/main.placement.json.gz",
+      "raw_bytes": 337,
+      "raw_sha256": "ff5f2be4b555a9c25014f880953267d351c227cf2a5b5e42887541fbbb9ad011",
+      "gzip_bytes": 199,
+      "gzip_sha256": "36021bf7b432f997afa296c959cf7a456515031a2c1268f3444eac79025d2a54"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc--lockbased-single-version-table-reference-file-optane-original-distinct-4096-natural-mutating-r1/000001/main.stderr",
+      "archive_path": "raw/diagnostic/results/attempts/gc--lockbased-single-version-table-reference-file-optane-original-distinct-4096-natural-mutating-r1/000001/main.stderr.gz",
+      "raw_bytes": 0,
+      "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "gzip_bytes": 20,
+      "gzip_sha256": "ac73670af3abed54ac6fb4695131f4099be9fbe39d6076c5d0264a6bbdae9d83"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc--lockbased-single-version-table-reference-file-optane-original-distinct-4096-natural-mutating-r1/000001/main.stdout",
+      "archive_path": "raw/diagnostic/results/attempts/gc--lockbased-single-version-table-reference-file-optane-original-distinct-4096-natural-mutating-r1/000001/main.stdout.gz",
+      "raw_bytes": 4871,
+      "raw_sha256": "8d9446c9f4074cc51cd10520bc6bcad563024f0180375a8aa00f26c93c51ec56",
+      "gzip_bytes": 1751,
+      "gzip_sha256": "672adf37fe97ba33cbfd963522f3b7cc1a1518057e44cc332421211aedd93aa3"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc--lockbased-single-version-table-reference-file-optane-original-distinct-4096-natural-mutating-r1/000001/result.json",
+      "archive_path": "raw/diagnostic/results/attempts/gc--lockbased-single-version-table-reference-file-optane-original-distinct-4096-natural-mutating-r1/000001/result.json.gz",
+      "raw_bytes": 10529,
+      "raw_sha256": "a05bf6c8cdb5faa8cbc05c97deadb2aab01f0ad9e9f24ac243eab2570e920cf6",
+      "gzip_bytes": 2799,
+      "gzip_sha256": "23bab4e9fee47351a4ad42a3ef145bd5ed183c65b2547d808d22ae32cf671666"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc--lockbased-single-version-table-reference-file-optane-original-distinct-4096-natural-mutating-r1/000001/started.json",
+      "archive_path": "raw/diagnostic/results/attempts/gc--lockbased-single-version-table-reference-file-optane-original-distinct-4096-natural-mutating-r1/000001/started.json.gz",
+      "raw_bytes": 2004,
+      "raw_sha256": "4071af88911d088c2ba03f0d1c8c5568df1817f08c7306c2203a82d66e4581e6",
+      "gzip_bytes": 670,
+      "gzip_sha256": "1be6d36f3b09083c8b766383d2f43b7e5645ba12b65b572afd6ba1f5d3739026"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc--lockbased-single-version-table-retained-file-optane-original-distinct-4096-natural-mutating-r1/000001/main.placement.json",
+      "archive_path": "raw/diagnostic/results/attempts/gc--lockbased-single-version-table-retained-file-optane-original-distinct-4096-natural-mutating-r1/000001/main.placement.json.gz",
+      "raw_bytes": 337,
+      "raw_sha256": "ff5f2be4b555a9c25014f880953267d351c227cf2a5b5e42887541fbbb9ad011",
+      "gzip_bytes": 199,
+      "gzip_sha256": "36021bf7b432f997afa296c959cf7a456515031a2c1268f3444eac79025d2a54"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc--lockbased-single-version-table-retained-file-optane-original-distinct-4096-natural-mutating-r1/000001/main.stderr",
+      "archive_path": "raw/diagnostic/results/attempts/gc--lockbased-single-version-table-retained-file-optane-original-distinct-4096-natural-mutating-r1/000001/main.stderr.gz",
+      "raw_bytes": 0,
+      "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "gzip_bytes": 20,
+      "gzip_sha256": "ac73670af3abed54ac6fb4695131f4099be9fbe39d6076c5d0264a6bbdae9d83"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc--lockbased-single-version-table-retained-file-optane-original-distinct-4096-natural-mutating-r1/000001/main.stdout",
+      "archive_path": "raw/diagnostic/results/attempts/gc--lockbased-single-version-table-retained-file-optane-original-distinct-4096-natural-mutating-r1/000001/main.stdout.gz",
+      "raw_bytes": 4795,
+      "raw_sha256": "a84b51f63d3959fe7218a3bbdb56e1b138d5bb597f591ce182af270ff51373ec",
+      "gzip_bytes": 1859,
+      "gzip_sha256": "7b4234740fbf8acf246ffad54acf9736f1444d9b83f13e3f6f6d4948873741f8"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc--lockbased-single-version-table-retained-file-optane-original-distinct-4096-natural-mutating-r1/000001/result.json",
+      "archive_path": "raw/diagnostic/results/attempts/gc--lockbased-single-version-table-retained-file-optane-original-distinct-4096-natural-mutating-r1/000001/result.json.gz",
+      "raw_bytes": 10445,
+      "raw_sha256": "dd6ab2bebc78f784d57b32ec16eac065911564aaf280239b85d979ad5c25d689",
+      "gzip_bytes": 2878,
+      "gzip_sha256": "58059e5824c5cf41e2546d793cbbda884c2bc4b8a15b4a32a2bb601f4d9dbc2b"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc--lockbased-single-version-table-retained-file-optane-original-distinct-4096-natural-mutating-r1/000001/started.json",
+      "archive_path": "raw/diagnostic/results/attempts/gc--lockbased-single-version-table-retained-file-optane-original-distinct-4096-natural-mutating-r1/000001/started.json.gz",
+      "raw_bytes": 1999,
+      "raw_sha256": "1d9dc4419ba0ad6febe221e167b862a10c7ae0282cc29711b3e59662510ccd29",
+      "gzip_bytes": 669,
+      "gzip_sha256": "c617d9709de1cac2fdccc04e713dd98802f989518c11d0ae3affeb80e3190bf0"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc-warmup--lockbased-single-version-offset-parallel-file-optane-original-distinct/000001/main.placement.json",
+      "archive_path": "raw/diagnostic/results/attempts/gc-warmup--lockbased-single-version-offset-parallel-file-optane-original-distinct/000001/main.placement.json.gz",
+      "raw_bytes": 337,
+      "raw_sha256": "ff5f2be4b555a9c25014f880953267d351c227cf2a5b5e42887541fbbb9ad011",
+      "gzip_bytes": 199,
+      "gzip_sha256": "36021bf7b432f997afa296c959cf7a456515031a2c1268f3444eac79025d2a54"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc-warmup--lockbased-single-version-offset-parallel-file-optane-original-distinct/000001/main.stderr",
+      "archive_path": "raw/diagnostic/results/attempts/gc-warmup--lockbased-single-version-offset-parallel-file-optane-original-distinct/000001/main.stderr.gz",
+      "raw_bytes": 0,
+      "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "gzip_bytes": 20,
+      "gzip_sha256": "ac73670af3abed54ac6fb4695131f4099be9fbe39d6076c5d0264a6bbdae9d83"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc-warmup--lockbased-single-version-offset-parallel-file-optane-original-distinct/000001/main.stdout",
+      "archive_path": "raw/diagnostic/results/attempts/gc-warmup--lockbased-single-version-offset-parallel-file-optane-original-distinct/000001/main.stdout.gz",
+      "raw_bytes": 4750,
+      "raw_sha256": "33944fff72d67193810083671459e80c0b8a3918c56d5e81e6e9002613b2d80f",
+      "gzip_bytes": 1878,
+      "gzip_sha256": "3af6eb23c94b98362e55fcf05d09ded8f616e51a976ef9c9dff5febabed78bfd"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc-warmup--lockbased-single-version-offset-parallel-file-optane-original-distinct/000001/result.json",
+      "archive_path": "raw/diagnostic/results/attempts/gc-warmup--lockbased-single-version-offset-parallel-file-optane-original-distinct/000001/result.json.gz",
+      "raw_bytes": 10283,
+      "raw_sha256": "edb4f35de03e76fde8ac3a72ad6a683a1881d08435016c878f52dd6d16e81866",
+      "gzip_bytes": 2913,
+      "gzip_sha256": "562fcdf1ecbef84e62842df728356849fbadefaf2f1baff29f27a3e17d5567ec"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc-warmup--lockbased-single-version-offset-parallel-file-optane-original-distinct/000001/started.json",
+      "archive_path": "raw/diagnostic/results/attempts/gc-warmup--lockbased-single-version-offset-parallel-file-optane-original-distinct/000001/started.json.gz",
+      "raw_bytes": 1932,
+      "raw_sha256": "25a8d6563148be71ebf7e5dc76837dfec5507d37cc88f78f7ec054a61ca6b1ee",
+      "gzip_bytes": 670,
+      "gzip_sha256": "067bd99e7d446c7b653b5426f9df126389124e81c8ced6b03f63555f995a9a79"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc-warmup--lockbased-single-version-offset-reference-file-optane-original-distinct/000001/main.placement.json",
+      "archive_path": "raw/diagnostic/results/attempts/gc-warmup--lockbased-single-version-offset-reference-file-optane-original-distinct/000001/main.placement.json.gz",
+      "raw_bytes": 337,
+      "raw_sha256": "ff5f2be4b555a9c25014f880953267d351c227cf2a5b5e42887541fbbb9ad011",
+      "gzip_bytes": 199,
+      "gzip_sha256": "36021bf7b432f997afa296c959cf7a456515031a2c1268f3444eac79025d2a54"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc-warmup--lockbased-single-version-offset-reference-file-optane-original-distinct/000001/main.stderr",
+      "archive_path": "raw/diagnostic/results/attempts/gc-warmup--lockbased-single-version-offset-reference-file-optane-original-distinct/000001/main.stderr.gz",
+      "raw_bytes": 0,
+      "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "gzip_bytes": 20,
+      "gzip_sha256": "ac73670af3abed54ac6fb4695131f4099be9fbe39d6076c5d0264a6bbdae9d83"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc-warmup--lockbased-single-version-offset-reference-file-optane-original-distinct/000001/main.stdout",
+      "archive_path": "raw/diagnostic/results/attempts/gc-warmup--lockbased-single-version-offset-reference-file-optane-original-distinct/000001/main.stdout.gz",
+      "raw_bytes": 4761,
+      "raw_sha256": "a4e0f34aa5b342c5d20a2f6e13f1f7e7fa9b9300dbff7ba0bfcd05cffb329f27",
+      "gzip_bytes": 1734,
+      "gzip_sha256": "d964a831ae3619b1c5cb35bc49ec26ac8a4833f4f82124089c48b4aba3e5e4d1"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc-warmup--lockbased-single-version-offset-reference-file-optane-original-distinct/000001/result.json",
+      "archive_path": "raw/diagnostic/results/attempts/gc-warmup--lockbased-single-version-offset-reference-file-optane-original-distinct/000001/result.json.gz",
+      "raw_bytes": 10302,
+      "raw_sha256": "158616e8abc98fe209c8e04dbc3bbf9668bc44632f8a00348600f083a708717b",
+      "gzip_bytes": 2792,
+      "gzip_sha256": "c23e06ea5a4f11ed99dee51ca58dab1ec3effcb3c8cd777aed9a1f7b356d5686"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc-warmup--lockbased-single-version-offset-reference-file-optane-original-distinct/000001/started.json",
+      "archive_path": "raw/diagnostic/results/attempts/gc-warmup--lockbased-single-version-offset-reference-file-optane-original-distinct/000001/started.json.gz",
+      "raw_bytes": 1937,
+      "raw_sha256": "74dbf08493ad0296bb8ca87d0a480e6ee3b9cd8f57ae2177ac05fb927864980f",
+      "gzip_bytes": 671,
+      "gzip_sha256": "70fe37419849e4d05a650835ab92d53b98dee47a18e88f5a634307c751256997"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc-warmup--lockbased-single-version-offset-retained-file-optane-original-distinct/000001/main.placement.json",
+      "archive_path": "raw/diagnostic/results/attempts/gc-warmup--lockbased-single-version-offset-retained-file-optane-original-distinct/000001/main.placement.json.gz",
+      "raw_bytes": 337,
+      "raw_sha256": "ff5f2be4b555a9c25014f880953267d351c227cf2a5b5e42887541fbbb9ad011",
+      "gzip_bytes": 199,
+      "gzip_sha256": "36021bf7b432f997afa296c959cf7a456515031a2c1268f3444eac79025d2a54"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc-warmup--lockbased-single-version-offset-retained-file-optane-original-distinct/000001/main.stderr",
+      "archive_path": "raw/diagnostic/results/attempts/gc-warmup--lockbased-single-version-offset-retained-file-optane-original-distinct/000001/main.stderr.gz",
+      "raw_bytes": 0,
+      "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "gzip_bytes": 20,
+      "gzip_sha256": "ac73670af3abed54ac6fb4695131f4099be9fbe39d6076c5d0264a6bbdae9d83"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc-warmup--lockbased-single-version-offset-retained-file-optane-original-distinct/000001/main.stdout",
+      "archive_path": "raw/diagnostic/results/attempts/gc-warmup--lockbased-single-version-offset-retained-file-optane-original-distinct/000001/main.stdout.gz",
+      "raw_bytes": 4718,
+      "raw_sha256": "ed3a43e5c445b7fce44647d1eb1608571912742beea7bb16d331de1eb9240307",
+      "gzip_bytes": 1823,
+      "gzip_sha256": "6a0132676f2b761524ef426e4307aaac239deab53f8ce4d24c5f894a76b54a95"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc-warmup--lockbased-single-version-offset-retained-file-optane-original-distinct/000001/result.json",
+      "archive_path": "raw/diagnostic/results/attempts/gc-warmup--lockbased-single-version-offset-retained-file-optane-original-distinct/000001/result.json.gz",
+      "raw_bytes": 10251,
+      "raw_sha256": "9bce0e3e5ba6382e58dd63eeae9a0e80e019bf89010cbfa358dc2c8d6b72946e",
+      "gzip_bytes": 2853,
+      "gzip_sha256": "de0af24be7843669c0f1f8feb6ecf7912a8299cfa9c757f3958a10be77b82c0c"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc-warmup--lockbased-single-version-offset-retained-file-optane-original-distinct/000001/started.json",
+      "archive_path": "raw/diagnostic/results/attempts/gc-warmup--lockbased-single-version-offset-retained-file-optane-original-distinct/000001/started.json.gz",
+      "raw_bytes": 1932,
+      "raw_sha256": "58ac951512bfbdb6f09868999857decfecba4d3f736454a4f4db70e272e1d174",
+      "gzip_bytes": 670,
+      "gzip_sha256": "afc440cd8966de26a321f30868d46dbb81285d74687b909304893b77aa844266"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc-warmup--lockbased-single-version-table-parallel-file-optane-original-distinct/000001/main.placement.json",
+      "archive_path": "raw/diagnostic/results/attempts/gc-warmup--lockbased-single-version-table-parallel-file-optane-original-distinct/000001/main.placement.json.gz",
+      "raw_bytes": 337,
+      "raw_sha256": "ff5f2be4b555a9c25014f880953267d351c227cf2a5b5e42887541fbbb9ad011",
+      "gzip_bytes": 199,
+      "gzip_sha256": "36021bf7b432f997afa296c959cf7a456515031a2c1268f3444eac79025d2a54"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc-warmup--lockbased-single-version-table-parallel-file-optane-original-distinct/000001/main.stderr",
+      "archive_path": "raw/diagnostic/results/attempts/gc-warmup--lockbased-single-version-table-parallel-file-optane-original-distinct/000001/main.stderr.gz",
+      "raw_bytes": 0,
+      "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "gzip_bytes": 20,
+      "gzip_sha256": "ac73670af3abed54ac6fb4695131f4099be9fbe39d6076c5d0264a6bbdae9d83"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc-warmup--lockbased-single-version-table-parallel-file-optane-original-distinct/000001/main.stdout",
+      "archive_path": "raw/diagnostic/results/attempts/gc-warmup--lockbased-single-version-table-parallel-file-optane-original-distinct/000001/main.stdout.gz",
+      "raw_bytes": 4750,
+      "raw_sha256": "ea3110eef882ae224252f82bcb4e75f15956b0beeaf9e2c7e12eee5406dc1872",
+      "gzip_bytes": 1877,
+      "gzip_sha256": "6b8fe1de667a081e0c8c9130aaabf33951c2a2b0049ed6b09c515741d15423eb"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc-warmup--lockbased-single-version-table-parallel-file-optane-original-distinct/000001/result.json",
+      "archive_path": "raw/diagnostic/results/attempts/gc-warmup--lockbased-single-version-table-parallel-file-optane-original-distinct/000001/result.json.gz",
+      "raw_bytes": 10273,
+      "raw_sha256": "4e7e504e1a69f86ee417d01ff2d7c3c6ef68e6933427a5bf093d7e9c96ae42be",
+      "gzip_bytes": 2910,
+      "gzip_sha256": "26f20926b92ca506f7dabe21d24a3842732afb1c5c38cb1b5ca8fe488d7bdce1"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc-warmup--lockbased-single-version-table-parallel-file-optane-original-distinct/000001/started.json",
+      "archive_path": "raw/diagnostic/results/attempts/gc-warmup--lockbased-single-version-table-parallel-file-optane-original-distinct/000001/started.json.gz",
+      "raw_bytes": 1926,
+      "raw_sha256": "c3166cf54c99ea1e1d27a08b0d9eb766b7cd42f5cef637b548bef512d01d12c8",
+      "gzip_bytes": 667,
+      "gzip_sha256": "4be7654018ececc1c81f3090051a5c9207220920cd88d6242321104541660a7b"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc-warmup--lockbased-single-version-table-reference-file-optane-original-distinct/000001/main.placement.json",
+      "archive_path": "raw/diagnostic/results/attempts/gc-warmup--lockbased-single-version-table-reference-file-optane-original-distinct/000001/main.placement.json.gz",
+      "raw_bytes": 337,
+      "raw_sha256": "ff5f2be4b555a9c25014f880953267d351c227cf2a5b5e42887541fbbb9ad011",
+      "gzip_bytes": 199,
+      "gzip_sha256": "36021bf7b432f997afa296c959cf7a456515031a2c1268f3444eac79025d2a54"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc-warmup--lockbased-single-version-table-reference-file-optane-original-distinct/000001/main.stderr",
+      "archive_path": "raw/diagnostic/results/attempts/gc-warmup--lockbased-single-version-table-reference-file-optane-original-distinct/000001/main.stderr.gz",
+      "raw_bytes": 0,
+      "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "gzip_bytes": 20,
+      "gzip_sha256": "ac73670af3abed54ac6fb4695131f4099be9fbe39d6076c5d0264a6bbdae9d83"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc-warmup--lockbased-single-version-table-reference-file-optane-original-distinct/000001/main.stdout",
+      "archive_path": "raw/diagnostic/results/attempts/gc-warmup--lockbased-single-version-table-reference-file-optane-original-distinct/000001/main.stdout.gz",
+      "raw_bytes": 4764,
+      "raw_sha256": "d638361e02f832f1bc3f2583f65d8bca89342182cf77fe96afd93436e755110c",
+      "gzip_bytes": 1726,
+      "gzip_sha256": "866d958021e2fd9dc90c9c44c7fb052fadce8e3ab0319a3b36aec5011eebe2d8"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc-warmup--lockbased-single-version-table-reference-file-optane-original-distinct/000001/result.json",
+      "archive_path": "raw/diagnostic/results/attempts/gc-warmup--lockbased-single-version-table-reference-file-optane-original-distinct/000001/result.json.gz",
+      "raw_bytes": 10297,
+      "raw_sha256": "d141ba748ecd0c99dc16e08b8ff28d75a785325d7ecf4be7e677ef907ac44c45",
+      "gzip_bytes": 2783,
+      "gzip_sha256": "7af2eacbe27b3563e9350ad5a2f7ea599ffe87e0025bd5acf02a84a90e35ae43"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc-warmup--lockbased-single-version-table-reference-file-optane-original-distinct/000001/started.json",
+      "archive_path": "raw/diagnostic/results/attempts/gc-warmup--lockbased-single-version-table-reference-file-optane-original-distinct/000001/started.json.gz",
+      "raw_bytes": 1931,
+      "raw_sha256": "4a53f8458dc4414201b8fc956fa7b1fdc4cb16c4575734ec8b60dffcb45f49b0",
+      "gzip_bytes": 668,
+      "gzip_sha256": "97cbcfa5e0a39ec4b39748e656773db42e93837f51d4b45e4db6095a64fcd23f"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc-warmup--lockbased-single-version-table-retained-file-optane-original-distinct/000001/main.placement.json",
+      "archive_path": "raw/diagnostic/results/attempts/gc-warmup--lockbased-single-version-table-retained-file-optane-original-distinct/000001/main.placement.json.gz",
+      "raw_bytes": 337,
+      "raw_sha256": "ff5f2be4b555a9c25014f880953267d351c227cf2a5b5e42887541fbbb9ad011",
+      "gzip_bytes": 199,
+      "gzip_sha256": "36021bf7b432f997afa296c959cf7a456515031a2c1268f3444eac79025d2a54"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc-warmup--lockbased-single-version-table-retained-file-optane-original-distinct/000001/main.stderr",
+      "archive_path": "raw/diagnostic/results/attempts/gc-warmup--lockbased-single-version-table-retained-file-optane-original-distinct/000001/main.stderr.gz",
+      "raw_bytes": 0,
+      "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "gzip_bytes": 20,
+      "gzip_sha256": "ac73670af3abed54ac6fb4695131f4099be9fbe39d6076c5d0264a6bbdae9d83"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc-warmup--lockbased-single-version-table-retained-file-optane-original-distinct/000001/main.stdout",
+      "archive_path": "raw/diagnostic/results/attempts/gc-warmup--lockbased-single-version-table-retained-file-optane-original-distinct/000001/main.stdout.gz",
+      "raw_bytes": 4705,
+      "raw_sha256": "e01cf280448b4d64c8471ee468c39d63515aaf83b4dbf4b8a66cd4d3ab20b729",
+      "gzip_bytes": 1816,
+      "gzip_sha256": "19531f35c8bc09787c0596809613d321af43ade23468416c8197b3fd160b8008"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc-warmup--lockbased-single-version-table-retained-file-optane-original-distinct/000001/result.json",
+      "archive_path": "raw/diagnostic/results/attempts/gc-warmup--lockbased-single-version-table-retained-file-optane-original-distinct/000001/result.json.gz",
+      "raw_bytes": 10230,
+      "raw_sha256": "5f0c42579d1cfbe5a3ac17b9d706dd3de5ce8107b141fc2a189ad1ed5bb1ca04",
+      "gzip_bytes": 2844,
+      "gzip_sha256": "46b03915ccc38ef4e1f33b678757a723d3a572e081e114a74d8649fa6b56ed84"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/attempts/gc-warmup--lockbased-single-version-table-retained-file-optane-original-distinct/000001/started.json",
+      "archive_path": "raw/diagnostic/results/attempts/gc-warmup--lockbased-single-version-table-retained-file-optane-original-distinct/000001/started.json.gz",
+      "raw_bytes": 1926,
+      "raw_sha256": "6029bffd0c8b7c069da7021eac13246be0bcc99d4da429feadc00acaab0ad474",
+      "gzip_bytes": 667,
+      "gzip_sha256": "386ed25f4a139f5d0410ffe7538d637efbcf0b0efee36a716fedf92b95720f9b"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic/results/diagnostic-planned-cases.json",
+      "archive_path": "raw/diagnostic/results/diagnostic-planned-cases.json.gz",
+      "raw_bytes": 12289,
+      "raw_sha256": "98ce26232bbbcb79bd780f7a85a557240333560fee83dc32492eae41b229b3f1",
+      "gzip_bytes": 754,
+      "gzip_sha256": "771902409d221458e4a33bb4b54aa258aecc0c6ddbe6cffe4e137c3812b0d881"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic-comparison.csv",
+      "archive_path": "raw/diagnostic-comparison.csv.gz",
+      "raw_bytes": 844,
+      "raw_sha256": "2062c9d26cb4d72da50e33911156bbfdb93bbb26e501e0f8dbd7cfe341da01aa",
+      "gzip_bytes": 428,
+      "gzip_sha256": "236aaf5f745172c6baf86e3ade72fe05930f90884babd1c1c1142090eb799417"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/diagnostic-comparison.json",
+      "archive_path": "raw/diagnostic-comparison.json.gz",
+      "raw_bytes": 32343,
+      "raw_sha256": "cfda16ba4d1977d22c1fbcb5fc5dffebbff1bdeb369cb159041c226fd105e1d1",
+      "gzip_bytes": 5190,
+      "gzip_sha256": "89a09b2795117c75f017173cfef4bae8834fd1ecacd28e81d1150d7092aa8859"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/launch.json",
+      "archive_path": "raw/launch.json.gz",
+      "raw_bytes": 992,
+      "raw_sha256": "a45ad0c96208cd764b1ea4741ce28bd952500c748d473a8b4431fb481b3ba713",
+      "gzip_bytes": 424,
+      "gzip_sha256": "f2b5c7c1911892555292fc36628f008287f660f7aeb50a4da760b6b73afec9d8"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/native12/all-offset-mvcc.inputs.after.json",
+      "archive_path": "raw/native12/all-offset-mvcc.inputs.after.json.gz",
+      "raw_bytes": 334527,
+      "raw_sha256": "7ba929b7f28f7c02f4c9edf2f3c5569706b9eadaf99bbefc383e0d056186e212",
+      "gzip_bytes": 129950,
+      "gzip_sha256": "0d918341e8c40bde740a35019cebfbe7290abb4dd687fad80ec2661128d68082"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/native12/all-offset-mvcc.inputs.before.json",
+      "archive_path": "raw/native12/all-offset-mvcc.inputs.before.json.gz",
+      "raw_bytes": 334527,
+      "raw_sha256": "7ba929b7f28f7c02f4c9edf2f3c5569706b9eadaf99bbefc383e0d056186e212",
+      "gzip_bytes": 129950,
+      "gzip_sha256": "0d918341e8c40bde740a35019cebfbe7290abb4dd687fad80ec2661128d68082"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/native12/all-offset.inputs.after.json",
+      "archive_path": "raw/native12/all-offset.inputs.after.json.gz",
+      "raw_bytes": 334527,
+      "raw_sha256": "7ba929b7f28f7c02f4c9edf2f3c5569706b9eadaf99bbefc383e0d056186e212",
+      "gzip_bytes": 129950,
+      "gzip_sha256": "0d918341e8c40bde740a35019cebfbe7290abb4dd687fad80ec2661128d68082"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/native12/all-offset.inputs.before.json",
+      "archive_path": "raw/native12/all-offset.inputs.before.json.gz",
+      "raw_bytes": 334527,
+      "raw_sha256": "7ba929b7f28f7c02f4c9edf2f3c5569706b9eadaf99bbefc383e0d056186e212",
+      "gzip_bytes": 129950,
+      "gzip_sha256": "0d918341e8c40bde740a35019cebfbe7290abb4dd687fad80ec2661128d68082"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/native12/all-table-mvcc.inputs.after.json",
+      "archive_path": "raw/native12/all-table-mvcc.inputs.after.json.gz",
+      "raw_bytes": 334527,
+      "raw_sha256": "7ba929b7f28f7c02f4c9edf2f3c5569706b9eadaf99bbefc383e0d056186e212",
+      "gzip_bytes": 129950,
+      "gzip_sha256": "0d918341e8c40bde740a35019cebfbe7290abb4dd687fad80ec2661128d68082"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/native12/all-table-mvcc.inputs.before.json",
+      "archive_path": "raw/native12/all-table-mvcc.inputs.before.json.gz",
+      "raw_bytes": 334527,
+      "raw_sha256": "7ba929b7f28f7c02f4c9edf2f3c5569706b9eadaf99bbefc383e0d056186e212",
+      "gzip_bytes": 129950,
+      "gzip_sha256": "0d918341e8c40bde740a35019cebfbe7290abb4dd687fad80ec2661128d68082"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/native12/all-table.inputs.after.json",
+      "archive_path": "raw/native12/all-table.inputs.after.json.gz",
+      "raw_bytes": 334527,
+      "raw_sha256": "7ba929b7f28f7c02f4c9edf2f3c5569706b9eadaf99bbefc383e0d056186e212",
+      "gzip_bytes": 129950,
+      "gzip_sha256": "0d918341e8c40bde740a35019cebfbe7290abb4dd687fad80ec2661128d68082"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/native12/all-table.inputs.before.json",
+      "archive_path": "raw/native12/all-table.inputs.before.json.gz",
+      "raw_bytes": 334527,
+      "raw_sha256": "7ba929b7f28f7c02f4c9edf2f3c5569706b9eadaf99bbefc383e0d056186e212",
+      "gzip_bytes": 129950,
+      "gzip_sha256": "0d918341e8c40bde740a35019cebfbe7290abb4dd687fad80ec2661128d68082"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/native12/inputs.json",
+      "archive_path": "raw/native12/inputs.json.gz",
+      "raw_bytes": 334527,
+      "raw_sha256": "7ba929b7f28f7c02f4c9edf2f3c5569706b9eadaf99bbefc383e0d056186e212",
+      "gzip_bytes": 129950,
+      "gzip_sha256": "0d918341e8c40bde740a35019cebfbe7290abb4dd687fad80ec2661128d68082"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/native12/logs/all-offset-mvcc.log",
+      "archive_path": "raw/native12/logs/all-offset-mvcc.log.gz",
+      "raw_bytes": 338500,
+      "raw_sha256": "1758d413701c82c3a06db5b07ef3fff4ef70a25aafcbbe8758278a707408e1be",
+      "gzip_bytes": 54834,
+      "gzip_sha256": "105483c6c86d9afe15d88c7801055640f76f0660ef0baf98fe2d912115ad1eba"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/native12/logs/all-offset.log",
+      "archive_path": "raw/native12/logs/all-offset.log.gz",
+      "raw_bytes": 321255,
+      "raw_sha256": "80d110401205d738d767a3cff8d3803acd9dabac2ee56a972a614494ff76904c",
+      "gzip_bytes": 51939,
+      "gzip_sha256": "0b6c2be8e68751d7a143e12d0c10a608a33825fb616bbe1895e36bdbbe08b063"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/native12/logs/all-table-mvcc.log",
+      "archive_path": "raw/native12/logs/all-table-mvcc.log.gz",
+      "raw_bytes": 321176,
+      "raw_sha256": "6c71e52bb16ac254c23d91f9427189c4810ceb1cedf17ca7fcef2f481fb9a273",
+      "gzip_bytes": 51898,
+      "gzip_sha256": "faf70c027c23e7ff3440995f140b3c870e60523b61dcec44f28e6b5f4ccace8e"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/native12/logs/all-table.log",
+      "archive_path": "raw/native12/logs/all-table.log.gz",
+      "raw_bytes": 303781,
+      "raw_sha256": "ebe82800d8e264c552b059adc8e36f8bd1a777077b7802db6ce1248b80dc0a27",
+      "gzip_bytes": 49120,
+      "gzip_sha256": "26a460db985c43fe48e19508d818f59f43aeca684ea63ed7e1bce7e5f994b2c2"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/native12/logs/moving-reference-mvcc.log",
+      "archive_path": "raw/native12/logs/moving-reference-mvcc.log.gz",
+      "raw_bytes": 343431,
+      "raw_sha256": "f8440be9499bc505f159bbea4100b45ad1007d43d05e652566b82f62a2300edc",
+      "gzip_bytes": 55737,
+      "gzip_sha256": "35b0ed9f2405140ecf90e96424c568cf0376fdb0211b91efd698ee93c17d312b"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/native12/logs/moving-reference.log",
+      "archive_path": "raw/native12/logs/moving-reference.log.gz",
+      "raw_bytes": 326587,
+      "raw_sha256": "1ed4adb0a4d2d682b10e282a9b5caddcaa94e012e1455e178a65020a7f06b19d",
+      "gzip_bytes": 52870,
+      "gzip_sha256": "fb136af4779a01e637d8e26f372ffb3d65f477d89c43a328c9097899405001e3"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/native12/logs/parallel-without-reference.log",
+      "archive_path": "raw/native12/logs/parallel-without-reference.log.gz",
+      "raw_bytes": 321255,
+      "raw_sha256": "5fa9ef7a8a0f52c48e41a5d65284aa10074f325b1109c09b0956a133fe4be96b",
+      "gzip_bytes": 51483,
+      "gzip_sha256": "28209e5875d051e8dd21484e97db6bf7cdd03d2e329a119a1129576b68020e9c"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/native12/logs/reference-offset-mvcc.log",
+      "archive_path": "raw/native12/logs/reference-offset-mvcc.log.gz",
+      "raw_bytes": 334424,
+      "raw_sha256": "b1a70a11f14ef2beafcd9093c0a911756e738b6238ad8c4e39979a93d8b0b952",
+      "gzip_bytes": 54131,
+      "gzip_sha256": "fcbdf08ab9c738236adc304ed08010d18ede6a54262b71fe5ef0dbff816b39f9"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/native12/logs/reference-offset.log",
+      "archive_path": "raw/native12/logs/reference-offset.log.gz",
+      "raw_bytes": 316861,
+      "raw_sha256": "b62f0ff36681c23c22469d41e8ecdf47d484de1273cca8dfadef8b099c1de7b0",
+      "gzip_bytes": 51076,
+      "gzip_sha256": "4c73eda7d638d7b25256f1d7190888acfe2b2f1a954a6c2b3fcfa0cecbe62213"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/native12/logs/reference-table-mvcc.log",
+      "archive_path": "raw/native12/logs/reference-table-mvcc.log.gz",
+      "raw_bytes": 316367,
+      "raw_sha256": "a7efa524073997c7e5acbfee58082c56ca7bb7d00bfb84c202005ef3c5516db7",
+      "gzip_bytes": 51207,
+      "gzip_sha256": "eacb26e60b3117d4993d737433f77e8afaedeee9458d32b6c8fc11921e464c27"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/native12/logs/reference-table.log",
+      "archive_path": "raw/native12/logs/reference-table.log.gz",
+      "raw_bytes": 299648,
+      "raw_sha256": "60e296fa013e89412d0ddf5c171bf97b0a9a4075bb01f0e21cae42d2308b81a8",
+      "gzip_bytes": 48394,
+      "gzip_sha256": "268f91fa0b833503a8c7347bfd75aaeee42d18f2f16838d4e5f85eb985363692"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/native12/logs/retained-without-reference.log",
+      "archive_path": "raw/native12/logs/retained-without-reference.log.gz",
+      "raw_bytes": 298617,
+      "raw_sha256": "19b9bf63dc9475fb56020379e70c731dbc942d97242f9a45b8958745446852c8",
+      "gzip_bytes": 48155,
+      "gzip_sha256": "3facc3afbc2702ef1a637b0d56737f5113545c6956dd7f2d5e618945ed213bb2"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/native12/moving-reference-mvcc.inputs.after.json",
+      "archive_path": "raw/native12/moving-reference-mvcc.inputs.after.json.gz",
+      "raw_bytes": 334527,
+      "raw_sha256": "7ba929b7f28f7c02f4c9edf2f3c5569706b9eadaf99bbefc383e0d056186e212",
+      "gzip_bytes": 129950,
+      "gzip_sha256": "0d918341e8c40bde740a35019cebfbe7290abb4dd687fad80ec2661128d68082"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/native12/moving-reference-mvcc.inputs.before.json",
+      "archive_path": "raw/native12/moving-reference-mvcc.inputs.before.json.gz",
+      "raw_bytes": 334527,
+      "raw_sha256": "7ba929b7f28f7c02f4c9edf2f3c5569706b9eadaf99bbefc383e0d056186e212",
+      "gzip_bytes": 129950,
+      "gzip_sha256": "0d918341e8c40bde740a35019cebfbe7290abb4dd687fad80ec2661128d68082"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/native12/moving-reference.inputs.after.json",
+      "archive_path": "raw/native12/moving-reference.inputs.after.json.gz",
+      "raw_bytes": 334527,
+      "raw_sha256": "7ba929b7f28f7c02f4c9edf2f3c5569706b9eadaf99bbefc383e0d056186e212",
+      "gzip_bytes": 129950,
+      "gzip_sha256": "0d918341e8c40bde740a35019cebfbe7290abb4dd687fad80ec2661128d68082"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/native12/moving-reference.inputs.before.json",
+      "archive_path": "raw/native12/moving-reference.inputs.before.json.gz",
+      "raw_bytes": 334527,
+      "raw_sha256": "7ba929b7f28f7c02f4c9edf2f3c5569706b9eadaf99bbefc383e0d056186e212",
+      "gzip_bytes": 129950,
+      "gzip_sha256": "0d918341e8c40bde740a35019cebfbe7290abb4dd687fad80ec2661128d68082"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/native12/parallel-without-reference.inputs.after.json",
+      "archive_path": "raw/native12/parallel-without-reference.inputs.after.json.gz",
+      "raw_bytes": 334527,
+      "raw_sha256": "7ba929b7f28f7c02f4c9edf2f3c5569706b9eadaf99bbefc383e0d056186e212",
+      "gzip_bytes": 129950,
+      "gzip_sha256": "0d918341e8c40bde740a35019cebfbe7290abb4dd687fad80ec2661128d68082"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/native12/parallel-without-reference.inputs.before.json",
+      "archive_path": "raw/native12/parallel-without-reference.inputs.before.json.gz",
+      "raw_bytes": 334527,
+      "raw_sha256": "7ba929b7f28f7c02f4c9edf2f3c5569706b9eadaf99bbefc383e0d056186e212",
+      "gzip_bytes": 129950,
+      "gzip_sha256": "0d918341e8c40bde740a35019cebfbe7290abb4dd687fad80ec2661128d68082"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/native12/reference-offset-mvcc.inputs.after.json",
+      "archive_path": "raw/native12/reference-offset-mvcc.inputs.after.json.gz",
+      "raw_bytes": 334527,
+      "raw_sha256": "7ba929b7f28f7c02f4c9edf2f3c5569706b9eadaf99bbefc383e0d056186e212",
+      "gzip_bytes": 129950,
+      "gzip_sha256": "0d918341e8c40bde740a35019cebfbe7290abb4dd687fad80ec2661128d68082"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/native12/reference-offset-mvcc.inputs.before.json",
+      "archive_path": "raw/native12/reference-offset-mvcc.inputs.before.json.gz",
+      "raw_bytes": 334527,
+      "raw_sha256": "7ba929b7f28f7c02f4c9edf2f3c5569706b9eadaf99bbefc383e0d056186e212",
+      "gzip_bytes": 129950,
+      "gzip_sha256": "0d918341e8c40bde740a35019cebfbe7290abb4dd687fad80ec2661128d68082"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/native12/reference-offset.inputs.after.json",
+      "archive_path": "raw/native12/reference-offset.inputs.after.json.gz",
+      "raw_bytes": 334527,
+      "raw_sha256": "7ba929b7f28f7c02f4c9edf2f3c5569706b9eadaf99bbefc383e0d056186e212",
+      "gzip_bytes": 129950,
+      "gzip_sha256": "0d918341e8c40bde740a35019cebfbe7290abb4dd687fad80ec2661128d68082"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/native12/reference-offset.inputs.before.json",
+      "archive_path": "raw/native12/reference-offset.inputs.before.json.gz",
+      "raw_bytes": 334527,
+      "raw_sha256": "7ba929b7f28f7c02f4c9edf2f3c5569706b9eadaf99bbefc383e0d056186e212",
+      "gzip_bytes": 129950,
+      "gzip_sha256": "0d918341e8c40bde740a35019cebfbe7290abb4dd687fad80ec2661128d68082"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/native12/reference-table-mvcc.inputs.after.json",
+      "archive_path": "raw/native12/reference-table-mvcc.inputs.after.json.gz",
+      "raw_bytes": 334527,
+      "raw_sha256": "7ba929b7f28f7c02f4c9edf2f3c5569706b9eadaf99bbefc383e0d056186e212",
+      "gzip_bytes": 129950,
+      "gzip_sha256": "0d918341e8c40bde740a35019cebfbe7290abb4dd687fad80ec2661128d68082"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/native12/reference-table-mvcc.inputs.before.json",
+      "archive_path": "raw/native12/reference-table-mvcc.inputs.before.json.gz",
+      "raw_bytes": 334527,
+      "raw_sha256": "7ba929b7f28f7c02f4c9edf2f3c5569706b9eadaf99bbefc383e0d056186e212",
+      "gzip_bytes": 129950,
+      "gzip_sha256": "0d918341e8c40bde740a35019cebfbe7290abb4dd687fad80ec2661128d68082"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/native12/reference-table.inputs.after.json",
+      "archive_path": "raw/native12/reference-table.inputs.after.json.gz",
+      "raw_bytes": 334527,
+      "raw_sha256": "7ba929b7f28f7c02f4c9edf2f3c5569706b9eadaf99bbefc383e0d056186e212",
+      "gzip_bytes": 129950,
+      "gzip_sha256": "0d918341e8c40bde740a35019cebfbe7290abb4dd687fad80ec2661128d68082"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/native12/reference-table.inputs.before.json",
+      "archive_path": "raw/native12/reference-table.inputs.before.json.gz",
+      "raw_bytes": 334527,
+      "raw_sha256": "7ba929b7f28f7c02f4c9edf2f3c5569706b9eadaf99bbefc383e0d056186e212",
+      "gzip_bytes": 129950,
+      "gzip_sha256": "0d918341e8c40bde740a35019cebfbe7290abb4dd687fad80ec2661128d68082"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/native12/report.json",
+      "archive_path": "raw/native12/report.json.gz",
+      "raw_bytes": 3719300,
+      "raw_sha256": "a90d2ff93c39262642209dcc2e0c213ab1b79192085d54eb6bb8ac3b4e78af87",
+      "gzip_bytes": 571309,
+      "gzip_sha256": "a62a7cbf042b1cd3bb54321fefce4dcb2c60db05505c88e407f3c62170ee521e"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/native12/retained-without-reference.inputs.after.json",
+      "archive_path": "raw/native12/retained-without-reference.inputs.after.json.gz",
+      "raw_bytes": 334527,
+      "raw_sha256": "7ba929b7f28f7c02f4c9edf2f3c5569706b9eadaf99bbefc383e0d056186e212",
+      "gzip_bytes": 129950,
+      "gzip_sha256": "0d918341e8c40bde740a35019cebfbe7290abb4dd687fad80ec2661128d68082"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/native12/retained-without-reference.inputs.before.json",
+      "archive_path": "raw/native12/retained-without-reference.inputs.before.json.gz",
+      "raw_bytes": 334527,
+      "raw_sha256": "7ba929b7f28f7c02f4c9edf2f3c5569706b9eadaf99bbefc383e0d056186e212",
+      "gzip_bytes": 129950,
+      "gzip_sha256": "0d918341e8c40bde740a35019cebfbe7290abb4dd687fad80ec2661128d68082"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/operator/early_gc_diagnostic.py",
+      "archive_path": "raw/operator/early_gc_diagnostic.py.gz",
+      "raw_bytes": 22011,
+      "raw_sha256": "075170b7bf1189817ea824ee18e25111db4a35ce13a9ee3863b10937a69a1c5d",
+      "gzip_bytes": 6767,
+      "gzip_sha256": "ab02ea57f3f55a5ac454095cf982f7451cacb84483ed2f76f75d6f3fe221b395"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/operator/preparation-receipt.json",
+      "archive_path": "raw/operator/preparation-receipt.json.gz",
+      "raw_bytes": 2714,
+      "raw_sha256": "d413c03a76d5310e1e940cda19d5dc04e7574d5d7aea024f26ca3d6f4c41741e",
+      "gzip_bytes": 801,
+      "gzip_sha256": "86639f765b48f8e95de345834ea1ac3d33808ddd3f1b67870a13997a642bf446"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/operator/pure-python-checks.log",
+      "archive_path": "raw/operator/pure-python-checks.log.gz",
+      "raw_bytes": 3604,
+      "raw_sha256": "d6dc4ec2c53825b8d046653f69b347d8d80541097a64df7cc2a0cf318881ffc2",
+      "gzip_bytes": 911,
+      "gzip_sha256": "b2366f9b8c14f3c9d3b6af8069de758752797f3d4afeb7fe360fc46e000ec502"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/operator/test_early_gc_diagnostic.py",
+      "archive_path": "raw/operator/test_early_gc_diagnostic.py.gz",
+      "raw_bytes": 19149,
+      "raw_sha256": "a2c7e876d7b11c505e81c82e74901f9b2e6df1da7ae278d42b45c464a581a152",
+      "gzip_bytes": 5157,
+      "gzip_sha256": "2a7a0e942dfe79155975492fdf399ca1c10061d596183324ead77248bc0a0cde"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/operator.stderr",
+      "archive_path": "raw/operator.stderr.gz",
+      "raw_bytes": 0,
+      "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "gzip_bytes": 20,
+      "gzip_sha256": "ac73670af3abed54ac6fb4695131f4099be9fbe39d6076c5d0264a6bbdae9d83"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/operator.stdout",
+      "archive_path": "raw/operator.stdout.gz",
+      "raw_bytes": 1269,
+      "raw_sha256": "1cd57d007332580a6855e248206858b9c1d40f5eb2e90ae2e283704649dc7466",
+      "gzip_bytes": 191,
+      "gzip_sha256": "c2c7f54ea6629199228f0f183cb5b8ee7e892b1ca0c3c40d6440489cb773e8fb"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/remote-identity.json",
+      "archive_path": "raw/remote-identity.json.gz",
+      "raw_bytes": 27026,
+      "raw_sha256": "07f753d6fb1925dd86ebb536a5ace322eb44a95c88af8a3664853009d39cea05",
+      "gzip_bytes": 4933,
+      "gzip_sha256": "ec0894488c3583df5092fb9577f3d869fd77539252b1a7e4a841b5bf17d32f0c"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/source-bundle/source-freeze.json",
+      "archive_path": "raw/source-bundle/source-freeze.json.gz",
+      "raw_bytes": 4071109,
+      "raw_sha256": "98c28de8506621b0254bd1ac90e4fea20b4701370d415341c322c68961e432f2",
+      "gzip_bytes": 1169711,
+      "gzip_sha256": "80cb04424f20d1f5d55bd226be8bf3191d305f76f559acbda45c53d57e654b1a"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/source-bundle/wasm_tools.files0",
+      "archive_path": "raw/source-bundle/wasm_tools.files0.gz",
+      "raw_bytes": 552591,
+      "raw_sha256": "cb9d6f2b6b5fa0cf237bbd46901efd162682cc2360f36d7ea36219eb154cdebb",
+      "gzip_bytes": 85783,
+      "gzip_sha256": "6e59dfd527d33d07b2c5b4ee9f114f9c2430f0954751f43bbb509b7dfcf0ba6a"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-guard-A-v1/source-bundle/wasmtime.files0",
+      "archive_path": "raw/source-bundle/wasmtime.files0.gz",
+      "raw_bytes": 1439699,
+      "raw_sha256": "15c359b2ca7e56f4a9b2a2c1cbe575c30933a4a0183527b527d2c086db681c70",
+      "gzip_bytes": 103047,
+      "gzip_sha256": "a804a91adc09902798efcf5ecc0e7394a26e0ee9ca727680f95283c37081acb4"
+    },
+    {
+      "source_path": "/tmp/wasmtime-capture-work-A-full12-v1-progress.log",
+      "archive_path": "raw/native12/original-progress.log.gz",
+      "raw_bytes": 1390,
+      "raw_sha256": "a6c77a71ab3e5665a6031cb4bba76f7e4b9b62cbe5b1750522bb29c4054edebb",
+      "gzip_bytes": 275,
+      "gzip_sha256": "53d3840c32004b5f02325eedb9993bc1a52e3083fa2975ac577d60d5ecd46ba1"
+    }
+  ]
+}
