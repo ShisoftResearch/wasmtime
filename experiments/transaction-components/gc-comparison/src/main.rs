@@ -851,7 +851,11 @@ mod timing_tests {
         let nonmoving = timing_details(&t, 130);
         assert_eq!(nonmoving["residuals_valid"], true);
         assert_eq!(
-            nonmoving["residuals"]["operation_outside_named_disjoint_work_ns"],
+            u128::from(
+                nonmoving["residuals"]["operation_outside_named_disjoint_work_ns"]
+                    .as_u64()
+                    .unwrap()
+            ),
             t[2] - t[3] - t[19]
         );
         assert_eq!(
