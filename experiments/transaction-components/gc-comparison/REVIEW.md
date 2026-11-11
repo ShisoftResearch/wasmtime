@@ -93,8 +93,10 @@ interval. Whole-process RUSAGE_SELF includes worker threads. RSS/HWM are explici
 lifetime/process observations that include setup, not GC-exclusive peaks.
 
 The root scalar bound and the positive i64 checksum arithmetic fit the admitted
-argument limits. Expected live identity count is N+1 for distinct and3 for alias;
-the array is included and the cleared churn objects are excluded. Fresh Store
+argument limits. The current reachable graph has N+1 identities for distinct and3 for alias;
+the array is included and cleared churn objects are unreachable. These graph
+counts are not generally exact interleaved GC marked_objects counts; see the
+conservative-mark follow-up below. Fresh Store
 reopen and repeat verification happen outside GC/transaction timing; they are
 not cold-device or power-loss tests. Logical payload/control/chunk-entry counters
 are not claimed to be physical Optane traffic. Fix1 does not invalidate summed
@@ -208,3 +210,71 @@ Only REVIEW.md changed in this follow-up; no driver/native edits, Cargo, builds
 or benchmark executions by this lane.
 
 Final source-review UTC: 2026-11-11T06:00:24.617656+00:00
+
+## Conservative interleaved offset marks: count-oracle correction
+
+Source diagnosis resolves the warmup marked-count mismatch without a native
+collector change. Native marked_objects reports completed-cycle durable marked
+identities (collector.report().discovered), not exact current reachable graph
+size. Retained F uses the union of completed E marks and all changed committed
+identity versions from its unfiltered current inventory.
+
+The exact source path is:
+
+* vm/libcalls.rs invokes state.close_direct_publication_graph for actual
+  single-version and MVCC offset commits.
+* state/direct_refs.rs::close_direct_publication_graph iterates
+  ObjectTable::persistent_object_ids(), not a reachable-only set, and republishes
+  all other persistent Struct/Array slots needed by its first immutable-edge
+  closure policy. It includes still-resident unreachable setup garbage.
+* object_table.rs::persistent_object_pending_publication_from_payload calls
+  bump_record_version before encoding that copy. Setting
+  copy.bumps_object_granule_version=false does NOT suppress the record-version
+  change; it avoids a logical object-granule version bump.
+* retained_view.rs::changed_record_versions selects every ID with a different
+  committed record version from E. retained_closing.rs capture uses that delta
+  from the unfiltered inventory, and AddDelta calls retain_completed on it.
+* paged.rs::retain_completed adds a previously unseen identity and increments
+  discovered, but does NOT increment for another alias/version of an already
+  marked ID. Repeated commits do not create one mark per physical version.
+  state.rs and retained_closing.rs export discovered as marked_objects.
+
+Parent observed alias128 offset Retained marked11 with42 during-cycle commits,
+and Parallel mutating also11; their quiescent runs returned3. This agrees with
+three reachable identities plus all eight setup garbage IDs being republished
+post-E and conservatively retained at F. It is not 'the whole inventory is
+always marked' and not '64 commits produce64 additional identities'. In this
+fixture a PostE publication can change all eight otherwise-unmarked resident
+versions; without such a commit the allowance need not be used.
+
+Current driver source GO: graph_live=before.node_count+1 remains exact for the
+logical graph; the report allowance is graph_live..graph_live+8 ONLY when offsets
+are compiled, interleave_transactions is true, and actual during-cycle commits
+are positive. All other cases still require exact graph_live. The timed increment
+allocates no objects; eight setup garbage objects are the only additional
+eligible identities. Counts below graph_live or above the fixture's known total
+remain errors. JSON records graph_live, observed excess and the upper bound.
+Exact value/index/link/cycle oracles remain before/after/reopen; count is not a
+replacement for those checks. wanted>0 alone is intentionally insufficient.
+
+The new exclusive precision check runs only for positive excess, after ALL
+reported GC/matched intervals, CPU/RSS/HWM snapshots, reopen configure/instance
+intervals and the first reopened graph verification. It uses Default (unbounded,
+noninterleaved), requires completion and exact graph_live marks, then verifies
+the graph again. Reopened completed authority has cleanup_done set, so this call
+starts a fresh capture/trace rather than simply returning the prior11 marks.
+An exclusive cycle has no PostE application change and can omit the eight dead
+IDs. This demonstrates restoration of the precise marked set and eligibility
+for common cleanup; it does NOT assert physical chunk/byte reclamation (live and
+dead records may share a chunk). The diagnostic wording about 'reclaim' must be
+read with that limit. Whole-process external elapsed/RUSAGE measurements spanning
+the whole binary would include the diagnostic; the driver's saved metric values
+do not. No native fix/model change was required: this corrects a benchmark oracle
+to the existing conservative protocol, not the collector's safety semantics.
+
+Astra independently checked the narrowed predicate, exact follow-up and native
+fresh-cycle route and returned source GO. No builds, Cargo or executions by
+either reviewer. Parent owns rebuilt-binary/diagnostic qualification and timing.
+
+Conservative-mark follow-up UTC: 2026-11-11T06:06:39.801769+00:00
+Current main SHA256 (matches build-inputs.json): `0d5a2fed9f7f5d6fbefd5b34d7ee4e4ef38d5947f31d903e18693935439a5fab`.

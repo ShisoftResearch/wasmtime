@@ -474,9 +474,16 @@ fn main() -> Result<()> {
     let process_after_matched = process()?;
     let final_expected = expected(&args, wanted);
     let after = verify(&mut store, &instance, &final_expected)?;
+    let graph_live = before.node_count as u64 + 1;
+    // With concurrent offset publications, F conservatively retains republished
+    // records. This workload allocates no objects during the timed interval:
+    // only its eight setup garbage identities can be retained in addition.
+    let conservative = cfg!(feature = "offsets") && config.interleave_transactions && during > 0;
+    let marked_upper = graph_live + if conservative { 8 } else { 0 };
     ensure!(
-        final_report.marked_objects == before.node_count as u64 + 1,
-        "unexpected live identity count"
+        (graph_live..=marked_upper).contains(&final_report.marked_objects),
+        "marked count {} outside fixture bounds {graph_live}..={marked_upper}",
+        final_report.marked_objects
     );
     drop(store);
     // A fresh Store/recovery, without claiming an OS-cache eviction or cold device.
@@ -496,6 +503,17 @@ fn main() -> Result<()> {
     let instantiate_ns = instantiate.elapsed().as_nanos();
     let recovery_and_instance_ns = start.elapsed().as_nanos();
     let reopened_check = verify(&mut reopened, &instance, &final_expected)?;
+    let precision_check = if final_report.marked_objects > graph_live {
+        let cleanup = reopened.transaction_persistent_gc(GcConfig::default())?;
+        ensure!(
+            cleanup.complete && cleanup.marked_objects == graph_live,
+            "exclusive follow-up did not reclaim conservative retained identities"
+        );
+        verify(&mut reopened, &instance, &final_expected)?;
+        Some(cleanup.marked_objects)
+    } else {
+        None
+    };
     let mut all_latencies = during_latencies.clone();
     all_latencies.extend_from_slice(&after_latencies);
     let transactions = json!({"requested_commits": wanted, "commits_argument": args.commits, "performed_commits": done,
@@ -504,7 +522,9 @@ fn main() -> Result<()> {
     let gc = json!({"wall_interval_ns": gc_finished.duration_since(matched_start).as_nanos(), "api_time_sum_ns": gc_api_ns,
         "max_public_call_ns": max_call_ns, "first_public_call_ns": first_call_ns, "calls": calls,
         "open_admission_returns": open_returns, "closed_admission_returns": calls - open_returns,
-        "application_unavailable_windows": windows, "marked_objects": final_report.marked_objects, "counters": totals});
+        "application_unavailable_windows": windows, "marked_objects": final_report.marked_objects, "graph_live_objects": graph_live,
+        "conservative_marked_excess": final_report.marked_objects - graph_live, "marked_fixture_upper": marked_upper,
+        "counters": totals});
     let processes = json!({"before_gc": process_before, "after_gc": process_after_gc, "after_all_transactions": process_after_matched,
         "gc_interval_cpu": cpu_delta(&process_before, &process_after_gc),
         "matched_interval_cpu": cpu_delta(&process_before, &process_after_matched),
@@ -522,7 +542,7 @@ fn main() -> Result<()> {
         "gc_plus_all_transactions_wall_ns": matched_ns, "transactions": transactions, "process": processes,
         "outputs": {"before": before, "after": after, "reopened": reopened_check, "expected_final": final_expected},
         "reopen": {"configure_ns": configure_ns, "instantiate_ns": instantiate_ns, "combined_ns": recovery_and_instance_ns,
-            "scope": "fresh Store; same precompiled Engine/Module; OS/device caches not evicted"},
+            "scope": "fresh Store; same precompiled Engine/Module; OS/device caches not evicted", "exclusive_precision_check_marked": precision_check},
         "storage_backend": "common FileBacked storage on caller-selected filesystem; fsdax when mounted there; not raw DaxPmem",
         "source_preparation_counter_coverage": if args.collector == "parallel" { "unavailable: worker preparation totals are not exported; zero is not zero reads" } else { "native adapter preparation accounting" },
         "counter_scope": "reported payload/control/record counters; no device-traffic or persistence-latency attribution"})

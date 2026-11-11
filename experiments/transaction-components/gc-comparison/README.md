@@ -68,12 +68,26 @@ N node references, a null persistent garbage root, and a live node cycle.
 
 Both must close the cycle back to the root. Checks cover scalar, array checksum,
 cycle checksum, actual bounded cycle length, root-alias count, and cycle closure
-before GC, after all matched commits, and after reopening. Expected marked
+before GC, after all matched commits, and after reopening. Distinct graphs also
+check each indexed node's value and predecessor reference plus root.next; array
+permutations cannot pass merely by preserving checksums. Exact graph-live
 identities are live node count+1 for the array. Setup identically performs eight
 root rewrites to 84, each publishing a new garbage node, then clears the garbage
 root. This generates old versions and eight durable dead identities before GC;
 reported rewrite/allocation counts describe requested setup operations, not
 measured physical record counts. Setup, compilation, and validation are untimed.
+
+Marked identities are not always the exact graph-live count. Interleaved direct
+offsets conservatively mark republished current records at F. A mutating fixture
+can retain its eight setup garbage identities: require marks in graph-live through
+graph-live+8 ONLY for offsets/interleaving with actual admitted commits. All other
+cases require the exact count. No object is allocated during the measured commit
+loop. Record the marked excess explicitly. If excess exists, an additional full
+exclusive GC AFTER the timed reopen must return the exact graph-live count and
+pass all graph checks again. That precision check is outside every reported GC,
+transaction and reopen time. Warmup caught the original exact-count assumption;
+its rejected outputs and diagnostics are preserved separately from measurements.
+
 
 Natural scheduling uses slice_bytes=4096 and slice_work=128 for all collectors.
 Reference uses max_slices=None/interleave=false; retained and parallel use
