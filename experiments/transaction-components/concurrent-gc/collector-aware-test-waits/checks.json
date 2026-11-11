@@ -1,0 +1,231 @@
+[
+  {
+    "name": "SafeRetainedReturned",
+    "module": "WaitHarness.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeRetainedOuter",
+    "module": "WaitHarness.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeRetainedPressure",
+    "module": "WaitHarness.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeRetainedPinned",
+    "module": "WaitHarness.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeRetainedDirect",
+    "module": "WaitHarness.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeRetainedAutomaticFirst",
+    "module": "CrashObserver.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeRetainedAutomaticReused",
+    "module": "CrashObserver.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeRetainedBeforeSealFirst",
+    "module": "CrashObserver.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeRetainedBeforeSealReused",
+    "module": "CrashObserver.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeRetainedAfterSealFirst",
+    "module": "CrashObserver.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeRetainedAfterSealReused",
+    "module": "CrashObserver.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeParallelReturned",
+    "module": "WaitHarness.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeParallelOuter",
+    "module": "WaitHarness.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeParallelPressure",
+    "module": "WaitHarness.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeParallelPinned",
+    "module": "WaitHarness.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeParallelDirect",
+    "module": "WaitHarness.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeParallelAutomaticFirst",
+    "module": "CrashObserver.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeParallelAutomaticReused",
+    "module": "CrashObserver.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeParallelBeforeSealFirst",
+    "module": "CrashObserver.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeParallelBeforeSealReused",
+    "module": "CrashObserver.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeParallelAfterSealFirst",
+    "module": "CrashObserver.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "SafeParallelAfterSealReused",
+    "module": "CrashObserver.tla",
+    "expect": "pass"
+  },
+  {
+    "name": "FaultImmediate",
+    "module": "WaitHarness.tla",
+    "expect": "violation",
+    "invariant": "HarnessPassed"
+  },
+  {
+    "name": "FaultQuota",
+    "module": "WaitHarness.tla",
+    "expect": "violation",
+    "invariant": "HarnessPassed"
+  },
+  {
+    "name": "FaultNested",
+    "module": "WaitHarness.tla",
+    "expect": "violation",
+    "invariant": "OuterOnly"
+  },
+  {
+    "name": "FaultExportOrder",
+    "module": "WaitHarness.tla",
+    "expect": "violation",
+    "invariant": "ExportBeforeScheduling"
+  },
+  {
+    "name": "FaultPressureGuest",
+    "module": "WaitHarness.tla",
+    "expect": "violation",
+    "invariant": "PressureBeforeGuest"
+  },
+  {
+    "name": "FaultPinnedRetire",
+    "module": "WaitHarness.tla",
+    "expect": "violation",
+    "invariant": "PinnedPhysical"
+  },
+  {
+    "name": "FaultLostRoot",
+    "module": "WaitHarness.tla",
+    "expect": "violation",
+    "invariant": "ReferenceLifetime"
+  },
+  {
+    "name": "FaultProductiveSleep",
+    "module": "WaitHarness.tla",
+    "expect": "violation",
+    "invariant": "WaitPolicy"
+  },
+  {
+    "name": "WitnessAsyncReturn",
+    "module": "WaitHarness.tla",
+    "expect": "violation",
+    "invariant": "WitnessAsyncReturn"
+  },
+  {
+    "name": "WitnessFairWait",
+    "module": "WaitHarness.tla",
+    "expect": "violation",
+    "invariant": "WitnessFairWait"
+  },
+  {
+    "name": "WitnessPinned",
+    "module": "WaitHarness.tla",
+    "expect": "violation",
+    "invariant": "WitnessPinned"
+  },
+  {
+    "name": "WitnessPressureHold",
+    "module": "WaitHarness.tla",
+    "expect": "violation",
+    "invariant": "WitnessPressureHold"
+  },
+  {
+    "name": "FaultNoLP",
+    "module": "CrashObserver.tla",
+    "expect": "violation",
+    "invariant": "ActualAutomaticCut"
+  },
+  {
+    "name": "FaultNoReadback",
+    "module": "CrashObserver.tla",
+    "expect": "violation",
+    "invariant": "ActualAutomaticCut"
+  },
+  {
+    "name": "FaultWrongEpoch",
+    "module": "CrashObserver.tla",
+    "expect": "violation",
+    "invariant": "ActualAutomaticCut"
+  },
+  {
+    "name": "FaultRetainedObserverLiveness",
+    "module": "CrashObserver.tla",
+    "expect": "temporal"
+  },
+  {
+    "name": "WitnessSeal",
+    "module": "CrashObserver.tla",
+    "expect": "violation",
+    "invariant": "WitnessSeal"
+  },
+  {
+    "name": "WitnessBefore",
+    "module": "CrashObserver.tla",
+    "expect": "violation",
+    "invariant": "WitnessBefore"
+  },
+  {
+    "name": "WitnessAfter",
+    "module": "CrashObserver.tla",
+    "expect": "violation",
+    "invariant": "WitnessAfter"
+  },
+  {
+    "name": "WitnessRetainedMiss",
+    "module": "CrashObserver.tla",
+    "expect": "violation",
+    "invariant": "WitnessRetainedMiss"
+  }
+]

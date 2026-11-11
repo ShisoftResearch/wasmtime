@@ -10,8 +10,8 @@ const SLICES: &str = "WASMTIME_AUTOMATIC_GC_CRASH_SLICES";
 fn crash_engine_module() -> Result<(Engine, Module)> {
     let (engine, _) = engine_module()?;
     // Extend the shared fixture without changing its write/read semantics. A
-    // long persistent array makes an unfinished mark checkpoint observable at
-    // both one- and eight-slice scheduling budgets. Its slots alias the root.
+    // long persistent array exercises retained mark checkpoints and the
+    // parallel completed-E checkpoint before F. Its slots alias the root.
     let graph = GRAPH
         .trim_end()
         .strip_suffix(')')
@@ -47,7 +47,7 @@ fn schedule(slices: u64) -> TransactionPersistentGcSchedule {
     // With the default 16K buffered-work threshold this 4096-slot graph need
     // not publish again until mark completion. Its initial manifest can be
     // committed by pre-call maintenance and hidden in last_report by the same
-    // call's post-call invocation. Force genuine mid-array checkpoints, without
+    // call's post-call invocation. Keep checkpoint publication frequent without
     // treating a previous epoch or uncommitted dirty progress as a crash target.
     config.gc.slice_bytes = 256;
     config.gc.slice_work = 8;
@@ -105,51 +105,55 @@ fn automatic_gc_crash_child() -> Result<()> {
     retry(&mut store, |s| write.call(s, expected))?;
 
     let mut observed_publications = 0u64;
-    for attempt in 0..100_000 {
-        let status = store.transaction_persistent_gc_status();
-        ensure!(
-            status.last_error.is_none(),
-            "automatic maintenance error: {status:?}"
-        );
-        if let Some(report) = &status.last_report {
-            if report.durable_batches > 0 {
-                observed_publications += 1;
-                if observed_publications <= 8 {
-                    eprintln!(
-                        "automatic_gc_crash_publication round={round} attempt={attempt} epoch={} batches={} phase={} complete={}",
-                        report.epoch, report.durable_batches, status.phase, report.complete
-                    );
+    let mut attempt = 0u64;
+    wait_for_automatic_gc(
+        &format!("automatic durable checkpoint, round {round}"),
+        || {
+            // Inspect the initial state and every advancing attempt. retry() would
+            // hide intermediate checkpoint states before guest admission.
+            if attempt > 0 {
+                match value.call(&mut store, ()) {
+                    Ok(actual) => assert_eq!(actual, expected),
+                    Err(error) => ensure!(
+                        error.is::<TransactionPersistentGcBackpressure>(),
+                        "{error:#}"
+                    ),
                 }
             }
-            if report.durable_batches > 0
-                && !report.complete
-                && matches!(status.phase, "mark" | "capture")
-                && has_committed_manifest(&store, report.epoch)?
-            {
-                println!(
-                    "automatic_gc_crash_checkpoint round={round} value={expected} slices={slices} attempt={attempt} epoch={} batches={} phase={} completed_cycles={}",
-                    report.epoch, report.durable_batches, status.phase, status.completed_cycles
-                );
-                std::io::stdout().flush()?;
-                // Deliberately bypass Store/Engine/mapping destructors. This
-                // tests process restart from acknowledged disk state, not
-                // interrupted device writes or arbitrary power failure.
-                std::process::exit(73);
+            let status = store.transaction_persistent_gc_status();
+            ensure!(
+                status.last_error.is_none(),
+                "automatic maintenance error: {status:?}"
+            );
+            if let Some(report) = &status.last_report {
+                if report.durable_batches > 0 {
+                    observed_publications += 1;
+                    if observed_publications <= 8 {
+                        eprintln!(
+                            "automatic_gc_crash_publication round={round} attempt={attempt} epoch={} batches={} phase={} complete={}",
+                            report.epoch, report.durable_batches, status.phase, report.complete
+                        );
+                    }
+                }
+                if report.durable_batches > 0
+                    && !report.complete
+                    && matches!(status.phase, "mark" | "seal")
+                    && has_committed_manifest(&store, report.epoch)?
+                {
+                    println!(
+                        "automatic_gc_crash_checkpoint round={round} value={expected} slices={slices} attempt={attempt} epoch={} batches={} phase={} completed_cycles={}",
+                        report.epoch, report.durable_batches, status.phase, status.completed_cycles
+                    );
+                    std::io::stdout().flush()?;
+                    // Deliberately bypass Store/Engine/mapping destructors. This
+                    // tests process restart from acknowledged disk state, not
+                    // interrupted device writes or arbitrary power failure.
+                    std::process::exit(73);
+                }
             }
-        }
-        // Inspect every attempt: retry() would hide intermediate checkpoint
-        // states while it pumps exclusive maintenance before guest admission.
-        match value.call(&mut store, ()) {
-            Ok(actual) => assert_eq!(actual, expected),
-            Err(error) => ensure!(
-                error.is::<TransactionPersistentGcBackpressure>(),
-                "{error:#}"
-            ),
-        }
-    }
-    bail!(
-        "no automatic durable mark checkpoint after committed round {round}; observed_publications={observed_publications}, final_status={:?}",
-        store.transaction_persistent_gc_status()
+            attempt += 1;
+            Ok((status, None::<()>))
+        },
     )
 }
 
@@ -203,7 +207,7 @@ fn automatic_gc_repeated_process_exit_recovers_checkpoints_and_latest_aliases() 
     store.set_transaction_persistent_gc_schedule(Some(drain))?;
     let instance = retry(&mut store, |s| Instance::new(s, &module, &[]))?;
     let value = instance.get_typed_func::<(), i32>(&mut store, "value")?;
-    for _ in 0..100_000 {
+    let status = wait_for_automatic_gc("automatic crash recovery drain", || {
         match value.call(&mut store, ()) {
             Ok(actual) => assert_eq!(actual, 502),
             Err(error) => ensure!(
@@ -216,11 +220,9 @@ fn automatic_gc_repeated_process_exit_recovers_checkpoints_and_latest_aliases() 
             status.last_error.is_none(),
             "automatic recovery failed: {status:?}"
         );
-        if status.completed_cycles > 0 {
-            break;
-        }
-    }
-    let status = store.transaction_persistent_gc_status();
+        let done = (status.completed_cycles > 0).then(|| status.clone());
+        Ok((status, done))
+    })?;
     assert!(
         status.completed_cycles > 0 && status.transactions_allowed,
         "{status:?}"

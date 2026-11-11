@@ -1,0 +1,70 @@
+{
+  "date": "2026-11-10",
+  "agent": "Codex",
+  "initial_inspected_head": "55a5d87df53d1705f6a71b5560c3e41bf5587c68",
+  "head_at_handoff": "4d561fab4188ac5440123abf4bf229e643534e42",
+  "user_reported_baseline_reproduction": "c94e; not rerun by this task",
+  "source_sha256": {
+    "crates/wasmtime/src/runtime/store/transaction_gc_schedule.rs": "8ee69a51242484a85bafc355951a0f27f60c83d3e390b304fdc4802337504433",
+    "crates/wasmtime/src/runtime/store/transaction_gc_schedule/tests.rs": "68d85e1c0f4427d7c750447048d846fd963a5951991f9729508fd82522983b8f",
+    "crates/wasmtime/src/runtime/store/transaction_gc_schedule/tests/crash.rs": "a28dcd752e64715d618735c0b5714c5ff3270dcfed6533ecaa2412e0aec12eb8",
+    "crates/wasmtime/src/runtime/transaction/direct_gc.rs": "355f07c4ae2d8c40772636cbbc743d79ef1c1249c2ab5956fd014bc19287f7c8",
+    "crates/wasmtime/src/runtime/transaction/state/parallel_snapshot.rs": "723f3d0bd2c152c7fd9ea4c2357b324f0bd389c2b2cb06ca2893c4d24b18bf1c",
+    "crates/wasmtime/src/runtime/transaction/state.rs": "f737619d5ee6b2d3f82fe5a620d8e0a099b45e823b4f0f33207041974784839d",
+    "crates/wasmtime/src/runtime/transaction/components.rs": "523bfecd4de2b5dbf31dc2e0888a7db748c7ec59f30a11469728bd8cd00d6bb4"
+  },
+  "logs": {
+    "/tmp/parallel-opt-step6-matrix-parallel-only-table.log": {
+      "sha256": "57d31466695c2431fa3e9536e79d4d05d55f89c50b5820bf2a4b0635ab6baf99",
+      "failure_lines": [
+        "test runtime::store::transaction_gc_schedule::tests::automatic_gc_pressure_refuses_before_guest_and_configuration_can_relieve_it ... FAILED",
+        "test runtime::store::transaction_gc_schedule::tests::automatic_gc_pinned_source_defers_reclamation_then_completes ... FAILED",
+        "test runtime::store::transaction_gc_schedule::tests::automatic_gc_runs_only_after_outer_reentrant_call_returns ... FAILED",
+        "test runtime::store::transaction_gc_schedule::tests::automatic_gc_returns_typed_and_untyped_references_before_collecting ... FAILED",
+        "test runtime::store::transaction_gc_schedule::tests::crash::automatic_gc_repeated_process_exit_recovers_checkpoints_and_latest_aliases ... FAILED",
+        "test runtime::store::transaction_gc_schedule::tests::crash::automatic_gc_crash_child ... FAILED"
+      ]
+    },
+    "/tmp/parallel-opt-step6-matrix-parallel-only-offset.log": {
+      "sha256": "dee52039f5c0840fa3b52dc1baa4bb921d10115faa0df519644f04677509a262",
+      "failure_lines": [
+        "test runtime::store::transaction_gc_schedule::tests::automatic_gc_pressure_refuses_before_guest_and_configuration_can_relieve_it ... FAILED",
+        "test runtime::store::transaction_gc_schedule::tests::automatic_gc_pinned_source_defers_reclamation_then_completes ... FAILED",
+        "test runtime::store::transaction_gc_schedule::tests::automatic_gc_runs_only_after_outer_reentrant_call_returns ... FAILED",
+        "test runtime::store::transaction_gc_schedule::tests::automatic_gc_returns_typed_and_untyped_references_before_collecting ... FAILED",
+        "test runtime::transaction::direct_gc::tests::direct_gc_crash_checkpoint_child ... FAILED",
+        "test runtime::transaction::direct_gc::tests::direct_gc_crash_before_after_first_and_reused_seals ... FAILED",
+        "test runtime::store::transaction_gc_schedule::tests::crash::automatic_gc_repeated_process_exit_recovers_checkpoints_and_latest_aliases ... FAILED",
+        "test runtime::store::transaction_gc_schedule::tests::crash::automatic_gc_crash_child ... FAILED"
+      ]
+    },
+    "/tmp/parallel-opt-final-compat-parallel-only-table.log": {
+      "sha256": "3e114e262e3143f6d83acc1db82ce809de2289da11e091f82f97cebad6697e1f",
+      "failure_lines": [
+        "test runtime::store::transaction_gc_schedule::tests::automatic_gc_pinned_source_defers_reclamation_then_completes ... FAILED",
+        "test runtime::store::transaction_gc_schedule::tests::automatic_gc_pressure_refuses_before_guest_and_configuration_can_relieve_it ... FAILED",
+        "test runtime::store::transaction_gc_schedule::tests::automatic_gc_runs_only_after_outer_reentrant_call_returns ... FAILED",
+        "test runtime::store::transaction_gc_schedule::tests::automatic_gc_returns_typed_and_untyped_references_before_collecting ... FAILED",
+        "test runtime::store::transaction_gc_schedule::tests::crash::automatic_gc_repeated_process_exit_recovers_checkpoints_and_latest_aliases ... FAILED",
+        "test runtime::store::transaction_gc_schedule::tests::crash::automatic_gc_crash_child ... FAILED"
+      ]
+    },
+    "/tmp/parallel-opt-final-compat-parallel-only-offset.log": {
+      "sha256": "5315ad157957f3ff9449ac2604d55fcb0e9729c1471b4049f27b05aeac1c54f9",
+      "failure_lines": [
+        "test runtime::store::transaction_gc_schedule::tests::automatic_gc_pressure_refuses_before_guest_and_configuration_can_relieve_it ... FAILED",
+        "test runtime::store::transaction_gc_schedule::tests::automatic_gc_pinned_source_defers_reclamation_then_completes ... FAILED",
+        "test runtime::store::transaction_gc_schedule::tests::automatic_gc_runs_only_after_outer_reentrant_call_returns ... FAILED",
+        "test runtime::store::transaction_gc_schedule::tests::automatic_gc_returns_typed_and_untyped_references_before_collecting ... FAILED",
+        "test runtime::transaction::direct_gc::tests::direct_gc_in_place_sources_children_and_dead_chunks_survive_repeated_checkpoints ... FAILED",
+        "test runtime::transaction::direct_gc::tests::direct_gc_crash_before_after_first_and_reused_seals ... FAILED",
+        "test runtime::transaction::direct_gc::tests::direct_gc_interleaving_preserves_e_and_retires_old_physical_copies ... FAILED",
+        "test runtime::store::transaction_gc_schedule::tests::crash::automatic_gc_repeated_process_exit_recovers_checkpoints_and_latest_aliases ... FAILED",
+        "test runtime::store::transaction_gc_schedule::tests::crash::automatic_gc_crash_child ... FAILED"
+      ]
+    }
+  },
+  "native_edits": false,
+  "cargo_runs": false,
+  "platform": "Linux Shisoft-DEV 7.0.0-30-generic #30-Ubuntu SMP PREEMPT_DYNAMIC Fri Jul 31 18:22:54 UTC 2026 x86_64 GNU/Linux"
+}

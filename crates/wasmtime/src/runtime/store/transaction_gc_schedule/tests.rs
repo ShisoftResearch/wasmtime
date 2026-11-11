@@ -1,5 +1,6 @@
 use super::*;
-use crate::{Config, Engine, Instance, Module, RootScope, TransactionAnyRef, Val};
+use crate::{AsContext, Config, Engine, Instance, Module, RootScope, TransactionAnyRef, Val};
+use std::time::Duration;
 
 mod crash;
 
@@ -44,17 +45,46 @@ fn configured() -> TransactionPersistentGcSchedule {
         ..Default::default()
     }
 }
-fn retry<R>(store: &mut Store<()>, mut call: impl FnMut(&mut Store<()>) -> Result<R>) -> Result<R> {
-    for _ in 0..100_000 {
-        match call(store) {
-            Err(error) if error.is::<TransactionPersistentGcBackpressure>() => {}
-            other => return other,
+// Asynchronous markers finish independently of the host slice limit. Each
+// observer keeps its semantic assertions and returns Some only at its own cut.
+fn wait_for_automatic_gc<R>(
+    label: &str,
+    mut observe: impl FnMut() -> Result<(TransactionPersistentGcStatus, Option<R>)>,
+) -> Result<R> {
+    let started = Instant::now();
+    let mut polls = 0u64;
+    let mut maintenance = None;
+    loop {
+        let (status, result) = observe()?;
+        polls += 1;
+        if let Some(result) = result {
+            return Ok(result);
         }
+        ensure!(
+            started.elapsed() < Duration::from_secs(60),
+            "{label} timed out after {:?}, polls={polls}, last_status={status:?}",
+            started.elapsed()
+        );
+        if maintenance != Some(status.maintenance_calls)
+            && status
+                .last_report
+                .as_ref()
+                .is_some_and(|report| !report.complete && report.slices == 0)
+        {
+            std::thread::yield_now();
+        }
+        maintenance = Some(status.maintenance_calls);
     }
-    bail!(
-        "automatic maintenance never admitted guest: {:?}",
-        store.transaction_persistent_gc_status()
-    )
+}
+
+fn retry<R>(store: &mut Store<()>, mut call: impl FnMut(&mut Store<()>) -> Result<R>) -> Result<R> {
+    wait_for_automatic_gc("automatic guest admission", || {
+        let result = match call(store) {
+            Err(error) if error.is::<TransactionPersistentGcBackpressure>() => None,
+            other => Some(other?),
+        };
+        Ok((store.transaction_persistent_gc_status(), result))
+    })
 }
 fn seed(
     engine: &Engine,
@@ -103,14 +133,15 @@ fn exercise_sustained_calls(interval: u64) -> Result<()> {
     assert_eq!(retry(&mut store, |s| value.call(s, ()))?, 106);
     // Compare policies at the same completed-cycle boundary, rather than
     // rewarding one for leaving its final collection pending after the workload.
-    for _ in 0..10_000 {
-        if store.transaction_persistent_gc_status().phase == "idle" {
-            break;
+    let status = wait_for_automatic_gc("sustained-call idle drain", || {
+        let mut status = store.transaction_persistent_gc_status();
+        if status.phase != "idle" {
+            status = store.poll_transaction_persistent_gc()?;
         }
-        let status = store.poll_transaction_persistent_gc()?;
         ensure!(status.last_error.is_none(), "{status:?}");
-    }
-    let status = store.transaction_persistent_gc_status();
+        let done = (status.phase == "idle").then(|| status.clone());
+        Ok((status, done))
+    })?;
     assert_eq!(status.phase, "idle");
     assert!(
         writes_during_mark > 0,
@@ -181,12 +212,31 @@ fn automatic_gc_returns_typed_and_untyped_references_before_collecting() -> Resu
             take.call(&mut scope, &[], &mut results)?;
             TransactionAnyRef::from_val(results[0].clone()).context("missing untyped child")?
         };
-        assert_eq!(
-            instance
-                .get_typed_func::<Option<TransactionAnyRef>, i32>(&mut scope, "read")?
-                .call(&mut scope, Some(reference))?,
-            42
-        );
+        let read = instance.get_typed_func::<Option<TransactionAnyRef>, i32>(&mut scope, "read")?;
+        wait_for_automatic_gc("returned reference survives completed cycles", || {
+            let completed_before = scope
+                .as_context()
+                .0
+                .transaction_gc_status()
+                .completed_cycles;
+            let returned = match read.call(&mut scope, Some(reference)) {
+                Ok(value) => {
+                    assert_eq!(value, 42);
+                    true
+                }
+                Err(error) => {
+                    ensure!(
+                        error.is::<TransactionPersistentGcBackpressure>(),
+                        "{error:#}"
+                    );
+                    false
+                }
+            };
+            let status = scope.as_context().0.transaction_gc_status();
+            ensure!(status.last_error.is_none(), "{status:?}");
+            let done = (returned && completed_before >= 2).then_some(());
+            Ok((status, done))
+        })?;
         drop(scope);
         assert!(store.transaction_persistent_gc_status().completed_cycles >= 2);
     }
@@ -210,8 +260,17 @@ fn automatic_gc_pressure_refuses_before_guest_and_configuration_can_relieve_it()
         "{error:#}"
     );
     let status = store.transaction_persistent_gc_status();
-    assert!(status.pressure && status.application_calls == 0 && status.completed_cycles == 1);
+    assert!(status.pressure && status.application_calls == 0);
     assert!(status.sampled_blocks >= 256 && !status.space.is_empty());
+    let status = wait_for_automatic_gc("pressure cycle reaches hold before guest entry", || {
+        let status = store.poll_transaction_persistent_gc()?;
+        ensure!(status.last_error.is_none(), "{status:?}");
+        assert!(status.pressure);
+        assert_eq!(status.application_calls, 0);
+        assert!(status.completed_cycles <= 1, "{status:?}");
+        let done = (status.completed_cycles == 1 && status.pressure_hold).then(|| status.clone());
+        Ok((status, done))
+    })?;
     assert!(status.pressure_hold);
     let calls = status.maintenance_calls;
     for _ in 0..config.pressure_check_calls + 1 {
@@ -266,8 +325,7 @@ fn automatic_gc_postcall_error_preserves_result_and_is_observable_retryable() ->
         1,
         MappingIoFaultTiming::After,
     );
-    let mut observed = false;
-    for _ in 0..10_000 {
+    wait_for_automatic_gc("post-call maintenance fault", || {
         let returned_success = match value.call(&mut store, ()) {
             Ok(v) => {
                 assert_eq!(v, 10);
@@ -281,21 +339,17 @@ fn automatic_gc_postcall_error_preserves_result_and_is_observable_retryable() ->
                 false
             }
         };
-        if store
-            .transaction_persistent_gc_status()
-            .last_error
-            .is_some()
-        {
+        let status = store.transaction_persistent_gc_status();
+        let observed = status.last_error.is_some();
+        if observed {
             assert!(
                 returned_success,
                 "fixture must fail maintenance AFTER the successful application call"
             );
-            observed = true;
-            break;
         }
-    }
+        Ok((status, observed.then_some(())))
+    })?;
     drop(fault);
-    assert!(observed, "no maintenance I/O fault observed");
     assert_eq!(retry(&mut store, |s| value.call(s, ()))?, 10);
     assert!(
         store
@@ -308,7 +362,7 @@ fn automatic_gc_postcall_error_preserves_result_and_is_observable_retryable() ->
 
 #[test]
 fn automatic_gc_runs_only_after_outer_reentrant_call_returns() -> Result<()> {
-    use crate::{AsContext, Caller, Func};
+    use crate::{Caller, Func};
     use core::sync::atomic::{AtomicU64, Ordering};
     let directory = tempfile::tempdir()?;
     let (engine, _) = engine_module()?;
@@ -353,7 +407,20 @@ fn automatic_gc_runs_only_after_outer_reentrant_call_returns() -> Result<()> {
         .get_typed_func::<(), ()>(&mut store, "outer")?
         .call(&mut store, ())?;
     assert_eq!(observed.load(Ordering::Relaxed), 0);
-    assert_eq!(store.transaction_persistent_gc_status().completed_cycles, 1);
+    let status = store.transaction_persistent_gc_status();
+    assert_eq!(status.application_calls, 1);
+    assert!(
+        status.maintenance_calls > 0,
+        "outer return did not schedule GC"
+    );
+    wait_for_automatic_gc("outer return completes its scheduled cycle", || {
+        let status = store.poll_transaction_persistent_gc()?;
+        ensure!(status.last_error.is_none(), "{status:?}");
+        assert_eq!(status.application_calls, 1);
+        assert!(status.completed_cycles <= 1, "{status:?}");
+        let done = (status.completed_cycles == 1).then_some(());
+        Ok((status, done))
+    })?;
     Ok(())
 }
 
@@ -396,17 +463,17 @@ fn automatic_gc_idle_poll_drains_explicit_request_without_guest_calls() -> Resul
     config.interval_calls = 0;
     store.set_transaction_persistent_gc_schedule(Some(config))?;
     store.request_transaction_persistent_gc()?;
-    for _ in 0..100_000 {
+    wait_for_automatic_gc("idle explicit-request completion", || {
         let status = store.poll_transaction_persistent_gc()?;
         assert_eq!(status.application_calls, 0);
         assert!(status.last_error.is_none(), "{status:?}");
         if status.completed_cycles == 1 {
             assert!(status.transactions_allowed);
             assert_eq!(status.phase, "idle");
-            return Ok(());
         }
-    }
-    bail!("idle polling did not finish cycle")
+        let done = (status.completed_cycles == 1).then_some(());
+        Ok((status, done))
+    })
 }
 
 #[test]
@@ -474,7 +541,7 @@ fn automatic_gc_pinned_source_defers_reclamation_then_completes() -> Result<()> 
     store.set_transaction_persistent_gc_schedule(Some(config))?;
     store.request_transaction_persistent_gc()?;
     let mut held_in_reclaim = 0;
-    for _ in 0..128 {
+    wait_for_automatic_gc("pinned source reaches physical maintenance", || {
         let status = store.poll_transaction_persistent_gc()?;
         ensure!(status.last_error.is_none(), "{status:?}");
         assert_eq!(
@@ -484,10 +551,9 @@ fn automatic_gc_pinned_source_defers_reclamation_then_completes() -> Result<()> 
         if status.phase == "reclaim" {
             held_in_reclaim += 1;
         }
-        if held_in_reclaim == 3 {
-            break;
-        }
-    }
+        let done = (held_in_reclaim == 3).then_some(());
+        Ok((status, done))
+    })?;
     assert_eq!(
         held_in_reclaim, 3,
         "did not reach pinned physical maintenance"
@@ -499,22 +565,24 @@ fn automatic_gc_pinned_source_defers_reclamation_then_completes() -> Result<()> 
         Ok(())
     })?;
     drop(lease);
-    for _ in 0..1000 {
-        if store.poll_transaction_persistent_gc()?.completed_cycles == 1 {
-            let value = instance.get_typed_func::<(), i32>(&mut store, "value")?;
-            assert_eq!(value.call(&mut store, ())?, expected);
-            if cfg!(feature = "transaction-address-offset") {
-                reader.with_region_view(key.region, |view| {
-                    let meta = view.block_meta(key.chunk)?;
-                    assert!(
-                        !meta.is_active_or_sealed()? || meta.generation != key.generation,
-                        "released source was never reclaimed"
-                    );
-                    Ok(())
-                })?;
-            }
-            return Ok(());
-        }
+    wait_for_automatic_gc("released source completes reclamation", || {
+        let status = store.poll_transaction_persistent_gc()?;
+        ensure!(status.last_error.is_none(), "{status:?}");
+        assert!(status.completed_cycles <= 1, "{status:?}");
+        let done = (status.completed_cycles == 1).then_some(());
+        Ok((status, done))
+    })?;
+    let value = instance.get_typed_func::<(), i32>(&mut store, "value")?;
+    assert_eq!(value.call(&mut store, ())?, expected);
+    if cfg!(feature = "transaction-address-offset") {
+        reader.with_region_view(key.region, |view| {
+            let meta = view.block_meta(key.chunk)?;
+            assert!(
+                !meta.is_active_or_sealed()? || meta.generation != key.generation,
+                "released source was never reclaimed"
+            );
+            Ok(())
+        })?;
     }
-    bail!("collection did not finish after source unpinned")
+    Ok(())
 }

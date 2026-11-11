@@ -479,3 +479,95 @@ batch becomes consumed after success or failure, with a fresh owner required
 for retry. The implementation has one raw-reservation path, one group publisher,
 and the existing general replay validator. The rejected worker-receipt and
 cross-poll-retirement variants live in the research evidence.
+
+## Step 15 · Qualify asynchronous completion and crash observation
+
+The parallel-only matrix exposed tests that expected completion after one
+bounded host call or a fixed number of polls. Parallel marking can still be
+running at either point. The automatic crash observer also rejected the
+parallel collector's genuine completed-E checkpoint at the `seal` phase.
+Astra modeled completion, returned roots, pressure, pins, nested calls and
+durable checkpoint observation before the test edits. All 42 expected TLC
+outcomes matched, including counterexamples for premature completion and the
+old crash observer. [Diagnosis, model and implementation](collector-aware-test-waits/README.md)
+
+Two shared test helpers now wait for each test's semantic boundary, retain
+bounded collection calls, yield on pending zero-slice work, and fail with
+diagnostics after 60 seconds. Returned references remain rooted across
+completed cycles. Pressure still refuses guest entry. Pinned physical sources
+remain protected until release. Crash targets require the exact epoch,
+committed manifest, page readback and unfinished cycle. Direct-offset crash
+tests preserve all first/reused before/after-seal predicates.
+
+### Final native verification
+
+The matrix uses filtered transactional GC tests, four test threads, locked
+offline dependencies and fresh ext4/NVMe temporary stores. Existing ignored
+benchmarks and subprocess entry points keep their annotations. Parent crash
+tests explicitly launch their children.
+
+| Build profile | Passed | Failed | Ignored |
+| --- | ---: | ---: | ---: |
+| Both collectors, table | 47 | 0 | 4 |
+| Both collectors, offsets | 46 | 0 | 4 |
+| Both collectors, table, MVCC | 47 | 0 | 4 |
+| Both collectors, offsets, MVCC | 46 | 0 | 4 |
+| Retained, table | 43 | 0 | 2 |
+| Retained, moving offsets | 52 | 0 | 5 |
+| Retained, moving offsets, MVCC | 52 | 0 | 5 |
+| Parallel-only, table | 47 | 0 | 3 |
+| Parallel-only, offsets | 46 | 0 | 4 |
+
+These are 426 passing test executions across nine builds. A further 76-test
+storage and recovery selection passed after correcting the root fixture
+described in Step 14. It covers full raw-copy, small-batch, control-capture,
+retained-cut and nonobject-metadata test families. Production `cargo check`
+passed with both collectors plus offsets/MVCC, parallel-only offsets, and
+transactions without a persistent collector. Formatting and diff checks
+passed. [Exact commands, source hashes and compressed logs](optimization-verification/RESULTS.json)
+
+## Research conclusion for this optimization pass
+
+The strongest measured implementation retains the existing shared component
+contracts. The trace closes over the captured E graph and fresh F graph, then
+publishes durable liveness before reclaiming authorized storage. The retained
+collector and parallel collector share the validated publication and
+reclamation machinery.
+
+| Debug benchmark | Initial final pause (ms) | Current final pause (ms) |
+| --- | ---: | ---: |
+| Table, alias | 342.4 | 185.2 |
+| Table, distinct | 3303.2 | 676.9 |
+| Offsets, alias | 105.5 | 105.3 |
+| Offsets, distinct | 1841.3 | 1117.8 |
+
+These are three-trial medians on one ext4/NVMe host. The distinct table result
+is about 4.9 times faster than the initial measured collector. Deterministic
+reductions in reads, reservations and synchronization requests support the
+timing results. The offset alias workload shows essentially unchanged timing.
+The Step 13 offset-alias sample was higher than the surrounding trials while
+builds were active. That sample provides subphase attribution and is excluded
+from the end-to-end speedup comparison.
+
+Each retained optimization follows a measured source of repeated work. Cached
+mark leaves and completed-E handoff remove durable mark rereads. Semantic
+readback, same-call inventory borrowing and fresh suffix observations remove
+duplicate scans under their exact authority. Small-copy reservations and
+Linux range windows reduce durable synchronization requests. The model suite
+checks invalid authority, stale evidence, damaged copies and interrupted
+publication before the corresponding runtime changes.
+
+Read-only control-transition batching was measured and removed because it
+failed to improve end-to-end pauses consistently. The sealed-source worker
+receipt remains a modeled experiment because F materialization accounts for
+about 9 ms in the distinct fixture. Cross-poll retirement caching requires
+an enforced mutation restriction before its evidence can remain valid.
+Those outcomes explain the current stopping point.
+
+Finalization still holds exclusive transaction admission. Parallel offsets
+currently reclaim in place. Moving offsets use the retained collector's
+separately selected strategy. Small-batch close can validate up to 32 proof
+descriptors synchronously, and a large-copy step can synchronize a 32 KiB
+window. The measurements establish neither a hard maximum pause nor physical
+power-loss behavior. Process-exit recovery, injected I/O failures and finite
+TLA+ models provide the recorded correctness evidence.

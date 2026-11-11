@@ -71,8 +71,10 @@ mod tests {
     use crate::runtime::vm::retained::RetainedObjectCut;
     use crate::{
         AsContextMut, Config, Engine, Instance, Module, Store, TransactionPersistentGcConfig,
+        TransactionPersistentGcReport,
     };
     use std::collections::{BTreeMap, BTreeSet};
+    use std::time::{Duration, Instant};
 
     const GRAPH: &str = r#"(module
       (rec (type $N (tstruct (field $v (mut i32)) (field $next (mut (tref null $N))))))
@@ -120,8 +122,31 @@ mod tests {
             .map(|s| s.copies().map(|w| *w.certificate()).collect())
             .unwrap_or_default())
     }
+    fn wait_for_direct_gc(
+        label: &str,
+        mut observe: impl FnMut() -> Result<(TransactionPersistentGcReport, bool)>,
+    ) -> Result<TransactionPersistentGcReport> {
+        let started = Instant::now();
+        let mut polls = 0u64;
+        loop {
+            let (report, done) = observe()?;
+            polls += 1;
+            if done {
+                return Ok(report);
+            }
+            ensure!(
+                started.elapsed() < Duration::from_secs(60),
+                "{label} timed out after {:?}, polls={polls}, last_report={report:?}",
+                started.elapsed()
+            );
+            if !report.complete && report.slices == 0 {
+                std::thread::yield_now();
+            }
+        }
+    }
+
     fn collect(store: &mut Store<()>) -> Result<()> {
-        for _ in 0..2000 {
+        wait_for_direct_gc("direct in-place collection", || {
             // Qualify the common in-place witness phase independently of
             // whether the outer Store API selects subsequent moving compaction.
             let r = store
@@ -132,11 +157,10 @@ mod tests {
                     ..Default::default()
                 })?;
             assert_eq!((r.copied_objects, r.copied_bytes), (0, 0));
-            if r.complete {
-                return Ok(());
-            }
-        }
-        bail!("direct GC did not complete")
+            let done = r.complete;
+            Ok((r, done))
+        })?;
+        Ok(())
     }
 
     // Use a fresh graph at the closing boundary and walk it independently of
@@ -232,16 +256,12 @@ mod tests {
             max_slices: Some(1),
             ..Default::default()
         };
-        let mut opened = false;
-        for _ in 0..2000 {
+        wait_for_direct_gc("offset tracing admits an application call", || {
             let report = store.transaction_persistent_gc(config)?;
             assert!(!report.complete);
-            if report.transactions_allowed {
-                opened = true;
-                break;
-            }
-        }
-        assert!(opened, "offset tracing never admitted an application call");
+            let done = report.transactions_allowed;
+            Ok((report, done))
+        })?;
         #[cfg(feature = "transaction-gc-offset-moving")]
         {
             let error = store.transaction_persistent_gc_relocate().unwrap_err();
@@ -485,11 +505,11 @@ mod tests {
             .durable_log
             .log_entries_for_test(crate::runtime::vm::block_region::GC_CARRIER_STREAM)
             .len();
-        for _ in 0..10000 {
+        wait_for_direct_gc(&format!("direct checkpoint crash boundary {mode}"), || {
             // Observe the same shared in-place phase as collect() above.
             // The optional outer moving strategy bootstraps its first control
             // seal synchronously before tracing, outside these slice cuts.
-            store
+            let report = store
                 .as_context_mut()
                 .0
                 .collect_persistent_transaction_objects_in_place(TransactionPersistentGcConfig {
@@ -512,11 +532,11 @@ mod tests {
                 if mode.starts_with("before") {
                     assert_eq!(certificates(&store)?, before);
                 }
-                std::process::exit(0); // No Store, runtime or mapping destructors.
             }
             initial_carriers = initial_carriers.min(carriers);
-        }
-        bail!("checkpoint crash boundary not reached")
+            Ok((report, cut))
+        })?;
+        std::process::exit(0); // No Store, runtime or mapping destructors.
     }
 
     #[test]
