@@ -971,6 +971,7 @@ fn gc_copy_abandoned_increment_requires_rebuild_before_restart() {
     assert!(captured_certificates(&log).is_empty());
 }
 
+#[cfg(not(feature = "transaction-address-offset"))]
 #[test]
 fn gc_small_copy_batch_requires_every_readback_before_finishing_tail() -> Result<()> {
     let directory = tempfile::tempdir()?;
@@ -998,9 +999,11 @@ fn gc_small_copy_batch_requires_every_readback_before_finishing_tail() -> Result
     };
     assert!(format!("{error:#}").contains("checksum mismatch"));
     drop(batch);
-    let mut retry = GcSmallCopyBatch::new(sources.clone(), buffer)?;
+    let mut retry = GcSmallCopyBatch::new(sources.clone(), buffer.clone())?;
     assert!(log.gc_small_copy_step(&mut retry, 56).is_err());
     log.refresh_after_gc_failure()?;
+    assert!(log.gc_small_copy_step(&mut retry, 56).is_err());
+    let mut retry = GcSmallCopyBatch::new(sources.clone(), buffer)?;
     let finished = (0..32)
         .find_map(|_| {
             let progress = log.gc_small_copy_step(&mut retry, 56).unwrap();
@@ -1028,11 +1031,9 @@ fn gc_small_copy_batch_requires_every_readback_before_finishing_tail() -> Result
     let recovered = log
         .recover_region_snapshot()?
         .context("missing recovered region")?;
-    for (winner, source) in recovered
-        .materialize_reachable_objects_with_roots(&[1, 2])?
-        .iter()
-        .zip(sources)
-    {
+    let winners = recovered.materialize_reachable_objects_with_roots(&[1, 2])?;
+    assert_eq!(winners.len(), sources.len());
+    for (winner, source) in winners.iter().zip(sources) {
         assert_eq!(winner.object_id, source.object);
         assert_eq!(
             (winner.data_block, winner.data_offset),
@@ -1040,5 +1041,60 @@ fn gc_small_copy_batch_requires_every_readback_before_finishing_tail() -> Result
         );
     }
     assert!(captured_certificates(&log).is_empty());
+    Ok(())
+}
+
+#[cfg(not(feature = "transaction-address-offset"))]
+#[test]
+fn gc_small_copy_batch_failed_finish_cannot_reserve_again() -> Result<()> {
+    use crate::runtime::vm::block_region::{
+        MappingIoFaultKind, MappingIoFaultTiming, inject_mapping_io_fault, io_measurement,
+    };
+    for timing in [MappingIoFaultTiming::Before, MappingIoFaultTiming::After] {
+        let directory = tempfile::tempdir()?;
+        let path = directory.path().join("small-copy-finish");
+        let mut log = TxDurableLog::create_file_backed(&path, 64)?;
+        layout(&mut log);
+        let location = publish_object(&mut log, 1, 1);
+        let source = log.describe_gc_object_source(location)?;
+        let mut buffer = Vec::new();
+        log.buffer_small_gc_copy(&validated(&log, source)?, &mut buffer)?;
+        let mut batch = GcSmallCopyBatch::new(vec![source], buffer)?;
+        log.gc_small_copy_step(&mut batch, 4096)?;
+        log.gc_small_copy_step(&mut batch, 4096)?;
+        let reader = log.gc_page_reader()?;
+        let key = reader.with_region_view(0, |view| {
+            let mapped = view
+                .mapped_region_source()
+                .context("missing test mapping")?;
+            Ok(mapped.storage_coordination_key_for_range(0, 0)?.unwrap().0)
+        })?;
+        let fault = inject_mapping_io_fault(key, MappingIoFaultKind::Flush, 1, timing);
+        let error = loop {
+            match log.gc_small_copy_step(&mut batch, 4096) {
+                Ok(progress) => assert!(progress.completed.is_none()),
+                Err(error) => break error,
+            }
+        };
+        assert!(format!("{error:#}").contains("injected actual mapping Flush"));
+        drop(fault);
+        {
+            let _run = io_measurement::begin();
+            assert!(log.gc_small_copy_step(&mut batch, 4096).is_err());
+            let io = io_measurement::snapshot();
+            assert_eq!(io.write_attempted_calls, 0);
+            assert_eq!(io.flush_attempted_calls, 0);
+        }
+        drop(batch);
+        log.refresh_after_gc_failure()?;
+        let recovered = log.recover_region_snapshot()?.unwrap();
+        let winners = recovered.materialize_reachable_objects_with_roots(&[1])?;
+        assert_eq!(winners.len(), 1);
+        assert_eq!(
+            (winners[0].data_block, winners[0].data_offset),
+            (source.block, source.offset)
+        );
+        assert!(captured_certificates(&log).is_empty());
+    }
     Ok(())
 }

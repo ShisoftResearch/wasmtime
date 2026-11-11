@@ -12,6 +12,7 @@ pub(crate) struct GcSmallCopyBatch {
     written: usize,
     validation: Option<GcObjectValidation>,
     verified: Vec<GcValidatedObject>,
+    poisoned: bool,
 }
 
 #[derive(Default)]
@@ -55,6 +56,7 @@ impl GcSmallCopyBatch {
             written: 0,
             validation: None,
             verified: Vec::new(),
+            poisoned: false,
         })
     }
 
@@ -63,6 +65,19 @@ impl GcSmallCopyBatch {
     }
 
     fn step<R: DurableRegionStorage>(
+        &mut self,
+        log: &mut DurableRegionLog<R>,
+        bytes: usize,
+    ) -> Result<GcSmallCopyProgress> {
+        ensure!(!self.poisoned, "raw copy batch requires restart");
+        let result = self.step_inner(log, bytes);
+        if result.is_err() {
+            self.poisoned = true;
+        }
+        result
+    }
+
+    fn step_inner<R: DurableRegionStorage>(
         &mut self,
         log: &mut DurableRegionLog<R>,
         bytes: usize,
@@ -173,6 +188,7 @@ impl GcSmallCopyBatch {
             completed.push((proof, source));
         }
         self.records.clear();
+        self.poisoned = true;
         Ok(GcSmallCopyProgress {
             bytes: 0,
             completed: Some(completed),
