@@ -1,0 +1,355 @@
+warning: methods `translate_transaction_ttable_read_range`, `translate_transaction_ttable_write_range`, and `translate_transaction_ttable_range` are never used
+    --> crates/cranelift/src/func_environ.rs:7024:8
+     |
+2769 | impl FuncEnvironment<'_> {
+     | ------------------------ methods in this implementation
+...
+7024 |     fn translate_transaction_ttable_read_range(
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+7040 |     fn translate_transaction_ttable_write_range(
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+7056 |     fn translate_transaction_ttable_range(
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `wasmtime-internal-cranelift` (lib) generated 1 warning
+   Compiling wasmtime v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/crates/wasmtime)
+warning: unused import: `vec`
+ --> crates/wasmtime/src/runtime/transaction/durable_gc/paged/validation_tests.rs:4:36
+  |
+4 | use alloc::{collections::BTreeMap, vec};
+  |                                    ^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `visibility::MvccVisibility`
+  --> crates/wasmtime/src/runtime/transaction/mvcc/mod.rs:13:16
+   |
+13 | pub(crate) use visibility::MvccVisibility;
+   |                ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `alloc::collections::BTreeMap`
+  --> crates/wasmtime/src/runtime/transaction/object_heap.rs:10:5
+   |
+10 | use alloc::collections::BTreeMap;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `ControlRetirementReport`
+  --> crates/wasmtime/src/runtime/transaction/persist.rs:62:55
+   |
+62 |     ControlRetirementCursor, ControlRetirementExtent, ControlRetirementReport,
+   |                                                       ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `recovered_install::PreparedRecoveredRuntimeInstall`
+  --> crates/wasmtime/src/runtime/transaction/region_runtime.rs:11:16
+   |
+11 | pub(crate) use recovered_install::PreparedRecoveredRuntimeInstall;
+   |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `ActivatedRecovery`
+ --> crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs:9:5
+  |
+9 |     ActivatedRecovery, ControlRegionRecoveryInput, ProtectedUncoveredLps, SelectedCopyMetadata,
+  |     ^^^^^^^^^^^^^^^^^
+
+warning: unused import: `MappingIoFaultGuard`
+  --> crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs:17:5
+   |
+17 |     MappingIoFaultGuard, MappingIoFaultKind, MappingIoFaultTiming, inject_mapping_io_fault,
+   |     ^^^^^^^^^^^^^^^^^^^
+
+warning: unused imports: `PendingControlRecovery` and `PendingRecoveryAdoption`
+  --> crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs:26:5
+   |
+26 |     PendingControlRecovery, PendingRecoveryAdoption, PreparationExclusion, PreparedControlInstall,
+   |     ^^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `crate::runtime::transaction::durable_gc::page_store::GcPageStore`
+ --> crates/wasmtime/src/runtime/transaction/persist/control_linear/tests/pgc_tests.rs:5:5
+  |
+5 | use crate::runtime::transaction::durable_gc::page_store::GcPageStore;
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: variable does not need to be mutable
+    --> crates/wasmtime/src/runtime/store/gc.rs:1245:13
+     |
+1245 |         let mut report = self.collect_persistent_transaction_objects_in_place(config)?;
+     |             ----^^^^^^
+     |             |
+     |             help: remove this `mut`
+     |
+     = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: unreachable pattern
+   --> crates/wasmtime/src/runtime/transaction/durable_gc_interruption_measurement_tests.rs:329:13
+    |
+329 |             _ => bail!("unexpected object kind"),
+    |             ^ no value can reach this
+    |
+note: multiple earlier patterns match some of the same values
+   --> crates/wasmtime/src/runtime/transaction/durable_gc_interruption_measurement_tests.rs:329:13
+    |
+318 |             ObjectPayload::Struct(fields) => {
+    |             ----------------------------- matches some of the same values
+...
+328 |             ObjectPayload::Array(slots) => arrays.push((id.object_index, slots)),
+    |             --------------------------- matches some of the same values
+329 |             _ => bail!("unexpected object kind"),
+    |             ^ collectively making this unreachable
+    = note: `#[warn(unreachable_patterns)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+   --> crates/wasmtime/src/runtime/transaction/persist/control_linear/tests/pgc_tests.rs:187:13
+    |
+187 |         let mut reader = GcPageReader::from_region_view(&native.view())?;
+    |             ----^^^^^^
+    |             |
+    |             help: remove this `mut`
+
+warning: variable does not need to be mutable
+   --> crates/wasmtime/src/runtime/transaction/persist.rs:438:13
+    |
+438 |         let mut region =
+    |             ----^^^^^^
+    |             |
+    |             help: remove this `mut`
+
+warning: variable does not need to be mutable
+   --> crates/wasmtime/src/runtime/transaction/state/control_capture/pipeline_tests.rs:460:9
+    |
+460 |     let mut reopened =
+    |         ----^^^^^^^^
+    |         |
+    |         help: remove this `mut`
+
+warning: variable does not need to be mutable
+   --> crates/wasmtime/src/runtime/transaction/state/control_capture/reuse_tests.rs:249:9
+    |
+249 |     let mut reopened =
+    |         ----^^^^^^^^
+    |         |
+    |         help: remove this `mut`
+
+warning: variable does not need to be mutable
+   --> crates/wasmtime/src/runtime/transaction/state/control_capture/forget_tests.rs:205:9
+    |
+205 |     let mut reopened =
+    |         ----^^^^^^^^
+    |         |
+    |         help: remove this `mut`
+
+warning: variable does not need to be mutable
+   --> crates/wasmtime/src/runtime/transaction/state/control_capture/space_tests.rs:293:9
+    |
+293 |     let mut cold_objects = install(&mut reopened, &runtime)?;
+    |         ----^^^^^^^^^^^^
+    |         |
+    |         help: remove this `mut`
+
+warning: variable does not need to be mutable
+    --> crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/control_reservation.rs:936:21
+     |
+ 936 |                 let mut state = self.streams.get(&claim.stream).copied().unwrap_or_default();
+     |                     ----^^^^^
+     |                     |
+     |                     help: remove this `mut`
+...
+1106 | reserved_native_io!(FileBackedMemoryBlockRegion);
+     | ------------------------------------------------ in this macro invocation
+     |
+     = note: this warning originates in the macro `reserved_native_io` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: variable does not need to be mutable
+    --> crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/control_reservation.rs:936:21
+     |
+ 936 |                 let mut state = self.streams.get(&claim.stream).copied().unwrap_or_default();
+     |                     ----^^^^^
+     |                     |
+     |                     help: remove this `mut`
+...
+1107 | reserved_native_io!(DaxPmemBlockRegion);
+     | --------------------------------------- in this macro invocation
+     |
+     = note: this warning originates in the macro `reserved_native_io` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: variable does not need to be mutable
+    --> crates/wasmtime/src/runtime/vm/libcalls.rs:1773:13
+     |
+1773 |         let mut root_delta = state.staged_persistent_root_delta(&*object_table)?;
+     |             ----^^^^^^^^^^
+     |             |
+     |             help: remove this `mut`
+
+warning: unused variable: `state`
+    --> crates/wasmtime/src/runtime/vm/libcalls.rs:5554:24
+     |
+5554 |     let (durable_refs, state, object_table) =
+     |                        ^^^^^ help: if this is intentional, prefix it with an underscore: `_state`
+     |
+     = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: method `transaction_root_slot` is never used
+   --> crates/wasmtime/src/runtime/externals/global.rs:402:26
+    |
+ 66 | impl Global {
+    | ----------- method in this implementation
+...
+402 |     pub(crate) unsafe fn transaction_root_slot(
+    |                          ^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: method `transaction_root_slots` is never used
+   --> crates/wasmtime/src/runtime/externals/table.rs:348:26
+    |
+ 65 | impl Table {
+    | ---------- method in this implementation
+...
+348 |     pub(crate) unsafe fn transaction_root_slots(
+    |                          ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `transaction_durable_refs_and_object_table_mut` is never used
+    --> crates/wasmtime/src/runtime/store.rs:2451:19
+     |
+2040 | impl StoreOpaque {
+     | ---------------- method in this implementation
+...
+2451 |     pub(crate) fn transaction_durable_refs_and_object_table_mut(
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `transaction_native_gc_root_count_for_test` is never used
+    --> crates/wasmtime/src/runtime/store/gc.rs:1122:19
+     |
+ 326 | impl StoreOpaque {
+     | ---------------- method in this implementation
+...
+1122 |     pub(super) fn transaction_native_gc_root_count_for_test(&mut self) -> usize {
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `transaction_element_root_slots` is never used
+   --> crates/wasmtime/src/runtime/vm/instance.rs:493:26
+    |
+167 | impl Instance {
+    | ------------- method in this implementation
+...
+493 |     pub(crate) unsafe fn transaction_element_root_slots(
+    |                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `wasmtime` (lib test) generated 26 warnings (run `cargo fix --lib -p wasmtime --tests` to apply 19 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 23.62s
+     Running unittests src/lib.rs (/home/shisoft/.cache/wasmtime-other-component-modules/target/debug/build/wasmtime/063d360a7bfb08d7/out/wasmtime-063d360a7bfb08d7)
+
+running 107 tests
+test runtime::store::transaction_gc_schedule::pressure_tests::automatic_gc_default_interleaves_both_addressing_modes ... ok
+test runtime::store::transaction_gc_schedule::pressure_tests::automatic_gc_pressure_initial_batches_defer_without_inventing_capacity ... ok
+test runtime::store::transaction_gc_schedule::pressure_tests::automatic_gc_pressure_failed_batch_discards_partial_observation ... ok
+test runtime::store::transaction_gc_schedule::pressure_tests::automatic_gc_pressure_hold_waits_for_complete_unchanged_observation ... ok
+test runtime::store::transaction_gc_schedule::pressure_tests::automatic_gc_pressure_initial_headroom_witness_admits_without_partial_geometry ... ok
+test runtime::store::transaction_gc_schedule::pressure_tests::automatic_gc_pressure_rolling_sample_progresses_across_gc_ticks ... ok
+test runtime::store::transaction_gc_schedule::tests::automatic_gc_idle_poll_drains_explicit_request_without_guest_calls ... ok
+test runtime::store::transaction_gc_schedule::pressure_tests::automatic_gc_pressure_large_postcollection_refresh_prevents_repeated_collection ... ok
+test runtime::store::transaction_gc_schedule::tests::automatic_gc_pinned_source_defers_reclamation_then_completes ... ok
+test runtime::store::transaction_gc_schedule::tests::automatic_gc_rejects_unbounded_budget_and_requires_checked_storage ... ok
+test runtime::store::transaction_gc_schedule::tests::automatic_gc_pressure_refuses_before_guest_and_configuration_can_relieve_it ... ok
+test runtime::store::transaction_gc_schedule::tests::automatic_gc_postcall_error_preserves_result_and_is_observable_retryable ... ok
+test runtime::store::transaction_gc_schedule::tests::automatic_gc_runs_only_after_outer_reentrant_call_returns ... ok
+test runtime::store::transaction_gc_schedule::tests::crash::automatic_gc_crash_child ... ignored, subprocess helper; requires test-scoped crash directory/round/budget
+test runtime::store::transaction_gc_schedule::pressure_tests::automatic_gc_pressure_rolling_batches_finish_during_guest_mutation ... ok
+test runtime::store::transaction_gc_schedule::tests::automatic_gc_returns_typed_and_untyped_references_before_collecting ... ok
+test runtime::transaction::components::tests::embedding::configured_file_store_reopens_and_collects_with_same_values ... ok
+test runtime::transaction::components::tests::embedding::open_never_creates_and_zero_capacity_never_writes ... ok
+test runtime::transaction::components::tests::embedding::retained_graph_interleaving_matches_selected_addressing ... ok
+test runtime::transaction::components::tests::embedding::incompatible_profiles_fail_before_files_and_leave_store_retryable ... ok
+test runtime::transaction::components::tests::file_storage_requires_a_compiled_compatible_collector ... ok
+test runtime::transaction::components::tests::requirements_reject_other_builds_without_silent_substitution ... ok
+test runtime::transaction::components::tests::volatile_storage_does_not_claim_durable_maintenance ... ok
+test runtime::transaction::components::tests::embedding::volatile_profile_keeps_normal_module_support_and_rejects_late_setup ... ok
+test runtime::transaction::durable_gc::paged::tests::completed_mark_read_session_reuses_a_leaf_and_keeps_sparse_order ... ok
+test runtime::transaction::durable_gc_integration_tests::durable_gc_public_prepublication_capture_restarts_after_reopen ... ok
+test runtime::transaction::durable_gc_integration_tests::durable_gc_public_repeated_process_exit_resumes_committed_batches ... ok
+test runtime::transaction::durable_gc_integration_tests::interleaved::baseline::closing_preparation::interleaved_gc_closing_preparation_readers_preserve_publication_stamp ... ok
+test runtime::transaction::durable_gc_integration_tests::interleaved::baseline::closing_preparation::interleaved_gc_closing_preparation_reopens_after_late_commit ... ok
+test runtime::transaction::durable_gc_integration_tests::interleaved::baseline::optimization::parallel_gc_optimization_baseline ... ignored, file-backed parallel GC optimization baseline
+test runtime::transaction::durable_gc_integration_tests::interleaved::baseline::parallel_gc_latency_comparison ... ignored, manual object-table parallel versus retained latency comparison
+test runtime::transaction::durable_gc_integration_tests::interleaved::baseline::root_inventory::interleaved_gc_reuses_frozen_root_inventories ... ok
+test runtime::store::transaction_gc_schedule::tests::crash::automatic_gc_repeated_process_exit_recovers_checkpoints_and_latest_aliases ... ok
+test runtime::transaction::durable_gc_integration_tests::interleaved::baseline::closing_preparation::interleaved_gc_closing_preparation_retries_late_writes_then_finishes ... ok
+test runtime::transaction::durable_gc_integration_tests::interleaved::baseline::trace_admission::interleaved_gc_private_f_preparation_preserves_history_until_handoff ... ok
+test runtime::transaction::durable_gc_integration_tests::interleaved::baseline::trace_admission::interleaved_gc_trace_admission_preserves_history_until_full_f_admission ... ok
+test runtime::transaction::durable_gc_integration_tests::interleaved::interleaved_gc_commits_abort_promotion_identity_and_eventual_reclamation ... ok
+test runtime::transaction::durable_gc_integration_tests::interleaved::interleaved_gc_crash_child ... ignored
+test runtime::transaction::durable_gc_integration_tests::interleaved::interleaved_gc_crash_before_final_seal_rebuilds_union ... ok
+test runtime::transaction::durable_gc_integration_tests::interleaved::interleaved_gc_host_handoff_and_durable_mode_survive_root_removal ... ok
+test runtime::transaction::durable_gc_integration_tests::interleaved::interleaved_gc_final_manifest_ack_loss_replays_before_user_admission ... ok
+test runtime::transaction::durable_gc_integration_tests::interleaved::interleaved_gc_crash_after_final_seal_preserves_latest_values ... ok
+test runtime::transaction::durable_gc_integration_tests::interleaved::interleaved_gc_repeated_crash_rebuilds_e_and_preserves_floating_e_survivor ... ok
+test runtime::transaction::object_heap::arena_heap_tests::volatile_arena_heap_admission_overlap_is_reserved_before_clone_or_backing ... ok
+test runtime::transaction::object_heap::arena_heap_tests::volatile_arena_heap_body_crosses_lines_with_aligned_live_neighbors ... ok
+test runtime::transaction::object_heap::arena_heap_tests::volatile_arena_heap_churn_exceeds_cap_without_growth_and_preserves_generations ... ok
+test runtime::transaction::object_heap::arena_heap_tests::volatile_arena_heap_rejected_free_retains_record_and_payload_charge ... ok
+test runtime::transaction::object_heap::arena_heap_tests::volatile_arena_heap_seeded_mixed_size_churn_preserves_all_survivors ... ok
+test runtime::transaction::object_heap::cell_heap_tests::bounded_heap_all_four_install_paths_fail_before_payload_or_source_when_full ... ok
+test runtime::transaction::object_heap::cell_heap_tests::bounded_heap_churn_reuses_cells_one_hundred_times_without_stale_aba ... ok
+test runtime::transaction::object_heap::cell_heap_tests::bounded_heap_generation_exhaustion_never_grows_replacements_or_wraps ... ok
+test runtime::transaction::object_heap::cell_heap_tests::bounded_heap_large_mapped_payload_decode_rejects_before_read_but_slot_trace_fits ... ok
+test runtime::transaction::object_heap::cell_heap_tests::bounded_heap_mapped_and_volatile_cells_are_distinct_and_reusable ... ok
+test runtime::transaction::object_heap::cell_heap_tests::bounded_heap_nonmoving_reclamation_preserves_caps_and_current_generations ... ok
+test runtime::transaction::object_heap::cell_heap_tests::bounded_heap_owned_transient_and_backing_caps_reject_without_installing ... ok
+test runtime::transaction::object_heap::cell_heap_tests::bounded_heap_source_failure_after_callback_does_not_publish_a_cell ... ok
+test runtime::transaction::object_heap::cell_heap_tests::bounded_heap_source_install_is_lazy_and_full_cap_preserves_occupant ... ok
+test runtime::transaction::object_heap::cell_heap_tests::bounded_heap_source_range_is_preflighted_before_mapping ... ok
+test runtime::transaction::object_heap::cell_heap_tests::bounded_heap_transient_reservations_sum_and_release_on_failure ... ok
+test runtime::transaction::object_heap::cell_heap_tests::bounded_heap_usage_charges_clone_capacity_not_callers_spare_capacity ... ok
+test runtime::transaction::object_heap::volatile_gc_tests::volatile_gc_trace_borrows_payload_preserves_order_and_bounds_child_scratch ... ok
+test runtime::transaction::object_table::volatile_gc_tests::volatile_gc_discards_obsolete_mapped_and_volatile_versions_without_source_reads ... ok
+test runtime::transaction::object_table::volatile_gc_tests::volatile_gc_empty_arena_releases_backing_and_preserves_mapped_current_cell ... ok
+test runtime::transaction::object_table::volatile_gc_tests::volatile_gc_nonempty_arena_reuses_free_pool_without_copying_survivors ... ok
+test runtime::transaction::object_table::volatile_gc_tests::volatile_gc_nonmoving_cycle_preserves_current_cells_and_duplicate_aliases ... ok
+test runtime::transaction::object_table::volatile_gc_tests::volatile_gc_rejected_free_preserves_charges_and_current_records_after_partial_sweep ... ok
+test runtime::transaction::object_table::volatile_gc_tests::volatile_gc_unreachable_aliases_retire_before_record_cell_reuse ... ok
+test runtime::transaction::persist::gc_copy::tests::gc_small_copy_batch_failed_finish_cannot_reserve_again ... ok
+test runtime::transaction::durable_gc_integration_tests::interleaved::parallel_gc_recovers_partial_import_and_both_sides_of_final_seal ... ok
+test runtime::transaction::persist::gc_copy::tests::gc_small_copy_batch_requires_every_readback_before_finishing_tail ... ok
+test runtime::transaction::retained_view::image_tests::retained_fresh_factory_matches_replayed_current_sources ... ok
+test runtime::transaction::retained_view::image_tests::retained_store_commit_and_reopen_resume_old_array_version ... ok
+test runtime::transaction::retained_view::image_tests::retained_store_reopen_inventory_includes_unrooted_post_e_publication ... ok
+test runtime::transaction::retained_view::image_tests::retained_store_trap_aborts_private_allocation_and_committed_version_changes ... ok
+test runtime::transaction::state::control_capture::tests::pgc_epoch_observation_includes_provisional_attempt_without_body_or_manifest ... ok
+test runtime::transaction::state::control_capture::tests::small_control_capture_finishes_after_slice_budget_shrinks ... ok
+test runtime::transaction::state::parallel_snapshot::tests::parallel_gc_dropping_store_joins_workers_before_reopen ... ok
+test runtime::transaction::state::parallel_snapshot::tests::parallel_gc_rejects_prepared_marks_from_another_manifest ... ok
+test runtime::transaction::tests::persistent_ref_promotion_boundary::persistent_object_payload_commit_rejects_unknown_volatile_gc_ref ... ok
+test runtime::transaction::tests::persistent_ref_promotion_boundary::persistent_root_commit_rejects_unknown_volatile_gc_ref ... ok
+test runtime::transaction::tests::transaction_gc_active_and_suspended_work_are_not_swept ... ok
+test runtime::transaction::tests::transaction_gc_dangling_graph_rejects_before_sweeping_or_compacting ... ok
+test runtime::transaction::tests::transaction_gc_host_roots_deduplicate_and_expire_without_resurrection ... ok
+test runtime::transaction::tests::transaction_gc_mvcc_snapshots_and_pending_commits_pin_versions ... ok
+test runtime::transaction::state::parallel_snapshot::tests::parallel_gc_workers_overlap_commits_and_recover_the_latest_graph ... ok
+test runtime::vm::memory::tmemory::block_region::control_reservation::verification_tests::control_verified_dirty_visible_final_count_without_stabilization_is_not_durability ... ok
+test runtime::vm::memory::tmemory::block_region::control_reservation::verification_tests::control_verified_exact_readback_prepares_all_native_state_without_io ... ok
+test runtime::vm::memory::tmemory::block_region::control_reservation::verification_tests::control_verified_failed_stabilization_keeps_quarantine_until_successful_fence ... ok
+test runtime::vm::memory::tmemory::block_region::control_reservation::verification_tests::control_verified_lost_ack_rediscovery_needs_no_fabricated_append_receipt ... ok
+test runtime::vm::memory::tmemory::block_region::control_reservation::verification_tests::control_verified_prepare_error_retains_same_verified_barrier_for_retry ... ok
+test runtime::vm::memory::tmemory::block_region::control_reservation::verification_tests::control_verified_prepared_detach_retains_exact_plan_across_gc_calls ... ok
+test runtime::vm::memory::tmemory::block_region::control_reservation::verification_tests::control_verified_rejects_actual_receipt_from_another_appended_record ... ok
+test runtime::vm::memory::tmemory::block_region::control_reservation::verification_tests::control_verified_rejects_same_batch_different_expected_full_envelope ... ok
+test runtime::vm::memory::tmemory::block_region::gc_copy::tests::raw_copy_large_window_persists_body_before_tail ... ok
+test runtime::vm::memory::tmemory::block_region::gc_copy::tests::raw_copy_large_window_sync_errors_preserve_old_tail ... ok
+test runtime::vm::memory::tmemory::block_region::gc_copy::tests::raw_copy_reservation_dax_preserves_live_claim_and_consumes_finish ... ok
+test runtime::vm::memory::tmemory::recovery::retained_tests::retained_carried_baseline_without_original_lp_and_no_suffix_then_fresh_stream ... ok
+test runtime::vm::memory::tmemory::recovery::retained_tests::retained_cut_classifies_whole_transaction_by_final_lp_not_first_entry ... ok
+test runtime::vm::memory::tmemory::recovery::retained_tests::retained_cut_composite_scopes_and_fresh_streams_are_independent ... ok
+test runtime::vm::memory::tmemory::recovery::retained_tests::retained_cut_selects_old_committed_version_and_ignores_aborted_reservations ... ok
+test runtime::vm::memory::tmemory::recovery::retained_tests::retained_f_capture_keeps_last_commit_before_pending_tail ... ok
+test runtime::vm::memory::tmemory::recovery::retained_tests::retained_inventory_checks_conflicting_old_versions_before_latest_selection ... ok
+test runtime::vm::memory::tmemory::recovery::retained_tests::retained_inventory_keeps_missing_and_corrupt_selected_records_without_body_fallback ... ok
+test runtime::vm::memory::tmemory::recovery::retained_tests::retained_source_description_and_span_checks_do_not_materialize_payload ... ok
+test runtime::transaction::durable_gc_integration_tests::interleaved::multi::interleaved_gc_two_regions_from_carried_baseline_reopen_and_reclaim ... ok
+test runtime::store::transaction_gc_schedule::tests::automatic_gc_sustained_calls_complete_cycles_reuse_storage_and_reopen ... ok
+test runtime::transaction::tests::transaction_gc_tombstones_are_compact_and_prevent_handle_aba ... ok
+
+test result: ok. 103 passed; 0 failed; 4 ignored; 0 measured; 2170 filtered out; finished in 16.44s
+

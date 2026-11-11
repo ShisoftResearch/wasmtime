@@ -1,0 +1,203 @@
+warning: methods `translate_transaction_ttable_read_range`, `translate_transaction_ttable_write_range`, and `translate_transaction_ttable_range` are never used
+    --> crates/cranelift/src/func_environ.rs:7024:8
+     |
+2769 | impl FuncEnvironment<'_> {
+     | ------------------------ methods in this implementation
+...
+7024 |     fn translate_transaction_ttable_read_range(
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+7040 |     fn translate_transaction_ttable_write_range(
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+7056 |     fn translate_transaction_ttable_range(
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `wasmtime-internal-cranelift` (lib) generated 1 warning
+   Compiling wasmtime v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/crates/wasmtime)
+error[E0433]: cannot find type `Val` in this scope
+   --> crates/wasmtime/src/runtime/transaction/durable_gc_integration_tests/interleaved/baseline/root_source.rs:128:27
+    |
+128 |         let mut output = [Val::I32(0)];
+    |                           ^^^ use of undeclared type `Val`
+    |
+help: consider importing one of these enums
+    |
+  1 + use crate::Val;
+    |
+  1 + use crate::component::Val;
+    |
+  1 + use pulley_interpreter::interp::Val;
+    |
+
+warning: unused import: `vec`
+ --> crates/wasmtime/src/runtime/transaction/durable_gc/paged/validation_tests.rs:4:36
+  |
+4 | use alloc::{collections::BTreeMap, vec};
+  |                                    ^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused imports: `multi_store` and `route`
+  --> crates/wasmtime/src/runtime/transaction/durable_gc_measurement_tests.rs:24:35
+   |
+24 | pub(super) use physical::stress::{multi_store, route};
+   |                                   ^^^^^^^^^^^  ^^^^^
+
+warning: unused import: `alloc::collections::BTreeMap`
+  --> crates/wasmtime/src/runtime/transaction/object_heap.rs:10:5
+   |
+10 | use alloc::collections::BTreeMap;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `ControlRetirementReport`
+  --> crates/wasmtime/src/runtime/transaction/persist.rs:62:55
+   |
+62 |     ControlRetirementCursor, ControlRetirementExtent, ControlRetirementReport,
+   |                                                       ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `recovered_install::PreparedRecoveredRuntimeInstall`
+  --> crates/wasmtime/src/runtime/transaction/region_runtime.rs:11:16
+   |
+11 | pub(crate) use recovered_install::PreparedRecoveredRuntimeInstall;
+   |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `ActivatedRecovery`
+ --> crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs:9:5
+  |
+9 |     ActivatedRecovery, ControlRegionRecoveryInput, ProtectedUncoveredLps, SelectedCopyMetadata,
+  |     ^^^^^^^^^^^^^^^^^
+
+warning: unused import: `MappingIoFaultGuard`
+  --> crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs:17:5
+   |
+17 |     MappingIoFaultGuard, MappingIoFaultKind, MappingIoFaultTiming, inject_mapping_io_fault,
+   |     ^^^^^^^^^^^^^^^^^^^
+
+warning: unused imports: `PendingControlRecovery` and `PendingRecoveryAdoption`
+  --> crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs:26:5
+   |
+26 |     PendingControlRecovery, PendingRecoveryAdoption, PreparationExclusion, PreparedControlInstall,
+   |     ^^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `crate::runtime::transaction::durable_gc::page_store::GcPageStore`
+ --> crates/wasmtime/src/runtime/transaction/persist/control_linear/tests/pgc_tests.rs:5:5
+  |
+5 | use crate::runtime::transaction::durable_gc::page_store::GcPageStore;
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: variable does not need to be mutable
+    --> crates/wasmtime/src/runtime/store/gc.rs:1245:13
+     |
+1245 |         let mut report = self.collect_persistent_transaction_objects_in_place(config)?;
+     |             ----^^^^^^
+     |             |
+     |             help: remove this `mut`
+     |
+     = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: unreachable pattern
+   --> crates/wasmtime/src/runtime/transaction/durable_gc_interruption_measurement_tests.rs:329:13
+    |
+329 |             _ => bail!("unexpected object kind"),
+    |             ^ no value can reach this
+    |
+note: multiple earlier patterns match some of the same values
+   --> crates/wasmtime/src/runtime/transaction/durable_gc_interruption_measurement_tests.rs:329:13
+    |
+318 |             ObjectPayload::Struct(fields) => {
+    |             ----------------------------- matches some of the same values
+...
+328 |             ObjectPayload::Array(slots) => arrays.push((id.object_index, slots)),
+    |             --------------------------- matches some of the same values
+329 |             _ => bail!("unexpected object kind"),
+    |             ^ collectively making this unreachable
+    = note: `#[warn(unreachable_patterns)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+   --> crates/wasmtime/src/runtime/transaction/persist/control_linear/tests/pgc_tests.rs:187:13
+    |
+187 |         let mut reader = GcPageReader::from_region_view(&native.view())?;
+    |             ----^^^^^^
+    |             |
+    |             help: remove this `mut`
+
+warning: variable does not need to be mutable
+   --> crates/wasmtime/src/runtime/transaction/persist.rs:438:13
+    |
+438 |         let mut region =
+    |             ----^^^^^^
+    |             |
+    |             help: remove this `mut`
+
+warning: variable does not need to be mutable
+   --> crates/wasmtime/src/runtime/transaction/state/control_capture/pipeline_tests.rs:460:9
+    |
+460 |     let mut reopened =
+    |         ----^^^^^^^^
+    |         |
+    |         help: remove this `mut`
+
+warning: variable does not need to be mutable
+   --> crates/wasmtime/src/runtime/transaction/state/control_capture/reuse_tests.rs:249:9
+    |
+249 |     let mut reopened =
+    |         ----^^^^^^^^
+    |         |
+    |         help: remove this `mut`
+
+warning: variable does not need to be mutable
+   --> crates/wasmtime/src/runtime/transaction/state/control_capture/forget_tests.rs:205:9
+    |
+205 |     let mut reopened =
+    |         ----^^^^^^^^
+    |         |
+    |         help: remove this `mut`
+
+warning: variable does not need to be mutable
+   --> crates/wasmtime/src/runtime/transaction/state/control_capture/space_tests.rs:293:9
+    |
+293 |     let mut cold_objects = install(&mut reopened, &runtime)?;
+    |         ----^^^^^^^^^^^^
+    |         |
+    |         help: remove this `mut`
+
+warning: variable does not need to be mutable
+    --> crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/control_reservation.rs:936:21
+     |
+ 936 |                 let mut state = self.streams.get(&claim.stream).copied().unwrap_or_default();
+     |                     ----^^^^^
+     |                     |
+     |                     help: remove this `mut`
+...
+1106 | reserved_native_io!(FileBackedMemoryBlockRegion);
+     | ------------------------------------------------ in this macro invocation
+     |
+     = note: this warning originates in the macro `reserved_native_io` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: variable does not need to be mutable
+    --> crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/control_reservation.rs:936:21
+     |
+ 936 |                 let mut state = self.streams.get(&claim.stream).copied().unwrap_or_default();
+     |                     ----^^^^^
+     |                     |
+     |                     help: remove this `mut`
+...
+1107 | reserved_native_io!(DaxPmemBlockRegion);
+     | --------------------------------------- in this macro invocation
+     |
+     = note: this warning originates in the macro `reserved_native_io` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: unused variable: `state`
+    --> crates/wasmtime/src/runtime/vm/libcalls.rs:5554:24
+     |
+5554 |     let (durable_refs, state, object_table) =
+     |                        ^^^^^ help: if this is intentional, prefix it with an underscore: `_state`
+     |
+     = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+For more information about this error, try `rustc --explain E0433`.
+warning: `wasmtime` (lib test) generated 20 warnings
+error: could not compile `wasmtime` (lib test) due to 1 previous error; 20 warnings emitted

@@ -1,5 +1,11 @@
 # Transactions during persistent GC finalization
 
+The source audit below records the pre-implementation baseline at
+`c8f69772c1`. Subsequent work admits transactions through private F preparation,
+removes repeated root/rebase work, bounds pressure probes, and changes volatile
+collection to nonmoving sweep. Native publication/retirement remains exclusive.
+See [the current implementation and evidence](../pause-reduction/README.md).
+
 The proposed protocol allows application transactions between finalization
 increments for object-table addressing and nonmoving offsets. It replaces the
 cycle-wide admission closure with coordinated publication and source

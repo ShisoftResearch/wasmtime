@@ -1,0 +1,525 @@
+{
+  "scope": "Three-trial debug observations, not percentiles or hard bounds; closed windows include polling/driver time; no guest work inserted between polls; warm-cache reopen.",
+  "inputs": {
+    "alias-schema2-table.json": "c557f0df5bbc71bd626b89f4eb7b201dc0aaac1b8c525556f8d0eb30bb4daeb9",
+    "alias-schema2-offset.json": "16b343f5399f17e5f63da3df11e79a09d1a4545c5d8993c90f1ca589088d30e6"
+  },
+  "groups": [
+    {
+      "profile": "table",
+      "collector": "ParallelSnapshot",
+      "workload": "control",
+      "trials": 3,
+      "metrics": {
+        "cycle_ms": {
+          "median": 109.924979,
+          "minimum": 107.698468,
+          "maximum": 111.0695
+        },
+        "max_public_call_ms": {
+          "median": 10.931147,
+          "minimum": 10.915346,
+          "maximum": 11.925177
+        },
+        "max_closed_window_ms": {
+          "median": 89.561146,
+          "minimum": 87.271765,
+          "maximum": 90.834527
+        },
+        "volatile_gc_ms": {
+          "median": 0.55238,
+          "minimum": 0.51941,
+          "maximum": 0.739961
+        },
+        "volatile_capacity_bytes": {
+          "median": 2097152,
+          "minimum": 2097152,
+          "maximum": 2097152
+        },
+        "reopen_ms": {
+          "median": 7.607105,
+          "minimum": 6.960134,
+          "maximum": 7.846885
+        },
+        "root_inventories": {
+          "median": 3,
+          "minimum": 3,
+          "maximum": 3
+        }
+      }
+    },
+    {
+      "profile": "table",
+      "collector": "ParallelSnapshot",
+      "workload": "reachable_records",
+      "trials": 3,
+      "metrics": {
+        "cycle_ms": {
+          "median": 137.236696,
+          "minimum": 132.489923,
+          "maximum": 144.14786
+        },
+        "max_public_call_ms": {
+          "median": 13.127008,
+          "minimum": 10.835807,
+          "maximum": 15.35012
+        },
+        "max_closed_window_ms": {
+          "median": 100.951483,
+          "minimum": 97.958512,
+          "maximum": 102.860094
+        },
+        "volatile_gc_ms": {
+          "median": 7.677755,
+          "minimum": 7.660365,
+          "maximum": 7.681585
+        },
+        "volatile_capacity_bytes": {
+          "median": 4194304,
+          "minimum": 4194304,
+          "maximum": 4194304
+        },
+        "reopen_ms": {
+          "median": 7.826785,
+          "minimum": 7.560115,
+          "maximum": 7.911495
+        },
+        "root_inventories": {
+          "median": 3,
+          "minimum": 3,
+          "maximum": 3
+        }
+      }
+    },
+    {
+      "profile": "table",
+      "collector": "ParallelSnapshot",
+      "workload": "root_slots",
+      "trials": 3,
+      "metrics": {
+        "cycle_ms": {
+          "median": 106.396627,
+          "minimum": 105.754456,
+          "maximum": 108.124427
+        },
+        "max_public_call_ms": {
+          "median": 11.236467,
+          "minimum": 10.971826,
+          "maximum": 11.881927
+        },
+        "max_closed_window_ms": {
+          "median": 84.826503,
+          "minimum": 84.425503,
+          "maximum": 86.342404
+        },
+        "volatile_gc_ms": {
+          "median": 1.647941,
+          "minimum": 1.587641,
+          "maximum": 1.667581
+        },
+        "volatile_capacity_bytes": {
+          "median": 2097152,
+          "minimum": 2097152,
+          "maximum": 2097152
+        },
+        "reopen_ms": {
+          "median": 7.007844,
+          "minimum": 6.868625,
+          "maximum": 7.105495
+        },
+        "root_inventories": {
+          "median": 3,
+          "minimum": 3,
+          "maximum": 3
+        }
+      }
+    },
+    {
+      "profile": "table",
+      "collector": "RetainedGraph",
+      "workload": "control",
+      "trials": 3,
+      "metrics": {
+        "cycle_ms": {
+          "median": 116.417683,
+          "minimum": 113.06715,
+          "maximum": 116.720073
+        },
+        "max_public_call_ms": {
+          "median": 10.863337,
+          "minimum": 10.840217,
+          "maximum": 16.571551
+        },
+        "max_closed_window_ms": {
+          "median": 89.648796,
+          "minimum": 88.947065,
+          "maximum": 94.066139
+        },
+        "volatile_gc_ms": {
+          "median": 0.69985,
+          "minimum": 0.514851,
+          "maximum": 0.70699
+        },
+        "volatile_capacity_bytes": {
+          "median": 2097152,
+          "minimum": 2097152,
+          "maximum": 2097152
+        },
+        "reopen_ms": {
+          "median": 6.897024,
+          "minimum": 6.781095,
+          "maximum": 6.995164
+        },
+        "root_inventories": {
+          "median": 3,
+          "minimum": 3,
+          "maximum": 3
+        }
+      }
+    },
+    {
+      "profile": "table",
+      "collector": "RetainedGraph",
+      "workload": "reachable_records",
+      "trials": 3,
+      "metrics": {
+        "cycle_ms": {
+          "median": 138.357466,
+          "minimum": 130.937182,
+          "maximum": 141.824588
+        },
+        "max_public_call_ms": {
+          "median": 13.397498,
+          "minimum": 10.585687,
+          "maximum": 13.609238
+        },
+        "max_closed_window_ms": {
+          "median": 96.02331,
+          "minimum": 95.26904,
+          "maximum": 96.23938
+        },
+        "volatile_gc_ms": {
+          "median": 7.674515,
+          "minimum": 7.572265,
+          "maximum": 8.319515
+        },
+        "volatile_capacity_bytes": {
+          "median": 4194304,
+          "minimum": 4194304,
+          "maximum": 4194304
+        },
+        "reopen_ms": {
+          "median": 8.002415,
+          "minimum": 7.758935,
+          "maximum": 8.632915
+        },
+        "root_inventories": {
+          "median": 3,
+          "minimum": 3,
+          "maximum": 3
+        }
+      }
+    },
+    {
+      "profile": "table",
+      "collector": "RetainedGraph",
+      "workload": "root_slots",
+      "trials": 3,
+      "metrics": {
+        "cycle_ms": {
+          "median": 111.75916,
+          "minimum": 107.417187,
+          "maximum": 112.21021
+        },
+        "max_public_call_ms": {
+          "median": 10.967527,
+          "minimum": 10.756596,
+          "maximum": 11.173107
+        },
+        "max_closed_window_ms": {
+          "median": 83.687492,
+          "minimum": 83.685972,
+          "maximum": 87.189384
+        },
+        "volatile_gc_ms": {
+          "median": 1.662241,
+          "minimum": 1.595711,
+          "maximum": 2.647812
+        },
+        "volatile_capacity_bytes": {
+          "median": 2097152,
+          "minimum": 2097152,
+          "maximum": 2097152
+        },
+        "reopen_ms": {
+          "median": 6.951084,
+          "minimum": 6.936585,
+          "maximum": 7.265445
+        },
+        "root_inventories": {
+          "median": 3,
+          "minimum": 3,
+          "maximum": 3
+        }
+      }
+    },
+    {
+      "profile": "offset",
+      "collector": "ParallelSnapshot",
+      "workload": "control",
+      "trials": 3,
+      "metrics": {
+        "cycle_ms": {
+          "median": 68.881133,
+          "minimum": 67.579852,
+          "maximum": 69.766413
+        },
+        "max_public_call_ms": {
+          "median": 6.500604,
+          "minimum": 6.449484,
+          "maximum": 7.123425
+        },
+        "max_closed_window_ms": {
+          "median": 47.49003,
+          "minimum": 45.502748,
+          "maximum": 48.72873
+        },
+        "volatile_gc_ms": {
+          "median": 0.987491,
+          "minimum": 0.95766,
+          "maximum": 1.23031
+        },
+        "volatile_capacity_bytes": {
+          "median": 2097152,
+          "minimum": 2097152,
+          "maximum": 2097152
+        },
+        "reopen_ms": {
+          "median": 6.857484,
+          "minimum": 6.849104,
+          "maximum": 6.954714
+        },
+        "root_inventories": {
+          "median": 3,
+          "minimum": 3,
+          "maximum": 3
+        }
+      }
+    },
+    {
+      "profile": "offset",
+      "collector": "ParallelSnapshot",
+      "workload": "reachable_records",
+      "trials": 3,
+      "metrics": {
+        "cycle_ms": {
+          "median": 102.527164,
+          "minimum": 99.683593,
+          "maximum": 103.691675
+        },
+        "max_public_call_ms": {
+          "median": 13.418258,
+          "minimum": 13.071998,
+          "maximum": 13.539998
+        },
+        "max_closed_window_ms": {
+          "median": 61.803989,
+          "minimum": 59.805488,
+          "maximum": 62.575279
+        },
+        "volatile_gc_ms": {
+          "median": 8.023374,
+          "minimum": 7.956315,
+          "maximum": 8.661456
+        },
+        "volatile_capacity_bytes": {
+          "median": 4194304,
+          "minimum": 4194304,
+          "maximum": 4194304
+        },
+        "reopen_ms": {
+          "median": 7.800385,
+          "minimum": 7.453494,
+          "maximum": 7.838385
+        },
+        "root_inventories": {
+          "median": 3,
+          "minimum": 3,
+          "maximum": 3
+        }
+      }
+    },
+    {
+      "profile": "offset",
+      "collector": "ParallelSnapshot",
+      "workload": "root_slots",
+      "trials": 3,
+      "metrics": {
+        "cycle_ms": {
+          "median": 79.40001,
+          "minimum": 79.14604,
+          "maximum": 83.657682
+        },
+        "max_public_call_ms": {
+          "median": 15.76431,
+          "minimum": 15.315189,
+          "maximum": 15.92465
+        },
+        "max_closed_window_ms": {
+          "median": 46.533159,
+          "minimum": 45.879839,
+          "maximum": 50.184491
+        },
+        "volatile_gc_ms": {
+          "median": 103.552745,
+          "minimum": 103.040384,
+          "maximum": 103.892305
+        },
+        "volatile_capacity_bytes": {
+          "median": 2097152,
+          "minimum": 2097152,
+          "maximum": 2097152
+        },
+        "reopen_ms": {
+          "median": 16.61512,
+          "minimum": 16.556111,
+          "maximum": 17.314071
+        },
+        "root_inventories": {
+          "median": 3,
+          "minimum": 3,
+          "maximum": 3
+        }
+      }
+    },
+    {
+      "profile": "offset",
+      "collector": "RetainedGraph",
+      "workload": "control",
+      "trials": 3,
+      "metrics": {
+        "cycle_ms": {
+          "median": 70.209233,
+          "minimum": 68.535752,
+          "maximum": 71.889635
+        },
+        "max_public_call_ms": {
+          "median": 6.351434,
+          "minimum": 6.343194,
+          "maximum": 6.608594
+        },
+        "max_closed_window_ms": {
+          "median": 46.306899,
+          "minimum": 45.377068,
+          "maximum": 47.332259
+        },
+        "volatile_gc_ms": {
+          "median": 0.950681,
+          "minimum": 0.94268,
+          "maximum": 0.96193
+        },
+        "volatile_capacity_bytes": {
+          "median": 2097152,
+          "minimum": 2097152,
+          "maximum": 2097152
+        },
+        "reopen_ms": {
+          "median": 6.975694,
+          "minimum": 6.938654,
+          "maximum": 8.347816
+        },
+        "root_inventories": {
+          "median": 3,
+          "minimum": 3,
+          "maximum": 3
+        }
+      }
+    },
+    {
+      "profile": "offset",
+      "collector": "RetainedGraph",
+      "workload": "reachable_records",
+      "trials": 3,
+      "metrics": {
+        "cycle_ms": {
+          "median": 104.018315,
+          "minimum": 102.172214,
+          "maximum": 105.385275
+        },
+        "max_public_call_ms": {
+          "median": 13.091719,
+          "minimum": 13.078068,
+          "maximum": 13.460368
+        },
+        "max_closed_window_ms": {
+          "median": 60.345038,
+          "minimum": 59.566468,
+          "maximum": 61.341048
+        },
+        "volatile_gc_ms": {
+          "median": 7.988825,
+          "minimum": 7.983885,
+          "maximum": 8.102785
+        },
+        "volatile_capacity_bytes": {
+          "median": 4194304,
+          "minimum": 4194304,
+          "maximum": 4194304
+        },
+        "reopen_ms": {
+          "median": 7.793365,
+          "minimum": 7.153815,
+          "maximum": 7.905495
+        },
+        "root_inventories": {
+          "median": 3,
+          "minimum": 3,
+          "maximum": 3
+        }
+      }
+    },
+    {
+      "profile": "offset",
+      "collector": "RetainedGraph",
+      "workload": "root_slots",
+      "trials": 3,
+      "metrics": {
+        "cycle_ms": {
+          "median": 75.109927,
+          "minimum": 73.932106,
+          "maximum": 91.000177
+        },
+        "max_public_call_ms": {
+          "median": 6.868104,
+          "minimum": 6.800944,
+          "maximum": 15.7759
+        },
+        "max_closed_window_ms": {
+          "median": 47.11206,
+          "minimum": 46.817499,
+          "maximum": 48.440201
+        },
+        "volatile_gc_ms": {
+          "median": 103.451915,
+          "minimum": 103.356484,
+          "maximum": 104.269755
+        },
+        "volatile_capacity_bytes": {
+          "median": 2097152,
+          "minimum": 2097152,
+          "maximum": 2097152
+        },
+        "reopen_ms": {
+          "median": 16.68325,
+          "minimum": 8.135765,
+          "maximum": 17.385301
+        },
+        "root_inventories": {
+          "median": 3,
+          "minimum": 3,
+          "maximum": 3
+        }
+      }
+    }
+  ]
+}

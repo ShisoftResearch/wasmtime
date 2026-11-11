@@ -1,0 +1,10 @@
+{
+  "command": [
+    "/home/shisoft/.cache/wasmtime-other-component-modules/target/debug/build/wasmtime/971ccce2d65d0383/out/wasmtime-971ccce2d65d0383",
+    "--test-threads=4",
+    "record_cells_"
+  ],
+  "exit_code": 0,
+  "binary_sha256": "798dfe188d4cab70a99756dacd875b621108e82f25c06fad6a2e6c18808ab8f8",
+  "log_sha256": "87533913f3e36c8309ccc4aaf68ff6a8acc3ba46db02b196cc7fa6ebccfdd356"
+}

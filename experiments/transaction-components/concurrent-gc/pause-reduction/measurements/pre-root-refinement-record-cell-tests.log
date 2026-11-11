@@ -1,0 +1,11 @@
+
+running 6 tests
+test runtime::transaction::object_heap::cells::tests::record_cells_exhausted_generations_disable_without_wrapping_or_replacement_growth ... ok
+test runtime::transaction::object_heap::cells::tests::record_cells_nonmoving_hole_reuse_preserves_survivor_generation ... ok
+test runtime::transaction::object_heap::cells::tests::record_cells_byte_limit_and_cell_limit_preflight_without_partial_install ... ok
+test runtime::transaction::object_heap::cells::tests::record_cells_sparse_holes_and_candidate_cursors_are_bounded_by_cells ... ok
+test runtime::transaction::object_heap::cells::tests::record_cells_stale_handles_cannot_read_or_remove_a_new_occupant ... ok
+test runtime::transaction::object_heap::cells::tests::record_cells_reuse_for_one_hundred_capacity_turnovers ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 2128 filtered out; finished in 0.00s
+

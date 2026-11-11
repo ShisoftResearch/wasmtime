@@ -599,3 +599,108 @@ execution also requires registration of roots and workspaces across Stores.
 Concurrent moving offsets need a further forwarding or safe-point protocol.
 Native latency and general progress remain to be established.
 [Protocol, source analysis and model evidence](concurrent-finalization/README.md)
+
+## Step 17 · Extend admitted preparation for both collectors
+
+The [pause-reduction record](pause-reduction/README.md) applies to both
+RetainedGraph and ParallelSnapshot. Root inventories are reused under owned
+capture/trace or fenced closing state. A fresh E uses the current inventory
+from the same exclusive recovery callback; a recovered saved E retains its
+historical reconstruction. Bounded E-only MVCC admission retains the barrier
+without repeatedly rebasing the current object state.
+
+Private F preparation now stages source winners and layouts while transactions
+can run between calls. A checked observation of publication attempts, runtime
+identity and exact control authority authenticates handoff. Stale work retries;
+after two stale attempts the coordinator prepares exclusively. Handoff takes
+fresh roots and keeps admission closed through installation, sealing and native
+maintenance. Read-only single-version commits retain certification and terminal
+admission while avoiding unnecessary publication binding. The revision observes
+attempts conservatively: aborted or volatile-only attempts can still cause a
+retry.
+
+A further checked refinement removes root inventories and full MVCC rebases
+from exactly one private Gather/Prepare step. Handoff, multi-slice/unbounded
+calls, recovery and closed fallback keep full admission. This avoids replacing
+one repeated per-object cost with another in the new preparation phase.
+
+Automatic pressure probes use bounded rolling metadata batches, with current-
+batch initial headroom and pressured-refresh rules. Normal clear-pressure
+observations continue across GC ticks. Both collectors and addressing policies
+now request interleaved tracing by default through automatic scheduling.
+Volatile GC borrows volatile payloads and sweeps dead records without copying
+survivors. It keeps reusable capacity when nonempty, so fragmentation and
+retained backing are explicit tradeoffs.
+
+The new finite suites matched **114 expected outcomes** across safe cases,
+negative controls and execution witnesses. They were checked before the
+corresponding semantic edits, with independent design/source review. Exact
+sources, commands, assumptions and raw evidence are indexed in
+[pause-reduction/model-index.json](pause-reduction/model-index.json).
+
+These changes do not implement the complete Step 16 publication protocol.
+Native control preparation/publication/retirement still excludes application
+writers. Optional moving-offset compaction, quiescent volatile mark/sweep,
+scan-based recovery and individual durable I/O calls remain synchronous.
+
+## Step 18 · Memoize successful root resolution and fail closed under GC admission
+
+The schema-2 root-stress case exposed repeated physical resolution after the
+three remaining fresh root inventories: about 111 ms in the largest retained
+offset call, despite less than 0.4 ms spent enumerating slots. Unconditional
+sort/dedup was rejected because optional lookup can fail before a later alias
+succeeds. A call-local full-word set now skips only handles whose lookup and
+canonical conversion already succeeded. It preserves input order and retries
+failed optional lookups. The 12-case model includes failure-then-success,
+truncation, changed identity, allocated aliases and distinct roots. Actual root
+registrations and pointer-repair slots remain complete.
+
+[Two-profile measurements](pause-reduction/measurements/alias-schema2-manifest.json)
+completed 36 trials. The retained offset largest-call median fell from 111.07
+to 6.87 ms; parallel offsets fell from 108.95 to 15.76 ms. Both collectors keep
+three inventories. These are exploratory debug measurements with identical
+alias fixtures, not a hard latency bound or a claim about mostly distinct roots.
+
+The source audit also exposed the GC path's best-effort omission of errors from
+mapped roots. Normalization now occurs inside actual GC admission. Physical
+references use the existing GC source permit and propagate authentication errors
+before collector advancement. This permits valid roots at closed F, where user
+admission is unavailable, and prevents failed physical roots being mistaken for
+nonobjects. Table/volatile/nonobject filtering remains unchanged. The separate
+14-case model checks typed producers, real admission, failed source/canonical
+conversion and absence of collector advancement after errors.
+
+A native test initially required even a pre-capture error to block application
+entry. The runtime deliberately creates no pending cycle in that case: nothing
+has advanced or reclaimed, so the extra pause is unnecessary. Existing pending
+cycles still latch closed. The refined test checks both cases, unchanged durable
+proof, retry after removing an invalid root, and a host-only persistent root and
+its child surviving closed handoff. No artificial fresh-error latch was added.
+[Root-admission contract and refinement](pause-reduction/root-inventory/admission/README.md)
+
+
+## Completed validation and remaining scope
+
+The final native version is `494cc3ee4d`. The nine-profile matrix passed
+**924 test executions, zero failures**; 147 expected TLA+ outcomes matched.
+All 90 completed-schema2 benchmark trials and three production library checks
+passed. Six alternative transaction policies contributed 30 additional passing
+executions, and six generation-cell tests passed using the final table binary.
+Exact stages, failed development assumptions, source hashes and measurements
+are linked from the [completed record](pause-reduction/README.md).
+
+After fail-closed GC-admitted root authentication, the completed offset
+root-stress largest-call medians are 15.50 ms retained and 15.68 ms parallel,
+versus 111.07/108.95 ms before alias memoization. Cycle medians are 80.76/78.24 ms,
+versus about 318 ms. The earlier cache-only 6.87 ms sample is a separate
+milestone, not the final timing to quote. All are three-trial debug observations.
+
+Preparation admission and repeated-work reductions are implemented for both
+collectors, table/offset addressing and MVCC/single-version builds. Native
+control publication/reclamation, active-snapshot admission, full moving-offset
+compaction, quiescent volatile marking/sweep and scan recovery remain sources
+of delay. Even the small completed alias fixture retains closed windows around
+47 ms for offsets and 84–89 ms for tables. Further concurrency requires the
+Step 16 late-publication/suffix and reader/retirement protocol, rather than
+opening an existing exclusion flag. No fully nonblocking or hard-latency claim
+is made.

@@ -1,0 +1,1424 @@
+[
+  {
+    "admitted": {
+      "calls": 0,
+      "closed_admission_returns": 0,
+      "complete_returns": 0,
+      "max_nanos": 0,
+      "nanos": 0,
+      "open_admission_returns": 0,
+      "root_enumeration_nanos": 0,
+      "root_handles": 0,
+      "root_inventories": 0
+    },
+    "before_first_admission": {
+      "calls": 141,
+      "closed_admission_returns": 140,
+      "complete_returns": 1,
+      "max_nanos": 137485057,
+      "nanos": 239319794,
+      "open_admission_returns": 1,
+      "root_enumeration_nanos": 66860,
+      "root_handles": 6,
+      "root_inventories": 1
+    },
+    "by_entry_phase": {
+      "capture": {
+        "calls": 3,
+        "closed_admission_returns": 3,
+        "complete_returns": 0,
+        "max_nanos": 6522842,
+        "nanos": 6625352,
+        "open_admission_returns": 0,
+        "root_enumeration_nanos": 0,
+        "root_handles": 0,
+        "root_inventories": 0
+      },
+      "idle": {
+        "calls": 1,
+        "closed_admission_returns": 1,
+        "complete_returns": 0,
+        "max_nanos": 34268919,
+        "nanos": 34268919,
+        "open_admission_returns": 0,
+        "root_enumeration_nanos": 66860,
+        "root_handles": 6,
+        "root_inventories": 1
+      },
+      "mark": {
+        "calls": 70,
+        "closed_admission_returns": 70,
+        "complete_returns": 0,
+        "max_nanos": 4693661,
+        "nanos": 9550912,
+        "open_admission_returns": 0,
+        "root_enumeration_nanos": 0,
+        "root_handles": 0,
+        "root_inventories": 0
+      },
+      "reclaim": {
+        "calls": 67,
+        "closed_admission_returns": 66,
+        "complete_returns": 1,
+        "max_nanos": 137485057,
+        "nanos": 188874611,
+        "open_admission_returns": 1,
+        "root_enumeration_nanos": 0,
+        "root_handles": 0,
+        "root_inventories": 0
+      }
+    },
+    "closed_admission_windows": {
+      "count": 1,
+      "max_nanos": 239393214,
+      "total_nanos": 239393214
+    },
+    "closing": {
+      "calls": 0,
+      "closed_admission_returns": 0,
+      "complete_returns": 0,
+      "max_nanos": 0,
+      "nanos": 0,
+      "open_admission_returns": 0,
+      "root_enumeration_nanos": 0,
+      "root_handles": 0,
+      "root_inventories": 0
+    },
+    "closing_span_including_open_admissions_nanos": null,
+    "collector": "RetainedGraph",
+    "control_finalize_nanos": 175508698,
+    "copied_bytes": 82272,
+    "copied_objects": 4,
+    "cycle_nanos": 239394464,
+    "file_bytes": {
+      "log": 134217728,
+      "log.module": 1181
+    },
+    "final_occupied_payload_bytes": 3670016,
+    "final_persistent_objects": 4,
+    "first_admission_wall_nanos": null,
+    "first_call_nanos": 34268919,
+    "initial_occupied_payload_bytes": 1048576,
+    "initial_persistent_objects": 4,
+    "instantiate_nanos": 355570,
+    "marked_objects": 4,
+    "max_public_call_nanos": 137485057,
+    "moving": true,
+    "mvcc": true,
+    "offset": true,
+    "outputs": {
+      "after_persistent": {
+        "alias": 1,
+        "table_matches": 0,
+        "value": 10,
+        "volatile_length": 1,
+        "volatile_sum": 30
+      },
+      "after_volatile": {
+        "alias": 1,
+        "table_matches": 0,
+        "value": 10,
+        "volatile_length": 1,
+        "volatile_sum": 30
+      },
+      "before": {
+        "alias": 1,
+        "table_matches": 0,
+        "value": 10,
+        "volatile_length": 1,
+        "volatile_sum": 30
+      },
+      "reopened_alias": 1,
+      "reopened_value": 10
+    },
+    "owned_host_roots": 0,
+    "persistent_array_elements": 4096,
+    "reopen_nanos": 21541865,
+    "schema_version": 2,
+    "scope": "report-based closed windows split on every open return; max public call includes open-return calls; closing span includes open preparation; warm-cache reopen; repeated root inventories; rebase not isolated; no hard pause, peak RAM, or device IO claim",
+    "slice_bytes": 4096,
+    "slice_work": 128,
+    "slices": 141,
+    "synchronous_capture_nanos": 5250082,
+    "trial": 1,
+    "volatile_gc": {
+      "capacity_bytes": 2097152,
+      "isolated_rebase_nanos": null,
+      "live_objects": 5,
+      "mvcc_chains_after": 0,
+      "mvcc_chains_before": 8,
+      "nanos": 1939921,
+      "reclaimed_objects": 0,
+      "reclaimed_records": 5,
+      "record_bytes": 72,
+      "retained_records": 5
+    },
+    "volatile_records": 1,
+    "wasm_table_slots": 0,
+    "workload": "control"
+  },
+  {
+    "admitted": {
+      "calls": 0,
+      "closed_admission_returns": 0,
+      "complete_returns": 0,
+      "max_nanos": 0,
+      "nanos": 0,
+      "open_admission_returns": 0,
+      "root_enumeration_nanos": 0,
+      "root_handles": 0,
+      "root_inventories": 0
+    },
+    "before_first_admission": {
+      "calls": 141,
+      "closed_admission_returns": 140,
+      "complete_returns": 1,
+      "max_nanos": 127332784,
+      "nanos": 229320781,
+      "open_admission_returns": 1,
+      "root_enumeration_nanos": 55390,
+      "root_handles": 6,
+      "root_inventories": 1
+    },
+    "by_entry_phase": {
+      "capture": {
+        "calls": 3,
+        "closed_admission_returns": 3,
+        "complete_returns": 0,
+        "max_nanos": 6552502,
+        "nanos": 6638532,
+        "open_admission_returns": 0,
+        "root_enumeration_nanos": 0,
+        "root_handles": 0,
+        "root_inventories": 0
+      },
+      "idle": {
+        "calls": 1,
+        "closed_admission_returns": 1,
+        "complete_returns": 0,
+        "max_nanos": 32121929,
+        "nanos": 32121929,
+        "open_admission_returns": 0,
+        "root_enumeration_nanos": 55390,
+        "root_handles": 6,
+        "root_inventories": 1
+      },
+      "mark": {
+        "calls": 70,
+        "closed_admission_returns": 70,
+        "complete_returns": 0,
+        "max_nanos": 4829651,
+        "nanos": 9837692,
+        "open_admission_returns": 0,
+        "root_enumeration_nanos": 0,
+        "root_handles": 0,
+        "root_inventories": 0
+      },
+      "reclaim": {
+        "calls": 67,
+        "closed_admission_returns": 66,
+        "complete_returns": 1,
+        "max_nanos": 127332784,
+        "nanos": 180722628,
+        "open_admission_returns": 1,
+        "root_enumeration_nanos": 0,
+        "root_handles": 0,
+        "root_inventories": 0
+      }
+    },
+    "closed_admission_windows": {
+      "count": 1,
+      "max_nanos": 229401781,
+      "total_nanos": 229401781
+    },
+    "closing": {
+      "calls": 0,
+      "closed_admission_returns": 0,
+      "complete_returns": 0,
+      "max_nanos": 0,
+      "nanos": 0,
+      "open_admission_returns": 0,
+      "root_enumeration_nanos": 0,
+      "root_handles": 0,
+      "root_inventories": 0
+    },
+    "closing_span_including_open_admissions_nanos": null,
+    "collector": "RetainedGraph",
+    "control_finalize_nanos": 165781674,
+    "copied_bytes": 82272,
+    "copied_objects": 4,
+    "cycle_nanos": 229402981,
+    "file_bytes": {
+      "log": 134217728,
+      "log.module": 1181
+    },
+    "final_occupied_payload_bytes": 3670016,
+    "final_persistent_objects": 4,
+    "first_admission_wall_nanos": null,
+    "first_call_nanos": 32121929,
+    "initial_occupied_payload_bytes": 1048576,
+    "initial_persistent_objects": 4,
+    "instantiate_nanos": 440820,
+    "marked_objects": 4,
+    "max_public_call_nanos": 127332784,
+    "moving": true,
+    "mvcc": true,
+    "offset": true,
+    "outputs": {
+      "after_persistent": {
+        "alias": 1,
+        "table_matches": 0,
+        "value": 10,
+        "volatile_length": 1,
+        "volatile_sum": 30
+      },
+      "after_volatile": {
+        "alias": 1,
+        "table_matches": 0,
+        "value": 10,
+        "volatile_length": 1,
+        "volatile_sum": 30
+      },
+      "before": {
+        "alias": 1,
+        "table_matches": 0,
+        "value": 10,
+        "volatile_length": 1,
+        "volatile_sum": 30
+      },
+      "reopened_alias": 1,
+      "reopened_value": 10
+    },
+    "owned_host_roots": 0,
+    "persistent_array_elements": 4096,
+    "reopen_nanos": 21725226,
+    "schema_version": 2,
+    "scope": "report-based closed windows split on every open return; max public call includes open-return calls; closing span includes open preparation; warm-cache reopen; repeated root inventories; rebase not isolated; no hard pause, peak RAM, or device IO claim",
+    "slice_bytes": 4096,
+    "slice_work": 128,
+    "slices": 141,
+    "synchronous_capture_nanos": 5260292,
+    "trial": 2,
+    "volatile_gc": {
+      "capacity_bytes": 2097152,
+      "isolated_rebase_nanos": null,
+      "live_objects": 5,
+      "mvcc_chains_after": 0,
+      "mvcc_chains_before": 8,
+      "nanos": 1917831,
+      "reclaimed_objects": 0,
+      "reclaimed_records": 5,
+      "record_bytes": 72,
+      "retained_records": 5
+    },
+    "volatile_records": 1,
+    "wasm_table_slots": 0,
+    "workload": "control"
+  },
+  {
+    "admitted": {
+      "calls": 0,
+      "closed_admission_returns": 0,
+      "complete_returns": 0,
+      "max_nanos": 0,
+      "nanos": 0,
+      "open_admission_returns": 0,
+      "root_enumeration_nanos": 0,
+      "root_handles": 0,
+      "root_inventories": 0
+    },
+    "before_first_admission": {
+      "calls": 141,
+      "closed_admission_returns": 140,
+      "complete_returns": 1,
+      "max_nanos": 125046973,
+      "nanos": 226409130,
+      "open_admission_returns": 1,
+      "root_enumeration_nanos": 47700,
+      "root_handles": 6,
+      "root_inventories": 1
+    },
+    "by_entry_phase": {
+      "capture": {
+        "calls": 3,
+        "closed_admission_returns": 3,
+        "complete_returns": 0,
+        "max_nanos": 6524072,
+        "nanos": 6624562,
+        "open_admission_returns": 0,
+        "root_enumeration_nanos": 0,
+        "root_handles": 0,
+        "root_inventories": 0
+      },
+      "idle": {
+        "calls": 1,
+        "closed_admission_returns": 1,
+        "complete_returns": 0,
+        "max_nanos": 32549568,
+        "nanos": 32549568,
+        "open_admission_returns": 0,
+        "root_enumeration_nanos": 47700,
+        "root_handles": 6,
+        "root_inventories": 1
+      },
+      "mark": {
+        "calls": 70,
+        "closed_admission_returns": 70,
+        "complete_returns": 0,
+        "max_nanos": 4737001,
+        "nanos": 9661012,
+        "open_admission_returns": 0,
+        "root_enumeration_nanos": 0,
+        "root_handles": 0,
+        "root_inventories": 0
+      },
+      "reclaim": {
+        "calls": 67,
+        "closed_admission_returns": 66,
+        "complete_returns": 1,
+        "max_nanos": 125046973,
+        "nanos": 177573988,
+        "open_admission_returns": 1,
+        "root_enumeration_nanos": 0,
+        "root_handles": 0,
+        "root_inventories": 0
+      }
+    },
+    "closed_admission_windows": {
+      "count": 1,
+      "max_nanos": 226476850,
+      "total_nanos": 226476850
+    },
+    "closing": {
+      "calls": 0,
+      "closed_admission_returns": 0,
+      "complete_returns": 0,
+      "max_nanos": 0,
+      "nanos": 0,
+      "open_admission_returns": 0,
+      "root_enumeration_nanos": 0,
+      "root_handles": 0,
+      "root_inventories": 0
+    },
+    "closing_span_including_open_admissions_nanos": null,
+    "collector": "RetainedGraph",
+    "control_finalize_nanos": 163887553,
+    "copied_bytes": 82272,
+    "copied_objects": 4,
+    "cycle_nanos": 226478510,
+    "file_bytes": {
+      "log": 134217728,
+      "log.module": 1181
+    },
+    "final_occupied_payload_bytes": 3670016,
+    "final_persistent_objects": 4,
+    "first_admission_wall_nanos": null,
+    "first_call_nanos": 32549568,
+    "initial_occupied_payload_bytes": 1048576,
+    "initial_persistent_objects": 4,
+    "instantiate_nanos": 439560,
+    "marked_objects": 4,
+    "max_public_call_nanos": 125046973,
+    "moving": true,
+    "mvcc": true,
+    "offset": true,
+    "outputs": {
+      "after_persistent": {
+        "alias": 1,
+        "table_matches": 0,
+        "value": 10,
+        "volatile_length": 1,
+        "volatile_sum": 30
+      },
+      "after_volatile": {
+        "alias": 1,
+        "table_matches": 0,
+        "value": 10,
+        "volatile_length": 1,
+        "volatile_sum": 30
+      },
+      "before": {
+        "alias": 1,
+        "table_matches": 0,
+        "value": 10,
+        "volatile_length": 1,
+        "volatile_sum": 30
+      },
+      "reopened_alias": 1,
+      "reopened_value": 10
+    },
+    "owned_host_roots": 0,
+    "persistent_array_elements": 4096,
+    "reopen_nanos": 21641946,
+    "schema_version": 2,
+    "scope": "report-based closed windows split on every open return; max public call includes open-return calls; closing span includes open preparation; warm-cache reopen; repeated root inventories; rebase not isolated; no hard pause, peak RAM, or device IO claim",
+    "slice_bytes": 4096,
+    "slice_work": 128,
+    "slices": 141,
+    "synchronous_capture_nanos": 5262171,
+    "trial": 3,
+    "volatile_gc": {
+      "capacity_bytes": 2097152,
+      "isolated_rebase_nanos": null,
+      "live_objects": 5,
+      "mvcc_chains_after": 0,
+      "mvcc_chains_before": 8,
+      "nanos": 1940410,
+      "reclaimed_objects": 0,
+      "reclaimed_records": 5,
+      "record_bytes": 72,
+      "retained_records": 5
+    },
+    "volatile_records": 1,
+    "wasm_table_slots": 0,
+    "workload": "control"
+  },
+  {
+    "admitted": {
+      "calls": 0,
+      "closed_admission_returns": 0,
+      "complete_returns": 0,
+      "max_nanos": 0,
+      "nanos": 0,
+      "open_admission_returns": 0,
+      "root_enumeration_nanos": 0,
+      "root_handles": 0,
+      "root_inventories": 0
+    },
+    "before_first_admission": {
+      "calls": 141,
+      "closed_admission_returns": 140,
+      "complete_returns": 1,
+      "max_nanos": 130660605,
+      "nanos": 241959965,
+      "open_admission_returns": 1,
+      "root_enumeration_nanos": 371090,
+      "root_handles": 8198,
+      "root_inventories": 1
+    },
+    "by_entry_phase": {
+      "capture": {
+        "calls": 3,
+        "closed_admission_returns": 3,
+        "complete_returns": 0,
+        "max_nanos": 6393772,
+        "nanos": 6477412,
+        "open_admission_returns": 0,
+        "root_enumeration_nanos": 0,
+        "root_handles": 0,
+        "root_inventories": 0
+      },
+      "idle": {
+        "calls": 1,
+        "closed_admission_returns": 1,
+        "complete_returns": 0,
+        "max_nanos": 42918772,
+        "nanos": 42918772,
+        "open_admission_returns": 0,
+        "root_enumeration_nanos": 371090,
+        "root_handles": 8198,
+        "root_inventories": 1
+      },
+      "mark": {
+        "calls": 70,
+        "closed_admission_returns": 70,
+        "complete_returns": 0,
+        "max_nanos": 4841681,
+        "nanos": 9730212,
+        "open_admission_returns": 0,
+        "root_enumeration_nanos": 0,
+        "root_handles": 0,
+        "root_inventories": 0
+      },
+      "reclaim": {
+        "calls": 67,
+        "closed_admission_returns": 66,
+        "complete_returns": 1,
+        "max_nanos": 130660605,
+        "nanos": 182833569,
+        "open_admission_returns": 1,
+        "root_enumeration_nanos": 0,
+        "root_handles": 0,
+        "root_inventories": 0
+      }
+    },
+    "closed_admission_windows": {
+      "count": 1,
+      "max_nanos": 242035775,
+      "total_nanos": 242035775
+    },
+    "closing": {
+      "calls": 0,
+      "closed_admission_returns": 0,
+      "complete_returns": 0,
+      "max_nanos": 0,
+      "nanos": 0,
+      "open_admission_returns": 0,
+      "root_enumeration_nanos": 0,
+      "root_handles": 0,
+      "root_inventories": 0
+    },
+    "closing_span_including_open_admissions_nanos": null,
+    "collector": "RetainedGraph",
+    "control_finalize_nanos": 168970346,
+    "copied_bytes": 82272,
+    "copied_objects": 4,
+    "cycle_nanos": 242038665,
+    "file_bytes": {
+      "log": 134217728,
+      "log.module": 1184
+    },
+    "final_occupied_payload_bytes": 3670016,
+    "final_persistent_objects": 4,
+    "first_admission_wall_nanos": null,
+    "first_call_nanos": 42918772,
+    "initial_occupied_payload_bytes": 1048576,
+    "initial_persistent_objects": 4,
+    "instantiate_nanos": 491910,
+    "marked_objects": 4,
+    "max_public_call_nanos": 130660605,
+    "moving": true,
+    "mvcc": true,
+    "offset": true,
+    "outputs": {
+      "after_persistent": {
+        "alias": 1,
+        "table_matches": 4096,
+        "value": 10,
+        "volatile_length": 1,
+        "volatile_sum": 30
+      },
+      "after_volatile": {
+        "alias": 1,
+        "table_matches": 4096,
+        "value": 10,
+        "volatile_length": 1,
+        "volatile_sum": 30
+      },
+      "before": {
+        "alias": 1,
+        "table_matches": 4096,
+        "value": 10,
+        "volatile_length": 1,
+        "volatile_sum": 30
+      },
+      "reopened_alias": 1,
+      "reopened_value": 10
+    },
+    "owned_host_roots": 4096,
+    "persistent_array_elements": 4096,
+    "reopen_nanos": 31893558,
+    "schema_version": 2,
+    "scope": "report-based closed windows split on every open return; max public call includes open-return calls; closing span includes open preparation; warm-cache reopen; repeated root inventories; rebase not isolated; no hard pause, peak RAM, or device IO claim",
+    "slice_bytes": 4096,
+    "slice_work": 128,
+    "slices": 141,
+    "synchronous_capture_nanos": 5299642,
+    "trial": 1,
+    "volatile_gc": {
+      "capacity_bytes": 2097152,
+      "isolated_rebase_nanos": null,
+      "live_objects": 5,
+      "mvcc_chains_after": 0,
+      "mvcc_chains_before": 8,
+      "nanos": 102455827,
+      "reclaimed_objects": 0,
+      "reclaimed_records": 5,
+      "record_bytes": 72,
+      "retained_records": 5
+    },
+    "volatile_records": 1,
+    "wasm_table_slots": 4096,
+    "workload": "root_slots"
+  },
+  {
+    "admitted": {
+      "calls": 0,
+      "closed_admission_returns": 0,
+      "complete_returns": 0,
+      "max_nanos": 0,
+      "nanos": 0,
+      "open_admission_returns": 0,
+      "root_enumeration_nanos": 0,
+      "root_handles": 0,
+      "root_inventories": 0
+    },
+    "before_first_admission": {
+      "calls": 141,
+      "closed_admission_returns": 140,
+      "complete_returns": 1,
+      "max_nanos": 132951056,
+      "nanos": 244582076,
+      "open_admission_returns": 1,
+      "root_enumeration_nanos": 377710,
+      "root_handles": 8198,
+      "root_inventories": 1
+    },
+    "by_entry_phase": {
+      "capture": {
+        "calls": 3,
+        "closed_admission_returns": 3,
+        "complete_returns": 0,
+        "max_nanos": 6506432,
+        "nanos": 6619542,
+        "open_admission_returns": 0,
+        "root_enumeration_nanos": 0,
+        "root_handles": 0,
+        "root_inventories": 0
+      },
+      "idle": {
+        "calls": 1,
+        "closed_admission_returns": 1,
+        "complete_returns": 0,
+        "max_nanos": 42559822,
+        "nanos": 42559822,
+        "open_admission_returns": 0,
+        "root_enumeration_nanos": 377710,
+        "root_handles": 8198,
+        "root_inventories": 1
+      },
+      "mark": {
+        "calls": 70,
+        "closed_admission_returns": 70,
+        "complete_returns": 0,
+        "max_nanos": 4683531,
+        "nanos": 9640802,
+        "open_admission_returns": 0,
+        "root_enumeration_nanos": 0,
+        "root_handles": 0,
+        "root_inventories": 0
+      },
+      "reclaim": {
+        "calls": 67,
+        "closed_admission_returns": 66,
+        "complete_returns": 1,
+        "max_nanos": 132951056,
+        "nanos": 185761910,
+        "open_admission_returns": 1,
+        "root_enumeration_nanos": 0,
+        "root_handles": 0,
+        "root_inventories": 0
+      }
+    },
+    "closed_admission_windows": {
+      "count": 1,
+      "max_nanos": 244659576,
+      "total_nanos": 244659576
+    },
+    "closing": {
+      "calls": 0,
+      "closed_admission_returns": 0,
+      "complete_returns": 0,
+      "max_nanos": 0,
+      "nanos": 0,
+      "open_admission_returns": 0,
+      "root_enumeration_nanos": 0,
+      "root_handles": 0,
+      "root_inventories": 0
+    },
+    "closing_span_including_open_admissions_nanos": null,
+    "collector": "RetainedGraph",
+    "control_finalize_nanos": 170959636,
+    "copied_bytes": 82272,
+    "copied_objects": 4,
+    "cycle_nanos": 244661916,
+    "file_bytes": {
+      "log": 134217728,
+      "log.module": 1184
+    },
+    "final_occupied_payload_bytes": 3670016,
+    "final_persistent_objects": 4,
+    "first_admission_wall_nanos": null,
+    "first_call_nanos": 42559822,
+    "initial_occupied_payload_bytes": 1048576,
+    "initial_persistent_objects": 4,
+    "instantiate_nanos": 482920,
+    "marked_objects": 4,
+    "max_public_call_nanos": 132951056,
+    "moving": true,
+    "mvcc": true,
+    "offset": true,
+    "outputs": {
+      "after_persistent": {
+        "alias": 1,
+        "table_matches": 4096,
+        "value": 10,
+        "volatile_length": 1,
+        "volatile_sum": 30
+      },
+      "after_volatile": {
+        "alias": 1,
+        "table_matches": 4096,
+        "value": 10,
+        "volatile_length": 1,
+        "volatile_sum": 30
+      },
+      "before": {
+        "alias": 1,
+        "table_matches": 4096,
+        "value": 10,
+        "volatile_length": 1,
+        "volatile_sum": 30
+      },
+      "reopened_alias": 1,
+      "reopened_value": 10
+    },
+    "owned_host_roots": 4096,
+    "persistent_array_elements": 4096,
+    "reopen_nanos": 39699230,
+    "schema_version": 2,
+    "scope": "report-based closed windows split on every open return; max public call includes open-return calls; closing span includes open preparation; warm-cache reopen; repeated root inventories; rebase not isolated; no hard pause, peak RAM, or device IO claim",
+    "slice_bytes": 4096,
+    "slice_work": 128,
+    "slices": 141,
+    "synchronous_capture_nanos": 5262481,
+    "trial": 2,
+    "volatile_gc": {
+      "capacity_bytes": 2097152,
+      "isolated_rebase_nanos": null,
+      "live_objects": 5,
+      "mvcc_chains_after": 0,
+      "mvcc_chains_before": 8,
+      "nanos": 103122697,
+      "reclaimed_objects": 0,
+      "reclaimed_records": 5,
+      "record_bytes": 72,
+      "retained_records": 5
+    },
+    "volatile_records": 1,
+    "wasm_table_slots": 4096,
+    "workload": "root_slots"
+  },
+  {
+    "admitted": {
+      "calls": 0,
+      "closed_admission_returns": 0,
+      "complete_returns": 0,
+      "max_nanos": 0,
+      "nanos": 0,
+      "open_admission_returns": 0,
+      "root_enumeration_nanos": 0,
+      "root_handles": 0,
+      "root_inventories": 0
+    },
+    "before_first_admission": {
+      "calls": 141,
+      "closed_admission_returns": 140,
+      "complete_returns": 1,
+      "max_nanos": 132715525,
+      "nanos": 247123506,
+      "open_admission_returns": 1,
+      "root_enumeration_nanos": 513901,
+      "root_handles": 8198,
+      "root_inventories": 1
+    },
+    "by_entry_phase": {
+      "capture": {
+        "calls": 3,
+        "closed_admission_returns": 3,
+        "complete_returns": 0,
+        "max_nanos": 6509962,
+        "nanos": 6594842,
+        "open_admission_returns": 0,
+        "root_enumeration_nanos": 0,
+        "root_handles": 0,
+        "root_inventories": 0
+      },
+      "idle": {
+        "calls": 1,
+        "closed_admission_returns": 1,
+        "complete_returns": 0,
+        "max_nanos": 45202892,
+        "nanos": 45202892,
+        "open_admission_returns": 0,
+        "root_enumeration_nanos": 513901,
+        "root_handles": 8198,
+        "root_inventories": 1
+      },
+      "mark": {
+        "calls": 70,
+        "closed_admission_returns": 70,
+        "complete_returns": 0,
+        "max_nanos": 4724292,
+        "nanos": 9838763,
+        "open_admission_returns": 0,
+        "root_enumeration_nanos": 0,
+        "root_handles": 0,
+        "root_inventories": 0
+      },
+      "reclaim": {
+        "calls": 67,
+        "closed_admission_returns": 66,
+        "complete_returns": 1,
+        "max_nanos": 132715525,
+        "nanos": 185487009,
+        "open_admission_returns": 1,
+        "root_enumeration_nanos": 0,
+        "root_handles": 0,
+        "root_inventories": 0
+      }
+    },
+    "closed_admission_windows": {
+      "count": 1,
+      "max_nanos": 247222446,
+      "total_nanos": 247222446
+    },
+    "closing": {
+      "calls": 0,
+      "closed_admission_returns": 0,
+      "complete_returns": 0,
+      "max_nanos": 0,
+      "nanos": 0,
+      "open_admission_returns": 0,
+      "root_enumeration_nanos": 0,
+      "root_handles": 0,
+      "root_inventories": 0
+    },
+    "closing_span_including_open_admissions_nanos": null,
+    "collector": "RetainedGraph",
+    "control_finalize_nanos": 171010955,
+    "copied_bytes": 82272,
+    "copied_objects": 4,
+    "cycle_nanos": 247224846,
+    "file_bytes": {
+      "log": 134217728,
+      "log.module": 1184
+    },
+    "final_occupied_payload_bytes": 3670016,
+    "final_persistent_objects": 4,
+    "first_admission_wall_nanos": null,
+    "first_call_nanos": 45202892,
+    "initial_occupied_payload_bytes": 1048576,
+    "initial_persistent_objects": 4,
+    "instantiate_nanos": 501141,
+    "marked_objects": 4,
+    "max_public_call_nanos": 132715525,
+    "moving": true,
+    "mvcc": true,
+    "offset": true,
+    "outputs": {
+      "after_persistent": {
+        "alias": 1,
+        "table_matches": 4096,
+        "value": 10,
+        "volatile_length": 1,
+        "volatile_sum": 30
+      },
+      "after_volatile": {
+        "alias": 1,
+        "table_matches": 4096,
+        "value": 10,
+        "volatile_length": 1,
+        "volatile_sum": 30
+      },
+      "before": {
+        "alias": 1,
+        "table_matches": 4096,
+        "value": 10,
+        "volatile_length": 1,
+        "volatile_sum": 30
+      },
+      "reopened_alias": 1,
+      "reopened_value": 10
+    },
+    "owned_host_roots": 4096,
+    "persistent_array_elements": 4096,
+    "reopen_nanos": 34452459,
+    "schema_version": 2,
+    "scope": "report-based closed windows split on every open return; max public call includes open-return calls; closing span includes open preparation; warm-cache reopen; repeated root inventories; rebase not isolated; no hard pause, peak RAM, or device IO claim",
+    "slice_bytes": 4096,
+    "slice_work": 128,
+    "slices": 141,
+    "synchronous_capture_nanos": 5281491,
+    "trial": 3,
+    "volatile_gc": {
+      "capacity_bytes": 2097152,
+      "isolated_rebase_nanos": null,
+      "live_objects": 5,
+      "mvcc_chains_after": 0,
+      "mvcc_chains_before": 8,
+      "nanos": 102847457,
+      "reclaimed_objects": 0,
+      "reclaimed_records": 5,
+      "record_bytes": 72,
+      "retained_records": 5
+    },
+    "volatile_records": 1,
+    "wasm_table_slots": 4096,
+    "workload": "root_slots"
+  },
+  {
+    "admitted": {
+      "calls": 0,
+      "closed_admission_returns": 0,
+      "complete_returns": 0,
+      "max_nanos": 0,
+      "nanos": 0,
+      "open_admission_returns": 0,
+      "root_enumeration_nanos": 0,
+      "root_handles": 0,
+      "root_inventories": 0
+    },
+    "before_first_admission": {
+      "calls": 397,
+      "closed_admission_returns": 396,
+      "complete_returns": 1,
+      "max_nanos": 130815384,
+      "nanos": 261932380,
+      "open_admission_returns": 1,
+      "root_enumeration_nanos": 66190,
+      "root_handles": 6,
+      "root_inventories": 1
+    },
+    "by_entry_phase": {
+      "capture": {
+        "calls": 99,
+        "closed_admission_returns": 99,
+        "complete_returns": 0,
+        "max_nanos": 6449662,
+        "nanos": 21306846,
+        "open_admission_returns": 0,
+        "root_enumeration_nanos": 0,
+        "root_handles": 0,
+        "root_inventories": 0
+      },
+      "idle": {
+        "calls": 1,
+        "closed_admission_returns": 1,
+        "complete_returns": 0,
+        "max_nanos": 38603441,
+        "nanos": 38603441,
+        "open_admission_returns": 0,
+        "root_enumeration_nanos": 66190,
+        "root_handles": 6,
+        "root_inventories": 1
+      },
+      "mark": {
+        "calls": 70,
+        "closed_admission_returns": 70,
+        "complete_returns": 0,
+        "max_nanos": 4900772,
+        "nanos": 12211603,
+        "open_admission_returns": 0,
+        "root_enumeration_nanos": 0,
+        "root_handles": 0,
+        "root_inventories": 0
+      },
+      "reclaim": {
+        "calls": 227,
+        "closed_admission_returns": 226,
+        "complete_returns": 1,
+        "max_nanos": 130815384,
+        "nanos": 189810490,
+        "open_admission_returns": 1,
+        "root_enumeration_nanos": 0,
+        "root_handles": 0,
+        "root_inventories": 0
+      }
+    },
+    "closed_admission_windows": {
+      "count": 1,
+      "max_nanos": 262095770,
+      "total_nanos": 262095770
+    },
+    "closing": {
+      "calls": 0,
+      "closed_admission_returns": 0,
+      "complete_returns": 0,
+      "max_nanos": 0,
+      "nanos": 0,
+      "open_admission_returns": 0,
+      "root_enumeration_nanos": 0,
+      "root_handles": 0,
+      "root_inventories": 0
+    },
+    "closing_span_including_open_admissions_nanos": null,
+    "collector": "RetainedGraph",
+    "control_finalize_nanos": 170839605,
+    "copied_bytes": 82272,
+    "copied_objects": 4,
+    "cycle_nanos": 262097310,
+    "file_bytes": {
+      "log": 134217728,
+      "log.module": 1181
+    },
+    "final_occupied_payload_bytes": 3670016,
+    "final_persistent_objects": 4,
+    "first_admission_wall_nanos": null,
+    "first_call_nanos": 38603441,
+    "initial_occupied_payload_bytes": 1048576,
+    "initial_persistent_objects": 4,
+    "instantiate_nanos": 480281,
+    "marked_objects": 4,
+    "max_public_call_nanos": 130815384,
+    "moving": true,
+    "mvcc": true,
+    "offset": true,
+    "outputs": {
+      "after_persistent": {
+        "alias": 1,
+        "table_matches": 0,
+        "value": 10,
+        "volatile_length": 4096,
+        "volatile_sum": 8386590
+      },
+      "after_volatile": {
+        "alias": 1,
+        "table_matches": 0,
+        "value": 10,
+        "volatile_length": 4096,
+        "volatile_sum": 8386590
+      },
+      "before": {
+        "alias": 1,
+        "table_matches": 0,
+        "value": 10,
+        "volatile_length": 4096,
+        "volatile_sum": 8386590
+      },
+      "reopened_alias": 1,
+      "reopened_value": 10
+    },
+    "owned_host_roots": 0,
+    "persistent_array_elements": 4096,
+    "reopen_nanos": 25956607,
+    "schema_version": 2,
+    "scope": "report-based closed windows split on every open return; max public call includes open-return calls; closing span includes open preparation; warm-cache reopen; repeated root inventories; rebase not isolated; no hard pause, peak RAM, or device IO claim",
+    "slice_bytes": 4096,
+    "slice_work": 128,
+    "slices": 397,
+    "synchronous_capture_nanos": 5342041,
+    "trial": 1,
+    "volatile_gc": {
+      "capacity_bytes": 4194304,
+      "isolated_rebase_nanos": null,
+      "live_objects": 4100,
+      "mvcc_chains_after": 0,
+      "mvcc_chains_before": 8,
+      "nanos": 9013853,
+      "reclaimed_objects": 0,
+      "reclaimed_records": 4100,
+      "record_bytes": 294912,
+      "retained_records": 4100
+    },
+    "volatile_records": 4096,
+    "wasm_table_slots": 0,
+    "workload": "reachable_records"
+  },
+  {
+    "admitted": {
+      "calls": 0,
+      "closed_admission_returns": 0,
+      "complete_returns": 0,
+      "max_nanos": 0,
+      "nanos": 0,
+      "open_admission_returns": 0,
+      "root_enumeration_nanos": 0,
+      "root_handles": 0,
+      "root_inventories": 0
+    },
+    "before_first_admission": {
+      "calls": 397,
+      "closed_admission_returns": 396,
+      "complete_returns": 1,
+      "max_nanos": 134432056,
+      "nanos": 258419519,
+      "open_admission_returns": 1,
+      "root_enumeration_nanos": 56810,
+      "root_handles": 6,
+      "root_inventories": 1
+    },
+    "by_entry_phase": {
+      "capture": {
+        "calls": 99,
+        "closed_admission_returns": 99,
+        "complete_returns": 0,
+        "max_nanos": 6536932,
+        "nanos": 20715236,
+        "open_admission_returns": 0,
+        "root_enumeration_nanos": 0,
+        "root_handles": 0,
+        "root_inventories": 0
+      },
+      "idle": {
+        "calls": 1,
+        "closed_admission_returns": 1,
+        "complete_returns": 0,
+        "max_nanos": 38100330,
+        "nanos": 38100330,
+        "open_admission_returns": 0,
+        "root_enumeration_nanos": 56810,
+        "root_handles": 6,
+        "root_inventories": 1
+      },
+      "mark": {
+        "calls": 70,
+        "closed_admission_returns": 70,
+        "complete_returns": 0,
+        "max_nanos": 5026552,
+        "nanos": 11026393,
+        "open_admission_returns": 0,
+        "root_enumeration_nanos": 0,
+        "root_handles": 0,
+        "root_inventories": 0
+      },
+      "reclaim": {
+        "calls": 227,
+        "closed_admission_returns": 226,
+        "complete_returns": 1,
+        "max_nanos": 134432056,
+        "nanos": 188577560,
+        "open_admission_returns": 1,
+        "root_enumeration_nanos": 0,
+        "root_handles": 0,
+        "root_inventories": 0
+      }
+    },
+    "closed_admission_windows": {
+      "count": 1,
+      "max_nanos": 258559819,
+      "total_nanos": 258559819
+    },
+    "closing": {
+      "calls": 0,
+      "closed_admission_returns": 0,
+      "complete_returns": 0,
+      "max_nanos": 0,
+      "nanos": 0,
+      "open_admission_returns": 0,
+      "root_enumeration_nanos": 0,
+      "root_handles": 0,
+      "root_inventories": 0
+    },
+    "closing_span_including_open_admissions_nanos": null,
+    "collector": "RetainedGraph",
+    "control_finalize_nanos": 172542656,
+    "copied_bytes": 82272,
+    "copied_objects": 4,
+    "cycle_nanos": 258562039,
+    "file_bytes": {
+      "log": 134217728,
+      "log.module": 1181
+    },
+    "final_occupied_payload_bytes": 3670016,
+    "final_persistent_objects": 4,
+    "first_admission_wall_nanos": null,
+    "first_call_nanos": 38100330,
+    "initial_occupied_payload_bytes": 1048576,
+    "initial_persistent_objects": 4,
+    "instantiate_nanos": 479880,
+    "marked_objects": 4,
+    "max_public_call_nanos": 134432056,
+    "moving": true,
+    "mvcc": true,
+    "offset": true,
+    "outputs": {
+      "after_persistent": {
+        "alias": 1,
+        "table_matches": 0,
+        "value": 10,
+        "volatile_length": 4096,
+        "volatile_sum": 8386590
+      },
+      "after_volatile": {
+        "alias": 1,
+        "table_matches": 0,
+        "value": 10,
+        "volatile_length": 4096,
+        "volatile_sum": 8386590
+      },
+      "before": {
+        "alias": 1,
+        "table_matches": 0,
+        "value": 10,
+        "volatile_length": 4096,
+        "volatile_sum": 8386590
+      },
+      "reopened_alias": 1,
+      "reopened_value": 10
+    },
+    "owned_host_roots": 0,
+    "persistent_array_elements": 4096,
+    "reopen_nanos": 22879436,
+    "schema_version": 2,
+    "scope": "report-based closed windows split on every open return; max public call includes open-return calls; closing span includes open preparation; warm-cache reopen; repeated root inventories; rebase not isolated; no hard pause, peak RAM, or device IO claim",
+    "slice_bytes": 4096,
+    "slice_work": 128,
+    "slices": 397,
+    "synchronous_capture_nanos": 5342041,
+    "trial": 2,
+    "volatile_gc": {
+      "capacity_bytes": 4194304,
+      "isolated_rebase_nanos": null,
+      "live_objects": 4100,
+      "mvcc_chains_after": 0,
+      "mvcc_chains_before": 8,
+      "nanos": 9001382,
+      "reclaimed_objects": 0,
+      "reclaimed_records": 4100,
+      "record_bytes": 294912,
+      "retained_records": 4100
+    },
+    "volatile_records": 4096,
+    "wasm_table_slots": 0,
+    "workload": "reachable_records"
+  },
+  {
+    "admitted": {
+      "calls": 0,
+      "closed_admission_returns": 0,
+      "complete_returns": 0,
+      "max_nanos": 0,
+      "nanos": 0,
+      "open_admission_returns": 0,
+      "root_enumeration_nanos": 0,
+      "root_handles": 0,
+      "root_inventories": 0
+    },
+    "before_first_admission": {
+      "calls": 397,
+      "closed_admission_returns": 396,
+      "complete_returns": 1,
+      "max_nanos": 133652336,
+      "nanos": 249506157,
+      "open_admission_returns": 1,
+      "root_enumeration_nanos": 58800,
+      "root_handles": 6,
+      "root_inventories": 1
+    },
+    "by_entry_phase": {
+      "capture": {
+        "calls": 99,
+        "closed_admission_returns": 99,
+        "complete_returns": 0,
+        "max_nanos": 6594592,
+        "nanos": 20440866,
+        "open_admission_returns": 0,
+        "root_enumeration_nanos": 0,
+        "root_handles": 0,
+        "root_inventories": 0
+      },
+      "idle": {
+        "calls": 1,
+        "closed_admission_returns": 1,
+        "complete_returns": 0,
+        "max_nanos": 29489238,
+        "nanos": 29489238,
+        "open_admission_returns": 0,
+        "root_enumeration_nanos": 58800,
+        "root_handles": 6,
+        "root_inventories": 1
+      },
+      "mark": {
+        "calls": 70,
+        "closed_admission_returns": 70,
+        "complete_returns": 0,
+        "max_nanos": 4930301,
+        "nanos": 9866072,
+        "open_admission_returns": 0,
+        "root_enumeration_nanos": 0,
+        "root_handles": 0,
+        "root_inventories": 0
+      },
+      "reclaim": {
+        "calls": 227,
+        "closed_admission_returns": 226,
+        "complete_returns": 1,
+        "max_nanos": 133652336,
+        "nanos": 189709981,
+        "open_admission_returns": 1,
+        "root_enumeration_nanos": 0,
+        "root_handles": 0,
+        "root_inventories": 0
+      }
+    },
+    "closed_admission_windows": {
+      "count": 1,
+      "max_nanos": 249653337,
+      "total_nanos": 249653337
+    },
+    "closing": {
+      "calls": 0,
+      "closed_admission_returns": 0,
+      "complete_returns": 0,
+      "max_nanos": 0,
+      "nanos": 0,
+      "open_admission_returns": 0,
+      "root_enumeration_nanos": 0,
+      "root_handles": 0,
+      "root_inventories": 0
+    },
+    "closing_span_including_open_admissions_nanos": null,
+    "collector": "RetainedGraph",
+    "control_finalize_nanos": 172205646,
+    "copied_bytes": 82272,
+    "copied_objects": 4,
+    "cycle_nanos": 249655847,
+    "file_bytes": {
+      "log": 134217728,
+      "log.module": 1181
+    },
+    "final_occupied_payload_bytes": 3670016,
+    "final_persistent_objects": 4,
+    "first_admission_wall_nanos": null,
+    "first_call_nanos": 29489238,
+    "initial_occupied_payload_bytes": 1048576,
+    "initial_persistent_objects": 4,
+    "instantiate_nanos": 474320,
+    "marked_objects": 4,
+    "max_public_call_nanos": 133652336,
+    "moving": true,
+    "mvcc": true,
+    "offset": true,
+    "outputs": {
+      "after_persistent": {
+        "alias": 1,
+        "table_matches": 0,
+        "value": 10,
+        "volatile_length": 4096,
+        "volatile_sum": 8386590
+      },
+      "after_volatile": {
+        "alias": 1,
+        "table_matches": 0,
+        "value": 10,
+        "volatile_length": 4096,
+        "volatile_sum": 8386590
+      },
+      "before": {
+        "alias": 1,
+        "table_matches": 0,
+        "value": 10,
+        "volatile_length": 4096,
+        "volatile_sum": 8386590
+      },
+      "reopened_alias": 1,
+      "reopened_value": 10
+    },
+    "owned_host_roots": 0,
+    "persistent_array_elements": 4096,
+    "reopen_nanos": 23133836,
+    "schema_version": 2,
+    "scope": "report-based closed windows split on every open return; max public call includes open-return calls; closing span includes open preparation; warm-cache reopen; repeated root inventories; rebase not isolated; no hard pause, peak RAM, or device IO claim",
+    "slice_bytes": 4096,
+    "slice_work": 128,
+    "slices": 397,
+    "synchronous_capture_nanos": 5364601,
+    "trial": 3,
+    "volatile_gc": {
+      "capacity_bytes": 4194304,
+      "isolated_rebase_nanos": null,
+      "live_objects": 4100,
+      "mvcc_chains_after": 0,
+      "mvcc_chains_before": 8,
+      "nanos": 9070063,
+      "reclaimed_objects": 0,
+      "reclaimed_records": 4100,
+      "record_bytes": 294912,
+      "retained_records": 4100
+    },
+    "volatile_records": 4096,
+    "wasm_table_slots": 0,
+    "workload": "reachable_records"
+  }
+]

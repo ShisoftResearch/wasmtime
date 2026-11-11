@@ -1,0 +1,143 @@
+warning: methods `translate_transaction_ttable_read_range`, `translate_transaction_ttable_write_range`, and `translate_transaction_ttable_range` are never used
+    --> crates/cranelift/src/func_environ.rs:7024:8
+     |
+2769 | impl FuncEnvironment<'_> {
+     | ------------------------ methods in this implementation
+...
+7024 |     fn translate_transaction_ttable_read_range(
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+7040 |     fn translate_transaction_ttable_write_range(
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+7056 |     fn translate_transaction_ttable_range(
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `wasmtime-internal-cranelift` (lib) generated 1 warning
+    Checking wasmtime v49.0.0-dev (/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/crates/wasmtime)
+error[E0425]: cannot find type `TypeLayoutRegistry` in this scope
+  --> crates/wasmtime/src/runtime/transaction/state/retained_closing.rs:83:14
+   |
+83 |     layouts: TypeLayoutRegistry,
+   |              ^^^^^^^^^^^^^^^^^^ not found in this scope
+   |
+help: consider importing this struct
+   |
+ 8 + use crate::transaction::type_layout::TypeLayoutRegistry;
+   |
+
+warning: unused import: `visibility::MvccVisibility`
+  --> crates/wasmtime/src/runtime/transaction/mvcc/mod.rs:13:16
+   |
+13 | pub(crate) use visibility::MvccVisibility;
+   |                ^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `alloc::collections::BTreeMap`
+  --> crates/wasmtime/src/runtime/transaction/object_heap.rs:10:5
+   |
+10 | use alloc::collections::BTreeMap;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `ForgetDeferred`
+  --> crates/wasmtime/src/runtime/transaction/persist.rs:58:29
+   |
+58 |     AutomaticForgetControl, ForgetDeferred, ForgetProgress, ForgetStart,
+   |                             ^^^^^^^^^^^^^^
+
+warning: unused import: `ControlRetirementReport`
+  --> crates/wasmtime/src/runtime/transaction/persist.rs:62:55
+   |
+62 |     ControlRetirementCursor, ControlRetirementExtent, ControlRetirementReport,
+   |                                                       ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused imports: `GcCopyCertificate`, `GcObjectRecordRef`, `GcPublicationOrigin`, and `read_gc_object_ref_in_view`
+  --> crates/wasmtime/src/runtime/transaction/mod.rs:56:43
+   |
+56 |     GC_COPY_STREAM, GC_RELOCATION_STREAM, GcCopyCertificate, GcManifestScanCursor,
+   |                                           ^^^^^^^^^^^^^^^^^
+57 |     GcObjectRecordRef, GcPageRef, GcPublicationOrigin, PAGED_GC_STREAM, read_gc_object_ref_in_view,
+   |     ^^^^^^^^^^^^^^^^^             ^^^^^^^^^^^^^^^^^^^                   ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `recovered_install::PreparedRecoveredRuntimeInstall`
+  --> crates/wasmtime/src/runtime/transaction/region_runtime.rs:11:16
+   |
+11 | pub(crate) use recovered_install::PreparedRecoveredRuntimeInstall;
+   |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `ActivatedRecovery`
+ --> crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs:9:5
+  |
+9 |     ActivatedRecovery, ControlRegionRecoveryInput, ProtectedUncoveredLps, SelectedCopyMetadata,
+  |     ^^^^^^^^^^^^^^^^^
+
+warning: unused imports: `PendingControlRecovery` and `PendingRecoveryAdoption`
+  --> crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs:26:5
+   |
+26 |     PendingControlRecovery, PendingRecoveryAdoption, PreparationExclusion, PreparedControlInstall,
+   |     ^^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `ControlSpaceDeficit`
+  --> crates/wasmtime/src/runtime/vm/memory/tmemory/block_region.rs:37:5
+   |
+37 |     ControlSpaceDeficit, ControlSuccessorRequest, PendingNativeRegion, VerifiedControlPublication,
+   |     ^^^^^^^^^^^^^^^^^^^
+
+warning: variable does not need to be mutable
+    --> crates/wasmtime/src/runtime/store/gc.rs:1245:13
+     |
+1245 |         let mut report = self.collect_persistent_transaction_objects_in_place(config)?;
+     |             ----^^^^^^
+     |             |
+     |             help: remove this `mut`
+     |
+     = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+   --> crates/wasmtime/src/runtime/transaction/persist.rs:438:13
+    |
+438 |         let mut region =
+    |             ----^^^^^^
+    |             |
+    |             help: remove this `mut`
+
+warning: variable does not need to be mutable
+    --> crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/control_reservation.rs:936:21
+     |
+ 936 |                 let mut state = self.streams.get(&claim.stream).copied().unwrap_or_default();
+     |                     ----^^^^^
+     |                     |
+     |                     help: remove this `mut`
+...
+1106 | reserved_native_io!(FileBackedMemoryBlockRegion);
+     | ------------------------------------------------ in this macro invocation
+     |
+     = note: this warning originates in the macro `reserved_native_io` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: variable does not need to be mutable
+    --> crates/wasmtime/src/runtime/vm/memory/tmemory/block_region/control_reservation.rs:936:21
+     |
+ 936 |                 let mut state = self.streams.get(&claim.stream).copied().unwrap_or_default();
+     |                     ----^^^^^
+     |                     |
+     |                     help: remove this `mut`
+...
+1107 | reserved_native_io!(DaxPmemBlockRegion);
+     | --------------------------------------- in this macro invocation
+     |
+     = note: this warning originates in the macro `reserved_native_io` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: unused variable: `state`
+    --> crates/wasmtime/src/runtime/vm/libcalls.rs:5554:24
+     |
+5554 |     let (durable_refs, state, object_table) =
+     |                        ^^^^^ help: if this is intentional, prefix it with an underscore: `_state`
+     |
+     = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+For more information about this error, try `rustc --explain E0425`.
+warning: `wasmtime` (lib) generated 14 warnings
+error: could not compile `wasmtime` (lib) due to 1 previous error; 14 warnings emitted

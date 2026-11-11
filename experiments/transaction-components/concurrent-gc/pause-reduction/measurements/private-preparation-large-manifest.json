@@ -1,0 +1,37 @@
+{
+  "scope": "Qualified pre-alias-cache binaries; exact binary hashes below. final_pause_ns is a closing span including open F preparation, not a continuous admission closure.",
+  "cases": [
+    {
+      "profile": "table",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-other-component-modules/target/debug/build/wasmtime/971ccce2d65d0383/out/wasmtime-971ccce2d65d0383",
+        "--test-threads=1",
+        "--ignored",
+        "--nocapture",
+        "parallel_gc_optimization_baseline"
+      ],
+      "exit_code": 0,
+      "binary_sha256": "798dfe188d4cab70a99756dacd875b621108e82f25c06fad6a2e6c18808ab8f8",
+      "binary_unchanged": true,
+      "qualified_log": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/measurements/final-qualification-logs/both-table.log",
+      "log_sha256": "6f3c5da872ce5d42b4dc7c5b3e7991f32936804cb0e19fb1e362fcfbd4cc98f4",
+      "trials": 6
+    },
+    {
+      "profile": "offset",
+      "command": [
+        "/home/shisoft/.cache/wasmtime-other-component-modules/target/debug/build/wasmtime/963043abb5ed5e37/out/wasmtime-963043abb5ed5e37",
+        "--test-threads=1",
+        "--ignored",
+        "--nocapture",
+        "parallel_gc_optimization_baseline"
+      ],
+      "exit_code": 0,
+      "binary_sha256": "bcadd74aa7504ea926a9769bece243eab2d5a92daa9675f000e0c37ad2eeaa6d",
+      "binary_unchanged": true,
+      "qualified_log": "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/pause-reduction/measurements/final-qualification-logs/both-offset.log",
+      "log_sha256": "96dbae5422601efd5973495ab8f4446a468bc2af7bf5f61f93bd7a360352ffbe",
+      "trials": 6
+    }
+  ]
+}

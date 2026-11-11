@@ -1,0 +1,47 @@
+{
+  "status": "prepared; syntax, dry-run and live metadata capture checked; no Cargo executed",
+  "default_target": "/home/shisoft/.cache/wasmtime-other-component-modules/target",
+  "runners": [
+    {
+      "script": "run_final_benchmarks.py",
+      "sha256": "2211447564fa120839aea533be68d36886956a263217861f4037dd3b8a780a62",
+      "derived_from": "/tmp/gc-pause-audit-run.py",
+      "source_sha256": "34290e4ccb411cfe5ec9ed164a2789287dbb9fc677c8762b73662c3e4527ad43",
+      "profiles": [
+        "table",
+        "offset",
+        "table-mvcc",
+        "offset-mvcc",
+        "moving",
+        "moving-mvcc"
+      ]
+    },
+    {
+      "script": "run_final_qualification.py",
+      "sha256": "16f5848b26422065501ab49a8490a91a12b90c7781f5bc7ce33e532ee6ee97ff",
+      "derived_from": "/tmp/parallel-gc-opt-final-matrix.py",
+      "source_sha256": "f6cb93193892af2f962fa819ae73b73b88ab142c276ba18512dc1c773246eebd",
+      "profiles": [
+        "both-table",
+        "both-offset",
+        "both-table-mvcc",
+        "both-offset-mvcc",
+        "retained-table",
+        "retained-moving",
+        "retained-moving-mvcc",
+        "parallel-only-table",
+        "parallel-only-offset"
+      ]
+    }
+  ],
+  "latest_core_filter_source": {
+    "path": "/tmp/gc-pause-core-qualify.py",
+    "sha256": "673c4812f940f6c63b0a04f53e38ca3093b2936ac633a1881f3dbcd5a61a767f"
+  },
+  "support_files": [
+    {
+      "path": "runner_metadata.py",
+      "sha256": "39d83611face95d236c3d3eab7868e8292353d153d42bb5583cba46c8166b05f"
+    }
+  ]
+}

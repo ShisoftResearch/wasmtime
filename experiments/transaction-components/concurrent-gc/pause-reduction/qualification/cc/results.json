@@ -1,0 +1,200 @@
+[
+  {
+    "policy": "nowait-abort",
+    "command": [
+      "cargo",
+      "test",
+      "--offline",
+      "--locked",
+      "-j4",
+      "--target-dir",
+      "/home/shisoft/.cache/wasmtime-other-component-modules/target",
+      "-p",
+      "wasmtime",
+      "--no-default-features",
+      "--features",
+      "anyhow,async,backtrace,cache,gc,gc-copying,gc-drc,gc-null,wat,profiling,parallel-compilation,cranelift,pooling-allocator,demangle,addr2line,coredump,debug-builtins,runtime,component-model,component-model-async,threads,stack-switching,std,debug,compile-time-builtins,wit-parser,transaction-gc-retained,transaction-gc-parallel,transaction-cc-nowait-abort",
+      "--lib",
+      "--",
+      "--test-threads=4",
+      "closing_preparation",
+      "single_version_tblock_commit_conflicts",
+      "tblock_non_conflict_commit_failure",
+      "optimistic_validation_disjoint_tfunc",
+      "transaction_cc_"
+    ],
+    "exit_code": 0,
+    "summary": [
+      "test result: ok. 5 passed; 0 failed; 1 ignored; 0 measured; 2102 filtered out; finished in 1.24s"
+    ],
+    "log": "/tmp/gc-pause-cc-nowait-abort.log",
+    "log_sha256": "9dcab95f80075e1f6843dc5406752451ee81b64889f6d38b714bd01a5a820258",
+    "archived_log": "nowait-abort.log.gz",
+    "archive_sha256": "ca89620e5d45fd11fa93225568238c7af58d04e3c83be9935aa56027f6551c5d"
+  },
+  {
+    "policy": "optimistic-validation",
+    "command": [
+      "cargo",
+      "test",
+      "--offline",
+      "--locked",
+      "-j4",
+      "--target-dir",
+      "/home/shisoft/.cache/wasmtime-other-component-modules/target",
+      "-p",
+      "wasmtime",
+      "--no-default-features",
+      "--features",
+      "anyhow,async,backtrace,cache,gc,gc-copying,gc-drc,gc-null,wat,profiling,parallel-compilation,cranelift,pooling-allocator,demangle,addr2line,coredump,debug-builtins,runtime,component-model,component-model-async,threads,stack-switching,std,debug,compile-time-builtins,wit-parser,transaction-gc-retained,transaction-gc-parallel,transaction-cc-optimistic-validation",
+      "--lib",
+      "--",
+      "--test-threads=4",
+      "closing_preparation",
+      "single_version_tblock_commit_conflicts",
+      "tblock_non_conflict_commit_failure",
+      "optimistic_validation_disjoint_tfunc",
+      "transaction_cc_"
+    ],
+    "exit_code": 0,
+    "summary": [
+      "test result: ok. 6 passed; 0 failed; 1 ignored; 0 measured; 2099 filtered out; finished in 1.32s"
+    ],
+    "log": "/tmp/gc-pause-cc-optimistic-validation.log",
+    "log_sha256": "e5220a6e2914219b429e8a3bc05270d67dab35e42bbc16bd09c2835ac1aecdc3",
+    "archived_log": "optimistic-validation.log.gz",
+    "archive_sha256": "7200eac543dcec309d0629ece9204e63bc7a895220bc660ed75401c8637849d1"
+  },
+  {
+    "policy": "strict-2pl",
+    "command": [
+      "cargo",
+      "test",
+      "--offline",
+      "--locked",
+      "-j4",
+      "--target-dir",
+      "/home/shisoft/.cache/wasmtime-other-component-modules/target",
+      "-p",
+      "wasmtime",
+      "--no-default-features",
+      "--features",
+      "anyhow,async,backtrace,cache,gc,gc-copying,gc-drc,gc-null,wat,profiling,parallel-compilation,cranelift,pooling-allocator,demangle,addr2line,coredump,debug-builtins,runtime,component-model,component-model-async,threads,stack-switching,std,debug,compile-time-builtins,wit-parser,transaction-gc-retained,transaction-gc-parallel,transaction-cc-strict-2pl",
+      "--lib",
+      "--",
+      "--test-threads=4",
+      "closing_preparation",
+      "single_version_tblock_commit_conflicts",
+      "tblock_non_conflict_commit_failure",
+      "optimistic_validation_disjoint_tfunc",
+      "transaction_cc_"
+    ],
+    "exit_code": 0,
+    "summary": [
+      "test result: ok. 4 passed; 0 failed; 1 ignored; 0 measured; 2093 filtered out; finished in 1.12s"
+    ],
+    "log": "/tmp/gc-pause-cc-strict-2pl.log",
+    "log_sha256": "434d67b9556c3d0a18a5503e9c89842a1b406f41e9d0b6bb9673fae367b245aa",
+    "archived_log": "strict-2pl.log.gz",
+    "archive_sha256": "563c710af8d301935aff025f849f8a553a5b88130b52a4c076b8f7e9d1ebd3d3"
+  },
+  {
+    "policy": "timestamp-ordering",
+    "command": [
+      "cargo",
+      "test",
+      "--offline",
+      "--locked",
+      "-j4",
+      "--target-dir",
+      "/home/shisoft/.cache/wasmtime-other-component-modules/target",
+      "-p",
+      "wasmtime",
+      "--no-default-features",
+      "--features",
+      "anyhow,async,backtrace,cache,gc,gc-copying,gc-drc,gc-null,wat,profiling,parallel-compilation,cranelift,pooling-allocator,demangle,addr2line,coredump,debug-builtins,runtime,component-model,component-model-async,threads,stack-switching,std,debug,compile-time-builtins,wit-parser,transaction-gc-retained,transaction-gc-parallel,transaction-cc-timestamp-ordering",
+      "--lib",
+      "--",
+      "--test-threads=4",
+      "closing_preparation",
+      "single_version_tblock_commit_conflicts",
+      "tblock_non_conflict_commit_failure",
+      "optimistic_validation_disjoint_tfunc",
+      "transaction_cc_"
+    ],
+    "exit_code": 0,
+    "summary": [
+      "test result: ok. 5 passed; 0 failed; 1 ignored; 0 measured; 2098 filtered out; finished in 1.22s"
+    ],
+    "log": "/tmp/gc-pause-cc-timestamp-ordering.log",
+    "log_sha256": "64b4ccd446b4303b41a863989c0b3cdb6cbdc75971ffd92671801e52dd0a2b7c",
+    "archived_log": "timestamp-ordering.log.gz",
+    "archive_sha256": "563b8d8453cc9620757677a388a108ed56c23a101e0e93a0fb8dfbbda14bcf0d"
+  },
+  {
+    "policy": "wait-die",
+    "command": [
+      "cargo",
+      "test",
+      "--offline",
+      "--locked",
+      "-j4",
+      "--target-dir",
+      "/home/shisoft/.cache/wasmtime-other-component-modules/target",
+      "-p",
+      "wasmtime",
+      "--no-default-features",
+      "--features",
+      "anyhow,async,backtrace,cache,gc,gc-copying,gc-drc,gc-null,wat,profiling,parallel-compilation,cranelift,pooling-allocator,demangle,addr2line,coredump,debug-builtins,runtime,component-model,component-model-async,threads,stack-switching,std,debug,compile-time-builtins,wit-parser,transaction-gc-retained,transaction-gc-parallel,transaction-cc-wait-die",
+      "--lib",
+      "--",
+      "--test-threads=4",
+      "closing_preparation",
+      "single_version_tblock_commit_conflicts",
+      "tblock_non_conflict_commit_failure",
+      "optimistic_validation_disjoint_tfunc",
+      "transaction_cc_"
+    ],
+    "exit_code": 0,
+    "summary": [
+      "test result: ok. 5 passed; 0 failed; 1 ignored; 0 measured; 2100 filtered out; finished in 1.22s"
+    ],
+    "log": "/tmp/gc-pause-cc-wait-die.log",
+    "log_sha256": "fb8a3e165ab2e5d9d2d9282e3a17a47b98162e7d89324b1bb586c15b6a8beefd",
+    "archived_log": "wait-die.log.gz",
+    "archive_sha256": "3ad67f59b997f14fe2698815d6dcc6b82862b26d8e0477bb90476a632b32ebd9"
+  },
+  {
+    "policy": "wound-wait",
+    "command": [
+      "cargo",
+      "test",
+      "--offline",
+      "--locked",
+      "-j4",
+      "--target-dir",
+      "/home/shisoft/.cache/wasmtime-other-component-modules/target",
+      "-p",
+      "wasmtime",
+      "--no-default-features",
+      "--features",
+      "anyhow,async,backtrace,cache,gc,gc-copying,gc-drc,gc-null,wat,profiling,parallel-compilation,cranelift,pooling-allocator,demangle,addr2line,coredump,debug-builtins,runtime,component-model,component-model-async,threads,stack-switching,std,debug,compile-time-builtins,wit-parser,transaction-gc-retained,transaction-gc-parallel,transaction-cc-wound-wait",
+      "--lib",
+      "--",
+      "--test-threads=4",
+      "closing_preparation",
+      "single_version_tblock_commit_conflicts",
+      "tblock_non_conflict_commit_failure",
+      "optimistic_validation_disjoint_tfunc",
+      "transaction_cc_"
+    ],
+    "exit_code": 0,
+    "summary": [
+      "test result: ok. 5 passed; 0 failed; 1 ignored; 0 measured; 2103 filtered out; finished in 1.21s"
+    ],
+    "log": "/tmp/gc-pause-cc-wound-wait.log",
+    "log_sha256": "e496c28189fb9aad71d8125c5a3280bec4969d7b1aae0f6e1133fb9f69c7a4b6",
+    "archived_log": "wound-wait.log.gz",
+    "archive_sha256": "8849fb54302ec78e3bf583f8602aa751dea4908dd5efeef5bb08fb09fc9db235"
+  }
+]
