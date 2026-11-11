@@ -571,3 +571,31 @@ descriptors synchronously, and a large-copy step can synchronize a 32 KiB
 window. The measurements establish neither a hard maximum pause nor physical
 power-loss behavior. Process-exit recovery, injected I/O failures and finite
 TLA+ models provide the recorded correctness evidence.
+
+## Step 16 · Model transactions during finalization
+
+The next feasibility question concerns removing the cycle-wide admission
+closure. Astra audited the native admission, F reconciliation, root traversal,
+commit binding, control capture, source leases and relocation paths. The
+proposed protocol fixes the checkpoint and physical retirement candidates,
+protects later publication dependencies, orders durable decisions with commits,
+and delays reuse until readers release their sources.
+
+The finite protocol model checks table relocation and offsets with in-place
+survivors. After the initial 17-case review, reader acquisition was extended
+to the old retirement candidate and three explicit offset negative controls
+were added. All 20 expected TLC outcomes matched. The safe configurations
+exhausted 856 table states and 125 offset states. Witnesses reach application
+commit during closing, recovered completion, retirement, and a pinned old table
+source while its replacement is installed. Negative controls identify missing
+protection, premature reuse, unsafe publication and loss of recovery suffixes.
+
+This establishes a scoped design direction under explicit native refinement
+obligations. Implementation needs immutable F state separated from current
+state, complete root coverage, suffix preservation across authority changes,
+reader/retirement interlocks, and snapshot retention for MVCC. One Store can
+first alternate transactions and finalization increments. Simultaneous Store
+execution also requires registration of roots and workspaces across Stores.
+Concurrent moving offsets need a further forwarding or safe-point protocol.
+Native latency and general progress remain to be established.
+[Protocol, source analysis and model evidence](concurrent-finalization/README.md)

@@ -1,0 +1,192 @@
+[
+  {
+    "name": "SafeTable",
+    "mode": "Table",
+    "fault": "None",
+    "expect": "pass",
+    "invariants": [
+      "Authorized",
+      "ReadersSafe",
+      "RootsSafe",
+      "LatestVisible",
+      "DurableCopy",
+      "NewStorageSafe"
+    ]
+  },
+  {
+    "name": "WitnessTableCommitDuringClosing",
+    "mode": "Table",
+    "fault": "None",
+    "expect": "violation",
+    "invariants": [
+      "NoCommitDuringClosing"
+    ]
+  },
+  {
+    "name": "WitnessTableRecoveryProgress",
+    "mode": "Table",
+    "fault": "None",
+    "expect": "violation",
+    "invariants": [
+      "NoRecoveryProgress"
+    ]
+  },
+  {
+    "name": "WitnessTableDeadReclaimed",
+    "mode": "Table",
+    "fault": "None",
+    "expect": "violation",
+    "invariants": [
+      "NoDeadReclaimed"
+    ]
+  },
+  {
+    "name": "SafeOffset",
+    "mode": "Offset",
+    "fault": "None",
+    "expect": "pass",
+    "invariants": [
+      "Authorized",
+      "ReadersSafe",
+      "RootsSafe",
+      "LatestVisible",
+      "DurableCopy",
+      "NewStorageSafe"
+    ]
+  },
+  {
+    "name": "WitnessOffsetCommitDuringClosing",
+    "mode": "Offset",
+    "fault": "None",
+    "expect": "violation",
+    "invariants": [
+      "NoCommitDuringClosing"
+    ]
+  },
+  {
+    "name": "WitnessOffsetRecoveryProgress",
+    "mode": "Offset",
+    "fault": "None",
+    "expect": "violation",
+    "invariants": [
+      "NoRecoveryProgress"
+    ]
+  },
+  {
+    "name": "WitnessOffsetDeadReclaimed",
+    "mode": "Offset",
+    "fault": "None",
+    "expect": "violation",
+    "invariants": [
+      "NoDeadReclaimed"
+    ]
+  },
+  {
+    "name": "WitnessPinnedTableMove",
+    "mode": "Table",
+    "fault": "None",
+    "expect": "violation",
+    "invariants": [
+      "NoMovedReader"
+    ]
+  },
+  {
+    "name": "FaultOmitBarrier",
+    "mode": "Table",
+    "fault": "OmitBarrier",
+    "expect": "violation",
+    "invariants": [
+      "RootsSafe"
+    ]
+  },
+  {
+    "name": "FaultResurrectRetired",
+    "mode": "Table",
+    "fault": "ResurrectRetired",
+    "expect": "violation",
+    "invariants": [
+      "RootsSafe"
+    ]
+  },
+  {
+    "name": "FaultPresealFree",
+    "mode": "Table",
+    "fault": "PresealFree",
+    "expect": "violation",
+    "invariants": [
+      "Authorized"
+    ]
+  },
+  {
+    "name": "FaultIgnoreReader",
+    "mode": "Table",
+    "fault": "IgnoreReader",
+    "expect": "violation",
+    "invariants": [
+      "ReadersSafe"
+    ]
+  },
+  {
+    "name": "FaultUnflushedCopy",
+    "mode": "Table",
+    "fault": "UnflushedCopy",
+    "expect": "violation",
+    "invariants": [
+      "DurableCopy"
+    ]
+  },
+  {
+    "name": "FaultStaleDurableDecision",
+    "mode": "Table",
+    "fault": "StaleDurableDecision",
+    "expect": "violation",
+    "invariants": [
+      "DurableCopy"
+    ]
+  },
+  {
+    "name": "FaultUnconditionalInstall",
+    "mode": "Table",
+    "fault": "UnconditionalInstall",
+    "expect": "violation",
+    "invariants": [
+      "LatestVisible"
+    ]
+  },
+  {
+    "name": "FaultDropSuffix",
+    "mode": "Table",
+    "fault": "DropSuffix",
+    "expect": "violation",
+    "invariants": [
+      "LatestVisible"
+    ]
+  },
+  {
+    "name": "FaultOffsetOmitBarrier",
+    "mode": "Offset",
+    "fault": "OmitBarrier",
+    "expect": "violation",
+    "invariants": [
+      "RootsSafe"
+    ]
+  },
+  {
+    "name": "FaultOffsetIgnoreReader",
+    "mode": "Offset",
+    "fault": "IgnoreReader",
+    "expect": "violation",
+    "invariants": [
+      "ReadersSafe"
+    ]
+  },
+  {
+    "name": "FaultOffsetDropSuffix",
+    "mode": "Offset",
+    "fault": "DropSuffix",
+    "expect": "violation",
+    "invariants": [
+      "LatestVisible"
+    ]
+  }
+]

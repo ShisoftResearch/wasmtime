@@ -1,0 +1,179 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 0 and seed 1 with 1 worker on 32 cores with 491MB heap and 64MB offheap memory [pid: 405651] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/inputs/ConcurrentFinalization.tla
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/FaultUnconditionalInstall/tmp/Naturals.tla
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/FaultUnconditionalInstall/tmp/FiniteSets.tla
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/FaultUnconditionalInstall/tmp/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module ConcurrentFinalization
+Starting... (2026-11-10 21:25:25)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-10 21:25:25.
+Error: Invariant LatestVisible is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+s = [ phase |-> "Prepare",
+  seal |-> FALSE,
+  app |-> "Idle",
+  appLog |-> FALSE,
+  root2 |-> FALSE,
+  guard2 |-> FALSE,
+  reader |-> 0,
+  freed |-> {},
+  copy |-> FALSE,
+  copyDurable |-> FALSE,
+  moveSeal |-> FALSE,
+  moveChecked |-> FALSE,
+  sealVersion |-> 0,
+  version |-> 0,
+  location |-> 1,
+  crashed |-> FALSE,
+  recovered |-> FALSE,
+  overlap |-> FALSE ]
+
+State 2: <Protect line 22, col 12 to line 25, col 55 of module ConcurrentFinalization>
+s = [ phase |-> "Prepare",
+  seal |-> FALSE,
+  app |-> "Protected",
+  appLog |-> FALSE,
+  root2 |-> FALSE,
+  guard2 |-> TRUE,
+  reader |-> 0,
+  freed |-> {},
+  copy |-> FALSE,
+  copyDurable |-> FALSE,
+  moveSeal |-> FALSE,
+  moveChecked |-> FALSE,
+  sealVersion |-> 0,
+  version |-> 0,
+  location |-> 1,
+  crashed |-> FALSE,
+  recovered |-> FALSE,
+  overlap |-> FALSE ]
+
+State 3: <PrepareCopy line 43, col 16 to line 45, col 47 of module ConcurrentFinalization>
+s = [ phase |-> "Prepare",
+  seal |-> FALSE,
+  app |-> "Protected",
+  appLog |-> FALSE,
+  root2 |-> FALSE,
+  guard2 |-> TRUE,
+  reader |-> 0,
+  freed |-> {},
+  copy |-> TRUE,
+  copyDurable |-> FALSE,
+  moveSeal |-> FALSE,
+  moveChecked |-> FALSE,
+  sealVersion |-> 0,
+  version |-> 0,
+  location |-> 1,
+  crashed |-> FALSE,
+  recovered |-> FALSE,
+  overlap |-> FALSE ]
+
+State 4: <FlushCopy line 46, col 14 to line 47, col 52 of module ConcurrentFinalization>
+s = [ phase |-> "Prepare",
+  seal |-> FALSE,
+  app |-> "Protected",
+  appLog |-> FALSE,
+  root2 |-> FALSE,
+  guard2 |-> TRUE,
+  reader |-> 0,
+  freed |-> {},
+  copy |-> TRUE,
+  copyDurable |-> TRUE,
+  moveSeal |-> FALSE,
+  moveChecked |-> FALSE,
+  sealVersion |-> 0,
+  version |-> 0,
+  location |-> 1,
+  crashed |-> FALSE,
+  recovered |-> FALSE,
+  overlap |-> FALSE ]
+
+State 5: <SealMove line 50, col 13 to line 55, col 65 of module ConcurrentFinalization>
+s = [ phase |-> "Prepare",
+  seal |-> FALSE,
+  app |-> "Protected",
+  appLog |-> FALSE,
+  root2 |-> FALSE,
+  guard2 |-> TRUE,
+  reader |-> 0,
+  freed |-> {},
+  copy |-> TRUE,
+  copyDurable |-> TRUE,
+  moveSeal |-> TRUE,
+  moveChecked |-> FALSE,
+  sealVersion |-> 0,
+  version |-> 0,
+  location |-> 1,
+  crashed |-> FALSE,
+  recovered |-> FALSE,
+  overlap |-> FALSE ]
+
+State 6: <Commit line 26, col 11 to line 28, col 57 of module ConcurrentFinalization>
+s = [ phase |-> "Prepare",
+  seal |-> FALSE,
+  app |-> "Committed",
+  appLog |-> TRUE,
+  root2 |-> FALSE,
+  guard2 |-> TRUE,
+  reader |-> 0,
+  freed |-> {},
+  copy |-> TRUE,
+  copyDurable |-> TRUE,
+  moveSeal |-> TRUE,
+  moveChecked |-> FALSE,
+  sealVersion |-> 0,
+  version |-> 0,
+  location |-> 1,
+  crashed |-> FALSE,
+  recovered |-> FALSE,
+  overlap |-> FALSE ]
+
+State 7: <Expose line 29, col 11 to line 31, col 51 of module ConcurrentFinalization>
+s = [ phase |-> "Prepare",
+  seal |-> FALSE,
+  app |-> "Exposed",
+  appLog |-> TRUE,
+  root2 |-> TRUE,
+  guard2 |-> TRUE,
+  reader |-> 0,
+  freed |-> {},
+  copy |-> TRUE,
+  copyDurable |-> TRUE,
+  moveSeal |-> TRUE,
+  moveChecked |-> FALSE,
+  sealVersion |-> 0,
+  version |-> 1,
+  location |-> 3,
+  crashed |-> FALSE,
+  recovered |-> FALSE,
+  overlap |-> FALSE ]
+
+State 8: <InstallMove line 56, col 16 to line 63, col 47 of module ConcurrentFinalization>
+s = [ phase |-> "Prepare",
+  seal |-> FALSE,
+  app |-> "Exposed",
+  appLog |-> TRUE,
+  root2 |-> TRUE,
+  guard2 |-> TRUE,
+  reader |-> 0,
+  freed |-> {},
+  copy |-> TRUE,
+  copyDurable |-> TRUE,
+  moveSeal |-> TRUE,
+  moveChecked |-> TRUE,
+  sealVersion |-> 0,
+  version |-> 0,
+  location |-> 4,
+  crashed |-> FALSE,
+  recovered |-> FALSE,
+  overlap |-> FALSE ]
+
+1060 states generated, 386 distinct states found, 113 states left on queue.
+The depth of the complete state graph search is 8.
+The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 6 and the 95th percentile is 4).
+Finished in 00s at (2026-11-10 21:25:25)

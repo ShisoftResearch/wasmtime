@@ -1,0 +1,79 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 0 and seed 1 with 1 worker on 32 cores with 491MB heap and 64MB offheap memory [pid: 404970] (Linux 7.0.0-30-generic amd64, Ubuntu 25.0.5.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/inputs/ConcurrentFinalization.tla
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/WitnessTableDeadReclaimed/tmp/Naturals.tla
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/WitnessTableDeadReclaimed/tmp/FiniteSets.tla
+Parsing file /home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/WitnessTableDeadReclaimed/tmp/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module ConcurrentFinalization
+Starting... (2026-11-10 21:25:23)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-10 21:25:23.
+Error: Invariant NoDeadReclaimed is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+s = [ phase |-> "Prepare",
+  seal |-> FALSE,
+  app |-> "Idle",
+  appLog |-> FALSE,
+  root2 |-> FALSE,
+  guard2 |-> FALSE,
+  reader |-> 0,
+  freed |-> {},
+  copy |-> FALSE,
+  copyDurable |-> FALSE,
+  moveSeal |-> FALSE,
+  moveChecked |-> FALSE,
+  sealVersion |-> 0,
+  version |-> 0,
+  location |-> 1,
+  crashed |-> FALSE,
+  recovered |-> FALSE,
+  overlap |-> FALSE ]
+
+State 2: <Seal line 32, col 9 to line 33, col 60 of module ConcurrentFinalization>
+s = [ phase |-> "Sealed",
+  seal |-> TRUE,
+  app |-> "Idle",
+  appLog |-> FALSE,
+  root2 |-> FALSE,
+  guard2 |-> FALSE,
+  reader |-> 0,
+  freed |-> {},
+  copy |-> FALSE,
+  copyDurable |-> FALSE,
+  moveSeal |-> FALSE,
+  moveChecked |-> FALSE,
+  sealVersion |-> 0,
+  version |-> 0,
+  location |-> 1,
+  crashed |-> FALSE,
+  recovered |-> FALSE,
+  overlap |-> FALSE ]
+
+State 3: <ReclaimDead line 65, col 16 to line 69, col 54 of module ConcurrentFinalization>
+s = [ phase |-> "Sealed",
+  seal |-> TRUE,
+  app |-> "Idle",
+  appLog |-> FALSE,
+  root2 |-> FALSE,
+  guard2 |-> FALSE,
+  reader |-> 0,
+  freed |-> {2},
+  copy |-> FALSE,
+  copyDurable |-> FALSE,
+  moveSeal |-> FALSE,
+  moveChecked |-> FALSE,
+  sealVersion |-> 0,
+  version |-> 0,
+  location |-> 1,
+  crashed |-> FALSE,
+  recovered |-> FALSE,
+  overlap |-> FALSE ]
+
+19 states generated, 18 distinct states found, 14 states left on queue.
+The depth of the complete state graph search is 3.
+The average outdegree of the complete state graph is 6 (minimum is 6, the maximum 6 and the 95th percentile is 6).
+Finished in 00s at (2026-11-10 21:25:23)

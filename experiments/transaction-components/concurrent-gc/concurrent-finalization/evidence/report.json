@@ -1,0 +1,832 @@
+{
+  "matched": true,
+  "frozen_inputs_unchanged": true,
+  "checks": [
+    {
+      "name": "SafeTable",
+      "mode": "Table",
+      "fault": "None",
+      "expect": "pass",
+      "invariants": [
+        "Authorized",
+        "ReadersSafe",
+        "RootsSafe",
+        "LatestVisible",
+        "DurableCopy",
+        "NewStorageSafe"
+      ],
+      "matched": true,
+      "returncode": 0,
+      "violations": [],
+      "counts": [
+        "2972",
+        "856",
+        "0"
+      ],
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/SafeTable/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-final/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/SafeTable/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/inputs/SafeTable.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/inputs/ConcurrentFinalization.tla"
+      ],
+      "log_sha256": "a1c6804086ae4e14d5d0688ce2aa436f674ca9522b21491f73da4c21cb939614",
+      "config_sha256": "2f04608c384631f0866459b03dc9941635b67a82acced43170179370d3d8e8cf"
+    },
+    {
+      "name": "WitnessTableCommitDuringClosing",
+      "mode": "Table",
+      "fault": "None",
+      "expect": "violation",
+      "invariants": [
+        "NoCommitDuringClosing"
+      ],
+      "matched": true,
+      "returncode": 12,
+      "violations": [
+        "NoCommitDuringClosing"
+      ],
+      "counts": [
+        "43",
+        "30",
+        "20"
+      ],
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/WitnessTableCommitDuringClosing/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-final/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/WitnessTableCommitDuringClosing/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/inputs/WitnessTableCommitDuringClosing.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/inputs/ConcurrentFinalization.tla"
+      ],
+      "log_sha256": "0d6719c4eac9cd64553adbbdcd082a471c8fd094eebb61e4849b341e6d171437",
+      "config_sha256": "ad39ee3f2df5eda2a327204b6aac5ef8fac79e98fe7d3ec3d57c341e664ca6ff"
+    },
+    {
+      "name": "WitnessTableRecoveryProgress",
+      "mode": "Table",
+      "fault": "None",
+      "expect": "violation",
+      "invariants": [
+        "NoRecoveryProgress"
+      ],
+      "matched": true,
+      "returncode": 12,
+      "violations": [
+        "NoRecoveryProgress"
+      ],
+      "counts": [
+        "541",
+        "218",
+        "87"
+      ],
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/WitnessTableRecoveryProgress/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-final/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/WitnessTableRecoveryProgress/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/inputs/WitnessTableRecoveryProgress.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/inputs/ConcurrentFinalization.tla"
+      ],
+      "log_sha256": "c420264439d4c398bc3fec5c2def255ff8963a46c74ff9a7004c8e5fc8dd2cb7",
+      "config_sha256": "134e51f6cc40e99caa9a49ca6ce04f8512a7af6f733cb7035812ba265e2a6866"
+    },
+    {
+      "name": "WitnessTableDeadReclaimed",
+      "mode": "Table",
+      "fault": "None",
+      "expect": "violation",
+      "invariants": [
+        "NoDeadReclaimed"
+      ],
+      "matched": true,
+      "returncode": 12,
+      "violations": [
+        "NoDeadReclaimed"
+      ],
+      "counts": [
+        "19",
+        "18",
+        "14"
+      ],
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/WitnessTableDeadReclaimed/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-final/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/WitnessTableDeadReclaimed/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/inputs/WitnessTableDeadReclaimed.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/inputs/ConcurrentFinalization.tla"
+      ],
+      "log_sha256": "bdad75cf32fc6007f5eb822ae7d0d24214a9e00df06027ab9081042d9cf9a716",
+      "config_sha256": "54a8d7e425f916358fe038516befc26a7be958dd07da12182a5c897d711f9116"
+    },
+    {
+      "name": "SafeOffset",
+      "mode": "Offset",
+      "fault": "None",
+      "expect": "pass",
+      "invariants": [
+        "Authorized",
+        "ReadersSafe",
+        "RootsSafe",
+        "LatestVisible",
+        "DurableCopy",
+        "NewStorageSafe"
+      ],
+      "matched": true,
+      "returncode": 0,
+      "violations": [],
+      "counts": [
+        "359",
+        "125",
+        "0"
+      ],
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/SafeOffset/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-final/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/SafeOffset/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/inputs/SafeOffset.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/inputs/ConcurrentFinalization.tla"
+      ],
+      "log_sha256": "d06a00f3af4a57a100530c8de4ff00477bc4764a85f60bcb7b425328b6b5ec1e",
+      "config_sha256": "325d7972676e9b2a818f998bc6ed87405c0119fec7cfed5f3ccbc8efe7f1a4d9"
+    },
+    {
+      "name": "WitnessOffsetCommitDuringClosing",
+      "mode": "Offset",
+      "fault": "None",
+      "expect": "violation",
+      "invariants": [
+        "NoCommitDuringClosing"
+      ],
+      "matched": true,
+      "returncode": 12,
+      "violations": [
+        "NoCommitDuringClosing"
+      ],
+      "counts": [
+        "32",
+        "23",
+        "14"
+      ],
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/WitnessOffsetCommitDuringClosing/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-final/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/WitnessOffsetCommitDuringClosing/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/inputs/WitnessOffsetCommitDuringClosing.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/inputs/ConcurrentFinalization.tla"
+      ],
+      "log_sha256": "78f0e97aa69c409af5b0640b1342c287732ee6bfc3d8d42d3465e4f09645da31",
+      "config_sha256": "dbbe259fb31165cb71ad43f699dcf0b71d1147ac6b02082657154ec4cd22381a"
+    },
+    {
+      "name": "WitnessOffsetRecoveryProgress",
+      "mode": "Offset",
+      "fault": "None",
+      "expect": "violation",
+      "invariants": [
+        "NoRecoveryProgress"
+      ],
+      "matched": true,
+      "returncode": 12,
+      "violations": [
+        "NoRecoveryProgress"
+      ],
+      "counts": [
+        "233",
+        "95",
+        "24"
+      ],
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/WitnessOffsetRecoveryProgress/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-final/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/WitnessOffsetRecoveryProgress/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/inputs/WitnessOffsetRecoveryProgress.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/inputs/ConcurrentFinalization.tla"
+      ],
+      "log_sha256": "695310aeebdc89552865ae95e0db46e6775317d1a15293e308c252b24f0ec814",
+      "config_sha256": "22d87c046e6f5ba7ca34fc7558816d27c7286015637520da3e49c37ce8c6943c"
+    },
+    {
+      "name": "WitnessOffsetDeadReclaimed",
+      "mode": "Offset",
+      "fault": "None",
+      "expect": "violation",
+      "invariants": [
+        "NoDeadReclaimed"
+      ],
+      "matched": true,
+      "returncode": 12,
+      "violations": [
+        "NoDeadReclaimed"
+      ],
+      "counts": [
+        "16",
+        "15",
+        "11"
+      ],
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/WitnessOffsetDeadReclaimed/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-final/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/WitnessOffsetDeadReclaimed/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/inputs/WitnessOffsetDeadReclaimed.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/inputs/ConcurrentFinalization.tla"
+      ],
+      "log_sha256": "91055283367eafaf3690f3347e2c62fc75c55b0c8b61089e7e58f2385206861e",
+      "config_sha256": "76a9057fca0c0a838e15536aae5b47cec3e2d2add325f1c5339e6785669a25a0"
+    },
+    {
+      "name": "WitnessPinnedTableMove",
+      "mode": "Table",
+      "fault": "None",
+      "expect": "violation",
+      "invariants": [
+        "NoMovedReader"
+      ],
+      "matched": true,
+      "returncode": 12,
+      "violations": [
+        "NoMovedReader"
+      ],
+      "counts": [
+        "479",
+        "200",
+        "87"
+      ],
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/WitnessPinnedTableMove/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-final/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/WitnessPinnedTableMove/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/inputs/WitnessPinnedTableMove.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/inputs/ConcurrentFinalization.tla"
+      ],
+      "log_sha256": "85089d347ead1a86d53e98b2084d6cd556e63be1d2317b25f1a42452b93a766e",
+      "config_sha256": "ef835b8aef4fd75653ad0468b75de7e68c10930aa4dbd8dcb708195f0e91c557"
+    },
+    {
+      "name": "FaultOmitBarrier",
+      "mode": "Table",
+      "fault": "OmitBarrier",
+      "expect": "violation",
+      "invariants": [
+        "RootsSafe"
+      ],
+      "matched": true,
+      "returncode": 12,
+      "violations": [
+        "RootsSafe"
+      ],
+      "counts": [
+        "126",
+        "69",
+        "42"
+      ],
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/FaultOmitBarrier/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-final/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/FaultOmitBarrier/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/inputs/FaultOmitBarrier.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/inputs/ConcurrentFinalization.tla"
+      ],
+      "log_sha256": "298c8ae0e64f86414673da264fc0808a301672ebd597bb12f0b8b0f1f74595f4",
+      "config_sha256": "e7a88d2f664e440e0e09a9c38ee1946df9db960110ff1838580921b14ce9dabb"
+    },
+    {
+      "name": "FaultResurrectRetired",
+      "mode": "Table",
+      "fault": "ResurrectRetired",
+      "expect": "violation",
+      "invariants": [
+        "RootsSafe"
+      ],
+      "matched": true,
+      "returncode": 12,
+      "violations": [
+        "RootsSafe"
+      ],
+      "counts": [
+        "253",
+        "111",
+        "59"
+      ],
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/FaultResurrectRetired/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-final/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/FaultResurrectRetired/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/inputs/FaultResurrectRetired.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/inputs/ConcurrentFinalization.tla"
+      ],
+      "log_sha256": "a3530f2a748a6e03617b866bdcfdbae6c5712f5bc76c93e3638ab2ba71b665be",
+      "config_sha256": "97a1b1838528c1da6e638017c3fa575e01a84effac8b304f7af3b1b35aa982ef"
+    },
+    {
+      "name": "FaultPresealFree",
+      "mode": "Table",
+      "fault": "PresealFree",
+      "expect": "violation",
+      "invariants": [
+        "Authorized"
+      ],
+      "matched": true,
+      "returncode": 12,
+      "violations": [
+        "Authorized"
+      ],
+      "counts": [
+        "7",
+        "7",
+        "5"
+      ],
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/FaultPresealFree/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-final/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/FaultPresealFree/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/inputs/FaultPresealFree.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/inputs/ConcurrentFinalization.tla"
+      ],
+      "log_sha256": "c52a5dca247fb287df9acbc590cf4d94540941760d4a2590d8c5657472a72134",
+      "config_sha256": "4c37f1f7448c8a97e44669f4a4299bcd62113f7856cc5d2b6feec4963beb3698"
+    },
+    {
+      "name": "FaultIgnoreReader",
+      "mode": "Table",
+      "fault": "IgnoreReader",
+      "expect": "violation",
+      "invariants": [
+        "ReadersSafe"
+      ],
+      "matched": true,
+      "returncode": 12,
+      "violations": [
+        "ReadersSafe"
+      ],
+      "counts": [
+        "85",
+        "48",
+        "31"
+      ],
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/FaultIgnoreReader/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-final/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/FaultIgnoreReader/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/inputs/FaultIgnoreReader.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/inputs/ConcurrentFinalization.tla"
+      ],
+      "log_sha256": "a1c21c2d47e593af0f4db2b9fde2251954fbee538ddedf4dfc301914bc619f34",
+      "config_sha256": "9a5b58c69b843e5f89b25a1fc574649f7e538256d3349faa2a04124caae3c5f1"
+    },
+    {
+      "name": "FaultUnflushedCopy",
+      "mode": "Table",
+      "fault": "UnflushedCopy",
+      "expect": "violation",
+      "invariants": [
+        "DurableCopy"
+      ],
+      "matched": true,
+      "returncode": 12,
+      "violations": [
+        "DurableCopy"
+      ],
+      "counts": [
+        "36",
+        "23",
+        "16"
+      ],
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/FaultUnflushedCopy/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-final/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/FaultUnflushedCopy/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/inputs/FaultUnflushedCopy.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/inputs/ConcurrentFinalization.tla"
+      ],
+      "log_sha256": "fd263e1b0bbcc1b2afea9636b7081b62c6b5dabf56d69490806e3fc1a12e1a0a",
+      "config_sha256": "e2e94fcb6412b5556776449ddac1e0a19705aab3a91b096d250ed1e1fc35f81a"
+    },
+    {
+      "name": "FaultStaleDurableDecision",
+      "mode": "Table",
+      "fault": "StaleDurableDecision",
+      "expect": "violation",
+      "invariants": [
+        "DurableCopy"
+      ],
+      "matched": true,
+      "returncode": 12,
+      "violations": [
+        "DurableCopy"
+      ],
+      "counts": [
+        "398",
+        "169",
+        "78"
+      ],
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/FaultStaleDurableDecision/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-final/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/FaultStaleDurableDecision/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/inputs/FaultStaleDurableDecision.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/inputs/ConcurrentFinalization.tla"
+      ],
+      "log_sha256": "124124f0feda4c0cfb008a17a000ee1e3898361bc19c8f46d3504cef6721cdfb",
+      "config_sha256": "745b33648c7a217e087d738023965e8c69ef91cae765b522892d224c100f2d9f"
+    },
+    {
+      "name": "FaultUnconditionalInstall",
+      "mode": "Table",
+      "fault": "UnconditionalInstall",
+      "expect": "violation",
+      "invariants": [
+        "LatestVisible"
+      ],
+      "matched": true,
+      "returncode": 12,
+      "violations": [
+        "LatestVisible"
+      ],
+      "counts": [
+        "1060",
+        "386",
+        "113"
+      ],
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/FaultUnconditionalInstall/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-final/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/FaultUnconditionalInstall/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/inputs/FaultUnconditionalInstall.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/inputs/ConcurrentFinalization.tla"
+      ],
+      "log_sha256": "4d61e5be6d53f2daa320578387d5a2656957445529224a4e6362291f94cd660b",
+      "config_sha256": "09b93ffffcb05a8df10924ad213d197b96735e6bd6e7ce6a353f0a35c46890b1"
+    },
+    {
+      "name": "FaultDropSuffix",
+      "mode": "Table",
+      "fault": "DropSuffix",
+      "expect": "violation",
+      "invariants": [
+        "LatestVisible"
+      ],
+      "matched": true,
+      "returncode": 12,
+      "violations": [
+        "LatestVisible"
+      ],
+      "counts": [
+        "134",
+        "70",
+        "40"
+      ],
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/FaultDropSuffix/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-final/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/FaultDropSuffix/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/inputs/FaultDropSuffix.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/inputs/ConcurrentFinalization.tla"
+      ],
+      "log_sha256": "305fd83ad76b1c834bd9fc5a7f2e819e938151752855e0be89eb7a5331a0eefe",
+      "config_sha256": "05812e2e5a86486f8adb5adc92e7bff57e9d600cd5169ad6f1ce05e88028e696"
+    },
+    {
+      "name": "FaultOffsetOmitBarrier",
+      "mode": "Offset",
+      "fault": "OmitBarrier",
+      "expect": "violation",
+      "invariants": [
+        "RootsSafe"
+      ],
+      "matched": true,
+      "returncode": 12,
+      "violations": [
+        "RootsSafe"
+      ],
+      "counts": [
+        "77",
+        "45",
+        "25"
+      ],
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/FaultOffsetOmitBarrier/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-final/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/FaultOffsetOmitBarrier/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/inputs/FaultOffsetOmitBarrier.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/inputs/ConcurrentFinalization.tla"
+      ],
+      "log_sha256": "fadf075819b10a1675e8a42da69db4033a5e77276e8c628c619a78c2ceaee27c",
+      "config_sha256": "5d788f4515b2f6f76c89e7231cddce72f03316b695c1576345faa35f41ac08bc"
+    },
+    {
+      "name": "FaultOffsetIgnoreReader",
+      "mode": "Offset",
+      "fault": "IgnoreReader",
+      "expect": "violation",
+      "invariants": [
+        "ReadersSafe"
+      ],
+      "matched": true,
+      "returncode": 12,
+      "violations": [
+        "ReadersSafe"
+      ],
+      "counts": [
+        "62",
+        "32",
+        "17"
+      ],
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/FaultOffsetIgnoreReader/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-final/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/FaultOffsetIgnoreReader/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/inputs/FaultOffsetIgnoreReader.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/inputs/ConcurrentFinalization.tla"
+      ],
+      "log_sha256": "2bf6bbf7bf85f1db30bbe8ea8bb6e2840f29d545d3fc7742179bcc1d2a9db7c1",
+      "config_sha256": "1053fe8e47b7209e4ba69b875eb9e58655f71a9a159173e77efe5222f3e9b2a1"
+    },
+    {
+      "name": "FaultOffsetDropSuffix",
+      "mode": "Offset",
+      "fault": "DropSuffix",
+      "expect": "violation",
+      "invariants": [
+        "LatestVisible"
+      ],
+      "matched": true,
+      "returncode": 12,
+      "violations": [
+        "LatestVisible"
+      ],
+      "counts": [
+        "85",
+        "46",
+        "23"
+      ],
+      "command": [
+        "java",
+        "-Djava.io.tmpdir=/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/FaultOffsetDropSuffix/tmp",
+        "-Xmx512m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-final/tla2tools.jar",
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "1",
+        "-fp",
+        "0",
+        "-metadir",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/FaultOffsetDropSuffix/states",
+        "-config",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/inputs/FaultOffsetDropSuffix.cfg",
+        "/home/shisoft/Dropbox/Code/Research/wasmtime/.worktrees/logging-addressing/experiments/transaction-components/concurrent-gc/concurrent-finalization/evidence/inputs/ConcurrentFinalization.tla"
+      ],
+      "log_sha256": "17ab9e1031b7102ea4fd5c2ec355a72ceb7409e8b733a10a620413ca30541528",
+      "config_sha256": "c012bb025228da85182488ced7658a114b0160ec02c6e6baf298db97c233bda7"
+    }
+  ]
+}

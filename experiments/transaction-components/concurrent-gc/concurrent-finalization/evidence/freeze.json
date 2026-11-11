@@ -1,0 +1,10 @@
+{
+  "inputs": {
+    "ConcurrentFinalization.tla": "60f3f92f803d1d134c686ae06f646edf9a61226edbbe300f7e96a904ea837a2c",
+    "checks.json": "d9ff31402306f8274dbb8fb64482b13e150e5393d3f6770f7901bda83646d47d",
+    "check.py": "103eb9f5da85b3c83ba2028e4ee639fe058e40d6115bfb6773f2362c1c7935a9"
+  },
+  "jar": "/home/shisoft/.cache/wasmtime-component-policies/2026-11-10-final/tla2tools.jar",
+  "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "java": "openjdk version \"25.0.5.0.3\" 2026-10-24\nOpenJDK Runtime Environment (build 25.0.5.0.3+1-1-26.04.1-Ubuntu)\nOpenJDK 64-Bit Server VM (build 25.0.5.0.3+1-1-26.04.1-Ubuntu, mixed mode, sharing)\n"
+}
