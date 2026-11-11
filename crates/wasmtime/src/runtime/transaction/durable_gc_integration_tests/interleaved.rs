@@ -452,7 +452,8 @@ fn reject_swapped_collector_sidecar(
         TransactionPersistentCollector::RetainedGraph => {
             TransactionPersistentCollector::ParallelSnapshot
         }
-        TransactionPersistentCollector::ParallelSnapshot => {
+        TransactionPersistentCollector::ParallelSnapshot
+        | TransactionPersistentCollector::Reference => {
             TransactionPersistentCollector::RetainedGraph
         }
     };

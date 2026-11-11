@@ -1,6 +1,8 @@
 use crate::prelude::*;
 mod interleaved;
 mod pending_publication;
+#[cfg(feature = "transaction-gc-reference")]
+mod reference;
 use crate::{
     Config, Engine, Instance, Module, RootScope, Store, TransactionAnyRef,
     TransactionPersistentGcConfig,

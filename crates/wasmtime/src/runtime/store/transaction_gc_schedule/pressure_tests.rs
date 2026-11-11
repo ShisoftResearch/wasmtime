@@ -275,11 +275,16 @@ fn automatic_gc_pressure_failed_batch_discards_partial_observation() -> Result<(
 }
 
 #[test]
-fn automatic_gc_default_interleaves_both_addressing_modes() {
-    assert!(
-        TransactionPersistentGcSchedule::default()
-            .gc
-            .interleave_transactions
+fn automatic_gc_default_matches_compiled_collector_capabilities() {
+    let collector = crate::TransactionPersistentCollector::default();
+    let schedule = TransactionPersistentGcSchedule::default();
+    assert_eq!(
+        schedule.gc.interleave_transactions,
+        collector.supports_interleaved_marking()
+    );
+    assert_eq!(
+        schedule.gc.max_slices.is_some(),
+        collector.supports_incremental_collection()
     );
 }
 

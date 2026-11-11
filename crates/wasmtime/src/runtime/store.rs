@@ -2168,8 +2168,7 @@ impl StoreOpaque {
         let config =
             TransactionConfig::with_file_backed_tmemory_existing_path(tmemory_path.clone())?;
         let checked_reopen = self.transaction_checked_module.is_some();
-        let parallel = self.selected_persistent_collector()
-            == crate::TransactionPersistentCollector::ParallelSnapshot;
+        let collector = self.selected_persistent_collector();
         let tx_log_blocks = u32::try_from(
             std::fs::metadata(&tx_log_path)
                 .with_context(|| {
@@ -2288,7 +2287,7 @@ impl StoreOpaque {
                             // Validate persisted GC context before loading any objects.
                             // An unfinished collector may still need host/bridge snapshot
                             // roots that are absent from the current durable root bindings.
-                            state.prepare_durable_gc_recovery(recovered, parallel)?;
+                            state.prepare_durable_gc_recovery(recovered, collector)?;
                             let required_gc_roots = state.durable_gc_recovery_required_roots()?;
                             let gc_allocation_frontier = state.durable_gc_allocation_frontier();
                             let object_winners = recovered

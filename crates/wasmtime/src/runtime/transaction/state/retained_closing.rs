@@ -707,7 +707,7 @@ impl TransactionState {
                     closing.frontier_ref.context("F frontier not sealed")?,
                     e,
                     true,
-                    parallel_runtime_context(cycle.collector.context())?,
+                    runtime_context_collector(cycle.collector.context())?,
                     Some(closing.view_ref.context("F cut not sealed")?),
                 );
                 closing.before_seal = cycle.collector.manifest_ref();

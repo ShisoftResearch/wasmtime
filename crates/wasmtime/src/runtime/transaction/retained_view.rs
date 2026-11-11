@@ -166,8 +166,11 @@ impl RetainedGraphView {
         }
     }
 
-    #[cfg(feature = "transaction-gc-parallel")]
-    pub(crate) fn finish_worker_object(&mut self, object: u64) {
+    #[cfg(any(
+        feature = "transaction-gc-parallel",
+        feature = "transaction-gc-reference"
+    ))]
+    pub(crate) fn release_prepared_object(&mut self, object: u64) {
         self.prepared.remove(&object);
     }
 

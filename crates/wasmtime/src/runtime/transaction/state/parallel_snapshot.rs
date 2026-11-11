@@ -256,7 +256,7 @@ fn mark_worker(queue: &MarkQueue, mut view: RetainedGraphView) -> Result<()> {
                 ScanRead::Yield => bail!("parallel GC edge exceeded its read budget"),
             }
         }
-        view.finish_worker_object(object);
+        view.release_prepared_object(object);
         // A worker remains active until every child has been published.
         queue.finish();
     }
@@ -328,13 +328,13 @@ impl TransactionState {
             let Some(&id) = remaining.next() else {
                 cycle
                     .collector
-                    .finish_parallel_import(count, u64::try_from(marks.len())?)?;
+                    .finish_completed_import(count, u64::try_from(marks.len())?)?;
                 if !cycle.interleave {
                     cycle.parallel_trace = None;
                 }
                 break;
             };
-            cycle.collector.import_parallel_mark(&mut store, id)?;
+            cycle.collector.import_completed_mark(&mut store, id)?;
             trace.imported_through = Some(id);
         }
         report.slices += 1;

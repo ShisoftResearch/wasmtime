@@ -12,7 +12,8 @@ use pressure::{PressureSampler, PressureScan};
 /// boundaries. Unsafe raw calls do not automatically collect their raw values.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct TransactionPersistentGcSchedule {
-    /// Work per boundary/attempt. `max_slices` must be Some(nonzero).
+    /// Work per boundary/attempt. Incremental collectors require Some(nonzero)
+    /// `max_slices`; the synchronous reference collector requires None.
     pub gc: TransactionPersistentGcConfig,
     /// Completed outer calls between cycles; zero selects pressure/request only.
     pub interval_calls: u64,
@@ -29,11 +30,12 @@ pub struct TransactionPersistentGcSchedule {
 
 impl Default for TransactionPersistentGcSchedule {
     fn default() -> Self {
+        let incremental =
+            crate::TransactionPersistentCollector::default().supports_incremental_collection();
         Self {
             gc: TransactionPersistentGcConfig {
-                // Both collectors support transactions during tracing.
-                interleave_transactions: true,
-                max_slices: Some(8),
+                interleave_transactions: incremental,
+                max_slices: incremental.then_some(8),
                 ..Default::default()
             },
             interval_calls: 32,
@@ -47,7 +49,8 @@ impl TransactionPersistentGcSchedule {
     pub(crate) fn validate(self, collector: crate::TransactionPersistentCollector) -> Result<()> {
         collector.validate_gc(self.gc)?;
         ensure!(
-            self.gc.max_slices.is_some_and(|n| n > 0),
+            !collector.supports_incremental_collection()
+                || self.gc.max_slices.is_some_and(|n| n > 0),
             "automatic persistent GC requires a positive max_slices limit"
         );
         ensure!(

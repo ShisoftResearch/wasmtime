@@ -14,6 +14,8 @@ pub(crate) mod cleaner;
 pub(crate) mod context;
 pub mod page_store;
 pub mod paged;
+#[cfg(feature = "transaction-gc-reference")]
+pub(crate) mod reference;
 
 const MAGIC: &[u8; 4] = b"DGC1";
 const VERSION: u8 = 1;

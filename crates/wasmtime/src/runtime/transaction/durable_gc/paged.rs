@@ -18,8 +18,11 @@ use crate::{Result, ensure};
 use alloc::vec::Vec;
 use core::{fmt, mem};
 
-#[cfg(feature = "transaction-gc-parallel")]
-mod parallel;
+#[cfg(any(
+    feature = "transaction-gc-parallel",
+    feature = "transaction-gc-reference"
+))]
+mod completed_import;
 #[cfg(any(test, feature = "transaction-gc-retained"))]
 mod retained;
 

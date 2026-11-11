@@ -176,7 +176,8 @@ impl<T> Store<T> {
             crate::TransactionPersistentCollector::RetainedGraph => {
                 self.inner.relocate_tracing_transaction_objects()
             }
-            crate::TransactionPersistentCollector::ParallelSnapshot => {
+            crate::TransactionPersistentCollector::ParallelSnapshot
+            | crate::TransactionPersistentCollector::Reference => {
                 bail!("selected persistent collector does not support offset relocation")
             }
         }
@@ -1201,6 +1202,9 @@ impl StoreOpaque {
         let collector = self.selected_persistent_collector();
         collector.validate_gc(config)?;
         match collector {
+            crate::TransactionPersistentCollector::Reference => {
+                self.collect_persistent_transaction_objects_in_place(config)
+            }
             crate::TransactionPersistentCollector::RetainedGraph => {
                 self.collect_retained_graph(config)
             }

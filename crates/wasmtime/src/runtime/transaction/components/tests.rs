@@ -35,6 +35,7 @@ fn requirements_reject_other_builds_without_silent_substitution() {
 #[test]
 fn file_storage_requires_a_compiled_compatible_collector() {
     for collector in [
+        TransactionPersistentCollector::Reference,
         TransactionPersistentCollector::RetainedGraph,
         TransactionPersistentCollector::ParallelSnapshot,
     ] {
@@ -51,7 +52,8 @@ fn file_storage_requires_a_compiled_compatible_collector() {
         default.is_available(),
         cfg!(any(
             feature = "transaction-gc-retained",
-            feature = "transaction-gc-parallel"
+            feature = "transaction-gc-parallel",
+            feature = "transaction-gc-reference"
         ))
     );
 }
@@ -237,9 +239,16 @@ mod embedding {
         let mut schedule = TransactionPersistentGcSchedule::default();
         schedule.gc.interleave_transactions = true;
         profile.automatic_gc = Some(schedule);
-        assert!(profile.persistent_collector.supports_interleaved_marking());
-        store.configure_transaction_components(&module, &profile)?;
-        assert!(store.transaction_persistent_gc_status().enabled);
+        if profile.persistent_collector.supports_interleaved_marking() {
+            store.configure_transaction_components(&module, &profile)?;
+            assert!(store.transaction_persistent_gc_status().enabled);
+        } else {
+            assert!(
+                store
+                    .configure_transaction_components(&module, &profile)
+                    .is_err()
+            );
+        }
         Ok(())
     }
 }

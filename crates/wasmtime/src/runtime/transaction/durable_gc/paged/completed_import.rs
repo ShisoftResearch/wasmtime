@@ -1,10 +1,10 @@
 use super::*;
 
 impl PagedDurableGc {
-    /// Import a worker-proven, fully scanned E identity. Partial imports
+    /// Import a externally proven, fully scanned E identity. Partial imports
     /// remain in Roots and carry no reclamation authority. Re-import after
     /// recovery is idempotent, including when a previous batch acknowledged.
-    pub(crate) fn import_parallel_mark(
+    pub(crate) fn import_completed_mark(
         &mut self,
         store: &mut impl GcPageStore,
         id: u64,
@@ -14,7 +14,7 @@ impl PagedDurableGc {
             !self.needs_flush()
                 && self.working.phase == GcPhase::Roots
                 && self.working.pending == 0,
-            "parallel GC import requires an open, incomplete checkpoint"
+            "completed GC import requires an open, incomplete checkpoint"
         );
         let result = (|| {
             let mut entry = self.entry(store, id)?;
@@ -34,9 +34,9 @@ impl PagedDurableGc {
         result
     }
 
-    /// Only called after all workers joined and the complete result was
+    /// Only called after tracing finished and the complete result was
     /// imported. The next acknowledged flush establishes completed E.
-    pub(crate) fn finish_parallel_import(
+    pub(crate) fn finish_completed_import(
         &mut self,
         root_count: u64,
         mark_count: u64,
@@ -47,7 +47,7 @@ impl PagedDurableGc {
                 && self.working.phase == GcPhase::Roots
                 && self.working.pending == 0
                 && self.working.discovered == mark_count,
-            "parallel GC mark coverage differs from its complete trace"
+            "completed GC mark coverage differs from its complete trace"
         );
         self.working.root_cursor = root_count;
         self.working.phase = GcPhase::Marked;

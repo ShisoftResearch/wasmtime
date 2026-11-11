@@ -12,9 +12,11 @@ use std::path::Path;
 mod allocation_measurement;
 #[cfg(test)]
 mod benchmark;
+mod collector;
 #[cfg(feature = "transaction")]
 mod components;
 mod concurrency;
+pub use collector::TransactionPersistentCollector;
 mod config;
 mod copy_batch;
 #[cfg(feature = "transaction-address-offset")]
@@ -74,8 +76,7 @@ mod wasmtime_layout;
 #[cfg(feature = "transaction")]
 pub use components::{
     TransactionAddressingMode, TransactionBuildComponents, TransactionComponentConfig,
-    TransactionPersistentCollector, TransactionStorageConfig, TransactionStorageMode,
-    TransactionVisibilityMode,
+    TransactionStorageConfig, TransactionStorageMode, TransactionVisibilityMode,
 };
 use concurrency::ConcurrencyControlState;
 #[cfg(all(

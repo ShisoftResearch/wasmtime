@@ -1,7 +1,7 @@
 //! Component selection for the Wasmtime adapter. Algorithm contracts stay in
 //! concurrency, visibility, graph/page storage, and the publication coordinator.
 
-use super::ConcurrencyControl;
+use super::{ConcurrencyControl, TransactionPersistentCollector};
 use crate::TransactionPersistentGcSchedule;
 use crate::prelude::*;
 use std::path::PathBuf;
@@ -71,93 +71,6 @@ impl TransactionBuildComponents {
             Self::compiled().addressing
         );
         Ok(())
-    }
-}
-
-/// Persistent collector selected when creating or opening checked storage.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum TransactionPersistentCollector {
-    /// Durable retained-graph tracing, checkpointing and authorized reclamation.
-    /// Interleaved marking retains the captured graph with either addressing policy.
-    RetainedGraph,
-    /// Concurrent parallel tracing of an immutable snapshot. Reuses the
-    /// retained graph capture, durable liveness publication and reclamation.
-    ParallelSnapshot,
-}
-
-impl Default for TransactionPersistentCollector {
-    fn default() -> Self {
-        if !cfg!(feature = "transaction-gc-retained") && cfg!(feature = "transaction-gc-parallel") {
-            Self::ParallelSnapshot
-        } else {
-            Self::RetainedGraph
-        }
-    }
-}
-
-impl TransactionPersistentCollector {
-    /// Whether the collector is available in this build and addressing profile.
-    pub const fn is_available(self) -> bool {
-        match self {
-            Self::RetainedGraph => cfg!(feature = "transaction-gc-retained"),
-            Self::ParallelSnapshot => cfg!(all(
-                feature = "transaction-gc-parallel",
-                not(feature = "transaction-gc-offset-moving")
-            )),
-        }
-    }
-
-    pub(crate) fn validate(self) -> Result<()> {
-        ensure!(
-            self.is_available(),
-            "persistent collector {self:?} is unavailable in this build"
-        );
-        Ok(())
-    }
-
-    // Checked storage binds this tag for its lifetime. Completed GC can leave
-    // reclamation authority in the log, so the tag is also required when idle.
-    pub(crate) const fn recovery_format(self) -> u8 {
-        match self {
-            Self::RetainedGraph if cfg!(feature = "transaction-gc-offset-moving") => 3,
-            Self::RetainedGraph if cfg!(feature = "transaction-address-offset") => 2,
-            Self::RetainedGraph => 1,
-            Self::ParallelSnapshot if cfg!(feature = "transaction-address-offset") => 5,
-            Self::ParallelSnapshot => 4,
-        }
-    }
-
-    pub(crate) fn validate_gc(self, config: crate::TransactionPersistentGcConfig) -> Result<()> {
-        self.validate()?;
-        config.validate()?;
-        ensure!(
-            !config.interleave_transactions || self.supports_interleaved_marking(),
-            "selected persistent collector does not support interleaved marking"
-        );
-        Ok(())
-    }
-
-    /// Whether this collector can admit application calls between marking
-    /// increments in this build. This capability is independent of application
-    /// MVCC. Storage must still provide protected, reconstructible E records,
-    /// accepted publication history and the runtime's admission guarantees.
-    pub const fn supports_interleaved_marking(self) -> bool {
-        self.is_available()
-    }
-
-    /// Whether the selected build includes moving persistent compaction.
-    /// Offset movement is a separately selected exclusive strategy.
-    pub const fn supports_moving_objects(self) -> bool {
-        match self {
-            Self::RetainedGraph => {
-                self.is_available()
-                    && (!cfg!(feature = "transaction-address-offset")
-                        || cfg!(feature = "transaction-gc-offset-moving"))
-            }
-            Self::ParallelSnapshot => {
-                self.is_available() && !cfg!(feature = "transaction-address-offset")
-            }
-        }
     }
 }
 

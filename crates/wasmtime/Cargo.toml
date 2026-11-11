@@ -186,6 +186,8 @@ transaction-address-offset = [
 # Durable incremental tracing and concurrent snapshot tracing are independently selectable.
 transaction-gc-retained = ["transaction"]
 transaction-gc-parallel = ["transaction"]
+# Synchronous single-threaded reference tracing, independently selectable.
+transaction-gc-reference = ["transaction"]
 # Exclusive moving compaction after the retained-graph marking cycle.
 transaction-gc-offset-moving = ["transaction-address-offset", "transaction-gc-retained"]
 transaction-cc-lockbased = ["transaction"]
