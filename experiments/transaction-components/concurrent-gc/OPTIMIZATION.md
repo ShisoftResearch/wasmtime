@@ -72,3 +72,16 @@ Resident cleanup and the whole-dead and mixed-chunk checks borrow the same slice
 | offset | distinct | 1181.9 | 422.4 | 746.5 | 273,983 | 801,900 | 1,069 |
 
 [Raw step2 measurements](optimization-step2.json)
+
+## Step 3 · Trial of batching F source reconciliation
+
+This trial grouped records by a validated size hint and kept large or unknown-size records in single-record calls. It reduced seal calls sharply, but the total final pause stayed near Step 2 across both distinct workloads. The production path keeps single-record reconciliation. The trial commit preserves the implementation and measurements for follow-up.
+
+| Addressing | Workload | Final pause (ms) | Seal work (ms) | Reclaim work (ms) | Seal reads | Reclaim reads | Seal calls |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| table | alias | 342.0 | 15.3 | 327.3 | 5,329 | 55,663 | 19 |
+| table | distinct | 2643.9 | 49.8 | 2589.8 | 54,622 | 246,281 | 59 |
+| offset | alias | 101.6 | 20.2 | 82.5 | 6,634 | 54,465 | 19 |
+| offset | distinct | 1183.2 | 430.1 | 751.7 | 273,983 | 801,900 | 67 |
+
+[Raw step3 measurements](optimization-step3.json)

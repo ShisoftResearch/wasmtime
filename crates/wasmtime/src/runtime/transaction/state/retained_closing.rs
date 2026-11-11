@@ -335,6 +335,66 @@ impl TransactionState {
         result
     }
 
+    fn reconcile_retained_sources(
+        &self,
+        objects: &mut ObjectTable,
+        config: TransactionPersistentGcConfig,
+        closing: &mut RetainedClosing,
+    ) -> Result<()> {
+        let runtime = self
+            .shared_region_runtime
+            .as_ref()
+            .context("F closing requires shared runtime")?;
+        let mut remaining = config.slice_bytes;
+        for completed in 0..config.slice_work {
+            let bound = closing.reconciled.map_or(Unbounded, Excluded);
+            let Some(&id) = closing.keep.range((bound, Unbounded)).next() else {
+                closing.visit = Some(objects.begin_gc_visit_epoch()?);
+                closing.phase = Phase::DurableRoots;
+                break;
+            };
+            let object = ObjectId { object_index: id };
+
+            // Use a resident descriptor only to size this batch. The selected
+            // F record still receives the same full validation and install.
+            let expected_size = runtime
+                .persistent_object_directory_entry(object)?
+                .filter(|entry| {
+                    closing.inventory.versions().get(&id) == Some(&entry.record_version)
+                })
+                .and_then(|entry| entry.record_source)
+                .map(|source| source.location.record_len);
+            let cost = expected_size.and_then(|size| size.checked_add(24));
+            if completed != 0 && cost.is_none_or(|cost| cost > remaining) {
+                break;
+            }
+
+            let winner = closing.inventory.materialize(id)?;
+            ensure!(
+                expected_size.is_none_or(|size| size == winner.record_len),
+                "resident record size differs from captured F version"
+            );
+            let entry = runtime
+                .reconcile_recovered_persistent_object_winner(&winner, closing.mapped.clone())?
+                .context("F reconciliation lost its exclusive current source")?;
+            ensure!(
+                entry.record_version == winner.version,
+                "current directory advanced beyond captured F version"
+            );
+            objects.install_persistent_object_directory_entry(entry)?;
+            closing.reconciled = Some(id);
+
+            // Large records and sources without a resident size keep the
+            // existing one-record step. Record bytes are a scheduling charge,
+            // separate from metadata reads and repeated validation.
+            remaining = cost.map_or(0, |bytes| remaining.saturating_sub(bytes));
+            if remaining < 56 {
+                break;
+            }
+        }
+        Ok(())
+    }
+
     fn retained_closing_step(
         &mut self,
         objects: &mut ObjectTable,
@@ -357,38 +417,10 @@ impl TransactionState {
                 }
             }
             Phase::Reconcile => {
-                let bound = closing.reconciled.map_or(Unbounded, Excluded);
-                if let Some(&object) = closing.keep.range((bound, Unbounded)).next() {
-                    // One source per step. materialize and ObjectTable mapped
-                    // admission can synchronously validate the full record;
-                    // charge wall time, not a fictitious bounded byte count.
-                    let start = Instant::now();
-                    let reconciled: Result<()> = (|| {
-                        let winner = closing.inventory.materialize(object)?;
-                        let runtime = self
-                            .shared_region_runtime
-                            .as_ref()
-                            .context("F closing requires shared runtime")?;
-                        let entry = runtime
-                            .reconcile_recovered_persistent_object_winner(
-                                &winner,
-                                closing.mapped.clone(),
-                            )?
-                            .context("F reconciliation lost its exclusive current source")?;
-                        ensure!(
-                            entry.record_version == winner.version,
-                            "current directory advanced beyond captured F version"
-                        );
-                        objects.install_persistent_object_directory_entry(entry)?;
-                        Ok(())
-                    })();
-                    charge_sync(report, start);
-                    reconciled?;
-                    closing.reconciled = Some(object);
-                } else {
-                    closing.visit = Some(objects.begin_gc_visit_epoch()?);
-                    closing.phase = Phase::DurableRoots;
-                }
+                let start = Instant::now();
+                let result = self.reconcile_retained_sources(objects, config, closing);
+                charge_sync(report, start);
+                result?;
             }
             Phase::DurableRoots | Phase::Handles | Phase::Bridges | Phase::Visit => {
                 let start = Instant::now();
