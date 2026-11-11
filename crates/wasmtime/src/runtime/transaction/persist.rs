@@ -6895,6 +6895,87 @@ total_recovery_mibps={:.1} total_recovered={}MiB total_recovery_elapsed={:.3}s",
         (bytes as f64 / (1024.0 * 1024.0)) / elapsed.as_secs_f64().max(1e-9)
     }
 
+    #[test]
+    fn file_backed_durable_log_selected_objects_validate_retired_chunk_reuse_after_reopen() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("selected-object-reuse.log");
+        let first_marker;
+        {
+            let mut log = TxDurableLog::create_file_backed(&path, 32).unwrap();
+            log.ensure_type_layout(&test_struct_type_layout()).unwrap();
+            first_marker = publish_record_for_gc_cleaner_test(
+                &mut log,
+                12,
+                12,
+                &test_struct_publication(41, 7, 9),
+            );
+            let recovered = log.recover_region_snapshot().unwrap().unwrap();
+            let records = recovered
+                .materialize_selected_object_records(&[41])
+                .unwrap();
+            assert_eq!(records.len(), 1);
+            let winner = &records[0];
+            assert_eq!(winner.object_id, 41);
+            assert_eq!(winner.version, 7);
+            let retired = log
+                .retire_whole_dead_object_chunks(
+                    &[],
+                    &[PersistentRecoveredRecordLocation {
+                        object_id: crate::runtime::transaction::ObjectId { object_index: 41 },
+                        version: winner.version,
+                        data_block: winner.data_block,
+                        data_offset: winner.data_offset,
+                        record_len: winner.record_len,
+                    }],
+                )
+                .unwrap();
+            assert_eq!(retired, vec![first_marker.chunk_start_block]);
+        }
+        let mut log = TxDurableLog::open_file_backed(&path).unwrap();
+        let second_marker = publish_record_for_gc_cleaner_test(
+            &mut log,
+            13,
+            13,
+            &test_struct_publication(42, 1, 11),
+        );
+        assert_eq!(
+            second_marker.chunk_start_block,
+            first_marker.chunk_start_block
+        );
+        assert_eq!(
+            second_marker.data_block_generation,
+            first_marker.data_block_generation + 1
+        );
+        let consumed = log
+            .with_recovered_region_snapshot(&mut |recovered, source| {
+                let records = recovered.materialize_selected_object_records(&[42])?;
+                assert_eq!(records.len(), 1);
+                let winner = &records[0];
+                assert_eq!(winner.object_id, 42);
+                assert_eq!(winner.version, 1);
+                assert_eq!(winner.data_block, second_marker.data_block);
+                assert_eq!(winner.data_offset, second_marker.data_offset);
+                let expected = encode_object_record_for_test(
+                    42,
+                    1,
+                    TEST_STRUCT_TYPE_LAYOUT_ID,
+                    &ObjectPayload::Struct(vec![ObjectValue::I32(11)]),
+                )?;
+                winner.with_source_record_bytes(source.unwrap().as_ref(), &mut |bytes| {
+                    assert_eq!(bytes, expected);
+                    Ok(())
+                })?;
+                assert!(
+                    recovered
+                        .materialize_selected_object_records(&[41])
+                        .is_err()
+                );
+                Ok(())
+            })
+            .unwrap();
+        assert!(consumed);
+    }
+
     #[cfg(target_os = "linux")]
     #[test]
     #[ignore = "requires real fsdax PMEM and WASMTIME_TEST_REAL_PMEM=1"]
@@ -6922,7 +7003,7 @@ total_recovery_mibps={:.1} total_recovered={}MiB total_recovery_elapsed={:.3}s",
 
             let recovered = log.recover_region_snapshot().unwrap().unwrap();
             let first_winner = recovered
-                .committed_object_winners()
+                .materialize_selected_object_records(&[41])
                 .unwrap()
                 .into_iter()
                 .find(|winner| winner.object_id == 41)
@@ -6963,14 +7044,36 @@ total_recovery_mibps={:.1} total_recovered={}MiB total_recovery_elapsed={:.3}s",
                 first_marker.data_block_generation + 1
             );
 
-            let winners = log
-                .recover_region_snapshot()
-                .unwrap()
-                .unwrap()
-                .committed_object_winners()
+            let consumed = log
+                .with_recovered_region_snapshot(&mut |recovered, source| {
+                    let winners = recovered.materialize_selected_object_records(&[42])?;
+                    assert_eq!(winners.len(), 1);
+                    let winner = &winners[0];
+                    assert_eq!(winner.object_id, 42);
+                    assert_eq!(winner.version, 1);
+                    assert_eq!(winner.data_block, second_marker.data_block);
+                    assert_eq!(winner.data_offset, second_marker.data_offset);
+                    let expected = encode_object_record_for_test(
+                        42,
+                        1,
+                        TEST_STRUCT_TYPE_LAYOUT_ID,
+                        &ObjectPayload::Struct(vec![ObjectValue::I32(11)]),
+                    )?;
+                    winner.with_source_record_bytes(source.unwrap().as_ref(), &mut |bytes| {
+                        assert_eq!(bytes, expected);
+                        Ok(())
+                    })?;
+                    // An explicit request for the retired ID must fail; querying
+                    // only 42 cannot establish the absence of lazy, unrooted 41.
+                    assert!(
+                        recovered
+                            .materialize_selected_object_records(&[41])
+                            .is_err()
+                    );
+                    Ok(())
+                })
                 .unwrap();
-            assert!(winners.iter().any(|winner| winner.object_id == 42));
-            assert!(!winners.iter().any(|winner| winner.object_id == 41));
+            assert!(consumed);
         }
 
         let _ = std::fs::remove_file(path);
