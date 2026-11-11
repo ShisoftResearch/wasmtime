@@ -1,0 +1,293 @@
+{
+  "artifact_count": 36,
+  "artifacts": [
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-gc-perf-offset-retained-20261111-v5/capture/main.stderr",
+      "archive_path": "raw/v5/capture/main.stderr.gz",
+      "raw_bytes": 0,
+      "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "gzip_bytes": 20,
+      "gzip_sha256": "ac73670af3abed54ac6fb4695131f4099be9fbe39d6076c5d0264a6bbdae9d83"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-gc-perf-offset-retained-20261111-v5/capture/main.stdout",
+      "archive_path": "raw/v5/capture/main.stdout.gz",
+      "raw_bytes": 4650,
+      "raw_sha256": "a8fc034aa875fcc3e9c05fc270355506d5427f928853116d54b2405863e1a41e",
+      "gzip_bytes": 1774,
+      "gzip_sha256": "66df0d7d36dbcdcd3c8278e124b4621b1247af7f6ba43a57a571de7c0e59b8e8"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-gc-perf-offset-retained-20261111-v5/capture/native.exit",
+      "archive_path": "raw/v5/capture/native.exit.gz",
+      "raw_bytes": 2,
+      "raw_sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "gzip_bytes": 22,
+      "gzip_sha256": "7f263c77ae02ddc3d97e11239a2b2f34ffcf1acbf5bc5eef487d51f5c03744c3"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-gc-perf-offset-retained-20261111-v5/capture/placement.stderr",
+      "archive_path": "raw/v5/capture/placement.stderr.gz",
+      "raw_bytes": 0,
+      "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "gzip_bytes": 20,
+      "gzip_sha256": "ac73670af3abed54ac6fb4695131f4099be9fbe39d6076c5d0264a6bbdae9d83"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-gc-perf-offset-retained-20261111-v5/capture/placement.txt",
+      "archive_path": "raw/v5/capture/placement.txt.gz",
+      "raw_bytes": 112,
+      "raw_sha256": "9a4667922fab880b1305ec461c7552530922111699357a3d6010dfa8114e3ee9",
+      "gzip_bytes": 93,
+      "gzip_sha256": "269388a62105f5f156d506be4830e4e3ea3163c9505c3874528dd628545f81aa"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-gc-perf-offset-retained-20261111-v5/evidence.json",
+      "archive_path": "raw/v5/evidence.json.gz",
+      "raw_bytes": 2718,
+      "raw_sha256": "57ba5c02c91d235ea15abcc02011ec665915d93cfcfc693b8673da0cb51dbc7e",
+      "gzip_bytes": 877,
+      "gzip_sha256": "f41f5935ebeed1cf79a4052757a7fe751f9e6b1f3e56c4f4f8bd0729c7e0c39b"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-gc-perf-offset-retained-20261111-v5/offline-commands.json",
+      "archive_path": "raw/v5/offline-commands.json.gz",
+      "raw_bytes": 1430,
+      "raw_sha256": "6958bc6ae109047570798013ad2ce1e5a5acf951dc95b50210089a3770e34137",
+      "gzip_bytes": 312,
+      "gzip_sha256": "08a1440dddf1dd10b1d54c6cc8e2d7db9fe7194ccc5b79488e9f1757259badcc"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-gc-perf-offset-retained-20261111-v5/perf-report-children.txt",
+      "archive_path": "raw/v5/perf-report-children.txt.gz",
+      "raw_bytes": 85,
+      "raw_sha256": "6daeed63048ac069d798ba9f80f7ca173d959dc45e0bfd09d3d6531efe9a4767",
+      "gzip_bytes": 93,
+      "gzip_sha256": "fd04de00b4cc91a52e3d7e8994af8f77fba7540249e86ea655ab95ba9a0df06b"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-gc-perf-offset-retained-20261111-v5/perf-report-children.txt.stderr",
+      "archive_path": "raw/v5/perf-report-children.txt.stderr.gz",
+      "raw_bytes": 116,
+      "raw_sha256": "0afb5a97ee174a9afedf6756e82897987442d2573f980b73ee7cec62c2658d9c",
+      "gzip_bytes": 121,
+      "gzip_sha256": "4e775406f0a168bf92c5ba8083a52b1e3227decbc3fb8c041d469f11ef4b7531"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-gc-perf-offset-retained-20261111-v5/perf-report-self.txt",
+      "archive_path": "raw/v5/perf-report-self.txt.gz",
+      "raw_bytes": 85,
+      "raw_sha256": "6daeed63048ac069d798ba9f80f7ca173d959dc45e0bfd09d3d6531efe9a4767",
+      "gzip_bytes": 93,
+      "gzip_sha256": "fd04de00b4cc91a52e3d7e8994af8f77fba7540249e86ea655ab95ba9a0df06b"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-gc-perf-offset-retained-20261111-v5/perf-report-self.txt.stderr",
+      "archive_path": "raw/v5/perf-report-self.txt.stderr.gz",
+      "raw_bytes": 116,
+      "raw_sha256": "0afb5a97ee174a9afedf6756e82897987442d2573f980b73ee7cec62c2658d9c",
+      "gzip_bytes": 121,
+      "gzip_sha256": "4e775406f0a168bf92c5ba8083a52b1e3227decbc3fb8c041d469f11ef4b7531"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-gc-perf-offset-retained-20261111-v5/perf-script.txt",
+      "archive_path": "raw/v5/perf-script.txt.gz",
+      "raw_bytes": 0,
+      "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "gzip_bytes": 20,
+      "gzip_sha256": "ac73670af3abed54ac6fb4695131f4099be9fbe39d6076c5d0264a6bbdae9d83"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-gc-perf-offset-retained-20261111-v5/perf-script.txt.stderr",
+      "archive_path": "raw/v5/perf-script.txt.stderr.gz",
+      "raw_bytes": 0,
+      "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "gzip_bytes": 20,
+      "gzip_sha256": "ac73670af3abed54ac6fb4695131f4099be9fbe39d6076c5d0264a6bbdae9d83"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-gc-perf-offset-retained-20261111-v5/perf.stderr",
+      "archive_path": "raw/v5/perf.stderr.gz",
+      "raw_bytes": 12386,
+      "raw_sha256": "533262b10fa94156004a968f32f2915c1335de7b4a9e308dd2f1646dba872c2a",
+      "gzip_bytes": 707,
+      "gzip_sha256": "34ab085d269f81a99f6d185f781c066c8149b1fc2950df5af3d69230a261521c"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-gc-perf-offset-retained-20261111-v5/perf.stdout",
+      "archive_path": "raw/v5/perf.stdout.gz",
+      "raw_bytes": 0,
+      "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "gzip_bytes": 20,
+      "gzip_sha256": "ac73670af3abed54ac6fb4695131f4099be9fbe39d6076c5d0264a6bbdae9d83"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-gc-perf-offset-retained-20261111-v5/profile.json",
+      "archive_path": "raw/v5/profile.json.gz",
+      "raw_bytes": 5154,
+      "raw_sha256": "5b07d274a944f335757ac2429c65aa28f8dc0ad90662b3c9abfaa05efe7cbb00",
+      "gzip_bytes": 1766,
+      "gzip_sha256": "a59d855f336b845bc4041968180a6feb4308b76f3a84e2622cc4a42f1baf14d5"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-gc-perf-offset-retained-20261111-v5/validation.json",
+      "archive_path": "raw/v5/validation.json.gz",
+      "raw_bytes": 1253,
+      "raw_sha256": "ffc4094fa702a79aa11503a2c8a604cbeec3d49a69b5669a698874aae8cc2b36",
+      "gzip_bytes": 556,
+      "gzip_sha256": "d9021171a61f02d9ebe52460e74110de5b18253954d2c6a12417bc58f842ac6d"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-gc-perf-offset-retained-20261111-v6/capture/main.stderr",
+      "archive_path": "raw/v6/capture/main.stderr.gz",
+      "raw_bytes": 0,
+      "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "gzip_bytes": 20,
+      "gzip_sha256": "ac73670af3abed54ac6fb4695131f4099be9fbe39d6076c5d0264a6bbdae9d83"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-gc-perf-offset-retained-20261111-v6/capture/main.stdout",
+      "archive_path": "raw/v6/capture/main.stdout.gz",
+      "raw_bytes": 4650,
+      "raw_sha256": "ddbaddbda2e9300198d8d21d07016c2583c33b27affc017bbbb88ddbac6f0351",
+      "gzip_bytes": 1770,
+      "gzip_sha256": "69838d317e61def684a3626bd4d3280711ced9af5bb7b24419f59cb231f1f5ba"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-gc-perf-offset-retained-20261111-v6/capture/placement.stderr",
+      "archive_path": "raw/v6/capture/placement.stderr.gz",
+      "raw_bytes": 0,
+      "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "gzip_bytes": 20,
+      "gzip_sha256": "ac73670af3abed54ac6fb4695131f4099be9fbe39d6076c5d0264a6bbdae9d83"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-gc-perf-offset-retained-20261111-v6/capture/placement.txt",
+      "archive_path": "raw/v6/capture/placement.txt.gz",
+      "raw_bytes": 112,
+      "raw_sha256": "9a4667922fab880b1305ec461c7552530922111699357a3d6010dfa8114e3ee9",
+      "gzip_bytes": 93,
+      "gzip_sha256": "269388a62105f5f156d506be4830e4e3ea3163c9505c3874528dd628545f81aa"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-gc-perf-offset-retained-20261111-v6/evidence.json",
+      "archive_path": "raw/v6/evidence.json.gz",
+      "raw_bytes": 3517,
+      "raw_sha256": "aa9a840e6f2410b1643cb13d9c8579b69f3620267f819f148d151ae5e25a1781",
+      "gzip_bytes": 1376,
+      "gzip_sha256": "37fd1ffe56103679bb769c9a42402d189912327d89c96f10216e7c2b1aaa03ea"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-gc-perf-offset-retained-20261111-v6/final-observation-hotchains.json",
+      "archive_path": "raw/v6/final-observation-hotchains.json.gz",
+      "raw_bytes": 7845,
+      "raw_sha256": "8677bdf8055cddf281933d196f7829c9fdb6b01e15f0859d687b9ac85eb5508f",
+      "gzip_bytes": 1409,
+      "gzip_sha256": "7963c2220e9eede3724c2f3ba5597c96dc04dc78cc1ff523e889996d1a71ca02"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-gc-perf-offset-retained-20261111-v6/hot-callchains.json",
+      "archive_path": "raw/v6/hot-callchains.json.gz",
+      "raw_bytes": 15887,
+      "raw_sha256": "7b8912b7062340a94f3b9878bdc5b0f1e2af72edc4b2504123e33c37c9726672",
+      "gzip_bytes": 2021,
+      "gzip_sha256": "a364eabbd3e05b40e46133e1d27fbb82cb83e05b950c107413b785afc9f29450"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-gc-perf-offset-retained-20261111-v6/offline-commands.json",
+      "archive_path": "raw/v6/offline-commands.json.gz",
+      "raw_bytes": 1430,
+      "raw_sha256": "a3f7ecc734fea93d2760b4679a917b92536f7c91b049289e2cbdc24b3aef0ab2",
+      "gzip_bytes": 312,
+      "gzip_sha256": "1e094147b35f076618e4c37d8cf41878f93dc423cf06aef3fe18e446edb56713"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-gc-perf-offset-retained-20261111-v6/perf-report-children.txt",
+      "archive_path": "raw/v6/perf-report-children.txt.gz",
+      "raw_bytes": 360050,
+      "raw_sha256": "f9a93385d1d6ba4c504c6fca09178b4dd7862da41a8125b7dd01208f31f8cb59",
+      "gzip_bytes": 18447,
+      "gzip_sha256": "c496edcb32842e4444f3a220e67ac0892929e87c100080fa1a538d7ea2d9f9a5"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-gc-perf-offset-retained-20261111-v6/perf-report-children.txt.stderr",
+      "archive_path": "raw/v6/perf-report-children.txt.stderr.gz",
+      "raw_bytes": 0,
+      "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "gzip_bytes": 20,
+      "gzip_sha256": "ac73670af3abed54ac6fb4695131f4099be9fbe39d6076c5d0264a6bbdae9d83"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-gc-perf-offset-retained-20261111-v6/perf-report-self.txt",
+      "archive_path": "raw/v6/perf-report-self.txt.gz",
+      "raw_bytes": 38172,
+      "raw_sha256": "a813d2b33ca2cba6ce29e0375e5c84ddb9e462db164e5e75106082071d907d0a",
+      "gzip_bytes": 3348,
+      "gzip_sha256": "56d2998fcd19387b4d36e17de8b2ee4dc3a6f663d86119b43e32817c7caf9221"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-gc-perf-offset-retained-20261111-v6/perf-report-self.txt.stderr",
+      "archive_path": "raw/v6/perf-report-self.txt.stderr.gz",
+      "raw_bytes": 0,
+      "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "gzip_bytes": 20,
+      "gzip_sha256": "ac73670af3abed54ac6fb4695131f4099be9fbe39d6076c5d0264a6bbdae9d83"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-gc-perf-offset-retained-20261111-v6/perf-script.txt",
+      "archive_path": "raw/v6/perf-script.txt.gz",
+      "raw_bytes": 5301293,
+      "raw_sha256": "47f026537665e93caa78328939c32257fdd392a6320fa9c93a17a869b021284b",
+      "gzip_bytes": 232820,
+      "gzip_sha256": "906a11501806dccfa9b1b65a1698e95164b69642ba17e4f97b25b0a17e22d9d8"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-gc-perf-offset-retained-20261111-v6/perf-script.txt.stderr",
+      "archive_path": "raw/v6/perf-script.txt.stderr.gz",
+      "raw_bytes": 0,
+      "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "gzip_bytes": 20,
+      "gzip_sha256": "ac73670af3abed54ac6fb4695131f4099be9fbe39d6076c5d0264a6bbdae9d83"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-gc-perf-offset-retained-20261111-v6/perf.stderr",
+      "archive_path": "raw/v6/perf.stderr.gz",
+      "raw_bytes": 336559,
+      "raw_sha256": "66d276fe8bfeea85a46994289d3643a1a23276554cd3520bddb25884a26baa7c",
+      "gzip_bytes": 2168,
+      "gzip_sha256": "2160d71019ae6fa3ce619bc730e5246927f777f9b77eee6f985f6f089184dbe7"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-gc-perf-offset-retained-20261111-v6/perf.stdout",
+      "archive_path": "raw/v6/perf.stdout.gz",
+      "raw_bytes": 0,
+      "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "gzip_bytes": 20,
+      "gzip_sha256": "ac73670af3abed54ac6fb4695131f4099be9fbe39d6076c5d0264a6bbdae9d83"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-gc-perf-offset-retained-20261111-v6/profile-validation.json",
+      "archive_path": "raw/v6/profile-validation.json.gz",
+      "raw_bytes": 196,
+      "raw_sha256": "f5125207348e4c351292beac45ef83d7fb86915f7aab4b3a77a2b2fdb42e9edc",
+      "gzip_bytes": 148,
+      "gzip_sha256": "5e48b206c97fee2c7aa86d5111d3664dfe330633382d30c815110717e65a860f"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-gc-perf-offset-retained-20261111-v6/profile.json",
+      "archive_path": "raw/v6/profile.json.gz",
+      "raw_bytes": 4609,
+      "raw_sha256": "e3e64dbbbedaeca9e55118e7caccd7399e189f54716ffaeffa0b53ff6915e530",
+      "gzip_bytes": 1558,
+      "gzip_sha256": "1ad86b4a70de4181f050c0a99c23c0f79fd3628777240f8351018313fee1f556"
+    },
+    {
+      "source_path": "/home/shisoft/.cache/wasmtime-gc-perf-offset-retained-20261111-v6/validation.json",
+      "archive_path": "raw/v6/validation.json.gz",
+      "raw_bytes": 1293,
+      "raw_sha256": "5b494e94981a06718ed64337c70c2fb96613e71a6bc955357e6a9115863968d1",
+      "gzip_bytes": 572,
+      "gzip_sha256": "8c344d4740886b03f49121e4fdf1a508a8565edc432026bca1dc4a4ecbdc3e58"
+    }
+  ]
+}

@@ -1,0 +1,130 @@
+{
+  "status": "DIAGNOSTIC_PROFILE_ONLY",
+  "full_campaign": "HOLD",
+  "final_qualified": false,
+  "scope": "Frozen candidate-v3 source00fc; neither A nor B implementation measurement",
+  "source_freeze_sha256": "00fc0cc7f33028db29b615b483d31defcf64d289a50ecdacb34d9eafeb8b80eb",
+  "binary_sha256": "767487f8f533ead51689b25600ad0f26f109305a909dd2cb63d47247ac47e33d",
+  "runs": [
+    {
+      "version": 5,
+      "status": "profile-no-samples",
+      "samples": 0,
+      "lost_samples": null,
+      "perf_exit_code": 0,
+      "native_graph_validation": "passed",
+      "usable_profile": false,
+      "evidence_sha256": "57ba5c02c91d235ea15abcc02011ec665915d93cfcfc693b8673da0cb51dbc7e",
+      "profile_sha256": "5b07d274a944f335757ac2429c65aa28f8dc0ad90662b3c9abfaa05efe7cbb00",
+      "binary": {
+        "path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-candidate-v3-v1/diagnostic/build/bin/gc-lockbased-single-version-offset--wasmtime-gc-compare",
+        "sha256": "767487f8f533ead51689b25600ad0f26f109305a909dd2cb63d47247ac47e33d"
+      },
+      "source_freeze_sha256": "00fc0cc7f33028db29b615b483d31defcf64d289a50ecdacb34d9eafeb8b80eb",
+      "source_freeze_verified_after_reported": true,
+      "binary_verified_after_reported": true,
+      "remote_only_perf_data": [
+        {
+          "path": "/home/shisoft/.cache/wasmtime-gc-perf-offset-retained-20261111-v5/capture/perf.data",
+          "bytes": 61036,
+          "sha256": "51eb76de1876a67f9f11d78e9b0135d9dc6e42a946c45e19e19fead100196607",
+          "local_copy": false,
+          "proof": "Recorded remote hash, not a local rehash"
+        }
+      ]
+    },
+    {
+      "version": 6,
+      "status": "usable-diagnostic-profile",
+      "samples": 4120,
+      "lost_samples": 0,
+      "perf_exit_code": 0,
+      "native_graph_validation": "passed",
+      "usable_profile": true,
+      "evidence_sha256": "aa9a840e6f2410b1643cb13d9c8579b69f3620267f819f148d151ae5e25a1781",
+      "profile_sha256": "e3e64dbbbedaeca9e55118e7caccd7399e189f54716ffaeffa0b53ff6915e530",
+      "binary": {
+        "path": "/home/shisoft/.cache/wasmtime-early-gc-20261111-candidate-v3-v1/diagnostic/build/bin/gc-lockbased-single-version-offset--wasmtime-gc-compare",
+        "sha256": "767487f8f533ead51689b25600ad0f26f109305a909dd2cb63d47247ac47e33d"
+      },
+      "source_freeze_sha256": "00fc0cc7f33028db29b615b483d31defcf64d289a50ecdacb34d9eafeb8b80eb",
+      "source_freeze_verified_after_reported": true,
+      "binary_verified_after_reported": true,
+      "remote_only_perf_data": [
+        {
+          "path": "/home/shisoft/.cache/wasmtime-gc-perf-offset-retained-20261111-v6/capture/perf.data",
+          "bytes": 68880744,
+          "sha256": "27a6dc4068f92727543a8efe88fb8fb66f5413c17fa737d9f3405d00cc6cd4f1",
+          "local_copy": false,
+          "proof": "Recorded remote hash, not a local rehash"
+        }
+      ]
+    }
+  ],
+  "v6_sampling": {
+    "event": "cycles:u",
+    "frequency_hz": 199,
+    "call_graph": "dwarf,16384",
+    "samples": 4120,
+    "lost_samples": 0,
+    "denominator": "whole profiled process user-cycle sampled periods",
+    "total_sampled_period": 52908531669,
+    "inclusive_groups": {
+      "FinalControlCapture": {
+        "samples": 15,
+        "cycle_percent": 0.5079577083736514
+      },
+      "MetadataSnapshotCursor": {
+        "samples": 0,
+        "cycle_percent": 0.0
+      },
+      "MetadataSnapshot_publication": {
+        "samples": 7,
+        "cycle_percent": 0.2527000708249422
+      },
+      "ReconciledLinearCapture": {
+        "samples": 0,
+        "cycle_percent": 0.0
+      },
+      "CaptureReadObservation": {
+        "samples": 0,
+        "cycle_percent": 0.0
+      },
+      "CaptureBarrier": {
+        "samples": 14,
+        "cycle_percent": 0.41935480914130147
+      },
+      "FinalCaptureObservationCursor": {
+        "samples": 206,
+        "cycle_percent": 6.973531822962675
+      },
+      "storage_coordination_key": {
+        "samples": 178,
+        "cycle_percent": 2.508740931054244
+      },
+      "fstat": {
+        "samples": 94,
+        "cycle_percent": 1.2723501669097133
+      },
+      "ControlCapturePlan": {
+        "samples": 0,
+        "cycle_percent": 0.0
+      },
+      "ControlReservation": {
+        "samples": 0,
+        "cycle_percent": 0.0
+      }
+    },
+    "final_observation_visible_samples": 206
+  },
+  "warnings": [
+    "Overlapping maps and unwind warnings, feature HYBRID_TOPOLOGY messages and truncated/unknown outer stacks are preserved in raw logs.",
+    "Inclusive sampled groups overlap and must not be summed. Zero observed frames do not establish zero work.",
+    "Kernel syscall time, including fstat kernel cost, is outside cycles:u. Shares are not wall time or pause durations.",
+    "No exact maximum-closed-window attribution, per-GC-phase isolation, before/after performance rank or A/B implementation claim.",
+    "V5 operator recording failure has zero samples although native graph/reopen checks passed; V6 is a separately retained successful profiling attempt.",
+    "Full perf.data and binaries were not copied or rehashed locally. Remote-only data paths, sizes and recorded hashes are preserved."
+  ],
+  "artifact_count": 36,
+  "archive_policy": "All local small metadata/raw reports/script/stderr/placement/native JSON; deterministic gzip mtime0, decompression checked. No remote execution/Cargo/native edits."
+}
