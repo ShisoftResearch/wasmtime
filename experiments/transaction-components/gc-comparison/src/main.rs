@@ -455,6 +455,9 @@ fn timing_details(t: &[u128; 24], api_ns: u128) -> Value {
     let operation = t[2].checked_sub(t[3] + t[4] + t[8] + t[9] + t[14..22].iter().sum::<u128>());
     let probe = t[4].checked_sub(t[5] + t[6] + t[7]);
     let initialization = t[18].checked_sub(t[10] + t[11] + t[12]);
+    let residuals_valid = [boundary, adapter, public, operation, probe, initialization]
+        .iter()
+        .all(Option::is_some);
     json!({"raw": raw, "residuals": {
         "state_outside_operation_prelude_maintenance_mvcc_guard_teardown_ns": boundary,
         "store_adapter_outside_state_and_root_ns": adapter,
@@ -462,7 +465,7 @@ fn timing_details(t: &[u128; 24], api_ns: u128) -> Value {
         "operation_outside_named_disjoint_work_ns": operation,
         "entry_probe_outside_children_ns": probe,
         "control_prepare_outside_initialization_children_ns": initialization},
-        "residuals_valid": [boundary, adapter, public, operation, probe, initialization].iter().all(Option::is_some),
+        "residuals_valid": residuals_valid,
         "scope": "inclusive wrappers and explicit child timers are not additive; null residual means invalid timing attribution; public outside adapter includes moving wrappers when compiled"})
 }
 fn window_details(w: &Window<24>) -> Value {
