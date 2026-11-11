@@ -113,12 +113,22 @@ fn changed_regional_suffix_observation_disables_reuse() -> Result<()> {
     scan(&mut metadata, &region, 0, None)?;
     let first = metadata.observed_suffix(scope, None, 7).flatten().unwrap();
     assert_eq!(first.final_txid, 1);
-    publication(&mut region, 7, global(3), 2, 2, &42u64.to_le_bytes());
+    let newest_id = 42u64;
+    // Nullable table roots encode object n as n + 1.
+    publication(
+        &mut region,
+        7,
+        global(3),
+        2,
+        2,
+        &(newest_id + 1).to_le_bytes(),
+    );
     scan(&mut metadata, &region, 0, None)?;
     assert!(metadata.observed_suffix(scope, None, 7).is_none());
     let facts = materialize(metadata, &region)?;
     assert_eq!(facts.roots.len(), 1);
-    assert_eq!(facts.roots[0].roots, vec![42]);
+    assert_eq!(facts.roots[0].version, 2);
+    assert_eq!(facts.roots[0].roots, vec![newest_id]);
     Ok(())
 }
 

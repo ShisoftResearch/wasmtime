@@ -463,6 +463,12 @@ multiple commits, pending tails, data-only streams, merged regions, carried
 baselines, and newly born streams. A conflicting-regional-observation test
 preserves ordinary recovery facts while disabling reuse.
 
+The final storage run caught a fixture error in that conflict test. Its raw
+root word 42 decodes to object ID 41 under the nullable table encoding. The
+fixture now encodes its named object ID as `id + 1` and checks both the latest
+version and object ID. The conflict assertion already passed. The complete
+76-test storage and recovery selection passed after the correction.
+
 [Raw Step 14 measurements](optimization-step14.json)
 
 ## Code cleanup
