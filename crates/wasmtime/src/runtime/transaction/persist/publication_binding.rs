@@ -3,11 +3,12 @@
 use super::gc_control::ControlScope;
 use super::*;
 use crate::runtime::transaction::region_runtime::{
-    DurableLogSegment, PersistentGcRegionPermit, TransactionRegionRuntime,
-    UserTransactionRegionPermit,
+    DurableLogSegment, PersistentGcCaptureSession, PersistentGcRegionPermit,
+    TransactionRegionRuntime, UserTransactionRegionPermit,
 };
 use crate::runtime::vm::block_region::{
-    AppendPolicySlot, ControlPhysicalInventory, MappedGcReadBackend, OwnedAppendLease,
+    AppendPolicySlot, ControlInitializationExclusion, ControlPhysicalInventory,
+    MappedGcReadBackend, OwnedAppendLease,
 };
 
 pub(super) fn next_instance() -> u64 {
@@ -29,6 +30,9 @@ pub(crate) struct PublicationBootstrapRegion {
 }
 
 impl PublicationBootstrapRegion {
+    pub(super) fn scope(&self) -> ControlScope {
+        self.scope
+    }
     pub(super) fn coordinator_slot(&self) -> &Arc<AppendPolicySlot> {
         &self.slot
     }
@@ -38,9 +42,79 @@ impl PublicationBootstrapRegion {
     pub(crate) fn operation_lock(&self) -> Arc<Mutex<()>> {
         self.operation.clone()
     }
+    pub(super) fn mapped(&self) -> &MappedGcReadBackend {
+        &self.mapped
+    }
+}
+
+/// Raw positional descriptors and the continuously closed read-only capture.
+/// No inventory, stream history, append lease, or writer grant is built here.
+#[derive(Debug)]
+pub(crate) struct RawControlInitializationParts {
+    pub(crate) reader: GcPageReader,
+    pub(crate) regions: Vec<PublicationBootstrapRegion>,
+    pub(crate) exclusion: ControlInitializationExclusion,
 }
 
 impl TxDurableLog {
+    pub(crate) fn begin_control_initialization_parts(
+        &mut self,
+        permit: &PersistentGcRegionPermit,
+        session: PersistentGcCaptureSession,
+    ) -> Result<RawControlInitializationParts> {
+        session.validate()?;
+        let runtime = session.runtime();
+        runtime.validate_capture_admission(permit)?;
+        let regions = self.storage.control_initialization_regions()?;
+        ensure!(
+            !regions.is_empty(),
+            "control initialization requires physical regions"
+        );
+        let owner = runtime.storage_execution_owner()?;
+        for region in &regions {
+            crate::runtime::vm::block_region::check_storage_execution_owner(
+                &region.backing,
+                Some(&owner),
+            )?;
+        }
+        let pins = regions
+            .iter()
+            .map(|region| {
+                BlockRegionBackendView::new(&region.mapped)
+                    .mapped_region_source()
+                    .context("initialization lacks mapped execution backing")?
+                    .backing_lifetime_pin()
+            })
+            .collect::<Result<Vec<_>>>()?;
+        // Ownership claim itself refuses a captured backing. Keep established
+        // runtime ownership on all later errors, just like ordinary bootstrap.
+        owner.claim(pins)?;
+        self.storage.bind_execution_owner(owner)?;
+        let reader = self.gc_page_reader()?;
+        let exclusion = ControlInitializationExclusion::acquire(session, permit, &reader)?;
+        for region in &regions {
+            exclusion.validate_descriptor(
+                region.scope,
+                &region.backing,
+                &region.slot,
+                &region.operation,
+            )?;
+            reader.with_region_view(region.scope.region, |view| {
+                ensure!(
+                    view.block_size() == region.mapped.block_size()
+                        && view.num_blocks() == region.mapped.num_blocks(),
+                    "initialization descriptor geometry changed before capture"
+                );
+                Ok(())
+            })?;
+        }
+        Ok(RawControlInitializationParts {
+            reader,
+            regions,
+            exclusion,
+        })
+    }
+
     /// Reconcile observed headers, selected floors, and process-local unused
     /// issuance BEFORE first user admission. Every call revalidates the full
     /// cohort/revision; another runtime alias cannot create a private namespace.
@@ -493,6 +567,34 @@ impl<R: DurableRegionStorage> DurableRegionLog<R> {
                     .clone()
                     .context("durable bootstrap requires its canonical operation mutex")?,
                 mapped: MappedGcReadBackend::from_view(&this.region.view())?,
+            })
+        })
+    }
+
+    pub(in crate::runtime::transaction) fn control_initialization_region(
+        &self,
+        region: u32,
+    ) -> Result<PublicationBootstrapRegion> {
+        self.with_shared_storage_lock_ref(|this| {
+            let view = this.region.view();
+            let incarnation = view.storage_incarnation()?;
+            ensure!(
+                incarnation == this.storage_incarnation,
+                "initialization descriptor storage incarnation changed"
+            );
+            Ok(PublicationBootstrapRegion {
+                scope: ControlScope {
+                    incarnation_high: incarnation.high,
+                    incarnation_low: incarnation.low,
+                    region,
+                },
+                backing: this.region.storage_coordination_key()?,
+                slot: this.region.control_initialization_slot()?,
+                operation: this
+                    .shared_allocator_lock
+                    .clone()
+                    .context("initialization requires its canonical operation mutex")?,
+                mapped: MappedGcReadBackend::from_view(&view)?,
             })
         })
     }

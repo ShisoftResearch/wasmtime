@@ -8,6 +8,9 @@ use crate::runtime::transaction::{
 };
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
+mod initialization;
+pub(crate) use initialization::{ControlInitializationExclusion, InitializationReadObservation};
+
 #[derive(Default)]
 pub(in super::super) struct CaptureIdentity {
     preparing: AtomicBool,

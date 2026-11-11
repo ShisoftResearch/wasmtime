@@ -2,7 +2,15 @@
 
 #![allow(dead_code)]
 
+pub(crate) use super::recovery::committed_scan::{CommittedStreamCursor, RecoveryLogIndex};
 pub(crate) use super::recovery::control::capture_nonobjects::CapturedNonobjects;
+pub(crate) use super::recovery::control::inventory::PhysicalStream as ControlPhysicalStream;
+pub(crate) use super::recovery::control::semantic::{
+    SelectedControlCursor, SelectedReplayPreparation,
+};
+pub(crate) use super::recovery::copy_origins::{
+    CopyContextStreamCursor, CopyContextStreamEvent, CopyContextStreamMode,
+};
 pub(crate) use super::recovery::nonobject_metadata::ValidatedNonobjectFacts;
 #[cfg(test)]
 mod capture_test_support;
@@ -32,8 +40,9 @@ mod append_policy;
 pub(crate) use append_policy::NativeMutationGuard;
 pub(crate) use append_policy::{
     AppendPolicyRevision, AppendPolicySlot, CaptureBarrier, CaptureReadObservation,
-    OwnedAppendLease, PendingControlRecovery, PendingRecoveryAdoption, PreparationExclusion,
-    PreparedControlInstall, lookup_pending_control_cohort, restore_control_cohort,
+    ControlInitializationExclusion, InitializationReadObservation, OwnedAppendLease,
+    PendingControlRecovery, PendingRecoveryAdoption, PreparationExclusion, PreparedControlInstall,
+    lookup_pending_control_cohort, restore_control_cohort,
 };
 mod append_receipt;
 pub(crate) use append_receipt::NativeLogAppendReceipt;

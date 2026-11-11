@@ -18,6 +18,11 @@ use crate::prelude::*;
 use crate::runtime::transaction::persist::{GcObjectRecordRef, GcPublicationOrigin};
 use alloc::collections::BTreeMap;
 
+mod initialization;
+pub(crate) use initialization::{
+    CopyContextStreamCursor, CopyContextStreamEvent, CopyContextStreamMode,
+};
+
 /// The complete log-side identity of an ordinary object publication.
 ///
 /// `publication.final_lp` carries storage incarnation and stream scope; `region`

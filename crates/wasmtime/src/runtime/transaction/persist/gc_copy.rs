@@ -19,7 +19,7 @@ mod certificate;
 pub(crate) use certificate::selected_certificate_for_test;
 pub(crate) use certificate::{GcCopyCertificate, GcPublicationOrigin};
 mod context;
-pub(crate) use context::GcCopyContext;
+pub(crate) use context::{CapturedCopyContext, GcCopyContext, GcCopyContextCaptureCursor};
 mod origin_index;
 pub(crate) use origin_index::{GcCopyOriginIndex, GcCopyProvenance, GcCopyScope};
 mod publisher;

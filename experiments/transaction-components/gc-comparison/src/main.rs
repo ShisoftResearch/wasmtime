@@ -344,6 +344,14 @@ fn counters(totals: &mut BTreeMap<&'static str, u64>, r: &GcReport) {
         ("whole_dead_ns", r.whole_dead_nanos),
         ("mixed_clean_ns", r.mixed_clean_nanos),
         ("control_prepare_ns", r.control_prepare_nanos),
+        (
+            "control_prepare_unbounded_calls",
+            r.control_prepare_unbounded_calls,
+        ),
+        (
+            "control_prepare_unbounded_ns",
+            r.control_prepare_unbounded_nanos,
+        ),
         ("control_finalize_ns", r.control_finalize_nanos),
         ("control_retire_ns", r.control_retire_nanos),
         ("forget_control_ns", r.forget_control_nanos),

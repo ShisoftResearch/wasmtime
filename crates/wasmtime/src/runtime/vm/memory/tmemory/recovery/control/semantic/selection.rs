@@ -187,6 +187,12 @@ pub(crate) struct SelectedControlCursor {
     poisoned: bool,
 }
 impl SelectedControlCursor {
+    /// Moving selected-C graph/rebind validation is still synchronous. Owners
+    /// must time that operation separately rather than charge one ranged unit.
+    pub(crate) fn next_step_is_synchronous(&self) -> bool {
+        cfg!(feature = "transaction-gc-offset-moving") && matches!(self.phase, Phase::Selected)
+    }
+
     pub(crate) fn new(reader: GcPageReader, publisher: u32) -> Result<Self> {
         let regions = reader.region_count()?;
         ensure!(

@@ -20,9 +20,9 @@ pub(super) mod capture;
 pub(super) use capture::NativeExclusion;
 pub(crate) use capture::NativeMutationGuard;
 pub(crate) use capture::{
-    CaptureAccess, CaptureBarrier, CaptureReadObservation, PendingControlRecovery,
-    PendingRecoveryAdoption, PreparationExclusion, PreparedControlInstall,
-    lookup_pending_control_cohort,
+    CaptureAccess, CaptureBarrier, CaptureReadObservation, ControlInitializationExclusion,
+    InitializationReadObservation, PendingControlRecovery, PendingRecoveryAdoption,
+    PreparationExclusion, PreparedControlInstall, lookup_pending_control_cohort,
 };
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -721,6 +721,12 @@ macro_rules! native_policy_accessors {
                 let slot = self.raw_append_policy_slot()?;
                 slot.verify_unsealed(&self.view())?;
                 Ok(slot)
+            }
+            /// Initialization observes physical headers through its ranged
+            /// cursor before deciding the ordinary unsealed-policy gates.
+            /// This accessor grants neither append nor preparation authority.
+            pub(crate) fn control_initialization_slot(&self) -> Result<Arc<AppendPolicySlot>> {
+                self.raw_append_policy_slot()
             }
             pub(crate) fn prepare_append_policy(
                 &self,

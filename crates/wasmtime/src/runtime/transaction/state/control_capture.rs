@@ -11,8 +11,10 @@
 //! An already certified current source is ranged-validated and carries
 //! its exact committed certificate forward, without allocation or publication.
 //! Copy writes scale with sources that still need certification; validation
-//! reads and the complete flat proof batch still scale with live objects. The final flat certificate vector and provenance scans use growing
-//! RAM; metadata discovery/encoding/allocation are synchronous, not bounded work.
+//! reads and the complete flat proof batch still scale with live objects.
+//! Initialization uses the shared cooperative provenance/bootstrap capture.
+//! RAM grows with metadata; moving selected validation and native allocation
+//! retain their explicit synchronous limitations.
 
 use super::*;
 use crate::runtime::transaction::copy_batch::{
@@ -20,8 +22,9 @@ use crate::runtime::transaction::copy_batch::{
 };
 use crate::runtime::transaction::object_table::MappedChunkScope;
 use crate::runtime::transaction::persist::{
-    GcCopyCertificate, GcCopyContext, GcCopyScope, GcObjectChunkRef, GcObjectCopy,
-    GcObjectRecordRef, GcObjectValidation, GcPageReader, GcValidatedObject, MAX_GC_COPY_INCREMENT,
+    ControlInitializationCursor, ControlInitializationOwners, GcCopyCertificate, GcCopyContext,
+    GcCopyScope, GcObjectChunkRef, GcObjectCopy, GcObjectRecordRef, GcObjectValidation,
+    GcPageReader, GcValidatedObject, InitializedControlCapture, MAX_GC_COPY_INCREMENT,
 };
 use crate::runtime::vm::block_region::{CaptureBarrier, PreparationExclusion};
 
@@ -35,6 +38,7 @@ pub(super) use finalization::FinalControlCapture;
 
 #[derive(Debug)]
 pub(super) enum ControlCaptureCycle {
+    Initializing(ControlInitializationCursor),
     Preparing(PreparedControlCapture),
     Finalizing(FinalControlCapture),
 }
@@ -101,7 +105,8 @@ enum CopyPhase {
 #[derive(Debug)]
 pub(super) struct PreparedControlCapture {
     phase: CopyPhase,
-    context: GcCopyContext,
+    context: Option<GcCopyContext>,
+    initialization_owners: Option<ControlInitializationOwners>,
     certificates: Vec<GcCopyCertificate>,
     #[cfg(feature = "transaction-gc-offset-moving")]
     moving_sources:
@@ -132,8 +137,12 @@ pub(super) struct CopyPreparationProgress {
 
 impl PreparedControlCapture {
     pub(super) fn context_mut(&mut self) -> &mut GcCopyContext {
-        &mut self.context
+        self.context.as_mut().expect("active control copy context")
     }
+    pub(super) fn context_ref(&self) -> &GcCopyContext {
+        self.context.as_ref().expect("active control copy context")
+    }
+    /// Synchronous callers and fixtures drain the SAME complete initializer.
     pub(super) fn begin(
         log: &mut TxDurableLog,
         runtime: &TransactionRegionRuntime,
@@ -141,38 +150,30 @@ impl PreparedControlCapture {
         epoch: u64,
     ) -> Result<Self> {
         ensure!(epoch > 0, "control copy preparation needs a GC epoch");
-        let session = runtime.begin_capture_session(permit)?;
-        let preparation = log.begin_control_preparation(permit, session)?;
-        // Capture after excluding every native alias. Any bad newest authority
-        // or global ordinary-origin conflict fails before copying any bytes.
-        let context = log.gc_page_reader()?.capture_copy_context()?;
-        preparation.validate()?;
-        #[cfg(feature = "transaction-gc-offset-moving")]
-        let moving_sources =
-            crate::runtime::vm::block_region::ValidatedControlBundle::read_selected(
-                &log.gc_page_reader()?,
-                0,
+        let mut initializing = ControlInitializationCursor::begin(log, runtime, permit)?;
+        while !initializing
+            .step(
+                permit,
+                durable_gc::ReadBudget {
+                    bytes: u64::MAX,
+                    work: u64::MAX,
+                },
             )?
-            .map(|b| {
-                b.moves()
-                    .map(|w| {
-                        (
-                            (
-                                w.record().replacement.object,
-                                w.record().replacement.version,
-                            ),
-                            *w.record(),
-                        )
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-        Ok(Self {
+            .done
+        {}
+        Ok(Self::from_initialized(
+            initializing.finish(log, permit)?,
+            epoch,
+        ))
+    }
+    pub(super) fn from_initialized(initialized: InitializedControlCapture, epoch: u64) -> Self {
+        Self {
             phase: CopyPhase::Select,
-            context,
+            context: Some(initialized.context),
+            initialization_owners: Some(initialized.owners),
             certificates: Vec::new(),
             #[cfg(feature = "transaction-gc-offset-moving")]
-            moving_sources,
+            moving_sources: initialized.moving_sources,
             #[cfg(feature = "transaction-gc-offset-moving")]
             moving: Vec::new(),
             #[cfg(feature = "transaction-gc-offset-moving")]
@@ -184,8 +185,8 @@ impl PreparedControlCapture {
             small: small_copy::SmallCopies::default(),
             after: None,
             epoch,
-            preparation,
-        })
+            preparation: initialized.preparation,
+        }
     }
 
     /// Exactly one preparation transition. Only bulk source/copy/readback bytes
@@ -226,9 +227,13 @@ impl PreparedControlCapture {
         if !self.pending.is_empty()
             && (self.pending.is_full() || boundary || other_scope || reserve_batch)
         {
-            let committed =
-                self.pending
-                    .publish(log, &mut self.context, runtime, objects, || Ok(()))?;
+            let committed = self.pending.publish(
+                log,
+                self.context.as_mut().unwrap(),
+                runtime,
+                objects,
+                || Ok(()),
+            )?;
             progress.copied_objects = u64::try_from(committed.len())?;
             progress.copied_bytes = committed.iter().map(|c| u64::from(c.replacement.len)).sum();
             self.certificates.extend(committed);
@@ -306,9 +311,13 @@ impl PreparedControlCapture {
                         }
                     }
                     self.context
+                        .as_mut()
+                        .unwrap()
                         .prepare_source(source.reference(), source.kind())?;
                     if let Some(certificate) = self
                         .context
+                        .as_ref()
+                        .unwrap()
                         .committed_current_copy(source.reference(), source.kind())?
                     {
                         CopyPhase::Reuse {
@@ -370,12 +379,12 @@ impl PreparedControlCapture {
                         .in_place_serials
                         .get(&scope)
                         .copied()
-                        .unwrap_or_else(|| self.context.max_serial(scope))
+                        .unwrap_or_else(|| self.context.as_ref().unwrap().max_serial(scope))
                         .checked_add(1)
                         .context("in-place witness serial exhausted")?;
                     let witness =
                         crate::runtime::transaction::direct_gc::InPlaceSurvivorWitness::prepare(
-                            &mut self.context,
+                            self.context.as_mut().unwrap(),
                             &source,
                             serial,
                             self.epoch,
@@ -528,11 +537,14 @@ impl PreparedControlCapture {
     ) -> Result<CopyPhase> {
         let provenance = self
             .context
+            .as_mut()
+            .unwrap()
             .prepare_source(source.reference(), source.kind())?;
         let certificate = GcCopyCertificate {
-            serial: self
-                .pending
-                .next_serial(&self.context, GcCopyScope::of(source.reference()))?,
+            serial: self.pending.next_serial(
+                self.context.as_ref().unwrap(),
+                GcCopyScope::of(source.reference()),
+            )?,
             epoch: self.epoch,
             predecessor_serial: provenance.predecessor_serial,
             kind: source.kind(),
@@ -548,6 +560,20 @@ impl PreparedControlCapture {
             destination,
             replacement,
         })
+    }
+
+    fn take_retired_owners(&mut self) -> ControlPreparationOwners {
+        debug_assert!(matches!(self.phase, CopyPhase::Poisoned));
+        ControlPreparationOwners {
+            context: self.context.take(),
+            initialization: self.initialization_owners.take(),
+            #[cfg(feature = "transaction-gc-offset-moving")]
+            moving_sources: core::mem::take(&mut self.moving_sources),
+            #[cfg(feature = "transaction-gc-offset-moving")]
+            survivor_refs: core::mem::take(&mut self.survivor_refs),
+            #[cfg(feature = "transaction-address-offset")]
+            in_place_serials: core::mem::take(&mut self.in_place_serials),
+        }
     }
 
     /// Consume the preparation only after complete resident reconciliation.
@@ -566,6 +592,40 @@ impl PreparedControlCapture {
         let barrier = self.preparation.into_capture(permit)?;
         self.phase = CopyPhase::Poisoned;
         Ok((barrier, core::mem::take(&mut self.certificates)))
+    }
+}
+
+/// Inactive provenance scratch. Every ordered-map removal is one work unit;
+/// the opaque immutable selection owners transfer to an explicitly timed release.
+#[derive(Debug)]
+struct ControlPreparationOwners {
+    context: Option<GcCopyContext>,
+    initialization: Option<ControlInitializationOwners>,
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    moving_sources: BTreeMap<(u64, u32), persist::direct_move::DirectMoveRecord>,
+    #[cfg(feature = "transaction-gc-offset-moving")]
+    survivor_refs: BTreeMap<u64, GcObjectRecordRef>,
+    #[cfg(feature = "transaction-address-offset")]
+    in_place_serials: BTreeMap<GcCopyScope, u64>,
+}
+impl ControlPreparationOwners {
+    fn discard_one(&mut self) -> bool {
+        if let Some(context) = self.context.as_mut() {
+            if context.discard_one() {
+                return true;
+            }
+            self.context = None;
+            return true;
+        }
+        #[cfg(feature = "transaction-gc-offset-moving")]
+        if self.moving_sources.pop_first().is_some() || self.survivor_refs.pop_first().is_some() {
+            return true;
+        }
+        #[cfg(feature = "transaction-address-offset")]
+        if self.in_place_serials.pop_first().is_some() {
+            return true;
+        }
+        false
     }
 }
 

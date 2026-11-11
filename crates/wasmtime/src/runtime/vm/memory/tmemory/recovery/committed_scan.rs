@@ -245,6 +245,23 @@ impl CommittedStreamCursor {
         Ok(cursor)
     }
 
+    /// Bind an actual prepared scanner to its copy-context adapter, including
+    /// empty streams that produce no event positions to compare. No authority,
+    /// native read or scanner-state change is performed by this cached check.
+    pub(crate) fn validate_copy_context_scope(
+        &self,
+        scope: crate::runtime::transaction::persist::gc_control::ControlScope,
+        stream: u32,
+    ) -> Result<()> {
+        ensure!(
+            self.incarnation.high == scope.incarnation_high
+                && self.incarnation.low == scope.incarnation_low
+                && self.stream == stream,
+            "copy context scanner scope or stream mismatch"
+        );
+        Ok(())
+    }
+
     pub(crate) fn safe_position(&self) -> Option<ReplayPosition> {
         self.safe_position
     }

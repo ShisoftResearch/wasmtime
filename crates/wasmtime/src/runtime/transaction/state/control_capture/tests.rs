@@ -10,6 +10,9 @@ use crate::runtime::vm::PackedGranuleDomain;
 #[path = "pipeline_tests.rs"]
 mod pipeline;
 
+#[path = "initialization_tests.rs"]
+mod initialization;
+
 #[path = "reuse_tests.rs"]
 mod reuse;
 

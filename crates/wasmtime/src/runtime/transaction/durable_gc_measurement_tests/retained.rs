@@ -184,6 +184,8 @@ fn report_phases(report: &crate::TransactionPersistentGcReport) -> Value {
         "whole_dead_nanos": report.whole_dead_nanos,
         "mixed_clean_nanos": report.mixed_clean_nanos,
         "control_prepare_nanos": report.control_prepare_nanos,
+        "control_prepare_unbounded_calls": report.control_prepare_unbounded_calls,
+        "control_prepare_unbounded_nanos": report.control_prepare_unbounded_nanos,
         "control_finalize_nanos": report.control_finalize_nanos,
         "control_retire_nanos": report.control_retire_nanos,
         "forget_control_nanos": report.forget_control_nanos,

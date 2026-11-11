@@ -28,16 +28,44 @@ impl TransactionState {
         let runtime = admission.runtime();
         let epoch = self.direct_moving_epoch()?;
         self.gc_epoch_floor = epoch.checked_add(1).context("bootstrap epoch exhausted")?;
-        self.direct_bootstrap = Some(control_capture::ControlCaptureCycle::Preparing(
-            control_capture::PreparedControlCapture::begin(
+        self.direct_bootstrap = Some(control_capture::ControlCaptureCycle::Initializing(
+            persist::ControlInitializationCursor::begin(
                 &mut self.durable_log,
                 runtime,
                 admission.permit(),
-                epoch,
             )?,
         ));
         loop {
             match self.direct_bootstrap.as_mut().unwrap() {
+                control_capture::ControlCaptureCycle::Initializing(initializing) => {
+                    // This exclusive moving bootstrap is synchronous, but it
+                    // drains the same initialization core as bounded callers.
+                    if initializing
+                        .step(
+                            admission.permit(),
+                            durable_gc::ReadBudget {
+                                bytes: u64::MAX,
+                                work: u64::MAX,
+                            },
+                        )?
+                        .done
+                    {
+                        let Some(control_capture::ControlCaptureCycle::Initializing(initializing)) =
+                            self.direct_bootstrap.take()
+                        else {
+                            unreachable!()
+                        };
+                        let initialized =
+                            initializing.finish(&mut self.durable_log, admission.permit())?;
+                        self.direct_bootstrap =
+                            Some(control_capture::ControlCaptureCycle::Preparing(
+                                control_capture::PreparedControlCapture::from_initialized(
+                                    initialized,
+                                    epoch,
+                                ),
+                            ));
+                    }
+                }
                 control_capture::ControlCaptureCycle::Preparing(prepared) => {
                     let progress =
                         prepared.step(&mut self.durable_log, runtime, objects, 64 * 1024)?;
@@ -52,13 +80,17 @@ impl TransactionState {
                     }
                 }
                 control_capture::ControlCaptureCycle::Finalizing(finalizing) => {
-                    let progress = finalizing.step(
+                    let progress = finalizing.step_budgeted(
                         &mut self.durable_log,
                         runtime,
                         admission.permit(),
                         config,
                         runtime.persistent_object_allocation_frontier()?,
                         self.gc_epoch_floor,
+                        durable_gc::ReadBudget {
+                            bytes: u64::MAX,
+                            work: u64::MAX,
+                        },
                     )?;
                     if progress.install_ready {
                         self.durable_log.install_control_publication(

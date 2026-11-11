@@ -13,6 +13,10 @@ use crate::runtime::vm::block_region::{
 use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
 
+#[path = "initialization.rs"]
+mod initialization;
+pub(crate) use initialization::{CapturedCopyContext, GcCopyContextCaptureCursor};
+
 /// Vector positions are global region indices, including empty regions.
 pub(crate) type OrdinaryCopyOriginMaps = Vec<BTreeMap<(u64, u32), OrdinaryCopyOrigin>>;
 
@@ -23,6 +27,19 @@ pub(crate) struct GcCopyContext {
 }
 
 impl GcCopyContext {
+    /// Drain one ordinary entry, empty regional map, or provenance index entry.
+    /// Once disposal starts this owner must never supply provenance again.
+    /// Removing only the last empty region avoids a whole-cohort Vec shift.
+    pub(crate) fn discard_one(&mut self) -> bool {
+        if let Some(region) = self.ordinary.last_mut() {
+            if region.pop_first().is_none() {
+                self.ordinary.pop();
+            }
+            return true;
+        }
+        self.copies.discard_one()
+    }
+
     /// Join exactly the selected authority's opaque carried proofs with its
     /// authenticated uncovered suffix. Neither an absent predecessor nor an
     /// absent ordinary LP is replaced by an invented ordinary publication.

@@ -203,6 +203,11 @@ pub struct TransactionPersistentGcReport {
     pub mixed_clean_nanos: u64,
     /// Wall time preparing/copying control survivors, including initial setup.
     pub control_prepare_nanos: u64,
+    /// Existing moving selected-C validation still runs synchronously; these
+    /// calls are explicitly outside the cooperative metadata budget.
+    pub control_prepare_unbounded_calls: u64,
+    /// Wall time in the explicitly unbounded moving selected-C calls.
+    pub control_prepare_unbounded_nanos: u64,
     /// Wall time encoding, publishing, verifying and installing final control.
     pub control_finalize_nanos: u64,
     /// Wall time retiring history under installed control authority.
@@ -6796,14 +6801,53 @@ impl TransactionState {
                     | PagedPostmark::Complete
             )
         {
-            cycle.control = Some(control_capture::ControlCaptureCycle::Preparing(
-                control_capture::PreparedControlCapture::begin(
+            ensure!(
+                cycle.collector.epoch() > 0,
+                "control copy preparation needs a GC epoch"
+            );
+            cycle.control = Some(control_capture::ControlCaptureCycle::Initializing(
+                persist::ControlInitializationCursor::begin(
                     &mut self.durable_log,
                     runtime,
                     permit.context("control preparation requires GC permit")?,
-                    cycle.collector.epoch(),
                 )?,
             ));
+            report.slices += 1;
+            return Ok(false);
+        }
+        if let Some(control_capture::ControlCaptureCycle::Initializing(initializing)) =
+            cycle.control.as_mut()
+        {
+            let permit = permit.context("control initialization requires GC permit")?;
+            let result = initializing.step(
+                permit,
+                durable_gc::ReadBudget {
+                    bytes: config.slice_bytes,
+                    work: config.slice_work.min(config.metadata_work),
+                },
+            );
+            let (calls, nanos) = initializing.take_unbounded_selection_progress();
+            report.control_prepare_unbounded_calls =
+                report.control_prepare_unbounded_calls.saturating_add(calls);
+            report.control_prepare_unbounded_nanos =
+                report.control_prepare_unbounded_nanos.saturating_add(nanos);
+            let progress = result?;
+            if progress.done {
+                let Some(control_capture::ControlCaptureCycle::Initializing(initializing)) =
+                    cycle.control.take()
+                else {
+                    unreachable!("initializing control changed while borrowed");
+                };
+                let initialized = initializing.finish(&mut self.durable_log, permit)?;
+                cycle.control = Some(control_capture::ControlCaptureCycle::Preparing(
+                    control_capture::PreparedControlCapture::from_initialized(
+                        initialized,
+                        cycle.collector.epoch(),
+                    ),
+                ));
+            }
+            // Neither WholeDead/Mixed nor copy allocation can see partial
+            // bootstrap or provenance, even when this call completed the core.
             report.slices += 1;
             return Ok(false);
         }
@@ -6859,6 +6903,9 @@ impl TransactionState {
                 let permit = permit.context("control publication requires GC permit")?;
                 let capture = cycle.control.as_mut().context("control cycle missing")?;
                 match capture {
+                    control_capture::ControlCaptureCycle::Initializing(_) => {
+                        bail!("control initialization gates are incomplete");
+                    }
                     control_capture::ControlCaptureCycle::Preparing(prepared) => {
                         let progress = prepared.step(
                             &mut self.durable_log,
@@ -7133,13 +7180,16 @@ impl TransactionState {
                 }
                 if cycle.cleanup.done {
                     let phase = cycle.postmark;
-                    let initializing = cycle.control.is_none()
+                    let initializing = matches!(
+                        cycle.control,
+                        Some(control_capture::ControlCaptureCycle::Initializing(_))
+                    ) || (cycle.control.is_none()
                         && !matches!(
                             phase,
                             PagedPostmark::ControlRetire
                                 | PagedPostmark::ForgetControl
                                 | PagedPostmark::Complete
-                        );
+                        ));
                     let preparing = cycle.control.is_none()
                         || cycle.control.as_ref().is_some_and(|c| !c.is_finalizing());
                     let started = std::time::Instant::now();

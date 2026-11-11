@@ -24,6 +24,8 @@ pub(in super::super) struct FinalControlCapture {
     observation: Option<CaptureReadObservation>,
     observing: Option<FinalCaptureObservationCursor>,
     snapshot_cursor: Option<MetadataSnapshotCursor>,
+    retired_preparation: Option<ControlPreparationOwners>,
+    retired_initialization: Option<ControlInitializationOwners>,
     retired_reconciled: Option<ReconciledLinearCapture>,
     retired_snapshot: Option<MetadataSnapshot>,
     plan: Option<ControlPublicationPlan>,
@@ -90,7 +92,7 @@ impl FinalControlCapture {
                     incarnation_low: inc.low,
                     region,
                 };
-                let committed = prepared.context.max_serial(scope);
+                let committed = prepared.context_ref().max_serial(scope);
                 // Proposed witnesses are not committed context until the seal.
                 #[cfg(feature = "transaction-address-offset")]
                 let committed =
@@ -105,6 +107,7 @@ impl FinalControlCapture {
             })?;
         }
         let (barrier, copies) = prepared.into_captured_objects(permit)?;
+        let retired_preparation = Some(prepared.take_retired_owners());
         #[cfg(feature = "transaction-gc-offset-moving")]
         let moving = core::mem::take(&mut prepared.moving);
         Ok(Self {
@@ -118,6 +121,8 @@ impl FinalControlCapture {
             observation: None,
             observing: None,
             snapshot_cursor: None,
+            retired_preparation,
+            retired_initialization: None,
             retired_reconciled: None,
             retired_snapshot: None,
             plan: None,
@@ -172,6 +177,30 @@ impl FinalControlCapture {
         let mut progress = FinalCaptureProgress::default();
         if self.verified.is_some() {
             progress.install_ready = true;
+            return Ok(progress);
+        }
+        if let Some(owners) = &mut self.retired_preparation {
+            let start = std::time::Instant::now();
+            while progress.work < budget.work {
+                progress.work += 1;
+                if !owners.discard_one() {
+                    self.retired_initialization = owners.initialization.take();
+                    self.retired_preparation = None;
+                    break;
+                }
+            }
+            progress.synchronous_nanos =
+                u64::try_from(start.elapsed().as_nanos()).unwrap_or(u64::MAX);
+            return Ok(progress);
+        }
+        if self.retired_initialization.is_some() {
+            // Immutable semantic/index Arc owners do not yet have a ranged
+            // destructor. Release is a separate measured residual, never hidden
+            // in ready handoff or charged as one cooperative work operation.
+            let start = std::time::Instant::now();
+            drop(self.retired_initialization.take());
+            progress.synchronous_nanos =
+                u64::try_from(start.elapsed().as_nanos()).unwrap_or(u64::MAX);
             return Ok(progress);
         }
         if self.retired_reconciled.is_some() || self.retired_snapshot.is_some() {

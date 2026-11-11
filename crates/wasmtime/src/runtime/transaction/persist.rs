@@ -49,6 +49,10 @@ pub(crate) mod direct_move_graph;
 pub(crate) mod direct_trace_rebind;
 mod gc_copy;
 pub(crate) use gc_copy::*;
+pub(crate) mod control_initialization;
+pub(crate) use control_initialization::{
+    ControlInitializationCursor, ControlInitializationOwners, InitializedControlCapture,
+};
 mod control_forget;
 mod control_linear;
 mod control_publication;
@@ -69,7 +73,7 @@ pub(super) mod publication_binding;
 mod receipt_tests;
 #[cfg(test)]
 pub(crate) mod test_support;
-pub(crate) use publication_binding::BoundPublication;
+pub(crate) use publication_binding::{BoundPublication, RawControlInitializationParts};
 
 #[cfg(test)]
 use super::persist_region_set::MultiRegionDurableLogBackend;
@@ -832,6 +836,11 @@ pub(crate) trait TxDurableLogBackend: core::fmt::Debug + Send + Sync {
         );
         Ok(Vec::new())
     }
+    fn control_initialization_regions(
+        &self,
+    ) -> Result<Vec<publication_binding::PublicationBootstrapRegion>> {
+        bail!("control initialization requires native durable regions")
+    }
     fn prepare_publication_regions(&self) -> Result<publication_binding::PreparedRegions> {
         bail!("backend does not support authenticated publication binding")
     }
@@ -1143,6 +1152,11 @@ pub(super) trait DurableRegionStorage: core::fmt::Debug + Send + Sync {
         &self,
     ) -> Result<Arc<crate::runtime::vm::block_region::AppendPolicySlot>> {
         bail!("durable backend does not support append policy coordination")
+    }
+    fn control_initialization_slot(
+        &self,
+    ) -> Result<Arc<crate::runtime::vm::block_region::AppendPolicySlot>> {
+        bail!("durable backend does not support raw initialization coordination")
     }
     #[cfg(test)]
     fn force_gc_stream_rollover_for_test(&mut self, _: u32, _: bool, _: bool) -> Result<()> {
@@ -2175,6 +2189,11 @@ impl DurableRegionStorage for FileBackedMemoryBlockRegion {
     ) -> Result<Arc<crate::runtime::vm::block_region::AppendPolicySlot>> {
         FileBackedMemoryBlockRegion::append_policy_slot(self)
     }
+    fn control_initialization_slot(
+        &self,
+    ) -> Result<Arc<crate::runtime::vm::block_region::AppendPolicySlot>> {
+        FileBackedMemoryBlockRegion::control_initialization_slot(self)
+    }
     #[cfg(test)]
     fn force_gc_stream_rollover_for_test(
         &mut self,
@@ -2412,6 +2431,11 @@ impl DurableRegionStorage for DaxPmemBlockRegion {
         &self,
     ) -> Result<Arc<crate::runtime::vm::block_region::AppendPolicySlot>> {
         DaxPmemBlockRegion::append_policy_slot(self)
+    }
+    fn control_initialization_slot(
+        &self,
+    ) -> Result<Arc<crate::runtime::vm::block_region::AppendPolicySlot>> {
+        DaxPmemBlockRegion::control_initialization_slot(self)
     }
     #[cfg(test)]
     fn force_gc_stream_rollover_for_test(
@@ -2794,6 +2818,11 @@ where
         &self,
     ) -> Result<Vec<publication_binding::PublicationBootstrapRegion>> {
         Ok(vec![self.publication_bootstrap_region(0)?])
+    }
+    fn control_initialization_regions(
+        &self,
+    ) -> Result<Vec<publication_binding::PublicationBootstrapRegion>> {
+        Ok(vec![self.control_initialization_region(0)?])
     }
     fn prepare_publication_regions(&self) -> Result<publication_binding::PreparedRegions> {
         Ok(publication_binding::PreparedRegions {
